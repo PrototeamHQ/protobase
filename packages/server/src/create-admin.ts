@@ -5,7 +5,7 @@ import type { JWTPayload } from 'jose'
 import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
-import { consentPath, guestCallsPath, strongSignInPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
+import { consentPath, guestCallsPath, socketTicketsPath, strongSignInPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
 import { aiModel } from './ai/ai-model'
 import { hasAiActions, hasAiFields } from './ai/ai-fields'
 import { fillHook } from './ai/fill-hook'
@@ -113,6 +113,7 @@ import { onDoNotDisturb } from './status/do-not-disturb'
 import { checkStatusAuth, statusNames, type StatusOptions } from './status/options'
 import { statusRoutes } from './status/routes'
 import { strongSignInRoutes } from './strong-sign-in-route'
+import { socketTicketRoutes } from './functions/socket-ticket-route'
 import { consentCaller, consentRoutes, type ConsentSource } from './consent/consent-routes'
 import { remoteConsent } from './consent/remote-consent'
 import { appRelaySettings } from './relay/relay-switch'
@@ -667,7 +668,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
   const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
   const ownCalls = functionCalls(functionInput)
-  app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, report }))
+  app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret }), report }))
+  // Tickets that open a function's socket as the page that asked, for a sandboxed frame that holds no credential
+  if (secret) app.route(socketTicketsPath(systemPath), guarded((routes) => void routes.route('/', socketTicketRoutes(apiFunctions, deps.accessOptions, secret))))
   // Channels named by records, with presence and broadcasts, for whoever may read the record, a visitor too.
   if (upgradeWebSocket) {
     const visitors = (caller: Authenticator) => withAnonymous(caller, options.roles)

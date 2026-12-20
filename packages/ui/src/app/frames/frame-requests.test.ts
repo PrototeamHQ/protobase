@@ -40,9 +40,17 @@ describe('handleFrameRequest', () => {
       { kind: 'error', code: 'undeclared-action', about: 'delete' },
       { kind: 'action.done', id: 'r1', ok: false, problem: '"delete" is not one of the frame\'s actions' },
       { kind: 'error', code: 'undeclared-ticket', about: 'admin_token' },
-      { kind: 'ticket.done', id: 'r2', ok: false, problem: '"admin_token" is not one of the frame\'s ticket functions' },
+      { kind: 'ticket.done', id: 'r2', ok: false, problem: '"admin_token" is none of the frame\'s ticket functions or sockets' },
       { kind: 'error', code: 'no-form', about: 'form.set' },
     ])
+  })
+
+  it("asks the app for a ticket of one of the frame's sockets, which opens it as the person", async () => {
+    const sent: unknown[] = []
+    const given = handlers()
+    handleFrameRequest({ kind: 'ticket', id: 'r1', function: 'console' }, { ...spec, sockets: ['console'] }, given, (message) => sent.push(message))
+    await vi.waitFor(() => expect(sent).toEqual([{ kind: 'ticket.done', id: 'r1', ok: true, ticket: 't-1' }]))
+    expect(given.ticket).toHaveBeenCalledWith('console', undefined)
   })
 
   it('hands out a declared ticket, and says when none came', async () => {

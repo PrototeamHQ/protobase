@@ -75,7 +75,6 @@ const specOf = (options: FrameOptions): FrameSpec | string => {
     listProblem('sandbox', options.sandbox, (flag) => (frameSandboxFlags as readonly string[]).includes(flag), `['${frameSandboxFlags[0]}']`)
   if (problem) return problem
   if (options.fullscreen !== undefined && typeof options.fullscreen !== 'boolean') return 'fullscreen is true or false'
-  if ((options.sockets?.length ?? 0) > 0 && (options.tickets?.length ?? 0) === 0) return 'sockets connect with a ticket: name the function that gives one in tickets'
   const height = heightOf(options.height)
   if (typeof height === 'string') return height
   const names = Object.keys(reads)

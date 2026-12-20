@@ -6,7 +6,8 @@ import type { ResolveOptions } from '@protobase/schema'
 import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
-import { forbidden, notFound } from '../problem'
+import { forbidden, notFound, unauthorized } from '../problem'
+import { isSocketTicket, ticketedRequest } from './socket-ticket'
 import type { Authenticator, Session } from '../types'
 import { socketAcceptor } from './accept-socket'
 import type { ChannelSender } from '../channels/channel-sender'
@@ -50,6 +51,8 @@ export type FunctionRoutesInput = {
   upgradeWebSocket?: UpgradeWebSocket
   /** The caller of an upgrade request, which may come with a cookie instead of a token; defaults to `authenticate`. */
   upgradeAuthenticate?: Authenticator
+  /** The app's secret, which seals the socket tickets an upgrade may come with instead (`sealSocketTicket`); without it, none opens. */
+  socketTicketSecret?: string
   /** The app's calls, which functions admit members to; without them, `calls.join` rejects. */
   calls?: CallsService
   report: (error: unknown) => void
@@ -76,19 +79,32 @@ const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerC
  * A function may answer an upgrade with a socket, only once it returned. While it is open, its caller is checked again
  * every minute: a protected function's always, a public one's once `caller()` resolved.
  */
-export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, calls, report, scope }: FunctionRoutesInput) => {
+export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, calls, report, scope }: FunctionRoutesInput) => {
   const app = new Hono().basePath(basePath)
   app.onError(onError)
-  const sessionOf = (request: Request) => (isUpgrade(request) ? upgradeAuthenticate(request) : authenticate(request))
-  const callerOf = async (request: Request): Promise<FunctionCaller> => {
-    const session = await sessionOf(request)
+  // An upgrade with a socket ticket signs in as the page that asked for it, only with a fresh one; the socket's checks
+  // sign in with what the ticket held again, as long as its session stands
+  const ticketed = new WeakMap<Request, Request>()
+  const upgradeCaller = async (request: Request, name: string, opening: boolean) => {
+    const opened = ticketed.get(request)
+    if (opened) return upgradeAuthenticate(opened)
+    const ticket = new URL(request.url).searchParams.get('ticket')
+    if (!isSocketTicket(ticket)) return upgradeAuthenticate(request)
+    if (!socketTicketSecret) throw unauthorized('This app makes no socket tickets')
+    const signedIn = await ticketedRequest(socketTicketSecret, request, name, ticket, { opening })
+    ticketed.set(request, signedIn)
+    return upgradeAuthenticate(signedIn)
+  }
+  const sessionOf = (request: Request, name: string) => (isUpgrade(request) ? upgradeCaller(request, name, true) : authenticate(request))
+  const callerOf = async (request: Request, name: string): Promise<FunctionCaller> => {
+    const session = await sessionOf(request, name)
     return { session, records: records(session), documents: documents(session) }
   }
   const call = (fn: ApiFunction, subject: string, work: () => Promise<Response>) => runCall(fn, subject, wake, work)
   const contextInput = { db, scope, channels, live, decryptField, personalMailer, ...(calls && { calls }) }
   // The caller as they would be now: refused, or changed, closes the socket so it reconnects as who they are.
   const recheckCaller = async (name: string, gate: FunctionGate, request: Request, first: Session) => {
-    const again = await upgradeAuthenticate(request)
+    const again = await upgradeCaller(request, name, false)
     requireGate(name, gate, again)
     if (!sameCaller(first, again)) throw forbidden('caller-changed', 'Your access changed: open the socket again')
   }
@@ -103,7 +119,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
       if (options.public) {
         let caller: Promise<FunctionCaller> | undefined
         let admitted: Session | undefined
-        const resolveCaller = () => (caller ??= callerOf(c.req.raw).then((resolved) => ((admitted = resolved.session), resolved)))
+        const resolveCaller = () => (caller ??= callerOf(c.req.raw, name).then((resolved) => ((admitted = resolved.session), resolved)))
         // Only a caller the function asked for ties the socket to them, from the next minute's check on.
         const recheck = async () => {
           if (admitted) await recheckCaller(name, gate, c.req.raw, admitted)
@@ -111,7 +127,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
         const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })
         return acceptor.answer(name, await invokeFunction(name, fn, request, await publicContext(contextInput, name, resolveCaller, acceptor.accept)))
       }
-      const caller = await callerOf(c.req.raw)
+      const caller = await callerOf(c.req.raw, name)
       await requireCaller(name, gate, options, caller.session)
       const recheck = () => recheckCaller(name, gate, c.req.raw, caller.session)
       const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })

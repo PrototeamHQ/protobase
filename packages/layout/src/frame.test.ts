@@ -54,7 +54,8 @@ describe('frame', () => {
     expect(() => frame('Table', { bundle: './a.tsx' })).toThrow('is a built-in block')
     expect(() => frame('Map', { bundle: './a.css' })).toThrow('bundle must name its entry module')
     expect(() => frame('Map', { bundle: './a.tsx', reads: { 'Open tasks': { resource: 'tasks' } } })).toThrow('read "Open tasks" must be a name')
-    expect(() => frame('Map', { bundle: './a.tsx', sockets: ['console'] })).toThrow('sockets connect with a ticket')
+    // A socket alone opens with the framework's own ticket, so it needs no ticket function of the app's
+    expect(() => frame('Map', { bundle: './a.tsx', sockets: ['console'] })).not.toThrow()
     expect(() => frame('Map', { bundle: './a.tsx', sandbox: ['allow-same-origin' as never] })).toThrow('sandbox must list names')
     expect(() => frame('Map', { bundle: './a.tsx', height: { min: 400, max: 300 } })).toThrow('height.max')
   })
