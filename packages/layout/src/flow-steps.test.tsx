@@ -88,4 +88,14 @@ describe('flowStepProblems', () => {
     const steps: FlowStep[] = [{ dialog: 'plans' }, { call: 'app-checkout', body: { plan: '{{@form.plan}}' } }]
     expect(flowStepProblems(steps, undefined, [plans], () => true)).toEqual([])
   })
+
+  it("checks a step's condition against what came before it, the inputs and the named calls' answers", () => {
+    const plans = dialog('plans', <Dialog title="Plans"><Input name="plan" label="Plan" /></Dialog>).toModel()
+    const production = dialog('production', <Dialog title="Which one is production?"><Input name="keep" label="Keep" /></Dialog>).toModel()
+    const steps = (when: string): FlowStep[] => [{ dialog: 'plans' }, { call: 'choose', name: 'choice', body: { plan: '{{@form.plan}}' } }, { dialog: 'production', when }, { call: 'checkout', when: "@form.plan != 'free'" }]
+    expect(flowStepProblems(steps('@data.choice.asks_production = true'), undefined, [plans, production], () => true)).toEqual([])
+    expect(flowStepProblems(steps("@form.plan = 'pro'"), undefined, [plans, production], () => true)).toEqual([])
+    expect(flowStepProblems(steps('@data.other.asks = true'), undefined, [plans, production], () => true)[0]).toMatch(/^step 3: "when": /)
+    expect(flowStepProblems(steps('plan ='), undefined, [plans, production], () => true)[0]).toMatch(/^step 3: "when" is not a valid condition/)
+  })
 })

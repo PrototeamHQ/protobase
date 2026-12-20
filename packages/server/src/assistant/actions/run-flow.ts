@@ -1,4 +1,4 @@
-import { scopeValue } from '@protobase/layout'
+import { evaluateCondition, parseCondition, scopeValue, type ValueScope } from '@protobase/layout'
 import type { FlowStep } from '@protobase/schema'
 import { appPath } from '@protobase/schema'
 import { fillAddressFrom, flowBody, goTarget, goText, type Locale } from '@protobase/schema/internal'
@@ -25,6 +25,13 @@ const readErrors = (walked: WalkedDialog, labels: ReadonlyMap<string, string>, t
   walked.failed.flatMap(({ answer }) => functionErrors(answer.errors.length > 0 ? answer.errors : [{ code: answer.slug, message: answer.message }], labels, texts))
 
 const labelsOf = (inputs: readonly DialogInput[]) => new Map(inputs.map((input) => [input.name, input.label]))
+
+// Whether a step's `when` holds on the record and what came before it: a bare name the record's, `@form` and `@data` as they are
+const holdsOn = (when: string | undefined, scope: ValueScope) => {
+  if (when === undefined) return true
+  const parsed = parseCondition(when)
+  return parsed.ok && evaluateCondition(parsed, Object.fromEntries(parsed.paths.map((path) => [path, scopeValue(scope, path.startsWith('@') ? path : `@root.${path}`)])))
+}
 
 /**
  * A flow on the record with `answers`, by input name, or for a flow that opens several dialogs by dialog name, as each
@@ -60,6 +67,8 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
     ...strays,
     ...parts.flatMap((part, index) => {
       if (index === 0 && first) return checked(part.dialog, first, formOf(part.dialog))
+      // A dialog that opens only while a condition holds is checked when it does, as only then is it known to
+      if (part.when !== undefined) return []
       const inputs = described.dialogs[index]!.inputs.map(({ choices: _choices, ...input }) => input)
       return flowAnswerErrors(inputs, answersOf(part.dialog), formOf(part.dialog), catalog.texts, locale)
     }),
@@ -80,6 +89,8 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
       for (const step of steps) {
         // A session over MCP works in the organization its token names: it switches none
         if ('switchOrganization' in step) return JSON.stringify({ error: 'switch-not-supported', message: 'This action switches the organization the person works in, which only the app does', ran })
+        // A call whose condition fails on what came before it is skipped, as the browser skips it
+        if (!holdsOn(step.when, scope)) continue
         const answer = await actions.call(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
         if (!answer.ok) return JSON.stringify({ error: answer.slug, message: answer.message, errors: functionErrors(answer.errors, labels, catalog.texts), ran })
         ran.push({ call: step.call, answer: answer.value })
@@ -90,6 +101,12 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
     const refusedLead = await calls(lead)
     if (refusedLead) return refusedLead
     for (const [index, part] of parts.entries()) {
+      // A dialog whose condition fails is skipped, its calls running after the ones before, as in the browser
+      if (!holdsOn(part.when, scope)) {
+        const refusedSkipped = await calls(part.calls)
+        if (refusedSkipped) return refusedSkipped
+        continue
+      }
       const form = formOf(part.dialog)
       const walked = index === 0 && first ? first : await walk(part.dialog)
       const refused = checked(part.dialog, walked, form)
