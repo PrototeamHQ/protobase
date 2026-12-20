@@ -1,6 +1,6 @@
 import { cardGridErrors, type CardGridModel } from './card-grid'
 import { fieldRefsIn, markFieldRefs } from './field-ref'
-import type { BoardDragModel, CardFavoriteModel, CardPhotosModel, JsonValue, ListDisplayModel, ListDragModel, RelatedColumnModel, ResourceModel } from './model'
+import type { BlockElementModel, BoardDragModel, CardFavoriteModel, CardPhotosModel, JsonValue, ListDisplayModel, ListDragModel, RelatedColumnModel, ResourceModel } from './model'
 import type { Ref } from './refs'
 import type { ListColumn } from './view-columns'
 
@@ -32,6 +32,15 @@ export const customComponent = (component: ComponentRef<never>, where: string) =
   return component.blockName
 }
 
+const isElement = (value: unknown): value is BlockElementModel =>
+  typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string' && Array.isArray((value as { children?: unknown }).children)
+
+/** A card's tree of layout blocks as the display keeps it: plain data of its own. */
+const cardTree = (tree: unknown, where: string): BlockElementModel => {
+  if (!isElement(tree)) throw new Error(`${where} takes one layout element, such as <Field source="status" />`)
+  return structuredClone(tree)
+}
+
 export const displays = {
   /**
    * A card per record: `image`, a file field shown as a picture across the card's top, then `title` (default: the
@@ -41,8 +50,13 @@ export const displays = {
    * the card's bottom of its fields with a value, joined by bullets. `flags` are boolean fields shown as small badges of their labels when true, such as a garden or parking.
    * `dots` are related columns of the list (`c.related`), each a line of its dots under the rest of the card, with the
    * colours, order and hover cards they have in the table; a column with no records for the row shows no line.
-   * With `card`, a component of the project or a plugin draws each card's content instead, from the row of those
-   * fields (`{ row }`); without it, or when it throws, the card is the built-in one. With `photos`, the built-in card's
+   * With `card`, a tree of layout blocks draws each card's content instead, once per record with that record as
+   * `@root`, such as `<Column><Field source="title" label={false} /><ChipField source="status" /></Column>`: it holds
+   * only blocks that read nothing of their own, and reads only the record's own fields, its relations' names and its
+   * lookups, which the list's read selects; the server checks it against the resource when it starts and prunes it
+   * for each caller (see [Card trees](docs/website/src/content/docs/reference/ui-config.mdx#card-trees)). `card` may
+   * instead be a component of the project or a plugin, which draws each card's content from the row of those fields
+   * (`{ row }`); without either, or when the component throws, the card is the built-in one. With `photos`, the built-in card's
    * picture gets arrows through the `image` of the records of another resource that point at the card's record, after
    * its own `image`, ten pictures at most; they come with the list's records, so its dots mark the one shown from the
    * start. A list's cards displays name the same `photos`. With `favorite`, a heart in the card's top right corner saves
@@ -54,7 +68,7 @@ export const displays = {
    */
   cards: (
     fields: { image?: Ref; title?: Ref; subtitle?: Ref; amount?: Ref[]; badge?: Ref; code?: Ref; meta?: Ref[]; footer?: Ref[]; flags?: Ref[]; dots?: ListColumn[] },
-    o: Naming & CardGridModel & { card?: ComponentRef<never>; photos?: CardPhotosModel; favorite?: CardFavoriteModel } = {},
+    o: Naming & CardGridModel & { card?: ComponentRef<never> | BlockElementModel; photos?: CardPhotosModel; favorite?: CardFavoriteModel } = {},
   ): ListDisplayModel => ({
     kind: 'cards',
     name: o.name ?? 'cards',
@@ -69,7 +83,8 @@ export const displays = {
     ...(fields.footer && { footer: fields.footer.map((ref) => ref.name) }),
     ...(fields.flags && { flags: fields.flags.map((ref) => ref.name) }),
     ...(fields.dots && { dots: fields.dots.map((column) => column.name) }),
-    ...(o.card && { card: customComponent(o.card, 'd.cards card') }),
+    ...(typeof o.card === 'function' && { card: customComponent(o.card, 'd.cards card') }),
+    ...(o.card !== undefined && typeof o.card !== 'function' && { cardTree: cardTree(o.card, 'd.cards card') }),
     ...(o.photos && { photos: { ...o.photos } }),
     ...(o.favorite && { favorite: { ...o.favorite } }),
     ...(o.minWidth !== undefined && { minWidth: o.minWidth }),
@@ -112,10 +127,11 @@ export const displays = {
    * column's value, as one update with its ETag, so the resource's access rules and `validate` decide, and a refusal
    * puts the card back and says why; with `drag: { board: 'name' }` only between the columns the UI config's board drop
    * of that name lists, each running its own write; with `drag: { rank: true }` a card moves within its column too. `by` must be
-   * a filterable enum field. Named `board` unless `name` says otherwise. See
+   * a filterable enum field. With `card`, a tree of layout blocks draws each card's content, as it does for `d.cards`.
+   * Named `board` unless `name` says otherwise. See
    * [Boards](docs/website/src/content/docs/reference/ui-config.mdx#boards).
    */
-  board: (fields: { by: Ref; title?: Ref; subtitle?: Ref; badge?: Ref; meta?: Ref[] }, o: Naming = {}): ListDisplayModel => ({
+  board: (fields: { by: Ref; title?: Ref; subtitle?: Ref; badge?: Ref; meta?: Ref[] }, o: Naming & { card?: BlockElementModel } = {}): ListDisplayModel => ({
     kind: 'board',
     name: o.name ?? 'board',
     ...naming(o),
@@ -124,6 +140,7 @@ export const displays = {
     ...(fields.subtitle && { subtitle: fields.subtitle.name }),
     ...(fields.badge && { badge: fields.badge.name }),
     ...(fields.meta && { meta: fields.meta.map((ref) => ref.name) }),
+    ...(o.card !== undefined && { cardTree: cardTree(o.card, 'd.board card') }),
   }),
   /**
    * The records on the days from `start` to `end` (or on their start day alone), in a month grid of whole weeks or a
