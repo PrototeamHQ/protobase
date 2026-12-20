@@ -156,7 +156,7 @@ import { createErrorHandler } from './error-handler'
 import { checkLabelProblems } from './check-labels'
 import { defaultStatementTimeoutMs } from './statement-timeout'
 import { batchLimit } from './batch/batch-limit'
-import { errorReportingSettings } from './error-reporting/error-reporting-settings'
+import { browserReportingSettings } from './error-reporting/browser-reporting-settings'
 import type { FilesOptions } from './files/options'
 import { fileRoutes } from './files/routes'
 import type { Difficulty } from './forms/challenge'
@@ -472,7 +472,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const firstAdmin = firstAdminUrl(globalThis.process?.env ?? {})
   const runsOnNote = readRunsOnNote(globalThis.process?.env ?? {})
   const signInStatus = statusSignIn(shellModel.signIn, systemPath, signInActions(shellModel, dialogModels, new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : [])))))
-  const errorReporting = errorReportingSettings(options.errorReporting, globalThis.process?.env ?? {})
+  // The admin app's, which `/meta` names; the server's own reporting is the host's (`errorReportingSettings`)
+  const errorReporting = browserReportingSettings(options.errorReporting, globalThis.process?.env ?? {})
   const maps = mapSettings(options.maps, globalThis.process?.env ?? {})
   // At startup, so a wrong VAPID or APNs variable stops the server; the sending code calls them through these.
   const senders = notifications ? notificationSenders(notifications, globalThis.process?.env ?? {}, mobile) : []

@@ -5,9 +5,17 @@ import { checkedUrl } from '../checked-url'
  * GlitchTip, ...). Falls back to `PROTOBASE_SENTRY_DSN`. `environment` names the deployment in the tracker; the
  * tracker's own default (`production`) without it. `release` names the version deployed, such as its commit, which
  * the tracker groups errors by; falls back to `PROTOBASE_SENTRY_RELEASE`. `tags` go on every error, the server's and
- * the browser's, such as `{ app: 'console' }` to tell apart the apps that share a project.
+ * the browser's, such as `{ app: 'console' }` to tell apart the apps that share a project. `browser` sends the admin
+ * app's errors to a project of their own, with tags of their own besides (see `BrowserReportingOptions`).
  */
-export type ErrorReportingOptions = { dsn?: string; environment?: string; release?: string; tags?: Record<string, string> }
+export type ErrorReportingOptions = { dsn?: string; environment?: string; release?: string; tags?: Record<string, string>; browser?: BrowserReportingOptions | false }
+
+/**
+ * Where the admin app's errors go when not to the server's project: `dsn`, falling back to
+ * `PROTOBASE_BROWSER_SENTRY_DSN`, then to the server's DSN; `tags` go on them besides the shared ones, such as
+ * `{ page: 'console' }`. `false` keeps the browser from reporting while the server does.
+ */
+export type BrowserReportingOptions = { dsn?: string; tags?: Record<string, string> }
 
 /** Error reporting that is on: the server's and the admin app's errors go to `dsn`, with the release and tags. */
 export type ErrorReportingSettings = { dsn: string; environment?: string; release?: string; tags?: Record<string, string> }
@@ -21,10 +29,10 @@ export const errorReleaseVariable = 'PROTOBASE_SENTRY_RELEASE'
 const tagKey = /^[A-Za-z0-9_.:-]{1,32}$/
 
 /** Refuses a tag the tracker would drop: a key that is none, or a value that is empty, too long or on more lines than one. */
-const checkTags = (tags: Record<string, string>) => {
+export const checkTags = (tags: Record<string, string>, source = 'options.errorReporting.tags') => {
   for (const [key, value] of Object.entries(tags)) {
-    if (!tagKey.test(key)) throw new Error(`options.errorReporting.tags: "${key}" is no tag name, which is up to 32 letters, digits and _ . : -`)
-    if (typeof value !== 'string' || value.trim() === '' || value.length > 200 || /[\n\r]/.test(value)) throw new Error(`options.errorReporting.tags.${key} must be text of one line, from 1 to 200 characters`)
+    if (!tagKey.test(key)) throw new Error(`${source}: "${key}" is no tag name, which is up to 32 letters, digits and _ . : -`)
+    if (typeof value !== 'string' || value.trim() === '' || value.length > 200 || /[\n\r]/.test(value)) throw new Error(`${source}.${key} must be text of one line, from 1 to 200 characters`)
   }
 }
 

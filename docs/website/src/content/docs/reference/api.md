@@ -321,6 +321,13 @@ export default defineConfig({
 - **Admin app:** uncaught errors and the errors of components that fail to draw. `/api/meta` names the DSN to every signed-in caller, as a browser app always shows its own. Only the app's own errors are sent: `build`, `build-shell` and `build-plugin` mark every script they write as the app's, and an error none of whose stack frames is in a marked script, such as one raised by a browser extension or a script the browser injects, is dropped. Under `dev`, whose scripts are not built, every error is sent.
 - Errors only, with no performance tracing. Before an event leaves, the values of authorization headers, cookies, passwords, tokens and other credentials, in fields and in URLs, are replaced by `[Filtered]`.
 - `environment` names the deployment in the tracker; without it the tracker's default, `production`. `errorReporting: false` turns reporting off whatever the environment says. A DSN that is no `http(s)` URL with a key and a project id stops startup.
+- `browser` sends the admin app's errors to a project of their own, as an app that keeps its pages' errors apart from its server's does: `dsn`, else `PROTOBASE_BROWSER_SENTRY_DSN`, else the server's DSN, and `tags` of the browser's own besides the shared ones. With a browser DSN alone, only the admin app reports. `browser: false` keeps the admin app from reporting while the server does.
+
+```ts
+export default defineConfig({
+  errorReporting: { release: process.env.COMMIT, browser: { dsn: process.env.PAGES_DSN, tags: { page: 'console' } } },
+})
+```
 
 #### Whose an error is
 

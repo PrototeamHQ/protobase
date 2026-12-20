@@ -67,7 +67,7 @@ export type AdminOptions = {
   /**
    * Where the app's errors go: the server's 500s, stopped queries and crashes, and the admin app's errors in the
    * browser (see `ErrorReportingOptions`). Defaults to the DSN the platform passes in `PROTOBASE_SENTRY_DSN`; `false`
-   * turns it off.
+   * turns it off. `browser` sends the admin app's errors to a project of their own.
    */
   errorReporting?: ErrorReportingOptions | false
   /**

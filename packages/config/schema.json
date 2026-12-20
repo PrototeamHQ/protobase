@@ -271,7 +271,7 @@
       ]
     },
     "errorReporting": {
-      "description": "Where the app's errors go: the server's 500s, stopped queries and crashes, and the admin app's errors in the\nbrowser (see `ErrorReportingOptions`). Defaults to the DSN the platform passes in `PROTOBASE_SENTRY_DSN`; `false`\nturns it off.",
+      "description": "Where the app's errors go: the server's 500s, stopped queries and crashes, and the admin app's errors in the\nbrowser (see `ErrorReportingOptions`). Defaults to the DSN the platform passes in `PROTOBASE_SENTRY_DSN`; `false`\nturns it off. `browser` sends the admin app's errors to a project of their own.",
       "anyOf": [
         {
           "const": false
@@ -1204,6 +1204,45 @@
           ]
         },
         "release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
+        },
+        "browser": {
+          "anyOf": [
+            {
+              "const": false
+            },
+            {
+              "$ref": "#/definitions/BrowserReportingOptions"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "BrowserReportingOptions": {
+      "type": "object",
+      "properties": {
+        "dsn": {
           "anyOf": [
             {
               "type": "string"
