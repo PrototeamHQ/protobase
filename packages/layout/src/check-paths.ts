@@ -111,7 +111,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
       if (texts && typeof line.text === 'string') for (const path of templatePlaceholders(line.text)) resolveIn(`${prop} ${at + 1}`, path)
     }
   }
-  if (node.type === 'Input' && typeof node.props.disabled === 'string') condition('disabled', node.props.disabled)
+  if ((node.type === 'Input' || node.type === 'ChoiceButton') && typeof node.props.disabled === 'string') condition('disabled', node.props.disabled)
   if (node.type === 'Answered' && typeof node.props.focus === 'string') condition('focus', node.props.focus)
   if (formBlocks.has(node.type)) {
     lines('value', node.props.value, false)

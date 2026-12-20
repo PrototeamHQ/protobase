@@ -27,6 +27,8 @@ export type DialogProps = {
   submit?: TextLine[]
   /** The button that closes a last dialog that only shows something, such as steps to copy: "Close" by default, such as "Done". */
   close?: string
+  /** `false` draws no button of its own, its `ChoiceButton`s answering it, such as a plan's tiles; Cancel is then Close, or `close`. */
+  button?: false
   children?: LayoutChildren
 }
 

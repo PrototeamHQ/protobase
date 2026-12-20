@@ -116,6 +116,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const last = index === parts.length - 1
   // A last dialog whose button would run nothing only shows something, such as steps to follow: it has Close alone
   const shows = last && part.calls.length === 0 && !go
+  // One its ChoiceButtons answer has no button of its own, Close beside theirs
+  const answeredByChoices = (model.tree as LayoutNode).props.button === false
   // A condition over its form, such as `NOT @form.valid`, holds its buttons while it holds; its button's words may read
   // the form too, such as `@form.sending`
   const { submitDisabled, submit: words } = (model.tree as LayoutNode).props as Pick<DialogProps, 'submitDisabled' | 'submit'>
@@ -202,7 +204,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
             onClose={onCancel}
             actions={
-              shows ? (
+              shows || answeredByChoices ? (
                 <>
                   <Button onClick={onCancel}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>
                   {buttons}

@@ -4,7 +4,7 @@
 // one draws again when that value alone changes.
 
 /** What `@form.<state>` reads of the form around it, next to `@form.<input>`; no input may take one of these names. */
-export const formStates = ['filled', 'answered', 'valid', 'dirty', 'sending', 'failed', 'sent', 'errors', 'has'] as const
+export const formStates = ['filled', 'answered', 'valid', 'dirty', 'sending', 'failed', 'sent', 'error', 'errors', 'has'] as const
 
 /** What `@action.<name>.<state>` reads of an action's runs since the page opened. */
 export const actionStates = ['running', 'failed', 'error', 'ran', 'answer'] as const
