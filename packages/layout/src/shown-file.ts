@@ -20,6 +20,12 @@ export type ShownFileProps = {
   detail?: string
   /** An AIP-160 condition over the list's records, such as `isNull(verdict)`: where it opens, and where it moves on to. */
   next?: string
+  /**
+   * The relation fields of the list's records whose records hold the files a file finds by name, nearest first, such as
+   * `['go_id', 'task_id']`: the go's files, then the task's. It reads them with each record, over the view's
+   * `.siblings([...])` of `source`.
+   */
+  siblings?: string[]
   children?: LayoutChildren
 }
 
@@ -27,12 +33,14 @@ export const ShownFile = defineBlock<ShownFileProps>('ShownFile', false)
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
+const siblingsOf = (node: LayoutNode) => (Array.isArray(node.props.siblings) ? node.props.siblings.filter((name): name is string => typeof name === 'string') : [])
+
 /** The fields of the list's records a `ShownFile` reads itself: its file, its name and detail, and what `next` compares. */
 export const shownFileFields = (node: LayoutNode): string[] => {
   if (node.custom || node.type !== 'ShownFile') return []
   const next = text(node.props.next)
   const parsed = next === undefined ? undefined : parseCondition(next)
-  return [String(node.props.source), ...[node.props.label, node.props.detail].flatMap((name) => text(name) ?? []), ...(parsed?.ok ? parsed.paths : [])]
+  return [String(node.props.source), ...[node.props.label, node.props.detail].flatMap((name) => text(name) ?? []), ...(parsed?.ok ? parsed.paths : []), ...siblingsOf(node)]
 }
 
 /**
@@ -50,6 +58,13 @@ export const shownFileProblems = (node: LayoutNode, scope: Scope, models: Record
     const name = text(node.props[prop])
     if (name !== undefined && !Object.hasOwn(model.fields, name)) problems.push(`${prop}: "${name}" is no field of ${model.name}`)
   }
+  // The viewer reads the sibling records by each relation, as a view's `.siblings([...])`
+  for (const name of siblingsOf(node)) {
+    const relation = Object.hasOwn(model.fields, name) ? model.fields[name]! : undefined
+    if (!relation) problems.push(`siblings: "${name}" is no field of ${model.name}`)
+    else if (relation.type !== 'relation') problems.push(`siblings: "${name}" is ${relation.type}, not a relation`)
+    else if (!relation.filterable) problems.push(`siblings: "${name}" is not filterable, so its records cannot be read by it: mark it .filterable()`)
+  }
   const next = text(node.props.next)
   if (next === undefined) return problems
   const parsed = parseCondition(next)
@@ -62,6 +77,8 @@ export const pruneShownFile = (node: LayoutNode, model: ResourceModel | undefine
   if (!model || !Object.hasOwn(model.fields, String(node.props.source))) return null
   const props = { ...node.props }
   for (const prop of ['label', 'detail']) if (typeof props[prop] === 'string' && !Object.hasOwn(model.fields, props[prop])) delete props[prop]
+  // Siblings read by a relation the caller cannot read are left out of the search
+  if (Array.isArray(props.siblings)) props.siblings = siblingsOf(node).filter((name) => Object.hasOwn(model.fields, name))
   const next = text(props.next)
   const parsed = next === undefined ? undefined : parseCondition(next)
   if (parsed && (!parsed.ok || !parsed.paths.every((path) => Object.hasOwn(model.fields, path)))) delete props.next

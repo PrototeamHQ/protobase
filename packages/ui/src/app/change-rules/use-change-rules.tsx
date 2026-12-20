@@ -6,6 +6,7 @@ import { text } from '../change-confirm/messages'
 import { toFieldDraft } from '../../live/field-values'
 import { humanize } from '../../live/naming'
 import { useChangeHost } from './change-host'
+import { rootRecordOf, useScopeStack } from '../pages/record-scope'
 import { asksFirst, pickRule } from './pick-rule'
 
 /** What draws one of the fields a rule's dialog asks for: the form's own field editor. */
@@ -21,10 +22,12 @@ type ChangeRulesParams = { field: FieldModel; hints?: FieldViewModel; onChange: 
  */
 export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hintsOf }: ChangeRulesParams) => {
   const host = useChangeHost()
+  // The record page's own record, which a rule's `@root.<field>` reads
+  const root = rootRecordOf(useScopeStack())
   const [asking, setAsking] = useState<{ rule: FieldChangeRule; next: unknown; drafts: Record<string, unknown> }>()
 
   const change = (next: unknown) => {
-    const rule = host && pickRule(hints?.onChange, host.record, field.name, next)
+    const rule = host && pickRule(hints?.onChange, host.record, field.name, next, root)
     if (!rule) return onChange(next)
     if (!asksFirst(rule)) return void host.write({ [field.name]: next }, rule)
     setAsking({ rule, next, drafts: Object.fromEntries((rule.fields ?? []).map((name) => [name, toFieldDraft(host.model.fields[name]!, host.record[name])])) })
