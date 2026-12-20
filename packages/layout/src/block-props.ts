@@ -448,6 +448,8 @@ export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?:
   logoTint?: 'text'
   /** Shows the logo alone, as wide as it is, such as an app's wordmark, its children naming the link only for screen readers. */
   logoAlone?: boolean
+  /** With `to`, loads the page in full, as a new visit does, instead of opening it in place, such as leaving a flow for good. */
+  reload?: boolean
   children?: LayoutChildren
 }
 

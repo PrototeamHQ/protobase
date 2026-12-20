@@ -203,6 +203,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pa
     ...(node.type === 'Chart' ? chartStructureProblems(node) : []),
     ...(node.type === 'Link' ? linkProblems(node) : []),
     ...(node.type === 'Link' && node.props.logoAlone === true && node.props.logo === undefined ? ['logoAlone shows its logo alone; give it one with logo'] : []),
+    ...(node.type === 'Link' && node.props.reload === true && node.props.to === undefined ? ['reload loads a page of the app in full; it goes with to'] : []),
     // A link's or an action's logo, such as another app's beside its name in a menu
     ...(node.type === 'Link' || node.type === 'Action' ? pictureProblems('logo', node.props.logo) : []),
     ...(node.type === 'Action' ? listFailureProblems(node, scope) : []),

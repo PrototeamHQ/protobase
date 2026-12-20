@@ -1,11 +1,11 @@
 import type { LinkProps } from '@protobase/layout'
-import { appPath } from '@protobase/schema'
+import { appPath, type AppAddress } from '@protobase/schema'
 import { safeFieldUrl, scopeLookup } from '@protobase/layout'
-import { useContext } from 'react'
+import { useContext, type AnchorHTMLAttributes } from 'react'
 import { MetaContext } from '../../../data/meta-context'
 import { fillAddressFrom, fillText, hrefField, valueText } from '@protobase/schema/internal'
 import { useFormScope } from '../../dialogs/flow-form'
-import { AppLink } from '../../use-app-address'
+import { AppLink, useAppAddress } from '../../use-app-address'
 import { useContentSource } from '../in-resource'
 import { usePageParamValues } from '../page-params'
 import { useScopeStack, valueScopeOf } from '../record-scope'
@@ -66,6 +66,7 @@ const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menu
           {content ?? appPath(to)}
         </OutOfSourceLink>
       )
+    if (props.reload === true) return <FullLoadLink to={to} className={style} role={role} title={props.title}>{logo}{content ?? appPath(to)}</FullLoadLink>
     return <AppLink to={to} className={style} role={role} title={props.title}>{logo}{content ?? appPath(to)}</AppLink>
   }
   // A path on the app's origin is a page the server serves outside the app, loaded in full in this tab; a web address
@@ -73,4 +74,14 @@ const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menu
   const href = safeFieldUrl(filledHref(props.href ?? '', scopeLookup(scope)), schemes)
   if (href === undefined) return <span className={className} title={props.title}>{content ?? props.href}</span>
   return <a href={href} className={style} role={role} title={props.title} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noreferrer' })}>{logo}{content ?? href}</a>
+}
+
+// A link to a page of the app that the browser loads in full, as a new visit, since the router does not follow it
+const FullLoadLink = ({ to, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: AppAddress }) => {
+  const { href } = useAppAddress()
+  return (
+    <a href={href(to)} data-full-load="" {...rest}>
+      {children}
+    </a>
+  )
 }
