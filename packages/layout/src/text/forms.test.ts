@@ -3,6 +3,7 @@ import * as pageForm from '../page-form'
 import * as built from '../blocks'
 import * as lists from '../list-blocks'
 import { blockSpecs } from '../block-specs'
+import { DataColumn, DataTable } from '../data-table'
 import { Details, Summary } from '../details'
 import { Call } from '../call'
 import { Diff } from '../diff'
@@ -88,6 +89,8 @@ const samples: Record<string, LayoutNode> = {
   LinkedRecords: lists.LinkedRecords({ source: 'tag_ids', reference: 'tags', children: lists.RecordRepeater({ children: text }) }),
   FieldItems: lists.FieldItems({ source: 'labels', children: lists.RecordRepeater({ children: text }) }),
   RecordRepeater: lists.RecordRepeater({ children: text }),
+  DataTable: DataTable({ children: DataColumn({ label: 'Name', children: text }) }),
+  DataColumn: DataColumn({ label: 'Name', children: text }),
   LinkedRecord: lists.LinkedRecord({ source: 'worker_id', reference: 'workers', empty: 'Nobody' }),
   Details: Details({ children: [Summary({ children: 'More' }), text] }),
   Summary: Summary({ children: 'More' }),
