@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { declaredParams, pageParamValues, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
 import type { RouteTarget } from '../../primitives/route-link'
@@ -7,7 +7,15 @@ import { useAppAddress } from '../use-app-address'
 /** A change of a page's parameters by name; `undefined` takes one out of the address. */
 export type ParamChange = Readonly<Record<string, string | undefined>>
 
-type PageParamsRoute = { page: string; tab?: string; create?: string; given: Readonly<Record<string, string>>; values: Readonly<Record<string, string>> }
+type PageParamsRoute = {
+  page: string
+  tab?: string
+  create?: string
+  given: Readonly<Record<string, string>>
+  values: Readonly<Record<string, string>>
+  /** Chooses a `local` SelectInput's value, which the page holds alone, never its address. */
+  choose: (name: string, value: string) => void
+}
 
 const PageParamsContext = createContext<PageParamsRoute | null>(null)
 
@@ -29,8 +37,11 @@ export const PageParamsProvider = ({ page, tab, create, tree, given = noValues, 
   // What the page reads of its address without drawing it holds what it opened with, even once an address notice takes
   // it out of the address, as the page goes on from it, until the address gives it another value
   const [opened] = useState(() => Object.fromEntries(declaredParams(tree).flatMap((name) => (Object.hasOwn(given, name) ? [[name, given[name]!]] : []))))
-  const values = useMemo(() => pageParamValues(tree, { ...opened, ...given }), [tree, given, opened])
-  const route = useMemo(() => ({ page, ...(tab && { tab }), ...(create && { create }), given, values }), [page, tab, create, given, values])
+  // What a `local` SelectInput holds, the page's alone
+  const [local, setLocal] = useState<Readonly<Record<string, string>>>({})
+  const choose = useCallback((name: string, value: string) => setLocal((current) => ({ ...current, [name]: value })), [])
+  const values = useMemo(() => ({ ...pageParamValues(tree, { ...opened, ...given }), ...local }), [tree, given, opened, local])
+  const route = useMemo(() => ({ page, ...(tab && { tab }), ...(create && { create }), given, values, choose }), [page, tab, create, given, values, choose])
   return <PageParamsContext.Provider value={route}>{children}</PageParamsContext.Provider>
 }
 
@@ -65,5 +76,5 @@ export const usePageParamsIfAny = () => {
   }
   // A change the page makes in place, such as a form keeping its answers, which leaves no entry in the history
   const replace = (change: ParamChange) => go(pageAddress(route, change), { replace: true, keepScroll: true })
-  return { values: route.values, given: route.given, linkTo, replace }
+  return { values: route.values, given: route.given, linkTo, replace, choose: route.choose }
 }
