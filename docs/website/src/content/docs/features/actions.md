@@ -52,6 +52,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Refusals before the button](/reference/blocks/#action): An Action can say why its run failed on its button's left, in the button's line, in place of a toast.
 - [Confirming it's you beside the button](/reference/blocks/#action): An action that asks from its button asks for a recent strong sign-in there too, beside the button, instead of in a dialog over the page.
 - [A refusal in place of its part](/reference/blocks/#actiongroup): A part's action can fail in its place, its refusal in one red line where the part's text and buttons were, such as Try again.
+- [A go step that loads in full](/reference/dialogs/#flows): A flow can end by loading another page of the app in full, such as a dashboard after switching the organization.
 - [A flow that loads the page in full](/reference/dialogs/#flows): A flow can end by loading the page in full once its last call answered, for a page whose own code keeps what the call changed.
 - [Steps that end with Done](/reference/dialogs/#dialogs): A flow's last dialog that only shows something can name its one button, such as Done.
 - [Inputs that shape what is typed](/reference/dialogs/#inputs): A dialog's or a page form's input can turn what is typed into small letters as it is typed, take a pattern it must match, and refuse an answer left as it started.

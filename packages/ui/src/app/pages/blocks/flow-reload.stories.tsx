@@ -17,14 +17,18 @@ const session = createStaticSession('story-token', { id: 'story', email: 'story@
 
 const plan = page(
   'plan',
-  Page({ title: 'Plan', children: [Action({ name: 'resume_plan' }), Action({ name: 'cancel_plan' })] }),
+  Page({ title: 'Plan', children: [Action({ name: 'resume_plan' }), Action({ name: 'cancel_plan' }), Action({ name: 'open_dashboard' })] }),
   {
     actions: (a) => [
       a.flow('resume_plan', { label: 'Resume plan', reload: true, steps: [{ call: 'resume-plan' }] }),
       a.flow('cancel_plan', { label: 'Cancel plan', reload: true, steps: [{ dialog: 'cancel_plan' }, { call: 'cancel-plan' }] }),
+      // As staff's Open: the call works in another organization, then the dashboard loads in full for it
+      a.flow('open_dashboard', { label: 'Open', steps: [{ call: 'enter', name: 'entered' }, { go: { kind: 'page', page: 'dashboard', params: { organization: '{{@data.entered.id}}' } }, reload: true }] }),
     ],
   },
 ).toModel()
+
+const dashboard = page('dashboard', Page({ title: 'Dashboard', params: ['organization'], children: Text({ children: 'Organization {{@params.organization}}' }) })).toModel()
 
 const asked = dialog('cancel_plan', Dialog({ title: 'Cancel plan', children: Text({ children: 'The plan ends at the close of this period.' }) })).toModel()
 const dialogs: DialogModel[] = [{ ...asked, reads: compileReadPlan(asked.tree, { models: {} }).plan }]
@@ -35,16 +39,16 @@ const happened: string[] = []
 const Console = () => {
   const [client] = useState(() => {
     happened.length = 0
-    const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...plan, reads: compileReadPlan(plan.tree, { models: {} }).plan }], dialogs }).client
+    const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...plan, reads: compileReadPlan(plan.tree, { models: {} }).plan }, { ...dashboard, reads: compileReadPlan(dashboard.tree, { models: {} }).plan }], dialogs }).client
     const invoke = async (name: string) => {
       happened.push(name)
-      return {}
+      return name === 'enter' ? { id: 'o7' } : {}
     }
     return { ...base, invoke } as unknown as typeof base
   })
   return (
     <div className="h-screen">
-      <ReloadPageProvider reload={() => happened.push('reload')}>
+      <ReloadPageProvider reload={() => happened.push('reload')} load={(path, replace) => happened.push(`load ${path}${replace ? ' in place' : ''}`)}>
         <App client={client} auth={session} initialUrl="/plan" />
       </ReloadPageProvider>
     </div>
@@ -68,5 +72,10 @@ export const Checks: StoryObj = {
     const asking = within(await body.findByRole('dialog', { name: 'Cancel plan' }))
     await userEvent.click(asking.getByRole('button', { name: 'Cancel plan' }))
     await waitFor(() => expect(happened).toEqual(['resume-plan', 'reload', 'cancel-plan', 'reload']))
+
+    // A go step with reload loads its place in full, rather than opening it in the page
+    await userEvent.click(canvas.getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(happened.slice(4)).toEqual(['enter', 'load /dashboard?organization=o7']))
+    expect(canvas.getByRole('heading', { name: 'Plan' })).toBeVisible()
   },
 }

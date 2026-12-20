@@ -2,6 +2,7 @@ import { fillAddressFrom, goTarget, goText } from '@protobase/schema/internal'
 import { useAppAddress } from '../use-app-address'
 import { text } from '../pages/messages'
 import type { GoStep } from './flow-steps'
+import { useLoadPage } from './reload-page'
 
 /** Opens `href` in a new tab that gets neither the app's window nor its address. */
 const newTab = (href: string) => window.open(href, '_blank', 'noopener,noreferrer')
@@ -13,12 +14,15 @@ const newTab = (href: string) => window.open(href, '_blank', 'noopener,noreferre
  */
 export const useFlowGo = () => {
   const { go, href, open } = useAppAddress()
+  const load = useLoadPage()
   return (step: GoStep, lookup: (path: string) => unknown) => {
     // In place of this page in the history, where the page is scrolled, as the page's own address changing
     const inPlace = step.replace === true ? { replace: true, keepScroll: true } : undefined
     if (typeof step.go !== 'string') {
       const to = fillAddressFrom(step.go, lookup)
       if (step.newTab) newTab(href(to))
+      // A place loaded in full, as the browser loads a new address, for a page that reads the session once
+      else if (step.reload) load(href(to), step.replace === true)
       else go(to, inPlace)
       return
     }
@@ -26,6 +30,7 @@ export const useFlowGo = () => {
     if (!target) throw new Error(text('goRefused'))
     if ('path' in target) {
       if (step.newTab) newTab(target.path)
+      else if (step.reload) load(target.path, step.replace === true)
       else open(target.path, inPlace)
       return
     }
