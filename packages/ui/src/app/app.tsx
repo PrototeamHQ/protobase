@@ -94,6 +94,7 @@ import { useStatusMenu } from '../status/use-status-menu'
 import { useStatuses } from '../status/use-statuses'
 import { ShellFrames } from './frames/shell-frames'
 import { ShellDataProvider } from './shell-slots/shell-data'
+import { useShellReads } from './shell-slots/shell-reads'
 import { ShellActions } from './shell-slots/shell-actions'
 import { ShellTrees, ShellTreesBanner } from './shell-slots/shell-trees'
 
@@ -212,16 +213,17 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // The bell is there when `/meta` names it, for someone signed in as themselves: the history is theirs alone, so staff
   // signed in as them and visitors have none.
   const bell = meta.bell && user && !staff && <ShellBell own={shell?.bell} />
+  const shellAnswers = useShellReads(meta.shell?.data)
   // The app's own shell from `/meta`: its top bar's trees and actions, and the banner's trees below the bar
   // and the shell's function reads, which both regions read as `@data.<name>`
   const shellTop = (meta.shell?.topBar || meta.shell?.actions) && (
-    <ShellDataProvider reads={meta.shell.data}>
+    <ShellDataProvider answers={shellAnswers}>
       {meta.shell.topBar && <ShellTrees trees={meta.shell.topBar} />}
       {meta.shell.actions && <ShellActions actions={meta.shell.actions} />}
     </ShellDataProvider>
   )
   const shellBanner = meta.shell?.banner && (
-    <ShellDataProvider reads={meta.shell.data}>
+    <ShellDataProvider answers={shellAnswers}>
       <ShellTreesBanner trees={meta.shell.banner} label={meta.appName} />
     </ShellDataProvider>
   )
