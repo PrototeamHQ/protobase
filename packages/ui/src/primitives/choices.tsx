@@ -7,20 +7,21 @@ export type ChoiceOption<T extends string> = { value: T; label: string; descript
 
 /**
  * `name` groups the radio buttons, so that the arrow keys move between them; `label` names the group for screen
- * readers. A disabled option shows and cannot be chosen.
+ * readers; with `legend` the group is a fieldset whose legend shows `label`, which a screen reader calls a group, in place
+ * of a radio group it names. A disabled option shows and cannot be chosen.
  */
-export type ChoicesProps<T extends string> = { name: string; label?: string; options: Array<ChoiceOption<T>>; value: T | undefined; onChange: (value: T) => void; look?: 'outline' | 'radio' | 'ring' }
+export type ChoicesProps<T extends string> = { name: string; label?: string; options: Array<ChoiceOption<T>>; value: T | undefined; onChange: (value: T) => void; look?: 'outline' | 'radio' | 'ring'; legend?: boolean }
 
 /**
  * One of a few options, each a card of its own row with a line that says what it means; the chosen one is outlined,
  * or with `look` `radio` each card shows its radio button before its name, which alone marks the chosen one; `ring`
  * shows the radio and rings the chosen card. Each line of a card's `details` is a line of its own under its description.
  */
-export const Choices = <T extends string>({ name, label, options, value, onChange, look = 'outline' }: ChoicesProps<T>) =>
+export const Choices = <T extends string>({ name, label, options, value, onChange, look = 'outline', legend = false }: ChoicesProps<T>) =>
   look === 'radio' || look === 'ring' ? (
-    <RadioCards name={name} {...(label !== undefined && { label })} options={options} value={value} onChange={onChange} ringed={look === 'ring'} />
+    <RadioCards name={name} {...(label !== undefined && { label })} options={options} value={value} onChange={onChange} ringed={look === 'ring'} legend={legend} />
   ) : (
-  <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
+  <Group label={label} legend={legend} className="flex flex-col gap-2">
     {options.map((option) => (
       <label
         key={option.value}
@@ -36,8 +37,21 @@ export const Choices = <T extends string>({ name, label, options, value, onChang
         {option.pictures && <span className="mt-2 block">{option.pictures}</span>}
       </label>
     ))}
-  </div>
+  </Group>
 )
+
+// The group around the cards: a radio group that `label` names, or with `legend` a fieldset whose legend shows it
+const Group = ({ label, legend, className, children }: { label: string | undefined; legend: boolean; className: string; children: ReactNode }) =>
+  legend ? (
+    <fieldset className="m-0 min-w-0 border-0 p-0">
+      <legend className="mb-1.5 font-medium text-foreground">{label}</legend>
+      <div className={className}>{children}</div>
+    </fieldset>
+  ) : (
+    <div role="radiogroup" aria-label={label} className={className}>
+      {children}
+    </div>
+  )
 
 // A card's lines under its description, each its own
 const Details = ({ lines }: { lines: string[] | undefined }) =>
@@ -53,11 +67,11 @@ const Details = ({ lines }: { lines: string[] | undefined }) =>
 
 // Each card's radio before its name, the line under the name; the chosen card looks as the others but for its radio,
 // or with `ringed` a ring around it
-const RadioCards = <T extends string>({ name, label, options, value, onChange, ringed = false }: Omit<ChoicesProps<T>, 'look'> & { ringed?: boolean }) => {
+const RadioCards = <T extends string>({ name, label, options, value, onChange, ringed = false, legend = false }: Omit<ChoicesProps<T>, 'look'> & { ringed?: boolean }) => {
   // In a compact form, shorter cards closer together, and a smaller radio
   const compact = useDensity() === 'compact'
   return (
-  <div role="radiogroup" aria-label={label} className={cn('flex flex-col', compact ? 'gap-2' : 'gap-3')}>
+  <Group label={label} legend={legend} className={cn('flex flex-col', compact ? 'gap-2' : 'gap-3')}>
     {options.map((option) => (
       <label
         key={option.value}
@@ -77,6 +91,6 @@ const RadioCards = <T extends string>({ name, label, options, value, onChange, r
         </span>
       </label>
     ))}
-  </div>
+  </Group>
 )
 }
