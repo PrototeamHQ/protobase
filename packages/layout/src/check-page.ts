@@ -229,8 +229,10 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (model) problems.push(...revealProblems(node, model, reveals))
       break
     case 'FileInput': {
-      const send = node.props.send as { function?: unknown } | undefined
+      const send = node.props.send as { function?: unknown; failed?: { to?: AppAddress } } | undefined
       if (functions && send && typeof send.function === 'string' && !functions.has(send.function)) problems.push(`send: no function "${send.function}"; add functions/${send.function}.ts`)
+      // The link it ends on leads where the app has, its slots reading the call's answer, unchecked as a form's go is
+      if (send?.failed?.to && !anyLinks) problems.push(...addressErrors(send.failed.to, { models, pages, placeholderError: () => undefined, createPages }).map((error) => `send: failed: to: ${error}`))
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
     }
