@@ -5,13 +5,13 @@ import { useSetOpen } from '../../state/page-state'
 import { useHolds } from '../../state/state-reads'
 import { propsOf, type BlockProps } from './block-props'
 
-/** An `Open`: a link-styled button that opens the part `@open.<name>` shows, saying whether it is open. */
+/** An `Open`: a link-styled button that opens the part `@open.<name>` shows, saying whether it is open unless `expanded` is false. */
 export const OpenBlock = ({ node, className }: BlockProps) => {
-  const { name, label } = propsOf<OpenProps>(node)
+  const { name, label, expanded } = propsOf<OpenProps>(node)
   const setOpen = useSetOpen()
   const open = useHolds(`@open.${name}`)
   return (
-    <button type="button" aria-expanded={open} className={cn('font-medium text-primary-text hover:underline', className)} onClick={() => setOpen(name, true)}>
+    <button type="button" {...(expanded !== false && { 'aria-expanded': open })} className={cn('font-medium text-primary-text hover:underline', className)} onClick={() => setOpen(name, true)}>
       {label}
     </button>
   )
