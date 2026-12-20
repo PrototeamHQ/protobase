@@ -36,6 +36,12 @@ export type PageProps = {
    * is `@params.<name>` in its conditions, slots, function reads' queries, form bodies and links.
    */
   params?: string[]
+  /**
+   * Switches the session, as the page opens, to the organization the address names in `param`, by its id or slug, such
+   * as an app's Upgrade link with `?workspace=acme`, then reads afresh; one the person is no member of shows `notMember`
+   * in place of the page. `param` is one of `params`.
+   */
+  organization?: { param: string; notMember: string }
   children?: LayoutChildren
 }
 export type GridProps = { columns?: 1 | 2 | 3 | 4; span?: GridSpan; children?: LayoutChildren }
