@@ -1,5 +1,5 @@
 import { enumLabel, type FieldModel, type FieldViewModel } from '@protobase/schema'
-import { bytesText, exactBytesText } from '@protobase/layout'
+import { bytesText, durationText, exactBytesText } from '@protobase/layout'
 import { formatDate, formatDateTime, formatRelativeTime } from '../format/date'
 import { viewerZone, zoneLabel } from '../format/zone'
 import { fileShown } from './file-values'
@@ -16,6 +16,8 @@ const affixed = (text: string, hints: FieldViewModel) => `${hints.prefix ?? ''}$
  */
 export const displayValue = (field: FieldModel, value: unknown, hints: FieldViewModel = {}, zone = viewerZone(), now = Date.now()) => {
   if (value === null || value === undefined || value === '') return '—'
+  // A span of time in milliseconds, after the view's prefix, such as `for 1.8 s`
+  if (hints.format === 'duration' && (field.type === 'integer' || field.type === 'bigint' || field.type === 'decimal')) return affixed(durationText(value, formatTag()), hints)
   switch (field.type) {
     case 'boolean':
       if (hints.format === 'icon') return value === true ? (hints.iconLabel ?? message('yes')) : '—'
