@@ -1,3 +1,4 @@
+import { cn } from '../../lib/cn'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { countedText, formAnswerName, isLayoutNode, scopeValue, type AnswerAgainProps, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
@@ -11,6 +12,7 @@ import { recordKey } from '../../live/model-helpers'
 import { FormErrorLines, FormErrors } from '../dialogs/errors-block'
 import { failureErrors } from '../dialogs/form-errors'
 import { FormButton } from '../state/form-button'
+import { DensityProvider } from '../../primitives/density'
 import { useHolds } from '../state/state-reads'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
 import { useFlowGo } from '../dialogs/flow-go'
@@ -51,7 +53,10 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, failure, leaveOut } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, failure, leaveOut, density } = propsOf<FormProps>(node)
+  const compact = density === 'compact'
+  // Its parts one under another, closer in a compact form, which keeps that room under classes of its own too
+  const stacked = compact ? (className ? cn(className, 'space-y-3') : 'flex flex-col gap-3') : (className ?? 'flex flex-col gap-4')
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -169,6 +174,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
       setRound((count) => count + 1)
     } }}>
     <KeptFilesProvider value={kept.value}>
+    <DensityProvider value={compact ? 'compact' : 'default'}>
     <FlowFormProvider key={round} tree={node} {...(given && round === 0 && { given })} {...(typeof errorTitle === 'string' && { errorTitle })}>
       {(form) => {
         // The kept files go after the call, and a failure keeps what it answered, so sending them again calls nothing twice
@@ -214,7 +220,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           const lookup = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: unsent.done.answer } }, path)
           const said = unsent.error instanceof Error ? unsent.error.message : createText('fileNotSent')
           return (
-            <div className={className ?? 'flex flex-col gap-4'}>
+            <div className={stacked}>
               <p role="alert" className="text-body text-danger-text">
                 {fillText(ending.text, (path) => valueText(lookup(path)))}: {said}
               </p>
@@ -230,7 +236,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
         }
         if (unsent) {
           return (
-            <div className={className ?? 'flex flex-col gap-4'}>
+            <div className={stacked}>
               <ErrorBanner title={createText('fileNotSent')} error={unsent.error} />
               <div>
                 <Button variant="primary" loading={running} onClick={() => void afterCall(unsent.done, unsent.files)}>
@@ -242,7 +248,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
         }
         if (sent) {
           return (
-            <div className={className ?? 'flex flex-col gap-4'}>
+            <div className={stacked}>
               {answeredAt >= 0 && children[answeredAt]}
               {target && sent.made.length > 0 && <MadeLinks model={target} view={views[target.name]} records={sent.made} {...(madeWith !== undefined && { related: madeWith })} />}
             </div>
@@ -253,7 +259,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           <form
             id={formId}
             noValidate
-            className={className ?? 'flex flex-col gap-4'}
+            className={stacked}
             onSubmit={(event) => {
               event.preventDefault()
               void onSubmit()
@@ -268,7 +274,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
               {row === true ? <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-end [&>*]:min-w-0 sm:[&>*]:flex-1">{inputs}</div> : inputs}
               {!row && failure === 'line' && <FormErrorLines />}
               {/* Its button, and what sits beside it, such as a link back */}
-              <div className="flex flex-wrap items-center gap-3">
+              <div className={cn('flex flex-wrap items-center', compact ? 'gap-2' : 'gap-3')}>
                 <FormButton variant="primary" type="submit" loading={running} lines={lines} fallback={buttonWords(form)} {...(submitDisabled !== undefined && { disabledWhen: submitDisabled })} held={form.blocked || form.busy || problems > 0 || kept.missing} />
                 {slots.beside}
               </div>
@@ -278,6 +284,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
         )
       }}
     </FlowFormProvider>
+    </DensityProvider>
     </KeptFilesProvider>
     </AnsweringForm.Provider>
     </StashProvider>
