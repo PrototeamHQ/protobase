@@ -2088,6 +2088,8 @@ export type ViewModel = {
   chart?: ChartModel
   /** How the record page opens: as its form, a read view or a locked form; as its form when omitted. */
   recordMode?: RecordMode
+  /** How the record page draws its tabs: `pills`, the default, side by side in a box, or `underline`, words over a rule. */
+  tabStrip?: 'pills' | 'underline'
   /** When the help lines of its fields and sections show, unless their own `helpWhen` says; always when omitted. */
   helpWhen?: HelpWhen
   /** How the record page shows that a save went through. */

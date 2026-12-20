@@ -300,6 +300,15 @@ export class ViewBuilder<R extends {
   }
 
   /**
+   * How the record page draws its tabs (`l.tab`): `pills`, the default, side by side in a box, or `underline`, words
+   * over a rule under the one shown, as a composed page's `Tabs` are.
+   */
+  tabStrip(tabStrip: 'pills' | 'underline') {
+    if (tabStrip !== 'pills' && tabStrip !== 'underline') throw new Error(`.tabStrip() takes pills or underline, not ${String(tabStrip)}`)
+    return this.next({ tabStrip })
+  }
+
+  /**
    * When the help lines of the view's fields and sections show: `always`, the default, or only while the record is
    * `editing`, on its form; a field's `.help(text, { when })` or a section's `helpWhen` says otherwise for its own.
    */

@@ -501,7 +501,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
           </p>
         )}
         {tab && (
-          <RecordTabs tabs={tabs.map((each) => ({ title: each.title, to: recordAt(openGroups, atEdit, tabAt(tabs, each, addressedTab)), current: each === tab }))} />
+          <RecordTabs {...(view?.tabStrip && { strip: view.tabStrip })} tabs={tabs.map((each) => ({ title: each.title, to: recordAt(openGroups, atEdit, tabAt(tabs, each, addressedTab)), current: each === tab }))} />
         )}
         {tab && (
           <div key={`tab:${tab.title}`} className="divide-y divide-border">

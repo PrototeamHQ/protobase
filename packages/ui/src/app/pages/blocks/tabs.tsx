@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react'
 import type { TabsProps } from '@protobase/layout'
 import { propsOf, type BlockProps } from './block-props'
 import { cn } from '../../../lib/cn'
+import { underlineTabsClass } from '../../../primitives/underline-tabs'
 import { Link, useRouter } from '../../router'
 import { shownPageTab, tabsOf, usePageTabsRoute, type PageTabsRoute } from '../page-tabs'
 import { Problem } from '../problem'
@@ -54,14 +55,14 @@ const TabStrip = ({ node, children, className, route }: BlockProps & { route: Pa
           </option>
         ))}
       </select>
-      <nav aria-label={text('tabs')} className="hidden border-b md:block">
-        <ul className="flex gap-1">
+      <nav aria-label={text('tabs')} className="hidden md:block">
+        <ul className={underlineTabsClass.strip}>
           {tabs.map((tab) => (
             <li key={tab.name}>
               <Link
                 to={path(tab.name)}
                 aria-current={tab === shown ? 'page' : undefined}
-                className={cn('-mb-px inline-flex h-9 items-center whitespace-nowrap border-b-2 px-3 font-medium transition-colors', tab === shown ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+                className={underlineTabsClass.tab(tab === shown)}
               >
                 {tab.label}
               </Link>
