@@ -78,15 +78,16 @@ export const actions = {
    * While a call that follows a dialog runs, the dialog stays open and shows the call's errors under the inputs they name.
    * With `mailbox: true`, it sends from the person's own mailbox, and its dialog offers to connect one while none is linked.
    * With `quiet: true`, it ends without the done toast: its dialog closes and the page reads again. With `reload: true`,
-   * it ends by loading the page in full once its last call answered, and takes no go step.
+   * it ends by loading the page in full once its last call answered, and takes no go step. With `report`, its failure is
+   * reported to the app's error tracking too, with `tags` of its own, such as `{ tags: { button: 'open_button' } }`.
    * See [Flows](docs/website/src/content/docs/reference/dialogs.md#flows).
    */
-  flow: (name: string, o: ActionOptions & MailboxOption & { steps: FlowStep[]; quiet?: boolean; reload?: boolean }): ActionModel => {
+  flow: (name: string, o: ActionOptions & MailboxOption & { steps: FlowStep[]; quiet?: boolean; reload?: boolean; report?: true | { tags: Record<string, string> } }): ActionModel => {
     const errors = flowStepErrors(o.steps)
     if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
     // Loading the page in full is how the flow ends, as a go step is
     if (o.reload && o.steps.some((step) => 'go' in step)) throw new Error(`Action "${name}": reload ends the flow by loading this page in full, and a go step by going elsewhere; keep one, or load the go step's place in full with its own reload: true`)
-    return { ...named(name, o), run: { kind: 'flow', steps: structuredClone(o.steps) }, ...(o.mailbox && { mailbox: true }), ...(o.quiet && { quiet: true }), ...(o.reload && { reload: true }) }
+    return { ...named(name, o), run: { kind: 'flow', steps: structuredClone(o.steps) }, ...(o.mailbox && { mailbox: true }), ...(o.quiet && { quiet: true }), ...(o.reload && { reload: true }), ...(o.report && { report: structuredClone(o.report) }) }
   },
   /**
    * Sets fields of the record, as one update with its ETag, for example `{ status: 'paid' }`. It is not offered on a

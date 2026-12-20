@@ -8,6 +8,7 @@ import { useActionOutcome } from '../pages/action-outcome'
 import { useReportRun } from '../state/action-runs'
 import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
 import { useReloadPage } from '../dialogs/reload-page'
+import { reportFlowFailure } from '../dialogs/flow-report'
 import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
@@ -88,6 +89,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   // An `Action` block that shows its own failure takes it
   const fail = (error: unknown) => {
     if (error instanceof StepUpDeclined) return
+    // A flow that asks for it reports its failure, however it is then shown
+    reportFlowFailure(action, error)
     report.failed(action.name, error)
     if (error instanceof FlowEnded || outcome.failed(error)) return
     toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
