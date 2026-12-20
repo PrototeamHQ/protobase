@@ -70,3 +70,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [A dialog its tiles answer](/reference/dialogs/#dialogs): A dialog can be answered by the buttons of its tiles alone, a tile's button held by a condition, and a refusal shown in the tile pressed.
 - [Fixed text after an input](/reference/dialogs/#inputs): An input can show fixed text after what is typed, such as the domain an address sits under.
 - [Bodies that leave a key out](/reference/blocks/#form): A form can leave a key out of what it sends for one answer, such as adding yourself or someone else.
+- [Dialogs that stay open, and their other buttons](/reference/dialogs/#more-buttons): A dialog can stay open to say how its calls went, a select can say why it offers nothing, and a dialog's other button can sit at its start, say it is busy and show its answer or refusal under the inputs.
