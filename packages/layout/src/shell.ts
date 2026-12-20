@@ -59,6 +59,11 @@ export type ShellRead = { function: string; query?: Record<string, string | numb
 export type ShellModel = {
   /** Trees drawn at the end of the top bar, before its built-in buttons. */
   topBar: LayoutNode[]
+  /**
+   * Trees drawn after everything else the app puts in the top bar, its browser plugins' top-bar actions too, before its
+   * built-in buttons: an item that stays last, such as Connect AI after Upgrade.
+   */
+  topBarEnd: LayoutNode[]
   /** Trees drawn in a banner below the top bar, across the page. */
   banner: LayoutNode[]
   /** The app's own actions in the top bar: links, and flows of dialogs, calls and a go step, on no record. */
@@ -73,6 +78,8 @@ export type ShellActions = Pick<ViewActions, 'link' | 'flow'>
 
 export type ShellOptions = {
   topBar?: LayoutNode
+  /** A tree drawn after everything else the app puts in the top bar; see `ShellModel.topBarEnd`. */
+  topBarEnd?: LayoutNode
   banner?: LayoutNode
   actions?: (a: ShellActions) => ActionModel[]
   data?: Record<string, ShellRead>
@@ -153,11 +160,12 @@ const pollProblems = (name: string, poll: ShellReadPoll): string[] => {
 export const shell = (options: ShellOptions): ShellSource => {
   const actions = options.actions?.(shellActions) ?? []
   const names = new Set(actions.map((action) => action.name))
-  const problems = [...treeProblems('topBar', options.topBar, names), ...treeProblems('banner', options.banner, names), ...readProblems(options.data ?? {}), ...signInReadProblems(options.signIn ?? {})]
+  const problems = [...treeProblems('topBar', options.topBar, names), ...treeProblems('topBarEnd', options.topBarEnd, names), ...treeProblems('banner', options.banner, names), ...readProblems(options.data ?? {}), ...signInReadProblems(options.signIn ?? {})]
   if (problems.length > 0) throw new Error(`The shell is not a valid layout:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   const { prefill, redeem, notice, data: signInData } = options.signIn ?? {}
   const model: ShellModel = {
     topBar: options.topBar ? [options.topBar] : [],
+    topBarEnd: options.topBarEnd ? [options.topBarEnd] : [],
     banner: options.banner ? [options.banner] : [],
     actions,
     data: options.data ?? {},

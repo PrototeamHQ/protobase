@@ -221,11 +221,17 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // The app's own shell from `/meta`: its top bar's trees and actions, and the banner's trees below the bar
   // and the shell's function reads, which both regions read as `@data.<name>`
   // An action a tree of the shell places, such as in a menu, is no button of the bar's own
-  const shellBar = meta.shell?.actions && barActions(meta.shell.actions, [...(meta.shell.topBar ?? []), ...(meta.shell.banner ?? [])])
+  const shellBar = meta.shell?.actions && barActions(meta.shell.actions, [...(meta.shell.topBar ?? []), ...(meta.shell.topBarEnd ?? []), ...(meta.shell.banner ?? [])])
   const shellTop = (meta.shell?.topBar || meta.shell?.actions) && (
     <ShellDataProvider answers={shellAnswers} {...(meta.shell.actions && { actions: meta.shell.actions })}>
       {meta.shell.topBar && <ShellTrees trees={meta.shell.topBar} />}
       {shellBar && shellBar.length > 0 && <ShellActions actions={shellBar} />}
+    </ShellDataProvider>
+  )
+  // What the shell keeps last in the bar, after the browser plugins' own actions too
+  const shellTopEnd = meta.shell?.topBarEnd && (
+    <ShellDataProvider answers={shellAnswers} {...(meta.shell.actions && { actions: meta.shell.actions })}>
+      <ShellTrees trees={meta.shell.topBarEnd} />
     </ShellDataProvider>
   )
   const shellBanner = meta.shell?.banner && (
@@ -413,7 +419,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
       sidebarNotice={<NewVersionBanner />}
       banner={(staff || pluginNotice || onReplica || shellBanner) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{pluginNotice && <PluginNotice off={pluginsOff} />}{onReplica && <ReplicaNotice />}{shellBanner}</>}
       search={search.available && inOrganization ? { placeholder: search.placeholder, text: search.text, onTextChange: search.setText, query: search.query, loading: search.loading, groups: search.groups, onSelect: open } : undefined}
-      actions={(shellTop || Actions || bell || reloadButton || runtimeButton || assistantButton) && <>{shellTop}{Actions && <CustomBoundary name="shell.actions" fallback={null}><Actions /></CustomBoundary>}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
+      actions={(shellTop || Actions || shellTopEnd || bell || reloadButton || runtimeButton || assistantButton) && <>{shellTop}{Actions && <CustomBoundary name="shell.actions" fallback={null}><Actions /></CustomBoundary>}{shellTopEnd}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
       overlays={
         <>
           {status.dialog}

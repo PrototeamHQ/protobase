@@ -28,6 +28,7 @@ export const appShell = shell({
 | `shell(...)` | |
 | --- | --- |
 | `topBar` | A tree drawn at the end of the top bar, before its built-in buttons such as the bell. |
+| `topBarEnd` | A tree drawn after everything else the app puts in the top bar, its browser plugins' top-bar actions included, before the built-in buttons: an item that stays last, such as Connect AI after a plugin's Upgrade. It is checked and served as `topBar` is. |
 | `banner` | A tree drawn across the page below the top bar. |
 | `actions` | The app's own [actions](#actions) in the top bar. |
 | `data` | [Function reads](#function-reads) the trees and actions read as `@data.<name>`. |
