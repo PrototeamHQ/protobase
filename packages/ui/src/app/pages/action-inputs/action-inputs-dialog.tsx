@@ -120,7 +120,7 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
       actions={
         <>
           <Button onClick={onCancel}>{text('cancel')}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={mailbox.blocked}>
+          <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={mailbox.blocked || (wording?.waitsForAnswers === true && Object.keys(refusedAnswers(action.inputs, values, boxes)).length > 0)}>
             {label}
           </Button>
         </>
@@ -140,7 +140,7 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
         {wordedInputs(action.inputs, wording)
           .filter((input) => shown.has(input.name))
           .map((input) => (
-            <Field key={input.name} label={input.label} required={input.required} help={input.help} error={errors[input.name]}>
+            <Field key={input.name} label={input.label} labelHidden={input.labelHidden === true} required={input.required} help={input.help} error={errors[input.name]}>
               <InputEditor input={input} held={draft[input.name]} invalid={Boolean(errors[input.name])} onChange={(next) => change(input.name, next)} boxes={boxes[input.name] ?? []} {...(wording?.inputs?.[input.name]?.empty !== undefined && { empty: wording.inputs[input.name]!.empty })} />
             </Field>
           ))}

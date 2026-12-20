@@ -41,3 +41,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Inputs without a label](/reference/dialogs/#inputs): A dialog's or a page form's input can show no label, and no lone required mark, where its own content names it, such as a checklist whose boxes say what each covers.
 - [Buttons held until answered](/reference/dialogs/#inputs): A dialog can hold its buttons until every input it shows is answered, such as Approve until each box of a sign-off is ticked.
 - [Held actions that look ready](/reference/blocks/#action): An Action held back only to explain why, such as a sign-off whose checklist is not written yet, can look as usual and show Cancel and its own button, disabled, in its dialog.
+- [Action dialogs that wait](/reference/blocks/#action): An Action's dialog can show an input with no label and hold its button until every input is answered, such as a sign-off's Approve.

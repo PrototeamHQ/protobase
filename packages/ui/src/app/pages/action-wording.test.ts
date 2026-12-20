@@ -30,4 +30,9 @@ describe("an Action block's wording of its dialog", () => {
     ])
     expect(wordedInputs([note], undefined)).toEqual([note])
   })
+
+  it('hides an input\'s label it words as false, and keeps that its dialog waits for its answers', () => {
+    expect(wordedInputs([checked], { inputs: { checked: { label: false, help: 'Tick each detail.' } } })).toEqual([{ ...checked, labelHidden: true, help: 'Tick each detail.' }])
+    expect(filledWording({ waitsForAnswers: true, inputs: { checked: { label: false } } }, value)).toEqual({ waitsForAnswers: true, inputs: { checked: { label: false } } })
+  })
 })

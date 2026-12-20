@@ -30,7 +30,7 @@ import { filledWording } from '../action-wording'
  * `disable` holds on the record, it shows disabled with its reasons, and opens a dialog that says why, offering the
  * actions they name. `onRun` hears the label it shows once the action succeeded.
  */
-export const ActionButton = ({ name, resource, logo, label, variant, title, disable, intro, inputs, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
+export const ActionButton = ({ name, resource, logo, label, variant, title, disable, intro, inputs, waitsForAnswers, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
   const values = useValueScope()
   const heard = useActionRan()
@@ -55,7 +55,7 @@ export const ActionButton = ({ name, resource, logo, label, variant, title, disa
     setLed(answers)
     setAsking(started)
   }
-  const wording = filledWording({ title, intro, inputs }, (path) => valueText(scopeValue(values, path)))
+  const wording = filledWording({ title, intro, inputs, waitsForAnswers }, (path) => valueText(scopeValue(values, path)))
   const held = action.action ? heldDisables(disable, action.record) : []
   if (held.length > 0) {
     const offers = [...new Set(held.flatMap((entry) => entry.offer ?? []))].map((offer) => <ActionButton key={offer} name={offer} {...(resource !== undefined && { resource })} variant="primary" />)
