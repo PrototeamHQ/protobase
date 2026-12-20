@@ -1326,13 +1326,31 @@ The tree sits in the page's own record, as a record page's [block tree](/referen
 | `FocusActions` | `names` | The view's declared actions it names show by name in the bar, at most two, while there is room; the others stay behind "...". A name the view does not declare stops the server at startup, and one the caller may not use is left out for them. |
 | `FocusNotice` | `level`, `actions` | A strip under the bar that pushes the surface down. One shows at a time, in the order `refused`, `conflict`, `draft`, `info`, the framework's own among them; put it in a `Show` to say when. `actions` are its buttons, at its end. |
 | `FocusPanel` | `name`, `title`, `side`, `opener` | A panel beside the surface, `end` by default, open while the record's address names it, `?panel=<name>`, so it is a link away and stays open on reload. Its X and Escape go to the address without it. `opener` puts a link that opens and closes it in that zone of the bar, named after its `title`. |
-| `ShownFile` | `source`, `label`, `detail`, `next` | Inside a `RelatedList` or `LinkedRecords`, one of its records at a time, such as the files a go waits on: its file field `source` fills the surface in the viewer for its media type, or a [file frame](/reference/frames/#a-field-or-a-file), and its children sit in that record, so an `Action` in a `FocusSlot` among them acts on it. The `mode` zone gets Previous, Next and a menu of every record, named by `label` (the file's name by default) with its `detail` in its value labels, each a real link to the record's address with `?item=<key>`, the record it shows. Without one it opens on the first where `next`, a condition over the records such as `isNull(verdict)`, holds, else the first. An action on a record where `next` held when it was first shown moves on to the next one after it where `next` holds, and a notice says so until the next action; none moves when no other is left. The [text form](/reference/layouts/#text-form) reads every record: its file's name and detail over its children. |
+| `ShownFile` | `source`, `label`, `detail`, `next` | Inside a `RelatedList` or `LinkedRecords`, one of its records at a time, such as the files a go waits on: its file field `source` fills the surface in the viewer for its media type, or a [file frame](/reference/frames/#a-field-or-a-file), and its children sit in that record, so an `Action` in a `FocusSlot` among them acts on it. The `mode` zone gets Previous, Next and a menu of every record, named by `label` (the file's name by default) with its `detail` in its value labels, each a real link to the record's address with `?item=<key>`, the record it shows. Without one it opens on the first where `next`, a condition over the records such as `isNull(verdict)`, holds, else the first. An action on a record where `next` held when it was first shown, or a change an [`EditField`](#editfield) among its children saved, moves on to the next one after it where `next` holds, and a notice says so until the next action; none moves when no other is left. The [text form](/reference/layouts/#text-form) reads every record: its file's name and detail over its children. |
 | `SearchPicker` | `resource`, `filter`, `sort`, `limit`, `label`, `detail`, `search`, `to` | A searchable list of the records `filter` finds, up to `limit` (50), each its `label` field over its `detail`, in their [value labels](/reference/ui-config/#names-and-columns). Each is a real link to `to`, its `{{field}}`s filled from the record, or to the record's own page, so picking one opens it; the record whose page it is on is marked. The arrow keys move through what the search finds, and Enter follows the link. It reads in one planned read, and works on any page. |
 | `InPlaceForm` | `submit`, `fields`, `resource`, `values` | A form that creates a record of `resource`, by default the record around it's, where it is drawn: the `fields` of the view's create form, its failure and a `submit` button, with `values` sent with each create, such as the record's key. It starts empty again once the record is made. It is left out for a caller who may not create, and keeps only the fields they may write, as `ModalForm` does. |
 
 **On a phone**, the bar keeps what must stay: the state, Save and "...", where the actions shown by name go too. A `FocusSlot` in `mode` or `primary` moves to a bar at the bottom of the page, in reach of the thumb, while the bar is narrow. A panel covers the screen, a notice's buttons wrap under its text, and the picker's rows are a finger's height.
 
 **In the [text form](/reference/layouts/#text-form)**, a focus page reads as its `label`'s heading over its surface and parts in order: a panel as a section under its `title`, open or not, a notice as a quote, a picker as a list of links to its records with their detail, from the records the caller read, and a form as its `submit` label. `FocusActions` reads as nothing: the actions are the record's, which its text lists with its actions.
+
+### EditField
+
+One field of the record around it, the nearest one, such as the verdict of the file a `ShownFile` shows or of each row of a `RecordRepeater`, edited in place by its field type's editor and saved at once with that record's ETag, without Edit or Save. It follows the field's [change rules](/reference/ui-config/#changes-that-ask-first): a rule's dialog fields save in the same write, and Cancel keeps the value it had. A refused save puts the value back and says why. A caller who may not change the record sees the value alone; one who cannot read the field gets no block.
+
+| Prop | |
+| --- | --- |
+| `source` | The field, of the record around it itself. Required. |
+| `label` | Default: the view's label of the field. |
+| `control` | `segmented`: an enum's or a boolean's values side by side, as buttons. |
+
+```tsx
+<ShownFile source="file" detail="verdict" next="isNull(verdict)">
+  <FocusSlot zone="primary"><EditField source="verdict" control="segmented" /></FocusSlot>
+</ShownFile>
+```
+
+The server stops at startup on one outside a record, on a field that record does not have or that is read-only, and on a control that does not fit the field. Its [text form](/reference/layouts/#text-form) is the field's label and value.
 
 ## Accounts
 

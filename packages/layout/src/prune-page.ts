@@ -251,6 +251,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       const kept = { defaults: node.props.defaults, ...(node.props.defaultsQuery !== undefined && { defaultsQuery: node.props.defaultsQuery }), ...(node.props.defaultsSeed !== undefined && { defaultsSeed: node.props.defaultsSeed }) }
       return { ...node, props: { ...props, ...(!undefaulted && node.props.defaults !== undefined && kept), ...(!unchecked && node.props.validate !== undefined && { validate: node.props.validate }) } }
     }
+    // It shows its field, which the caller must read; whether they may write it the record's permissions say where it draws
+    case 'EditField':
+      return readable(String(node.props.source)) ? node : null
     // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
     case 'FieldInput':
       return scope.root === undefined || readable(String(node.props.source)) ? node : null

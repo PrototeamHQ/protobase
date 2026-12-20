@@ -138,6 +138,7 @@ const samples: Record<string, LayoutNode> = {
   IncomingRecords: IncomingRecords({}),
   CreatePage: create.CreatePage({ title: 'New task', children: text }),
   FieldInput: create.FieldInput({ source: 'title', label: 'Title' }),
+  EditField: create.EditField({ source: 'title', label: 'Title' }),
   Section: create.Section({ title: 'The task', children: text }),
   Steps: create.Steps({ children: create.Step({ name: 'who', label: 'Who', children: text }) }),
   Step: create.Step({ name: 'who', label: 'Who', children: text }),

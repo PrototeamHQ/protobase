@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card, Field, Page, Show, Tab, Table, Tabs, Thread } from './blocks'
 import { Text } from './elements'
+import { EditField } from './create-page'
 import { component } from './component'
 import { SelectInput } from './page-params'
 import { RecordRepeater, RelatedList } from './list-blocks'
@@ -63,6 +64,26 @@ describe('recordBlocksFindings', () => {
     expect(findings(Card({ children: SelectInput({ source: 'window', choices: [{ id: '1h', name: 'Hour' }] }) })).problems).toEqual([
       `<Card> › <SelectInput source="window">: <SelectInput> sets the page's own address, and a record page's address is the record's; use l.tab for tabs`,
     ])
+  })
+})
+
+describe('a field edited in place', () => {
+  it('edits a field of the record around it, the nearest one', () => {
+    const notesWithEdits = RelatedList({ reference: 'task_notes', target: 'task_id', children: RecordRepeater({ children: EditField({ source: 'body' }) }) })
+    expect(findings(Card({ children: [EditField({ source: 'title' }), notesWithEdits] })).problems).toEqual([])
+  })
+
+  it('refuses a field the record around it does not have, one that is read-only, and a control that does not fit', () => {
+    expect(findings(Card({ children: [EditField({ source: 'nope' }), EditField({ source: 'id' }), EditField({ source: 'title', control: 'segmented' })] })).problems).toEqual([
+      '<Card> › <EditField source="nope">: "nope" is no field of tasks, the record around it',
+      '<Card> › <EditField source="id">: "id" is read-only on tasks, so it cannot be edited in place',
+      expect.stringMatching(/^<Card> › <EditField source="title">: .*segmented/),
+    ])
+  })
+
+  it('goes for a caller who cannot read its field', () => {
+    const access = { models: { ...models, tasks: { ...models.tasks, fields: { id: models.tasks.fields.id!, title: models.tasks.fields.title! } } }, permissions: {}, actions: input.actions }
+    expect(pruneRecordBlocks(Card({ children: [EditField({ source: 'title' }), EditField({ source: 'status' })] }), 'tasks', access)!.tree.children).toHaveLength(1)
   })
 })
 
