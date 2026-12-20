@@ -59,6 +59,8 @@ export type InputProps = InputBase & {
   changed?: boolean
   /** A condition, such as `@form.myself`, while which it is greyed and cannot be typed in. */
   disabled?: string
+  /** With `type` `checkbox`, `card` draws it as a bordered card: the box, its label in bold and its help beside it, which all tick it. */
+  look?: 'card'
   /**
    * While one of its lines holds, the value it shows and sends, greyed, its `{{…}}` slots filled where it draws, such as
    * `[{ when: '@form.myself', text: '{{@data.me.email}}' }]`; what was typed comes back once none holds.
