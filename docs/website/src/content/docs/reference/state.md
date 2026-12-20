@@ -3,7 +3,7 @@ title: Precise re-rendering with Protobase Blocks
 description: What the @ names in a block's conditions and slots read, and how each block draws again only when a value it names changes.
 ---
 
-The blocks of a page or a dialog read the state Protobase holds by name, in their `when` conditions and their `{{…}}` slots: whether a form is filled, whether an action runs, whether a read is still loading. Each block gets precise re-rendering for free. Its `@` names are known once its layout is parsed, so it subscribes once, to exactly those values, and draws again only when one of them changes. Several changes made together draw it once.
+The blocks of a page or a dialog read the state Protobase holds by name, in their `when` conditions and their `{{…}}` slots: whether a form is filled, whether an action runs, whether a read is still loading. Each block gets precise re-rendering for free. Its `@` names are known once its layout is parsed, so it subscribes once, to exactly those values, and a change of that state draws again only the blocks that name it. Several changes made together draw it once.
 
 ## Before and after
 
@@ -36,14 +36,15 @@ const RenameInvoice = () => {
 const ReferenceInput = memo(({ store }) => { /* reads its own value through another selector */ })
 ```
 
-The blocks do this by themselves. Each `Show` reads `@form.filled` or `@form.sending` and draws again only when that changes. The input draws again on its own typing, and nothing else does.
+The blocks do this by themselves. Each `Show` reads `@form.filled` or `@form.sending`, and a change of either draws again only the `Show` that names it.
 
 ## How it stays precise
 
 - A block's names are the `@` paths in its props, its children's text and its conditions, read once when the layout loads.
-- Each owner of state keeps a small store outside React: a dialog's form its own state, a page its actions' runs and its reads. A block subscribes, through React's `useSyncExternalStore`, to just the stores that hold one of its names.
-- Its snapshot is the list of the values it picked. A change that leaves each of them the same, by `Object.is`, keeps the snapshot it had, so React draws nothing. This is how a nanostores map store, read by its keys, behaves.
+- Each owner of state keeps a small store outside React: a dialog's form its own state, a page its actions' runs and its reads. A block subscribes to just the stores that hold one of its names.
+- Its snapshot is the list of the values it picked. A change that leaves each of them the same, by `Object.is`, keeps the snapshot it had, so React draws nothing.
 - React batches the changes of one event, so a block that names several values that change together draws once.
+- A dialog's answers, `@form.<input>` and `@data.<name>`, are read from the dialog's form itself, not from a store, so an answer that changes draws every block of the dialog again. The state in the table below, the form's own included, draws only the blocks that name it.
 
 ## Names are checked at startup
 

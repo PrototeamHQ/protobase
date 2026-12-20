@@ -115,6 +115,7 @@ describe('an email template', () => {
     expect(() => defineTemplate({ name: 'x', subject: 'X', body: () => <Table resource="tasks" /> })).toThrow(/<Table> does not draw in an email/)
     expect(() => defineTemplate({ name: 'y', texts, subject: <Trans i18nKey="nope" />, body: () => <Text>y</Text> })).toThrow(/no language has "nope"/)
     expect(() => defineTemplate({ name: 'Bad Name', subject: 'X', body: () => null })).toThrow(/must start with a lowercase letter/)
+    expect(() => defineTemplate({ name: 'z', subject: 'Z', body: () => <Show when="@theme.dark = true"><Text>Dark</Text></Show> })).toThrow(/"@theme.dark" is state a page holds in the browser/)
   })
 
   it('sends through the mailer it is given, in the language it picked', async () => {

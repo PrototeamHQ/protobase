@@ -67,6 +67,9 @@ export type FlowFormHandle = {
 /** How a form's last send went: `sending` while its calls run, then `failed` or `sent` until an answer changes. */
 export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
 
+// Two answers are the same when both are empty, such as a cleared text and none at all, or when they hold the same
+const sameAnswer = (one: unknown, other: unknown) => (!isAnswer(one) && !isAnswer(other)) || JSON.stringify(one) === JSON.stringify(other)
+
 /** The form of one dialog; `children` gets its handle, for the dialog's button. */
 export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; children: (handle: FlowFormHandle) => ReactNode }) => {
   const [chosen, setChosen] = useState<Record<string, unknown>>({})
@@ -118,7 +121,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
     filled: !refused.some((error) => error.code === 'required'),
     answered: [...drawn.keys()].every((name) => isAnswer(values[name])),
     valid: refused.length === 0 && !holdsButton(sources, new Set(drawn.keys())) && busyReads.size === 0,
-    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && JSON.stringify(chosen[name] ?? null) !== JSON.stringify(inputs.get(name)?.fallback ?? null)),
+    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && !sameAnswer(chosen[name], inputs.get(name)?.fallback)),
     sending: send === 'sending',
     failed: send === 'failed',
     sent: send === 'sent',

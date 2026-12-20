@@ -9,7 +9,7 @@ import { tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
 import { inlineFieldProblems } from './check-inline-fields'
 import { dialogOnlyTypes, formInputTypes } from './form-inputs'
-import { isFormState, stateNameProblems } from './state-paths'
+import { browserStateProblems, isFormState, stateNameProblems } from './state-paths'
 import { inlineFieldTypes, isInlineChild } from './inline-fields'
 import { selectOf } from './select-blocks'
 import { innermost, label, pageScope, walkTree, type Scope } from './walk'
@@ -201,4 +201,4 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
 }
 
 /** Checks an email's tree, rooted in an `Email`, as a record page's is checked inside its data: the blocks it draws, their props and conditions. */
-export const mailTreeProblems = (tree: LayoutNode): string[] => structureProblems(tree, { stack: [], root: 'data' })
+export const mailTreeProblems = (tree: LayoutNode): string[] => [...structureProblems(tree, { stack: [], root: 'data' }), ...browserStateProblems(tree).map((problem) => `${label(tree)}: ${problem}`)]

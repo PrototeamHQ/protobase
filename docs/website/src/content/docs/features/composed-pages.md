@@ -38,4 +38,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Buttons and forms](/reference/blocks/#behaviour): Buttons for named actions, and create or edit forms in a dialog.
 - [Settings block](/reference/blocks/#settings): Each person's own settings from a resource with one record per person, saved as they change, with defaults until the first save.
 - [Users block](/reference/blocks/#users): User management on any page: find users, set roles, block them and invite by email.
-- [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a dialog's form, an action's runs and a read's progress by name, and each block draws again only when a value it names changes.
+- [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a dialog's form, an action's runs and a read's progress by name, and a change of that state draws again only the blocks that name it.

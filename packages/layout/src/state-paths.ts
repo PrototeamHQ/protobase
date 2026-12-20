@@ -1,3 +1,7 @@
+import { templatePlaceholders } from '@protobase/schema/internal'
+import { parseCondition } from './condition'
+import { sampleSlots } from './filter-slots'
+
 // The state Protobase owns that a block tree reads in its conditions and `{{…}}` slots, beside the records around it:
 // a form's own (`@form.valid`), an action's run (`@action.<name>.running`), a read's (`@read.<name>.loading`), whether a
 // dialog is open (`@dialog.open`) and the theme (`@theme.dark`). The app draws each through a store, so a block reading
@@ -54,17 +58,35 @@ export const statePathProblem = (variable: string, names: readonly string[], tex
   return `"${text}": @${variable} is no state the app holds`
 }
 
-const stateReference = /@(action|read)\.([A-Za-z_][A-Za-z0-9_]*)/g
+const stateReference = /^@(action|read)\.([A-Za-z_][A-Za-z0-9_]*)/
+
+// The props that hold a condition, whose bare members are paths; every other text reads paths only in its `{{…}}` slots
+const conditionProps: ReadonlySet<string> = new Set(['when', 'working'])
+
+// The paths a condition names, its members and its `{{…}}` slots; none when it does not parse, which its own check reports
+const conditionReads = (when: string) => {
+  const { text, slots } = sampleSlots(when)
+  const parsed = parseCondition(text)
+  return [...slots.map((slot) => slot.path), ...(parsed.ok ? parsed.paths : [])]
+}
+
+const isElement = (value: unknown) => typeof value === 'object' && value !== null && 'type' in value && 'props' in value
 
 // Every text of an element's props, nested lists and objects included, but the elements in them, which draw on their own
 const propTexts = (value: unknown): string[] => {
   if (typeof value === 'string') return [value]
   if (Array.isArray(value)) return value.flatMap(propTexts)
-  if (typeof value === 'object' && value !== null && !('type' in value && 'props' in value)) return Object.values(value).flatMap(propTexts)
+  if (typeof value === 'object' && value !== null && !isElement(value)) return Object.values(value).flatMap(propTexts)
   return []
 }
 
-type Named = { type: string; custom?: boolean; props: Record<string, unknown>; children: ReadonlyArray<Named | string> }
+type Named = { type: string; custom?: boolean; props: Record<string, unknown>; children: ReadonlyArray<Named | string>; fallback?: ReadonlyArray<Named | string> }
+
+// The paths an element names in its conditions and slots, and not in the plain text it shows, such as an email address
+const pathsRead = (node: Named) => [
+  ...Object.entries(node.props).flatMap(([name, value]) => (conditionProps.has(name) && typeof value === 'string' ? conditionReads(value) : propTexts(value).flatMap(templatePlaceholders))),
+  ...[...node.children, ...(node.fallback ?? [])].flatMap((child) => (typeof child === 'string' ? templatePlaceholders(child) : [])),
+]
 
 /**
  * What `@action.<name>` and `@read.<name>` in a tree's conditions and slots name that it does not hold: an action is
@@ -77,10 +99,16 @@ export const stateNameProblems = (tree: Named, { actions = true }: { actions?: b
   const visit = (node: Named) => {
     if (!node.custom && node.type === 'Action' && typeof node.props.name === 'string') held.action.add(node.props.name)
     if (!node.custom && node.type === 'FunctionData' && typeof node.props.name === 'string') held.read.add(node.props.name)
-    const texts = [...propTexts(node.props), ...node.children.filter((child): child is string => typeof child === 'string')]
-    for (const text of texts) for (const [, variable, name] of text.matchAll(stateReference)) used.push({ variable: variable as 'action' | 'read', name: name! })
-    for (const value of Object.values(node.props)) for (const element of [value].flat()) if (typeof element === 'object' && element !== null && 'type' in element && 'props' in element) visit(element as Named)
-    for (const child of node.children) if (typeof child !== 'string') visit(child)
+    for (const path of pathsRead(node)) {
+      const [, variable, name] = path.match(stateReference) ?? []
+      if (variable !== undefined) used.push({ variable: variable as 'action' | 'read', name: name! })
+    }
+    for (const value of Object.values(node.props)) for (const element of [value].flat()) if (isElement(element)) visit(element as Named)
+    // A fallback draws in the element's place, so what it holds and names counts as the tree's, as walkTree visits it
+    for (const child of [...node.children, ...(node.fallback ?? [])]) {
+      if (typeof child === 'string') continue
+      visit(child)
+    }
   }
   visit(tree)
   const seen = new Set<string>()
@@ -91,6 +119,22 @@ export const stateNameProblems = (tree: Named, { actions = true }: { actions?: b
     if (variable === 'action') return [`"@action.${name}": no <Action name="${name}"> on the page runs it, whose runs it reads`]
     return [`"@read.${name}": no <FunctionData name="${name}"> on the page reads it`]
   })
+}
+
+// Every element of a tree, its props' elements and fallbacks included
+const elementsOf = (node: Named): Named[] => [
+  node,
+  ...Object.values(node.props).flatMap((value) => [value].flat().filter(isElement) as Named[]).flatMap(elementsOf),
+  ...[...node.children, ...(node.fallback ?? [])].flatMap((child) => (typeof child === 'string' ? [] : elementsOf(child))),
+]
+
+/**
+ * What a tree the server draws, a document or an email, names of the state only a page in the browser holds: its
+ * actions' runs, its reads, its dialogs and its theme, which would draw as nothing there.
+ */
+export const browserStateProblems = (tree: Named): string[] => {
+  const named = elementsOf(tree).flatMap(pathsRead).filter((path) => stateVariables.some((variable) => path.split('.')[0] === `@${variable}`))
+  return [...new Set(named)].map((path) => `"${path}" is state a page holds in the browser, which a document or an email drawn on the server has none of`)
 }
 
 const statePathText = /@(?:form|action|read|dialog|theme)(?:\.[A-Za-z_][A-Za-z0-9_]*)+/g

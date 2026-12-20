@@ -22,7 +22,10 @@ const renameTree = dialog(
     children: [
       Input({ name: 'reference', label: 'Reference', required: true }),
       Show({ when: '@form.filled = false', children: Text({ children: 'A reference is needed to rename it.' }) }),
+      Show({ when: '@form.dirty = false', children: Text({ children: 'Nothing changed yet.' }) }),
       Show({ when: '@form.sending = true', children: Text({ children: 'Renaming…' }) }),
+      // The rail's run of the action, which the record page holds around the dialog it opens
+      Show({ when: '@action.rename.running = true', children: Text({ children: 'Saving the new reference.' }) }),
     ],
   }),
 ).toModel().tree
@@ -53,10 +56,19 @@ export const FormState: StoryObj = {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Rename' }))
     const body = within(await within(document.body).findByRole('dialog', { name: 'Rename invoice' }))
     expect(body.getByText('A reference is needed to rename it.')).toBeVisible()
-    await userEvent.type(body.getByRole('textbox', { name: /Reference/ }), 'INV-1107-B')
+    expect(body.getByText('Nothing changed yet.')).toBeVisible()
+    const reference = body.getByRole('textbox', { name: /Reference/ })
+    // Typed and cleared again, it is as it started
+    await userEvent.type(reference, 'x')
+    await waitFor(() => expect(body.queryByText('Nothing changed yet.')).toBeNull())
+    await userEvent.clear(reference)
+    expect(await body.findByText('Nothing changed yet.')).toBeVisible()
+    await userEvent.type(reference, 'INV-1107-B')
     await waitFor(() => expect(body.queryByText('A reference is needed to rename it.')).toBeNull())
+    expect(body.queryByText('Saving the new reference.')).toBeNull()
     await userEvent.click(body.getByRole('button', { name: 'Rename' }))
     expect(await body.findByText('Renaming…')).toBeVisible()
+    expect(await body.findByText('Saving the new reference.')).toBeVisible()
     release()
     await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Rename invoice' })).toBeNull())
   },

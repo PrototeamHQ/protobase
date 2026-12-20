@@ -4,7 +4,7 @@ import { dialogFindings } from './check-dialog'
 import { Dialog, dialog } from './dialog'
 import { Text } from './elements'
 import { FunctionData, Input } from './form-inputs'
-import { isStatePath, statePathProblem, statePathsIn } from './state-paths'
+import { isStatePath, stateNameProblems, statePathProblem, statePathsIn } from './state-paths'
 import { models } from './testing/models'
 
 const input = { models, actions: () => new Set<string>(), functions: new Set(['devices']) }
@@ -52,5 +52,17 @@ describe('state paths', () => {
   it('name a read the dialog does not hold', () => {
     expect(problems([FunctionData({ name: 'devices', function: 'devices' }), Show({ when: '@read.devices.loading = true', children: 'Reading…' })])).toEqual([])
     expect(problems([FunctionData({ name: 'devices', function: 'devices' }), Text({ children: '{{@read.device.loading}}' })]).join('\n')).toMatch(/"@read.device": no <FunctionData name="device"> on the page reads it/)
+  })
+
+  it('read a name only from conditions and slots, not from the text a block shows', () => {
+    expect(problems([Text({ children: 'Write to help@read.example.com' }), Show({ when: 'memo = "x@read.example"', children: 'x' })])).toEqual([])
+    expect(problems([Show({ when: '@read.devices.loading = true', children: 'x' })]).join('\n')).toMatch(/no <FunctionData name="devices">/)
+  })
+
+  it('hold the reads a fallback draws and check the names it reads', () => {
+    const read = { type: 'FunctionData', props: { name: 'devices' }, children: [] }
+    const shown = { type: 'Text', props: {}, children: ['{{@read.devices.loading}}', '{{@read.hosts.loading}}'] }
+    const tree = { type: 'Page', props: {}, children: [{ type: 'Graph', custom: true, props: {}, children: [], fallback: [read, shown] }] }
+    expect(stateNameProblems(tree)).toEqual(['"@read.hosts": no <FunctionData name="hosts"> on the page reads it'])
   })
 })

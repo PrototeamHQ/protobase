@@ -2,32 +2,43 @@ import { useMemo } from 'react'
 import { createStateStore, type OwnStateStore } from './state-store'
 import { useStateStores } from './state-stores'
 
-/** What `@action.<name>.<state>` reads of an action's runs since the page opened (`state-paths.ts`). */
-export type ActionRun = { running: boolean; failed: boolean; error?: string; ran: boolean }
+/**
+ * What `@action.<name>.<state>` reads of an action's runs since the page opened (`state-paths.ts`): `running` while any
+ * of its runs goes, `pending` of them; `failed` and `error`, or `ran`, say how the last one to end went.
+ */
+export type ActionRun = { running: boolean; pending: number; failed: boolean; error?: string; ran: boolean }
 
 export type ActionRuns = Readonly<Record<string, ActionRun>>
 
-/** A page's store of its actions' runs, by action name. */
-export const createActionRuns = () => createStateStore<ActionRuns>({})
+const idle: ActionRun = { running: false, pending: 0, failed: false, ran: false }
 
-const idle: ActionRun = { running: false, failed: false, ran: false }
+/** A page's store of its actions' runs, by action name; an action that has not run reads as idle. */
+export const createActionRuns = () => {
+  const store = createStateStore<ActionRuns>({})
+  const get = (names: readonly string[]) => {
+    const [name, state] = names
+    if (name === undefined || state === undefined || Object.hasOwn(store.current(), name)) return store.get(names)
+    return Object.hasOwn(idle, state) ? idle[state as keyof ActionRun] : undefined
+  }
+  return { ...store, get }
+}
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
- * Tells the page's actions store how a run of an action goes: it starts, fails with an error, or succeeds. Nothing
- * around it holds the runs outside a page's tree.
+ * Tells the page's actions store how one run of an action goes: it starts, fails with an error or succeeds, and ends.
+ * Each `started` has one `ended`, so two buttons running the same action keep it running until both end. Nothing around
+ * it holds the runs outside a page's tree.
  */
 export const useReportRun = () => {
   const store = useStateStores().action as OwnStateStore<ActionRuns> | undefined
   return useMemo(() => {
     const change = (name: string, next: (run: ActionRun) => ActionRun) => store?.update((runs) => ({ ...runs, [name]: next(runs[name] ?? idle) }))
     return {
-      started: (name: string) => change(name, (run) => ({ ...run, running: true, failed: false, error: undefined })),
-      failed: (name: string, error: unknown) => change(name, (run) => ({ ...run, running: false, failed: true, error: message(error) })),
-      ran: (name: string) => change(name, (run) => ({ ...run, running: false, failed: false, error: undefined, ran: true })),
-      // A run that ended without succeeding or failing
-      stopped: (name: string) => change(name, (run) => (run.running ? { ...run, running: false } : run)),
+      started: (name: string) => change(name, (run) => ({ ...run, pending: run.pending + 1, running: true, failed: false, error: undefined })),
+      failed: (name: string, error: unknown) => change(name, (run) => ({ ...run, failed: true, error: message(error) })),
+      ran: (name: string) => change(name, (run) => ({ ...run, failed: false, error: undefined, ran: true })),
+      ended: (name: string) => change(name, (run) => ({ ...run, pending: Math.max(0, run.pending - 1), running: run.pending > 1 })),
     }
   }, [store])
 }

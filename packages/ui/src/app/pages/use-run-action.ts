@@ -54,13 +54,18 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refresh = () => refreshResources(resource, ...recordPageResources(views[resource]?.layout ?? []))
   const { go } = useAppAddress()
   const titleOf = useRecordTitle()
-  const [running, setRunningName] = useState<string>()
+  const [running, setRunning] = useState<string>()
   // How its runs go, which `@action.<name>` reads
   const report = useReportRun()
-  const setRunning = (name: string | undefined) => {
-    if (name !== undefined) report.started(name)
-    else if (running !== undefined) report.stopped(running)
-    setRunningName(name)
+  // One run of `action`, from its start to its end, whichever way it ends: its button shows it running, and the page
+  // hears it start and end by the action's own name
+  const during = <T>(action: ActionModel, work: () => Promise<T>) => {
+    setRunning(action.name)
+    report.started(action.name)
+    return work().finally(() => {
+      setRunning(undefined)
+      report.ended(action.name)
+    })
   }
   // An update shows only while it would change the record, a link to a URL the record holds only while it holds one, its label naming the URL's host
   const actions = (views[resource]?.actions ?? []).flatMap((action) => actionFor(action, scope?.record, resources) ?? [])
@@ -131,9 +136,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // `on` is another record than the scope's, such as a list's row.
   const run = async (action: ActionModel, on = scope) => {
     if (blockedOn(action, on)) return
-    setRunning(action.name)
-    await perform(action, on).catch((error: unknown) => fail(action, error))
-    setRunning(undefined)
+    await during(action, () => perform(action, on).catch((error: unknown) => fail(action, error)))
   }
 
   // A flow's calls before its first dialog run as its button is pressed, before that dialog opens; a failure shows as a
@@ -143,33 +146,38 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     const { lead: calls, parts } = flowParts(action.run.steps)
     if (parts.length === 0 || calls.length === 0) return true
     if (blocked(action)) return false
-    setRunning(action.name)
-    const opens = await callFlow(calls, scope, { form: {}, data: {} }).then(
-      () => refresh().then(() => true),
-      (error: unknown) => {
-        fail(action, error)
-        return false
-      },
+    return during(action, () =>
+      callFlow(calls, scope, { form: {}, data: {} }).then(
+        () => refresh().then(() => true),
+        (error: unknown) => {
+          fail(action, error)
+          return false
+        },
+      ),
     )
-    setRunning(undefined)
-    return opens
   }
 
   // An action with inputs runs from its dialog, which shows a failure under the inputs it is about instead of a toast.
   const submit = async (action: ActionModel, values: Record<string, unknown>) => {
     if (blocked(action)) return
-    setRunning(action.name)
-    await perform(action, scope, answersFor(action.inputs ?? [], values, scope?.record)).finally(() => setRunning(undefined))
+    // The dialog shows the failure; the page hears it too
+    await during(action, () =>
+      perform(action, scope, answersFor(action.inputs ?? [], values, scope?.record)).catch((error: unknown) => {
+        report.failed(action.name, error)
+        throw error
+      }),
+    )
   }
 
   // A flow's dialog runs the calls of its button; after its last, the flow ends as any action does. A failure is the dialog's to show.
   // A flow that started finishes, though its own leading call may have ended its `when`; the API refuses what the person may no longer do.
   const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
-    setRunning(action.name)
-    await callFlow(calls, scope, answers).catch((error: unknown) => {
-      report.failed(action.name, error)
-      throw error
-    }).finally(() => setRunning(undefined))
+    await during(action, () =>
+      callFlow(calls, scope, answers).catch((error: unknown) => {
+        report.failed(action.name, error)
+        throw error
+      }),
+    )
     if (!last) return
     await refresh()
     report.ran(action.name)
@@ -191,16 +199,18 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // the records the caller left out already as not applying (`skipped`), and names those the person may not change,
   // refused here or by the API.
   const runOnEach = async (action: ActionModel, records: LayoutRecord[], skipped = 0, values?: Record<string, unknown>) => {
-    setRunning(action.name)
     const answers = (on: LayoutRecord) => (values ? answersFor(action.inputs ?? [], values, on.record) : undefined)
     const refusal = (error: unknown) => error instanceof ApiError && error.status === 403
-    const outcome = await runEach(records, (on) => verdictOn(action, on), (on) => execute(action, on, answers(on)), refusal)
-    setRunning(undefined)
+    const outcome = await during(action, () => runEach(records, (on) => verdictOn(action, on), (on) => execute(action, on, answers(on)), refusal))
     await refresh()
     const refused = outcome.refused.map((on) => quoted(titleOf(on.model, views[resource], on.record, on.key)))
     const title = text('doneOn', { label: action.label, done: outcome.done, skipped: outcome.skipped + skipped, failed: outcome.failed, refused: refused.length })
     const description = [refused.length > 0 && text('refusedOn', { records: refused.join(', '), count: refused.length }), outcome.failed > 0 && maskSecrets(message(outcome.error), secretAnswers(action.inputs ?? [], values ?? {}))].filter(Boolean).join(' ')
-    toast.show({ state: outcome.failed > 0 || refused.length > 0 ? 'error' : 'success', title, ...(description && { description }) })
+    const failed = outcome.failed > 0 || refused.length > 0
+    // The page hears how the run over them went, with the toast's words, its secret answers masked
+    if (failed) report.failed(action.name, description)
+    else if (outcome.done > 0) report.ran(action.name)
+    toast.show({ state: failed ? 'error' : 'success', title, ...(description && { description }) })
     if (outcome.done > 0) afterRun?.(action)
     return outcome
   }
