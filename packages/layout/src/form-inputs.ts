@@ -145,6 +145,14 @@ export const FunctionData = defineBlock<FunctionDataProps & Styled>('FunctionDat
 export const Errors = defineBlock<Styled>('Errors', false)
 export const FunctionCall = defineBlock<FunctionCallProps & Styled>('FunctionCall', false)
 
+/**
+ * A button that answers the form's input `name` with `value` and presses the form's own button, such as "Choose" on each
+ * plan of a function read's answer in an Upgrade dialog: `value="{{id}}"` is that row's, which the flow's call after the
+ * dialog reads as `{{@form.plan}}`. One sits in each row of a list the way any block does.
+ */
+export type ChoiceButtonProps = { name: string; value: string | number | boolean; label: Shown; variant?: 'primary' | 'secondary' | 'danger' | 'ghost' }
+export const ChoiceButton = defineBlock<ChoiceButtonProps & Styled>('ChoiceButton', false)
+
 /** The choices a list holds, each `{ id, name }`, a text being both; `[]` for anything that is no list. */
 export const formChoices = (value: unknown): FormChoice[] =>
   Array.isArray(value)
