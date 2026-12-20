@@ -158,12 +158,12 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
   const empty = value === ''
   // Choices that say or show what they mean are offered as cards, each with its line and its pictures
-  if (choice.cards === true || offered.some((entry) => entry.description !== undefined || entry.images !== undefined)) {
+  if (choice.cards === true || choice.cards === 'radio' || offered.some((entry) => entry.description !== undefined || entry.images !== undefined)) {
     return (
       <div className={className}>
         <Field {...field}>
           {fromFunction?.search}
-          <Choices name={props.name} label={field.label} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }), ...(entry.images && { pictures: <ChoicePictures name={entry.name} images={entry.images} /> }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
+          <Choices name={props.name} label={field.label} {...(choice.cards === 'radio' && { look: 'radio' as const })} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }), ...(entry.images && { pictures: <ChoicePictures name={entry.name} images={entry.images} /> }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
         </Field>
       </div>
     )
