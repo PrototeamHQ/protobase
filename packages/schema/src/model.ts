@@ -451,7 +451,18 @@ export type RelationChoicesModel = {
  * together, while Cancel keeps the value the field had; `then` are calls and a go step that run once the change is
  * saved, their slots reading the record as saved, the dialog's fields included. No rule holding is a plain change.
  */
-export type FieldChangeRule = { label: string; when?: string; confirm?: string; fields?: string[]; then?: FlowStep[] }
+export type FieldChangeRule = {
+  label: string
+  when?: string
+  confirm?: string
+  fields?: string[]
+  then?: FlowStep[]
+  /**
+   * The resource of the record page whose own record `when` reads as `@root.<field>`, such as the go a file belongs to
+   * and its count of files still undecided. Where the field is edited on no record page of it, `@root` reads empty.
+   */
+  root?: string
+}
 
 /** A view's hints for one field (`.fields((r) => ...)`); see [Names and columns](docs/website/src/content/docs/reference/ui-config.mdx#names-and-columns). */
 export type FieldViewModel = {

@@ -159,7 +159,7 @@ const specs: Record<string, BlockSpec> = {
   FocusActions: { children: false, props: { names: required('texts') } },
   FocusNotice: { children: true, props: { level: required('noticeLevel'), actions: optional('elements') } },
   FocusPanel: { children: true, props: { name: required('text'), title: required('text'), side: optional('panelSide'), opener: optional('focusZone') } },
-  ShownFile: { children: true, props: { source: required('text'), label: optional('text'), detail: optional('text'), next: optional('text') } },
+  ShownFile: { children: true, props: { source: required('text'), label: optional('text'), detail: optional('text'), next: optional('text'), siblings: optional('texts') } },
   SearchPicker: { children: false, reads, props: { ...data, limit: optional('integer'), label: required('text'), detail: optional('text'), search: optional('text'), to: optional('address') } },
   InPlaceForm: { children: false, props: { submit: required('shown'), fields: required('texts'), resource: optional('text'), values: optional('values') } },
   RelatedList: {

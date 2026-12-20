@@ -32,10 +32,10 @@ const countedBy = (models: Models, resource: string | undefined, path: string) =
  * one, a field path of `resource`, the record around it, that does not resolve. Without a record, it can only count
  * records and read `@user.<name>`.
  */
-export const conditionProblems = (when: string, resource: string | undefined, models: Models): string[] => {
+export const conditionProblems = (when: string, resource: string | undefined, models: Models, checkedElsewhere: (path: string) => boolean = () => false): string[] => {
   const parsed = parseCondition(when)
   if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
-  return parsed.paths.filter((name) => !isReaderPath(name)).flatMap((name) => {
+  return parsed.paths.filter((name) => !isReaderPath(name) && !checkedElsewhere(name)).flatMap((name) => {
     const counted = countedBy(models, resource, name)
     if (counted !== undefined) return models[counted] ? [] : [`"when" counts "${counted}", which is not a resource`]
     if (resource === undefined) return [`"when" names "${name}", but outside a record it can only count records, as "<resource>.count"`]
@@ -48,6 +48,25 @@ export const conditionProblems = (when: string, resource: string | undefined, mo
 
 /** Whether a caller whose `models` are all they may see can evaluate the condition: it parses and every name it uses is theirs. */
 export const conditionReadable = (when: string, resource: string | undefined, models: Models): boolean => conditionProblems(when, resource, models).length === 0
+
+/**
+ * What a condition over a record names that the models do not have, as `conditionProblems`, where it may also read the
+ * record page's own record of `root` as `@root.<field>`, such as a field change rule's.
+ */
+export const rootedConditionProblems = (when: string, resource: string, root: string | undefined, models: Models): string[] => {
+  if (root !== undefined && !models[root]) return [`root: unknown resource "${root}"`]
+  const isRooted = (path: string) => path.startsWith('@root.')
+  const parsed = parseCondition(when)
+  const rooted = parsed.ok ? parsed.paths.filter(isRooted) : []
+  return [
+    ...conditionProblems(when, resource, models, isRooted),
+    ...rooted.flatMap((path) => {
+      if (root === undefined) return [`"when" reads ${path}: name the record page's resource with root`]
+      const resolved = resolveFieldPath(models, root, path.slice('@root.'.length))
+      return resolved.ok ? [] : [`"when" reads ${path}: ${resolved.message}`]
+    }),
+  ]
+}
 
 /**
  * What a layout's `when` condition names that the records around it do not have: a syntax error, a resource it counts that is

@@ -20,4 +20,11 @@ describe('pickRule', () => {
   it('asks first only with a question or fields', () => {
     expect([asksFirst(rules[0]!), asksFirst(rules[1]!), asksFirst({ label: 'Sure', confirm: 'Really?' })]).toEqual([true, false, true])
   })
+
+  it("reads the record page's own record as @root, and nothing away from one", () => {
+    const last = [{ label: 'Approve the last', root: 'gos', when: "verdict = 'approved' AND @root.undecided = 1", confirm: 'This starts the go.' }]
+    expect(pickRule(last, { verdict: null }, 'verdict', 'approved', { undecided: 1 })?.label).toBe('Approve the last')
+    expect(pickRule(last, { verdict: null }, 'verdict', 'approved', { undecided: 2 })).toBeUndefined()
+    expect(pickRule(last, { verdict: null }, 'verdict', 'approved')).toBeUndefined()
+  })
 })

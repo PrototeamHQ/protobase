@@ -1,4 +1,4 @@
-import { conditionProblems, flowStepProblems } from '@protobase/layout'
+import { flowStepProblems, rootedConditionProblems } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 
 // A choice field's change rules (`r.verdict.onChange([...])`) are checked as the server starts: the field is a choice,
@@ -20,7 +20,7 @@ export const checkChangeRules = (views: readonly ViewModel[], { models, function
         const field = model.fields[name]
         const own = [
           ...(field && !choices.has(field.type) ? [`"${name}" is ${field.type}, but a change rule takes a choice field, an enum, a boolean or a relation, whose change is one pick`] : []),
-          ...(rule.when === undefined ? [] : conditionProblems(rule.when, view.resource, models)),
+          ...(rule.when === undefined ? [] : rootedConditionProblems(rule.when, view.resource, rule.root, models)),
           ...(rule.fields ?? []).flatMap((asked) => {
             const target = model.fields[asked]
             if (!target) return [`fields: "${asked}" is no field of ${view.resource}`]
