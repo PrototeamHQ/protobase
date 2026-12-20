@@ -406,6 +406,13 @@ export type ActionProps = {
    * around it, such as "Adding the sample data…" for work that goes on after the call; until it is pressed again.
    */
   ran?: string
+  /**
+   * `popover` asks its flow's dialogs in a small panel dropped from its button on a wide screen, over the page, instead
+   * of a modal, such as a "Cancel plan?" with Cancel plan and Keep plan; a phone keeps its sheet.
+   */
+  ask?: 'popover'
+  /** The label of the button that closes what it asks and keeps things as they are, such as "Keep plan"; Cancel by default. */
+  keep?: string
 }
 /** How an `Action` block's dialog words one of its action's inputs, over what the action declares; `label` `false` shows none, nor a lone required mark. */
 export type ActionInputWording = {

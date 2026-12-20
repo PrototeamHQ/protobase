@@ -933,8 +933,10 @@ A button for a [named action](/reference/layouts/#named-actions) of the view, on
 | `failure` | `below` shows a failure of its button's run under the button, in place of a toast, until it is pressed again, such as a call the server refuses. A failure inside its dialog stays the dialog's to show. |
 | `report` | Sends each failure of its button's run to the app's [error tracking](/reference/config/api/#errorreporting) too. |
 | `ran` | A line beside its button once its run succeeded, in place of the done toast, its `{{…}}` filled from the record around it, such as `Adding the sample data…` for work that goes on after the call; until it is pressed again. |
+| `ask` | `popover` asks its flow's dialogs in a small panel dropped from its button on a wide screen, over the page and moving nothing, instead of a modal, such as "Cancel plan?" with **Cancel plan** and **Keep plan**; a phone keeps its sheet. |
+| `keep` | The label of the button that closes what it asks and keeps things as they are, such as `Keep plan`; **Cancel** by default. |
 
-In a list, whose toast says how the action went on each record, the server stops at startup on `failure`, `report` or `ran`. <gap>A failure cannot show in place of the part its button belongs to, such as a whole section, because a failure that replaces a block other than the button is not implemented.</gap>
+In a list, whose toast says how the action went on each record, the server stops at startup on `failure`, `report`, `ran`, `ask` or `keep`. <gap>An action that asks with its `confirm` or `inputs` rather than a flow's dialog cannot ask in a popover because only a flow's dialogs are drawn there; it keeps its dialog.</gap> <gap>A failure cannot show in place of the part its button belongs to, such as a whole section, because a failure that replaces a block other than the button is not implemented.</gap>
 
 ### Menu
 
