@@ -92,7 +92,7 @@ import { FieldInputBlock } from '../create/blocks/field-input-block'
 import { EditFieldBlock } from './blocks/edit-field'
 import { FileInputBlock } from '../create/blocks/file-input-block'
 import { CreateCountBlock } from '../create/blocks/create-count-block'
-import { AnsweredBlock, FormBlock } from '../page-form/form-block'
+import { AnswerAgainBlock, AnsweredBlock, FormBlock } from '../page-form/form-block'
 import { ChoiceButtonBlock } from '../dialogs/choice-button-block'
 import { FunctionCallBlock } from '../dialogs/function-call-block'
 import { SectionBlock } from '../create/blocks/section-block'
@@ -205,6 +205,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   CreateCount: CreateCountBlock,
   Form: FormBlock,
   Answered: AnsweredBlock,
+  AnswerAgain: AnswerAgainBlock,
   FunctionCall: FunctionCallBlock,
   ChoiceButton: ChoiceButtonBlock,
   // What a create page shows once its records are made draws there, in place of the form, never inside it
