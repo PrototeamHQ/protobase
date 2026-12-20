@@ -1,3 +1,4 @@
+import { parseCondition } from '@protobase/layout'
 import { appPath, createWhere, enumLabel, printFilter, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { addressPlaceholders, encodeKey, matchedSearchField } from '@protobase/schema/internal'
 import type { SearchResultGroup } from '../../app-shell'
@@ -58,12 +59,13 @@ export const subtitleField = (target: SearchTarget) => {
 
 /**
  * The fields a result needs: the key, the title or those its derived title reads, the subtitle, the search fields, which
- * say what the text matched, and those the addresses its record's page opens (`recordOpens`) are filled from.
+ * say what the text matched, and those the addresses its record's page opens (`recordOpens`) are filled from and decided by.
  */
 export const searchFields = (target: SearchTarget) => {
   const subtitle = subtitleField(target)
   const derived = derivesTitle(target) ? titleFieldsOf(target.model, target.view) : []
-  const opens = (target.view?.recordOpens ?? []).flatMap(addressPlaceholders)
+  const when = target.view?.recordOpensWhen === undefined ? undefined : parseCondition(target.view.recordOpensWhen)
+  const opens = [...(target.view?.recordOpens ?? []).flatMap(addressPlaceholders), ...(when?.ok ? when.paths : [])]
   const lineFields = [...titleFields(target), ...derived, ...(subtitle ? [subtitle] : []), ...(target.model.search ?? []), ...opens]
   return [...new Set([...target.model.primaryKey, ...lineFields.filter((name) => Object.hasOwn(target.model.fields, name))])]
 }
@@ -92,6 +94,6 @@ export const toHit = (target: SearchTarget, row: Record<string, unknown>, text: 
     id: key,
     title: derivesTitle(target) ? titleOf(target.model, target.view, row, key) : title.map((name) => shown(target, row, name)).filter(Boolean).join(' ') || key,
     ...(subtitle && { subtitle }),
-    href: appPath(openedAddress(target.view?.recordOpens ?? [], row) ?? { kind: 'record', resource: target.model.name, key }, basePath),
+    href: appPath(openedAddress(target.view?.recordOpens ?? [], row, target.view?.recordOpensWhen) ?? { kind: 'record', resource: target.model.name, key }, basePath),
   }
 }

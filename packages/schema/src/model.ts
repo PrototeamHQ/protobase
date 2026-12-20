@@ -2079,6 +2079,8 @@ export type ViewModel = {
   record?: RecordPageModel
   /** The addresses a record's page may open in its place, in order: the first whose `{{field}}`s all have a value in the record, filled with them. */
   recordOpens?: AppAddress[]
+  /** The condition on the record's own fields under which its page opens `recordOpens`; always without it. */
+  recordOpensWhen?: string
   /** Its create address opens this in place of the form (`.createOpens(...)`). */
   createOpens?: AppAddress
   /** Public forms that create its records for people without an account, each at `/-/forms/<name>`. */

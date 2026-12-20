@@ -382,6 +382,8 @@ const viewShape = (
     record: s.map<RecordPageModel>((page) => recordPageFor(page, resource, model, models)),
     // A caller skips the choices of where a record's page leads that they cannot follow, and without one gets the record's own page
     recordOpens: s.map<AppAddress[]>((choices) => nonEmpty(choices.filter((to) => addressErrors(to, { models, source: model, createPages }).length === 0))),
+    // Read with `recordOpens` below: a caller who cannot read it gets the record's own page
+    recordOpensWhen: s.data,
     createOpens: s.map<AppAddress>((to) => (addressErrors(to, { models, source: model, createPages }).length === 0 ? to : undefined)),
     // Public forms have a route of their own, which serves each to anyone; `/meta` never carries them
     forms: s.map<FormModel[]>(() => undefined),
@@ -414,6 +416,11 @@ export const pruneView = (
 ): ViewModel => {
   const pruned = pruneByShape(view, viewShape(view.resource, model, models, prompted, createPages, writeOnly, creatable), (name) => Object.hasOwn(model.fields, name))
   if (!pruned) throw new Error(`The view of ${view.resource} is not an object`)
+  // Where the record's page opens goes with its condition: one the caller cannot read leaves them the record's own page
+  if (pruned.recordOpensWhen !== undefined && (pruned.recordOpens === undefined || !conditionReadable(pruned.recordOpensWhen, view.resource, models))) {
+    const { recordOpens: _opens, recordOpensWhen: _when, ...own } = pruned
+    return own
+  }
   return pruned
 }
 

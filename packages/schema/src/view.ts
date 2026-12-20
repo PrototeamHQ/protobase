@@ -477,13 +477,14 @@ export class ViewBuilder<R extends {
    * of addresses opens the first whose `{{field}}`s all have a value in the record, as a row button's choices do: a
    * message opens in its channel, else in its direct message. Links that know the record's fields, such as the top bar's
    * search results, point at it too. A caller who cannot see where a choice leads skips it, and a record no choice fits
-   * gets its own page. Throws on an empty list. See
+   * gets its own page. With `when`, a condition on the record's own fields such as `parent_id:*`, only a record it holds
+   * for opens elsewhere: a branch app's page opens its parent's on the branch's tab. Throws on an empty list. See
    * [Open elsewhere](docs/website/src/content/docs/reference/ui-config.mdx#open-elsewhere).
    */
-  recordOpens(to: AppAddress | readonly AppAddress[]) {
+  recordOpens(to: AppAddress | readonly AppAddress[], o: { when?: string } = {}) {
     const choices = Array.isArray(to) ? [...to] : [to as AppAddress]
     if (choices.length === 0) throw new Error(`View "${this.state.resource}": recordOpens needs at least one address`)
-    return this.next({ recordOpens: structuredClone(choices) })
+    return this.next({ recordOpens: structuredClone(choices), ...(o.when !== undefined && { recordOpensWhen: o.when }) })
   }
 
   /**
