@@ -59,6 +59,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Progress as a percentage](/reference/blocks/#progress): A progress bar can say how far it is as `81%` rather than `81 / 100`.
 - [A bar that failed](/reference/blocks/#progress): A progress bar turns red while a condition says what it measures failed, such as a move that stopped.
 - [A span of time in words](/reference/ui-config/#names-and-columns): A number of milliseconds can read as a person says it, such as a pause `for 1.8 s`.
+- [Seconds and decimal sizes](/reference/ui-config/#names-and-columns): A span of time can read in seconds alone, such as `125.0 s`, and a size in bytes in decimal units, such as `12 MB`.
 - [An enum in words](/reference/blocks/#field): A field can show an enum's value as capitalised words in place of its badge, such as a workspace's status on a card.
 - [Notes with a tooltip](/reference/blocks/#box-row-column-and-text): A box can be a note named in the app's words, with a tooltip saying what it means, such as a test-payments mark in the top bar.
 - [A refusal that stays](/reference/blocks/#forms-on-a-page): A page form can keep the server's refusal in view while the person corrects their answers, until they send again.

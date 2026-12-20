@@ -90,6 +90,14 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ note: r.note.format('duration') })).toModel()])).toThrow(`format('duration') of "note" needs a number field of milliseconds, not text`)
   })
 
+  it('takes the seconds format on a number field and decimal bytes on an integer field only', () => {
+    const moves = resource('moves').table('moves').fields({ id: f.integer(), paused_ms: f.integer(), lag_bytes: f.bigint(), took: f.decimal({ precision: 10, scale: 1 }), note: f.text() }).primaryKey((r) => r.id)
+    const registry = { entries: [{ name: 'moves', model: moves.toModel() }] } as unknown as Registry
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ paused_ms: r.paused_ms.format('seconds'), lag_bytes: r.lag_bytes.format('decimal-bytes') })).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ note: r.note.format('seconds') })).toModel()])).toThrow(`format('seconds') of "note" needs a number field of milliseconds, not text`)
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ took: r.took.format('decimal-bytes') })).toModel()])).toThrow(`format('decimal-bytes') of "took" needs an integer field, not decimal`)
+  })
+
   it('leaves an optional field off the create form, and refuses that for a field a create needs', () => {
     const notes = resource('notes').table('notes').fields({ id: f.integer(), title: f.text(), pinned: f.boolean(), starred: f.boolean().default(false), topic: f.text().optional() }).primaryKey((r) => r.id)
     const noteRegistry = { entries: [{ name: 'notes', model: notes.toModel() }] } as unknown as Registry

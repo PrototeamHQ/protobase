@@ -76,7 +76,8 @@ export class FieldView<N extends string = string, V = unknown> {
   /**
    * How the value shows: `badge` for statuses, `code` in monospace, `percent` with a % sign, `signed` with its sign, green
    * above zero and red below, `bytes` a whole number of bytes in the largest binary unit it fills, such as `1.5 GiB`, with
-   * the exact count on hover; for a text field, `email`, `phone` and `url` as a mail, call or open link, edited with an
+   * the exact count on hover, and `decimal-bytes` in decimal units, such as `1.5 GB`; `duration` and `seconds` a number of
+   * milliseconds, such as `2 min 5 s` or `125.0 s`; for a text field, `email`, `phone` and `url` as a mail, call or open link, edited with an
    * email, phone or address keyboard on a mobile screen. `text` gives a `url` link the text it shows instead of the
    * address, fixed or with `{{field}}` placeholders from the record: `.format('url', { text: '{{title}}' })`. `icon`
    * shows a boolean as the icon `icon` names while it is true, with `label` as its hover text and for screen readers,

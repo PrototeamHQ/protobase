@@ -9,6 +9,11 @@ describe('cellText', () => {
     expect(cellText(spec('status', { labels: { on_hold: 'On hold' } }), 'on_hold')).toBe('On hold')
   })
 
+  it('shows a size in bytes in binary units, or decimal ones when its column says so', () => {
+    expect(cellText(spec('bytes'), 1536)).toBe('1.5 KiB')
+    expect(cellText(spec('bytes', { byteUnits: 'decimal' }), 1500)).toBe('1.5 KB')
+  })
+
   it('shows a relation by the related name', () => {
     expect(cellText(spec('relation'), { id: 7, name: 'Nordlicht' })).toBe('Nordlicht')
   })

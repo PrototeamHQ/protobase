@@ -1,5 +1,5 @@
 import { enumLabel, type ResourceModel, type ViewModel } from '@protobase/schema'
-import { bytesText } from '@protobase/layout'
+import { bytesText, byteUnitsOf } from '@protobase/layout'
 import { formatTag } from '../locale/active-locale'
 import { relationLabel } from '../data-grid/cell-text'
 import { fieldLabel } from './import/mapping'
@@ -12,7 +12,8 @@ const shownText = (target: ResourceModel, view: ViewModel | undefined, name: str
   if (value === true) return fieldLabel(view, name)
   if (field?.type === 'enum') return enumLabel(String(value), hints?.valueLabels)
   if (field?.type === 'relation') return relationLabel(value)
-  if (hints?.format === 'bytes') return bytesText(value, formatTag())
+  const units = byteUnitsOf(hints?.format)
+  if (units) return bytesText(value, formatTag(), units)
   return String(value)
 }
 

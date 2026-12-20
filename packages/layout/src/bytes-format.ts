@@ -1,6 +1,16 @@
-// A count of bytes as the `bytes` format writes it, shared by the web and the text form so both read the same.
+// A count of bytes as the `bytes` and `decimal-bytes` formats write it, shared by the web and the text form so both read
+// the same.
 
-const units = ['KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
+/** Binary units of 1024, such as `GiB`, or decimal units of 1000, such as `GB`. */
+export type ByteUnits = 'binary' | 'decimal'
+
+const scales = {
+  binary: { base: 1024, units: ['KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'] },
+  decimal: { base: 1000, units: ['KB', 'MB', 'GB', 'TB', 'PB', 'EB'] },
+} as const
+
+/** The units a field format writes a count of bytes in, `bytes` binary and `decimal-bytes` decimal; none for another format. */
+export const byteUnitsOf = (format: string | undefined): ByteUnits | undefined => (format === 'bytes' ? 'binary' : format === 'decimal-bytes' ? 'decimal' : undefined)
 
 // A whole count of bytes: a bigint comes from the API as a string of digits, which a number could round
 const byteCount = (value: unknown) => {
@@ -13,27 +23,28 @@ const byteCount = (value: unknown) => {
 const inBytes = (count: bigint, locale: string | undefined) => new Intl.NumberFormat(locale, { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(count)
 
 /**
- * A count of bytes in the largest binary unit it fills, such as `1.5 GiB`: one decimal below 10 of the unit, `1.0 GiB` too, none from
- * 10 on, and the count in words below 1 KiB, such as `512 bytes`, in `locale`, the runtime's own when omitted. A value
- * that is no whole number is written as it is.
+ * A count of bytes in the largest unit of `units` it fills, binary such as `1.5 GiB` by default or decimal such as
+ * `1.5 GB`: one decimal below 10 of the unit, `1.0 GiB` too, none from 10 on, and the count in words below one unit,
+ * such as `512 bytes`, in `locale`, the runtime's own when omitted. A value that is no whole number is written as it is.
  */
-export const bytesText = (value: unknown, locale?: string) => {
+export const bytesText = (value: unknown, locale?: string, units: ByteUnits = 'binary') => {
   const count = byteCount(value)
   if (count === undefined) return String(value)
+  const { base, units: names } = scales[units]
   const sign = count < 0n ? -1 : 1
   let amount = Math.abs(Number(count))
   let unit = -1
-  while (amount >= 1024 && unit < units.length - 1) {
-    amount /= 1024
+  while (amount >= base && unit < names.length - 1) {
+    amount /= base
     unit++
   }
   if (unit < 0) return inBytes(count, locale)
   // One decimal below 10, kept when it is 0, so `1.0 GiB` reads as precise as `1.5 GiB`
   const decimals = amount < 10 ? 1 : 0
-  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(sign * amount)} ${units[unit]}`
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(sign * amount)} ${names[unit]}`
 }
 
-/** The exact count of bytes in words, such as `1,610,612,736 bytes`, which the `bytes` format shows on hover; `undefined` for a value that is no whole number. */
+/** The exact count of bytes in words, such as `1,610,612,736 bytes`, which the byte formats show on hover; `undefined` for a value that is no whole number. */
 export const exactBytesText = (value: unknown, locale?: string) => {
   const count = byteCount(value)
   return count === undefined ? undefined : inBytes(count, locale)
