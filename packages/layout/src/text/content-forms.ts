@@ -57,8 +57,10 @@ export const percentOf = (value: number, max: number) => (max > 0 ? Math.round(M
 const Progress: TextForm = ({ node, options }) => {
   const value = amount(node.props.value, options)
   const max = node.props.max === undefined ? 100 : amount(node.props.max, options)
-  if (value === undefined || max === undefined) return labelled(textOf(node.props.label), '')
-  return labelled(textOf(node.props.label), node.props.show === 'percent' ? `${percentOf(value, max)}%` : `${value} / ${max}`)
+  // The text form has no screen reader's name apart from its text: the bar's own name when it shows no label
+  const label = textOf(node.props.label ?? node.props.barLabel)
+  if (value === undefined || max === undefined) return labelled(label, '')
+  return labelled(label, node.props.show === 'percent' ? `${percentOf(value, max)}%` : `${value} / ${max}`)
 }
 
 const Text: TextForm = ({ node, children }) => {
