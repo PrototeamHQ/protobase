@@ -304,7 +304,7 @@ const cardRowLayouts = ['row', 'list']
 const cardWidths = ['1/4', '1/3', '1/2', '2/3']
 const pageWidths = ['column', 'full']
 const inputTypes = ['text', 'multiline', 'email', 'number', 'date', 'checkbox', 'secret', 'secret-multiline']
-const textTags = ['p', 'span', 'strong', 'em', 'h1', 'h2', 'h3', 'h4']
+const textTags = ['p', 'span', 'strong', 'em', 'h1', 'h2', 'h3', 'h4', 'pre']
 
 const oneOf = (values: readonly string[]): [test: (value: LayoutValue) => boolean, expected: string] => [(value) => typeof value === 'string' && values.includes(value), values.join(', ')]
 

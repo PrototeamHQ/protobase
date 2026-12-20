@@ -126,7 +126,7 @@ Plain elements for a page too custom for the blocks, drawn by their [Tailwind cl
 | `Box` | An element of its own, such as a panel or a banner. No look of its own. `current`, a [condition](/reference/state/), marks it as the current one to a screen reader while it holds, `aria-current`, such as the plan the app is on; `label`, its `{{…}}` filled, reads it out as that one line in place of the texts it draws, such as a card on file as `Visa ending in 4242, expires 12/2030`. `note` reads it as a note named by its `label`, its own texts still read, such as **Test mode** in the top bar named *Test payments*; `title`, its `{{…}}` filled, is a tooltip on hover. |
 | `Row` | Its children side by side: `flex`. |
 | `Column` | Its children one under another: `flex flex-col`. |
-| `Text` | Text, `Link`s, `Trans`es, inline `Text`s and [field components](#field-components) in it, nothing else, run as one line. `as` makes it `p` (the default), `span`, `strong`, `em`, or a heading `h1` to `h4`; `span`, `strong` and `em` run inline. `title` is a tooltip, shown as the pointer rests on it, with `{{path}}`s filled as in its text. |
+| `Text` | Text, `Link`s, `Trans`es, inline `Text`s and [field components](#field-components) in it, nothing else, run as one line. `as` makes it `p` (the default), `span`, `strong`, `em`, or a heading `h1` to `h4`; `span`, `strong` and `em` run inline. `title` is a tooltip, shown as the pointer rests on it, with `{{path}}`s filled as in its text. `as="pre"` keeps its text as printed, its spaces and lines in a code font that wraps, such as a failed step's output, with no Copy as a [`CodeBlock`](#codeblock) has; its text form is a fenced block. |
 
 ```tsx
 <Row className="items-center gap-3">

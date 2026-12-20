@@ -1,5 +1,5 @@
 import type { AppAddress, FieldFormat } from '@protobase/schema'
-import { blocks, escapeMarkdown, heading, image, labelled, link, strong, valueText } from './markdown'
+import { blocks, escapeMarkdown, fenced, unescapeMarkdown, heading, image, labelled, link, strong, valueText } from './markdown'
 import { addressHref, recordValue } from './record-value'
 import { fieldValueText } from './field-value-text'
 import type { TextContext, TextForm, TextOptions } from './text-form'
@@ -62,6 +62,8 @@ const Text: TextForm = ({ node, children }) => {
   const line = blocks(children)
   if (node.props.as === 'strong') return strong(line)
   if (node.props.as === 'em') return line === '' ? '' : `*${line}*`
+  // Preformatted text keeps its lines, as a fenced block
+  if (node.props.as === 'pre') return line === '' ? '' : fenced(unescapeMarkdown(line))
   return level === undefined ? line : heading(level, line)
 }
 
