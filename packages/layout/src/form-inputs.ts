@@ -12,8 +12,11 @@ import { walkOwnForm } from './items-input'
 /** A text, or a `<Trans i18nKey="..." />` in the reader's language. */
 type Shown = string | LayoutNode
 
-/** A choice, `{ id, name }`, as react-admin's and `SelectInput`'s are, with a `description` that says what it means. */
-export type FormChoice = { id: string | number; name: string; description?: string }
+/**
+ * A choice, `{ id, name }`, as react-admin's and `SelectInput`'s are, with a `description` that says what it means and,
+ * in a `Select`, the links of `images` that show it, such as screenshots of what a start choice makes.
+ */
+export type FormChoice = { id: string | number; name: string; description?: string; images?: string[] }
 
 /**
  * What every input takes: `name`, which `@form.<name>` reads and a problem's `field` names; its `label` and `help`;
@@ -167,7 +170,8 @@ export const formChoices = (value: unknown): FormChoice[] =>
         if (typeof item === 'string' || typeof item === 'number') return [{ id: item, name: String(item) }]
         const choice = item as Partial<FormChoice> | null
         if (!choice || (typeof choice.id !== 'string' && typeof choice.id !== 'number')) return []
-        return [{ id: choice.id, name: typeof choice.name === 'string' ? choice.name : String(choice.id), ...(typeof choice.description === 'string' && { description: choice.description }) }]
+        const images = Array.isArray(choice.images) ? choice.images.filter((image): image is string => typeof image === 'string') : []
+        return [{ id: choice.id, name: typeof choice.name === 'string' ? choice.name : String(choice.id), ...(typeof choice.description === 'string' && { description: choice.description }), ...(images.length > 0 && { images }) }]
       })
     : []
 
