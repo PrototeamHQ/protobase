@@ -1,9 +1,10 @@
 import { ShieldCheck, UserRound } from 'lucide-react'
+import { accountPath } from '@protobase/schema'
 import type { ProfileMenuItem } from '../app-shell'
 import { text } from './messages'
 
-// Under `/-/`: page names start with a letter, and a resource would need a table named `-`.
-export const accountPath = '/-/account'
+export { accountPath }
+// Under `/-/`, as the account page is: page names start with a letter, and a resource would need a table named `-`
 export const signInPolicyPath = '/-/sign-in-policy'
 
 /** The tab of the account page `path` shows, `{}` for its first, or `undefined` for a path outside it. */

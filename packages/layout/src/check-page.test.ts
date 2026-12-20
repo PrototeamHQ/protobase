@@ -169,6 +169,7 @@ describe('links', () => {
         Link({ to: { kind: 'list', resource: 'invoice' } }),
         Link({ to: { kind: 'page', page: 'billing' } }),
         Link({ to: { kind: 'page', page: 'help' } }),
+        Link({ to: { kind: 'page', page: 'account', tab: 'preferences' } }),
         RecordCard({ resource: 'subscriptions', children: [Link({ to: { kind: 'record', resource: 'plans', key: '{{plan}}' } }), Link({ to: { kind: 'list', resource: 'invoices', filter: 'number = "{{reference}}"' } })] }),
       ],
     })
