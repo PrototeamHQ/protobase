@@ -135,6 +135,8 @@ export type FileInputProps = {
     function: string
     path?: string
     query?: Query
+    /** A condition over the call's answer, `@data.<answer>`, while which the file goes, such as `@data.answer.plan_ok = true`; it does not go otherwise. */
+    when?: string
     /**
      * How the form ends when the file does not go, in place of offering to send it again: `text`, its slots reading the
      * call's answer as `@data.<answer>` and the form, then what the server said, and a link `link` to `to`, such as
@@ -154,7 +156,23 @@ export type FileInputProps = {
  * its answers but its secrets in the tab, not the address, and starts from them on its return; in a dialog, which
  * leaving the page would close, it asks for the popup to be allowed.
  */
-export type ConnectProps = { name: string; function: string; label: Shown; help?: Shown; query?: Query; children?: LayoutChildren }
+export type ConnectProps = {
+  name: string
+  function: string
+  label: Shown
+  help?: Shown
+  query?: Query
+  /**
+   * A condition while which it is connected already, such as `@read.github.value.connected = true`: its children draw
+   * at once, under `connectedLabel` and `connectedHelp` on a quieter button, such as "Add an account or repository".
+   */
+  connected?: string
+  connectedLabel?: Shown
+  connectedHelp?: Shown
+  /** Reads the page again when the person comes back to it from the site's window, which may send nothing back, such as a code host's settings. */
+  rereads?: boolean
+  children?: LayoutChildren
+}
 
 /**
  * How many records the form makes at once, from 1 to `max`, the same answers each, in one transaction: `@form.<name>`

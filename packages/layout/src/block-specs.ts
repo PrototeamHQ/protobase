@@ -267,7 +267,7 @@ const specs: Record<string, BlockSpec> = {
   Steps: { children: true, props: {} },
   Step: { children: true, props: { name: required('text'), label: required('shown') } },
   FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text'), query: optional('query'), required: optional('boolean'), send: optional('fileSend') } },
-  Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
+  Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query'), connected: optional('condition'), connectedLabel: optional('shown'), connectedHelp: optional('shown'), rereads: optional('boolean') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query'), failed: optional('shown'), failure: optional('formFailure'), loading: optional('shownOrNone'), loadingClassName: optional('text'), failureClassName: optional('text') } },
   Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), suffix: optional('text'), minLength: optional('integer'), autoComplete: optional('passwordFill'), trim: optional('boolean'), disabled: optional('condition'), value: optional('textLines'), look: optional('checkboxLook'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
   Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('selectCards'), none: optional('shown'), requiredText: optional('text'), legend: optional('boolean') } },
@@ -286,9 +286,9 @@ const specs: Record<string, BlockSpec> = {
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {
     children: true,
-    props: { submit: required('submitLines'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), submitDisabled: optional('condition'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), keepRefusal: optional('boolean'), announce: optional('boolean'), closes: optional('text'), failure: optional('pageFormFailure'), beside: optional('elements'), leaveOut: optional('leaveOut'), density: optional('density') },
+    props: { submit: required('submitLines'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), submitDisabled: optional('condition'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), keepRefusal: optional('boolean'), announce: optional('boolean'), goWhen: optional('condition'), closes: optional('text'), failure: optional('pageFormFailure'), beside: optional('elements'), leaveOut: optional('leaveOut'), density: optional('density') },
   },
-  Answered: { children: true, props: { title: optional('shown'), again: optional('shown'), focus: optional('focusWhen') } },
+  Answered: { children: true, props: { title: optional('shown'), again: optional('shown'), focus: optional('focusWhen'), alert: optional('boolean') } },
   AnswerAgain: { children: false, props: { label: required('shown') } },
 }
 
@@ -436,7 +436,8 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
       (value.path === undefined || typeof value.path === 'string') &&
       (value.query === undefined || checks.query[0](value.query)) &&
       (value.failed === undefined || (isObject(value.failed) && typeof value.failed.text === 'string' && (value.failed.link === undefined || typeof value.failed.link === 'string') && (value.failed.to === undefined || checks.address[0](value.failed.to)) && (value.failed.link === undefined) === (value.failed.to === undefined))) &&
-      Object.keys(value).every((key) => ['function', 'path', 'query', 'failed'].includes(key)),
+      (value.when === undefined || (typeof value.when === 'string' && parseCondition(value.when).ok)) &&
+      Object.keys(value).every((key) => ['function', 'path', 'query', 'failed', 'when'].includes(key)),
     "the function the file goes to, such as { function: 'apps', path: '/{{@data.answer.id}}/spreadsheet' }",
   ],
   actionFailure: oneOf(['below', 'before']),

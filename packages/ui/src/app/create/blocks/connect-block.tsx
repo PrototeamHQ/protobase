@@ -15,6 +15,8 @@ import { Problem } from '../../pages/problem'
 import { RecordScope } from '../../pages/record-scope'
 import { useRecordPageAround } from '../../record-page-blocks/record-page-context'
 import { useRouter } from '../../router'
+import { useHolds } from '../../state/state-reads'
+import { useRefreshPage } from '../../pages/use-layout-data'
 import { useAppAddress } from '../../use-app-address'
 import { useCreateSession } from '../create-session'
 import { useRecordForm } from '../record-form'
@@ -75,7 +77,10 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
   const host = useHost()
   const { leaveFor, params } = useRouter()
   const { address } = useAppAddress()
-  const { name, function: called, label, help, query = {} } = propsOf<ConnectProps>(node)
+  const { name, function: called, label, help, query = {}, connected: connectedWhen, connectedLabel, connectedHelp, rereads = false } = propsOf<ConnectProps>(node)
+  // Connected already, as the condition says, it draws its children at once under its own words
+  const already = useHolds(connectedWhen)
+  const refreshPage = useRefreshPage()
   const client = useResourceClient(host?.resource ?? '')
   const popup = useRef<Window | null>(null)
   // Back from the site in this tab, the address holds its values, a create page's as the form's
@@ -91,10 +96,22 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
       popup.current = null
       host?.answered(name, event.data.values)
       host?.fill?.(event.data.values)
+      if (rereads) void refreshPage()
     }
     window.addEventListener('message', listen)
     return () => window.removeEventListener('message', listen)
-  }, [host?.answered, host?.fill, name])
+  }, [host?.answered, host?.fill, name, rereads, refreshPage])
+
+  // Back on this page from the site's window, which may hand nothing back, the page reads again what it shows
+  useEffect(() => {
+    if (!rereads) return
+    const back = () => {
+      if (popup.current === null) return
+      void refreshPage()
+    }
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [rereads, refreshPage])
 
   const connect = useMutation({
     mutationFn: async (opened: Window | null) => {
@@ -119,15 +136,15 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
     <div className={className ?? 'flex flex-col gap-3 py-6'}>
       <div className="flex flex-col items-start gap-1.5">
         {/* The popup opens on the press itself, which browsers allow, and goes to the site once the function answers */}
-        <Button className="max-sm:min-h-11" loading={connect.isPending} onClick={() => connect.mutate(window.open('', connectWindowName(name), popupFeatures))}>
-          {shown(label)}
+        <Button className="max-sm:min-h-11" {...(already && { variant: 'ghost' as const })} loading={connect.isPending} onClick={() => connect.mutate(window.open('', connectWindowName(name), popupFeatures))}>
+          {already ? (shown(connectedLabel) ?? shown(label)) : shown(label)}
         </Button>
-        {shown(help) && <p className="text-xs text-muted-foreground">{shown(help)}</p>}
+        {(already ? shown(connectedHelp) : shown(help)) && <p className="text-xs text-muted-foreground">{already ? shown(connectedHelp) : shown(help)}</p>}
       </div>
       {connect.error && <ErrorBanner title={text('notConnected')} error={connect.error} />}
-      {answer !== undefined && children.length > 0 && (
+      {(answer !== undefined || already) && children.length > 0 && (
         <div className="flex flex-col gap-3">
-          <RecordScope value={{ item: answer }}>{children}</RecordScope>
+          <RecordScope value={{ item: answer ?? {} }}>{children}</RecordScope>
         </div>
       )}
     </div>
