@@ -29,7 +29,7 @@ export { isNowValue, nowFields, nowValue, updateSetErrors, updateSetInput, updat
 export { createValueErrors, createValueFields, createValueInput } from './create-values'
 export { bodyPaths, flowBody, flowStepErrors, goError, goTarget, goText, stepPaths } from './flow-steps'
 export { actionConditionError, actions as viewActions, type ViewActions } from './view-actions'
-export { addressPlaceholders, appHrefError, bareFilterFields, embeddedFilterFields, fillAddress, fillAddressFrom, fillFilter, fillText, filterField, hostPlaceholder, hrefField, hrefPlaceholders, leavesApp, linkActionError, resourceField, textPlaceholders, valueText, type PathLookup } from './address-template'
+export { addressPlaceholders, appHrefError, bareFilterFields, embeddedFilterFields, fillAddress, fillAddressFrom, fillFilter, fillText, filterField, hostPlaceholder, hrefField, hrefPlaceholders, leavesApp, linkActionError, linkHrefError, ownOriginPath, resourceField, textPlaceholders, valueText, type PathLookup } from './address-template'
 export { fillHref, linkTarget } from './link-target'
 export { otherMembers, recordText } from './record-page'
 export { parseTemplatePath, recordValueAt, templatePlaceholders, wholePlaceholder, type TemplatePath, type TemplateVariable } from './template-path'

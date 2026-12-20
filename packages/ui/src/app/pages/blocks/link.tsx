@@ -1,6 +1,8 @@
 import type { LinkProps } from '@protobase/layout'
 import { appPath } from '@protobase/schema'
-import { scopeLookup } from '@protobase/layout'
+import { safeFieldUrl, scopeLookup } from '@protobase/layout'
+import { useContext } from 'react'
+import { MetaContext } from '../../../data/meta-context'
 import { fillAddressFrom } from '@protobase/schema/internal'
 import { AppLink } from '../../use-app-address'
 import { useContentSource } from '../in-resource'
@@ -32,6 +34,7 @@ export const LinkBlock = (block: BlockProps) => {
 const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menuitem' }) => {
   const props = propsOf<LinkProps>(node)
   const source = useContentSource()
+  const schemes = useContext(MetaContext)?.linkSchemes
   const scope = { ...valueScopeOf(useScopeStack()), params: usePageParamValues() }
   // A button's look, to which classes add; otherwise classes of its own replace the link's look
   const style = props.variant && !role ? cn(buttonClass({ variant: props.variant }), className) : (className ?? linkStyle)
@@ -47,6 +50,9 @@ const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menu
       )
     return <AppLink to={to} className={style} role={role} title={props.title}>{content ?? appPath(to)}</AppLink>
   }
-  const href = props.href ?? ''
-  return <a href={href} className={style} role={role} title={props.title} {...(href.startsWith('http') && { target: '_blank', rel: 'noreferrer' })}>{content ?? href}</a>
+  // A path on the app's origin is a page the server serves outside the app, loaded in full in this tab; a web address
+  // opens in a new one. One a record filled with a scheme that could run code, or that the app does not declare, shows as text.
+  const href = safeFieldUrl(props.href ?? '', schemes)
+  if (href === undefined) return <span className={className} title={props.title}>{content ?? props.href}</span>
+  return <a href={href} className={style} role={role} title={props.title} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noreferrer' })}>{content ?? href}</a>
 }

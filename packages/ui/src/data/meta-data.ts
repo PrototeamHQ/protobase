@@ -42,6 +42,8 @@ export type MetaData = {
   runtime?: { url: string }
   /** The error tracker the app sends its errors to, when the app reports them (see `startErrorReporting`). */
   errorReporting?: { dsn: string; environment?: string }
+  /** The schemes of other apps a link may open, such as `cursor`, which the app declares. */
+  linkSchemes?: string[]
   /** Session recording for people who consented, and the deployment's consent page, for someone signed in (see `useSessionRecording`). */
   analytics?: { posthog: { key: string; host: string }; consentUrl?: string }
   /** The map style the app's maps are drawn with, and the layers they may switch to, when the app has one (see `MapSection`). */
