@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { cn } from '../../lib/cn'
 import { formChoices, functionChoicesOf, lineOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
@@ -69,7 +70,7 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(patternText !== undefined && { patternText }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
-  const { type = 'text', placeholder, trim, disabled, value, transform } = props as InputProps
+  const { type = 'text', placeholder, trim, disabled, value, transform, look } = props as InputProps
   const hint = filledText(scope, placeholder)
   const typed = (value: string) => {
     const cased = transform === 'lowercase' ? value.toLowerCase() : transform === 'uppercase' ? value.toUpperCase() : value
@@ -88,6 +89,21 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     // Only a change of whether it holds, or of the value it holds, moves the value
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heldValue])
+  // As a card, the box, its label and its help sit in one bordered label, so a press anywhere on it ticks the box
+  if (type === 'checkbox' && look === 'card') {
+    return (
+      <div className={className}>
+        <label className={cn('flex items-start gap-3 rounded-lg border bg-background p-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary', holds ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-surface has-[:checked]:border-primary')}>
+          <input type="checkbox" name={props.name} className="mt-1 size-4 shrink-0 accent-primary" checked={input.value === true} disabled={holds} aria-invalid={Boolean(field.error) || undefined} onChange={(event) => input.choose(event.target.checked)} />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">{field.label}</span>
+            {field.help !== undefined && <span className="mt-0.5 block text-muted-foreground">{field.help}</span>}
+          </span>
+        </label>
+        {field.error !== undefined && <p className="mt-1.5 text-danger">{field.error}</p>}
+      </div>
+    )
+  }
   // A box to tick holds true or false, its label beside it rather than over it
   if (type === 'checkbox') {
     return (
