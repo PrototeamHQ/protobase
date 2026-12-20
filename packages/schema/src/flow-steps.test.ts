@@ -12,6 +12,12 @@ describe('a go step in place of the page', () => {
   it('keeps that it is quiet, a flow that ends without the done toast', () => {
     expect(a.flow('rename', { label: 'Rename', quiet: true, steps: [{ call: 'rename' }] }).quiet).toBe(true)
   })
+
+  it('keeps that it ends by loading the page in full, which a go step cannot end too', () => {
+    expect(a.flow('cancel_plan', { label: 'Cancel plan', reload: true, steps: [{ call: 'cancel-plan' }] }).reload).toBe(true)
+    expect(a.flow('cancel_plan', { label: 'Cancel plan', steps: [{ call: 'cancel-plan' }] })).not.toHaveProperty('reload')
+    expect(() => a.flow('cancel_plan', { label: 'Cancel plan', reload: true, steps: [{ call: 'cancel-plan' }, { go: { kind: 'page', page: 'plans' } }] })).toThrow('keep one')
+  })
 })
 
 describe('flow actions', () => {
