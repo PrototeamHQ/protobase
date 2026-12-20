@@ -28,6 +28,8 @@ type InputBase = {
   name: string
   /** `false` shows none, nor a lone required mark, for an input whose own content names it, such as a checklist's boxes. */
   label: Shown | false
+  /** Shows no label, as `false`, yet names the input by `label` to a screen reader, such as a rename's box whose dialog title says what it is. */
+  labelHidden?: boolean
   /** Its help under it; as lines, the first whose `when` holds, such as `[{ when: '@form.name:*', text: 'Its address: {{@data.slug.slug}}' }]`. */
   help?: Shown | TextLine[]
   required?: boolean
