@@ -119,9 +119,9 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
       onClose={onCancel}
       actions={
         <>
-          <Button onClick={onCancel}>{text('cancel')}</Button>
+          <Button onClick={onCancel} {...(wording?.initialFocus === 'cancel' && { 'data-autofocus': '' })}>{text('cancel')}</Button>
           <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={mailbox.blocked || (wording?.waitsForAnswers === true && Object.keys(refusedAnswers(action.inputs, values, boxes)).length > 0)}>
-            {label}
+            {wording?.submit ?? label}
           </Button>
         </>
       }

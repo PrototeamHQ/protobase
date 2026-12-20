@@ -7,7 +7,7 @@ const focusable = 'a[href], button:not([disabled]), input:not([disabled]), selec
 const stack: object[] = []
 
 /**
- * While `active`: moves focus into `container`, keeps Tab inside it, locks page scrolling (see `lockPageScroll`),
+ * While `active`: moves focus into `container`, onto the element marked `data-autofocus` when there is one, keeps Tab inside it, locks page scrolling (see `lockPageScroll`),
  * calls `onEscape` on Escape, and returns focus to the previously focused element afterwards. A trap opened while
  * another is active takes Tab and Escape until it ends.
  */
@@ -22,7 +22,8 @@ export const useFocusTrap = (container: RefObject<HTMLElement | null>, active: b
     const token = {}
     stack.push(token)
     const items = () => [...root.querySelectorAll<HTMLElement>(focusable)]
-    ;(items()[0] ?? root).focus()
+    // An element that asks for it takes focus first, such as a dialog's Cancel, else the first that can take it
+    ;(root.querySelector<HTMLElement>('[data-autofocus]') ?? items()[0] ?? root).focus()
 
     const onKey = (event: KeyboardEvent) => {
       if (stack.at(-1) !== token) return

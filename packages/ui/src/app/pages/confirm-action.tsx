@@ -15,9 +15,9 @@ export const ConfirmAction = ({ action, label, title = `${label}?`, wording, dan
       onClose={onCancel}
       actions={
         <>
-          <Button onClick={onCancel}>{text('cancel')}</Button>
+          <Button onClick={onCancel} {...(wording?.initialFocus === 'cancel' && { 'data-autofocus': '' })}>{text('cancel')}</Button>
           <Button variant={danger ? 'danger' : 'primary'} disabled={mailbox.blocked} onClick={onConfirm}>
-            {label}
+            {wording?.submit ?? label}
           </Button>
         </>
       }

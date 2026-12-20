@@ -35,4 +35,8 @@ describe("an Action block's wording of its dialog", () => {
     expect(wordedInputs([checked], { inputs: { checked: { label: false, help: 'Tick each detail.' } } })).toEqual([{ ...checked, labelHidden: true, help: 'Tick each detail.' }])
     expect(filledWording({ waitsForAnswers: true, inputs: { checked: { label: false } } }, value)).toEqual({ waitsForAnswers: true, inputs: { checked: { label: false } } })
   })
+
+  it("keeps its dialog's own button text, its slots filled, and where focus goes as it opens", () => {
+    expect(filledWording({ submit: 'Done with {{text}}', initialFocus: 'cancel' }, value)).toEqual({ submit: 'Done with Approve the release', initialFocus: 'cancel' })
+  })
 })
