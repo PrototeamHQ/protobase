@@ -78,7 +78,7 @@ export const PageActionButton = (props: PageActionProps) => {
   if (action.when !== undefined && holds !== true) return null
   const run = action.run
   if (run?.kind === 'link') {
-    const to = actionLink(run, item, app)
+    const to = actionLink(run, item, app, action.reload === true)
     if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} tint={logoTint} /><span className="block font-medium">{label ?? action.label}</span></RouteLink>)
     return (
       <RouteLink to={to} className={cn(buttonClass({ size: look.size, variant: variant ?? action.variant ?? 'secondary' }), className)}>

@@ -55,7 +55,7 @@ export const useListActions = (model: ResourceModel) => {
     const run = action.run
     const blocked = (row: GridRow) => runner.blockedOn(action, rowRecord(model, row))
     const available = (row: GridRow) => shown(row) !== undefined
-    if (run?.kind === 'link') return { ...base, available, blocked, link: (row) => actionLink(run, rowRecord(model, row).record, app) }
+    if (run?.kind === 'link') return { ...base, available, blocked, link: (row) => actionLink(run, rowRecord(model, row).record, app, action.reload === true) }
     return { ...base, available, blocked, onSelect: (row) => void start({ action, row: rowRecord(model, row) }) }
   })
 

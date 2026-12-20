@@ -66,7 +66,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refresh = () => refreshResources(resource, ...created, ...recordPageResources(views[resource]?.layout ?? []))
   // A flow's calls may change anything its functions reach, so once it ends the whole page is read again
   const refreshAfter = (action: ActionModel) => (action.run?.kind === 'flow' ? Promise.all([refresh(), refreshPage()]) : refresh())
-  const { go } = useAppAddress()
+  const { go, href } = useAppAddress()
   const goFlow = useFlowGo()
   const reloadPage = useReloadPage()
   const switchOrganization = useSwitchOrganization()
@@ -148,7 +148,9 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const execute = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>): Promise<{ made?: AppAddress; answers?: FlowAnswers }> => {
     const { run } = action
     if (run?.kind === 'link') {
-      if ('to' in run) go(fillAddress(run.to, on?.record))
+      // One that loads its page in full leaves the app for it, as a plain link would
+      if ('to' in run && action.reload === true) window.location.assign(href(fillAddress(run.to, on?.record)))
+      else if ('to' in run) go(fillAddress(run.to, on?.record))
       else openLink(linkTarget(run.href, on?.record))
       return {}
     }
