@@ -110,6 +110,7 @@ A link in text: `to` an address in the app, or an `href` that leaves it (`https:
 | `logoTint` | `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark, such as a chat app's, follows dark mode. |
 | `logoAlone` | Shows the logo alone, as wide as it is, such as an app's wordmark in a menu, its children naming the link only for screen readers. It needs a `logo`. |
 | `reload` | With `to`, loads the page in full, as a new visit does, instead of opening it in place, such as **Back to the app** on leaving a flow for good. It is still a real link to the page. |
+| `via` | `{ function, body? }`: pressed, it first posts to that API function, `body` filled where it draws, and goes where the answer's `url` says, an `https:` URL or a path on the app's origin, such as an app's signed-in address once its opening is recorded; to its own `to` or `href` when the call fails or answers no such `url`. It opens in this tab, and a press that opens a new tab, or a copy of the link, only follows it. A caller who may not call the function gets the link without the call; the server stops at startup on a function the app has not. |
 
 One of the two is required. A link to a resource or field the user cannot see is left out of their page.
 
