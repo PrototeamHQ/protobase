@@ -21,3 +21,4 @@ description: The app's colours, name, icon, language and installation.
 - Reduced motion: When the system asks for less motion, animations and pulsing dots stop.
 - [Text size](/reference/theme/#text-size): All text grows with the reader's text size, in the browser and with the phone's text size in the iOS and Android app.
 - Screen readers: Sidebar groups are headings to jump between, each list card reads as one link named by its title, filters read their values' labels, and each page has one main area with headings in order.
+- [Compact forms](/reference/blocks/#form): A page's form can draw its fields and choice cards a step smaller and closer together.

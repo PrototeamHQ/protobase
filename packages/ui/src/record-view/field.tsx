@@ -1,3 +1,5 @@
+import { useDensity } from '../primitives/density'
+import { cn } from '../lib/cn'
 import { TriangleAlert } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { Avatar } from '../primitives/avatar'
@@ -34,9 +36,11 @@ export type FieldProps = {
  */
 export const Field = ({ name, label, required, help, example, error, conflict, wide, readOnly, labelHidden, labelForReaders, children }: FieldProps) => {
   const id = useId()
+  // A compact form's fields: labels and values at 13px, help at 11px
+  const compact = useDensity() === 'compact'
   const describedBy = [help && `${id}-help`, example && `${id}-example`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   return (
-    <div className={wide ? 'sm:col-span-2' : undefined}>
+    <div className={cn(wide && 'sm:col-span-2', compact && 'text-[13px] [&_input]:text-[13px] [&_select]:text-[13px] [&_textarea]:text-[13px]')}>
       {/* A label for screen readers alone names the control without showing */}
       {labelForReaders && !readOnly && label !== '' && (
         <label htmlFor={id} className="sr-only">
@@ -60,7 +64,7 @@ export const Field = ({ name, label, required, help, example, error, conflict, w
         )}
       </div>}
       <FieldControlContext value={{ id, name, describedBy, invalid: Boolean(error), required: Boolean(required) }}>{children}</FieldControlContext>
-      {help && <p id={`${id}-help`} className="mt-1.5 text-xs text-muted-foreground">{help}</p>}
+      {help && <p id={`${id}-help`} className={cn('mt-1.5 text-muted-foreground', compact ? 'text-[11px]' : 'text-xs')}>{help}</p>}
       {example && <p id={`${id}-example`} className="mt-0.5 text-xs text-faint-foreground">{text('example')} {example}</p>}
       {error && <p id={`${id}-error`} className="mt-1.5 text-body font-medium text-danger-text">{error}</p>}
       {conflict && (

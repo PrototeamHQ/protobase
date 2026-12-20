@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { cn } from '../../lib/cn'
+import { useDensity } from '../../primitives/density'
 import { formChoices, functionChoicesOf, lineOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
@@ -168,6 +169,8 @@ const ChoicePictures = ({ name, images }: { name: string; images: readonly strin
  */
 export const SelectBlock = ({ node, className }: BlockProps) => {
   const { props, scope, input, field } = useInput(node)
+  // A compact form's cards keep room above their label
+  const density = useDensity()
   const choice = props as ChoiceInputProps
   const fromFunction = useFunctionChoices(isFunctionChoices(choice.choices) ? choice.choices : undefined, scope, field.label)
   const choices = fromFunction ? fromFunction.choices : fixedChoices(choice.choices, scope)
@@ -191,7 +194,7 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   // Choices that say or show what they mean are offered as cards, each with its line and its pictures
   if (choice.cards === true || choice.cards === 'radio' || choice.cards === 'ring' || offered.some((entry) => entry.description !== undefined || entry.images !== undefined || entry.details !== undefined)) {
     return (
-      <div className={className}>
+      <div className={cn(className, density === 'compact' && 'pt-4')}>
         <Field {...field}>
           {fromFunction?.search}
           <Choices name={props.name} label={field.label} {...((choice.cards === 'radio' || choice.cards === 'ring') && { look: choice.cards })} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }), ...(entry.details !== undefined && { details: entry.details }), ...(entry.images && { pictures: <ChoicePictures name={entry.name} images={entry.images} /> }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
