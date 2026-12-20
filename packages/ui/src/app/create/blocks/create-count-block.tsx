@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CreateCountProps } from '@protobase/layout'
 import { Field } from '../../../record-view/field'
 import { Input } from '../../../primitives/input'
@@ -23,7 +23,14 @@ export const CreateCountBlock = ({ node }: BlockProps) => {
   const value = session?.count?.value ?? 1
   // What is typed, which is how many as soon as it is typed, a number out of range included
   const [typed, setTyped] = useState(String(value))
-  useEffect(() => () => set?.(1), [set])
+  // How many while it shows, and 1 once a Show hides it: as it draws again, React's StrictMode included, it says the
+  // number its box holds once more, so a count from the address stays
+  const held = useRef(typed)
+  held.current = typed
+  useEffect(() => {
+    set?.(held.current.trim() === '' ? Number.NaN : Number(held.current))
+    return () => set?.(1)
+  }, [set])
   if (!session?.count) return <Problem>{text('outsideCreate', { type: 'CreateCount' })}</Problem>
   const most = Number(max)
   const error = form?.problemOf?.(name)
