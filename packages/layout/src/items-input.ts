@@ -1,4 +1,5 @@
 import type { Styled } from './block-props'
+import type { TextLine } from './text-lines'
 import { defineBlock } from './create-node'
 import { isLayoutNode, type LayoutChildren, type LayoutNode } from './node'
 
@@ -6,7 +7,8 @@ import { isLayoutNode, type LayoutChildren, type LayoutNode } from './node'
 // gets and the network each of its NICs joins. Its form value is the items ticked, each item with what its inputs hold.
 
 /** A text, or a `<Trans i18nKey="..." />` in the reader's language. */
-type Shown = string | LayoutNode
+/** A text it shows: a text, a `<Trans>`, or lines of which it shows the first whose `when` holds. */
+type Shown = string | LayoutNode | TextLine[]
 
 /**
  * Items an API function answers, page by page: `GET /api/functions/<function>` with `query`, its slots filled where the

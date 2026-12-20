@@ -1,6 +1,7 @@
 import { runningProps, useActionLook } from '../action-look'
 import { useState } from 'react'
-import { distinctReasons, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
+import { distinctReasons, heldDisables, scopeValue } from '@protobase/layout'
+import type { DrawnActionProps } from './drawn-action'
 import { valueText } from '@protobase/schema/internal'
 import { useValueScope } from '../../dialogs/form-scope'
 import type { ActionModel } from '@protobase/schema'
@@ -31,7 +32,7 @@ import { filledWording } from '../action-wording'
  * `disable` holds on the record, it shows disabled with its reasons, and opens a dialog that says why, offering the
  * actions they name. `onRun` hears the label it shows once the action succeeded.
  */
-export const ActionButton = ({ name, resource, logo, logoTint, label, variant, title, disable, intro, inputs, submitDisabled, submit, initialFocus, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
+export const ActionButton = ({ name, resource, logo, logoTint, label, variant, title, disable, intro, inputs, submitDisabled, submit, initialFocus, className, about, onRun }: DrawnActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
   // The state its disable conditions name, such as `@action.merge.running`, draws it again as it changes
   const values = useValueScope(disable)

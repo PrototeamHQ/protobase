@@ -1,5 +1,5 @@
 import { Fragment, useMemo, type ComponentType, type ReactNode } from 'react'
-import { fillProps, formatMessage, inlineFieldTypes, isFrameNode, isInlineChild, isLayoutNode, pointerOf, scopeValue, type LayoutChild, type LayoutNode, type LayoutValue, type ReaderTexts } from '@protobase/layout'
+import { fillProps, withShownLines, formatMessage, inlineFieldTypes, isFrameNode, isInlineChild, isLayoutNode, pointerOf, scopeValue, type LayoutChild, type LayoutNode, type LayoutValue, type ReaderTexts } from '@protobase/layout'
 import { fillText, unmarkFieldRefs, valueText } from '@protobase/schema/internal'
 import { ActionBlock } from './blocks/action'
 import type { BlockProps } from './blocks/block-props'
@@ -287,7 +287,8 @@ const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
   // In a dialog, `@form` and `@data` read its inputs and function reads; the state its own props name, such as
   // `@form.valid`, draws it again when that changes
   const scope = useValueScope(written.props)
-  const node = useMemo(() => withPropTexts(fillProps(written, scope), texts), [written, scope, texts])
+  // Its shown texts that are lines follow the scope's state, their state paths among those its props name
+  const node = useMemo(() => withPropTexts(withShownLines(fillProps(written, scope), scope), texts), [written, scope, texts])
   if (node.type === 'Trans' && !node.custom) return <>{renderInline(transChildren(node, texts).map((child) => ({ child })))}</>
   if (isFrameNode(node)) {
     const fallback = node.fallback && <>{renderChildren(placed(node.fallback, at, 'fallback'))}</>
