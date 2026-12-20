@@ -1,5 +1,6 @@
 import type { ActionModel } from '@protobase/schema'
-import { viewActions, type ViewActions } from '@protobase/schema/internal'
+import { parseTemplatePath, templatePlaceholders, viewActions, type ViewActions } from '@protobase/schema/internal'
+import { parseCondition } from './condition'
 import { structureProblems } from './check-structure'
 import type { LayoutNode } from './node'
 
@@ -25,11 +26,21 @@ export type SignInRedeem = { param: string; function: string }
 export type SignInOptions = { prefill?: SignInPrefill; redeem?: SignInRedeem[]; notices?: SignInNotice[] }
 
 /**
- * A read of the shell: the answer of `GET /api/functions/<function>` with `query`, read as each page of the app opens,
- * as the reader. Conditions and slots of the shell's trees and actions read it as `@data.<name>.<key>`, in the browser,
- * as it is an answer of the moment and no fact of the session.
+ * A shell read read again while the page opened at an address `when` holds of, such as `@params.upgrade = 'done'`
+ * after a payment page sent the person back: every `every` seconds while the tab is in view, until `until` holds of its
+ * answer, such as `@data.billing.subscribed = true`, or it was read `times` times. Until then it holds nothing, so what
+ * reads it waits, such as an Upgrade button that must not show before the payment is confirmed; then it holds its last
+ * answer. It reads at the address it started at to the end, even once that address changes.
  */
-export type ShellRead = { function: string; query?: Record<string, string | number | boolean> }
+export type ShellReadPoll = { when: string; until: string; every: number; times: number }
+
+/**
+ * A read of the shell: the answer of `GET /api/functions/<function>` with `query`, read as each page of the app opens,
+ * as the reader. `{{@params.<name>}}` in a query value is the page address's query parameter of that name, empty
+ * without one. Conditions and slots of the shell's trees and actions read it as `@data.<name>.<key>`, in the browser,
+ * as it is an answer of the moment and no fact of the session. With `poll`, it reads again until a condition holds.
+ */
+export type ShellRead = { function: string; query?: Record<string, string | number | boolean>; poll?: ShellReadPoll }
 
 /** The shell as one `shell(...)` declares it, and as the server joins them. */
 export type ShellModel = {
@@ -63,12 +74,42 @@ const treeProblems = (slot: string, tree: LayoutNode | undefined) => (tree ? str
 
 const readName = /^[a-z][a-z0-9_]*$/
 
-// A read's name is what `@data.<name>` takes, and its query is the same for every page, as nothing is around the shell
+// A read's name is what `@data.<name>` takes, and its query reads the page's address only, as no record is around the shell
 const readProblems = (data: Record<string, ShellRead>) =>
   Object.entries(data).flatMap(([name, read]) => [
     ...(readName.test(name) ? [] : [`data: "${name}" is no read's name, which is lowercase words joined by _, such as billing`]),
-    ...Object.entries(read.query ?? {}).flatMap(([key, value]) => (typeof value === 'string' && value.includes('{{') ? [`data "${name}": query "${key}" takes no {{…}}, as nothing is around the shell to fill it`] : [])),
+    ...Object.entries(read.query ?? {}).flatMap(([key, value]) =>
+      typeof value === 'string' && !templatePlaceholders(value).every(isAddressSlot) ? [`data "${name}": query "${key}" takes only {{@params.<name>}}, a query parameter of the page's address, as no record is around the shell`] : [],
+    ),
+    ...(read.poll ? pollProblems(name, read.poll).map((problem) => `data "${name}": poll ${problem}`) : []),
   ])
+
+const isAddressSlot = (path: string) => {
+  const parsed = parseTemplatePath(path)
+  return parsed?.kind === 'data' && parsed.variable === 'params' && parsed.names.length === 1
+}
+
+const wholeNumber = (value: unknown, least: number, most: number) => typeof value === 'number' && Number.isInteger(value) && value >= least && value <= most
+
+// What a poll's condition may name: the page's address, and for `until` also the read's own answer
+const conditionProblem = (prop: string, when: unknown, reads: (path: string) => boolean, names: string): string | undefined => {
+  if (typeof when !== 'string') return `"${prop}" is required, a condition`
+  const parsed = parseCondition(when)
+  if (!parsed.ok) return `"${prop}" is not a valid condition: ${parsed.message}`
+  const other = parsed.paths.find((path) => !reads(path))
+  return other === undefined ? undefined : `"${prop}" names ${other}, but it reads ${names} only`
+}
+
+const pollProblems = (name: string, poll: ShellReadPoll): string[] => {
+  const address = (path: string) => /^@params\.[^.]+$/.test(path)
+  const answer = (path: string) => address(path) || path.startsWith(`@data.${name}.`)
+  return [
+    conditionProblem('when', poll.when, address, '@params.<name>, the page address'),
+    conditionProblem('until', poll.until, answer, `@data.${name}.<key>, its own answer, and @params.<name>`),
+    wholeNumber(poll.every, 1, 3600) ? undefined : '"every" is how many seconds between reads, a whole number from 1 to 3600',
+    wholeNumber(poll.times, 1, 100) ? undefined : '"times" is how many reads at most, a whole number from 1 to 100',
+  ].filter((problem): problem is string => problem !== undefined)
+}
 
 /**
  * The app's shell: `topBar` and `banner` trees, which read what a page's tree reads outside a record, conditions on the

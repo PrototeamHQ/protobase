@@ -59,9 +59,29 @@ An action's `when` reads the reader, `@user.roles`, `@user.id`, `@user.organizat
 
 `data` names reads of [API functions](/guides/api-functions/): `{ <name>: { function, query? } }`, each `GET /api/functions/<function>` with `query`, made as the reader once for each page of the app that opens. The shell's trees read the answer as `@data.<name>.<key>`, in a `Show` or a `{{…}}` slot, and its actions' `when` does too, such as "this person pays for the workspace", which the platform's function answers from its own records for whoever asks. As it is an answer of the moment and no fact of the session, the browser decides what reads it, never `/api/meta`.
 
-- A read's name is lowercase words joined by `_`, and its `query` holds fixed values only, as nothing is around the shell to fill a slot; startup stops on a function the app does not have, and on a name two shells hold.
+- A read's name is lowercase words joined by `_`, and its `query` holds fixed values and `{{@params.<name>}}`, the page address's query parameter of that name, empty without one, as no record is around the shell; startup stops on another slot, on a function the app does not have, and on a name two shells hold.
 - `/api/meta` names a caller only the reads whose function they may call, and prunes what reads the others.
 - A read that fails holds nothing, so a condition on it holds for nobody, as one on a missing field.
+
+### Reading again until it holds
+
+`poll: { when, until, every, times }` reads it again while the platform finishes something the person started elsewhere, such as a payment they just came back from. When the page opens at an address `when` holds of, a condition on `@params.<name>` such as `@params.upgrade = 'done'`, the read reads again every `every` seconds while the tab is in view, until `until` holds of its answer, a condition on `@data.<name>.<key>` such as `@data.billing.subscribed = true`, or it has read `times` times, at most 100. Until then it holds nothing, so what reads it waits: an Upgrade button whose `when` reads it does not show before the payment is confirmed. Then it holds its last answer. It reads the query of the address it started at to the end, even once that address changes, such as when an [address notice](/reference/blocks/#address-notices) takes the parameter out of it; it starts again only at another address `when` holds of.
+
+```tsx
+export const appShell = shell({
+  data: {
+    billing: {
+      function: 'app-billing',
+      query: { upgrade: '{{@params.upgrade}}' },
+      poll: { when: "@params.upgrade = 'done'", until: '@data.billing.subscribed = true', every: 2, times: 15 },
+    },
+  },
+  banner: <Banner title="Confirming your payment" param="upgrade" value="done"><Text>This takes a few seconds.</Text></Banner>,
+  actions: (a) => [a.link('upgrade', { label: 'Upgrade', when: '@data.billing.subscribed = false', href: 'https://pay.example/checkout' })],
+})
+```
+
+Startup stops on a `when` that reads anything but the address, an `until` that reads anything but the address and the read's own answer, an `every` that is no whole number of seconds from 1 to 3600, and a `times` that is none from 1 to 100.
 
 ## The sign-in page
 
@@ -90,4 +110,4 @@ export default defineServerPlugin({
 
 A fact answers text, a number or a boolean, or `undefined` when it has none for the session; a comparison with a fact a session has no value for holds for nobody, as one with a missing field. Its name is lowercase words joined by `_`. Server plugins declare facts as `sessionFacts`, and `createAdmin` takes the app's own as `sessionFacts`. A condition that names a fact nobody declares stops startup, and so does a fact two of them declare. In a [typed layout](/reference/layouts/#typed-layouts), `session('guest').eq(true)` writes `@session.guest = true`.
 
-<gap>A shell cannot add to the side panel or replace the logo, because shell regions for them are not implemented.</gap> <gap>A shell's function read cannot pass the reader or the page to its function as a query, because slots in a shell read's query are not implemented; the function knows the reader from the request.</gap>
+<gap>A shell cannot add to the side panel or replace the logo, because shell regions for them are not implemented.</gap> <gap>A shell's function read cannot pass the reader to its function as a query, because reader slots in a shell read's query are not implemented; the function knows the reader from the request.</gap>
