@@ -67,3 +67,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [What a form made, and where](/reference/blocks/#form): A page form's screen after can link each record it made with the record it is about, such as each operation and the host it runs on.
 - [Records the server works out](/reference/blocks/#form): A page form that makes a record for each item picked can have an API function work out each record's fields from the item and the answers, in one call.
 - [Menus in groups](/reference/blocks/#menu): A menu's links and actions can be parted into groups by lines, such as chat apps, editors and the menu's own settings.
+- [Logos in the text colour](/reference/blocks/#link): A link's or an action's one-colour logo can be drawn in the text's colour, so it follows dark mode.
