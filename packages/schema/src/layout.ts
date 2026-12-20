@@ -1,13 +1,18 @@
 import { fallbackItemName, fitsFallback } from './custom-fallback'
 import { markFieldRefs } from './field-ref'
 import { tabAddressProblem } from './tab-address'
-import { actions as viewActions, type ViewActions } from './view-actions'
+import { actions as viewActions } from './view-actions'
 import type { ActionModel, BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
 import type { Ref } from './refs'
 import { customComponent, type ComponentRef, type ViewProps } from './view-displays'
 
 /** The actions a record page's block tree may have of its own: links, and flows of dialogs, calls and a go step. */
-export type BlockActions = Pick<ViewActions, 'link' | 'flow'>
+export type BlockActions = {
+  /** A link to an address in the app or a page outside it, as a view's `a.link`. */
+  link: typeof viewActions.link
+  /** A flow of dialogs, API calls and a go step, as a view's `a.flow`. */
+  flow: typeof viewActions.flow
+}
 
 const blockActions: BlockActions = { link: viewActions.link, flow: viewActions.flow }
 
