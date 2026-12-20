@@ -44,6 +44,8 @@ export const listDefaults = (model: ResourceModel | undefined, view: ViewModel |
 /** The address as read from the location, with a list's defaults filled in and a record's key as text. */
 export const currentAddress = (read: AppAddress | undefined, defaults: (resource: string, list?: string) => ListDefaults): CurrentAddress | undefined => {
   if (read?.kind === 'record') return { kind: 'record', resource: read.resource, key: encodeKey(read.key), ...(read.edit && { edit: true as const }), ...(read.open && { open: read.open }), ...(read.tab && { tab: read.tab }), ...(read.standard && { standard: true as const }), ...(read.call && { call: read.call }), ...(read.version !== undefined && { version: read.version }), ...(read.run && { run: read.run }), ...(read.panel && { panel: read.panel }), ...(read.item && { item: read.item }), ...(read.file && { file: read.file }), ...(read.document && { document: read.document }), ...(read.thread && { thread: read.thread }), ...(read.params && { params: read.params }) }
+  // The app's root is no address the location reads back: it opens the reader's first page
+  if (read?.kind === 'home') return undefined
   if (read?.kind !== 'list') return read
   return { ...defaults(read.resource, read.list), ...read }
 }
