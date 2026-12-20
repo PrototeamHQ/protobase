@@ -13,4 +13,14 @@ describe('a field with its label hidden', () => {
     expect(html).not.toContain('*')
     expect(html).toContain('Tick each detail you confirm.')
   })
+
+  it('names its control to a screen reader by a label it does not show', () => {
+    const html = renderToStaticMarkup(
+      <Field label="Name" labelHidden labelForReaders required>
+        <input type="text" />
+      </Field>,
+    )
+    expect(html).toMatch(/<label for="[^"]+" class="sr-only">Name<\/label>/)
+    expect(html).not.toContain('*')
+  })
 })
