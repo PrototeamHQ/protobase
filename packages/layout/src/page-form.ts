@@ -9,7 +9,8 @@ import type { CountedText } from './counted-text'
 // of a resource, then shows what it answered (`Answered`) or goes where its answer says.
 
 /** A text, or a `<Trans i18nKey="..." />` in the reader's language. */
-type Shown = string | LayoutNode
+/** A text it shows: a text, a `<Trans>`, or lines of which it shows the first whose `when` holds. */
+type Shown = string | LayoutNode | TextLine[]
 
 /**
  * A form that asks for its inputs where it sits, such as a page of its own, and sends `body` on `submit`, its

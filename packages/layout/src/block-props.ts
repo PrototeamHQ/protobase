@@ -1,5 +1,5 @@
 import type { AppAddress, FieldFormat, PageWidth, RowButtonModel, ToolCallFields } from '@protobase/schema'
-import type { TextLines } from './text-lines'
+import type { TextLine, TextLines } from './text-lines'
 import type { LayoutChildren, LayoutNode, LayoutValue } from './node'
 import type { TableColumn } from './table-columns'
 import type { ActionDisable } from './action-disable'
@@ -377,7 +377,8 @@ export type ActionProps = {
   logo?: string
   /** `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark follows dark mode. */
   logoTint?: 'text'
-  label?: string
+  /** Its text; as lines, the first whose `when` holds, such as `[{ when: '@action.restore.running', text: 'Restoring' }, { text: 'Restore' }]`. */
+  label?: string | TextLine[]
   variant?: ButtonVariant
   /** In a list, whether its label counts the records it applies to, as "Approve (3)"; it does unless `false`. */
   count?: boolean

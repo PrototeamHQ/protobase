@@ -4,6 +4,7 @@ import { isInlineChild } from '../inline-fields'
 import { pageParamValues } from '../page-params'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { fillProps, scopeValue } from '../scope-values'
+import { withShownLines } from '../shown-lines'
 import { formatMessage, formatText, isTrans } from '../translations'
 import { selectOf } from '../select-blocks'
 import { childScope, pageScope, propScope } from '../walk'
@@ -113,7 +114,9 @@ const propTexts = (node: LayoutNode, options: TextOptions): LayoutNode =>
 
 const render = (unfilled: LayoutNode, options: TextOptions, around: unknown[] | undefined, at: string): string => {
   // Its `{{path}}`s read the record around the tree, the only one the text has, and the page's parameters; others read as empty
-  const node = propTexts(fillProps(unfilled, { stack: options.record ? [{ record: options.record }] : [], ...(options.params && { params: options.params }) }), options)
+  const scope = { stack: options.record ? [{ record: options.record }] : [], ...(options.params && { params: options.params }) }
+  // A text that follows state reads as the line that holds on what the text has, the first without a condition otherwise
+  const node = propTexts(withShownLines(fillProps(unfilled, scope), scope), options)
   // A <Trans> reads as its message in the reader's language, each tag as its element with the tag's text in it
   if (!node.custom && node.type === 'Trans') {
     const components = isObject(node.props.components) ? node.props.components : {}

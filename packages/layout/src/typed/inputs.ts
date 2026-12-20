@@ -22,6 +22,7 @@ import type {
   ThreadProps,
   TimelineProps,
 } from '../block-props'
+import type { TextLine } from '../text-lines'
 import type { FieldItemsProps, LinkedRecordsProps, LinkedRecordProps, RelatedListProps } from '../list-block-props'
 import type { LayoutChildren, LayoutNode } from '../node'
 import type { Condition } from './record'
@@ -32,9 +33,10 @@ import type { FieldName, Filter, RecordOf, Recorded, Sort } from './types'
 
 /**
  * Text a block shows: written as it is, with `{{path}}` placeholders or a typed layout's `${data.title}`, or a
- * `<Trans i18nKey="…" />` in the reader's language.
+ * `<Trans i18nKey="…" />` in the reader's language, or lines of which it shows the first whose `when` holds, such as
+ * `[{ when: '@action.restore.running', text: 'Restoring' }, { text: 'Restore' }]`.
  */
-export type Text = string | LayoutNode
+export type Text = string | LayoutNode | TextLine[]
 
 /** A record block's children, or a function of its record: `(run) => <Text>{run.outcome}</Text>`. */
 export type RecordChildren<R extends string> = LayoutChildren | ((record: Recorded<RecordOf<R>>) => LayoutChildren)

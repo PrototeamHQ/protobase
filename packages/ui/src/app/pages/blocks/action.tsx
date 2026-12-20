@@ -3,6 +3,7 @@ import { propsOf, type BlockProps } from './block-props'
 import { ActionButton } from './action-button'
 import { ListActionButton } from './list-action'
 import { PageActionButton } from './page-action'
+import type { DrawnActionProps } from './drawn-action'
 import { usePageAction } from '../page-actions'
 import { useMemo, useRef, useState } from 'react'
 import { ActionLookProvider } from '../action-look'
@@ -96,10 +97,11 @@ export const ActionBlock = (block: BlockProps) => {
 }
 
 const OneAction = ({ node, className }: BlockProps) => {
-  const written = propsOf<ActionProps>(node)
+  // Its label's lines are the one that holds already, as the tree's renderer filled it
+  const { label: drawn, ...written } = propsOf<ActionProps>(node)
   const values = useValueScope()
   // Its label's slots read the item or record around it, such as "Approve route {{subnet}}" on each row
-  const props = written.label === undefined ? written : { ...written, label: fillText(written.label, (path) => valueText(scopeValue(values, path))) }
+  const props: DrawnActionProps = typeof drawn === 'string' ? { ...written, label: fillText(drawn, (path) => valueText(scopeValue(values, path))) } : written
   const list = useLayoutList()
   const own = usePageAction(props.name)
   const model = list?.model
