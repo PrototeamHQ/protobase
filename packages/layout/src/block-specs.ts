@@ -45,7 +45,7 @@ const specs: Record<string, BlockSpec> = {
   CopyButton: { children: false, props: { source: optional('text'), value: optional('text'), label: optional('shown') } },
   Menu: { children: true, props: { label: required('shown'), variant: optional('variant') } },
   MenuDivider: { children: false, props: {} },
-  Banner: { children: true, props: { tone: optional('bannerTone'), title: optional('shown'), param: optional('text'), value: optional('text') } },
+  Banner: { children: true, props: { tone: optional('bannerTone'), title: optional('shown'), param: optional('text'), value: optional('text'), corner: optional('boolean'), closesAfter: optional('integer') } },
   // Without `resource`, it draws the list around it and reads nothing; its children draw the row `select` chose
   Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
   SelectInput: { children: false, props: { source: required('text'), choices: optional('choices'), label: optional('shown'), defaultValue: optional('scalar') } },
