@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession } from '@protobase/client'
+import { ApiError, createStaticSession } from '@protobase/client'
 import { Answered, Form, Input, Page, Text, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
@@ -29,18 +29,30 @@ const addDevice = page(
   }),
 )
 
+// The same form where the server refuses the login link: the refusal is one red line right above the button
+const refused = page(
+  'add-device-refused',
+  Page({
+    title: 'Add a device',
+    children: Form({ submit: 'Add device', sending: 'Adding…', call: 'join-device', failure: 'line', children: Input({ name: 'name', label: 'Name', required: true }) }),
+  }),
+)
+
 /** Lets the story's call answer when the play says so. */
 let answer: () => void = () => undefined
 
-const Console = () => {
+const Console = ({ url = '/add-device' }: { url?: string }) => {
   const [client] = useState(() => {
-    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel()], rows: { notes: [] } }).client
-    const invoke = () => new Promise((resolve) => (answer = () => resolve({ ok: true })))
+    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel()], rows: { notes: [] } }).client
+    const invoke = (name: string) =>
+      name === 'join-device'
+        ? Promise.reject(new ApiError({ type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'This login link has expired.' }))
+        : new Promise((resolve) => (answer = () => resolve({ ok: true })))
     return { ...base, invoke } as unknown as typeof base
   })
   return (
     <div className="h-screen">
-      <App client={client} auth={session} initialUrl="/add-device" />
+      <App client={client} auth={session} initialUrl={url} />
     </div>
   )
 }
@@ -58,5 +70,22 @@ export const Sending: StoryObj = {
     answer()
     expect(await canvas.findByText('The device can join now.')).toBeVisible()
     await waitFor(() => expect(canvas.queryByRole('button', { name: /Adding…/ })).toBeNull())
+  },
+}
+
+export const RefusalLine: StoryObj = {
+  name: 'A refusal shows as a red line right above its button (checks)',
+  render: () => <Console url="/add-device-refused" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), 'laptop')
+    const button = canvas.getByRole('button', { name: 'Add device' })
+    await userEvent.click(button)
+    const line = await canvas.findByRole('alert')
+    expect(line).toHaveTextContent(/^This login link has expired\.$/)
+    // Right above the button's row, and the only place it shows
+    expect(line.nextElementSibling).toContainElement(button)
+    expect(canvas.getAllByText('This login link has expired.')).toHaveLength(1)
   },
 }
