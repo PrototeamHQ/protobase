@@ -4,7 +4,7 @@ import { framePageHeaders } from '../serve/static-site'
 import { bundleFrame } from './bundle-frame'
 import { findFrames } from './find-frames'
 import { framePage } from './frame-page'
-import { framesFolder } from './build-frames'
+import { framesFolder } from './frames-folder'
 
 const pagePath = new RegExp(`^/${framesFolder}/([A-Z][A-Za-z0-9]*)\\.html$`)
 
