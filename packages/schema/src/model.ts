@@ -1690,9 +1690,16 @@ export type DialogButton = {
   label: string
   /**
    * The line the dialog shows once its calls succeeded, in place of the done toast, its `{{…}}` filled from the form,
-   * such as "The server took the test email: it is on its way to you."; until a button is pressed again.
+   * such as "The server took the test email: it is on its way to you."; under the inputs, until an answer changes or a
+   * button is pressed again.
    */
   ran?: string
+  /** Its text while its calls run, such as "Sending…", beside the spinner. */
+  sending?: string
+  /** `line`: a refusal that names no input shows as a red line under the inputs, the server's words alone, until an answer changes. */
+  failure?: 'line'
+  /** `start`: it sits at the dialog's start, before Cancel, rather than beside the dialog's own button. */
+  place?: 'start'
   /** The API functions it posts to, in order, their bodies filled as the dialog's own button's calls are. */
   calls: Array<{
     /** The API function it posts to, as in `functions/<call>.ts`. */

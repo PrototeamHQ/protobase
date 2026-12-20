@@ -174,6 +174,20 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
   const empty = value === ''
+  // Once it read none, its sentence in place of the choices, under the search that found none, if any
+  const none = typeof choice.none === 'string' ? filledText(scope, choice.none) : undefined
+  if (none !== undefined && offered.length === 0 && !fromFunction?.pending) {
+    return (
+      <div className={className}>
+        <Field {...field}>
+          {fromFunction?.search}
+          <p role="status" className="text-muted-foreground">
+            {none}
+          </p>
+        </Field>
+      </div>
+    )
+  }
   // Choices that say or show what they mean are offered as cards, each with its line and its pictures
   if (choice.cards === true || choice.cards === 'radio' || choice.cards === 'ring' || offered.some((entry) => entry.description !== undefined || entry.images !== undefined || entry.details !== undefined)) {
     return (

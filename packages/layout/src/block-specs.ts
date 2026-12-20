@@ -254,7 +254,7 @@ const specs: Record<string, BlockSpec> = {
   UrlField: { children: false, props: { ...inlineField, content: optional('text') } },
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
-  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text'), button: optional('noButton') } },
+  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text'), button: optional('noButton'), stays: optional('boolean') } },
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('countedShown'), errorTitle: optional('shown'), cancel: optional('boolean'), defaults: optional('text'), defaultsQuery: optional('query'), defaultsSeed: optional('text'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), clearHidden: optional('boolean'), validate: optional('text') } },
   EditField: { children: false, props: { source: required('text'), label: optional('shown'), control: optional('fieldControl') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl'), required: optional('requiredWhen'), clears: optional('texts'), disabled: optional('text'), regenerate: optional('shown'), plain: optional('boolean') } },
@@ -267,7 +267,7 @@ const specs: Record<string, BlockSpec> = {
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query'), failed: optional('shown'), failure: optional('formFailure'), loading: optional('shownOrNone'), loadingClassName: optional('text'), failureClassName: optional('text') } },
   Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), suffix: optional('text'), trim: optional('boolean'), disabled: optional('condition'), value: optional('textLines'), look: optional('checkboxLook'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
-  Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('selectCards') } },
+  Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('selectCards'), none: optional('shown') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
   Checklist: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },

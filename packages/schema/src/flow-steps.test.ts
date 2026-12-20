@@ -56,10 +56,12 @@ describe('flow actions', () => {
     const test = { label: 'Send test email', calls: [{ call: 'test-mail', body: { host: '{{@form.host}}', password: '{{@form.password}}' } }] }
     expect(flowStepErrors([{ dialog: 'mail', buttons: [test] }, { call: 'set-mail', body: { host: '{{@form.host}}' } }])).toEqual([])
     expect(flowStepErrors([{ dialog: 'mail', buttons: [{ ...test, ran: 'The server took the test email.' }] }, { call: 'set-mail' }])).toEqual([])
-    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ ...test, ran: 3 } as never] }]).join('\n')).toMatch(/ran\? \}/)
-    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ label: '', calls: [{ call: 'x' }] }] }])).toEqual(["step 1: button 1: a dialog's button is { label, calls: [{ call: '<function>', body? }], ran? }"])
-    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ label: 'Test', calls: [] }] }])).toEqual(["step 1: button 1 \"Test\": a dialog's button is { label, calls: [{ call: '<function>', body? }], ran? }, with at least one call"])
-    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ label: 'Test', calls: [{ call: 'x', name: 'y' } as never] }] }])).toEqual(["step 1: button 1 \"Test\": a dialog's button is { label, calls: [{ call: '<function>', body? }], ran? }"])
+    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ ...test, ran: 3 } as never] }]).join('\n')).toMatch(/ran\?, sending\?/)
+    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ ...test, sending: 'Sending…', failure: 'line', place: 'start' }] }, { call: 'set-mail' }])).toEqual([])
+    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ ...test, place: 'end' } as never] }]).length).toBe(1)
+    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ label: '', calls: [{ call: 'x' }] }] }])).toEqual(["step 1: button 1: a dialog's button is { label, calls: [{ call: '<function>', body? }], ran?, sending?, failure?: 'line', place?: 'start' }"])
+    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ label: 'Test', calls: [] }] }])).toEqual(["step 1: button 1 \"Test\": a dialog's button is { label, calls: [{ call: '<function>', body? }], ran?, sending?, failure?: 'line', place?: 'start' }, with at least one call"])
+    expect(flowStepErrors([{ dialog: 'mail', buttons: [{ label: 'Test', calls: [{ call: 'x', name: 'y' } as never] }] }])).toEqual(["step 1: button 1 \"Test\": a dialog's button is { label, calls: [{ call: '<function>', body? }], ran?, sending?, failure?: 'line', place?: 'start' }"])
     expect(flowStepErrors([{ dialog: 'mail', buttons: [{ label: 'Test', calls: [{ call: 'x', body: { a: '{{a b}}' } }] }] }])).toEqual(['step 1: "{{a b}}" holds no path; write a field\'s name, @form.<input> or @data.<name>.<key>'])
   })
 
