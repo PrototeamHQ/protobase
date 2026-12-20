@@ -13,6 +13,7 @@ import { ShownFile } from '../shown-file'
 import { Banner } from '../banner'
 import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Menu, MenuDivider } from '../menu'
+import { ActionGroup } from '../action-group'
 import { LogStream } from '../log-stream'
 import { Refresh } from '../refresh'
 import { StepUp } from '../step-up'
@@ -161,6 +162,7 @@ const samples: Record<string, LayoutNode> = {
   CopyButton: CopyButton({ value: 'npx protobase init' }),
   Menu: Menu({ label: 'Connect', children: built.Link({ href: 'https://example.com', children: 'Docs' }) }),
   MenuDivider: MenuDivider({}),
+  ActionGroup: ActionGroup({ children: text }),
   Banner: Banner({ tone: 'warning', title: 'Test payments', children: text }),
   Refresh: Refresh({ every: 5, when: "state = 'open'", children: text }),
   LogStream: LogStream({ function: 'build-log', title: 'Build log' }),
