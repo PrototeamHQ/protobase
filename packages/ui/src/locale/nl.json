@@ -813,6 +813,7 @@
     "cancel": "Annuleren",
     "setByDatabase": "Ingevuld door de database",
     "requiredField": "Verplicht",
+    "countRange": "Van 1 tot en met {max}",
     "details": "Details",
     "otherFields": "Overige velden",
     "notAllowed": "Niet toegestaan",
