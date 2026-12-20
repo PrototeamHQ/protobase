@@ -8,7 +8,7 @@ import { isActionDisableList } from './action-disable'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'requiredWhen'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -248,7 +248,7 @@ const specs: Record<string, BlockSpec> = {
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
   Dialog: { children: true, props: { title: required('shown'), description: optional('shown') } },
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('shown'), defaults: optional('text'), defaultsQuery: optional('query'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean') } },
-  FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl') } },
+  FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl'), required: optional('requiredWhen') } },
   CreateCount: { children: false, props: { name: required('text'), label: required('shown'), max: required('integer'), numbered: optional('texts'), help: optional('shown') } },
   Created: { children: true, props: { title: optional('shown') } },
   Section: { children: true, props: { title: required('shown'), help: optional('shown'), columns: optional('formColumns') } },
@@ -370,6 +370,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   fieldControl: oneOf(['segmented']),
+  requiredWhen: [(value) => typeof value === 'boolean' || typeof value === 'string', 'true, or a condition over the form, such as "@form.os_type = \'windows11\'"'],
   formChoices: [(value) => (Array.isArray(value) && value.every((item) => isChoice(item) || typeof item === 'string')) || (typeof value === 'string' && wholePlaceholder(value) !== undefined), "a list of choices, such as [{ id: 'sender', name: 'Own' }] or ['a@example.com'], or one slot holding them, such as '{{from_choices}}'"],
   functionChoices: [
     (value) => checks.formChoices[0](value) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.search === undefined || typeof value.search === 'string') && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((name) => ['function', 'query', 'search'].includes(name))),

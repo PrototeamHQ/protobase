@@ -98,7 +98,8 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   const form = useCreateForm({
     resource,
     values,
-    fields: createFormNames(tree).inputs,
+    // A field asked in two branches is one value
+    fields: [...new Set(createFormNames(tree).inputs)],
     ...(defaults && { defaults }),
     ...(count && { count }),
     ...(call && { call }),

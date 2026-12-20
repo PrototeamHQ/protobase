@@ -87,7 +87,7 @@ describe('createPageProblems', () => {
         '<CreatePage> › <Step name="Bad Name">: <Step> only sits directly in a <Steps>',
         '<CreatePage> › <Steps>: holds only <Step> elements',
         '<CreatePage> › <Steps>: holds no <Step>',
-        'two <FieldInput>s ask for "name"; @form.name reads one',
+        'two <FieldInput>s ask for "name" where both can show; @form.name reads one, so ask for it once, or in different branches of a <Show> or <Switch>',
       ]),
     )
   })
@@ -145,6 +145,39 @@ describe('createPageFindings', () => {
     )
     expect(createPageFindings(form, view, input).problems).toEqual(['<CreatePage> › <FieldInput source="name">: control segmented offers an enum\'s values or a boolean, and this field is text'])
     expect(createPageProblems(<CreatePage><FieldInput source="os_type" control={'radio' as never} /></CreatePage>)[0]).toContain('"control" must be')
+  })
+
+  it('asks for a field in two branches that never show together, and refuses it twice where both can show', () => {
+    const branches = (
+      <CreatePage>
+        <Show when="@form.os_type = 'windows'" fallback={<FieldInput source="vcpus" help="Two for Linux" />}>
+          <FieldInput source="vcpus" help="Four for Windows" />
+        </Show>
+      </CreatePage>
+    )
+    expect(createPageProblems(branches)).toEqual([])
+    const together = (
+      <CreatePage>
+        <FieldInput source="name" />
+        <Show when="@form.os_type = 'windows'">
+          <FieldInput source="name" />
+        </Show>
+      </CreatePage>
+    )
+    expect(createPageProblems(together)[0]).toContain('two <FieldInput>s ask for "name" where both can show')
+  })
+
+  it('requires a field always, or while a condition over the form holds, and checks that condition', () => {
+    const form = (
+      <CreatePage>
+        <FieldInput source="os_type" />
+        <FieldInput source="name" required />
+        <FieldInput source="vcpus" required="@form.os_type = 'windows'" />
+        <FieldInput source="host" required="@form.os_typ = 'windows'" />
+      </CreatePage>
+    )
+    expect(createPageFindings(form, view, input).problems).toEqual([expect.stringContaining('<FieldInput source="host">: required: ')])
+    expect(createPageFindings(form, view, input).problems[0]).toContain('os_typ')
   })
 
   it('makes several machines at once, numbering the names, and shows the password once they are made', () => {
