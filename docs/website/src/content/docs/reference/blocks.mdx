@@ -925,7 +925,7 @@ A button for a [named action](/reference/layouts/#named-actions) of the view, on
 | --- | --- |
 | `name` | The action's name in the view. Required. |
 | `resource` | Outside a record and a list: the resource whose view declares it. |
-| `label` | Default: the action's label. |
+| `label` | Default: the action's label. Its `{{…}}` slots read the record or row around it, such as `Approve route {{subnet}}`. |
 | `variant` | `primary`, `secondary` (default), `danger` or `ghost`. |
 | `logo` | A small picture before its label, such as another app's logo in a [`Menu`](#menu): an `https:` URL or a path on the app's own origin. |
 | `logoTint` | `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark, such as a chat app's, follows dark mode. |
