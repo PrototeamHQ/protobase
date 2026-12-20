@@ -11,7 +11,7 @@ import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { RecordScope, useScopeStack } from '../pages/record-scope'
 import { useStackConditions } from '../pages/use-conditions'
 import { errorText, failureErrors } from './form-errors'
-import { ItemFormProvider, itemValues, useFlowForm, useFormInput } from './flow-form'
+import { ItemFormProvider, itemValues, useFlowForm, useFormInput, useItemPrefix } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
 import { functionReadKey, queryText } from './flow-steps'
 import { text } from './messages'
@@ -73,8 +73,11 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
     if (props.ticked === true) setTicked((known) => new Set([...known, ...items.slice(seen).map((_, index) => seen + index)]))
     setSeen(items.length)
   }, [items.length])
-  const prefix = (index: number) => `${props.name}.${index}.`
-  const value = items.flatMap((item, index) => (ticked.has(index) && !blocked.has(index) ? [{ ...item, ...itemValues(form?.values ?? {}, prefix(index)) }] : []))
+  // An item's inputs go by its place in the form, under the item this list sits in, if any
+  const outer = useItemPrefix()
+  const prefix = (index: number) => `${outer}${props.name}.${index}.`
+  const picking = props.pick !== false
+  const value = items.flatMap((item, index) => ((ticked.has(index) || !picking) && !blocked.has(index) ? [{ ...item, ...itemValues(form?.values ?? {}, prefix(index)) }] : []))
   const valueKey = JSON.stringify(value)
   useEffect(() => {
     if (JSON.stringify(input.value ?? []) !== valueKey) input.choose(value)
@@ -92,7 +95,8 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
               item={item}
               inputs={children}
               prefix={prefix(index)}
-              ticked={ticked.has(index)}
+              ticked={ticked.has(index) || !picking}
+              picking={picking}
               onTick={(on) => setTicked((known) => (on ? new Set(known).add(index) : new Set([...known].filter((at) => at !== index))))}
               onBlocked={(cannot) => setBlocked((known) => (cannot === known.has(index) ? known : cannot ? new Set(known).add(index) : new Set([...known].filter((at) => at !== index))))}
             />
@@ -112,10 +116,10 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   )
 }
 
-type ItemRowProps = { node: BlockProps['node']; item: Item; inputs: BlockProps['children']; prefix: string; ticked: boolean; onTick: (on: boolean) => void; onBlocked: (blocked: boolean) => void }
+type ItemRowProps = { node: BlockProps['node']; item: Item; inputs: BlockProps['children']; prefix: string; ticked: boolean; picking: boolean; onTick: (on: boolean) => void; onBlocked: (blocked: boolean) => void }
 
 // One item: its title and detail, and a Yes and No, or why it cannot be ticked; its inputs while ticked
-const ItemRow = ({ node, item, inputs, prefix, ticked, onTick, onBlocked }: ItemRowProps) => {
+const ItemRow = ({ node, item, inputs, prefix, ticked, picking, onTick, onBlocked }: ItemRowProps) => {
   const props = propsOf<ItemsInputProps>(node)
   const stack = useScopeStack()
   const inner = [...stack, { item }]
@@ -133,7 +137,7 @@ const ItemRow = ({ node, item, inputs, prefix, ticked, onTick, onBlocked }: Item
         </div>
         {isBlocked ? (
           <p className="text-sm text-muted-foreground">{filled(props.blockedText)}</p>
-        ) : (
+        ) : !picking ? null : (
           <Field name={`${prefix}ticked`} label={tick}>
             <Segmented label={tick} value={ticked ? 'true' : 'false'} options={[{ value: 'true', label: text('yes') }, { value: 'false', label: text('no') }]} onChange={(next) => onTick(next === 'true')} />
           </Field>

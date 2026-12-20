@@ -59,7 +59,10 @@ export const ItemFormProvider = ItemFormContext.Provider
 
 /** The values of one item's inputs, by their own names, from the form's values under its prefix. */
 export const itemValues = (values: Readonly<Record<string, unknown>>, prefix: string) =>
-  Object.fromEntries(Object.entries(values).flatMap(([name, value]) => (name.startsWith(prefix) ? [[name.slice(prefix.length), value]] : [])))
+  Object.fromEntries(Object.entries(values).flatMap(([name, value]) => (name.startsWith(prefix) && !name.slice(prefix.length).includes('.') ? [[name.slice(prefix.length), value]] : [])))
+
+/** The prefix of the item a block sits in, `''` outside any. */
+export const useItemPrefix = () => useContext(ItemFormContext)?.prefix ?? ''
 
 /** The dialog's form around a block, or `undefined` outside a dialog. */
 export const useFlowForm = () => useContext(FlowFormContext)
