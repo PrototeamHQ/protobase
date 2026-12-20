@@ -69,6 +69,8 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   if (read.error && !form && failure === 'line') return <p role="alert" className="text-body text-danger-text">{failureMessage(read.error)}</p>
   if (read.error && !form) return <ErrorBanner title={typeof failed === 'string' ? failed : text('couldNotLoad')} error={read.error} />
   if (read.data === undefined && read.isPending && typeof loading === 'string') return <p role="status" className="text-body text-muted-foreground">{loading}</p>
+  // One that shows nothing while it first reads draws its whole answer at once
+  if (read.data === undefined && read.isPending && loading === false) return null
   if (read.data === undefined) return read.isPending ? <Spinner /> : null
   return (
     <div className={className ?? 'flex flex-col gap-3'} aria-busy={read.isFetching}>
