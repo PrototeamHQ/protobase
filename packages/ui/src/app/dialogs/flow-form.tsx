@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { createStateStore } from '../state/state-store'
+import { useFormStateStore, type FormState } from '../state/form-state-store'
 import { StateStoresProvider } from '../state/state-stores'
 import { formInputTypes, secretInputNames, walkOwnForm, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
@@ -109,14 +109,7 @@ export type FlowFormHandle = {
 /** How a form's last send went: `sending` while its calls run, then `failed` or `sent` until an answer changes. */
 export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
 
-/** The form's own state that `@form.<state>` reads (`state-paths.ts`). */
-export type FormState = { filled: boolean; valid: boolean; dirty: boolean; sending: boolean; failed: boolean; sent: boolean; errors: Readonly<Record<string, string>> }
 
-const idleForm: FormState = { filled: true, valid: true, dirty: false, sending: false, failed: false, sent: false, errors: {} }
-
-// The same state as `current` keeps its identity, so a reader of it, which compares by identity, draws nothing again
-const sameState = (current: FormState, next: FormState) =>
-  (Object.keys(next) as Array<keyof FormState>).every((key) => key === 'errors' ? JSON.stringify(current.errors) === JSON.stringify(next.errors) : current[key] === next[key])
 
 /** The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it opened, by input. */
 export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; errorTitle?: string; children: (handle: FlowFormHandle) => ReactNode }) => {
@@ -127,9 +120,6 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
   const [containers, setContainers] = useState(0)
   const [busyReads, setBusyReads] = useState<ReadonlySet<string>>(new Set())
   const [send, setSend] = useState<SendState>('idle')
-  // `@form.<state>` reads this store, so a block that reads one draws again when that one changes, not on every key
-  const [store] = useState(() => createStateStore<FormState>(idleForm))
-  const stores = useMemo(() => ({ form: store }), [store])
 
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
   const secrets = useMemo(() => new Set(secretInputNames(tree)), [tree])
@@ -200,9 +190,8 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
     sent: send === 'sent',
     errors: Object.fromEntries(Object.entries(errors.byInput).flatMap(([name, list]) => (list[0] ? [[name, list[0].message]] : []))),
   }
-  useLayoutEffect(() => {
-    if (!sameState(store.current(), formState)) store.set(formState)
-  })
+  // `@form.<state>` reads this store, so a block that reads one draws again when that one changes, not on every key
+  const stores = useFormStateStore(formState)
 
   const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, clear, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {

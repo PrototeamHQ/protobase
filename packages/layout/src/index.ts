@@ -121,7 +121,7 @@ export { Banner, noticeShown, type BannerProps, type BannerTone } from './banner
 export { CodeBlock, CopyButton, type CodeBlockProps, type CopyButtonProps } from './copy-blocks'
 export { ActionGroup, type ActionGroupProps } from './action-group'
 export { DataTable, DataColumn, type DataTableProps, type DataColumnProps } from './data-table'
-export { ranLine, type Ran, type RanLine } from './ran-lines'
+export { isTextLines, lineOf, type TextLine, type TextLines } from './text-lines'
 export { Menu, MenuDivider, menuItemTypes, type MenuProps } from './menu'
 export { LogStream, logCursorParam, type LogLine, type LogPage, type LogStreamProps } from './log-stream'
 export { Refresh, type RefreshProps } from './refresh'

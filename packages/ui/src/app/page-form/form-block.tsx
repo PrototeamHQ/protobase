@@ -10,6 +10,7 @@ import { MadeLinks } from '../create/made-links'
 import { recordKey } from '../../live/model-helpers'
 import { FormErrorLines, FormErrors } from '../dialogs/errors-block'
 import { failureErrors } from '../dialogs/form-errors'
+import { FormButton } from '../state/form-button'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
 import { useFlowGo } from '../dialogs/flow-go'
 import { holdsOn } from '../dialogs/flow-steps'
@@ -49,7 +50,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, row, sending, failure, submitWhen } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, failure } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -150,12 +151,9 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     return undefined
   }
 
-  // Its button's words: the first of submitWhen whose condition holds on its answers, else submit, counted
-  const buttonWords = (form: FlowFormHandle) => {
-    const lookup = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: form.data }, path)
-    const chosen = submitWhen?.find((entry) => holdsOn(entry.when, lookup))
-    return chosen ? (typeof chosen.submit === 'string' ? chosen.submit : '') : (countedText(submit, eachCount(form.values)) ?? '')
-  }
+  // Its button's words: its lines, which read the form's state, or its text, counted
+  const lines = Array.isArray(submit) ? submit : undefined
+  const buttonWords = (form: FlowFormHandle) => (Array.isArray(submit) ? '' : (countedText(submit, eachCount(form.values)) ?? ''))
 
   return (
     <StashProvider value={{ path: pagePath, secrets }}>
@@ -264,9 +262,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
               {!row && failure === 'line' && <FormErrorLines />}
               {/* Its button, and what sits beside it, such as a link back */}
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" type="submit" loading={running} {...(typeof sending === 'string' && { busyLabel: sending })} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
-                  {buttonWords(form)}
-                </Button>
+                <FormButton variant="primary" type="submit" loading={running} lines={lines} fallback={buttonWords(form)} {...(submitDisabled !== undefined && { disabledWhen: submitDisabled })} held={form.blocked || form.busy || problems > 0 || kept.missing} />
                 {slots.beside}
               </div>
             </div>

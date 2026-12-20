@@ -1,5 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { formChoices, functionChoicesOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
+import { formChoices, functionChoicesOf, lineOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
 import { SecretInput, SecretLinesInput } from '../pages/action-inputs/secret-input'
@@ -35,14 +35,17 @@ type Rules = { matches?: string; every?: Array<string | number>; pattern?: strin
 
 const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
   const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
-  const scope = useValueScope()
+  // The state its props name, such as `@form.myself` in its value's lines, draws it again when that changes
+  const scope = useValueScope(props)
   const texts = useAppTexts()
   const box = 'type' in props && props.type === 'checkbox'
   // A box to tick that names no default starts unticked, so the form sends false rather than nothing
   const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder) ?? (box ? false : undefined)
   const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback })
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
-  const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help: filledText(scope, props.help), error, ...(props.label === false && { labelHidden: true }) }
+  // Its help, or the first of its help's lines that holds, such as one once it holds a value
+  const help = Array.isArray(props.help) ? lineOf(props.help, (path) => scopeValue(scope, path)) : filledText(scope, props.help)
+  const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help, error, ...(props.label === false && { labelHidden: true }) }
   return { props, scope, input, field }
 }
 
@@ -66,15 +69,15 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(patternText !== undefined && { patternText }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
-  const { type = 'text', placeholder, trim, held, transform, typedHelp } = props as InputProps
+  const { type = 'text', placeholder, trim, disabled, value, transform } = props as InputProps
   const hint = filledText(scope, placeholder)
   const typed = (value: string) => {
     const cased = transform === 'lowercase' ? value.toLowerCase() : transform === 'uppercase' ? value.toUpperCase() : value
     input.choose(trim === true ? cased.trim() : cased)
   }
-  // While its condition holds it shows and sends another value, greyed; what was typed comes back after
-  const holds = held !== undefined && holdsOn(held.when, (path) => scopeValue(scope, path))
-  const heldValue = holds ? (filledText(scope, held.value) ?? '') : undefined
+  // While one of its value's lines holds it shows and sends that value, greyed; what was typed comes back after
+  const heldValue = value === undefined ? undefined : lineOf(value, (path) => scopeValue(scope, path))
+  const holds = heldValue !== undefined || (disabled !== undefined && holdsOn(disabled, (path) => scopeValue(scope, path)))
   const typedBefore = useRef<unknown>(undefined)
   const choose = input.choose
   useEffect(() => {
@@ -85,16 +88,13 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     // Only a change of whether it holds, or of the value it holds, moves the value
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heldValue])
-  // Once it holds a value, its typed help says what that value becomes, in place of its own
-  const typedField = typedHelp !== undefined && shown(input.value) !== '' ? { ...field, help: filledText(scope, typedHelp) } : field
-  const shownField = holds && held.help !== undefined ? { ...typedField, help: filledText(scope, held.help) } : typedField
   // A box to tick holds true or false, its label beside it rather than over it
   if (type === 'checkbox') {
     return (
       <div className={className}>
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-2 font-medium">
-            <input type="checkbox" name={props.name} className="mt-1 size-4 shrink-0" checked={input.value === true} aria-invalid={Boolean(field.error) || undefined} onChange={(event) => input.choose(event.target.checked)} />
+            <input type="checkbox" name={props.name} className="mt-1 size-4 shrink-0" checked={input.value === true} disabled={holds} aria-invalid={Boolean(field.error) || undefined} onChange={(event) => input.choose(event.target.checked)} />
             <span>{field.label}</span>
           </label>
           {field.help !== undefined && <p className="text-muted-foreground">{field.help}</p>}
@@ -105,7 +105,7 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   }
   return (
     <div className={className}>
-      <Field {...shownField}>
+      <Field {...field}>
         {type === 'secret' ? (
           <SecretInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'secret-multiline' ? (

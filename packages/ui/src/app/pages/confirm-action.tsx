@@ -1,4 +1,5 @@
 import type { ActionModel } from '@protobase/schema'
+import { LineText } from '../state/state-reads'
 import { Button } from '../../primitives/button'
 import { Dialog } from '../../primitives/dialog'
 import { useActionMailbox } from '../../mailbox/use-action-mailbox'
@@ -17,7 +18,7 @@ export const ConfirmAction = ({ action, label, title = `${label}?`, wording, dan
         <>
           <Button onClick={onCancel} {...(wording?.initialFocus === 'cancel' && { 'data-autofocus': '' })}>{text('cancel')}</Button>
           <Button variant={danger ? 'danger' : 'primary'} disabled={mailbox.blocked} onClick={onConfirm}>
-            {wording?.submit ?? label}
+            <LineText lines={wording?.submit} fallback={label} />
           </Button>
         </>
       }
