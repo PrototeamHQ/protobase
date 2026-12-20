@@ -1,7 +1,7 @@
 import { evaluateCondition, parseCondition, scopeValue, type ValueScope } from '@protobase/layout'
 import type { FlowStep } from '@protobase/schema'
 import { appPath } from '@protobase/schema'
-import { fillAddressFrom, flowBody, goTarget, goText, type Locale } from '@protobase/schema/internal'
+import { fillAddressFrom, fillText, flowBody, goTarget, goText, type Locale, valueText } from '@protobase/schema/internal'
 import type { WriteTexts } from '../write-prompts'
 import { functionErrors, type InputError } from './answer-errors'
 import type { ActionTarget } from './action-target'
@@ -92,7 +92,13 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
         // A call whose condition fails on what came before it is skipped, as the browser skips it
         if (!holdsOn(step.when, scope)) continue
         const answer = await actions.call(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
-        if (!answer.ok) return JSON.stringify({ error: answer.slug, message: answer.message, errors: functionErrors(answer.errors, labels, catalog.texts), ran })
+        if (!answer.ok) {
+          // A call that says how the flow ends when it fails ends it so, in the app's words, with where its link leads
+          const failed = step.failed
+          const lookup = (path: string) => scopeValue(scope, path)
+          const ended = failed ? { ended: fillText(failed.text, (path) => valueText(lookup(path))), ...(failed.to && { link: { text: failed.link, path: appPath(fillAddressFrom(failed.to, lookup)) } }) } : {}
+          return JSON.stringify({ error: answer.slug, message: answer.message, errors: functionErrors(answer.errors, labels, catalog.texts), ...ended, ran })
+        }
         ran.push({ call: step.call, answer: answer.value })
         if (step.name !== undefined) scope.data = { ...scope.data, [step.name]: answer.value }
       }

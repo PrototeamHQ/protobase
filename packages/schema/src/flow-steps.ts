@@ -21,10 +21,10 @@ export const stepPaths = (step: FlowStep) => {
   if ('dialog' in step) return (step.buttons ?? []).flatMap((button) => button.calls.flatMap((call) => bodyPaths(call.body)))
   if ('go' in step) return typeof step.go === 'string' ? templatePlaceholders(step.go) : addressPlaceholders(step.go)
   if ('switchOrganization' in step) return templatePlaceholders(step.switchOrganization)
-  return bodyPaths(step.body)
+  return [...bodyPaths(step.body), ...(step.failed ? [...templatePlaceholders(step.failed.text), ...(step.failed.to ? addressPlaceholders(step.failed.to) : [])] : [])]
 }
 
-const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab?, replace? }"
+const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when?, failed? }, { switchOrganization } or { go, newTab?, replace? }"
 
 const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }] }"
 
@@ -62,10 +62,21 @@ const replaceError = (step: { go: unknown; newTab?: unknown; replace?: unknown }
   return undefined
 }
 
+// How a call's failure ends the flow: its words, and a link with a place in the app, both or neither
+const failedError = (failed: unknown) => {
+  if (failed === undefined) return undefined
+  if (!isObject(failed) || typeof failed.text !== 'string' || failed.text.trim() === '' || Object.keys(failed).some((key) => !['text', 'link', 'to'].includes(key))) return '"failed" is { text, link?, to? }: the words the flow ends in when the call fails'
+  if ((failed.link === undefined) !== (failed.to === undefined)) return '"failed" takes a link and its place in the app together: { link, to }'
+  if (failed.link !== undefined && (typeof failed.link !== 'string' || failed.link.trim() === '')) return '"failed"\'s link is its text'
+  return failed.to === undefined || isObject(failed.to) ? undefined : '"failed"\'s to is an address in the app, such as { kind: \'record\', resource: \'apps\', key: \'{{@data.app.id}}\' }'
+}
+
 const callError = (step: Record<string, unknown>, keys: string[], named: ReadonlySet<string>) => {
-  if (typeof step.call !== 'string' || step.call === '' || keys.some((key) => key !== 'call' && key !== 'body' && key !== 'name' && key !== 'when')) return stepShape
+  if (typeof step.call !== 'string' || step.call === '' || keys.some((key) => key !== 'call' && key !== 'body' && key !== 'name' && key !== 'when' && key !== 'failed')) return stepShape
   if (step.when !== undefined && (typeof step.when !== 'string' || step.when.trim() === '')) return '"when" is a condition, such as @form.plan = \'pro\''
   if (step.body !== undefined && !isObject(step.body)) return '"body" is an object of the values the call posts'
+  const failed = failedError(step.failed)
+  if (failed) return failed
   if (step.name === undefined) return undefined
   if (typeof step.name !== 'string' || step.name === '') return '"name" names the call\'s answer for the steps after it, such as \'signin\''
   return named.has(step.name) ? `another call is named "${step.name}" already` : undefined
