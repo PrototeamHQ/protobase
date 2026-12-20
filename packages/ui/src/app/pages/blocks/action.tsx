@@ -88,7 +88,10 @@ export const ActionBlock = (block: BlockProps) => {
 }
 
 const OneAction = ({ node, className }: BlockProps) => {
-  const props = propsOf<ActionProps>(node)
+  const written = propsOf<ActionProps>(node)
+  const values = useValueScope()
+  // Its label's slots read the item or record around it, such as "Approve route {{subnet}}" on each row
+  const props = written.label === undefined ? written : { ...written, label: fillText(written.label, (path) => valueText(scopeValue(values, path))) }
   const list = useLayoutList()
   const own = usePageAction(props.name)
   const model = list?.model
