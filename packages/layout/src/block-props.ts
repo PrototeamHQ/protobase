@@ -31,6 +31,11 @@ export type PageProps = {
   actions?: Elements
   /** `full` fills the content pane beside the sidebar instead of the centred column, the default. */
   width?: PageWidth
+  /**
+   * Query parameters of the page's address it reads without drawing them, such as `['app']` for `/add-user?app=7`: each
+   * is `@params.<name>` in its conditions, slots, function reads' queries, form bodies and links.
+   */
+  params?: string[]
   children?: LayoutChildren
 }
 export type GridProps = { columns?: 1 | 2 | 3 | 4; span?: GridSpan; children?: LayoutChildren }

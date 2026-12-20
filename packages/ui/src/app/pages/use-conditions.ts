@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { countedResource, evaluateCondition, isFormPath, isReaderPath, parseCondition, readerConditionValues, scopeValue } from '@protobase/layout'
+import { usePageParamValues } from './page-params'
+import { countedResource, evaluateCondition, isFormPath, isParamPath, isReaderPath, parseCondition, readerConditionValues, scopeValue } from '@protobase/layout'
 import { useClient } from '../../data/api-provider'
 import { useFormScope } from '../dialogs/flow-form'
 import { useAdminMeta } from '../meta-gate'
@@ -26,7 +27,8 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
   // A form's `@form.<name>` and `@data.<name>`, a dialog's or the record's a page makes or edits, read what it holds
   const formScope = useFormScope()
   const isField = (name: string) => stack.some((frame) => ('item' in frame ? typeof frame.item === 'object' && frame.item !== null && Object.hasOwn(frame.item, name) : Object.hasOwn(frame.model.fields, name)))
-  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path)) : [])))]
+  const params = usePageParamValues()
+  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path) && !isParamPath(path)) : [])))]
   const readerValues = readerConditionValues(reader)
   const counted = new Map(paths.flatMap((path) => {
     const resource = countedResource(path, isField)
@@ -45,7 +47,9 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
     if (!condition.ok) return false
     const values: Record<string, unknown> = { ...readerValues }
     for (const path of condition.paths.filter(isFormPath)) values[path] = scopeValue({ stack: [], ...formScope }, path)
-    for (const path of condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path))) {
+    // The page's address, as its SelectInputs set it or its Page reads it
+    for (const path of condition.paths.filter(isParamPath)) values[path] = scopeValue({ stack: [], params }, path)
+    for (const path of condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path) && !isParamPath(path))) {
       const resource = counted.get(path)
       if (resource === undefined) {
         const index = fieldPaths.indexOf(path)

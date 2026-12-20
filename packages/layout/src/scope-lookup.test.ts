@@ -40,7 +40,7 @@ describe('resolveScopePath', () => {
     expect(resolve('@root.id', claims)).toEqual({ ok: false, message: '"@root.id": @root is the page\'s own record, and this page has none' })
     expect(resolve('@index', { stack: [frame('tasks')] })).toEqual({ ok: false, message: '"@index": @index counts the rows of a CardRow or RecordRepeater, and this sits in none' })
     expect(resolve('@index', claims)).toMatchObject({ ok: true, kind: 'data', variable: 'index' })
-    expect(resolve('@params.window', claims)).toEqual({ ok: false, message: '"@params.window": no SelectInput source="window" on the page sets @params.window' })
+    expect(resolve('@params.window', claims)).toEqual({ ok: false, message: '"@params.window": no SelectInput source="window" on the page sets @params.window, and its Page does not read it: <Page params={[\'window\']}>' })
     expect(resolve('@params.window', claims, 'stored', ['window'])).toMatchObject({ ok: true, kind: 'data', variable: 'params' })
     expect(resolve('title', { stack: [] })).toEqual({ ok: false, message: '"title" needs a record around it: put it inside a RecordCard, a CardRow or a RecordRepeater' })
   })
