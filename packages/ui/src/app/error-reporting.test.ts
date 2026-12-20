@@ -37,7 +37,11 @@ describe('error reporting in the app', () => {
     expect(options.tracesSampleRate).toBeUndefined()
     const names = options.integrations([{ name: 'GlobalHandlers' }, { name: 'BrowserSession' }]).map((integration: Integration) => integration.name)
     expect(names).toEqual(['GlobalHandlers', 'ThirdPartyErrorsFilter'])
-    expect(options.beforeSend({ request: { headers: { Authorization: 'Bearer abc' } } })).toEqual({ request: { headers: { Authorization: '[Filtered]' } } })
+    expect(options.beforeSend({ request: { headers: { Authorization: 'Bearer abc' } } }, {})).toEqual({ request: { headers: { Authorization: '[Filtered]' } } })
+    // The SDK collects no user, cookies, headers, bodies, queries or local variables, and no console lines
+    expect(options.dataCollection).toMatchObject({ userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false, stackFrameVariables: false })
+    expect(options.beforeBreadcrumb({ category: 'console', message: 'token abc' })).toBeNull()
+    expect(options.beforeBreadcrumb({ category: 'ui.click', message: 'button' })).toEqual({ category: 'ui.click', message: 'button' })
 
     const error = new Error('render')
     reportRenderError(error, '\n    at Card')
@@ -49,6 +53,14 @@ describe('error reporting in the app', () => {
     vi.resetModules()
     await (await import('./error-reporting')).startErrorReporting({ dsn: 'https://public@errors.example.com/42', release: 'a1b2c3', tags: { app: 'console' } })
     expect(sentry.init.mock.lastCall![0]).toMatchObject({ release: 'a1b2c3', initialScope: { tags: { app: 'console' } } })
+  })
+
+  it('collects URL queries only when the app keeps them', async () => {
+    vi.resetModules()
+    await (await import('./error-reporting')).startErrorReporting({ dsn: 'https://public@errors.example.com/42', urlQueries: true })
+    const options = sentry.init.mock.lastCall![0]
+    expect(options.dataCollection).toMatchObject({ urlQueryParams: true, cookies: false })
+    expect(options.beforeSend({ request: { url: 'https://app.example.com/orders?page=2&code=abc' } }, {})).toEqual({ request: { url: 'https://app.example.com/orders?page=2&code=[Filtered]' } })
   })
 
   it("drops an error raised only in scripts that are not the app's, and sends one that passes through the app's", async () => {

@@ -9,7 +9,7 @@ import type { Limiter } from './limits/limiter'
 import type { BottomBarModel, ResolveOptions, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
 import type { AnalyticsSettings } from './consent/consent-settings'
-import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
+import type { BrowserReportingSettings } from './error-reporting/error-reporting-settings'
 import type { CommentUsers } from './comments/comment-users'
 import type { mentionJob } from './comments/mention-job'
 import type { ModelSettings } from './assistant/chat-completions'
@@ -78,7 +78,7 @@ export type Deps = {
   /** The URL of the runtime updates endpoint that `/meta` names to admins. */
   runtime?: string
   /** Where the admin app sends its errors, which `/meta` names to everyone. */
-  errorReporting?: ErrorReportingSettings
+  errorReporting?: BrowserReportingSettings
   /** The schemes of other apps a link may open, which the app declares (`AdminOptions['linkSchemes']`). */
   linkSchemes?: readonly string[]
   /** Session recording for people who consented (`auth.analytics`), which `/meta` names to signed-in callers. */

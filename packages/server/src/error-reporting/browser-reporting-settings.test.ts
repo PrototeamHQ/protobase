@@ -17,6 +17,11 @@ describe('browserReportingSettings', () => {
     expect(browserReportingSettings({ browser: { tags: { page: 'console' } } }, { PROTOBASE_BROWSER_SENTRY_DSN: browser })).toEqual({ dsn: browser, tags: { page: 'console' } })
   })
 
+  it("keeps URL queries only when the app's config says so", () => {
+    expect(browserReportingSettings({ dsn: server, browser: { urlQueries: true } }, {})).toEqual({ dsn: server, urlQueries: true })
+    expect(browserReportingSettings({ dsn: server, browser: { urlQueries: false } }, {})).toEqual({ dsn: server })
+  })
+
   it('is off without a DSN, or when reporting or the browser is turned off', () => {
     expect(browserReportingSettings(undefined, {})).toBeUndefined()
     expect(browserReportingSettings(false, { PROTOBASE_BROWSER_SENTRY_DSN: browser })).toBeUndefined()
