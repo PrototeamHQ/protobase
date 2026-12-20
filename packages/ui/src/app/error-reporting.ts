@@ -7,17 +7,19 @@ let loading: Promise<void> | undefined
 let capture: Capture | undefined
 
 /**
- * Sends the app's uncaught errors to the error tracker `/meta` names, from the first call on; the Sentry SDK loads only
+ * Sends the app's uncaught errors to the error tracker `/meta` names, with its release and tags, from the first call on; the Sentry SDK loads only
  * then, so an app without a DSN never loads it. Errors only, with no performance tracing and no session tracking,
  * every event without its secrets (see `redactSecrets`). An error none of whose stack frames is in the app's own scripts,
  * which their build marks (see `firstPartyCodeKey`), is not the app's and goes unreported; `protobase dev` serves no
  * built scripts, so there every error is reported.
  */
-export const startErrorReporting = ({ dsn, environment }: NonNullable<Meta['errorReporting']>) => {
+export const startErrorReporting = ({ dsn, environment, release, tags }: NonNullable<Meta['errorReporting']>) => {
   loading ??= import('@sentry/browser').then((sentry) => {
     sentry.init({
       dsn,
       ...(environment && { environment }),
+      ...(release && { release }),
+      ...(tags && { initialScope: { tags } }),
       integrations: (defaults) => [
         ...defaults.filter((integration) => integration.name !== 'BrowserSession'),
         ...(import.meta.env?.DEV ? [] : [sentry.thirdPartyErrorFilterIntegration({ filterKeys: [firstPartyCodeKey], behaviour: 'drop-error-if-exclusively-contains-third-party-frames' })]),
