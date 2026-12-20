@@ -198,9 +198,11 @@ A flow that opens a dialog runs on one record's button only, not on a list's sel
 
 With `quiet: true` a flow ends without the done toast: its last dialog closes and the page reads again, such as a rename whose new name the page then shows.
 
+With `report` a flow's failure goes to the app's error tracker (`PROTOBASE_SENTRY_DSN`, see [the CLI](/reference/cli/)) too, wherever its button is and however the failure is shown: `report: true`, or `report: { tags: { button: 'open_button' } }` to tag it as its own beside the app's tags. A step-up the person closes, or one the server asks for before the call goes again, is no failure.
+
 With `reload: true` a flow ends by loading the page in full once its last call answered, in place of reading it again and the done toast, such as Cancel plan on a page whose own code keeps the plan it shows. It takes no go step, which ends the flow elsewhere; together they stop startup; a go step's own `reload` loads its place in full instead.
 
-`a.flow(name, { label, steps, icon?, mailbox?, quiet?, reload?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:
+`a.flow(name, { label, steps, icon?, mailbox?, quiet?, reload?, report?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:
 
 | Step | Does |
 | --- | --- |

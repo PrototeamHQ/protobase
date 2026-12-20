@@ -30,6 +30,7 @@ import { useFlowGo } from '../dialogs/flow-go'
 import { StepUpDeclined, useStepUp, withStepUp } from '../step-up-prompt'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
 import { useReloadPage } from '../dialogs/reload-page'
+import { reportFlowFailure } from '../dialogs/flow-report'
 
 /** A record's title, quoted, to name it inside a sentence. */
 export const quoted = (title: string) => `“${title}”`
@@ -183,6 +184,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
 
   // A failure for want of a mailbox offers to connect one.
   const fail = (action: ActionModel, error: unknown) => {
+    // A flow that asks for it reports its failure, however it is then shown
+    reportFlowFailure(action, error)
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
     report.failed(action.name, error)

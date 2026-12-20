@@ -28,6 +28,7 @@ import { failureErrors } from './form-errors'
 import { useDialogOpen } from '../state/page-state'
 import { FlowFormProvider, useFlowForm, withoutSecrets } from './flow-form'
 import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
+import { reportFlowFailure } from './flow-report'
 
 type FlowDialogProps = {
   action: ActionModel
@@ -170,6 +171,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             (error: unknown) => {
               if (!open.current) return
               form.report('failed')
+              reportFlowFailure(action, error)
               // A call that ends the flow in the app's words said so already: the dialog closes on it
               if (error instanceof FlowEnded) return onDone()
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
@@ -200,6 +202,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             (error: unknown) => {
               if (!open.current) return
               form.report('failed')
+              reportFlowFailure(action, error)
               setFailure(error)
               if (strongSignInMinutes(error) !== undefined) return
               const errors = failureErrors(error)
