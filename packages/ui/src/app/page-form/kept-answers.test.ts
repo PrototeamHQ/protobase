@@ -27,3 +27,12 @@ describe('keptChange', () => {
     expect(keptChange(form, { name: 'pool' }, { name: 'pool' })).toEqual({})
   })
 })
+
+describe('shownProblems', () => {
+  it('shows a check only under an answered input, and every one once pressed', async () => {
+    const { shownProblems } = await import('./form-checks')
+    const problems = { name: 'Use letters', path: 'A full path' }
+    expect(shownProblems(problems, { name: 'a b', path: '' }, false)).toEqual([{ field: 'name', message: 'Use letters' }])
+    expect(shownProblems(problems, { name: 'a b' }, true)).toEqual([{ field: 'name', message: 'Use letters' }, { field: 'path', message: 'A full path' }])
+  })
+})
