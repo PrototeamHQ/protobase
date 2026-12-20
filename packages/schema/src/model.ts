@@ -424,9 +424,10 @@ export type AppAddress =
  * largest binary unit it fills, such as `1.5 GiB`, the exact count on hover; a boolean's `icon` as its view's `icon`
  * while true, named by its `iconLabel`, and as nothing while false; a text field's
  * `email`, `phone` and `url` as a link that writes, calls or opens it, edited with the keyboard for it. `relative`,
- * `absolute` and `compact` are carried in `/meta` for apps that render their own lists.
+ * `absolute` and `compact` are carried in `/meta` for apps that render their own lists. `text` shows an enum as plain
+ * words instead of its badge: its label, else its value with its first letter capitalised, `active` as `Active`.
  */
-export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url'
+export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url' | 'text'
 
 /**
  * The records a relation's picker offers in forms: those `filter` matches, an AIP-160 filter over the resource it points
