@@ -395,10 +395,11 @@ export type ActionProps = {
   /** `cancel` puts focus on its dialog's Cancel as it opens, rather than on the first input. */
   initialFocus?: 'cancel'
   /**
-   * Where a failure of its button's run shows: `below`, under the button until it runs again, in place of a toast. A
-   * failure in its dialog stays the dialog's to show. Not in a list, whose toast counts the records.
+   * Where a failure of its button's run shows, until it runs again, in place of a toast: `below`, under the button, or
+   * `before`, beside it on its left. A failure in its dialog stays the dialog's to show. Not in a list, whose toast counts
+   * the records.
    */
-  failure?: 'below'
+  failure?: 'below' | 'before'
   /** Sends each failure of its button's run to the app's error tracking too, such as a call that should never fail. */
   report?: boolean
   /**
