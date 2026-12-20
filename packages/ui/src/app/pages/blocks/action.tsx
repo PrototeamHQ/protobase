@@ -89,6 +89,6 @@ const OneAction = ({ node, className }: BlockProps) => {
   const model = list?.model
   if (model && (props.resource === undefined || props.resource === model.name)) return <ListActionButton {...props} model={model} items={list.items} className={className} />
   // An action of the page itself, or of a record page's block tree, on the item around it if any, else on the record
-  if (own && props.resource === undefined) return <PageActionButton action={own} {...(props.label !== undefined && { label: props.label })} {...(props.variant !== undefined && { variant: props.variant })} {...(props.logo !== undefined && { logo: props.logo })} {...(className !== undefined && { className })} />
+  if (own && props.resource === undefined) return <PageActionButton action={own} {...(props.label !== undefined && { label: props.label })} {...(props.variant !== undefined && { variant: props.variant })} {...(props.logo !== undefined && { logo: props.logo })} {...(props.logoTint !== undefined && { logoTint: props.logoTint })} {...(className !== undefined && { className })} />
   return <ActionButton {...props} className={className} />
 }
