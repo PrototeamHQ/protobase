@@ -22,6 +22,8 @@ type FlowForm = {
   errors: { byInput: Record<string, FormError[]>; rest: FormError[] }
   /** Whether an `<Errors />` shows the rest; the form shows them first otherwise. */
   errorsPlaced: boolean
+  /** The title over the errors no input claims, such as a page form's `errorTitle`. */
+  errorTitle?: string
   choose: (name: string, value: unknown) => void
   register: (name: string, input: Omit<Registered, 'drawn'>) => () => void
   placeErrors: () => () => void
@@ -71,7 +73,7 @@ export type FlowFormHandle = {
 }
 
 /** The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it opened, by input. */
-export const FlowFormProvider = ({ tree, given, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; children: (handle: FlowFormHandle) => ReactNode }) => {
+export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; errorTitle?: string; children: (handle: FlowFormHandle) => ReactNode }) => {
   const [chosen, setChosen] = useState<Record<string, unknown>>(() => ({ ...given }))
   const [inputs, setInputs] = useState<ReadonlyMap<string, Registered>>(() => treeInputs(tree))
   const [data, setData] = useState<Record<string, unknown>>({})
@@ -115,7 +117,7 @@ export const FlowFormProvider = ({ tree, given, children }: { tree: LayoutNode; 
     })
   }, [])
 
-  const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, choose, register, placeErrors, answered, readFailed, reading }
+  const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
     data,
