@@ -30,7 +30,7 @@ const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order'
 const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename']
 
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
-const formProps = ['query', 'choices', 'defaultValue', 'value', 'help', 'typedHelp']
+const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
 
 const formBlocks = new Set(['FunctionData', 'FileInput', 'Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist'])
 
@@ -90,13 +90,35 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   // A link's call on the side fills its body where it draws, from any path
   if (node.type === 'Link' && isObject(node.props.via)) for (const text of strings(node.props.via.body)) for (const path of templatePlaceholders(text)) resolve('via', path)
-  // An input held to another value reads the form's answers in its condition, and fills its value and help where it draws
-  if (node.type === 'Input' && isObject(node.props.held)) {
-    const held = node.props.held
-    const parsed = typeof held.when === 'string' ? parseCondition(held.when) : undefined
-    if (parsed && !parsed.ok) problems.push(`held: not a valid condition: ${parsed.message}`)
-    for (const path of parsed?.ok ? parsed.paths : []) resolve('held', path)
-    for (const text of [...strings(held.value), ...strings(held.help)]) for (const path of templatePlaceholders(text)) resolve('held', path)
+  // Conditions and lines that read the form's answers and its state where they draw: an input's disabled, its value's
+  // and help's lines, and a form's or a dialog's button, its words and the condition that holds it, in the form it sends
+  const inner = node.type === 'Form' || node.type === 'Dialog' ? childScope(node, scope) : scope
+  const resolveIn = (prop: string, path: string) => {
+    const resolved = resolveScopePath(path, { models, scope: inner, params, mode: 'stored' })
+    if (!resolved.ok) problems.push(`${prop}: ${resolved.message}`)
+  }
+  const condition = (prop: string, when: string) => {
+    const parsed = parseCondition(when)
+    if (!parsed.ok) return problems.push(`${prop}: not a valid condition: ${parsed.message}`)
+    for (const path of parsed.paths) resolveIn(prop, path)
+  }
+  // `texts` false where the prop's texts are checked with the input's other slots, above
+  const lines = (prop: string, value: LayoutValue | undefined, texts = true) => {
+    if (!Array.isArray(value)) return
+    for (const [at, line] of value.entries()) {
+      if (!isObject(line)) continue
+      if (typeof line.when === 'string') condition(`${prop} ${at + 1}`, line.when)
+      if (texts && typeof line.text === 'string') for (const path of templatePlaceholders(line.text)) resolveIn(`${prop} ${at + 1}`, path)
+    }
+  }
+  if (node.type === 'Input' && typeof node.props.disabled === 'string') condition('disabled', node.props.disabled)
+  if (formBlocks.has(node.type)) {
+    lines('value', node.props.value, false)
+    lines('help', node.props.help, false)
+  }
+  if (node.type === 'Form' || node.type === 'Dialog') {
+    if (typeof node.props.submitDisabled === 'string') condition('submitDisabled', node.props.submitDisabled)
+    lines('submit', node.props.submit)
   }
   // A call's socket query is filled where it draws, from the records around it
   if (node.type === 'Call') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)

@@ -1,4 +1,5 @@
 import { defineBlock } from './create-node'
+import type { TextLine } from './text-lines'
 import type { Styled } from './block-props'
 import { structureProblems } from './check-structure'
 import { formNames, treeScope } from './form-inputs'
@@ -15,14 +16,17 @@ export type DialogProps = {
   title: string | LayoutNode
   description?: string | LayoutNode
   /**
-   * Holds its button until every input it shows is answered as its checks want, rather than saying what is missing when
-   * pressed, such as Approve until each box of a sign-off checklist with `all` is ticked.
+   * A condition over its form while which its button is held, rather than saying what is missing when pressed, such as
+   * `NOT @form.valid` for Approve until each box of a sign-off checklist with `all` is ticked.
    */
-  waitsForAnswers?: boolean
+  submitDisabled?: string
+  /**
+   * Its button's words as lines, the first whose `when` holds, such as `[{ when: '@form.sending', text: 'Saving…' }]`
+   * while its calls run; the action's label, or the `Action`'s `submit`, when none holds.
+   */
+  submit?: TextLine[]
   /** The button that closes a last dialog that only shows something, such as steps to copy: "Close" by default, such as "Done". */
   close?: string
-  /** What its button reads while its calls run, such as "Saving…"; its own text, with a spinner, by default. */
-  sending?: string
   children?: LayoutChildren
 }
 

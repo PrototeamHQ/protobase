@@ -19,7 +19,7 @@ const rename = page(
     children: Form({
       submit: 'Save',
       call: 'rename',
-      waitsForAnswers: true,
+      submitDisabled: 'NOT @form.valid',
       children: Input({ name: 'name', label: false, defaultValue: 'mac-mini', required: true, transform: 'lowercase', pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$', patternText: 'Use small letters, digits and -, not at the ends', changed: true }),
     }),
   }),

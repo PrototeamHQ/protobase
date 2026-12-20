@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { FormButton } from '../state/form-button'
+import type { DialogProps } from '@protobase/layout'
 import { fillProps, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
@@ -111,8 +113,10 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const last = index === parts.length - 1
   // A last dialog whose button would run nothing only shows something, such as steps to follow: it has Close alone
   const shows = last && part.calls.length === 0 && !go
-  // A dialog that waits for its answers holds its buttons until every input it shows is answered
-  const waits = (model.tree as LayoutNode).props.waitsForAnswers === true
+  // A condition over its form, such as `NOT @form.valid`, holds its buttons while it holds; its button's words may read
+  // the form too, such as `@form.sending`
+  const { submitDisabled, submit: words } = (model.tree as LayoutNode).props as Pick<DialogProps, 'submitDisabled' | 'submit'>
+  const holdsWhen = submitDisabled === undefined ? {} : { disabledWhen: submitDisabled }
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
@@ -179,9 +183,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         }
         const busy = running || pressing !== undefined
         const buttons = part.buttons.map((button, at) => (
-          <Button key={at} loading={pressing === at} disabled={form.blocked || form.busy || busy || stepUp !== undefined || (waits && !form.complete)} onClick={() => void press(at)}>
-            {button.label}
-          </Button>
+          <FormButton key={at} loading={pressing === at} fallback={button.label} {...holdsWhen} held={form.blocked || form.busy || busy || stepUp !== undefined} onClick={() => void press(at)} />
         ))
         return (
           <AskSurface
@@ -199,9 +201,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               <>
                 <Button onClick={onCancel}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
-                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined || (waits && !form.complete)}>
-                  {running && typeof root.props.sending === 'string' ? root.props.sending : label}
-                </Button>
+                <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
               </>
               )
             }

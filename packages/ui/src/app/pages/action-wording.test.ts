@@ -31,12 +31,13 @@ describe("an Action block's wording of its dialog", () => {
     expect(wordedInputs([note], undefined)).toEqual([note])
   })
 
-  it('hides an input\'s label it words as false, and keeps that its dialog waits for its answers', () => {
+  it('hides an input\'s label it words as false, and keeps the condition that holds its dialog\'s button', () => {
     expect(wordedInputs([checked], { inputs: { checked: { label: false, help: 'Tick each detail.' } } })).toEqual([{ ...checked, labelHidden: true, help: 'Tick each detail.' }])
-    expect(filledWording({ waitsForAnswers: true, inputs: { checked: { label: false } } }, value)).toEqual({ waitsForAnswers: true, inputs: { checked: { label: false } } })
+    expect(filledWording({ submitDisabled: 'NOT @form.valid', inputs: { checked: { label: false } } }, value)).toEqual({ submitDisabled: 'NOT @form.valid', inputs: { checked: { label: false } } })
   })
 
-  it("keeps its dialog's own button text, its slots filled, and where focus goes as it opens", () => {
-    expect(filledWording({ submit: 'Done with {{text}}', initialFocus: 'cancel' }, value)).toEqual({ submit: 'Done with Approve the release', initialFocus: 'cancel' })
+  // Its button's words read the dialog's form, `@form.sending`, so they are filled where the dialog draws, not here
+  it("keeps its dialog's own button text as written, and where focus goes as it opens", () => {
+    expect(filledWording({ submit: 'Done with {{text}}', initialFocus: 'cancel' }, value)).toEqual({ submit: 'Done with {{text}}', initialFocus: 'cancel' })
   })
 })

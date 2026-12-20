@@ -1,17 +1,20 @@
-import type { ActionInputWording, ActionProps } from '@protobase/layout'
+import type { ActionInputWording, ActionProps, TextLines } from '@protobase/layout'
 import type { ActionInputModel, ActionModel } from '@protobase/schema'
 import { fillText } from '@protobase/schema/internal'
 
-/** How an `Action` block words its action's dialog, its slots filled: the title, the line under it and its inputs. */
-export type DialogWording = { title?: string; intro?: string | false; inputs?: Record<string, ActionInputWording>; waitsForAnswers?: boolean; submit?: string; initialFocus?: 'cancel' }
+/**
+ * How an `Action` block words its action's dialog, its slots filled: the title, the line under it and its inputs. Its
+ * button's `submit` and `submitDisabled` read the dialog's form as it draws, so they are filled there.
+ */
+export type DialogWording = { title?: string; intro?: string | false; inputs?: Record<string, ActionInputWording>; submitDisabled?: string; submit?: TextLines; initialFocus?: 'cancel' }
 
 const filledInput = (wording: ActionInputWording, value: (path: string) => string): ActionInputWording =>
   Object.fromEntries(Object.entries(wording).map(([name, shown]) => [name, typeof shown === 'string' ? fillText(shown, value) : shown]))
 
 /** The block's wording of its dialog, each `{{…}}` filled by `value`, such as from the record around it. */
-export const filledWording = ({ title, intro, inputs, waitsForAnswers, submit, initialFocus }: Pick<ActionProps, 'title' | 'intro' | 'inputs' | 'waitsForAnswers' | 'submit' | 'initialFocus'>, value: (path: string) => string): DialogWording => ({
-  ...(waitsForAnswers === true && { waitsForAnswers: true }),
-  ...(submit !== undefined && { submit: fillText(submit, value) }),
+export const filledWording = ({ title, intro, inputs, submitDisabled, submit, initialFocus }: Pick<ActionProps, 'title' | 'intro' | 'inputs' | 'submitDisabled' | 'submit' | 'initialFocus'>, value: (path: string) => string): DialogWording => ({
+  ...(submitDisabled !== undefined && { submitDisabled }),
+  ...(submit !== undefined && { submit }),
   ...(initialFocus !== undefined && { initialFocus }),
   ...(title !== undefined && { title: fillText(title, value) }),
   ...(intro !== undefined && { intro: intro === false ? false : fillText(intro, value) }),

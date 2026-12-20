@@ -1,4 +1,5 @@
 import { useActionLook } from '../action-look'
+import { LineText } from '../../state/state-reads'
 import { useState, type ReactNode } from 'react'
 import type { ButtonVariant } from '@protobase/layout'
 import { Button } from '../../../primitives/button'
@@ -72,7 +73,7 @@ export const BlockedAction = ({ label, variant, reasons, title = label, offers, 
                 <>
                   <Button onClick={() => setOpen(false)} {...focus}>{text('cancel')}</Button>
                   <Button variant={variant === 'danger' ? 'danger' : 'primary'} disabled>
-                    {wording?.submit ?? label}
+                    <LineText lines={wording?.submit} fallback={label} />
                   </Button>
                 </>
               ) : (

@@ -3,7 +3,7 @@ title: Composed pages
 description: Pages of your own, built from blocks in a JSX layout.
 ---
 
-- [Composed pages](/reference/layouts/#setup): Pages built from a JSX layout, with their own address, sidebar entry and role limits, reading the API under the same access rules as the lists.
+- [Composed pages](/reference/layouts/#setup): Pages built with Protobase Blocks from a JSX layout, with their own address, sidebar entry and role limits, reading the API under the same access rules as the lists.
 - [Layout checks](/reference/layouts/#what-a-layout-may-hold): The build refuses a layout with code, unknown props or unknown fields, and names the file and place.
 - [Page parameters](/reference/layouts/#page-parameters): A page holds a choice in its address with `SelectInput`, reads it in its layout, and shows the details of a row chosen in a table.
 - [Conditions](/reference/layouts/#conditions): Part of a page shows only while a condition on a record, a count or the time, `now() + 7d`, holds.
@@ -77,3 +77,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Choices the page holds alone](/reference/layouts/#page-parameters): A page's select can change what the page shows without writing its choice into the address.
 - [Pages in their address's organization](/reference/blocks/#page): A page opened from a link that names an organization, such as an app's Upgrade link, works in it at once, or says it is not one of the person's.
 - [Rows as a table](/reference/blocks/#datatable-and-datacolumn): A function's rows, or any list on a page, can be drawn as a real table, with each row's own actions.
+- [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a form's state, an action's runs and a read's progress by name, such as a button held until its form is filled, and each block draws again only when a value it names changes.

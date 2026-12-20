@@ -4,13 +4,14 @@ import { cardGapRange, cardGridErrors, cardMinWidthRange, wholePlaceholder } fro
 import { isDiffNotes } from './diff-notes'
 import { focusNoticeLevels, focusZones } from './focus'
 import { isActionDisableList } from './action-disable'
-import { isRan } from './ran-lines'
+import { isTextLines } from './text-lines'
+import { parseCondition } from './condition'
 import { isCountedText } from './counted-text'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'ran' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld' | 'linkVia'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -28,7 +29,7 @@ const reads: BlockReads = { resource: 'resource', filter: 'filter', sort: 'sort'
 const listShape = { sort: optional('sort'), filter: optional('filter'), perPage: optional('integer') }
 const inlineField = { source: required('text'), emptyText: optional('text') }
 const intl = { locales: optional('locales'), options: optional('intlOptions') }
-const formInput = { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), defaultValue: optional('scalar') }
+const formInput = { name: required('text'), label: required('inputLabel'), help: optional('shownLines'), required: optional('boolean'), defaultValue: optional('scalar') }
 
 const specs: Record<string, BlockSpec> = {
   Page: { children: true, props: { title: required('shown'), description: optional('shown'), actions: optional('elements'), width: optional('pageWidth'), params: optional('texts'), organization: optional('pageOrganization') } },
@@ -155,7 +156,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
-  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), waitsForAnswers: optional('boolean'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('ran'), ask: optional('actionAsk'), keep: optional('text'), submit: optional('text'), initialFocus: optional('initialFocus'), size: optional('actionSize'), spinner: optional('boolean') } },
+  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), submitDisabled: optional('condition'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('lines'), ask: optional('actionAsk'), keep: optional('text'), submit: optional('lines'), initialFocus: optional('initialFocus'), size: optional('actionSize'), spinner: optional('boolean') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
   FocusPage: { children: true, props: { label: optional('text') } },
   FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
@@ -252,7 +253,7 @@ const specs: Record<string, BlockSpec> = {
   UrlField: { children: false, props: { ...inlineField, content: optional('text') } },
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
-  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), waitsForAnswers: optional('boolean'), close: optional('text'), sending: optional('text') } },
+  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text') } },
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('countedShown'), errorTitle: optional('shown'), cancel: optional('boolean'), defaults: optional('text'), defaultsQuery: optional('query'), defaultsSeed: optional('text'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), clearHidden: optional('boolean'), validate: optional('text') } },
   EditField: { children: false, props: { source: required('text'), label: optional('shown'), control: optional('fieldControl') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl'), required: optional('requiredWhen'), clears: optional('texts'), disabled: optional('text'), regenerate: optional('shown'), plain: optional('boolean') } },
@@ -264,7 +265,7 @@ const specs: Record<string, BlockSpec> = {
   FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text'), query: optional('query'), required: optional('boolean'), send: optional('fileSend') } },
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query'), failed: optional('shown'), failure: optional('formFailure'), loading: optional('shown') } },
-  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean'), held: optional('inputHeld'), typedHelp: optional('shown'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
+  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean'), disabled: optional('condition'), value: optional('textLines'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
   Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('boolean') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
@@ -281,7 +282,7 @@ const specs: Record<string, BlockSpec> = {
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {
     children: true,
-    props: { submit: required('countedShown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), waitsForAnswers: optional('boolean'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), sending: optional('shown'), failure: optional('formFailure'), beside: optional('elements'), submitWhen: optional('submitWhen') },
+    props: { submit: required('submitLines'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), submitDisabled: optional('condition'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), failure: optional('formFailure'), beside: optional('elements') },
   },
   Answered: { children: true, props: { title: optional('shown'), again: optional('shown'), focus: optional('boolean') } },
 }
@@ -391,7 +392,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   fieldControl: oneOf(['segmented']),
-  ran: [isRan, 'text, or lines of { when?, text }, such as [{ when: "@data.merge.merged", text: "Merged" }, { text: "Not merged" }]'],
+  lines: [isTextLines, 'text, or lines of { when?, text }, such as [{ when: "@data.merge.merged", text: "Merged" }, { text: "Not merged" }]'],
   actionSize: oneOf(['sm', 'md']),
   pageOrganization: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.param === 'string' && typeof value.notMember === 'string' && Object.keys(value).every((key) => key === 'param' || key === 'notMember'), "{ param, notMember }, such as { param: 'workspace', notMember: 'This workspace is not one of yours.' }"],
   groupHold: oneOf(['running', 'answered']),
@@ -423,18 +424,14 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     "the function the file goes to, such as { function: 'apps', path: '/{{@data.answer.id}}/spreadsheet' }",
   ],
   actionFailure: oneOf(['below', 'before']),
-  inputHeld: [
-    (value) => isObject(value) && !isLayoutNode(value) && typeof value.when === 'string' && typeof value.value === 'string' && (value.help === undefined || typeof value.help === 'string' || isTrans(value.help)) && Object.keys(value).every((key) => ['when', 'value', 'help'].includes(key)),
-    "when it holds another value, such as { when: '@form.myself = true', value: '{{@data.me.email}}', help: 'Your own address' }",
-  ],
   linkVia: [
     (value) => isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.body === undefined || (isObject(value.body) && !isLayoutNode(value.body))) && Object.keys(value).every((key) => key === 'function' || key === 'body'),
     "a function it posts to as it is followed, such as { function: 'open-app', body: { app: '{{id}}' } }",
   ],
-  submitWhen: [
-    (value) => Array.isArray(value) && value.length > 0 && value.every((entry) => isObject(entry) && !isLayoutNode(entry) && typeof entry.when === 'string' && (typeof entry.submit === 'string' || (entry.submit !== undefined && isTrans(entry.submit))) && Object.keys(entry).every((key) => key === 'when' || key === 'submit')),
-    "a list of other words for the button and when, such as [{ when: '@form.myself = true', submit: 'Add yourself' }]",
-  ],
+  condition: [(value) => typeof value === 'string' && parseCondition(value).ok, "a condition, such as \"NOT @form.valid\" or \"@action.merge.running\""],
+  shownLines: [(value) => typeof value === 'string' || isTrans(value) || (Array.isArray(value) && isTextLines(value)), "text, a <Trans i18nKey=\"...\" />, or lines of { when?, text }, such as [{ when: '@form.name:*', text: 'Its address: {{@data.slug.slug}}' }, { text: 'A name' }]"],
+  textLines: [(value) => Array.isArray(value) && isTextLines(value), "lines of { when?, text }, such as [{ when: '@form.myself', text: '{{@data.me.email}}' }]"],
+  submitLines: [(value) => typeof value === 'string' || isTrans(value) || isCountedText(value) || (Array.isArray(value) && isTextLines(value)), "text, a <Trans i18nKey=\"...\" />, a text for one and for any other count, or lines of { when?, text }, such as [{ when: '@form.sending', text: 'Adding…' }, { text: 'Add' }]"],
   formFailure: oneOf(['line']),
   actionAsk: oneOf(['popover']),
   selectChoices: [

@@ -95,6 +95,7 @@ export const referenceGroups = [
       'reference/layouts',
       'reference/blocks',
       'reference/dialogs',
+      'reference/state',
       'reference/custom-components',
       'reference/frames',
       'reference/plugins',

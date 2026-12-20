@@ -24,7 +24,7 @@ const views = [
     .actions((a) => [a.update('approve', { label: 'Approve', when: "state = 'waiting'", inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'checklist' })], set: { checked: '{{checked}}', state: 'approved' } })]),
 ]
 
-const approve = Action({ name: 'approve', title: '{{title}}', intro: 'Tick each detail you confirm.', waitsForAnswers: true, inputs: { checked: { label: false } } })
+const approve = Action({ name: 'approve', title: '{{title}}', intro: 'Tick each detail you confirm.', submitDisabled: 'NOT @form.valid', inputs: { checked: { label: false } } })
 
 const pages = [page('todo', Page({ title: 'To do', children: RecordCard({ resource: 'waits', recordKey: '1', children: approve }) }))]
 

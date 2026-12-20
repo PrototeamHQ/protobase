@@ -67,8 +67,8 @@ describe('the confirm, checklist and function choice inputs', () => {
     expect(dialogProblems(<Dialog title="x"><Checklist name="boxes" label={true as never} choices={['Tests pass']} /></Dialog>)[0]).toContain('"label" must be')
   })
 
-  it('take a dialog that waits for its answers', () => {
-    expect(dialogProblems(<Dialog title="Sign off" waitsForAnswers><Checklist name="checked" label="Each" choices={['a']} all /></Dialog>)).toEqual([])
+  it('take a dialog held while its form is not valid, its button worded by its state', () => {
+    expect(dialogProblems(<Dialog title="Sign off" submitDisabled="NOT @form.valid" submit={[{ when: '@form.sending', text: 'Signing off…' }]}><Checklist name="checked" label="Each" choices={['a']} all /></Dialog>)).toEqual([])
   })
 
   it('take a pattern that is a regular expression, and refuse one that is not', () => {
