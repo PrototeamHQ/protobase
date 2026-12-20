@@ -25,7 +25,7 @@ import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
 import * as create from '../create-page'
 import { ItemsInput } from '../items-input'
-import { Checklist, Confirm, Errors, FunctionCall, FunctionData, Input, RecordInput, Segmented, Select, TypedConfirm } from '../form-inputs'
+import { Checklist, ChoiceButton, Confirm, Errors, FunctionCall, FunctionData, Input, RecordInput, Segmented, Select, TypedConfirm } from '../form-inputs'
 import * as fields from '../inline-fields'
 import type { LayoutNode } from '../node'
 import { Trans } from '../translations'
@@ -163,6 +163,7 @@ const samples: Record<string, LayoutNode> = {
   Refresh: Refresh({ every: 5, when: "state = 'open'", children: text }),
   LogStream: LogStream({ function: 'build-log', title: 'Build log' }),
   TypedConfirm: TypedConfirm({ name: 'confirm', label: 'Type the app’s name', value: 'shop' }),
+  ChoiceButton: ChoiceButton({ name: 'plan', value: '{{id}}', label: 'Choose' }),
   FunctionCall: FunctionCall({ name: 'session', function: 'connect', label: 'Connect', body: { password: '{{@form.password}}' }, children: text }),
   Checklist: Checklist({ name: 'checked', label: 'Confirm each', choices: ['Tests pass', 'Docs updated'], defaultValue: ['Tests pass'] }),
   ItemsInput: ItemsInput({ name: 'vms', label: 'VMs', items: '{{vms}}', children: Input({ name: 'name', label: 'Name' }) }),
