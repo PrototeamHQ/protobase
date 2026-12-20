@@ -3,6 +3,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { parseTemplatePath, type TemplateVariable } from '@protobase/schema/internal'
 import { resolveFieldPath } from './field-path'
 import type { Scope } from './walk'
+import { formStates, isFormState, statePathProblem } from './state-paths'
 
 // Resolves a layout path against the records around it at build time, by the Mustache spec's context-stack lookup
 // (interpolation.yml, sections.yml) and Handlebars' path expressions (`../`, `this`, `@root`, `@index`). Where Mustache
@@ -23,7 +24,7 @@ type Context = ScopeContext & { label: string; item?: true; answer?: true }
 export type ScopeResolution =
   | { ok: true; kind: 'field'; context: ScopeContext; names: string[]; shadows?: string }
   | { ok: true; kind: 'record'; context: ScopeContext }
-  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'now' | 'index' | 'first' | 'last'; names: string[] }
+  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'now' | 'index' | 'first' | 'last' | 'action' | 'read' | 'dialog' | 'theme'; names: string[] }
   /** `@local.<format>.<field>`: a date or timestamp field, in a format in the reader's time zone. */
   | { ok: true; kind: 'moment'; format: string; field: Extract<ScopeResolution, { kind: 'field' }> }
   /** A `FieldItems` item, or a key of one (`names`), which no model describes. */
@@ -109,14 +110,26 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
   if (path.variable === 'form') {
     const [name, ...more] = path.names
     if (!scope.form) return { ok: false, message: `"${text}": @form reads a dialog's inputs or a create page's fields, and this is neither` }
-    if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @form takes one input's name, such as @form.from` }
-    return scope.form.inputs.has(name) ? { ok: true, kind: 'data', variable: 'form', names: [name] } : { ok: false, message: `"${text}": no input of the form is named "${name}"${suggestion(name, [...scope.form.inputs])}` }
+    // The form's own state, such as @form.valid, or the problem shown under one of its inputs, @form.errors.<input>
+    if (isFormState(name)) {
+      const problem = statePathProblem('form', path.names, text)
+      if (problem) return { ok: false, message: problem }
+      if (name === 'errors' && !scope.form.inputs.has(more[0]!)) return { ok: false, message: `"${text}": no input of the form is named "${more[0]}"${suggestion(more[0]!, [...scope.form.inputs])}` }
+      return { ok: true, kind: 'data', variable: 'form', names: path.names }
+    }
+    if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @form takes one input's name, such as @form.from, or one of ${formStates.join(', ')}` }
+    return scope.form.inputs.has(name) ? { ok: true, kind: 'data', variable: 'form', names: [name] } : { ok: false, message: `"${text}": no input of the form is named "${name}"${suggestion(name, [...scope.form.inputs, ...formStates])}` }
   }
   if (path.variable === 'data') {
     const [name] = path.names
     if (!scope.form) return { ok: false, message: `"${text}": @data reads the function reads of a dialog or a create page, and this is neither` }
     if (name === undefined) return { ok: false, message: `"${text}": @data takes a function read's name, such as @data.preview.number` }
     return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> or input of the form is named "${name}"${suggestion(name, [...scope.form.data])}` }
+  }
+  // State the app holds: its shape here, its action's or read's name with the page (`stateNameProblems`)
+  if (path.variable === 'action' || path.variable === 'read' || path.variable === 'dialog' || path.variable === 'theme') {
+    const problem = statePathProblem(path.variable, path.names, text)
+    return problem ? { ok: false, message: problem } : { ok: true, kind: 'data', variable: path.variable, names: path.names }
   }
   if (path.variable === 'now') return { ok: true, kind: 'data', variable: 'now', names: path.names }
   if (path.variable === 'local') {

@@ -16,6 +16,8 @@ import { inlineFieldProblems } from './check-inline-fields'
 import { createPageOnlyTypes } from './create-page'
 import { stepsProblems } from './check-steps'
 import { dialogOnlyTypes, patternProblem } from './form-inputs'
+import { formInputTypes } from './form-input-types'
+import { isFormState, stateNameProblems } from './state-paths'
 import { focusParts } from './focus'
 import { inlineFieldTypes, isInlineChild } from './inline-fields'
 import { selectOf } from './select-blocks'
@@ -204,6 +206,9 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pa
     ...(node.type === 'Link' ? linkProblems(node) : []),
     ...(node.type === 'Link' && node.props.logoAlone === true && node.props.logo === undefined ? ['logoAlone shows its logo alone; give it one with logo'] : []),
     ...(node.type === 'Input' && patternProblem(node.props.pattern) !== undefined ? [patternProblem(node.props.pattern)!] : []),
+    // @form.<state> reads the form's own state, so no input takes one of those names
+    ...(formInputTypes.has(node.type) && isFormState(typeof node.props.name === 'string' ? node.props.name : undefined) ? [`"${String(node.props.name)}" is the name of the form's own state, @form.${String(node.props.name)}; give the input another name`] : []),
+    ...(node.type === 'FieldInput' && isFormState(typeof node.props.source === 'string' ? node.props.source : undefined) ? [`"${String(node.props.source)}" is the name of the form's own state, @form.${String(node.props.source)}, so a create page cannot ask for a field of that name; rename the field`] : []),
     ...(node.type === 'Page' && typeof (node.props.organization as { param?: unknown } | undefined)?.param === 'string' && !(Array.isArray(node.props.params) && node.props.params.includes((node.props.organization as { param: string }).param)) ? ['organization: its param is one the page reads, so name it in params too'] : []),
     ...(node.type === 'Link' && node.props.reload === true && node.props.to === undefined ? ['reload loads a page of the app in full; it goes with to'] : []),
     // A link's or an action's logo, such as another app's beside its name in a menu
@@ -287,6 +292,8 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (recordPageBlockTypes.has(node.type)) report(`<${node.type}> draws only in a record page's tree`)
     blockProblems(node, scope, { ...(pageActions && { pageActions }) }).forEach(report)
   }, { path: label(tree), scope })
+  // The actions and reads its state paths name are its own; a dialog's actions are the page's that opens it
+  problems.push(...stateNameProblems(tree, { actions: !dialog }).map((problem) => `${label(tree)}: ${problem}`))
   if (create) return [...problems, ...stepsProblems(tree)]
   if (record) return [...problems, ...recordTabsProblems(tree)]
   return slot ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
