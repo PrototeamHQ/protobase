@@ -9,6 +9,7 @@ description: React components, field types, pages and handlers of your own, load
 - [Custom record sections](/reference/custom-components/#record-sections): Your own component on a record page, beside its sections, with sections to show instead where it cannot be drawn.
 - [Custom record cards](/reference/custom-components/#record-cards): Draw each card with your own component, with the built-in card as the fallback.
 - [Frame elements](/reference/frames/#declaring-one): A heavy visual of your own, such as a canvas or a remote console, built into a sandboxed page that gets its records, props and theme only from the app and asks it to run actions and follow links.
+- [Optional frame reads](/reference/frames/#declaring-one): A frame's read can be optional, so a role that cannot read it still gets the frame with that read empty.
 - [Frame list displays and editors](/reference/frames/#a-list-display): Draw a list, edit a field or open a file with a frame element, the list page and the form keeping the data.
 - [Frame record pages](/reference/frames/#a-record-page): A record's page can be a frame of its own that fills the area beside the sidebar, such as a remote console, which may go full screen when it declares so.
 - [Frame socket tickets](/reference/frames/#socket-tickets): A frame opens its function's socket with a ticket the app makes, bound to the person's session, so signing out, a ban or a changed role closes it within a minute.

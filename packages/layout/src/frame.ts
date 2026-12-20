@@ -78,9 +78,11 @@ const specOf = (options: FrameOptions): FrameSpec | string => {
   const height = heightOf(options.height)
   if (typeof height === 'string') return height
   const names = Object.keys(reads)
+  const optional = names.filter((name) => reads[name]!.optional === true)
   return {
     needs,
     ...(names.length > 0 && { reads: names }),
+    ...(optional.length > 0 && { optional }),
     ...(options.actions?.length && { actions: options.actions }),
     ...(options.tickets?.length && { tickets: options.tickets }),
     ...(options.sockets?.length && { sockets: options.sockets }),

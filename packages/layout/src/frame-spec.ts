@@ -3,7 +3,11 @@
  * the frame draws and how many it reads at most, or with `all` every record it finds, page after page of the API's
  * largest. The host reads them with the page and passes the rows in; the frame itself never fetches.
  */
-export type FrameRead = { resource: string; filter?: string; sort?: string[]; fields?: string[]; limit?: number; all?: boolean }
+/**
+ * One read of a frame. With `optional`, a caller who cannot read it, such as a role that sees only some of the
+ * resources a map draws, still gets the frame, with this read empty; without it, such a caller gets the frame left out.
+ */
+export type FrameRead = { resource: string; filter?: string; sort?: string[]; fields?: string[]; limit?: number; all?: boolean; optional?: boolean }
 
 /**
  * What a frame element needs around it: nothing (`page`), the record it sits in (`record`), the list a list display
@@ -32,6 +36,8 @@ export type FrameSpec = {
   needs: FrameNeeds
   /** The names of its declared reads, which the element's `reads` plan with the page. */
   reads?: string[]
+  /** Those of its reads a caller who cannot read them gets empty, instead of the frame left out. */
+  optional?: string[]
   /** The named actions it may ask the host to run, on the record around it or a row of its reads or list. */
   actions?: string[]
   /** The API functions it may ask the host for a ticket of the app's own from, which one of its `sockets` checks itself. */
