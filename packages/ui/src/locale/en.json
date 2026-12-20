@@ -2246,7 +2246,13 @@
     "minutesAgo": "{count} min ago",
     "hoursAgo": "{count} h ago",
     "daysAgo": "{count} d ago",
-    "justNow": "just now"
+    "justNow": "just now",
+    "agoYesterday": "yesterday",
+    "agoDays": "{count, plural, one {# day ago} other {# days ago}}",
+    "inMinutes": "in {count} min",
+    "inHours": "in {count} h",
+    "agoTomorrow": "tomorrow",
+    "inDays": "{count, plural, one {in # day} other {in # days}}"
   },
   "forms": {
     "loading": "Loading",
