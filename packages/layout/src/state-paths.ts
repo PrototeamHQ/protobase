@@ -1,4 +1,3 @@
-import { templatePlaceholders } from '@protobase/schema/internal'
 import { parseCondition } from './condition'
 import { sampleSlots } from './filter-slots'
 
@@ -60,13 +59,11 @@ export const statePathProblem = (variable: string, names: readonly string[], tex
 
 const stateReference = /^@(action|read)\.([A-Za-z_][A-Za-z0-9_]*)/
 
-// The props that hold a condition, whose bare members are paths; every other text reads paths only in its `{{…}}` slots
-const conditionProps: ReadonlySet<string> = new Set(['when', 'working'])
-
-// The paths a condition names, its members and its `{{…}}` slots; none when it does not parse, which its own check reports
-const conditionReads = (when: string) => {
-  const { text, slots } = sampleSlots(when)
-  const parsed = parseCondition(text)
+// The paths a text names: its `{{…}}` slots and, when the text is a condition, its members. A text a block shows is
+// no condition, so an email address in it names nothing, nor does a quoted value in a condition.
+const textReads = (text: string) => {
+  const { text: sampled, slots } = sampleSlots(text)
+  const parsed = parseCondition(sampled)
   return [...slots.map((slot) => slot.path), ...(parsed.ok ? parsed.paths : [])]
 }
 
@@ -83,10 +80,7 @@ const propTexts = (value: unknown): string[] => {
 type Named = { type: string; custom?: boolean; props: Record<string, unknown>; children: ReadonlyArray<Named | string>; fallback?: ReadonlyArray<Named | string> }
 
 // The paths an element names in its conditions and slots, and not in the plain text it shows, such as an email address
-const pathsRead = (node: Named) => [
-  ...Object.entries(node.props).flatMap(([name, value]) => (conditionProps.has(name) && typeof value === 'string' ? conditionReads(value) : propTexts(value).flatMap(templatePlaceholders))),
-  ...[...node.children, ...(node.fallback ?? [])].flatMap((child) => (typeof child === 'string' ? templatePlaceholders(child) : [])),
-]
+const pathsRead = (node: Named) => [...propTexts(node.props), ...[...node.children, ...(node.fallback ?? [])].filter((child) => typeof child === 'string')].flatMap(textReads)
 
 /**
  * What `@action.<name>` and `@read.<name>` in a tree's conditions and slots name that it does not hold: an action is
