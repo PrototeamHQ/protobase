@@ -6,6 +6,7 @@ import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from '../pages/action-outcome'
 import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
+import { useReloadPage } from '../dialogs/reload-page'
 import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
@@ -33,6 +34,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const outcome = useActionOutcome()
   const endOnFailure = useFlowEnding()
   const refreshPage = useRefreshPage()
+  const reloadPage = useReloadPage()
   const stepUp = useStepUp()
   const [running, setRunningState] = useState(false)
   // A run's start and end, which an `ActionGroup` around the button hears too
@@ -68,6 +70,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   // After the last calls: the page reads again what they may have changed, then the flow goes where its go step says,
   // or says it is done when something ran
   const end = (answers: FlowAnswers) => {
+    // A flow that ends by loading the page in full has nothing left to read again nor to say
+    if (action.reload) return reloadPage()
     if (lastCalls.length > 0 || lead.length > 0) void refreshPage()
     if (go) return goFlow(go, (path) => scopeValue({ ...around, form: answers.form, data: answers.data }, path))
     // An `Action` block that says itself it ran takes the news

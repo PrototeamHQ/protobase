@@ -1774,6 +1774,11 @@ export type ActionModel = {
   mailbox?: boolean
   /** A flow that ends without the done toast (`quiet: true`), such as a rename whose dialog closes as the page reads again. */
   quiet?: boolean
+  /**
+   * A flow that ends by loading the page in full once its last call answered (`reload: true`), as a page whose own code
+   * keeps what the call changed must, in place of reading the page again; it takes no go step.
+   */
+  reload?: boolean
 }
 
 /**
