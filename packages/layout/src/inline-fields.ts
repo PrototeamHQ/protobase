@@ -27,8 +27,16 @@ export type TextFormat = 'country' | 'currencySign'
 
 /** The value as text, or with `format` the name or sign a code stands for. https://marmelab.com/react-admin/TextField.html */
 export type TextFieldProps = InlineFieldProps & { format?: TextFormat; locales?: string | string[] }
-/** A number in the reader's locale, or `locales`, formatted by `Intl.NumberFormat` with `options`. https://marmelab.com/react-admin/NumberField.html */
-export type NumberFieldProps = InlineFieldProps & { locales?: string | string[]; options?: IntlOptions }
+/**
+ * A number in the reader's locale, or `locales`, formatted by `Intl.NumberFormat` with `options`. With `format`, which
+ * react-admin does not have, as a view's field format writes it instead: `duration` and `seconds` a number of
+ * milliseconds, such as `2 min 5 s` or `125.0 s`, `bytes` and `decimal-bytes` a count of bytes, such as `1.5 GiB` or
+ * `1.5 GB`. https://marmelab.com/react-admin/NumberField.html
+ */
+export type NumberFieldProps = InlineFieldProps & { locales?: string | string[]; options?: IntlOptions; format?: NumberFormat }
+
+/** What a `NumberField`'s `format` writes its number as. */
+export type NumberFormat = 'duration' | 'seconds' | 'bytes' | 'decimal-bytes'
 /**
  * A date, a time or both in the reader's locale, or `locales`, formatted by `Intl.DateTimeFormat` with `options`.
  * `format="relative"`, which react-admin does not have, shows how long ago or ahead it is, such as "3 hours ago".
