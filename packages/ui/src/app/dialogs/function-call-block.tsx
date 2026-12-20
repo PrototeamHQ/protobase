@@ -20,10 +20,10 @@ const isEmpty = (value: unknown) => value === undefined || value === null || (ty
  * input's value among it, such as a password that opens a session with another service. The answer is `@data.<name>`,
  * and its children draw in it once it answered; a refusal shows under the inputs it names. Pressing it again asks again.
  * It waits for the inputs it `needs`, empties those it `clears` once answered, and forgets its answer when one of those
- * it resets on changes.
+ * it resets on changes. With `again`, once answered, its button gives way to one that starts over.
  */
 export const FunctionCallBlock = ({ node, children, className }: BlockProps) => {
-  const { name, function: called, label, help, body, needs = [], clears = [], resetOn = [] } = propsOf<FunctionCallProps>(node)
+  const { name, function: called, label, help, body, needs = [], clears = [], resetOn = [], again } = propsOf<FunctionCallProps>(node)
   const form = useFlowForm()
   const stack = useScopeStack()
   const params = usePageParamValues()
@@ -56,6 +56,26 @@ export const FunctionCallBlock = ({ node, children, className }: BlockProps) => 
       (error: unknown) => form.readFailed(read, failureErrors(error)),
     )
     setBusy(false)
+  }
+
+  // Starting over forgets the answer and empties what it names, as before the first press
+  const startOver = () => {
+    form.answered(name, undefined)
+    form.readFailed(read, [])
+    for (const input of again?.clears ?? []) form.choose(input, undefined)
+  }
+
+  if (again && answer !== undefined) {
+    return (
+      <div className={className ?? 'flex flex-col gap-4'}>
+        <RecordScope value={{ item: answer }}>{children}</RecordScope>
+        <div>
+          <Button type="button" variant="ghost" className="max-sm:min-h-11" onClick={startOver}>
+            {again.label}
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   return (
