@@ -304,7 +304,7 @@ A `RecordCard`, a `LinkedRecord`, each card of a `CardRow` and each entry of a [
 | `this.id`, `./id` | The nearest record only. |
 | `@index`, `@first`, `@last` | The card's place among a `CardRow`'s cards, or the entry's among a `RecordRepeater`'s, from 0, and whether it is the first or the last. |
 | `@root.id` | The page's own record, in a [block tree on a record page](#record-pages). |
-| `@params.window` | The [page parameter](#page-parameters) `window`, which a `SelectInput source="window"` on the page sets. |
+| `@params.window` | The [page parameter](#page-parameters) `window`, which a `SelectInput source="window"` on the page sets, or which the `Page` reads from its address with `params`. |
 | `@form.from`, `@data.preview.number` | In a [dialog](/reference/dialogs/), its input `from`, and the answer of its function read `preview`. |
 
 `Field source`, a field component's `source`, `Diff source`, `Stat field`, `Progress`, and the names in a [condition](#conditions) take a path. A string prop takes `{{path}}` placeholders in double braces, filled with the path's value where the element draws, and empty when it has none:
@@ -378,6 +378,21 @@ In the [text form](#text-form), a `SelectInput` reads as its label and its choic
 A [`Timeline`](/reference/blocks/#timeline) takes `select` too: a bar links to the page with its `bar` value in the parameter, and its children draw inside the chosen bar's first record.
 
 <gap>A data block other than a `Table` or a `Timeline`, or a list display such as a map, cannot take `select` because choosing a row there is not implemented.</gap>
+
+### Reading the address without drawing it
+
+`<Page params={['app', 'login']}>` reads those query parameters of the page's address without drawing them, for a page others link to with what it is about, such as `/add-user?app=7&login=<token>`: each is `@params.<name>` in its slots, its function reads' queries, its forms' bodies, its links and its [conditions](#conditions), holding what the address gives, as it gives it, and empty without one. Nothing draws it, so a sign-in token in the address stays off the screen and out of the [text form](#text-form).
+
+```tsx
+<Page title="Add a user" params={['app']}>
+  <FunctionData name="app" function="app-of" query={{ app: '{{@params.app}}' }}>
+    <Text>Adding a user to {'{{name}}'}</Text>
+  </FunctionData>
+  <Show when="@params.app != ''"><Text>An app is chosen.</Text></Show>
+</Page>
+```
+
+Each is a name, once, and none a `SelectInput` or `select` on the page also sets, which would draw it; the server stops at startup otherwise. <gap>A page cannot write such a parameter back into its address because a step that changes the page's address is not implemented.</gap>
 
 ## Conditions
 
