@@ -96,6 +96,14 @@ describe('a page form', () => {
     expect(problems(<Form submit="Ask" call="invite_user" madeWith="host_id"><Input name="email" label="Email" /></Form>)).toEqual([expect.stringContaining('madeWith names a field of the records the form makes')])
   })
 
+  it('takes the records a function works out for each item, in place of a body', () => {
+    const hosts = <Checklist name="host_ids" label="Hosts" choices={['1']} />
+    expect(problems(<Form submit="Add" create="operations" each="host_ids" bodiesFrom="set_up_app">{hosts}</Form>)).toEqual([])
+    expect(problems(<Form submit="Add" create="operations" bodiesFrom="set_up_app">{hosts}</Form>)).toEqual([expect.stringContaining('bodiesFrom works out a record for each item; name the input with each')])
+    expect(problems(<Form submit="Add" create="operations" each="host_ids" bodiesFrom="set_up_app" body={{ kind: 'x' }}>{hosts}</Form>)).toEqual([expect.stringContaining('body and bodiesFrom both say what the records hold')])
+    expect(problems(<Form submit="Add" create="operations" each="host_ids" bodiesFrom="work_out">{hosts}</Form>)).toEqual([expect.stringContaining('bodiesFrom: no function "work_out"')])
+  })
+
   it("sends a secret input's value only in its body and a FunctionCall's, and shows it nowhere", () => {
     const form = (text: string) => (
       <Form submit="Connect" call="invite_user" body={{ password: '{{@form.password}}' }}>

@@ -843,7 +843,8 @@
     "open": "{title} openen",
     "createdLinks": "Aangemaakt",
     "madeOn": "{made} op {related}",
-    "sent": "Klaar"
+    "sent": "Klaar",
+    "bodiesNotWorkedOut": "De functie {function} gaf niet voor elk van de {count} items een record"
   },
   "app/delete": {
     "confirmTitle": "{title} verwijderen?",
