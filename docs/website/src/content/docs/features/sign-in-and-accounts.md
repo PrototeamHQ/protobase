@@ -33,6 +33,7 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [GitHub and social sign-in](/reference/auth/#sign-in-with-github): People sign in with GitHub or another social provider.
 - [Sign-in links](/reference/auth/#sign-in-links-and-connected-accounts): A link signs someone in with a sign-in provider at once, without the sign-in page.
 - [Sign-in page options](/reference/shell/#the-sign-in-page): The app or a server plugin fills the sign-in form in, such as with a demo app's shared account, and adds a line with links above it.
+- [A shell dialog from the sign-in page](/reference/shell/#the-sign-in-page): A sign-in notice's button opens one of the shell's dialogs for someone not signed in, such as the steps to use a template.
 - [Sign-in notices that follow the platform](/reference/shell/#the-sign-in-page): A line above the sign-in form shows only while a public function's answer says so, such as while a demo is open.
 - [One-time link codes](/reference/shell/#the-sign-in-page): A code in a link's address signs someone in: the page takes it out of the address and trades it once with the app's function, so a link preview never spends it.
 - [Connected accounts](/reference/auth/#sign-in-links-and-connected-accounts): People link GitHub or another sign-in provider to their account from the account page.

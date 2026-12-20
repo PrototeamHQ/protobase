@@ -53,6 +53,7 @@ import { checkAppShell } from './shell/check-app-shell'
 import { checkPageActions } from './no-record-actions/page-actions'
 import { checkSessionFacts } from './shell/check-session-facts'
 import { checkLinkHrefs } from './link-hrefs'
+import { signInActions } from './shell/sign-in-actions'
 import { checkBlockActions } from './no-record-actions/block-actions'
 import { joinShells, shellTrees } from './shell/join-shells'
 import { statusSignIn } from './shell/status-sign-in'
@@ -468,7 +469,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const runtime = runtimeUrl(options.runtime, globalThis.process?.env ?? {})
   const firstAdmin = firstAdminUrl(globalThis.process?.env ?? {})
   const runsOnNote = readRunsOnNote(globalThis.process?.env ?? {})
-  const signInStatus = statusSignIn(shellModel.signIn, systemPath)
+  const signInStatus = statusSignIn(shellModel.signIn, systemPath, signInActions(shellModel, dialogModels, new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : [])))))
   const errorReporting = errorReportingSettings(options.errorReporting, globalThis.process?.env ?? {})
   const maps = mapSettings(options.maps, globalThis.process?.env ?? {})
   // At startup, so a wrong VAPID or APNs variable stops the server; the sending code calls them through these.

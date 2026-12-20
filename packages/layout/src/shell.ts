@@ -9,11 +9,17 @@ import type { LayoutNode } from './node'
 // one; the server joins them in that order, checks them as it starts and prunes them per caller in `/meta`.
 
 /**
- * A line above the sign-in form, with `https:` links as buttons under it that open in a new tab, such as "This is a demo:
- * sign in with the account filled in." With `when`, a condition on the sign-in page's reads (`signIn.data`), such as
+ * A button under a sign-in notice: an `https:` link that opens in a new tab, or with `action` the shell's own action of
+ * that name, such as a flow whose dialog shows the steps to use a template, which runs for someone not signed in.
+ */
+export type SignInNoticeLink = { label: string; href: string; action?: never } | { label: string; action: string; href?: never }
+
+/**
+ * A line above the sign-in form, with buttons under it (`SignInNoticeLink`), such as "This is a demo: sign in with the
+ * account filled in." With `when`, a condition on the sign-in page's reads (`signIn.data`), such as
  * `@data.demo.open = true`, it shows only once a read answered so.
  */
-export type SignInNotice = { text: string; links?: Array<{ label: string; href: string }>; when?: string }
+export type SignInNotice = { text: string; links?: SignInNoticeLink[]; when?: string }
 
 /** What the sign-in form comes filled in with, such as a demo app's shared account. What someone types replaces it. */
 export type SignInPrefill = { email?: string; password?: string }
