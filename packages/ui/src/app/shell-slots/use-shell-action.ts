@@ -75,7 +75,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     if (lastCalls.length > 0 || lead.length > 0) void refreshPage()
     if (go) return goFlow(go, (path) => scopeValue({ ...around, form: answers.form, data: answers.data }, path))
     // An `Action` block that says itself it ran takes the news
-    if (lastCalls.length > 0 && !outcome.ran(action.label) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (lastCalls.length > 0 && !outcome.ran({ label: action.label, quiet: action.quiet === true }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
   }
 
   // Someone who closed the step-up chose not to go on; nothing failed

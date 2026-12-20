@@ -950,12 +950,13 @@ In a list, whose toast says how the action went on each record, the server stops
 
 ### ActionGroup
 
-Its `Action`s as one part, such as a pull request's **Merge and promote** and **Cancel promotion**, or the approvals of a page. While one of them runs, every other button of it is held; with `hold="answered"` they stay held from the first answer on. What an `Action` of it says none of itself, its failure or that it ran, shows in one line the part shares, in place of a toast: under it, or with `line="top"` above it, such as over every card of a page. Its text form is what it holds.
+Its `Action`s as one part, such as a pull request's **Merge and promote** and **Cancel promotion**, or the approvals of a page. While one of them runs, every other button of it is held; with `hold="answered"` they stay held from the first answer on. What an `Action` of it says none of itself, its failure or that it ran, shows in one line the part shares, in place of a toast: under it, or with `line="top"` above it, such as over every card of a page. A [`quiet`](/reference/dialogs/#flows) flow's success says nothing there, yet counts as an answer for `hold="answered"`. Its text form is what it holds.
 
 | Prop | |
 | --- | --- |
 | `hold` | `running` (default): the others are held while one runs. `answered`: they stay held once one answered. |
 | `line` | `bottom` (default) or `top`: where the line it shares shows. |
+| `lineClassName` | Tailwind classes for the line in place of its own look, small and red for a failure, such as `text-[13px]` for one plain look whatever it says. |
 
 ```tsx
 <ActionGroup hold="answered">
