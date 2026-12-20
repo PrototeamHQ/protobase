@@ -134,6 +134,8 @@ export const accountPath = '/-/account'
 /** The path of `address` below `basePath` (such as `/admin`), every name and key encoded the one way the app reads them. */
 export const appPath = (address: AppAddress, basePath = ''): string => {
   switch (address.kind) {
+    case 'home':
+      return `${basePath}/`
     case 'page':
       return `${basePath}${address.page === accountPageName ? accountPath : `/${encodeURIComponent(address.page)}`}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
     case 'create':
