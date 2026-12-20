@@ -721,6 +721,7 @@
     "noComments": "Nog geen opmerkingen."
   },
   "app/confirm-sign-in": {
+    "cancel": "Annuleren",
     "confirmTitle": "Bevestig dat jij het bent",
     "confirmWhy": "Dit tonen vraagt dat je in de laatste {minutes} minuten bevestigt dat jij het bent.",
     "confirmWhyChange": "Deze wijziging vraagt dat je in de laatste {minutes} minuten bevestigt dat jij het bent.",
