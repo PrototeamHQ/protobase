@@ -167,6 +167,13 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [opens([{ kind: 'record', resource: 'payments', key: '{{id}}' }, { kind: 'page', page: 'refunds' }])])).toThrow('View "payments": recordOpens choice 2: unknown page "refunds"')
   })
 
+  it("checks the condition under which a record's page opens elsewhere, on the record's own fields", () => {
+    const opens = (when: string) => view<typeof payments>('payments').recordOpens({ kind: 'record', resource: 'payments', key: '{{reference}}' }, { when }).toModel()
+    expect(() => checkViews(registry, [opens("method = 'ideal'")])).not.toThrow()
+    expect(() => checkViews(registry, [opens('nope = 1')])).toThrow('View "payments": recordOpens when: unknown field "nope" on payments')
+    expect(() => checkViews(registry, [opens('@user.id = reference')])).toThrow('View "payments": recordOpens when: "@user.id" is no field of payments itself; it reads only the record\'s own fields')
+  })
+
   it('wants action inputs to fit: a handler to get them, and a choice of records to pick from a resource the app has', () => {
     const asked = view<typeof payments>('payments').actions((a) => [a.action('refund', { label: 'Refund', inputs: (i) => [i.choice('to', { label: 'To', resource: 'payments' })] })]).toModel()
     expect(() => checkViews(registry, [asked])).not.toThrow()

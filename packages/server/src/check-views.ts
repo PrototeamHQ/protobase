@@ -1,4 +1,4 @@
-import { conditionProblems } from '@protobase/layout'
+import { conditionProblems, parseCondition } from '@protobase/layout'
 import { isRecordCondition, type ActionInputModel, type ActionRun, type CardPhotosModel, type GalleryModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { actionInputErrors, addressErrors, builtInFieldTypes, addressPlaceholders, boardErrors, createValueFields, datesErrors, chartFields, displayFields, fieldRefsIn, hrefField, hrefPlaceholders, layoutItems, linkActionError, promptError, promptFields, textPlaceholders, updateSetErrors, viewOfList, withLookups } from '@protobase/schema/internal'
 import type { Registry } from './registry'
@@ -146,7 +146,17 @@ const linkErrors = (view: ViewModel, model: ResourceModel, models: Record<string
 const opensErrors = (view: ViewModel, model: ResourceModel, models: Record<string, ResourceModel>, pages: ReadonlySet<string>, createPages: ReadonlySet<string>) => {
   const choices = view.recordOpens ?? []
   const where = (index: number) => (choices.length > 1 ? `recordOpens choice ${index + 1}` : 'recordOpens')
-  return choices.flatMap((to, index) => addressErrors(to, { models, pages, source: model, createPages }).map((error) => `${where(index)}: ${error}`))
+  const when = view.recordOpensWhen
+  // Its condition reads the record's own fields, which a link to the record knows, such as a search result's
+  const whenErrors = when === undefined ? [] : [...conditionProblems(when, view.resource, models), ...ownFieldErrors(when, model)].map((error) => `recordOpens when: ${error}`)
+  return [...whenErrors, ...choices.flatMap((to, index) => addressErrors(to, { models, pages, source: model, createPages }).map((error) => `${where(index)}: ${error}`))]
+}
+
+// The names a condition reads that are no field of the record itself, such as a relation's field, a count or the reader
+const ownFieldErrors = (when: string, model: ResourceModel) => {
+  const parsed = parseCondition(when)
+  if (!parsed.ok) return []
+  return parsed.paths.filter((path) => !Object.hasOwn(model.fields, path)).map((path) => `"${path}" is no field of ${model.name} itself; it reads only the record's own fields`)
 }
 
 // An AI action writes, through the API, a text or enum field of the record, from a prompt that reads fields it has.

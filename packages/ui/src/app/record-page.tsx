@@ -121,7 +121,7 @@ export const RecordPage = ({ resource, recordKey }: { resource: string; recordKe
   const opens = views[resource]?.recordOpens
   if (opens && !standardAsked) {
     if (record.isPlaceholderData) return <RecordSkeleton />
-    const to = openedAddress(opens, record.data.record)
+    const to = openedAddress(opens, record.data.record, views[resource]?.recordOpensWhen)
     if (to) return <RecordOpens to={to} />
   }
   const page = views[resource]?.record
