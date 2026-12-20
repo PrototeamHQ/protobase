@@ -62,7 +62,9 @@ describe('dialog()', () => {
   it('refuses a root that is no Dialog, a name not taken, inputs and reads named twice, and its blocks outside a dialog', () => {
     expect(() => dialog('Send', <Dialog title="x" />)).toThrow('Dialog name "Send" must start with a lowercase letter')
     expect(() => dialog('x', <Page title="x" />)).toThrow('the root element is <Page>, it must be <Dialog>')
-    expect(() => dialog('x', <Dialog title="x"><Input name="a" label="A" /><Input name="a" label="B" /></Dialog>)).toThrow('two inputs are named "a"; @form.a reads one')
+    expect(() => dialog('x', <Dialog title="x"><Input name="a" label="A" /><Input name="a" label="B" /></Dialog>)).toThrow('two inputs are named "a" where both can show; @form.a reads one')
+    // One in each branch of a Show asks for one answer, as only one draws
+    expect(() => dialog('x', <Dialog title="x"><Input name="kind" label="Kind" /><Show when="@form.kind = 'a'" fallback={<Input name="model" label="Other model" />}><Input name="model" label="Model" /></Show></Dialog>)).not.toThrow()
     expect(() => dialog('x', <Dialog title="x"><Select name="a" label="A" choices="{{a}} or {{b}}" /></Dialog>)).toThrow('"choices" must be a list of choices')
     expect(() => page('p', <Page title="x"><Input name="a" label="A" /></Page>)).toThrow("<Input> sits only in a dialog or a page's <Form>: write it in a dialog('<name>', <Dialog>...</Dialog>) or a <Form>")
   })

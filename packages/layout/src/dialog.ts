@@ -2,7 +2,10 @@ import { defineBlock } from './create-node'
 import type { TextLine } from './text-lines'
 import type { Styled } from './block-props'
 import { structureProblems } from './check-structure'
+import { askedTogether } from './form-branches'
+import { formInputTypes } from './form-input-types'
 import { formNames, treeScope } from './form-inputs'
+import { walkOwnForm } from './items-input'
 import { secretReadProblems } from './form-secrets'
 import { isLayoutNode, type LayoutChildren, type LayoutNode } from './node'
 import type { ReadPlan } from './read-plan'
@@ -73,11 +76,16 @@ export const dialogProblems = (tree: LayoutNode): string[] => {
   if (tree.custom || tree.type !== 'Dialog') return [`the root element is <${tree.type}>, it must be <Dialog>`]
   // Its slots read the record the flow runs on, so it is checked as a record page's tree is
   const problems = structureProblems(tree, treeScope(tree, ''), { dialog: true })
-  const { inputs, data } = formNames(tree)
+  const { data } = formNames(tree)
+  // One input in each branch of a Show or Switch asks for one answer, as only one of them draws; two that can draw
+  // together are refused. A list's item inputs are each item's own, so they are not the dialog's
+  const own = new Set<LayoutNode>()
+  walkOwnForm(tree, (node) => void own.add(node))
+  const together = askedTogether(tree, (node) => (own.has(node) && formInputTypes.has(node.type) && typeof node.props.name === 'string' ? node.props.name : undefined))
   return [
     ...problems,
     ...secretReadProblems(tree, "the calls of the dialog's button"),
-    ...twice(inputs).map((name) => `two inputs are named "${name}"; @form.${name} reads one`),
+    ...together.map((name) => `two inputs are named "${name}" where both can show; @form.${name} reads one, so ask for it once, or in different branches of a <Show> or <Switch>`),
     ...twice(data).map((name) => `two <FunctionData> are named "${name}"; @data.${name} reads one`),
   ]
 }
