@@ -11,7 +11,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -266,7 +266,7 @@ const specs: Record<string, BlockSpec> = {
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query'), failed: optional('shown'), failure: optional('formFailure'), loading: optional('shown') } },
   Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean'), disabled: optional('condition'), value: optional('textLines'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
-  Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('boolean') } },
+  Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('selectCards') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
   Checklist: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
@@ -285,6 +285,7 @@ const specs: Record<string, BlockSpec> = {
     props: { submit: required('submitLines'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), submitDisabled: optional('condition'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), failure: optional('formFailure'), beside: optional('elements') },
   },
   Answered: { children: true, props: { title: optional('shown'), again: optional('shown'), focus: optional('boolean') } },
+  AnswerAgain: { children: false, props: { label: required('shown') } },
 }
 
 // Every built-in element takes Tailwind classes for its outer element.
@@ -397,6 +398,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   pageOrganization: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.param === 'string' && typeof value.notMember === 'string' && Object.keys(value).every((key) => key === 'param' || key === 'notMember'), "{ param, notMember }, such as { param: 'workspace', notMember: 'This workspace is not one of yours.' }"],
   groupHold: oneOf(['running', 'answered']),
   groupLine: oneOf(['top', 'bottom', 'replace']),
+  selectCards: [(value) => value === true || value === false || value === 'radio', "true, false or 'radio'"],
   inputTransform: oneOf(['lowercase', 'uppercase']),
   logoTint: oneOf(['text']),
   again: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.label === 'string' && (value.clears === undefined || (Array.isArray(value.clears) && value.clears.every((name) => typeof name === 'string'))) && Object.keys(value).every((key) => key === 'label' || key === 'clears'), "{ label, clears? }, such as { label: 'Connect to another host', clears: ['address'] }"],

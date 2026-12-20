@@ -60,13 +60,15 @@ export const addressErrors = (to: AppAddress, { models, pages, source, placehold
   // A filter the record holds whole is known only when the link is drawn, which checks it then.
   const recordFilter = filterFromRecord === true && filterField(to) !== undefined
   // A resource taken from the record is known only when the link is followed, so the address names none of its fields.
-  if (to.kind !== 'page' && resourceField(to) !== undefined) {
+  if (to.kind !== 'page' && to.kind !== 'home' && resourceField(to) !== undefined) {
     const named = to.kind === 'list' ? (to.filter !== undefined && !recordFilter) || to.orderBy !== undefined : to.kind === 'create' && to.values !== undefined
     if (!named) return placeholders
     const allowed = filterFromRecord ? 'no order or values, and a filter only as one field, such as filter: \'{{filter}}\'' : 'no filter, order or values'
     return [...placeholders, `a link whose resource comes from the record ("${to.resource}") names ${allowed}`]
   }
   switch (to.kind) {
+    case 'home':
+      return placeholders
     case 'page':
       // Every app has the account page, whether it gives its own or not
       return pages && to.page !== accountPageName && !pages.has(to.page) ? [...placeholders, `unknown page "${to.page}"`] : placeholders
@@ -81,6 +83,6 @@ export const addressErrors = (to: AppAddress, { models, pages, source, placehold
       return [...placeholders, ...(to.filter && !recordFilter ? filterErrors(target, to.filter) : []), ...(to.orderBy ? orderErrors(target, to.orderBy) : [])]
     }
     default:
-      return [`an address's kind is list, record, create or page, not "${String((to as { kind: unknown }).kind)}"`]
+      return [`an address's kind is list, record, create, page or home, not "${String((to as { kind: unknown }).kind)}"`]
   }
 }

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
-import { countedText, formAnswerName, isLayoutNode, scopeValue, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
+import { countedText, formAnswerName, isLayoutNode, scopeValue, type AnswerAgainProps, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
 import { fillAddressFrom, fillText, flowBody, valueText } from '@protobase/schema/internal'
 import { AppLink } from '../use-app-address'
@@ -274,6 +274,18 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     </KeptFilesProvider>
     </AnsweringForm.Provider>
     </StashProvider>
+  )
+}
+
+/** An `AnswerAgain` button: starts the form whose answer shows around it again, its inputs empty. */
+export const AnswerAgainBlock = ({ node, className }: BlockProps) => {
+  const { label } = propsOf<AnswerAgainProps>(node)
+  const answering = useAnsweringForm()
+  if (!answering || typeof label !== 'string') return null
+  return (
+    <Button className={className} onClick={answering.startAgain}>
+      {label}
+    </Button>
   )
 }
 

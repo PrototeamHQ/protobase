@@ -410,6 +410,13 @@ export type AppAddress =
       /** The page's parameters by name, as its `SelectInput`s and a block's `select` write them into the query: `?window=7d`. */
       params?: Readonly<Record<string, string>>
     }
+  | {
+      /**
+       * The app's root, `/`, which opens the first page the reader may see, as their roles give it, such as a member's
+       * overview and staff's dashboard: a Cancel or "Go to the console" that suits everyone.
+       */
+      kind: 'home'
+    }
 
 /**
  * How a value is shown: `badge` as a coloured badge, `code` in monospace (a list's identifier column), `percent` with a

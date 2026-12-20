@@ -34,7 +34,7 @@ const shownAction = (action: ActionModel, record: Record<string, unknown> | unde
   if (run?.kind === 'update') return record && !action.inputs?.length && holdsAll(record, run.values as Record<string, unknown>) ? undefined : action
   if (run?.kind === 'link' && 'to' in run && resourceField(run.to) !== undefined) {
     const to = fillAddress(run.to, record)
-    return to.kind !== 'page' && Object.hasOwn(resources, to.resource) ? action : undefined
+    return 'resource' in to && Object.hasOwn(resources, to.resource) ? action : undefined
   }
   if (run?.kind !== 'link' || !('href' in run)) return action
   const target = linkTarget(run.href, record)
