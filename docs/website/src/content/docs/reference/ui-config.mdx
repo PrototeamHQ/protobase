@@ -608,6 +608,16 @@ Without a layout the record page shows one section with every field the user may
 
 A record opened from a list, by its row or its card, shows the fields the list loaded at once, with placeholders for the others, and takes input once the whole record has loaded; actions, custom components, maps and galleries wait for it. What the page shows is read again whenever the browser tab or window regains focus, as are the lists, unless the record has unsaved changes, which keep the version they were made to.
 
+### Page and card trees
+
+A view can write its list page, its record page and its cards as trees of blocks:
+
+- `view.recordPage(tree)` takes a `RecordPage` root holding the record page's blocks, such as `RecordTitle`, `RecordColumns`, `RecordSidebar` and one `RecordMain`. The record's items go in that `RecordMain`, each `l.*` item written as its block: `<RecordSection title="Issue" fields={['title']} />` for `l.section`, `<Related ... />` for `l.related`, and `<RecordTabs><RecordTab title="Notes">...</RecordTab></RecordTabs>` for `l.tab`s. They become the view's layout, which the record page draws as it draws `.layout(...)`, so a view takes its items either here or in `.layout(...)`, never both.
+- `view.listPage(tree)` takes a `ListPage` root holding the list page's blocks, such as `ListHeader`, `ListFilters` and `ListDisplay`, among `Row`, `Column`, `Box`, `Text` and `Link`.
+- `d.cards(fields, { card: tree })` and `d.board(fields, { card: tree })` take a tree of blocks for each card's content, once per record with that record as `@root`, such as `<Column><CardTitle source="title" /><ChipField source="status" /></Column>`. It reads only the record's own fields, its relations' names and its lookups.
+
+The server expands the [named trees](/reference/layouts/#named-trees) in each tree and checks it as it starts: a block that does not belong there, a field the resource does not have, a list in a card without its `perPage`, or a count in a card not tied to the card's record stops startup, naming the view and the block. <gap>A list page tree, the arrangement around a record page's items and a card tree cannot change how the app draws its pages and cards because serving them to the app is not implemented; `/meta` does not carry them, so no field they name reaches a caller.</gap>
+
 ### Page width
 
 The record page sits in a centred column about 1100px wide. `.recordWidth('full')` makes it fill the content pane beside the sidebar instead, with the sidebar cards still on the right, for a record with wide sections or related tables, and makes its create form as wide; `'column'` is the default. On a phone both look the same.
