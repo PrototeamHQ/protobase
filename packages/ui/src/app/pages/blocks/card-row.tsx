@@ -27,16 +27,22 @@ const layouts = {
     item: 'flex flex-col gap-1 py-2 first:pt-0 last:pb-0',
     loading: <div className="flex flex-col gap-2">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-8 w-full" />)}</div>,
   },
+  // A list whose lines read as one group: parted by space alone
+  plain: {
+    list: 'flex flex-col gap-2',
+    item: 'flex flex-col gap-1',
+    loading: <div className="flex flex-col gap-2">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-8 w-full" />)}</div>,
+  },
 }
 
 // A list of its records, from the page's planned read or one of its own, drawn as a RecordRepeater draws one, each in a
 // small card of the row or a line of the list
-const LoadedCardRow = ({ model, at, filter, sort, layout = 'row', limit = 12, title, description, empty, actions, children, className }: LoadedProps) => {
+const LoadedCardRow = ({ model, at, filter, sort, layout = 'row', rules = true, limit = 12, title, description, empty, actions, children, className }: LoadedProps) => {
   const planned = usePlanned(at)
   const own = useListPage(model, { filter, sort, pageSize: limit, enabled: !planned })
   const page = planned ?? own
   const rows = planned ? planned.rows : (own.data?.items ?? [])
-  const look = layouts[layout]
+  const look = layouts[layout === 'list' && !rules ? 'plain' : layout]
   return (
     <CardFrame title={title} description={description} actions={actions} className={className}>
       {page.isPending ? (
