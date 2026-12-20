@@ -1788,7 +1788,11 @@
     "copied": "Copied",
     "copyRefused": "The browser did not let the page copy it: select it and copy it yourself.",
     "closeNotice": "Close the notice",
-    "groupDone": "{label}: done"
+    "groupDone": "{label}: done",
+    "stepDone": "done",
+    "stepRunning": "running",
+    "stepFailed": "failed",
+    "stepPending": "waiting"
   },
   "app/rank-after": {
     "dependsOn": "{record} depends on {other}."
