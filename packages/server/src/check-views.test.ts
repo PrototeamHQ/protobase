@@ -76,6 +76,13 @@ describe('checkViews', () => {
     expect(() => checkViews(prices, [wrong.toModel()])).toThrow(`format('signed') of "note" needs an integer field, not text`)
   })
 
+  it('takes the text format on an enum only', () => {
+    const states = resource('states').table('states').fields({ id: f.integer(), status: f.enum(['active', 'on_hold']), note: f.text() }).primaryKey((r) => r.id)
+    const registry = { entries: [{ name: 'states', model: states.toModel() }] } as unknown as Registry
+    expect(() => checkViews(registry, [view<typeof states>('states').fields((r) => ({ status: r.status.format('text') })).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof states>('states').fields((r) => ({ note: r.note.format('text') })).toModel()])).toThrow(`format('text') of "note" shows an enum in words, and "note" is text`)
+  })
+
   it('takes the duration format on a number field of milliseconds only', () => {
     const moves = resource('moves').table('moves').fields({ id: f.integer(), paused_ms: f.integer(), took: f.decimal({ precision: 10, scale: 1 }), note: f.text() }).primaryKey((r) => r.id)
     const registry = { entries: [{ name: 'moves', model: moves.toModel() }] } as unknown as Registry
