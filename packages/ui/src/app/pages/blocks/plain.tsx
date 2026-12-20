@@ -41,5 +41,7 @@ export const ColumnBlock = ({ children, className }: BlockProps) => <div classNa
 /** Text and links in it, as a paragraph, a piece of a line or a heading. */
 export const TextBlock = ({ node, children, className }: BlockProps) => {
   const { as: Tag = 'p', title } = propsOf<TextProps>(node)
+  // Preformatted text keeps its spaces and lines in a code font, wrapping long ones so the page never scrolls sideways
+  if (Tag === 'pre') return <pre className={className ?? 'whitespace-pre-wrap break-words font-mono text-xs'} title={title}>{children}</pre>
   return <Tag className={className} title={title}>{children}</Tag>
 }
