@@ -242,9 +242,12 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'CreatePage': {
       // A form that posts to a function the caller may not call has nothing to send
       if (node.props.call !== undefined && !access.functions?.(String(node.props.call))) return null
-      if (node.props.defaults === undefined || access.functions?.(String(node.props.defaults))) return node
-      const { defaults: _defaults, defaultsQuery: _query, ...props } = node.props
-      return { ...node, props }
+      // Checks the caller may not call leave the form to the server's own on Create
+      const unchecked = node.props.validate !== undefined && !access.functions?.(String(node.props.validate))
+      const undefaulted = node.props.defaults !== undefined && !access.functions?.(String(node.props.defaults))
+      if (!unchecked && !undefaulted) return node
+      const { defaults: _defaults, defaultsQuery: _query, validate: _validate, ...props } = node.props
+      return { ...node, props: { ...props, ...(!undefaulted && node.props.defaults !== undefined && { defaults: node.props.defaults, ...(node.props.defaultsQuery !== undefined && { defaultsQuery: node.props.defaultsQuery }) }), ...(!unchecked && node.props.validate !== undefined && { validate: node.props.validate }) } }
     }
     // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
     case 'FieldInput':
