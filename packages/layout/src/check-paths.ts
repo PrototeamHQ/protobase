@@ -27,7 +27,7 @@ export type PathFindings = { problems: string[]; warnings: string[] }
 const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order', 'columns', 'perPage', 'limit', 'pagination', 'fields']
 
 /** Props drawn as text, which read any path. */
-const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename']
+const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename', 'masked']
 
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
 const formProps = ['query', 'choices', 'defaultValue', 'value', 'help', 'suffix']
