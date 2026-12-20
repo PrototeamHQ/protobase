@@ -19,9 +19,11 @@ export type SignInNoticeLink = { label: string; href: string; action?: never } |
  * account filled in." Its `text` may hold several lines, one per `\n`, and parts in bold between `**`, such as
  * `You are a guest of **Acme**.\nYour access ends **tomorrow**.` With `when`, a condition on the sign-in page's reads
  * (`signIn.data`), such as `@data.demo.open = true`, it shows only once a read answered so. With `place: 'bar'` it sits
- * in a bar across the top of the page, its buttons beside its text, rather than above the form.
+ * in a bar across the top of the page, its buttons beside its text, rather than above the form. With `everywhere: true`
+ * it shows on every page someone signed out sees, such as Forgot password, the sign-up steps, the emailed code and a
+ * reset or invitation link, not on the sign-in step alone.
  */
-export type SignInNotice = { text: string; links?: SignInNoticeLink[]; when?: string; place?: 'bar' }
+export type SignInNotice = { text: string; links?: SignInNoticeLink[]; when?: string; place?: 'bar'; everywhere?: boolean }
 
 /** What the sign-in form comes filled in with, such as a demo app's shared account. What someone types replaces it. */
 export type SignInPrefill = { email?: string; password?: string }
@@ -117,6 +119,7 @@ const signInReadProblems = ({ data = {}, notice }: NonNullable<ShellOptions['sig
   ]),
   ...(notice?.when === undefined ? [] : noticeWhenProblems(notice.when, new Set(Object.keys(data)))),
   ...(notice?.place === undefined || notice.place === 'bar' ? [] : [`signIn.notice: "place" is bar, for a bar across the top of the page, or left out`]),
+  ...(notice?.everywhere === undefined || typeof notice.everywhere === 'boolean' ? [] : [`signIn.notice: "everywhere" is true or false`]),
 ]
 
 const noticeWhenProblems = (when: string, reads: ReadonlySet<string>): string[] => {
