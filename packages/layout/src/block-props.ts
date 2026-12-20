@@ -390,6 +390,10 @@ export type ActionProps = {
   inputs?: Record<string, ActionInputWording>
   /** Holds its dialog's button until every input it shows is answered as its checks want, such as Approve until each box is ticked. */
   waitsForAnswers?: boolean
+  /** Its dialog's own button, the one that runs the action, such as "Done" where the button that opens it says "Mark done"; its label by default. */
+  submit?: string
+  /** `cancel` puts focus on its dialog's Cancel as it opens, rather than on the first input. */
+  initialFocus?: 'cancel'
   /**
    * Where a failure of its button's run shows: `below`, under the button until it runs again, in place of a toast. A
    * failure in its dialog stays the dialog's to show. Not in a list, whose toast counts the records.

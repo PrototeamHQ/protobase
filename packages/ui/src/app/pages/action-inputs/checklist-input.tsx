@@ -21,10 +21,10 @@ export const ChecklistInput = ({ label, boxes, ticked, onChange, empty }: Checkl
   const toggle = (box: string, on: boolean) => onChange(on ? [...ticked, box] : ticked.filter((entry) => entry !== box))
   return (
     <div id={id} role="group" aria-label={label} aria-describedby={describedBy} aria-invalid={invalid}>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-1 sm:gap-2">
         {boxes.map((box) => (
           <li key={box}>
-            <label className="flex cursor-pointer items-start gap-3 rounded py-1.5 text-sm active:opacity-70">
+            <label className="flex cursor-pointer items-start gap-3 rounded py-1.5 text-sm active:opacity-70 sm:py-0">
               <Checkbox checked={ticked.includes(box)} onChange={(on) => toggle(box, on)} className="mt-0.5" />
               <span>{box}</span>
             </label>
