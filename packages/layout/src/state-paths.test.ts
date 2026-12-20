@@ -83,4 +83,9 @@ describe('state paths', () => {
     const tree = { type: 'Page', props: {}, children: [{ type: 'Graph', custom: true, props: {}, children: [], fallback: [read, shown] }] }
     expect(stateNameProblems(tree)).toEqual(['"@read.hosts": no <FunctionData name="hosts"> on the page reads it'])
   })
+
+  it('read the members of a condition held in any prop, a nested one too', () => {
+    const tree = { type: 'Page', props: {}, children: [{ type: 'Text', props: { lines: [{ text: 'Mail help@read.example.com', when: '@read.hosts.loading = true' }] }, children: [] }] }
+    expect(stateNameProblems(tree)).toEqual(['"@read.hosts": no <FunctionData name="hosts"> on the page reads it'])
+  })
 })
