@@ -41,6 +41,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Banners](/reference/blocks/#banner): A coloured message across the page, such as a notice that payments are tests.
 - [Address notices](/reference/blocks/#address-notices): A one-time banner for someone who comes back to a page with a query parameter, such as from a payment, which then leaves the address so a reload does not show it again.
 - [Links to server pages and other apps](/reference/blocks/#link): A `Link` loads a page the server serves outside the app, such as `/start`, in the same tab, and opens another app's links, such as an editor's `cursor://` install link, once the config declares its scheme.
+- [Reading the address without drawing it](/reference/layouts/#reading-the-address-without-drawing-it): A page reads values from its address, such as which app a link is about or a sign-in token, in its reads, forms, links and conditions, without showing them.
 - [Editing a field in place](/reference/blocks/#editfield): A block edits one field of the record around it and saves at once, such as each file's verdict as buttons on a review page, following its change rules and moving on to the next file.
 - [Connecting another site anywhere](/reference/blocks/#connect): A Connect button, such as for installing an app on a code host, works on a record page and in a dialog as well as on a create page.
 - [Tabs on a record page's blocks](/reference/blocks/#tabs-and-tab): A block tree on a record page holds tabs, their tab in a parameter of the record's address they name.

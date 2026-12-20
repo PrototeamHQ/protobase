@@ -30,7 +30,7 @@ const intl = { locales: optional('locales'), options: optional('intlOptions') }
 const formInput = { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), defaultValue: optional('scalar') }
 
 const specs: Record<string, BlockSpec> = {
-  Page: { children: true, props: { title: required('shown'), description: optional('shown'), actions: optional('elements'), width: optional('pageWidth') } },
+  Page: { children: true, props: { title: required('shown'), description: optional('shown'), actions: optional('elements'), width: optional('pageWidth'), params: optional('texts') } },
   Grid: { children: true, props: { columns: optional('columns'), span: optional('span') } },
   Card: { children: true, props: { ...heading, span: optional('span') } },
   Stat: {

@@ -8,6 +8,7 @@ import { timelineProblems } from './check-timeline'
 import { graphProblems } from './check-graph'
 import { compileReadPlan } from './compile-read-plan'
 import { readsOf } from './plan-block'
+import { declaredParams } from './declared-params'
 import type { BlockReads } from './block-specs'
 import { conditionFindings } from './check-condition'
 import { listModelProblems } from './check-list-models'
@@ -83,9 +84,9 @@ export const linkPlaceholderError = (models: Record<string, ResourceModel>, scop
   return resolved.ok ? undefined : resolved.message
 }
 
-/** The page parameters the page's `SelectInput`s declare, which `@params.<name>` reads. */
+/** The page parameters the page's `SelectInput`s declare, and those its `Page` reads from the address, which `@params.<name>` reads. */
 export const pageParams = (tree: LayoutNode) => {
-  const params = new Set<string>()
+  const params = new Set<string>(declaredParams(tree))
   walkTree(tree, (node) => {
     if (!node.custom && node.type === 'SelectInput' && typeof node.props.source === 'string') params.add(node.props.source)
   })

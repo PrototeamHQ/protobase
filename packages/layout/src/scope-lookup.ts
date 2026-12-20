@@ -95,7 +95,7 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
   if (path.variable === 'params') {
     const [name, ...more] = path.names
     if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @params takes one parameter's name, such as @params.window` }
-    return params.has(name) ? { ok: true, kind: 'data', variable: 'params', names: [name] } : { ok: false, message: `"${text}": no SelectInput source="${name}" on the page sets @params.${name}` }
+    return params.has(name) ? { ok: true, kind: 'data', variable: 'params', names: [name] } : { ok: false, message: `"${text}": no SelectInput source="${name}" on the page sets @params.${name}, and its Page does not read it: <Page params={['${name}']}>` }
   }
   if (path.variable === 'form') {
     const [name, ...more] = path.names
