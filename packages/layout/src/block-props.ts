@@ -366,6 +366,8 @@ export type ActionProps = {
   resource?: string
   /** A logo before its label, such as another app's: an `https:` URL or a path on the app's own origin. */
   logo?: string
+  /** `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark follows dark mode. */
+  logoTint?: 'text'
   label?: string
   variant?: ButtonVariant
   /** In a list, whether its label counts the records it applies to, as "Approve (3)"; it does unless `false`. */
@@ -442,6 +444,8 @@ export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?:
   title?: string
   /** A logo before what it shows, such as another app's in a menu: an `https:` URL or a path on the app's own origin. */
   logo?: string
+  /** `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark follows dark mode. */
+  logoTint?: 'text'
   children?: LayoutChildren
 }
 

@@ -52,7 +52,7 @@ const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menu
   // A button's look, to which classes add; otherwise classes of its own replace the link's look
   // A logo stands before what it shows, beside it in one line
   const style = cn(props.variant && !role ? cn(buttonClass({ variant: props.variant }), className) : (className ?? linkStyle), props.logo !== undefined && !role && 'inline-flex items-center gap-1.5')
-  const logo = <ItemLogo src={props.logo} />
+  const logo = <ItemLogo src={props.logo} tint={props.logoTint} />
   // Children that are only blank text show nothing, so the link shows where it leads instead
   const content = node.children.some((child) => typeof child !== 'string' || child.trim() !== '') ? children : undefined
   if (props.to) {
