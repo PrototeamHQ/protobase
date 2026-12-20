@@ -150,6 +150,12 @@ network_id: r.network_id.choices({ filter: 'host_id = {{@form.host_id}} AND for_
 
 <StoryFrame id="create-relation-picker--choices-show-a-detail-line" title="Each network shows its kind and bridge under its name" height={320} />
 
+`none` offers a choice first that leaves the field empty, with its `detail` as the line under it, for a relation where empty means something, such as a VM with no network where a default would fill in the host's: picked, the field is sent empty, `null`, and a default no longer fills it. The startup check refuses it on a field that cannot be empty.
+
+```ts
+network_id: r.network_id.choices({ filter: 'host_id = {{@form.host_id}}', none: { label: 'No network', detail: 'The VM has no NIC. Add one on its NICs tab.' } }),
+```
+
 ### JSON fields and link text
 
 <gap>Cards, boards and the mobile rows cannot open a url link's address.</gap>
