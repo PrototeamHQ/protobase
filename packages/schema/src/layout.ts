@@ -1,9 +1,15 @@
 import { fallbackItemName, fitsFallback } from './custom-fallback'
 import { markFieldRefs } from './field-ref'
 import { tabAddressProblem } from './tab-address'
-import type { BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
+import { actions as viewActions, type ViewActions } from './view-actions'
+import type { ActionModel, BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
 import type { Ref } from './refs'
 import { customComponent, type ComponentRef, type ViewProps } from './view-displays'
+
+/** The actions a record page's block tree may have of its own: links, and flows of dialogs, calls and a go step. */
+export type BlockActions = Pick<ViewActions, 'link' | 'flow'>
+
+const blockActions: BlockActions = { link: viewActions.link, flow: viewActions.flow }
 
 /**
  * The items of a record page, for a view's `.layout((r) => [...])`, exported as `l`. See
@@ -202,9 +208,10 @@ export const layout = {
    * and plans its reads as a page's. Its root is any element but a `Page`; it sets no page parameters or tabs of its own.
    * See [Record pages](docs/website/src/content/docs/reference/layouts.md#record-pages).
    */
-  blocks: (tree: BlockElementModel, o: { when?: ShowWhen } = {}): LayoutItemModel => {
+  blocks: (tree: BlockElementModel, o: { when?: ShowWhen; actions?: ActionModel[] | ((a: BlockActions) => ActionModel[]) } = {}): LayoutItemModel => {
     if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error('l.blocks takes one layout element, such as <Thread ... />')
-    return { kind: 'blocks', tree: structuredClone(tree), ...(o.when !== undefined && { when: o.when }) } satisfies BlocksSectionModel
+    const own = typeof o.actions === 'function' ? o.actions(blockActions) : o.actions
+    return { kind: 'blocks', tree: structuredClone(tree), ...(o.when !== undefined && { when: o.when }), ...(own && own.length > 0 && { actions: structuredClone(own) }) } satisfies BlocksSectionModel
   },
   /**
    * A component of the project, registered in `protobase.ui.tsx` under its name, drawn where it is listed: in the main
