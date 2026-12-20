@@ -74,7 +74,7 @@ A `FunctionData` draws on a [composed page](/reference/layouts/), in a record pa
 - **It is read once for its block**, as the block draws, never once per row: one in a row of a `CardRow`, a `RecordRepeater` or a graph's nodes stops the config from loading; put it around them.
 - **It is no part of `/api/meta`**, which only prunes it: a caller who may not call its function gets the page without it and what it holds.
 - **It takes no input**: inputs and `Errors` stay a dialog's.
-- **A failed read says so where it would draw**, under "Could not load" over what the server said, or under `failed`, the app's own sentence, such as `failed="Could not read what would be promoted"`. With `failure="line"` it says only what the server said, in a red line.
+- **A failed read says so where it would draw**, under "Could not load" over what the server said, or under `failed`, the app's own sentence, such as `failed="Could not read what would be promoted"`. With `failure="line"` it says only what the server said, in a red line, and `failureClassName` gives that line the app's own look, such as `text-[13px] text-danger-text`; `loadingClassName` does the same for its `loading` line. The refusal's words are also `@read.<name>.error`, for a line of the page's own.
 - **While it first reads** it shows a spinner, or `loading`, a line of its own such as `loading="Loading…"`, or with `loading={false}` nothing, so its whole answer appears at once. Another block that waits on it reads its [state](/reference/state/): `<Show when="NOT @read.billing.loading">` draws once the read named `billing` first answered.
 
 <gap>A page's text form, and `page_text` over MCP, cannot show what a function read outside a dialog answers because calling functions for a page's text is not implemented; they show what it holds without the answer.</gap>
@@ -239,7 +239,7 @@ The server stops at startup on a `failed` that is not words, or has a link witho
 
 ### More buttons
 
-A dialog step's `buttons` are buttons beside the dialog's own, such as one that tries a mail server's settings before the flow saves them. Each is `{ label, calls }`: pressing it checks the inputs as the dialog's own button does, then posts its `calls` in order, their bodies filled as the own button's calls are, with the dialog's inputs, its [secrets](#secrets) included, as it is a button of that dialog. The dialog stays open: a toast says it is done, and a call's problem shows in the dialog, under the input it names, so the person can change what it refused and press again or go on.
+A dialog step's `buttons` are buttons beside the dialog's own, such as one that tries a mail server's settings before the flow saves them. Each is `{ label, calls }`: pressing it checks the inputs as the dialog's own button does, then posts its `calls` in order, their bodies filled as the own button's calls are, with the dialog's inputs, its [secrets](#secrets) included, as it is a button of that dialog. The dialog stays open: a toast says it is done, or with `ran` a line in the dialog, its `{{…}}` filled from the form, such as `ran: 'The server took the test email: it is on its way to {{@form.to}}.'`, and its run is the form's send, which `@form.sending`, `@form.sent` and `@form.failed` read. A call's problem shows in the dialog, under the input it names, so the person can change what it refused and press again or go on.
 
 ```ts
 a.flow('set_mail_server', {

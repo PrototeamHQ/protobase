@@ -99,8 +99,11 @@ export type AnsweredProps = {
   title?: Shown
   /** A button under it that starts the form again, its inputs empty, such as "Add another user". */
   again?: Shown
-  /** Moves the focus to its title as it shows, so a screen reader reads what the form did first. */
-  focus?: boolean
+  /**
+   * Moves the focus to its title as it shows, so a screen reader reads what the form did first; a condition does so
+   * only while it holds, such as `@data.answer.self = true` for the person who added themself.
+   */
+  focus?: boolean | string
   children?: LayoutChildren
 }
 

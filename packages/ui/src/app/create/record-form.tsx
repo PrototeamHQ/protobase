@@ -1,5 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { FieldControl } from '@protobase/layout'
+import { useFormStateStore, type FormState } from '../state/form-state-store'
+import { StateStoresProvider } from '../state/state-stores'
 
 // The form of the record a page makes or edits, which its blocks draw: a create page's, or a record page's while its
 // record is edited. A `FieldInput` draws one field of it, `@form.<field>` reads what a field holds, and a file's or a
@@ -27,11 +29,23 @@ export type RecordForm = {
   require?: (name: string) => () => void
   /** Shows a field disabled and sends it empty while a `FieldInput` says so; returns how to stop. Only a create form has it. */
   disable?: (name: string) => () => void
+  /** The form's own state, which `@form.valid`, `@form.dirty` and the rest read; a form that sent its record has none. */
+  state?: FormState
 }
 
 const RecordFormContext = createContext<RecordForm | undefined>(undefined)
 
-export const RecordFormProvider = RecordFormContext.Provider
+const sentState: FormState = { filled: true, answered: true, valid: true, dirty: false, sending: false, failed: false, sent: true, errors: {}, has: {} }
+
+/** Puts the record's form around its blocks, its state where `@form.<state>` reads it. */
+export const RecordFormProvider = ({ value, children }: { value: RecordForm; children: ReactNode }) => {
+  const stores = useFormStateStore(value.state ?? sentState)
+  return (
+    <RecordFormContext.Provider value={value}>
+      <StateStoresProvider stores={stores}>{children}</StateStoresProvider>
+    </RecordFormContext.Provider>
+  )
+}
 
 /** The form of the record around a block, or `undefined` where no record is made or edited. */
 export const useRecordForm = () => useContext(RecordFormContext)

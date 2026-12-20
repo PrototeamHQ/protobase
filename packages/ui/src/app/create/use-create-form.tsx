@@ -25,6 +25,7 @@ import { createBody, emptiedBody, givenValue, hasDatabaseDefault, initialDraft, 
 import type { CreateFormField } from './create-record-form'
 import type { FieldShown, RecordForm } from './record-form'
 import { text } from './messages'
+import type { FormState } from '../state/form-state-store'
 
 // A value a required field may not be sent with: none, empty text, or a chosen record with no key
 const isEmptyValue = (value: unknown) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (isChosen(value) && value.key === '')
@@ -369,7 +370,20 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const elsewhere = Object.entries(problems).flatMap(([name, message]) => (names.includes(name) || name === counted?.name ? [] : [message]))
   const message = feedback.message ?? (submitted && elsewhere.length > 0 ? elsewhere.join(' ') : undefined)
   const problemOf = (name: string) => (name === counted?.name ? (countProblem ?? shownProblem(name)) : shownProblem(name))
-  const form: RecordForm = { values: formValues, data, refused, problemOf, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable }
+  // What `@form.<state>` reads of it: a required field left empty, a field's or a check's problem, and its send
+  const missing = [...required].some(([name, many]) => many > 0 && !emptied.has(name) && isEmptyValue(current[name]))
+  const state: FormState = {
+    filled: !missing,
+    answered: names.every((name) => emptied.has(name) || !isEmptyValue(current[name])),
+    valid: !missing && Object.keys(errors).length === 0 && Object.keys(problems).length === 0 && !countProblem,
+    dirty: touched,
+    sending: busy,
+    failed: feedback.message !== undefined,
+    sent: false,
+    errors: Object.fromEntries(Object.entries(errors).map(([name, problem]) => [name, problem.message])),
+    has: Object.fromEntries(names.map((name) => [name, !isEmptyValue(current[name])])),
+  }
+  const form: RecordForm = { values: formValues, data, refused, problemOf, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable, state }
 
   return { ref, sections, set, fill, submit, touched, saving: busy, message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
 }

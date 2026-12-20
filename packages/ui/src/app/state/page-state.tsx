@@ -15,12 +15,13 @@ export const PageStateStores = ({ children }: { children: ReactNode }) => {
   const [action] = useState(createActionRuns)
   const [read] = useState(createReadStates)
   const [dialog] = useState(() => createStateStore<DialogState>({ open: false, count: 0 }))
+  const [reveal] = useState(() => createStateStore<Readonly<Record<string, { shown: boolean }>>>({}))
   const [theme] = useState(() => createStateStore({ dark: false }))
   const drawn = useThemeIfAny()?.theme
   useLayoutEffect(() => {
     if (theme.current().dark !== (drawn === 'dark')) theme.set({ dark: drawn === 'dark' })
   }, [theme, drawn])
-  const stores = useMemo(() => ({ action, read, dialog, theme }), [action, read, dialog, theme])
+  const stores = useMemo(() => ({ action, read, reveal, dialog, theme }), [action, read, reveal, dialog, theme])
   return <StateStoresProvider stores={stores}>{children}</StateStoresProvider>
 }
 
@@ -33,4 +34,13 @@ export const useDialogOpen = () => {
     change(1)
     return () => change(-1)
   }, [store])
+}
+
+/** Tells the page whether the `Reveal` of `name` shows its secret now, which `@reveal.<name>.shown` reads. */
+export const useReportReveal = (name: string, shown: boolean) => {
+  const store = useStateStores().reveal as OwnStateStore<Readonly<Record<string, { shown: boolean }>>> | undefined
+  useLayoutEffect(() => {
+    if (store?.current()[name]?.shown === shown) return
+    store?.update((reveals) => ({ ...reveals, [name]: { shown } }))
+  }, [store, name, shown])
 }

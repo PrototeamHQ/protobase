@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { useFormStateStore, type FormState } from '../state/form-state-store'
+import { isAnswer, useFormStateStore, type FormState } from '../state/form-state-store'
 import { StateStoresProvider } from '../state/state-stores'
 import { formInputTypes, secretInputNames, walkOwnForm, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
@@ -183,6 +183,8 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
   const refused = validationErrors(drawn, values)
   const formState: FormState = {
     filled: !refused.some((error) => error.code === 'required'),
+    answered: [...drawn.keys()].every((name) => isAnswer(values[name])),
+    has: Object.fromEntries([...drawn.keys()].map((name) => [name, isAnswer(values[name])])),
     valid: refused.length === 0 && !holdsButton(sources, new Set(drawn.keys())) && busyReads.size === 0,
     dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && JSON.stringify(chosen[name] ?? null) !== JSON.stringify((given && Object.hasOwn(given, name) ? given[name] : inputs.get(name)?.fallback) ?? null)),
     sending: send === 'sending',

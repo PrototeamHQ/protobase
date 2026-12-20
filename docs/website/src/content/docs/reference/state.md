@@ -66,6 +66,8 @@ The server checks every `@` name as it starts, against the app's own inputs, act
 | `@now.<format>`, `@local.<format>.<field>` | The moment, or a date or timestamp field, in the reader's time zone. Slots only. |
 | `@form.<input>` | The answer an input of the form around it holds. |
 | `@form.filled` | Every required input it shows holds an answer. |
+| `@form.answered` | Every input it shows holds an answer, required or not, with no required mark on any. |
+| `@form.has.<input>` | That input holds an answer: a [secret](/reference/dialogs/#secrets)'s too, never what it holds. |
 | `@form.valid` | Every input it shows passes its checks, and no read or `validate` problem is open. |
 | `@form.dirty` | An answer differs from the one it started with. |
 | `@form.sending` | Its calls run. |
@@ -75,16 +77,21 @@ The server checks every `@` name as it starts, against the app's own inputs, act
 | `@data.<name>` | What a named read, or one of a flow's named calls, answered. |
 | `@read.<name>.loading` | The page's `FunctionData name="<name>"` reads for the first time. |
 | `@read.<name>.refreshing` | It reads again, showing what it read before meanwhile. |
-| `@read.<name>.failed` | Its last read failed. |
+| `@read.<name>.failed`, `@read.<name>.error` | Its last read failed, and the refusal's words. |
 | `@read.<name>.value.<path>` | What it answered, such as `@read.devices.value.rows`. |
 | `@action.<name>.running` | The page's `Action name="<name>"` runs. |
 | `@action.<name>.failed`, `@action.<name>.error` | Its last run failed, and the failure's words. |
 | `@action.<name>.ran` | It succeeded since the page opened. |
 | `@action.<name>.answer.<call>` | What a named call of its flow answered last, such as `@action.merge.answer.merge.number`. |
+| `@reveal.<name>.shown` | The page's `Reveal` of the field or reveal `<name>` shows its secret. |
 | `@dialog.open` | A dialog is open over the page. |
 | `@theme.dark` | The app is drawn dark. |
 
-`@form` reads the form around the block: a dialog's, a page's `Form`'s, or an `Action`'s dialog of inputs. `@action` and `@read` read the page around the block and the dialogs it opens. A dialog's own conditions may name the page's actions.
+`@form` reads the form around the block: a dialog's, a page's `Form`'s, an `Action`'s dialog of inputs, a create page's, or a record page's while its record is edited, where `@form.sent` is a save that went through. `@action` and `@read` read the page around the block and the dialogs it opens. A dialog's own conditions may name the page's actions.
+
+## Comparing two paths
+
+The right side of a comparison may be any `@` path too, checked at startup as the left is, such as `id = @root.workspace_id` to pick the page record's row out of a shared read, or `@form.to != @form.from`. A bare word on the right stays text, as `status = open`. While the right side reads nothing, the comparison holds for nobody.
 
 ## Text that follows state
 
@@ -94,7 +101,9 @@ A prop that takes lines, `[{ when, text }, …]`, shows the first whose `when` h
 | --- | --- |
 | `Form` | `submit` lines, and `submitDisabled`, a condition that holds its button |
 | `Dialog` | `submit` lines, and `submitDisabled` |
-| `Action` | `submit` lines and `submitDisabled` for its dialog; `ran` lines for its success |
+| `Action` | `submit` lines and `submitDisabled` for its dialog; `ran` lines for its success; `disable` entries whose `when` reads the scope, such as `{ when: '@action.merge.running', reason: 'Merging…' }` |
+| `Answered` | `focus`, a condition |
+| `Box` | `current`, a condition |
 | `Input` | `help` lines, `value` lines that it shows and sends while one holds, and `disabled`, a condition |
 
 ```tsx
