@@ -1109,6 +1109,7 @@ The create form's root: "New &lt;singular&gt;", **Create** and **Cancel**, a fai
 | `answer` | What `@data` reads the function's answer under. Default `answer`. |
 | `go` | Where the person goes once the function answers: an address, such as `{ kind: 'record', resource: 'apps', key: '{{@data.answer.id}}' }`, or an `https:` or `mailto:` URL, its slots reading the answer and the form. |
 | `newTab` | Opens `go` in a new tab. |
+| `keepAnswers` | Keeps what the person gives in the page's address as they give it, `/<resource>/new?name=web&vcpus=4`, and how many it makes, so a reload, a step's link or a copied link opens the form as it stood. A default the server fills in stays out, so it keeps following the form, and so does a sensitive field's value. |
 
 ### FieldInput
 
@@ -1231,6 +1232,7 @@ A form on any page, such as an invitation, an import or a sign-in to another ser
 | `each` | With `create`, the input whose items, such as the boxes ticked in a `Checklist`, each make one record, `{{@form.<each>}}` reading that one item, all in one transaction: either all are made or none. |
 | `answer` | What `@data` reads the function's answer, or the record made, under. Default `answer`. |
 | `go` | Where the person goes once it is sent: an address or an `https:` or `mailto:` URL, its slots reading the answer, in a new tab with `newTab`. |
+| `keepAnswers` | Keeps its inputs' values in the page's address as they change, and starts from them, so a reload or a copied link opens the form as it stood: `/add-pool?name=fast&host_ids=1,2`. A checklist's ids go as one text split by commas; a secret input's value never goes there. On a resource's create page, [`.create({ page })`](/reference/ui-config/#create-forms-as-trees), the page's address is `/<resource>/new`, and its values are the page's parameters. |
 
 A refusal shows under the inputs a `422` answer's `errors` name, the rest at the form's top or its `Errors`. Once sent, the form goes where `go` says, or shows its `Answered` part in its place, with a link to each record it made. A caller who may not call its function, or create its records, does not get it. The server refuses a form with both `call` and `create` or neither, a function or resource the app does not have, a `body` field the resource does not have, and an `each` that names no input. Its text form is its inputs over its button's text.
 
