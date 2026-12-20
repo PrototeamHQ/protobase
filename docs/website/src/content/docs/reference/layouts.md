@@ -484,6 +484,42 @@ The list's button counts the records the action applies to, such as **Approve (3
 
 <gap>An `Action` in a list cannot run on records past the pages the list has loaded because reading the rest of a list for an action is not implemented.</gap>
 
+### A page's own actions
+
+A composed page declares actions of its own, for what no resource of the app holds, such as the devices a platform's function lists: `page(name, tree, { actions: (a) => [...] })`, with `a.link` and `a.flow`, as the [shell](/reference/shell/#actions) does. An `<Action name>` with no record around it and no `resource` places one, on the page or in a row of a [function read](/reference/dialogs/#outside-a-dialog)'s answer, such as the `RecordRepeater` of a `FieldItems` over a list it answers. All the rows come from that one read; pressing a row's button runs its flow on that row alone.
+
+```tsx
+export const network = page(
+  'network',
+  <Page title="Network">
+    <FunctionData name="network" function="network-devices">
+      <FieldItems source="devices">
+        <RecordRepeater>
+          <TextField source="name" /> <Action name="rename" /> <Action name="approve" />
+        </RecordRepeater>
+      </FieldItems>
+    </FunctionData>
+    <Action name="new_key" />
+  </Page>,
+  {
+    actions: (a) => [
+      a.flow('rename', { label: 'Rename', steps: [{ dialog: 'rename_device' }, { call: 'rename-device', body: { id: '{{id}}', name: '{{@form.name}}' } }] }),
+      a.flow('approve', { label: 'Approve', when: "status = 'pending'", steps: [{ call: 'approve-device', body: { id: '{{id}}' } }] }),
+      a.flow('new_key', { label: 'New auth key', steps: [{ call: 'create-key', name: 'created' }, { dialog: 'key_created' }] }),
+    ],
+  },
+)
+```
+
+- **In a row**, `{{id}}` and the other keys of its slots, and the names of its `when`, read that row, which no model describes, so they go unchecked; its `when` is decided in the browser for each row, and a row it fails for shows no button. One that reads a row stops startup where it sits in none.
+- **Its dialogs** open on no record. One may show what the flow's calls before it answered, `{{@data.<name>.<key>}}`, such as a key made once, when every flow that opens it names that call.
+- **It asks nothing first**: no `inputs` or `confirm`; ask in a dialog step. As for the shell's, `/api/meta` decides a `when` on the reader, leaves out an action whose calls the caller may not make and the `<Action>`s that place it, and the server refuses at startup a function, dialog or page it does not have.
+- **It runs on no record**: placed inside a record, it stops startup; name `resource` for the record's own action.
+
+After the flow, the page reads everything it shows again, the function read's rows included.
+
+<gap>A page's own action cannot run on a record page's blocks, or show a row's values in its dialog, because actions of record pages' trees and slots of a dialog that read the row are not implemented; a record page's own flows read the record.</gap>
+
 ### Links to a record's URL
 
 A link whose `href` is a single `{{field}}` opens the address that field holds, such as the page a listing came from:

@@ -8,10 +8,11 @@ import { pruneTree, type CallerAccess } from './prune-page'
 
 /**
  * Everything a dialog names that the models do not have, inside the record of `resource`, which its flow runs on, or
- * on no record without one, as the shell's flows open it, and an input default that reads itself.
+ * on no record without one, as the shell's flows open it, reading what the calls before it answered as `@data` (`data`),
+ * and an input default that reads itself.
  */
-export const dialogFindings = (dialog: DialogModel, resource: string | undefined, input: PageCheckInput): Findings => {
-  const found = treeFindings(dialog.tree, { ...input, ...(resource !== undefined && { root: resource }) })
+export const dialogFindings = (dialog: DialogModel, resource: string | undefined, input: PageCheckInput, data: readonly string[] = []): Findings => {
+  const found = treeFindings(dialog.tree, { ...input, ...(resource !== undefined && { root: resource }), ...(data.length > 0 && { data }) })
   return { ...found, problems: [...found.problems, ...defaultCycleProblems(dialog.tree).map((problem) => `<Dialog>: ${problem}`)] }
 }
 
@@ -42,8 +43,8 @@ export const checkDialogs = (dialogs: readonly DialogModel[], openers: ReadonlyM
  * nothing is left, or when what is left reads an input or function read that was left out, such as a choice list from
  * a preview they may not call.
  */
-export const pruneDialog = (dialog: DialogModel, resource: string | undefined, access: CallerAccess): DialogModel | undefined => {
-  const pruned = pruneTree(dialog.tree, access, resource)
-  if (!pruned || dialogFindings({ ...dialog, tree: pruned.tree }, resource, { models: access.models, actions: access.actions, ...(access.createPages && { createPages: access.createPages }), ...(access.anyLinks && { anyLinks: true }) }).problems.length > 0) return
+export const pruneDialog = (dialog: DialogModel, resource: string | undefined, access: CallerAccess, data: readonly string[] = []): DialogModel | undefined => {
+  const pruned = pruneTree(dialog.tree, access, resource, data.length > 0 ? data : undefined)
+  if (!pruned || dialogFindings({ ...dialog, tree: pruned.tree }, resource, { models: access.models, actions: access.actions, ...(access.createPages && { createPages: access.createPages }), ...(access.anyLinks && { anyLinks: true }) }, data).problems.length > 0) return
   return { name: dialog.name, ...(resource !== undefined && { resource }), ...pruned }
 }

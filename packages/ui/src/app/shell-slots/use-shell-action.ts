@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ActionModel } from '@protobase/schema'
-import { scopeValue } from '@protobase/layout'
+import { scopeValue, type ValueScope } from '@protobase/layout'
 import { flowBody } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
@@ -14,13 +14,14 @@ const message = (error: unknown) => (error instanceof Error ? error.message : te
 const none: FlowAnswers = { form: {}, data: {} }
 
 /**
- * Runs one of the shell's flows, on no record: the calls before its first dialog as its button is pressed, then each
- * dialog, whose button runs the calls up to the next one, and its go step at the end. Each call's body is filled from
- * the dialogs' answers and what the calls before it answered (`{{@data.<name>.<key>}}`). A failure before the first
- * dialog stops the flow and shows as an action's failure does; one in a dialog is the dialog's to show. A flow that ends
- * on neither a call nor a go step says nothing as it ends, as its last dialog only showed something.
+ * Runs a flow on no record, the shell's or a page's: the calls before its first dialog as its button is pressed, then
+ * each dialog, whose button runs the calls up to the next one, and its go step at the end. Each call's body is filled
+ * from the dialogs' answers, what the calls before it answered (`{{@data.<name>.<key>}}`) and, for a page's action
+ * placed in an item, that item (`around`). A failure before the first dialog stops the flow and shows as an action's
+ * failure does; one in a dialog is the dialog's to show. A flow that ends on neither a call nor a go step says nothing
+ * as it ends, as its last dialog only showed something.
  */
-export const useShellFlow = (action: ActionModel) => {
+export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: [] }) => {
   const client = useClient()
   const goFlow = useFlowGo()
   const toast = useToast()
@@ -35,7 +36,7 @@ export const useShellFlow = (action: ActionModel) => {
   const call = async (calls: CallStep[], answers: FlowAnswers): Promise<FlowAnswers> => {
     let reached = answers
     for (const step of calls) {
-      const lookup = (path: string) => scopeValue({ stack: [], form: reached.form, data: reached.data }, path)
+      const lookup = (path: string) => scopeValue({ ...around, form: reached.form, data: reached.data }, path)
       const answer = await client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
@@ -46,7 +47,7 @@ export const useShellFlow = (action: ActionModel) => {
   // or says it is done when something ran
   const end = (answers: FlowAnswers) => {
     if (lastCalls.length > 0 || lead.length > 0) void refreshPage()
-    if (go) return goFlow(go, (path) => scopeValue({ stack: [], form: answers.form, data: answers.data }, path))
+    if (go) return goFlow(go, (path) => scopeValue({ ...around, form: answers.form, data: answers.data }, path))
     if (lastCalls.length > 0) toast.show({ state: 'success', title: text('done', { label: action.label }) })
   }
 

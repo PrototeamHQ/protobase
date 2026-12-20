@@ -50,6 +50,7 @@ import { customStepInstructions, workflowInstructions } from './workflows/mcp/wo
 import { checkFlows, dialogOpeners } from './check-flows'
 import { expandConfigTrees } from './named-trees'
 import { checkAppShell } from './shell/check-app-shell'
+import { checkPageActions } from './no-record-actions/page-actions'
 import { checkSessionFacts } from './shell/check-session-facts'
 import { joinShells, shellTrees } from './shell/join-shells'
 import { statusSignIn } from './shell/status-sign-in'
@@ -432,6 +433,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     reveals: (resource: string) => new Set(Object.keys(registry.entries.find((entry) => entry.name === resource)?.source.computedReveals ?? {})),
   }
   checkPages([...pageModels, accountModel], pageCheck)
+  checkPageActions(pageModels, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), functions: pageCheck.functions })
   const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages })
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
