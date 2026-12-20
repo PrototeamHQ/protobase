@@ -251,7 +251,7 @@ const specs: Record<string, BlockSpec> = {
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('countedShown'), errorTitle: optional('shown'), cancel: optional('boolean'), defaults: optional('text'), defaultsQuery: optional('query'), defaultsSeed: optional('text'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), clearHidden: optional('boolean'), validate: optional('text') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl'), required: optional('requiredWhen'), clears: optional('texts'), disabled: optional('text'), regenerate: optional('shown'), plain: optional('boolean') } },
   CreateCount: { children: false, props: { name: required('text'), label: required('shown'), max: required('integer'), numbered: optional('texts'), help: optional('shown') } },
-  Created: { children: true, props: { title: optional('shown') } },
+  Created: { children: true, props: { title: optional('countedShown'), when: optional('text'), open: optional('countedShown') } },
   Section: { children: true, props: { title: required('shown'), help: optional('shown'), columns: optional('formColumns') } },
   Steps: { children: true, props: {} },
   Step: { children: true, props: { name: required('text'), label: required('shown') } },

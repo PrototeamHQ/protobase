@@ -2,6 +2,7 @@ import { headed, titleOf } from './headed'
 import { blocks, escapeMarkdown, heading, labelled, valueText } from './markdown'
 import { sourceValue } from './field-forms'
 import type { TextForm } from './text-form'
+import { countedText } from '../counted-text'
 
 // A create form reads as what it asks: each field as its label, with its value where the text has a record, as a record
 // page's form being edited does; its steps in order, each under its label; a file or a site to connect as its label.
@@ -24,6 +25,9 @@ const Step: TextForm = (context) => headed(context, 2, shown(context.node.props.
 const asked: TextForm = ({ node, children }) => blocks([labelled(shown(node.props.label), ''), shown(node.props.help), ...children])
 
 // What the page shows once its records are made reads under its title, after what the form asks
-const Created: TextForm = (context) => headed(context, 2, typeof context.node.props.title === 'string' ? escapeMarkdown(context.node.props.title) : 'Once created', context.children)
+const Created: TextForm = (context) => {
+  const title = countedText(context.node.props.title as Parameters<typeof countedText>[0], 1)
+  return headed(context, 2, title !== undefined ? escapeMarkdown(title) : 'Once created', context.children)
+}
 
 export const createForms: Record<string, TextForm> = { CreatePage, Section, FieldInput, Step, FileInput: asked, Connect: asked, CreateCount: asked, Created }
