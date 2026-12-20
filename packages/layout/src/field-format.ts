@@ -24,8 +24,8 @@ export type DateTextInput = {
   locale?: string
   /** Now, in milliseconds, which `format="relative"` counts from. */
   now: number
-  /** How long ago a moment was, in seconds (negative for one to come), as the client words it. */
-  relative: (seconds: number) => string
+  /** How long ago a moment was, in seconds (negative for one to come), as the client words it; `short` in its short words, such as "5 min. ago". */
+  relative: (seconds: number, style?: 'short') => string
 }
 
 /** The options a date is written in when none are given: a date-only value's in UTC, so no time zone moves its day. */
@@ -37,6 +37,7 @@ export const dateFieldText = (value: unknown, props: Pick<DateFieldProps, 'showD
   // An unparseable value, such as `'soon'`, gives an invalid date, which no formatter takes
   if (!date || Number.isNaN(date.getTime())) return ''
   if (props.format === 'relative') return input.relative(Math.round((input.now - date.getTime()) / 1000))
+  if (props.format === 'relative-short') return input.relative(Math.round((input.now - date.getTime()) / 1000), 'short')
   const { showDate = true, showTime = false, options } = props
   const locales = props.locales ?? input.locale
   if (showDate && showTime) return date.toLocaleString(locales, options)

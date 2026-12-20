@@ -40,6 +40,6 @@ export const inlineFieldProblems = (node: LayoutNode): string[] => {
   }
   if (type !== 'DateField') return []
   if (props.showDate === false && props.showTime !== true) return ['cannot have showTime and showDate false at the same time']
-  if (props.format === 'relative' && ['showDate', 'showTime', 'locales', 'options'].some((name) => props[name] !== undefined)) return ['format="relative" takes no showDate, showTime, locales or options: it reads in the reader\'s own words']
+  if ((props.format === 'relative' || props.format === 'relative-short') && ['showDate', 'showTime', 'locales', 'options'].some((name) => props[name] !== undefined)) return [`format="${props.format}" takes no showDate, showTime, locales or options: it reads in the reader's own words`]
   return intlProblem(node)
 }

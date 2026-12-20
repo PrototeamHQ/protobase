@@ -55,7 +55,7 @@ export const formatAgo = (seconds: number) => {
   return text('daysAgo', { count: Math.floor(seconds / 86_400) })
 }
 
-const relative = () => cachedFormat('relative', (tag) => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' }))
+const relative = (style?: 'short') => (style ? cachedFormat('relative-short', (tag) => new Intl.RelativeTimeFormat(tag, { numeric: 'auto', style })) : cachedFormat('relative', (tag) => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' })))
 
 const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', 31_536_000],
@@ -65,10 +65,13 @@ const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['minute', 60],
 ]
 
-/** "5 minutes ago", "yesterday", "in 3 hours"; `seconds` is how long ago it was, negative for a time to come. */
-export const formatRelativeTime = (seconds: number) => {
+/**
+ * "5 minutes ago", "yesterday", "in 3 hours", or with `style` `short` the language's short words, "5 min. ago"; `seconds`
+ * is how long ago it was, negative for a time to come.
+ */
+export const formatRelativeTime = (seconds: number, style?: 'short') => {
   const away = Math.abs(seconds)
   const [unit, size] = units.find(([, size]) => away >= size) ?? ['second', 1]
   if (unit === 'second' && away < 45) return text('justNow')
-  return relative().format(-Math.sign(seconds) * Math.floor(away / size), unit)
+  return relative(style).format(-Math.sign(seconds) * Math.floor(away / size), unit)
 }

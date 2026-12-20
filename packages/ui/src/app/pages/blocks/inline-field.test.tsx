@@ -46,6 +46,12 @@ describe('field components on the web', () => {
   it('format a number and a date as react-admin does, in the reader’s locale', () => {
     expect(html(node('NumberField', { source: 'quote', options: { style: 'currency', currency: 'EUR' } }))).toBe('<span><span class="tabular-nums">€1,200.50</span></span>')
     expect(html(node('DateField', { source: 'due_on' }))).toBe('<span><time dateTime="2026-02-15">15/02/2026</time></span>')
+    // How long ago, in full or in the language's short words
+    const long = html(node('DateField', { source: 'due_on', format: 'relative' }))
+    const short = html(node('DateField', { source: 'due_on', format: 'relative-short' }))
+    expect(long).toMatch(/ago/)
+    expect(short).toMatch(/ago/)
+    expect(short.length).toBeLessThan(long.length)
   })
 
   it('show emptyText for an empty value, and nothing without it', () => {
