@@ -5,12 +5,11 @@ import { frameConflicts, framesIn } from '@protobase/layout'
 import { bundleFrame } from './bundle-frame'
 import { findFrames } from './find-frames'
 import { framePage } from './frame-page'
+import { framesFolder } from './frames-folder'
 
 /** Where a built frame's page lies in the bundle's public folder, and its SHA-256, which the app checks it by. */
 export type BuiltFrameFile = { file: string; sha256: string }
 
-/** The folder of the public files that holds the frames' pages. */
-export const framesFolder = 'frames'
 
 /**
  * Builds every frame the config uses (`used`, its pages and views) into its own page under `public/frames/`, named by

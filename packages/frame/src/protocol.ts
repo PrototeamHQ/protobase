@@ -91,7 +91,7 @@ export type FrameRequest =
   | { kind: 'action.run'; id: string; name: string; read?: string; key?: string }
   | ({ kind: 'navigate'; newTab: boolean } & FrameDestination)
   | { kind: 'focus'; take: boolean }
-  | { kind: 'ticket'; id: string; function: string; body?: Record<string, unknown> }
+  | { kind: 'ticket'; id: string; function: string; body?: Record<string, unknown>; params?: Record<string, string> }
   | { kind: 'links'; id: string; destinations: FrameDestination[] }
   | { kind: 'file.read'; id: string; name: string }
 
@@ -109,6 +109,7 @@ export const isReady = (data: unknown) => isProtocolMessage(data) && data.kind =
 
 const text = (value: unknown, max = 200) => typeof value === 'string' && value.length > 0 && value.length <= max
 const optionalText = (value: unknown) => value === undefined || text(value, 2000)
+const isParams = (value: unknown) => isObject(value) && Object.entries(value).every(([name, param]) => text(name) && typeof param === 'string' && param.length <= 2000)
 const isDestination = (value: unknown) => isObject(value) && ((isObject(value.to) && typeof value.to.kind === 'string') || text(value.href, 8000))
 
 // How many places one `links` request may ask for, so a frame cannot keep the host busy building links
@@ -123,7 +124,7 @@ const requestChecks: Record<FrameRequest['kind'], (data: Record<string, unknown>
   navigate: (data) => typeof data.newTab === 'boolean' && isDestination(data),
   links: (data) => text(data.id) && Array.isArray(data.destinations) && data.destinations.length <= maxLinks && data.destinations.every(isDestination),
   focus: (data) => typeof data.take === 'boolean',
-  ticket: (data) => text(data.id) && text(data.function) && (data.body === undefined || isObject(data.body)),
+  ticket: (data) => text(data.id) && text(data.function) && (data.body === undefined || isObject(data.body)) && (data.params === undefined || isParams(data.params)),
   'file.read': (data) => text(data.id) && text(data.name, 1000),
 }
 

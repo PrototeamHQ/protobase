@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { UpgradeWebSocket, WSContext, WSEvents } from 'hono/ws'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { db } from '../../../../test-support/compile-sql'
 import { defineRoles } from '@protobase/schema'
 import { createErrorHandler } from '../error-handler'
@@ -440,9 +441,18 @@ describe('functionRoutes WebSocket upgrades', () => {
     expect(frame.raw.close).toHaveBeenCalledWith(1008, 'Unauthorized')
   })
 
+  it("hands a socket the params its ticket sealed as its query, which the URL cannot add to or change", async () => {
+    const handler = vi.fn((_request: Request, context: FunctionContext & { query: { vm_id: string } }) => context.acceptWebSocket({}))
+    const { app } = serveSockets({ console: defineFunction({ query: z.object({ vm_id: z.string() }) }, handler) })
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'bob' }), { params: { vm_id: 'vm-1' } })
+    expect((await app.request(`/api/functions/console?vm_id=vm-2&ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(299)
+    expect(handler.mock.calls[0]![1].query).toEqual({ vm_id: 'vm-1' })
+    expect(new URL(handler.mock.calls[0]![0].url).search).toBe('?vm_id=vm-1')
+  })
+
   it('refuses a ticket too old to open a socket, or for another function', async () => {
     const { app } = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})), logs: defineFunction((_request, context) => context.acceptWebSocket({})) })
-    const old = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }), Date.now() - 120_000)
+    const old = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }), { now: Date.now() - 120_000 })
     expect((await app.request(`/api/functions/console?ticket=${old}`, upgrade({ origin: 'null' }))).status).toBe(401)
     const other = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
     expect((await app.request(`/api/functions/logs?ticket=${other}`, upgrade({ origin: 'null' }))).status).toBe(401)
