@@ -45,7 +45,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -87,12 +87,20 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
     const resource = String(create)
     // One record for each item of `each`, its slot reading that item, all in one transaction
     const items = each === undefined ? [undefined] : Array.isArray(form.values[String(each)]) ? (form.values[String(each)] as unknown[]) : []
-    const bodies = items.map((item) => filled(each === undefined ? { ...form.values } : { ...form.values, [String(each)]: item }))
+    const bodies = typeof bodiesFrom === 'string' ? await workedOut(bodiesFrom, items, withoutSecrets(form.values, secrets)) : items.map((item) => filled(each === undefined ? { ...form.values } : { ...form.values, [String(each)]: item }))
     const made = oneByOne === true ? await oneAfterAnother(resource, bodies) : bodies.length === 1
         ? [(await client.create(resource, bodies[0]!)).record]
         : (await client.batchWrite(bodies.map((data) => ({ op: 'create' as const, resource, data })))).results.flatMap((result) => (result.op === 'create' ? [result.record] : []))
     void refresh(resource)
     return { answer: made.length === 1 ? made[0] : made, made }
+  }
+
+  // The records' fields as the app's function works them out, one for each item, in one call
+  const workedOut = async (called: string, items: unknown[], answers: Record<string, unknown>) => {
+    const answer = await client.invoke<unknown>(called, { method: 'POST', body: { items, answers } })
+    const bodies = isObject(answer) && Array.isArray(answer.bodies) ? answer.bodies : undefined
+    if (!bodies || bodies.length !== items.length || !bodies.every(isObject)) throw new Error(createText('bodiesNotWorkedOut', { function: called, count: items.length }))
+    return bodies as Record<string, unknown>[]
   }
 
   // Each record on its own, so those made stay when a later one is refused, which then fails the form with them

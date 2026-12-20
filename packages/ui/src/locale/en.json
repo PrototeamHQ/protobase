@@ -843,7 +843,8 @@
     "open": "Open {title}",
     "createdLinks": "Made",
     "madeOn": "{made} on {related}",
-    "sent": "Done"
+    "sent": "Done",
+    "bodiesNotWorkedOut": "The function {function} answered no record for each of the {count} items"
   },
   "app/delete": {
     "confirmTitle": "Delete {title}?",
