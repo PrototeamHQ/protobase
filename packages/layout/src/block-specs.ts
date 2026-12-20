@@ -43,7 +43,7 @@ const specs: Record<string, BlockSpec> = {
   Diff: { children: false, props: { ...inlineField, notes: optional('diffNotes') } },
   CodeBlock: { children: false, props: inlineField },
   CopyButton: { children: false, props: { source: optional('text'), value: optional('text'), label: optional('shown') } },
-  ActionGroup: { children: true, props: { hold: optional('groupHold'), line: optional('groupLine') } },
+  ActionGroup: { children: true, props: { hold: optional('groupHold'), line: optional('groupLine'), lineClassName: optional('text') } },
   Menu: { children: true, props: { label: required('shown'), variant: optional('variant') } },
   MenuDivider: { children: false, props: {} },
   Banner: { children: true, props: { tone: optional('bannerTone'), title: optional('shown'), param: optional('text'), value: optional('text'), corner: optional('boolean'), closesAfter: optional('integer') } },
