@@ -62,8 +62,8 @@ export const ArrangedChecks: StoryObj = {
     // The sidebar draws its blocks in the tree's order
     const remove = canvas.getByRole('button', { name: 'Delete' })
     expect(summary.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // The tabs are links to the record's address with ?tab=
-    expect(canvas.getByRole('link', { name: 'Notes' }).getAttribute('href')).toMatch(/\/tickets\/1\?tab=Notes$/)
+    // The tabs are a tablist of links to the record's address with ?tab=
+    expect(canvas.getByRole('tab', { name: 'Notes' }).getAttribute('href')).toMatch(/\/tickets\/1\?tab=Notes$/)
   },
 }
 

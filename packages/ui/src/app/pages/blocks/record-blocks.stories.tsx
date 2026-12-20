@@ -76,7 +76,7 @@ export const Checks: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('link', { name: 'Log' }))
+    await userEvent.click(await canvas.findByRole('tab', { name: 'Log' }))
     const log = await canvas.findByRole('log')
     await within(log).findByText('Build is green.')
     expect(within(log).getByText('Build started.')).toBeTruthy()
