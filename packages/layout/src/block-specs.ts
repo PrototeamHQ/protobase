@@ -258,7 +258,7 @@ const specs: Record<string, BlockSpec> = {
   FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text') } },
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query') } },
-  Input: { children: false, props: { ...formInput, type: optional('inputType') } },
+  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean') } },
   Select: { children: false, props: { ...formInput, choices: required('functionChoices'), value: optional('scalar'), emptyText: optional('shown') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
