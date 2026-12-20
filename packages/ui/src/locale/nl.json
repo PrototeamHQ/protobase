@@ -889,6 +889,7 @@
   },
   "app/dialogs": {
     "inputRequired": "{label} is verplicht",
+    "inputRequiredUnnamed": "Verplicht",
     "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
     "inputNumber": "Vul een getal in",
     "inputDate": "Vul een datum in als JJJJ-MM-DD",
