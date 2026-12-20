@@ -9,7 +9,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld' | 'linkVia'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -177,7 +177,7 @@ const specs: Record<string, BlockSpec> = {
   StepUp: { children: true, props: { minutes: optional('integer') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
-  Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), logoAlone: optional('boolean'), reload: optional('boolean') } },
+  Link: { children: true, props: { via: optional('linkVia'), href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), logoAlone: optional('boolean'), reload: optional('boolean') } },
   Tabs: { children: true, props: { param: optional('text') } },
   Tab: { children: true, props: { name: required('text'), label: required('shown') } },
   Settings: { children: false, props: { resource: required('text'), fields: optional('texts'), title: optional('shown'), description: optional('shown'), span: optional('span') } },
@@ -410,6 +410,10 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   inputHeld: [
     (value) => isObject(value) && !isLayoutNode(value) && typeof value.when === 'string' && typeof value.value === 'string' && (value.help === undefined || typeof value.help === 'string' || isTrans(value.help)) && Object.keys(value).every((key) => ['when', 'value', 'help'].includes(key)),
     "when it holds another value, such as { when: '@form.myself = true', value: '{{@data.me.email}}', help: 'Your own address' }",
+  ],
+  linkVia: [
+    (value) => isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.body === undefined || (isObject(value.body) && !isLayoutNode(value.body))) && Object.keys(value).every((key) => key === 'function' || key === 'body'),
+    "a function it posts to as it is followed, such as { function: 'open-app', body: { app: '{{id}}' } }",
   ],
   submitWhen: [
     (value) => Array.isArray(value) && value.length > 0 && value.every((entry) => isObject(entry) && !isLayoutNode(entry) && typeof entry.when === 'string' && (typeof entry.submit === 'string' || (entry.submit !== undefined && isTrans(entry.submit))) && Object.keys(entry).every((key) => key === 'when' || key === 'submit')),

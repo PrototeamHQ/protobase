@@ -308,9 +308,12 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       }
       break
     }
-    case 'Link':
+    case 'Link': {
       if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
+      const via = node.props.via as { function?: unknown } | undefined
+      if (functions && via && typeof via.function === 'string' && !functions.has(via.function)) problems.push(`via: no function "${via.function}"; add functions/${via.function}.ts`)
       break
+    }
     case 'Show':
     case 'Match':
       condition(String(node.props.when))

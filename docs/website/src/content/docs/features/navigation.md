@@ -28,4 +28,5 @@ description: The sidebar, the user menu, the bottom bar on phones and the global
 - [Tab titles](/reference/ui-config/#names-and-columns): Browser tabs name the record, list or page they show, then the app.
 - [Update notice](/reference/versioning/#a-new-version-under-an-open-page): When the server runs a newer Protobase version, open pages offer a reload so the user can save their work first.
 - [Links to the account page](/reference/auth/#account-page): A link on any page or in a dialog opens the account page or one of its tabs, such as where to turn a setting back on.
+- [A link that tells the server first](/reference/blocks/#link): A link can record that it was followed and go where the server answers, such as an app's own signed-in address, and still go where it leads when the server refuses.
 - Config refresh: When the config or the user's roles change, open pages load the new menus, columns and permissions without a reload.
