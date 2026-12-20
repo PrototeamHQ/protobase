@@ -41,6 +41,11 @@ describe('ItemsInput', () => {
     expect(problems(secret)).toEqual([expect.stringContaining('a secret input sits outside the ItemsInput')])
   })
 
+  it('reads its items by POST with a body, or by a query, not both', () => {
+    expect(problems(form({ function: 'source_vms', body: { session: '{{@data.session.id}}' } }))).toEqual([])
+    expect(() => page('p', <Page title="P">{form({ function: 'source_vms', body: {}, query: {} })}</Page>).toModel()).toThrow('"items" must be')
+  })
+
   it('reads as its label over what each item asks', () => {
     expect(renderText(form({ function: 'source_vms' }))).toContain('**VMs**')
   })
