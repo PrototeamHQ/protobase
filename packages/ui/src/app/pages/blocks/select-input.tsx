@@ -7,16 +7,19 @@ import { propsOf, type BlockProps } from './block-props'
 /**
  * The page parameter `source` under its label, as react-admin's SelectInput draws a choice: a select whose every choice
  * is a link to the page with it chosen, its default leaving the parameter out. Without choices, the value the address
- * gives, as text.
+ * gives, as text. With `local`, choosing changes what the page shows without the address, the page's alone.
  */
 export const SelectInputBlock = ({ node, className }: BlockProps) => {
-  const { source, choices, label = source, defaultValue } = propsOf<SelectInputProps>(node)
-  const { values, linkTo } = usePageParams()
+  const { source, choices, label = source, defaultValue, local } = propsOf<SelectInputProps>(node)
+  const { values, linkTo, choose } = usePageParams()
   const value = values[source]
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
       <span className="font-medium text-muted-foreground">{label}</span>
-      {choices ? (
+      {choices && local === true ? (
+        // A choice the page holds alone changes what it shows, and no address
+        <MenuSelect label={label} value={value ?? ''} options={choices.map((choice) => ({ value: String(choice.id), label: choice.name }))} onChange={(id) => choose(source, id)} />
+      ) : choices ? (
         <MenuSelect
           label={label}
           value={value ?? ''}
