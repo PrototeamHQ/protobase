@@ -839,6 +839,7 @@
     "created": "{count, plural, one {{noun} aangemaakt} other {# {collection} aangemaakt}}",
     "open": "{title} openen",
     "createdLinks": "Aangemaakt",
+    "madeOn": "{made} op {related}",
     "sent": "Klaar"
   },
   "app/delete": {

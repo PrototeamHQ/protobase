@@ -90,6 +90,12 @@ describe('a page form', () => {
     expect(JSON.stringify(prunePage(page(checked), [], only(['invite_user'])))).not.toContain('"validate"')
   })
 
+  it("links each record made with the record a relation field of it points at, a field it must have", () => {
+    const pool = (madeWith: string) => <Form submit="Add" create="operations" each="host_ids" madeWith={madeWith} body={{ kind: 'pool', host_id: '{{@form.host_ids}}' }}><Checklist name="host_ids" label="Hosts" choices={['1']} /></Form>
+    expect(problems(pool('name'))).toEqual([expect.stringContaining('madeWith: "name" is no relation field of operations')])
+    expect(problems(<Form submit="Ask" call="invite_user" madeWith="host_id"><Input name="email" label="Email" /></Form>)).toEqual([expect.stringContaining('madeWith names a field of the records the form makes')])
+  })
+
   it("sends a secret input's value only in its body and a FunctionCall's, and shows it nowhere", () => {
     const form = (text: string) => (
       <Form submit="Connect" call="invite_user" body={{ password: '{{@form.password}}' }}>
