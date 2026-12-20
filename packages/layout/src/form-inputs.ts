@@ -59,6 +59,11 @@ export type InputProps = InputBase & {
    * ticked, with `help` in place of its own. What was typed comes back once it stops holding.
    */
   held?: { when: string; value: string; help?: Shown }
+  /**
+   * The help it shows once it holds a value, in place of `help`, its `{{…}}` filled as it is typed, such as `Its address:
+   * {{@data.slug.slug}}` from a `FunctionData` that reads what `{{@form.name}}` becomes.
+   */
+  typedHelp?: Shown
 }
 
 /** Why a `pattern` cannot be one, when it cannot: a regular expression that does not compile. */

@@ -62,6 +62,22 @@ const addUser = page(
   }),
 )
 
+// A new app's name, whose help says the address it becomes once something is typed, as the server works it out
+const newApp = page(
+  'new-app',
+  Page({
+    title: 'New app',
+    children: Form({
+      submit: 'Create app',
+      call: 'create-app',
+      children: [
+        FunctionData({ name: 'slug', function: 'app-slug', query: { name: '{{@form.name}}' } }),
+        Input({ name: 'name', label: 'Name', help: 'Letters, digits, spaces.', typedHelp: 'Its address: {{@data.slug.slug}}' }),
+      ],
+    }),
+  }),
+)
+
 /** What the add-user call was sent. */
 let added: unknown
 
@@ -70,9 +86,10 @@ let answer: () => void = () => undefined
 
 const Console = ({ url = '/add-device' }: { url?: string }) => {
   const [client] = useState(() => {
-    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel(), addUser.toModel()], rows: { notes: [] } }).client
+    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel(), addUser.toModel(), newApp.toModel()], rows: { notes: [] } }).client
     const invoke = (name: string, options?: InvokeOptions) => {
       if (name === 'whoami') return Promise.resolve({ email: 'story@example.test' })
+      if (name === 'app-slug') return Promise.resolve({ slug: String(options?.query?.name ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-') })
       if (name === 'add-user') {
         added = options?.body
         return Promise.resolve({ ok: true })
@@ -214,5 +231,21 @@ export const FocusToResult: StoryObj = {
     answer()
     const heading = await canvas.findByRole('heading', { name: 'Added' })
     await waitFor(() => expect(heading).toHaveFocus())
+  },
+}
+
+export const TypedHelp: StoryObj = {
+  name: 'Its help says what is typed becomes (checks)',
+  render: () => <Console url="/new-app" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const name = await canvas.findByRole('textbox', { name: 'Name' })
+    expect(canvas.getByText('Letters, digits, spaces.')).toBeVisible()
+    await userEvent.type(name, 'My Shop')
+    expect(await canvas.findByText('Its address: my-shop')).toBeVisible()
+    expect(canvas.queryByText('Letters, digits, spaces.')).toBeNull()
+    await userEvent.clear(name)
+    expect(await canvas.findByText('Letters, digits, spaces.')).toBeVisible()
   },
 }
