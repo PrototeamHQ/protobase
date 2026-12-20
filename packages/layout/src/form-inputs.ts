@@ -45,6 +45,12 @@ export type InputProps = InputBase & {
   placeholder?: string
   /** Takes the spaces off both ends as it is typed, such as a host name pasted with a space. */
   trim?: boolean
+  /**
+   * While `when`, a condition over the form's answers, holds, the input is greyed and cannot be typed in: it shows and
+   * sends `value`, its `{{…}}` slots filled where it draws, such as the person's own address while "Add yourself" is
+   * ticked, with `help` in place of its own. What was typed comes back once it stops holding.
+   */
+  held?: { when: string; value: string; help?: Shown }
 }
 
 /** Whether a tree's element is a secret input, of one line or of several such as a `.env` file's. */
