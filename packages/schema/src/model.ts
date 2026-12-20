@@ -1640,6 +1640,14 @@ export type FlowStep =
     }
   | {
       /**
+       * The organization the person works in from this step on, such as `'{{organization_id}}'`: the session switches to
+       * it, as the organization switcher does, and the app reads its pages again for it, so a go step after it opens a
+       * record of that organization. Only the app's own sign-in, with organizations on, takes it.
+       */
+      switchOrganization: string
+    }
+  | {
+      /**
        * Where it sends the person: a URL, such as `'{{@data.signin.url}}'`, which must turn out an `https:` URL or a
        * path of the app, or an address in the app, its `{{…}}` slots filled as a call's body is.
        */

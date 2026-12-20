@@ -20,10 +20,11 @@ export const bodyPaths = (body: Record<string, unknown> | undefined) => strings(
 export const stepPaths = (step: FlowStep) => {
   if ('dialog' in step) return (step.buttons ?? []).flatMap((button) => button.calls.flatMap((call) => bodyPaths(call.body)))
   if ('go' in step) return typeof step.go === 'string' ? templatePlaceholders(step.go) : addressPlaceholders(step.go)
+  if ('switchOrganization' in step) return templatePlaceholders(step.switchOrganization)
   return bodyPaths(step.body)
 }
 
-const stepShape = "a step is { dialog: '<name>', buttons? }, { call: '<function>', body?, name? } or { go, newTab? }"
+const stepShape = "a step is { dialog: '<name>', buttons? }, { call: '<function>', body?, name? }, { switchOrganization } or { go, newTab? }"
 
 const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }] }"
 
@@ -79,11 +80,15 @@ export const flowStepErrors = (steps: readonly FlowStep[]): string[] => {
       if (buttons.length > 0) return buttons
       return stepPaths(step).flatMap((path) => (parseTemplatePath(path) ? [] : [`${at}: "{{${path}}}" holds no path; write a field's name, @form.<input> or @data.<name>.<key>`]))
     }
+    if ('switchOrganization' in step) {
+      if (keys.length !== 1 || typeof step.switchOrganization !== 'string' || step.switchOrganization === '') return [`${at}: a switch step is { switchOrganization: '{{organization_id}}' }, the organization's id`]
+    }
     const isGo = 'go' in step && !('call' in step)
-    const shape = isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab') ? stepShape : goError(step.go, step.newTab)) : callError(step as Record<string, unknown>, keys, named)
+    const isSwitch = 'switchOrganization' in step
+    const shape = isSwitch ? undefined : isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab') ? stepShape : goError(step.go, step.newTab)) : callError(step as Record<string, unknown>, keys, named)
     if (shape) return [`${at}: ${shape}`]
     const last = isGo && index !== steps.length - 1 ? [`${at}: a go step ends the flow, so it comes last`] : []
-    const what = isGo ? 'step' : 'call'
+    const what = isGo || isSwitch ? 'step' : 'call'
     const reads = stepPaths(step).flatMap((path) => {
       const parsed = parseTemplatePath(path)
       if (!parsed) return [`${at}: "{{${path}}}" holds no path; write a field's name, @form.<input> or @data.<name>.<key>`]

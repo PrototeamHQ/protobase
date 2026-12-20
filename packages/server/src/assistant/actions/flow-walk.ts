@@ -3,7 +3,7 @@ import type { DialogModel } from '@protobase/layout'
 import { walkDialog, type DialogRead, type DialogValues, type FailedRead, type WalkedDialog } from './dialog-walk'
 import type { ActionCatalog } from './tool-actions'
 
-type CallStep = Extract<FlowStep, { call: string }>
+type CallStep = Extract<FlowStep, { call: string }> | Extract<FlowStep, { switchOrganization: string }>
 type GoStep = Extract<FlowStep, { go: unknown }>
 
 /**

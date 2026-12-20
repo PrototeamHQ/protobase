@@ -24,6 +24,7 @@ import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
 import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
+import { useSwitchOrganization } from '../dialogs/flow-switch'
 
 /** A record's title, quoted, to name it inside a sentence. */
 export const quoted = (title: string) => `“${title}”`
@@ -60,6 +61,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refreshAfter = (action: ActionModel) => (action.run?.kind === 'flow' ? Promise.all([refresh(), refreshPage()]) : refresh())
   const { go } = useAppAddress()
   const goFlow = useFlowGo()
+  const switchOrganization = useSwitchOrganization()
   const titleOf = useRecordTitle()
   const [running, setRunning] = useState<string>()
   // An update shows only while it would change the record, a link to a URL the record holds only while it holds one, its label naming the URL's host
@@ -99,6 +101,10 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     let reached = answers
     for (const step of calls) {
       const scope = flowScope(on, reached)
+      if ('switchOrganization' in step) {
+        await switchOrganization(flowBody({ id: step.switchOrganization }, (path) => scopeValue(scope, path)).id)
+        continue
+      }
       const answer = await handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }

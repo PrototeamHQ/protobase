@@ -156,6 +156,7 @@ A flow that opens a dialog runs on one record's button only, not on a list's sel
 | --- | --- |
 | `{ dialog: '<name>', buttons? }` | Opens that dialog and waits for its button; `buttons` are [more buttons](#more-buttons) beside it. |
 | `{ call: '<function>', body?, name? }` | Posts `body` to that API function; with `name`, the steps after it read its answer as `{{@data.<name>.<key>}}`. |
+| `{ switchOrganization }` | The session works in that organization from now on, such as `'{{organization_id}}'`; see [Switching the organization](#switching-the-organization). |
 | `{ go, newTab? }` | Ends the flow by going where `go` says; see [Going where a call says](#going-where-a-call-says). |
 
 A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dialogs before it, `{{@data.<name>.<key>}}` of their function reads and the answers of the named calls before it. A call's `name` is not a function read's of the flow's dialogs, nor another call's. The dialogs' own blocks do not read it, except a dialog that opens on no record, of the [shell](/reference/shell/#actions) or a [page's own action](/reference/layouts/#a-pages-own-actions), which shows what the calls before it answered, such as a key made once. A value that is one whole slot keeps its type, so `'{{id}}'` stays a number; a value that is one whole slot without a value leaves its key out, so a `null` From is not sent, while a slot inside longer text is filled as text, an empty one as nothing. The calls before the first dialog run as the flow's button is pressed, before that dialog opens; a call's problem shows as a failing action's does, and the flow stops. The calls after a dialog run as its button is pressed, with the dialog open: a call's problem shows in it, and the dialog stays. Pressing the button again runs all of that dialog's calls again, those that succeeded before included, so make them safe to repeat. After the last, the flow ends as an action does, and a toast says it is done. As its calls may change anything their functions reach, the page then reads again everything it shows, records, related lists and function reads alike, so nothing on it stays as it was before them, with no reload of the page. A flow without a dialog runs its calls as soon as its button is pressed, after its `confirm` question when it has one.
@@ -192,6 +193,16 @@ a.flow('pay_out', { label: 'Pay out', steps: [{ dialog: 'confirm_pin' }, { call:
 The flow then ends as an action does. Over [MCP](/reference/mcp/), `run_action` does not go anywhere: it returns the place as `go`, with `new_tab` when it opens a new tab, as a link action returns where it goes. <gap>A `go` step cannot open a new tab once the browser no longer counts the button's press, after calls that took several seconds, because opening the tab before the calls run is not implemented.</gap>
 
 `mailbox`, `when`, `otherwise`, `reason` and `variant` work as on [`a.action`](/reference/ui-config/#actions-that-send-from-someones-mailbox): with `mailbox: true` the dialog offers to connect a mailbox while none is linked. The server refuses, when it starts, a dialog the app does not export, a function it does not have and a slot that reads what is not there. In `/api/meta`, a user who may not call a flow's functions or does not get its dialogs does not get the flow.
+
+### Switching the organization
+
+A `{ switchOrganization }` step makes the session work in another organization from then on, as the organization switcher does, such as staff opening a support ticket's app in the customer's workspace:
+
+```ts
+a.flow('open_app', { label: 'Open the app', steps: [{ switchOrganization: '{{organization_id}}' }, { go: { kind: 'record', resource: 'apps', key: '{{app_id}}' } }] })
+```
+
+Its value is filled as a call's body is, from the record, the dialogs before it and the named calls before it, and must name an organization the person may work in; the server refuses another, and the flow stops with its problem. Once it switched, the app reads its pages again for that organization, `/api/meta` included, so the steps after it, such as a go step to one of its records, find it, with no reload. It takes an app with [organizations](/reference/auth/#organizations): one without stops startup. Over [MCP](/reference/mcp/), whose session works in the organization its token names, `run_action` refuses a flow with one.
 
 ### Step-up
 
