@@ -45,17 +45,29 @@ const security = page(
   }),
 )
 
-const Security = ({ confirmedAt }: { confirmedAt?: string }) => {
+// The same keys, asked under them in the app's own words, as an account page asks below its Password section
+const ownWords = page(
+  'security-words',
+  Page({
+    title: 'Security',
+    children: Card({
+      title: 'Keys',
+      children: StepUp({ minutes: 10, place: 'after', title: 'Confirm your sign-in', why: 'Changing keys needs a sign-in from the last {minutes} minutes.', confirmed: 'Signed in for {minutes} more minutes.', children: Action({ name: 'rotate', resource: 'keys' }) }),
+    }),
+  }),
+)
+
+const Security = ({ confirmedAt, url = '/security' }: { confirmedAt?: string; url?: string }) => {
   const [client] = useState(() => {
     let at: string | null = confirmedAt ?? null
-    const created = fakeApi({ resources: [keys.toModel()], views: [keysView.toModel()], pages: [security.toModel()], rows: { keys: [] } }).client
+    const created = fakeApi({ resources: [keys.toModel()], views: [keysView.toModel()], pages: [security.toModel(), ownWords.toModel()], rows: { keys: [] } }).client
     const strongSignInAt = async () => at
     return { client: { ...created, strongSignInAt, invoke: async () => ({ rotated: true }) } as typeof created, confirm: () => void (at = new Date().toISOString()) }
   })
   const [session] = useState(() => sessionWith(client.confirm))
   return (
     <div className="min-h-screen">
-      <App client={client.client} auth={session} initialUrl="/security" />
+      <App client={client.client} auth={session} initialUrl={url} />
     </div>
   )
 }
@@ -90,3 +102,18 @@ export const AlreadyConfirmed: StoryObj = {
 
 /** On a phone the confirmation and the button stack. */
 export const ConfirmFirstOnPhone: StoryObj = { ...ConfirmFirst, name: 'Confirm first on a phone (checks)', globals: { viewport: { value: 'mobile360' } }, tags: ['play', 'phone'] }
+
+/** Its own words, asked under what it holds. */
+export const OwnWords: StoryObj = {
+  name: 'Its own words, under what it holds (checks)',
+  render: () => <Security url="/security-words" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const confirm = await canvas.findByRole('region', { name: 'Confirm your sign-in' })
+    expect(confirm).toHaveTextContent('Changing keys needs a sign-in from the last 10 minutes.')
+    expect(canvas.getByRole('button', { name: 'Rotate all keys' }).compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.type(within(confirm).getAllByRole('textbox')[0]!, '123456')
+    expect(await canvas.findByText('Signed in for 10 more minutes.')).toBeVisible()
+  },
+}

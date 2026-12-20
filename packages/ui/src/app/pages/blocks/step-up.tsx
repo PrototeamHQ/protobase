@@ -15,7 +15,7 @@ const holdsUntil = (at: string | null | undefined, minutes: number) => (at ? new
  * draws, again once they confirm, and asks again once that is too long ago, with no reload.
  */
 export const StepUpBlock = ({ node, children, className }: BlockProps) => {
-  const { minutes = 15 } = propsOf<StepUpProps>(node)
+  const { minutes = 15, title, why, confirmed: confirmedText, place } = propsOf<StepUpProps>(node)
   const client = useClient()
   const strong = useQuery({ queryKey: ['strong-sign-in'], queryFn: () => client.strongSignInAt(), retry: false })
   const until = holdsUntil(strong.data, minutes)
@@ -28,24 +28,28 @@ export const StepUpBlock = ({ node, children, className }: BlockProps) => {
   }, [until, now])
   if (strong.isPending) return null
   const confirmed = until !== undefined && until > now
+  const asked = confirmed ? (
+    <p className="text-muted-foreground">{confirmedText === undefined ? text('confirmedFor', { minutes }) : confirmedText.replaceAll('{minutes}', String(minutes))}</p>
+  ) : (
+    <ConfirmSignIn
+      minutes={minutes}
+      purpose="following"
+      {...(title !== undefined && { title })}
+      {...(why !== undefined && { why: why.replaceAll('{minutes}', String(minutes)) })}
+      onConfirmed={() => {
+        setNow(Date.now())
+        void strong.refetch()
+      }}
+    />
+  )
   return (
     <div className={className ?? 'flex flex-col gap-3'}>
-      {confirmed ? (
-        <p className="text-muted-foreground">{text('confirmedFor', { minutes })}</p>
-      ) : (
-        <ConfirmSignIn
-          minutes={minutes}
-          purpose="following"
-          onConfirmed={() => {
-            setNow(Date.now())
-            void strong.refetch()
-          }}
-        />
-      )}
+      {place !== 'after' && asked}
       {/* Shown either way, so the person sees what they confirm for; usable once they did */}
       <div inert={!confirmed} className={confirmed ? 'flex flex-col gap-3' : 'flex flex-col gap-3 opacity-60'}>
         {children}
       </div>
+      {place === 'after' && asked}
     </div>
   )
 }

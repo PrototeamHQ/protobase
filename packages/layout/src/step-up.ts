@@ -8,6 +8,10 @@ import type { LayoutChildren } from './node'
  * default). Until then it asks for that above what it holds, which shows but takes no input. It guards nothing on the
  * server: what its actions call needs a recent strong sign-in of its own, as a function's `strongSignIn` asks.
  */
-export type StepUpProps = Styled & { minutes?: number; children?: LayoutChildren }
+/**
+ * `title` and `why` are its confirmation's words in place of "Confirm it's you" and why, `confirmed` the line once
+ * confirmed, `{minutes}` how long it holds; `place` `after` asks under what it holds, such as below a Password section.
+ */
+export type StepUpProps = Styled & { minutes?: number; title?: string; why?: string; confirmed?: string; place?: 'after'; children?: LayoutChildren }
 
 export const StepUp = defineBlock<StepUpProps>('StepUp', false)

@@ -557,6 +557,9 @@ What it holds, usable only once the person confirmed it's them in the last `minu
 | Prop | |
 | --- | --- |
 | `minutes` | How recent the confirmation must be, at most 1440; default 15. |
+| `title`, `why` | Its confirmation's own words in place of **Confirm it's you** and the line under it, `{minutes}` being how recent it must be. |
+| `confirmed` | The line once confirmed, in place of how long it holds, `{minutes}` its minutes. |
+| `place` | `after` asks under what it holds, such as below a Password section, in place of above it. |
 
 ```tsx
 <StepUp minutes={15}>
