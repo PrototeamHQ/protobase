@@ -39,7 +39,7 @@ type Sent = { made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -126,7 +126,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
           return (
             <div className={className ?? 'flex flex-col gap-4'}>
               {answeredAt >= 0 && children[answeredAt]}
-              {target && sent.made.length > 0 && <MadeLinks model={target} view={views[target.name]} records={sent.made} />}
+              {target && sent.made.length > 0 && <MadeLinks model={target} view={views[target.name]} records={sent.made} {...(madeWith !== undefined && { related: madeWith })} />}
             </div>
           )
         }
@@ -143,7 +143,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
             {typeof validate === 'string' && <FormChecks function={validate} values={withoutSecrets(form.values, secrets)} pressed={pressed} show={(errors) => form.readFailed('validate', errors)} onProblems={setProblems} />}
             {keeps && <KeepAnswers tree={node} values={form.values} given={route.given} replace={route.replace} />}
             <DefaultErrors />
-            {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} />}
+            {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} {...(madeWith !== undefined && { related: madeWith })} />}
             {children.filter((_, index) => index !== answeredAt)}
             <div>
               <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy || problems > 0 || (waitsForAnswers === true && !form.complete)}>
