@@ -23,4 +23,16 @@ describe('errorReportingSettings', () => {
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN has no public key')
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://secretkey@errors.example.com/' })).toThrow(expect.objectContaining({ message: expect.not.stringContaining('secretkey') }))
   })
+
+  it('names the release deployed, the option over the environment, and tags every error', () => {
+    expect(errorReportingSettings({ dsn, release: 'a1b2c3', tags: { app: 'console' } }, { PROTOBASE_SENTRY_RELEASE: 'other' })).toEqual({ dsn, release: 'a1b2c3', tags: { app: 'console' } })
+    expect(errorReportingSettings({ dsn }, { PROTOBASE_SENTRY_RELEASE: ' d4e5f6 ' })).toEqual({ dsn, release: 'd4e5f6' })
+    expect(errorReportingSettings({ dsn, tags: {} }, {})).toEqual({ dsn })
+  })
+
+  it('refuses a tag the tracker would drop', () => {
+    expect(() => errorReportingSettings({ dsn, tags: { 'the app': 'console' } }, {})).toThrow('options.errorReporting.tags: "the app" is no tag name, which is up to 32 letters, digits and _ . : -')
+    expect(() => errorReportingSettings({ dsn, tags: { app: '' } }, {})).toThrow('options.errorReporting.tags.app must be text of one line, from 1 to 200 characters')
+    expect(() => errorReportingSettings({ dsn, tags: { app: 'a\nb' } }, {})).toThrow('options.errorReporting.tags.app must be text of one line')
+  })
 })

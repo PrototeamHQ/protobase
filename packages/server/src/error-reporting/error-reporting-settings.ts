@@ -3,14 +3,30 @@ import { checkedUrl } from '../checked-url'
 /**
  * `dsn`: where the app's errors go, the DSN of a project in Sentry or a tracker that speaks its protocol (Bugsink,
  * GlitchTip, ...). Falls back to `PROTOBASE_SENTRY_DSN`. `environment` names the deployment in the tracker; the
- * tracker's own default (`production`) without it.
+ * tracker's own default (`production`) without it. `release` names the version deployed, such as its commit, which
+ * the tracker groups errors by; falls back to `PROTOBASE_SENTRY_RELEASE`. `tags` go on every error, the server's and
+ * the browser's, such as `{ app: 'console' }` to tell apart the apps that share a project.
  */
-export type ErrorReportingOptions = { dsn?: string; environment?: string }
+export type ErrorReportingOptions = { dsn?: string; environment?: string; release?: string; tags?: Record<string, string> }
 
-/** Error reporting that is on: the server's and the admin app's errors go to `dsn`. */
-export type ErrorReportingSettings = { dsn: string; environment?: string }
+/** Error reporting that is on: the server's and the admin app's errors go to `dsn`, with the release and tags. */
+export type ErrorReportingSettings = { dsn: string; environment?: string; release?: string; tags?: Record<string, string> }
 
 export const errorReportingVariable = 'PROTOBASE_SENTRY_DSN'
+
+/** The version deployed, which every error names, when the config does not. */
+export const errorReleaseVariable = 'PROTOBASE_SENTRY_RELEASE'
+
+// Sentry's rules for a tag: a key of up to 32 letters, digits and `_ . : -`, a value of up to 200 characters on one line
+const tagKey = /^[A-Za-z0-9_.:-]{1,32}$/
+
+/** Refuses a tag the tracker would drop: a key that is none, or a value that is empty, too long or on more lines than one. */
+const checkTags = (tags: Record<string, string>) => {
+  for (const [key, value] of Object.entries(tags)) {
+    if (!tagKey.test(key)) throw new Error(`options.errorReporting.tags: "${key}" is no tag name, which is up to 32 letters, digits and _ . : -`)
+    if (typeof value !== 'string' || value.trim() === '' || value.length > 200 || /[\n\r]/.test(value)) throw new Error(`options.errorReporting.tags.${key} must be text of one line, from 1 to 200 characters`)
+  }
+}
 
 /**
  * Refuses a DSN that is no http(s) URL with a public key and a project id, without printing it; `source` names where it
@@ -32,5 +48,8 @@ export const errorReportingSettings = (option: ErrorReportingOptions | false | u
   if (!dsn) return undefined
   checkDsn(dsn, option?.dsn === undefined ? errorReportingVariable : 'options.errorReporting.dsn')
   const environment = option?.environment?.trim()
-  return { dsn, ...(environment && { environment }) }
+  const release = (option?.release ?? env[errorReleaseVariable])?.trim()
+  const tags = option?.tags
+  if (tags) checkTags(tags)
+  return { dsn, ...(environment && { environment }), ...(release && { release }), ...(tags && Object.keys(tags).length > 0 && { tags }) }
 }
