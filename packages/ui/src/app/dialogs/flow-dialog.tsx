@@ -73,12 +73,12 @@ const OwnButtonWhen = ({ when, without, children }: { when: string | undefined; 
 const HoldsOr = ({ when, without, children }: { when: string; without: ReactNode; children: ReactNode }) => <>{useHolds(when) ? children : without}</>
 
 // The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
-const AskSurface = ({ anchor, title, description, onClose, actions, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; children: ReactNode }) => {
+const AskSurface = ({ anchor, title, description, onClose, actions, closeButton, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; closeButton?: { focus?: boolean }; children: ReactNode }) => {
   const desktop = useIsDesktop()
   // Open over the page, which `@dialog.open` reads
   useDialogOpen()
   if (anchor?.element && desktop) return <AnchoredAsk anchor={anchor.element} title={title} {...(description !== undefined && { description })} onClose={onClose} actions={actions}>{children}</AnchoredAsk>
-  return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions}>{children}</ResponsiveDialog>
+  return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions} {...(closeButton && { closeButton })}>{children}</ResponsiveDialog>
 }
 
 const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onDone }: FlowDialogProps) => {
@@ -246,6 +246,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             anchor={anchor}
             title={String(root.props.title)}
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
+            // An × in its header, and focus on it as it opens where the dialog says
+            {...((root.props.closeButton === true || root.props.initialFocus === 'close') && { closeButton: { focus: root.props.initialFocus === 'close' } })}
             onClose={holdsCancel && (running || pressing !== undefined) ? () => undefined : onCancel}
             actions={
               stayed ? (

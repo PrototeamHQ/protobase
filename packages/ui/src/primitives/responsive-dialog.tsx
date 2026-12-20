@@ -13,24 +13,26 @@ export type ResponsiveDialogProps = {
   children?: ReactNode
   /** Room for a row of cards or a table in the modal's body. */
   wide?: boolean
+  /** An × in the modal's header too, as the sheet has; with `focus`, focus goes to it as it opens. */
+  closeButton?: { focus?: boolean }
 }
 
 /**
  * A modal centred on the screen from the `md` breakpoint up, and a sheet rising from the bottom on a phone, switching as
  * the viewport does. Both close on Escape and on a press outside, and keep focus inside while open.
  */
-export const ResponsiveDialog = ({ title, description, open, onClose, actions, children, wide }: ResponsiveDialogProps) => {
+export const ResponsiveDialog = ({ title, description, open, onClose, actions, children, wide, closeButton }: ResponsiveDialogProps) => {
   const desktop = useIsDesktop()
   if (!open) return null
   if (desktop) {
     return (
-      <Dialog title={title} description={description} onClose={onClose} actions={actions} wide={wide}>
+      <Dialog title={title} description={description} onClose={onClose} actions={actions} wide={wide} {...(closeButton && { closeButton })}>
         {children}
       </Dialog>
     )
   }
   return (
-    <Sheet title={title} open onClose={onClose}>
+    <Sheet title={title} open onClose={onClose} focusClose={closeButton?.focus === true}>
       <div className="pt-3">
         {description && <p className="text-muted-foreground">{description}</p>}
         {children && <div className="mt-4">{children}</div>}

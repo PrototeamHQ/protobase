@@ -93,7 +93,7 @@ const strict = page(
   },
 ).toModel()
 
-const strictTree = dialog('strict_mail', Dialog({ title: 'Set mail server', holdCancel: true, children: [Input({ name: 'password', label: 'Password', type: 'password' })] })).toModel().tree
+const strictTree = dialog('strict_mail', Dialog({ title: 'Set mail server', holdCancel: true, initialFocus: 'close', children: [Input({ name: 'password', label: 'Password', type: 'password' })] })).toModel().tree
 const strictDialogs: DialogModel[] = [{ name: 'strict_mail', tree: strictTree, reads: compileReadPlan(strictTree as LayoutNode, { models: {} }).plan }]
 
 let delivered = false
@@ -121,6 +121,8 @@ export const RefusedByItsAnswer: StoryObj = {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Set mail server' }))
     const body = within(await within(document.body).findByRole('dialog', { name: 'Set mail server' }))
+    // It opens with focus on the × in its header, which a screen reader hears as Close
+    await waitFor(() => expect(document.activeElement).toBe(body.getByRole('button', { name: 'Close' })))
     // The browser's own password field, which a screen reader announces as one
     const password = body.getByLabelText('Password')
     expect(password).toHaveAttribute('type', 'password')

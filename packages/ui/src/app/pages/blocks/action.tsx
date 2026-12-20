@@ -21,8 +21,8 @@ import { text } from '../messages'
  * a failure under it, or before it on its left.
  */
 export const ActionBlock = (block: BlockProps) => {
-  const { failure, report, ran, ask, keep, size = 'sm', spinner = true } = propsOf<ActionProps>(block.node)
-  const look = useMemo(() => ({ size, spinner }), [size, spinner])
+  const { failure, report, ran, ask, keep, size = 'sm', spinner = true, pressable = false } = propsOf<ActionProps>(block.node)
+  const look = useMemo(() => ({ size, spinner, pressable }), [size, spinner, pressable])
   const anchor = useRef<HTMLSpanElement>(null)
   const values = useValueScope()
   const [failed, setFailed] = useState<unknown>()
