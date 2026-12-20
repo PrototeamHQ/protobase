@@ -110,11 +110,11 @@ export default defineConfig({ scanGuard: { mode: 'warn' } })
 
 ## errorReporting
 
-- **Type:** `{ dsn?: string; environment?: string } | false`
-- **Default:** the DSN in `PROTOBASE_SENTRY_DSN`, when set
-- **Environment variable:** `PROTOBASE_SENTRY_DSN`
+- **Type:** `{ dsn?: string; environment?: string; release?: string; tags?: Record<string, string> } | false`
+- **Default:** the DSN in `PROTOBASE_SENTRY_DSN`, when set, and the release in `PROTOBASE_SENTRY_RELEASE`
+- **Environment variables:** `PROTOBASE_SENTRY_DSN`, `PROTOBASE_SENTRY_RELEASE`
 
-Where the app's errors go: the server's `500`s, stopped queries and crashes, and the admin app's errors in the browser. `dsn` is a project's DSN in Sentry or a tracker that speaks its protocol, such as Bugsink or GlitchTip; `environment` names the deployment there. `false` turns it off. A DSN without a public key or a project id stops the app at start. See [Error reporting](/reference/api/#error-reporting).
+Where the app's errors go: the server's `500`s, stopped queries and crashes, and the admin app's errors in the browser. `dsn` is a project's DSN in Sentry or a tracker that speaks its protocol, such as Bugsink or GlitchTip; `environment` names the deployment there; `release` the version deployed, such as its commit; and `tags` go on every error, such as `{ app: 'console' }`. `false` turns it off. A DSN without a public key or a project id stops the app at start. See [Error reporting](/reference/api/#error-reporting).
 
 ```ts
 export default defineConfig(({ command }) => ({

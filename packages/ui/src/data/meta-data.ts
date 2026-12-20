@@ -41,7 +41,7 @@ export type MetaData = {
   /** The runtime updates endpoint, when the app has one and the user has the admin role. */
   runtime?: { url: string }
   /** The error tracker the app sends its errors to, when the app reports them (see `startErrorReporting`). */
-  errorReporting?: { dsn: string; environment?: string }
+  errorReporting?: { dsn: string; environment?: string; release?: string; tags?: Record<string, string> }
   /** The schemes of other apps a link may open, such as `cursor`, which the app declares. */
   linkSchemes?: string[]
   /** Session recording for people who consented, and the deployment's consent page, for someone signed in (see `useSessionRecording`). */
