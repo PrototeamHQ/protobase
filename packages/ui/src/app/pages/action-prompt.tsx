@@ -4,6 +4,7 @@ import { ActionInputsDialog } from './action-inputs/action-inputs-dialog'
 import { ConfirmAction } from './confirm-action'
 import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import type { LayoutRecord } from './record-scope'
+import type { DialogWording } from './action-wording'
 
 // A flow's dialog draws a layout, whose blocks hold actions again: it loads when one opens
 const FlowDialog = lazy(() => import('../dialogs/flow-dialog').then((module) => ({ default: module.FlowDialog })))
@@ -29,6 +30,8 @@ type ActionPromptProps = {
   names?: string[]
   /** What its inputs' drafts are kept under, such as the action and its record. */
   draftKey?: string
+  /** How the block that opened it words the dialog of an action that asks its question or inputs. */
+  wording?: DialogWording
   /** The record a flow's dialogs open on. */
   scope?: LayoutRecord
   /** What a flow's calls before its first dialog answered. */
@@ -45,7 +48,7 @@ type ActionPromptProps = {
 }
 
 /** The dialog an action that asks first opens: a flow's dialogs, its inputs, or else its question. */
-export const ActionPrompt = ({ action, label, title, danger, records, names, draftKey, scope, led, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
+export const ActionPrompt = ({ action, label, title, danger, records, names, draftKey, wording, scope, led, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
   const { inputs } = action
   if (opensDialog(action) && onFlow)
     return (
@@ -53,6 +56,6 @@ export const ActionPrompt = ({ action, label, title, danger, records, names, dra
         <FlowDialog action={action} label={label} danger={danger} scope={scope} {...(led && { led })} onCancel={onCancel} onCalls={onFlow} onDone={onDone ?? onCancel} />
       </Suspense>
     )
-  if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} {...(title !== undefined && { title })} danger={danger} records={records} names={names} {...(draftKey !== undefined && { draftKey })} onCancel={onCancel} onSubmit={onSubmit} />
-  return <ConfirmAction action={action} label={label} {...(title !== undefined && { title })} danger={danger} onCancel={onCancel} onConfirm={onConfirm} />
+  if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} {...(title !== undefined && { title })} danger={danger} records={records} names={names} {...(draftKey !== undefined && { draftKey })} {...(wording && { wording })} onCancel={onCancel} onSubmit={onSubmit} />
+  return <ConfirmAction action={action} label={label} {...(title !== undefined && { title })} {...(wording && { wording })} danger={danger} onCancel={onCancel} onConfirm={onConfirm} />
 }

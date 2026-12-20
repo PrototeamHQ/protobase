@@ -47,6 +47,7 @@ export {
 } from './blocks'
 export type {
   AccountBlockProps,
+  ActionInputWording,
   ActionProps,
   ButtonVariant,
   CardProps,
@@ -200,6 +201,7 @@ export { parseCondition, evaluateCondition, countedResource } from './condition'
 export { isReaderPath, readerConditionValues, sessionFactOf } from './condition-reader'
 export { actionApplies } from './action-when'
 export { actionFor } from './action-for'
+export { distinctReasons, heldDisables, type ActionDisable, type HeldDisable } from './action-disable'
 export { resolveFieldPath, type PathStep } from './field-path'
 export { mapTree, walkTree, type Location } from './walk'
 export { renderText } from './text/render-text'
