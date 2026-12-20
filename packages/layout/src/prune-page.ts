@@ -246,8 +246,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       const unchecked = node.props.validate !== undefined && !access.functions?.(String(node.props.validate))
       const undefaulted = node.props.defaults !== undefined && !access.functions?.(String(node.props.defaults))
       if (!unchecked && !undefaulted) return node
-      const { defaults: _defaults, defaultsQuery: _query, validate: _validate, ...props } = node.props
-      return { ...node, props: { ...props, ...(!undefaulted && node.props.defaults !== undefined && { defaults: node.props.defaults, ...(node.props.defaultsQuery !== undefined && { defaultsQuery: node.props.defaultsQuery }) }), ...(!unchecked && node.props.validate !== undefined && { validate: node.props.validate }) } }
+      const { defaults: _defaults, defaultsQuery: _query, defaultsSeed: _seed, validate: _validate, ...props } = node.props
+      const kept = { defaults: node.props.defaults, ...(node.props.defaultsQuery !== undefined && { defaultsQuery: node.props.defaultsQuery }), ...(node.props.defaultsSeed !== undefined && { defaultsSeed: node.props.defaultsSeed }) }
+      return { ...node, props: { ...props, ...(!undefaulted && node.props.defaults !== undefined && kept), ...(!unchecked && node.props.validate !== undefined && { validate: node.props.validate }) } }
     }
     // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
     case 'FieldInput':

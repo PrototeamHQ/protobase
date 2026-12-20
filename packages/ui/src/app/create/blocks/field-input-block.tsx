@@ -17,7 +17,7 @@ const shown = (value: unknown) => (typeof value === 'string' ? value : undefined
  */
 export const FieldInputBlock = ({ node }: BlockProps) => {
   const form = useRecordForm()
-  const { source, label, help, control, required, disabled } = propsOf<FieldInputProps>(node)
+  const { source, label, help, control, required, disabled, regenerate, plain } = propsOf<FieldInputProps>(node)
   const conditions = [...(typeof required === 'string' ? [required] : []), ...(typeof disabled === 'string' ? [disabled] : [])]
   const holding = useStackConditions(conditions, useScopeStack())
   const asked = required === true || (typeof required === 'string' && holding[0] === true)
@@ -26,5 +26,5 @@ export const FieldInputBlock = ({ node }: BlockProps) => {
   useEffect(() => (asked && !off && require ? require(source) : undefined), [asked, off, require, source])
   useEffect(() => (off && disable ? disable(source) : undefined), [off, disable, source])
   if (!form) return <Problem>{text('outsideForm', { name: source })}</Problem>
-  return <>{form.input(source, { ...(shown(label) !== undefined && { label: shown(label) }), ...(shown(help) !== undefined && { help: shown(help) }), ...(control && { control }), ...(required !== undefined && { required: asked && !off }), ...(off && { disabled: true }) })}</>
+  return <>{form.input(source, { ...(shown(label) !== undefined && { label: shown(label) }), ...(shown(help) !== undefined && { help: shown(help) }), ...(control && { control }), ...(required !== undefined && { required: asked && !off }), ...(off && { disabled: true }), ...(shown(regenerate) !== undefined && { regenerate: shown(regenerate) }), ...(plain === true && { plain: true }) })}</>
 }

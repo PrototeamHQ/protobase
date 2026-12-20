@@ -47,9 +47,13 @@ const createTree = (model: ResourceModel, view: ViewModel | undefined): LayoutNo
 }
 
 const defaultsOf = (tree: LayoutNode): CreateDefaults | undefined => {
-  const { defaults, defaultsQuery } = tree.props
+  const { defaults, defaultsQuery, defaultsSeed } = tree.props
   if (typeof defaults !== 'string') return
-  return { function: defaults, ...(typeof defaultsQuery === 'object' && defaultsQuery !== null && !Array.isArray(defaultsQuery) && { query: defaultsQuery as CreateDefaults['query'] }) }
+  return {
+    function: defaults,
+    ...(typeof defaultsQuery === 'object' && defaultsQuery !== null && !Array.isArray(defaultsQuery) && { query: defaultsQuery as CreateDefaults['query'] }),
+    ...(typeof defaultsSeed === 'string' && { seed: defaultsSeed }),
+  }
 }
 
 // The tree's own block of a kind, among the root's children for `Created`, anywhere for `CreateCount`
