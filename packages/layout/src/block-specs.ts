@@ -9,7 +9,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -260,7 +260,7 @@ const specs: Record<string, BlockSpec> = {
   FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text'), query: optional('query'), required: optional('boolean'), send: optional('fileSend') } },
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query'), failed: optional('shown'), failure: optional('formFailure'), loading: optional('shown') } },
-  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
+  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean'), held: optional('inputHeld'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
   Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('boolean') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
@@ -279,7 +279,7 @@ const specs: Record<string, BlockSpec> = {
     children: true,
     props: { submit: required('countedShown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), waitsForAnswers: optional('boolean'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), sending: optional('shown'), failure: optional('formFailure'), beside: optional('elements'), submitWhen: optional('submitWhen') },
   },
-  Answered: { children: true, props: { title: optional('shown') } },
+  Answered: { children: true, props: { title: optional('shown'), again: optional('shown') } },
 }
 
 // Every built-in element takes Tailwind classes for its outer element.
@@ -407,6 +407,10 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     "the function the file goes to, such as { function: 'apps', path: '/{{@data.answer.id}}/spreadsheet' }",
   ],
   actionFailure: oneOf(['below', 'before']),
+  inputHeld: [
+    (value) => isObject(value) && !isLayoutNode(value) && typeof value.when === 'string' && typeof value.value === 'string' && (value.help === undefined || typeof value.help === 'string' || isTrans(value.help)) && Object.keys(value).every((key) => ['when', 'value', 'help'].includes(key)),
+    "when it holds another value, such as { when: '@form.myself = true', value: '{{@data.me.email}}', help: 'Your own address' }",
+  ],
   submitWhen: [
     (value) => Array.isArray(value) && value.length > 0 && value.every((entry) => isObject(entry) && !isLayoutNode(entry) && typeof entry.when === 'string' && (typeof entry.submit === 'string' || (entry.submit !== undefined && isTrans(entry.submit))) && Object.keys(entry).every((key) => key === 'when' || key === 'submit')),
     "a list of other words for the button and when, such as [{ when: '@form.myself = true', submit: 'Add yourself' }]",

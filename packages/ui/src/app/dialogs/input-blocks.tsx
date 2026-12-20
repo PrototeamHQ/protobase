@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { formChoices, functionChoicesOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
@@ -13,6 +14,7 @@ import { useAppTexts } from '../pages/app-texts'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { errorText } from './form-errors'
 import { useFormInput } from './flow-form'
+import { holdsOn } from './flow-steps'
 import { filledValue, useValueScope } from './form-scope'
 import { useFunctionChoices, usePagedFunctionChoices } from './function-choices'
 import { Button } from '../../primitives/button'
@@ -64,12 +66,26 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(patternText !== undefined && { patternText }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
-  const { type = 'text', placeholder, trim, transform } = props as InputProps
+  const { type = 'text', placeholder, trim, held, transform } = props as InputProps
   const hint = filledText(scope, placeholder)
   const typed = (value: string) => {
     const cased = transform === 'lowercase' ? value.toLowerCase() : transform === 'uppercase' ? value.toUpperCase() : value
     input.choose(trim === true ? cased.trim() : cased)
   }
+  // While its condition holds it shows and sends another value, greyed; what was typed comes back after
+  const holds = held !== undefined && holdsOn(held.when, (path) => scopeValue(scope, path))
+  const heldValue = holds ? (filledText(scope, held.value) ?? '') : undefined
+  const typedBefore = useRef<unknown>(undefined)
+  const choose = input.choose
+  useEffect(() => {
+    if (heldValue === undefined) return
+    typedBefore.current = input.value
+    choose(heldValue)
+    return () => choose(typedBefore.current)
+    // Only a change of whether it holds, or of the value it holds, moves the value
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldValue])
+  const shownField = holds && held.help !== undefined ? { ...field, help: filledText(scope, held.help) } : field
   // A box to tick holds true or false, its label beside it rather than over it
   if (type === 'checkbox') {
     return (
@@ -87,15 +103,15 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   }
   return (
     <div className={className}>
-      <Field {...field}>
+      <Field {...shownField}>
         {type === 'secret' ? (
           <SecretInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'secret-multiline' ? (
           <SecretLinesInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'multiline' ? (
-          <Textarea value={shown(input.value)} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
+          <Textarea value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
         ) : (
-          <Input {...controls[type]} value={shown(input.value)} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
+          <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
         )}
       </Field>
     </div>
