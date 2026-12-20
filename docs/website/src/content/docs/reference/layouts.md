@@ -360,7 +360,7 @@ A record's [focus page](/reference/ui-config/#focus-pages) can be a tree as well
 
 A page parameter holds one value, from a fixed list of choices.
 
-A page holds a choice in its own address: `SelectInput` draws a select whose choices each link to the page with that choice in the query, `/claims?window=30d`, and the layout reads the choice as `@params.window`. Reloading or sharing the address keeps it, and the browser's Back goes to the choice before. It takes the props of [react-admin's `SelectInput`](https://marmelab.com/react-admin/SelectInput.html): `source` names the parameter, `choices` lists `{ id, name }` objects, `label` is shown beside it, and `defaultValue` holds while the address names none of the choices. It writes into the page's address, not into a form.
+A page holds a choice in its own address: `SelectInput` draws a select whose choices each link to the page with that choice in the query, `/claims?window=30d`, and the layout reads the choice as `@params.window`. Reloading or sharing the address keeps it, and the browser's Back goes to the choice before. It takes the props of [react-admin's `SelectInput`](https://marmelab.com/react-admin/SelectInput.html): `source` names the parameter, `choices` lists `{ id, name }` objects, `label` is shown beside it, and `defaultValue` holds while the address names none of the choices. It writes into the page's address, not into a form. With `local`, it holds its choice for the page alone instead: choosing changes what the page shows, its `@params.<source>`, without the address, which stays the page's own, so a reload starts from `defaultValue` again, such as which of a person's apps a plans page shows.
 
 ```tsx
 <Page title="Claims">
