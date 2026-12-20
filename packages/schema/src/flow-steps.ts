@@ -24,7 +24,7 @@ export const stepPaths = (step: FlowStep) => {
   return bodyPaths(step.body)
 }
 
-const stepShape = "a step is { dialog: '<name>', buttons? }, { call: '<function>', body?, name? }, { switchOrganization } or { go, newTab? }"
+const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab? }"
 
 const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }] }"
 
@@ -54,7 +54,8 @@ export const goError = (go: unknown, newTab: unknown) => {
 }
 
 const callError = (step: Record<string, unknown>, keys: string[], named: ReadonlySet<string>) => {
-  if (typeof step.call !== 'string' || step.call === '' || keys.some((key) => key !== 'call' && key !== 'body' && key !== 'name')) return stepShape
+  if (typeof step.call !== 'string' || step.call === '' || keys.some((key) => key !== 'call' && key !== 'body' && key !== 'name' && key !== 'when')) return stepShape
+  if (step.when !== undefined && (typeof step.when !== 'string' || step.when.trim() === '')) return '"when" is a condition, such as @form.plan = \'pro\''
   if (step.body !== undefined && !isObject(step.body)) return '"body" is an object of the values the call posts'
   if (step.name === undefined) return undefined
   if (typeof step.name !== 'string' || step.name === '') return '"name" names the call\'s answer for the steps after it, such as \'signin\''
@@ -75,7 +76,9 @@ export const flowStepErrors = (steps: readonly FlowStep[]): string[] => {
     const keys = Object.keys(step)
     if ('dialog' in step) {
       dialogs += 1
-      if (keys.some((key) => key !== 'dialog' && key !== 'buttons') || typeof step.dialog !== 'string' || step.dialog === '') return [`${at}: a dialog step is { dialog: '<name>', buttons? }`]
+      if (keys.some((key) => key !== 'dialog' && key !== 'buttons' && key !== 'when') || typeof step.dialog !== 'string' || step.dialog === '') return [`${at}: a dialog step is { dialog: '<name>', buttons?, when? }`]
+      if (step.when !== undefined && (typeof step.when !== 'string' || step.when.trim() === '')) return [`${at}: "when" is a condition, such as @data.choice.asks_production = true`]
+      if (step.when !== undefined && dialogs === 1) return [`${at}: the flow's first dialog always opens, so it takes no "when"`]
       const buttons = step.buttons === undefined ? [] : buttonErrors(step.buttons).map((error) => `${at}: ${error}`)
       if (buttons.length > 0) return buttons
       return stepPaths(step).flatMap((path) => (parseTemplatePath(path) ? [] : [`${at}: "{{${path}}}" holds no path; write a field's name, @form.<input> or @data.<name>.<key>`]))

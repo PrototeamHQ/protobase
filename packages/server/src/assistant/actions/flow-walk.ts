@@ -12,10 +12,10 @@ type GoStep = Extract<FlowStep, { go: unknown }>
  */
 export const flowParts = (steps: readonly FlowStep[]) => {
   const lead: CallStep[] = []
-  const parts: Array<{ dialog: string; calls: CallStep[] }> = []
+  const parts: Array<{ dialog: string; calls: CallStep[]; when?: string }> = []
   let go: GoStep | undefined
   for (const step of steps) {
-    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [] })
+    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [], ...(step.when !== undefined && { when: step.when }) })
     else if ('go' in step) go = step
     else (parts.at(-1)?.calls ?? lead).push(step)
   }
