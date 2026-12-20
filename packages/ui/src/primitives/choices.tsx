@@ -2,21 +2,22 @@ import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 
 /** `pictures` draw under the label and description, such as screenshots of what the option makes. */
-export type ChoiceOption<T extends string> = { value: T; label: string; description?: ReactNode; pictures?: ReactNode; disabled?: boolean }
+export type ChoiceOption<T extends string> = { value: T; label: string; description?: ReactNode; details?: string[]; pictures?: ReactNode; disabled?: boolean }
 
 /**
  * `name` groups the radio buttons, so that the arrow keys move between them; `label` names the group for screen
  * readers. A disabled option shows and cannot be chosen.
  */
-export type ChoicesProps<T extends string> = { name: string; label?: string; options: Array<ChoiceOption<T>>; value: T | undefined; onChange: (value: T) => void; look?: 'outline' | 'radio' }
+export type ChoicesProps<T extends string> = { name: string; label?: string; options: Array<ChoiceOption<T>>; value: T | undefined; onChange: (value: T) => void; look?: 'outline' | 'radio' | 'ring' }
 
 /**
  * One of a few options, each a card of its own row with a line that says what it means; the chosen one is outlined,
- * or with `look` `radio` each card shows its radio button before its name, which alone marks the chosen one.
+ * or with `look` `radio` each card shows its radio button before its name, which alone marks the chosen one; `ring`
+ * shows the radio and rings the chosen card. Each line of a card's `details` is a line of its own under its description.
  */
 export const Choices = <T extends string>({ name, label, options, value, onChange, look = 'outline' }: ChoicesProps<T>) =>
-  look === 'radio' ? (
-    <RadioCards name={name} {...(label !== undefined && { label })} options={options} value={value} onChange={onChange} />
+  look === 'radio' || look === 'ring' ? (
+    <RadioCards name={name} {...(label !== undefined && { label })} options={options} value={value} onChange={onChange} ringed={look === 'ring'} />
   ) : (
   <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
     {options.map((option) => (
@@ -30,14 +31,28 @@ export const Choices = <T extends string>({ name, label, options, value, onChang
         <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={option.disabled} onChange={() => onChange(option.value)} className="sr-only" />
         <span className={cn('block font-medium', option.value === value && 'text-primary-text')}>{option.label}</span>
         {option.description && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{option.description}</span>}
+        <Details lines={option.details} />
         {option.pictures && <span className="mt-2 block">{option.pictures}</span>}
       </label>
     ))}
   </div>
 )
 
-// Each card's radio before its name, the line under the name; the chosen card looks as the others but for its radio
-const RadioCards = <T extends string>({ name, label, options, value, onChange }: Omit<ChoicesProps<T>, 'look'>) => (
+// A card's lines under its description, each its own
+const Details = ({ lines }: { lines: string[] | undefined }) =>
+  lines && lines.length > 0 ? (
+    <span className="mt-1 block">
+      {lines.map((line, index) => (
+        <span key={index} className="block break-words">
+          {line}
+        </span>
+      ))}
+    </span>
+  ) : null
+
+// Each card's radio before its name, the line under the name; the chosen card looks as the others but for its radio,
+// or with `ringed` a ring around it
+const RadioCards = <T extends string>({ name, label, options, value, onChange, ringed = false }: Omit<ChoicesProps<T>, 'look'> & { ringed?: boolean }) => (
   <div role="radiogroup" aria-label={label} className="flex flex-col gap-3">
     {options.map((option) => (
       <label
@@ -45,12 +60,14 @@ const RadioCards = <T extends string>({ name, label, options, value, onChange }:
         className={cn(
           'flex items-start gap-3 rounded-lg border bg-background p-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
           option.disabled ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-surface',
+          ringed && option.value === value && 'border-primary ring-2 ring-primary',
         )}
       >
         <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={option.disabled} onChange={() => onChange(option.value)} className="mt-1 size-4 shrink-0 accent-primary" />
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{option.label}</span>
           {option.description && <span className="mt-0.5 block text-muted-foreground">{option.description}</span>}
+          <Details lines={option.details} />
           {option.pictures && <span className="mt-2 block">{option.pictures}</span>}
         </span>
       </label>
