@@ -21,7 +21,8 @@ export type FunctionItems = { function: string; query?: Record<string, string | 
  * inside one reads that item's. An item for which `blocked`, a condition over it, holds cannot be ticked and shows
  * `blockedText` instead. `@form.<name>` is the list of the items ticked, each the item with its inputs' values on top,
  * so `{{@form.<name>.name}}` reads one's name where a page form's `each` makes a record of each. With `ticked`, every item
- * that may be starts ticked; `required` refuses none ticked.
+ * that may be starts ticked; `required` refuses none ticked. An `ItemsInput` may sit in another's item, such as a VM's
+ * NICs, and its value is then one key of that item's.
  */
 export type ItemsInputProps = {
   name: string
@@ -36,6 +37,8 @@ export type ItemsInputProps = {
   blocked?: string
   blockedText?: string
   ticked?: boolean
+  /** `false` takes every item, with no box to tick, such as each NIC of a VM, which each asks for its network. */
+  pick?: boolean
   /** The button that reads the next page, under "N of M" while there are more; "More" by default. */
   more?: Shown
   children?: LayoutChildren
