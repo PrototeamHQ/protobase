@@ -1184,11 +1184,13 @@ How many records the form makes at once, from 1 to `max`, with the same answers 
 
 ### Created
 
-What the page shows once its records are made, in place of the form, instead of opening them: its children, whose `@form.<field>` reads what the form sent for the first record, and a link to each record made. It shows a value the server keeps to itself only this once, such as a password it stores as a hash: nothing keeps it, so leaving the page forgets it. It sits directly in `CreatePage`, one at most. Its text form is its title over its children.
+What the page shows once its records are made, in place of the form, instead of opening them: its children, which sit in the answer as an [`Answered`](#answered)'s do, the first record made or what the form's `call` answered, so `{{command}}`, a `CodeBlock`'s `source="command"` or a `DateField`'s `source="expires_at"` reads a key of it, and whose `@form.<field>` reads what the form sent for the first record, and a link to each record made. It shows a value the server keeps to itself only this once, such as a password it stores as a hash: nothing keeps it, so leaving the page forgets it. It sits directly in `CreatePage`, one at most. Its text form is its title over its children.
 
 | Prop | |
 | --- | --- |
-| `title` | The heading. Default "&lt;Singular&gt; created", or "3 &lt;plural&gt; created". |
+| `title` | The heading, its `{{@form.<field>}}` slots filled from what was sent. Default "&lt;Singular&gt; created", or "3 &lt;plural&gt; created". `{ one, other }` gives a text for one record and one for more, `#` the number: `{ one: '{{@form.name}} is being created', other: '# VMs are being created' }`. |
+| `when` | A condition over what was sent, such as `@form.password:*`, while which it shows; otherwise the page opens what it made, as without a `Created`, so it shows only when there is something to show once. |
+| `open` | One button that opens the record made, or the list when it made several, in place of a link to each: `{ one: 'Open the VM', other: 'Open the VMs' }`. |
 
 ```tsx
 <CreatePage>

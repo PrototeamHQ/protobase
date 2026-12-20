@@ -131,11 +131,20 @@ export type ConnectProps = { name: string; function: string; label: Shown; help?
 export type CreateCountProps = { name: string; label: Shown; max: number; numbered?: string[]; help?: Shown }
 
 /**
- * What the page shows once its records are made, in place of the form, instead of opening them: its children, in a
- * record of the answers the form sent with what the server answered, so a password typed or made up for the person
- * shows this one time, and a link to each record made. Leaving the page forgets it.
+ * What the page shows once its records are made, in place of the form, instead of opening them: its children, in the
+ * answer, the first record made or what the form's function answered, so `{{command}}` or a `CodeBlock`'s `source` reads
+ * a key of it, and `@form.<field>` what the form sent, so a password typed or made up for the person shows this one
+ * time, and a link to each record made. Leaving the page forgets it.
  */
-export type CreatedProps = { title?: Shown; children?: LayoutChildren }
+export type CreatedProps = {
+  /** The heading, its `{{@form.<field>}}` slots filled; with `{ one, other }`, a text for one record and one for more, `#` the number. */
+  title?: Shown | CountedText
+  /** A condition over what was sent, `@form.<field>`, while which it shows; else the page opens the records, as without it. */
+  when?: string
+  /** One button that opens the record made, or the list when it made several, in place of a link to each: `{ one: 'Open the VM', other: 'Open the VMs' }`. */
+  open?: Shown | CountedText
+  children?: LayoutChildren
+}
 
 export const CreatePage = defineBlock<CreatePageProps & Styled>('CreatePage', false)
 export const CreateCount = defineBlock<CreateCountProps & Styled>('CreateCount', false)

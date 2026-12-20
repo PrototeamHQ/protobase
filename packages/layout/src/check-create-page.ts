@@ -73,6 +73,7 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
   const asked = createFormNames(tree).inputs
   walkTree(tree, (node, { path, scope }) => {
     if (!node.custom && node.type === 'CreateCount') problems.push(...countProblems(node, path, model, asked, mostAtOnce))
+    if (!node.custom && node.type === 'Created' && typeof node.props.when === 'string') problems.push(...conditionFindings(node.props.when, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: when: ${problem}`))
     // A connection's mark goes into the address beside the fields' values, so it cannot share a field's name
     if (!node.custom && node.type === 'Connect' && Object.hasOwn(model.fields, String(node.props.name))) problems.push(`${path}: "${node.props.name}" is a field of ${model.name}; name the connection apart from the fields, as its mark goes into the address beside theirs`)
     if (node.custom || node.type !== 'FieldInput') return
