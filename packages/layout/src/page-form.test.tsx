@@ -104,6 +104,12 @@ describe('a page form', () => {
     expect(problems(<Form submit="Add" create="operations" each="host_ids" bodiesFrom="work_out">{hosts}</Form>)).toEqual([expect.stringContaining('bodiesFrom: no function "work_out"')])
   })
 
+  it('starts a call over, emptying inputs of its form', () => {
+    const call = (clears: string[]) => <Form submit="Import" call="invite_user"><Input name="address" label="Host" /><FunctionCall name="session" function="invite_user" label="Connect" again={{ label: 'Connect to another host', clears }} /></Form>
+    expect(problems(call(['address']))).toEqual([])
+    expect(problems(call(['adress']))).toEqual([expect.stringContaining('again.clears: "adress" names no input of the form')])
+  })
+
   it("sends a secret input's value only in its body and a FunctionCall's, and shows it nowhere", () => {
     const form = (text: string) => (
       <Form submit="Connect" call="invite_user" body={{ password: '{{@form.password}}' }}>

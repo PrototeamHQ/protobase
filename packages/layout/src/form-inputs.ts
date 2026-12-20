@@ -127,6 +127,12 @@ export type FunctionCallProps = {
   clears?: string[]
   /** The inputs whose change forgets its answer, as it was for other answers, such as the host a session is with. */
   resetOn?: string[]
+  /**
+   * Once it answered, a button of this `label` in place of its own that starts over: it forgets the answer, with what
+   * its children drew, and empties the inputs it `clears`, such as "Connect to another host". Inputs put under
+   * `<Show when="isNull(@data.<name>)">` hide while it holds an answer, and show again then.
+   */
+  again?: { label: string; clears?: string[] }
   children?: LayoutChildren
 }
 
