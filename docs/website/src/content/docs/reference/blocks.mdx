@@ -648,7 +648,7 @@ A log an [API function](/guides/api-functions/) serves, followed as it grows, su
 | `title` | The log's title, above it. |
 | `emptyText` | Shown when the log ended without a line. |
 
-The function answers JSON: `lines`, each a text or `{ text, tone }` with `tone` `error` or `muted`; `next`, the cursor the next request sends as `after`; and `done`, true once the log has ended, such as when the build finished.
+The function answers JSON: `lines`, each a text or `{ text, tone?, time?, step? }` with `tone` `error` or `muted`, and `time` and `step` the moment and the step it came at, such as `12:04:31` and `install`, drawn grey before its text; `next`, the cursor the next request sends as `after`; and `done`, true once the log has ended, such as when the build finished.
 
 ```tsx
 <LogStream function="build-log" query={{ build: '{{id}}' }} title="Build log" emptyText="The build printed nothing." />

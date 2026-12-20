@@ -82,6 +82,9 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
           {log.lines.map(lineOf).map((line, index) => (
             // The log only grows, so a line's place is its identity
             <div key={index} className={line.tone ? tones[line.tone] : undefined}>
+              {/* When and in which step it came, grey before what it says */}
+              {line.time !== undefined && <span className="mr-2 text-muted-foreground">{line.time}</span>}
+              {line.step !== undefined && <span className="mr-2 text-muted-foreground">{line.step}</span>}
               {line.text}
             </div>
           ))}
