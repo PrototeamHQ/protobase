@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isApiError, type ProblemError } from '@protobase/client'
-import { createSections } from '@protobase/layout'
+import { createSections, type FieldControl } from '@protobase/layout'
 import { wholePlaceholder } from '@protobase/schema/internal'
 import { queryText } from '../dialogs/flow-steps'
 import { filledValue } from '../dialogs/form-scope'
@@ -208,7 +208,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
     })
 
   // One field as the form draws it: its label, help, whether it is required, the server's problem with it, and its editor
-  const fieldOf = (name: string): CreateFormField | undefined => {
+  const fieldOf = (name: string, control?: FieldControl): CreateFormField | undefined => {
     const field = model.fields[name]
     if (!field) return
     const value = labelled(name, current[name])
@@ -233,6 +233,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
           relationPicker={target ? { target, view: meta.views[target.name], form: (other) => current[other] } : undefined}
           invalid={Boolean(errors[name])}
           resource={model.name}
+          {...(control && { control })}
           onChange={(next) => set(name, next)}
         />
       ),
@@ -240,7 +241,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   }
 
   const input = (name: string, shown: FieldShown = {}): ReactNode => {
-    const field = fieldOf(name)
+    const field = fieldOf(name, shown.control)
     if (!field) return null
     return (
       <Field name={field.name} label={shown.label ?? field.label} required={field.required} help={shown.help ?? field.help} error={field.error} wide={field.wide}>
