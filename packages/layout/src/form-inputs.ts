@@ -28,7 +28,13 @@ type InputBase = { name: string; label: Shown; help?: Shown; required?: boolean;
  * calls of its own dialog's button: no text, condition, function read, later step or go step reads it, and it takes no
  * `defaultValue`.
  */
-export type InputProps = InputBase & { type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'secret' | 'secret-multiline' }
+export type InputProps = InputBase & {
+  type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'secret' | 'secret-multiline'
+  /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */
+  placeholder?: string
+  /** Takes the spaces off both ends as it is typed, such as a host name pasted with a space. */
+  trim?: boolean
+}
 
 /** Whether a tree's element is a secret input, of one line or of several such as a `.env` file's. */
 export const isSecretInput = (node: LayoutNode) => !node.custom && node.type === 'Input' && (node.props.type === 'secret' || node.props.type === 'secret-multiline')
