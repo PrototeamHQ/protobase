@@ -40,7 +40,8 @@ const network = page(
 
 const dialogOf = (tree: LayoutNode, data: string[] = []): DialogModel => ({ name: '', tree, reads: compileReadPlan(tree, { models: {}, data }).plan })
 const dialogs = [
-  { ...dialogOf(dialog('rename_device', Dialog({ title: 'Rename the device', children: Input({ name: 'name', label: 'Name', required: true }) })).toModel().tree), name: 'rename_device' },
+  // It opens on the row its button sits in, which its title and its input's starting value read
+  { ...dialogOf(dialog('rename_device', Dialog({ title: 'Rename {{name}}', children: Input({ name: 'name', label: 'Name', required: true, defaultValue: '{{name}}' }) })).toModel().tree), name: 'rename_device' },
   { ...dialogOf(dialog('key_created', Dialog({ title: 'Your new key', description: 'Copy it now: it is not shown again.', children: CopyButton({ value: '{{@data.created.key}}', label: 'Copy the key' }) })).toModel().tree, ['created']), name: 'key_created' },
 ]
 
@@ -84,8 +85,11 @@ export const Devices: StoryObj = {
     expect(canvas.getAllByRole('button', { name: 'Rename' })).toHaveLength(2)
     expect(canvas.getAllByRole('button', { name: 'Approve' })).toHaveLength(1)
     await userEvent.click(canvas.getAllByRole('button', { name: 'Rename' })[1]!)
-    const form = within(await within(document.body).findByRole('dialog', { name: 'Rename the device' }))
-    await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'work phone')
+    const form = within(await within(document.body).findByRole('dialog', { name: 'Rename phone' }))
+    const name = form.getByRole('textbox', { name: 'Name' })
+    expect(name).toHaveValue('phone')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'work phone')
     await userEvent.click(form.getByRole('button', { name: 'Rename' }))
     await waitFor(async () => expect(await canvas.findByText('work phone')).toBeVisible())
     expect(posts).toEqual([{ name: 'rename-device', body: { id: 'd2', name: 'work phone' } }])

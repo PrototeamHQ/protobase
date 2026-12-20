@@ -75,12 +75,13 @@ export const callsBeforeDialog = (actions: readonly ActionModel[], dialog: strin
 }
 
 /** The problems and warnings of the dialogs `actions` open on no record, each with what the calls before it answered. */
-export const noRecordDialogFindings = (actions: readonly ActionModel[], input: NoRecordCheck, label: string) => {
+export const noRecordDialogFindings = (actions: readonly ActionModel[], input: NoRecordCheck, label: string, items = false) => {
   const problems: string[] = []
   const warnings: string[] = []
   const opened = openedDialogNames(actions)
   for (const dialog of input.dialogs.filter((entry) => opened.has(entry.name))) {
-    const found = dialogFindings(dialog, undefined, input, callsBeforeDialog(actions, dialog.name))
+    // With `items`, the actions may sit in a row of a function read's answer, which their dialogs then read, unchecked
+    const found = dialogFindings(dialog, undefined, input, callsBeforeDialog(actions, dialog.name), items)
     problems.push(...found.problems.map((problem) => `dialog "${dialog.name}" of ${label}: ${problem}`))
     warnings.push(...found.warnings.map((warning) => `dialog "${dialog.name}" of ${label}: ${warning}`))
   }

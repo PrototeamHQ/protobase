@@ -29,7 +29,7 @@ const shown = (declared: ActionModel, access: CallerAccess, dialogs: readonly Di
  */
 export const servedNoRecordActions = (actions: readonly ActionModel[], access: CallerAccess, dialogs: readonly DialogModel[], items: boolean) => {
   const opened = openedDialogNames(actions)
-  const served = dialogs.filter((dialog) => opened.has(dialog.name)).flatMap((dialog) => pruneDialog(dialog, undefined, access, callsBeforeDialog(actions, dialog.name)) ?? [])
+  const served = dialogs.filter((dialog) => opened.has(dialog.name)).flatMap((dialog) => pruneDialog(dialog, undefined, access, callsBeforeDialog(actions, dialog.name), items) ?? [])
   const kept = actions.flatMap((action) => shown(action, access, served, items))
   const used = openedDialogNames(kept)
   return { actions: kept, dialogs: served.filter((dialog) => used.has(dialog.name)) }
