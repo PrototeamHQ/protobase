@@ -1,6 +1,7 @@
 import { actionApplies } from '@protobase/layout'
 import { pickView } from '@protobase/schema'
-import { updateValues } from '@protobase/schema/internal'
+import { updateSetInput, updateValues } from '@protobase/schema/internal'
+import { withInputErrors } from './action-input-errors'
 import type { ActionBody } from './action-body'
 import type { Deps } from './deps'
 import { badRequest, HttpProblem, notFound } from './problem'
@@ -20,7 +21,8 @@ const updateAction = (deps: Deps, entry: Entry, session: Session, name: string) 
  * Runs the update action `body.action` on a record as the caller (`POST /{resource}/{key}:update`, with the ETag the
  * caller saw as `If-Match`): reads the record as they may read it, checks the action's `when` on it, and writes its `set`
  * through the regular update pipeline, so the resource's access rules, checks and hooks decide. A value that is exactly
- * `{{input}}` writes that input's answer, and `{{@now}}` the moment the server runs it. Resolves to the record it wrote.
+ * `{{input}}` writes that input's answer, and `{{@now}}` the moment the server runs it; an error about such a field names
+ * that input (`withInputErrors`). Resolves to the record it wrote.
  */
 export const runUpdateAction = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], body: ActionBody, ifMatch: string | null) => {
   const { action, run } = updateAction(deps, entry, session, body.action)
@@ -29,5 +31,6 @@ export const runUpdateAction = async (deps: Deps, entry: Entry, session: Session
   if (stray !== undefined) throw badRequest('invalid-inputs', `The action "${action.name}" asks for no input "${stray}"`)
   const { record } = await readRecord(deps, entry, session, key)
   if (!actionApplies(action, record)) throw new HttpProblem(409, 'action-does-not-apply', 'Conflict', action.reason ?? `The action "${action.name}" does not apply to this ${entry.name} record`)
-  return runWrite(deps, entry, session, { operation: 'update', key, body: updateValues(run.values, body.inputs, new Date()), ifMatch })
+  const write = () => runWrite(deps, entry, session, { operation: 'update', key, body: updateValues(run.values, body.inputs, new Date()), ifMatch })
+  return withInputErrors((field) => updateSetInput(run.values, field), write)
 }

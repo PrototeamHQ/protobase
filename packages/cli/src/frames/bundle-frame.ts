@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import tailwindcss from '@tailwindcss/vite'
 import { build } from 'vite'
 import type { FrameDeclaration } from './frame-declarations'
 import type { BuiltFrame } from './frame-page'
@@ -10,6 +11,8 @@ const scriptFile = 'frame.js'
 /**
  * Bundles a frame's entry module with everything it imports into one script and one stylesheet: no chunks, every
  * asset inlined as a `data:` URL, as its page loads nothing from the network. Its imports resolve from the project.
+ * Tailwind compiles its stylesheets, so one that imports `@protobase/ui/frame.css` draws the app's components as the
+ * app does, with the utilities of its own files too.
  */
 export const bundleFrame = async ({ bundle }: Pick<FrameDeclaration, 'bundle'>, { dev = false } = {}): Promise<BuiltFrame> => {
   const scratch = await mkdtemp(path.join(tmpdir(), 'protobase-frame-'))
@@ -19,6 +22,7 @@ export const bundleFrame = async ({ bundle }: Pick<FrameDeclaration, 'bundle'>, 
       root: path.dirname(bundle),
       publicDir: false,
       logLevel: 'warn',
+      plugins: [tailwindcss()],
       mode: dev ? 'development' : 'production',
       build: {
         outDir: scratch,

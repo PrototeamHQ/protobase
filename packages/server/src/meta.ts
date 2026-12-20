@@ -21,6 +21,7 @@ import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
 import { readerOf } from './reader-values'
 import { callerShell, shellPages, type CallerShell } from './shell/caller-shell'
+import { servedNoRecordActions } from './no-record-actions/served-actions'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { createModel, withCreatePage } from './view-create-page'
@@ -180,11 +181,18 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       actions: (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.map((action) => action.name) ?? []),
       functions,
     }
-    const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
     const shellParts = deps.shell ? callerShell(deps.shell, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog)) : undefined
     const shell = shellParts?.shell
     // The shell's flows open theirs on no record, served beside the records' own
     const dialogs = [...recordDialogs, ...(shellParts?.dialogs ?? [])]
+    // A page's own actions the caller may use, which its tree's Actions place, and the dialogs they open on no record
+    const pages = deps.pages.flatMap((page) => {
+      if (!page.actions) return prunePage(page, session.user.roles, callerAccess) ?? []
+      const served = servedNoRecordActions(page.actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true)
+      const pruned = prunePage({ ...page, actions: served.actions }, session.user.roles, { ...callerAccess, pageActions: new Set(served.actions.map((action) => action.name)) })
+      for (const dialog of served.dialogs) if (!dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
+      return pruned ? [served.actions.length > 0 ? pruned : (({ actions: _, ...rest }) => rest)(pruned)] : []
+    })
     const withBlocks = views.map((view) => withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show

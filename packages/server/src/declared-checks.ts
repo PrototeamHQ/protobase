@@ -15,7 +15,8 @@ const constraintOf = (error: unknown): string | undefined => {
 
 /**
  * The 400 of a write a check the config declares refused (`.checks()`): `invalid-record` whose one error names the check
- * as its `code`, with its label as the message, built from the config alone, never from the database's message, detail
+ * as its `code`, with its label as the message, about its `field` and `path` when it names them and the whole record
+ * (`_record`) otherwise, built from the config alone, never from the database's message, detail
  * or hint. Any other error is undefined; a check violation naming a check no resource declares is logged by its name,
  * and keeps the generic 400 of the error handler.
  */
@@ -28,7 +29,8 @@ export const declaredCheckProblem = (registry: Registry, error: unknown) => {
     console.warn(`A database check the config does not declare refused a write: ${name}`)
     return undefined
   }
-  return badRequest('invalid-record', `The database check ${name} refused the record`, { errors: [{ field: '_record', code: name, message: check.label }] })
+  const about = check.field === undefined ? { field: '_record' } : { field: check.field, ...(check.path && { path: check.path }) }
+  return badRequest('invalid-record', `The database check ${name} refused the record`, { errors: [{ ...about, code: name, message: check.label }] })
 }
 
 /** `run`, with a write a declared check refused thrown as its 400 (see `declaredCheckProblem`). */

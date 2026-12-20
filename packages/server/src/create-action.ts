@@ -1,6 +1,7 @@
 import { actionApplies, scopeValue } from '@protobase/layout'
 import { pickView } from '@protobase/schema'
-import { createValueFields, flowBody } from '@protobase/schema/internal'
+import { createValueFields, createValueInput, flowBody } from '@protobase/schema/internal'
+import { withInputErrors } from './action-input-errors'
 import type { Deps } from './deps'
 import { badRequest, forbidden, HttpProblem, notFound } from './problem'
 import { readRecord } from './read-service'
@@ -21,7 +22,8 @@ const createAction = (deps: Deps, entry: Entry, session: Session, name: string) 
  * they may read it, fills the action's values from it and the answers to its inputs, and creates the record of the
  * action's resource through the regular create pipeline, so that resource's access rules, checks and hooks decide.
  * Only a caller whose view has the action, who may read the fields its values name and on whose record its `when` holds,
- * runs it. Resolves to the resource it created in and the record it wrote.
+ * runs it. An error about a value an input's `{{@form.<input>}}` filled names that input (`withInputErrors`). Resolves
+ * to the resource it created in and the record it wrote.
  */
 export const runCreateAction = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], body: ActionBody) => {
   const { action, run } = createAction(deps, entry, session, body.action)
@@ -35,6 +37,7 @@ export const runCreateAction = async (deps: Deps, entry: Entry, session: Session
   if (!createValueFields(run.values).every((name) => Object.hasOwn(record, name))) throw forbidden('create-action-forbidden', `You may not run this create action on this ${entry.name} record`)
   if (!actionApplies(action, record)) throw new HttpProblem(409, 'action-does-not-apply', 'Conflict', action.reason ?? `The action "${action.name}" does not apply to this ${entry.name} record`)
   const values = flowBody(run.values, (path) => scopeValue({ stack: [], root: record, form: body.inputs }, path))
-  const created = await runWrite(deps, target, session, { operation: 'create', body: values })
+  const inputAt = (field: string, path: readonly (string | number)[]) => createValueInput(run.values, field, path)
+  const created = await withInputErrors(inputAt, () => runWrite(deps, target, session, { operation: 'create', body: values }))
   return { entry: target, ...created }
 }

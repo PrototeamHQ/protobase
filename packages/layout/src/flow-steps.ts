@@ -6,22 +6,22 @@ import { formNames, secretInputNames } from './form-inputs'
 // A call's body, and where a go step sends, read what the record, the dialogs before it, their function reads and the
 // named calls before it hold.
 
-// A flow on no record, such as the shell's, reads no field
-const fieldError = (path: string, name: string | undefined, model: ResourceModel | undefined) => {
-  if (name === undefined) return
+// A flow on no record, such as the shell's, reads no field; one on the item it is placed in, a page's, reads any of its keys
+const fieldError = (path: string, name: string | undefined, model: ResourceModel | undefined, items: boolean) => {
+  if (name === undefined || (!model && items)) return
   if (!model) return `"{{${path}}}" reads a record's field, but the flow runs on no record`
   return Object.hasOwn(model.fields, name) ? undefined : `"{{${path}}}": "${name}" is no field of ${model.name}`
 }
 
-const pathError = (path: string, model: ResourceModel | undefined, inputs: ReadonlySet<string>, data: ReadonlySet<string>, spent: ReadonlySet<string>) => {
+const pathError = (path: string, model: ResourceModel | undefined, inputs: ReadonlySet<string>, data: ReadonlySet<string>, spent: ReadonlySet<string>, items = false) => {
   const parsed = parseTemplatePath(path)
   if (!parsed) return `"{{${path}}}" holds no path`
   if (parsed.kind === 'context') {
     if (parsed.explicit && parsed.up > 0) return `"{{${path}}}" goes up past the record the flow runs on`
-    return fieldError(path, parsed.names[0], model)
+    return fieldError(path, parsed.names[0], model, items)
   }
   const [name] = parsed.names
-  if (parsed.variable === 'root') return fieldError(path, name, model)
+  if (parsed.variable === 'root') return fieldError(path, name, model, false)
   if (parsed.variable === 'form') {
     if (name !== undefined && spent.has(name)) return `"{{${path}}}" reads the secret input "${name}", whose value only the calls of its own dialog's button get`
     if (name === undefined || !inputs.has(name)) return `"{{${path}}}" names no input of the dialogs before it`
@@ -43,11 +43,12 @@ export const callableButtons = (steps: readonly FlowStep[], called: (name: strin
   })
 
 /**
- * Why a flow's steps cannot run on a record of `model`, or on no record without one: a dialog that is not in `dialogs`, a function `called` refuses, its dialogs' buttons' included,
+ * Why a flow's steps cannot run on a record of `model`, or on no record without one, or with `items` on the item it is
+ * placed in, whose keys go unchecked: a dialog that is not in `dialogs`, a function `called` refuses, its dialogs' buttons' included,
  * a call named as a function read of its dialogs is, or a slot that reads what is not there, the inputs and reads of the
  * dialogs before it and the answers of the named calls before it included.
  */
-export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceModel | undefined, dialogs: readonly DialogModel[], called: (name: string) => boolean) => {
+export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceModel | undefined, dialogs: readonly DialogModel[], called: (name: string) => boolean, { items = false }: { items?: boolean } = {}) => {
   const inputs = new Set<string>()
   const data = new Set<string>()
   const reads = new Set<string>()
@@ -72,13 +73,13 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
       return (step.buttons ?? []).flatMap((button) =>
         button.calls.flatMap((call) => [
           ...(called(call.call) ? [] : [`${at}: button "${button.label}": no function "${call.call}"; add functions/${call.call}.ts`]),
-          ...bodyPaths(call.body).flatMap((path) => pathError(path, model, inputs, data, spent) ?? []).map((error) => `${at}: button "${button.label}": ${error}`),
+          ...bodyPaths(call.body).flatMap((path) => pathError(path, model, inputs, data, spent, items) ?? []).map((error) => `${at}: button "${button.label}": ${error}`),
         ]),
       )
     }
-    if ('go' in step) for (const name of secrets) spent.add(name)
-    const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data, spent) ?? []).map((error) => `${at}: ${error}`)
-    if ('go' in step) return slots
+    if ('go' in step || 'switchOrganization' in step) for (const name of secrets) spent.add(name)
+    const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data, spent, items) ?? []).map((error) => `${at}: ${error}`)
+    if ('go' in step || 'switchOrganization' in step) return slots
     const missing = called(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]
     const clash = step.name !== undefined && reads.has(step.name) ? [`${at}: the call is named "${step.name}", as a <FunctionData> of the flow's dialogs is; name it otherwise`] : []
     if (step.name !== undefined) data.add(step.name)

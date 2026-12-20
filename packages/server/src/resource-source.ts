@@ -9,7 +9,7 @@ type FieldSource = { schema: z.ZodType; meta: { readOnly: boolean; nullable: boo
 /** What the server needs from a resource builder; every `resource(...)` chain satisfies it. */
 export type ResourceSource = AccessSource & {
   readonly state: { fields?: Record<string, FieldSource | null> }
-  readonly validators: readonly ((record: any) => Array<{ field: string; message: string }> | undefined)[]
+  readonly validators: readonly ((record: any) => Array<{ field: string; path?: readonly (string | number)[]; message: string }> | undefined)[]
   /** What rewrites a create's or update's values before they are written (`.prepare()`), in order. */
   readonly preparers?: readonly Preparer<any>[]
   recordSchema(): z.ZodType

@@ -21,7 +21,7 @@ describe('secret masking', () => {
     const plain = maskedFailure(new Error('Key sk-"live"-42 was refused'), secrets) as Error
     expect(plain.message).toBe('Key •••••• was refused')
     const refusal = new ActionInputError({ api_key: 'sk-"live"-42 is no key' })
-    expect(maskedMessages(inputErrors(refusal, inputs), secrets)).toEqual({ api_key: '•••••• is no key' })
+    expect(maskedMessages(inputErrors(refusal, { name: 'connect', label: 'Connect', bulk: false, inputs }), secrets)).toEqual({ api_key: '•••••• is no key' })
     const api = maskedFailure(new ApiError({ type: 'urn:protobase:problem:invalid', title: 'Invalid', status: 400, detail: 'Bad key sk-"live"-42' }), secrets)
     expect(api).toBeInstanceOf(ApiError)
     expect((api as ApiError).message).toBe('Bad key ••••••')

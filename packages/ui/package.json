@@ -19,6 +19,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./frame": "./src/frame.ts",
+    "./frame.css": "./src/frame.css",
     "./theme.css": "./src/theme.css",
     "./styles.css": "./src/styles.css"
   },
@@ -34,6 +36,8 @@
     "access": "public",
     "exports": {
       ".": "./dist/index.js",
+      "./frame": "./dist/frame.js",
+      "./frame.css": "./dist/frame.css",
       "./theme.css": "./dist/theme.css",
       "./styles.css": "./dist/styles.css"
     },

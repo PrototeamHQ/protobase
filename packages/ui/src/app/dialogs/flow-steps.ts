@@ -1,6 +1,7 @@
 import type { DialogButton, FlowStep } from '@protobase/schema'
 
-export type CallStep = Extract<FlowStep, { call: string }>
+/** A step a button runs before the next dialog: a call, or a switch of the session's organization. */
+export type CallStep = Extract<FlowStep, { call: string }> | Extract<FlowStep, { switchOrganization: string }>
 
 export type GoStep = Extract<FlowStep, { go: unknown }>
 

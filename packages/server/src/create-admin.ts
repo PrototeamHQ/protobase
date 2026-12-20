@@ -5,7 +5,7 @@ import type { JWTPayload } from 'jose'
 import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
-import { consentPath, guestCallsPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
+import { consentPath, guestCallsPath, strongSignInPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
 import { aiModel } from './ai/ai-model'
 import { hasAiActions, hasAiFields } from './ai/ai-fields'
 import { fillHook } from './ai/fill-hook'
@@ -50,6 +50,7 @@ import { customStepInstructions, workflowInstructions } from './workflows/mcp/wo
 import { checkFlows, dialogOpeners } from './check-flows'
 import { expandConfigTrees } from './named-trees'
 import { checkAppShell } from './shell/check-app-shell'
+import { checkPageActions } from './no-record-actions/page-actions'
 import { checkSessionFacts } from './shell/check-session-facts'
 import { joinShells, shellTrees } from './shell/join-shells'
 import { statusSignIn } from './shell/status-sign-in'
@@ -111,6 +112,7 @@ import { pushJob } from './notifications/push-job'
 import { onDoNotDisturb } from './status/do-not-disturb'
 import { checkStatusAuth, statusNames, type StatusOptions } from './status/options'
 import { statusRoutes } from './status/routes'
+import { strongSignInRoutes } from './strong-sign-in-route'
 import { consentCaller, consentRoutes, type ConsentSource } from './consent/consent-routes'
 import { remoteConsent } from './consent/remote-consent'
 import { appRelaySettings } from './relay/relay-switch'
@@ -414,13 +416,16 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const resourceModels = Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
   const pageCheck = {
     models: resourceModels,
+    // A flow's switch step needs organizations to switch between
+    organizations: Boolean(auth?.organizations),
     actions: (resource: string) => new Set(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.map((action) => action.name))),
     createPages: new Set(viewModels.filter((view) => view.create).map((view) => view.resource)),
     functions: new Set(Object.keys(apiFunctions)),
     reveals: (resource: string) => new Set(Object.keys(registry.entries.find((entry) => entry.name === resource)?.source.computedReveals ?? {})),
   }
   checkPages([...pageModels, accountModel], pageCheck)
-  const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages })
+  checkPageActions(pageModels, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), functions: pageCheck.functions })
+  const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages, organizations: pageCheck.organizations })
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkNavRows(viewModels, pageCheck)
@@ -689,6 +694,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
   if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables))))
+  // When the caller's own sign-in last proved a passkey or a second step, which a page's StepUp asks for
+  if (auth) app.route(strongSignInPath(systemPath), guarded((routes) => void routes.route('/', strongSignInRoutes())))
   // People's consent choices: kept in the app's own records, or read from the platform's consent provider
   const consentSource: ConsentSource | undefined = auth?.consentRecords
     ? { kind: 'records', db, settings: auth.consentRecords, limiter: deps.limiter, userIdOf: auth.userIdOf }
