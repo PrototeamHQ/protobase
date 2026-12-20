@@ -16,6 +16,10 @@ describe('heldDisables', () => {
     expect(heldDisables(disable, { isDefault: true, brand: 'visa', last4: '4242' })).toEqual([])
   })
 
+  it('says when a condition only explains, so the button looks enabled', () => {
+    expect(heldDisables([{ when: 'NOT isDefault', reason: 'Not yet.', looksEnabled: true }], { isDefault: false })).toEqual([{ reason: 'Not yet.', looksEnabled: true }])
+  })
+
   it('holds nothing without conditions or without a record', () => {
     expect(heldDisables(undefined, { isDefault: false })).toEqual([])
     expect(heldDisables(disable, undefined)).toEqual([])
