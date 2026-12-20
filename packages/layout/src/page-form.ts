@@ -57,6 +57,11 @@ export type FormProps = {
    * operation's host: "Add storage pool on rack-1".
    */
   madeWith?: string
+  /**
+   * Sends only the inputs that show when it is sent: one a `Show` hides is left out, rather than sent with what it held
+   * when it was hidden, such as an NFS server typed before a local directory was picked.
+   */
+  clearHidden?: boolean
   children?: LayoutChildren
 }
 

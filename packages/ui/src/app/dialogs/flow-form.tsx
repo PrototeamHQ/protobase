@@ -86,6 +86,8 @@ export type FlowFormHandle = {
   answer: (name: string, answer: unknown) => void
   /** Shows a read's problems under the inputs they name, such as what a page form's checks found; none clears them. */
   readFailed: (name: string, errors: FormError[]) => void
+  /** The inputs that draw now, which a `Show` that hides one leaves out. */
+  drawn: ReadonlySet<string>
 }
 
 /** The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it opened, by input. */
@@ -148,6 +150,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
     fail: (failed) => setSources((current) => ({ ...current, call: failed })),
     answer: answered,
     readFailed,
+    drawn: new Set(drawn.keys()),
   }
   return <FlowFormContext.Provider value={form}>{children(handle)}</FlowFormContext.Provider>
 }
