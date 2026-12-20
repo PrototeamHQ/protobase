@@ -31,9 +31,11 @@ export type DialogProps = {
   button?: false
   /**
    * Stays open once its calls ran, with Close alone, its children reading what they answered as `@data.<name>` and
-   * `@form.sent`, such as "The move is on its way" under a `Show when="@form.sent"`.
+   * `@form.sent`, such as "The move is on its way" under a `Show when="@form.sent"`; a condition over what its calls
+   * answered stays only while it holds, such as `@data.change.unchanged = true` for a plan change that left the app as
+   * it was, and else ends the flow as without it.
    */
-  stays?: boolean
+  stays?: boolean | string
   children?: LayoutChildren
 }
 
