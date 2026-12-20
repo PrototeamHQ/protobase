@@ -23,7 +23,7 @@ export const checkAppShell = (shell: ShellModel, input: ShellCheck): string[] =>
   for (const [name, read] of Object.entries(shell.data)) {
     if (!input.functions.has(read.function)) problems.push(`data "${name}": reads "${read.function}", which is no API function of the app`)
   }
-  const trees = [...shell.topBar.map((tree) => ({ at: 'topBar', tree })), ...shell.banner.map((tree) => ({ at: 'banner', tree }))]
+  const trees = [...shell.topBar.map((tree) => ({ at: 'topBar', tree })), ...(shell.topBarEnd ?? []).map((tree) => ({ at: 'topBarEnd', tree })), ...shell.banner.map((tree) => ({ at: 'banner', tree }))]
   for (const { at, tree } of trees) {
     const found = treeFindings(tree, { ...input, data: [...data] })
     problems.push(...found.problems.map((problem) => `${at}: ${problem}`))

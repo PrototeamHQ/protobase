@@ -26,7 +26,7 @@ describe('joinShells', () => {
   })
 
   it('is empty without any, and gives its trees as pages', () => {
-    expect(joinShells([])).toEqual({ topBar: [], banner: [], actions: [], data: {}, signIn: {} })
+    expect(joinShells([])).toEqual({ topBar: [], topBarEnd: [], banner: [], actions: [], data: {}, signIn: {} })
     expect(shellTrees(shell({ topBar: Text({ children: 'A' }), banner: Text({ children: 'B' }) }).toShellModel()).map((page) => page.name)).toEqual(['shell-0', 'shell-1'])
   })
 })
