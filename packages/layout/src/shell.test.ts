@@ -27,7 +27,21 @@ describe('shell', () => {
 
   it('refuses a read whose name @data cannot take, or whose query has a slot', () => {
     expect(() => shell({ data: { Billing: { function: 'app-billing' } } })).toThrow('data: "Billing" is no read\'s name')
-    expect(() => shell({ data: { billing: { function: 'app-billing', query: { app: '{{id}}' } } } })).toThrow('data "billing": query "app" takes no {{…}}')
+    expect(() => shell({ data: { billing: { function: 'app-billing', query: { app: '{{id}}' } } } })).toThrow('data "billing": query "app" takes only {{@params.<name>}}, a query parameter of the page\'s address, as no record is around the shell')
+  })
+
+  it("fills a read's query from the page's address, and reads it again until a condition holds", () => {
+    const poll = { when: "@params.upgrade = 'done'", until: '@data.billing.subscribed = true', every: 2, times: 15 }
+    const data = { billing: { function: 'app-billing', query: { upgrade: '{{@params.upgrade}}', app: 'app-{{@params.app}}' }, poll } }
+    expect(shell({ data }).toShellModel().data).toEqual(data)
+  })
+
+  it('refuses a poll whose conditions read what it cannot, or whose numbers are out of range', () => {
+    const read = (poll: Record<string, unknown>) => () => shell({ data: { billing: { function: 'app-billing', poll: { when: "@params.upgrade = 'done'", until: '@data.billing.subscribed = true', every: 2, times: 15, ...poll } as never } } })
+    expect(read({ when: 'status = 1' })).toThrow('data "billing": poll "when" names status, but it reads @params.<name>, the page address only')
+    expect(read({ until: '@data.plans.any = true' })).toThrow('data "billing": poll "until" names @data.plans.any, but it reads @data.billing.<key>, its own answer, and @params.<name> only')
+    expect(read({ until: 'nope =' })).toThrow('data "billing": poll "until" is not a valid condition')
+    expect(read({ every: 0.5, times: 500 })).toThrow(['data "billing": poll "every" is how many seconds between reads, a whole number from 1 to 3600', '  - data "billing": poll "times" is how many reads at most, a whole number from 1 to 100'].join('\n'))
   })
 
   it('refuses a tree that is a page, or sets the address around every page', () => {
