@@ -100,6 +100,10 @@ export type FunctionDataProps = {
   query?: Record<string, string | number | boolean | null>
   /** Outside a form, the app's own sentence over a read that fails, such as "Could not read what would be promoted", in place of "Could not load". */
   failed?: Shown
+  /** Outside a form, `line`: a read that fails says only what the server said, in a red line, in place of a box with a title. */
+  failure?: 'line'
+  /** The line it shows while it first reads, such as "Loading…", in place of a spinner. */
+  loading?: Shown
   children?: LayoutChildren
 }
 
