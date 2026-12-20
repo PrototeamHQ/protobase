@@ -3,6 +3,7 @@ import { Switch } from '../primitives/switch'
 import { buttonClass } from '../primitives/button'
 import { Input } from '../primitives/input'
 import { Select } from '../primitives/select'
+import { Choices } from '../primitives/choices'
 import { Textarea } from '../primitives/textarea'
 import { cn } from '../lib/cn'
 import { ShownValue } from './pages/field-value'
@@ -98,6 +99,11 @@ const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo,
   if (isMarkdown(field, hints)) return <MarkdownEditor label={hints?.label ?? humanize(field.name)} invalid={invalid} placeholder={placeholder} value={String(value)} onChange={onChange} />
   if (isHtml(field, hints)) return <MarkdownEditor label={hints?.label ?? humanize(field.name)} invalid={invalid} placeholder={placeholder} value={String(value)} onChange={onChange} preview={htmlPreview} />
   if (field.type === 'mail_sender') return <MailSenderSelect field={field} value={value} invalid={invalid} onChange={onChange} />
+  if (field.type === 'enum' && hints?.valueDescriptions) {
+    // Values that say what they mean are offered as cards, each with its line
+    const options = (field.enumValues ?? []).map((option) => ({ value: option, label: enumLabel(option, hints.valueLabels), ...(hints.valueDescriptions?.[option] && { description: hints.valueDescriptions[option] }) }))
+    return <Choices name={field.name} label={hints.label ?? humanize(field.name)} options={options} value={String(value)} onChange={onChange} />
+  }
   if (field.type === 'enum') {
     return (
       <Select invalid={invalid} value={String(value)} onChange={(event) => onChange(event.target.value)}>
