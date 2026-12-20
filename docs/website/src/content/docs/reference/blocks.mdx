@@ -345,7 +345,7 @@ Up to `limit` records side by side, each a small card made from the children, wh
 | --- | --- |
 | `resource`, `filter`, `sort` | Which records, in which order. `resource` is required. |
 | `layout` | `row` (default), small cards side by side, or `list`, lines one under another. |
-| `rules` | With `layout="list"`, `false` parts the lines by space alone, with no rule between them, for lines that read as one group, such as the steps that unlock later. |
+| `rules` | With `layout="list"`, where rules part its lines: `false` parts them by space alone, for lines that read as one group, such as the steps that unlock later, and a condition over each line's record draws the rule above that line only while it holds, such as `"kind != 'waiting'"` for rules between the steps and none above the line of what waits. The first line has none above it. |
 | `limit` | How many; default 12. |
 | `title`, `description`, `actions` | The heading. |
 | `empty` | Text when nothing matches. |

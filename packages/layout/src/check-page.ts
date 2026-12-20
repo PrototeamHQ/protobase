@@ -159,6 +159,14 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'Progress':
       for (const name of [node.props.value, node.props.max]) if (typeof name === 'string') path(name)
       break
+    // Where a list's rules go reads each line's record, as its children do
+    case 'CardRow':
+      if (typeof node.props.rules === 'string') {
+        const found = conditionFindings(node.props.rules, { models, scope: childScope(node, scope), params })
+        problems.push(...found.problems.map((problem) => `rules: ${problem}`))
+      }
+      if (node.props.rules !== undefined && node.props.layout !== 'list') problems.push('rules: only a list parts its lines by rules; give it layout="list"')
+      break
     case 'Table':
       for (const column of ((node.props.columns as TableColumn[] | undefined) ?? []).map(columnName)) {
         if (model && !Object.hasOwn(model.fields, column)) problems.push(`unknown column "${column}" on ${model.name}`)
