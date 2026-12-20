@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bytesText, exactBytesText } from './bytes-format'
+import { bytesText, byteUnitsOf, exactBytesText } from './bytes-format'
 
 describe('bytesText', () => {
   it('writes a count in the largest binary unit it fills, one decimal below ten of it', () => {
@@ -9,6 +9,18 @@ describe('bytesText', () => {
     // A whole amount below ten keeps its decimal, as one with a fraction shows it
     expect(bytesText(1024 ** 3, 'en')).toBe('1.0 GiB')
     expect(bytesText(3 * 1024 ** 3, 'nl')).toBe('3,0 GiB')
+  })
+
+  it('writes a count in decimal units of 1000 when asked, by the same rule', () => {
+    expect(bytesText(1_500, 'en', 'decimal')).toBe('1.5 KB')
+    expect(bytesText(12_300_000, 'en', 'decimal')).toBe('12 MB')
+    expect(bytesText('1250000000', 'nl', 'decimal')).toBe('1,3 GB')
+    expect(bytesText(1_000_000_000, 'en', 'decimal')).toBe('1.0 GB')
+    expect(bytesText(999, 'en', 'decimal')).toBe('999 bytes')
+  })
+
+  it('takes its units from the field format', () => {
+    expect([byteUnitsOf('bytes'), byteUnitsOf('decimal-bytes'), byteUnitsOf('duration'), byteUnitsOf(undefined)]).toEqual(['binary', 'decimal', undefined, undefined])
   })
 
   it('writes a count below a KiB in words', () => {

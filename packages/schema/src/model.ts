@@ -427,9 +427,10 @@ export type AppAddress =
  * `absolute` and `compact` are carried in `/meta` for apps that render their own lists. `text` shows an enum as plain
  * words instead of its badge: its label, else its value with its first letter capitalised, `active` as `Active`.
  * `duration` shows a number of milliseconds in its largest unit, such as `850 ms`, `1.8 s` or `2 min 5 s`, after the
- * view's prefix, `for 1.8 s` with `.prefix('for ')`.
+ * view's prefix, `for 1.8 s` with `.prefix('for ')`; `seconds` shows it in seconds with one decimal, such as `125.0 s`.
+ * `decimal-bytes` shows a whole number of bytes as `bytes` does, in decimal units of 1000 instead, such as `1.5 GB`.
  */
-export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url' | 'text' | 'duration'
+export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'decimal-bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url' | 'text' | 'duration' | 'seconds'
 
 /**
  * The records a relation's picker offers in forms: those `filter` matches, an AIP-160 filter over the resource it points

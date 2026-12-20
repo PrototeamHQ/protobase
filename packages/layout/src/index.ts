@@ -153,8 +153,8 @@ export {
   type TextFormat,
   type UrlFieldProps,
 } from './inline-fields'
-export { bytesText, exactBytesText } from './bytes-format'
-export { durationText } from './duration-format'
+export { bytesText, byteUnitsOf, exactBytesText, type ByteUnits } from './bytes-format'
+export { durationText, secondsText, timeSpanText } from './duration-format'
 export { codeText } from './code-format'
 export { dateRangeText, defaultRangeSeparator } from './date-range-format'
 export { booleanFieldText, dateFieldText, isEmptyFieldValue, numberFieldText, safeFieldUrl, textFieldText, type DateTextInput } from './field-format'

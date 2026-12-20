@@ -70,6 +70,12 @@ describe('columnsFromModel', () => {
     expect(prefixed).not.toHaveProperty('currency')
   })
 
+  it('shows a whole number of bytes in a bytes column, in the units its format names', () => {
+    const sized = { ...model, fields: { disk: field('disk', 'bigint'), lag: field('lag', 'integer') } } as unknown as ResourceModel
+    const hinted = { resource: 'orders', fields: { disk: { format: 'bytes' }, lag: { format: 'decimal-bytes' } }, list: { columns: ['disk', 'lag'] } } as unknown as ViewModel
+    expect(columnsFromModel(sized, hinted).map(({ kind, byteUnits }) => ({ kind, byteUnits }))).toEqual([{ kind: 'bytes', byteUnits: 'binary' }, { kind: 'bytes', byteUnits: 'decimal' }])
+  })
+
   it("links a text column of addresses, but not the title's, which links to the record", () => {
     const people = { ...model, fields: { name: field('name', 'text'), email: field('email', 'text'), phone: field('phone', 'text') } } as unknown as ResourceModel
     const hinted = { resource: 'orders', fields: { name: { format: 'url' }, email: { format: 'email' }, phone: { format: 'code' } }, list: { columns: ['name', 'email', 'phone'] } } as unknown as ViewModel
