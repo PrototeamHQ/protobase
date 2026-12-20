@@ -6,7 +6,8 @@ const files = resource('files')
   .table('files')
   .fields({ id: f.integer().readOnly(), verdict: f.enum(['pending', 'approved', 'changes_requested']), review_note: f.text().optional(), name: f.text() })
   .primaryKey((r) => r.id)
-const models = { files: files.toModel() }
+const gos = resource('gos').table('gos').fields({ id: f.integer().readOnly(), undecided: f.integer() }).primaryKey((r) => r.id)
+const models = { files: files.toModel(), gos: gos.toModel() }
 const functions = new Set(['notify-author'])
 
 const withRule = (rule: FieldChangeRule, field: 'verdict' | 'name' = 'verdict') => view<typeof files>('files').fields((r) => ({ [field]: r[field].onChange([rule]) })).toModel()
@@ -21,5 +22,11 @@ describe('checkChangeRules', () => {
     expect(() => checkChangeRules([withRule({ label: 'Rename' }, 'name')], { models, functions })).toThrow('View "files" field "name" onChange rule 1: "name" is text, but a change rule takes a choice field')
     expect(() => checkChangeRules([withRule({ label: 'Ask', fields: ['nope', 'id'] })], { models, functions })).toThrow(/fields: "nope" is no field of files[\s\S]*fields: "id" is read-only/)
     expect(() => checkChangeRules([withRule({ label: 'Tell', when: 'stage = 1', then: [{ call: 'missing' }] })], { models, functions })).toThrow(/unknown field "stage" on files[\s\S]*then: .*missing/)
+  })
+
+  it("reads the record page's own record of root as @root", () => {
+    expect(() => checkChangeRules([withRule({ label: 'Approve the last', root: 'gos', when: "verdict = 'approved' AND @root.undecided = 1", confirm: 'This starts the go.' })], { models, functions })).not.toThrow()
+    expect(() => checkChangeRules([withRule({ label: 'Approve the last', root: 'gos', when: '@root.left = 1' })], { models, functions })).toThrow(/"when" reads @root.left: .*left/)
+    expect(() => checkChangeRules([withRule({ label: 'Approve the last', root: 'go', when: '@root.undecided = 1' })], { models, functions })).toThrow('root: unknown resource "go"')
   })
 })

@@ -15,7 +15,7 @@ import { text } from '../../list-edit/messages'
 import { useAdminMeta } from '../../meta-gate'
 import { useActionRan } from '../action-ran'
 import { useLayoutRecord } from '../record-scope'
-import { useRefreshResource } from '../use-layout-data'
+import { useRefreshPage, useRefreshResource } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
 
 /**
@@ -33,11 +33,18 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
   const refresh = useRefreshResource()
   const follow = useFollowRule()
   const heard = useActionRan()
-  // What this block saved since the record was read, and the ETag it saved it at
-  const [saved, setSaved] = useState<{ values: Record<string, unknown>; etag?: string }>({ values: {} })
+  const refreshPage = useRefreshPage()
+  // What this block saved of which record since it was read, and the ETag it saved it at
+  const [kept, setSaved] = useState<{ of: string; from?: string; values: Record<string, unknown>; etag?: string }>({ of: '', values: {} })
   // The server refuses one outside a record as it starts
   if (!scope) return null
   const { model } = scope
+  // What it saved of another record, such as the one a ShownFile showed before, is no value of this one, nor of a
+  // version of this one read since that is neither the one it saved over nor the one it saved
+  const of = JSON.stringify(scope.key)
+  const current = kept.of === of && (scope.etag === kept.from || scope.etag === kept.etag)
+  const saved = current ? kept : { values: {} as Record<string, unknown>, etag: undefined }
+  const from = scope.etag
   const field = model.fields[source]
   if (!field) return null
   const hints = views[model.name]?.fields[source]
@@ -47,16 +54,17 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
 
   // One write of the values, patch values by field; resolves to the record as saved, or to nothing when refused
   const save = async (values: Record<string, unknown>) => {
-    setSaved((current) => ({ ...current, values: { ...current.values, ...values } }))
+    setSaved({ of, ...(from && { from }), values: { ...saved.values, ...values }, ...(saved.etag && { etag: saved.etag }) })
     try {
       const stored = await client.update(model.name, recordKey(model, scope.record), values, saved.etag ?? scope.etag ?? '*')
-      setSaved({ values: Object.fromEntries(Object.keys(values).map((name) => [name, stored.record[name]])), ...(stored.etag && { etag: stored.etag }) })
-      void refresh(model.name)
+      setSaved({ of, ...(from && { from }), values: Object.fromEntries(Object.keys(values).map((name) => [name, stored.record[name]])), ...(stored.etag && { etag: stored.etag }) })
+      // The same write may change the page's own record, such as a go its last verdict decides, so the page reads again too
+      void Promise.all([refresh(model.name), refreshPage()])
       heard?.({ name: `edit_${source}`, label: shownLabel, bulk: false } satisfies ActionModel, scope)
       return stored.record as Record<string, unknown>
     } catch (error) {
       if (!isApiError(error)) throw error
-      setSaved({ values: {} })
+      setSaved({ of, values: {} })
       toast.show({ state: 'error', title: text(error.status === 412 ? 'changedBySomeoneElse' : 'couldNotSave'), description: error.errors.find((entry) => entry.field === source)?.message ?? error.message })
       return
     }

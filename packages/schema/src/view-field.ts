@@ -66,6 +66,7 @@ export class FieldView<N extends string = string, V = unknown> {
       const at = `rule ${index + 1}`
       if (typeof rule.label !== 'string' || rule.label.trim() === '') return [`${at} needs a label, the dialog's title`]
       if (rule.fields?.includes(this.name)) return [`${at} asks for the field itself, whose new value it writes`]
+      if (rule.when?.includes('@root.') && rule.root === undefined) return [`${at} reads @root: name the record page's resource with root`]
       return (rule.then ?? []).flatMap((step) => ('dialog' in step || 'switchOrganization' in step ? [`${at}: then takes calls and a go step only`] : []))
     })[0]
     if (problem) throw new Error(`Field "${this.name}": .onChange() ${problem}`)
