@@ -12,7 +12,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'passwordFill' | 'dialogFocus' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards' | 'progressShow' | 'stepUpWords'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'passwordFill' | 'dialogFocus' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards' | 'progressShow' | 'stepUpWords' | 'numberFormat'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -250,7 +250,7 @@ const specs: Record<string, BlockSpec> = {
   Details: { children: true, props: { open: optional('boolean'), name: optional('text') } },
   Summary: { children: true, props: { openText: optional('text') } },
   TextField: { children: false, props: { ...inlineField, format: optional('textFormat'), locales: optional('locales') } },
-  NumberField: { children: false, props: { ...inlineField, ...intl } },
+  NumberField: { children: false, props: { ...inlineField, ...intl, format: optional('numberFormat') } },
   DateField: { children: false, props: { ...inlineField, ...intl, showDate: optional('boolean'), showTime: optional('boolean'), format: optional('dateFormat') } },
   DateRangeField: { children: false, props: { ...inlineField, ...intl, to: required('text'), sameYear: optional('intlOptions'), separator: optional('text') } },
   BooleanField: { children: false, props: { ...inlineField, valueLabelTrue: optional('text'), valueLabelFalse: optional('text') } },
@@ -394,6 +394,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   ],
   dateFormat: oneOf(['relative', 'relative-short']),
   textFormat: oneOf(['country', 'currencySign']),
+  numberFormat: oneOf(['duration', 'seconds', 'bytes', 'decimal-bytes']),
   graphLayout: oneOf(['layered', 'force']),
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
