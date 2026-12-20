@@ -1831,7 +1831,17 @@ export type ActionModel = {
     | true
     | {
         /** Tags of its own beside the app's, such as `{ button: 'open_button' }`. */
-        tags: Record<string, string>
+        tags?: Record<string, string>
+        /**
+         * Refusals that are no fault to report, by their problem's slug or HTTP status, such as `['unauthenticated',
+         * 'trial-ended', '409']`: a failure of one of them is shown, not reported.
+         */
+        except?: string[]
+        /**
+         * Contexts the report carries, by name, each of keys and values, such as `{ open: { app: '{{id}}', button:
+         * 'app-list' } }`, their `{{field}}` slots filled from the record the flow runs on.
+         */
+        contexts?: Record<string, Record<string, string>>
       }
 }
 

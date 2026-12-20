@@ -1,7 +1,7 @@
 import type { Meta } from '@protobase/client'
 import { firstPartyCodeKey, redactSecrets } from '@protobase/schema/internal'
 
-type Capture = (error: unknown, componentStack?: string, tags?: Readonly<Record<string, string>>) => void
+type Capture = (error: unknown, componentStack?: string, tags?: Readonly<Record<string, string>>, contexts?: Readonly<Record<string, Record<string, string>>>) => void
 
 let loading: Promise<void> | undefined
 let capture: Capture | undefined
@@ -26,7 +26,10 @@ export const startErrorReporting = ({ dsn, environment, release, tags }: NonNull
       ],
       beforeSend: (event) => redactSecrets(event),
     })
-    capture = (error, componentStack, tags) => sentry.captureException(error, componentStack || tags ? { ...(componentStack && { contexts: { react: { componentStack } } }), ...(tags && { tags: { ...tags } }) } : undefined)
+    capture = (error, componentStack, tags, contexts) => {
+      const shown = { ...contexts, ...(componentStack && { react: { componentStack } }) }
+      sentry.captureException(error, Object.keys(shown).length > 0 || tags ? { ...(Object.keys(shown).length > 0 && { contexts: shown }), ...(tags && { tags: { ...tags } }) } : undefined)
+    }
   })
   return loading
 }
@@ -36,6 +39,7 @@ export const reportRenderError = (error: unknown, componentStack?: string | null
 
 /**
  * Reports an error the app handled but someone has to fix, such as the push service refusing the app, with `tags` of
- * its own beside the app's, such as the button it came from; nothing before error reporting started.
+ * its own beside the app's, such as the button it came from, and `contexts` that describe it, such as the app it was
+ * about; nothing before error reporting started.
  */
-export const reportError = (error: unknown, tags?: Readonly<Record<string, string>>) => capture?.(error, undefined, tags)
+export const reportError = (error: unknown, tags?: Readonly<Record<string, string>>, contexts?: Readonly<Record<string, Record<string, string>>>) => capture?.(error, undefined, tags, contexts)
