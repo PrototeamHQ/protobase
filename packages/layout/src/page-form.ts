@@ -2,6 +2,7 @@ import type { AppAddress } from '@protobase/schema'
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
 import type { LayoutChildren, LayoutNode } from './node'
+import type { CountedText } from './counted-text'
 
 // A form on a page: the inputs a dialog takes, outside one, and a submit that calls an API function or creates records
 // of a resource, then shows what it answered (`Answered`) or goes where its answer says.
@@ -19,7 +20,8 @@ type Shown = string | LayoutNode
  * slots read the answer, in a new tab with `newTab`.
  */
 export type FormProps = {
-  submit: Shown
+  /** Its button; with `{ one, other }`, the text for how many records it makes, one for each item of `each`, `#` the number. */
+  submit: Shown | CountedText
   call?: string
   body?: Record<string, unknown>
   create?: string

@@ -1,4 +1,4 @@
-import type { CreatePageProps } from '@protobase/layout'
+import { countedText, type CreatePageProps } from '@protobase/layout'
 import { ErrorBanner } from '../../error-banner'
 import { propsOf, type BlockProps } from '../../pages/blocks/block-props'
 import { Problem } from '../../pages/problem'
@@ -16,10 +16,18 @@ const shown = (value: unknown) => (typeof value === 'string' ? value : undefined
 export const CreatePageBlock = ({ node, children }: BlockProps) => {
   const session = useCreateSession()
   if (!session) return <Problem>{text('outsideCreate', { type: 'CreatePage' })}</Problem>
-  const { title, submit } = propsOf<CreatePageProps>(node)
-  const { resource: _resource, values: _values, defaultsFailure, count: _count, ...frame } = session
+  const { title, submit, errorTitle, cancel } = propsOf<CreatePageProps>(node)
+  const { resource: _resource, values: _values, defaultsFailure, count, onCancel, ...frame } = session
+  // The button says how many it makes, when it says it for one and for several
+  const button = countedText(submit, count?.value ?? 1)
   return (
-    <CreateFormFrame {...frame} {...(shown(title) !== undefined && { title: shown(title) })} {...(shown(submit) !== undefined && { submit: shown(submit) })}>
+    <CreateFormFrame
+      {...frame}
+      {...(cancel !== false && { onCancel })}
+      {...(shown(title) !== undefined && { title: shown(title) })}
+      {...(button !== undefined && { submit: button })}
+      {...(shown(errorTitle) !== undefined && { errorTitle: shown(errorTitle) })}
+    >
       {defaultsFailure !== undefined && (
         <div className="py-4">
           <ErrorBanner title={text('defaultsNotRead')} error={defaultsFailure} />

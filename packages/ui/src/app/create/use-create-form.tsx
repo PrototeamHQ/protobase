@@ -82,6 +82,8 @@ export type CreateFormOptions = {
   clears?: Readonly<Record<string, readonly string[]>>
   /** The fields no condition lets show, which a create page that clears what it hides sends empty. */
   hidden?: ReadonlySet<string>
+  /** The title of a failure to create, in place of "Could not save", as a create page's `errorTitle` says. */
+  failureTitle?: string
   /** An API function the answers are posted to as they change, whose answer's `errors` say what is wrong, as a create page's `validate` says. */
   validate?: string
 }
@@ -116,7 +118,7 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
  * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields, validate }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields, validate, failureTitle }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -125,7 +127,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const queryClient = useQueryClient()
   const { fields: fieldTypes } = useProjectUi()
   const noun = view?.names?.singular ?? humanize(resource)
-  const feedback = useLiveSave(mode ?? view?.saveFeedback ?? 'toast', text('subject', { noun }))
+  const feedback = useLiveSave(mode ?? view?.saveFeedback ?? 'toast', text('subject', { noun }), failureTitle)
   const shape = createSections(model, view, { details: text('details'), otherFields: text('otherFields') })
   const names = asked ?? shape.flatMap((section) => section.fields)
   const [draft, setDraft] = useState<Draft>(() => initialDraft(model, names, values))
