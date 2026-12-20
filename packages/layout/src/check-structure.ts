@@ -217,9 +217,12 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pa
 
 // A `Show`'s or `Match`'s condition parses; its `{{path}}` slots stand in for values, which the page fills before it evaluates the condition
 const conditionProblems = (node: LayoutNode): string[] => {
-  if ((node.type !== 'Show' && node.type !== 'Match' && node.type !== 'Refresh') || typeof node.props.when !== 'string') return []
-  const parsed = parseCondition(sampleSlots(node.props.when).text)
-  return parsed.ok ? [] : [`"when" is not a valid condition: ${parsed.message}`]
+  if (node.type !== 'Show' && node.type !== 'Match' && node.type !== 'Refresh') return []
+  return (['when', 'until'] as const).flatMap((prop) => {
+    if (typeof node.props[prop] !== 'string') return []
+    const parsed = parseCondition(sampleSlots(node.props[prop]).text)
+    return parsed.ok ? [] : [`"${prop}" is not a valid condition: ${parsed.message}`]
+  })
 }
 
 /**

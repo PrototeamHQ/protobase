@@ -172,7 +172,7 @@ const specs: Record<string, BlockSpec> = {
   RecordRepeater: { children: true, props: {} },
   LinkedRecord: { children: true, reads: { resource: 'reference' }, props: { source: required('text'), reference: required('text'), link: optional('referenceLink'), empty: optional('shown') } },
   Show: { children: true, props: { when: required('text'), fallback: optional('content') } },
-  Refresh: { children: true, props: { every: required('integer'), when: optional('text') } },
+  Refresh: { children: true, props: { every: required('integer'), when: optional('text'), until: optional('text'), times: optional('integer'), ranOut: optional('elements') } },
   StepUp: { children: true, props: { minutes: optional('integer') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
