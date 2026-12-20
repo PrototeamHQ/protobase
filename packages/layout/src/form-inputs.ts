@@ -54,6 +54,11 @@ export type InputProps = InputBase & {
    * short, as a field with `minlength` says it.
    */
   minLength?: number
+  /**
+   * Refuses an answer left out (with `required`) or no email address (with `type` `email`) in the browser's own words, as
+   * a field the browser checks says them, such as "Please fill out this field.", in place of Protobase's.
+   */
+  browserChecks?: boolean
   /** With `type` `number`, the browser's own number field with its arrows, which a screen reader calls a spin button, such as a port. */
   spin?: boolean
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */

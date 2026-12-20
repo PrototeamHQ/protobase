@@ -196,7 +196,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           setFailure(undefined)
           setPressed(undefined)
           setPressFailed(undefined)
-          if (form.busy || !form.check()) return
+          // One that sends without the inputs' checks, such as a test, skips them, as a button outside a form would
+          if (form.busy || (button.checks !== false && !form.check())) return
           setPressing(at)
           // Its run is the form's send too, which `@form.sending`, `@form.sent` and `@form.failed` read
           form.report('sending')

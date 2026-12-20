@@ -97,6 +97,7 @@ export type {
   ShowWhen,
   RecordWhen,
   ActionModel,
+  StepUpWording,
   ActionRun,
   FlowStep,
   DialogButton,

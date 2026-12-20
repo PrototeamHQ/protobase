@@ -25,6 +25,12 @@ const addPool = page(
   }),
 )
 
+// The same with its problems shown at once, an empty name's too
+const addPoolAtOnce = page(
+  'add-pool-at-once',
+  Page({ title: 'Add storage pool', children: Form({ submit: 'Add', call: 'add_pool', validate: 'check_pool', validateEmpty: true, children: [Input({ name: 'name', label: 'Name' }), Input({ name: 'path', label: 'Directory on each host' })] }) }),
+)
+
 const checkPool = (body: Record<string, unknown>) => ({
   errors: {
     ...(!/^[A-Za-z0-9._-]+$/.test(String(body.name ?? '')) && { name: 'Use letters, digits, ., _ and -' }),
@@ -34,9 +40,9 @@ const checkPool = (body: Record<string, unknown>) => ({
 
 const posts: unknown[] = []
 
-const Lab = () => {
+const Lab = ({ url = '/add-pool' }: { url?: string }) => {
   const [api] = useState(() => {
-    const base = fakeApi({ resources: [], pages: [addPool.toModel()], rows: {} })
+    const base = fakeApi({ resources: [], pages: [addPool.toModel(), addPoolAtOnce.toModel()], rows: {} })
     const invoke = async (name: string, options?: InvokeOptions) => {
       if (name === 'check_pool') return checkPool((options?.body ?? {}) as Record<string, unknown>)
       posts.push(options?.body)
@@ -46,7 +52,7 @@ const Lab = () => {
   })
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/add-pool" workspace="Ana's lab" />
+      <App client={api.client} auth={session} initialUrl={url} workspace="Ana's lab" />
     </div>
   )
 }
@@ -77,3 +83,14 @@ export const CheckedChecks: StoryObj = {
 }
 
 export const OnAPhone: StoryObj = { ...CheckedChecks, name: 'On a phone', tags: ['play', 'phone'] }
+
+export const AtOnce: StoryObj = {
+  name: 'A problem of an empty input shown as it draws (checks)',
+  render: () => <Lab url="/add-pool-at-once" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByText('Use letters, digits, ., _ and -')).toBeVisible())
+    await waitFor(() => expect(canvas.getByText('A full path, such as /srv/vms')).toBeVisible())
+  },
+}
