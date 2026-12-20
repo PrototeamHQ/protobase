@@ -103,6 +103,7 @@ export const OnAPhoneChecks: StoryObj = {
   tags: ['play', 'phone', '!dev'],
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Open navigation' }))
-    await checkRows(canvasElement.ownerDocument.body)
+    // The drawer is modal: the page under it, whose list draws the same records as cards, is not read while it is open
+    await checkRows(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Navigation' }))
   },
 }
