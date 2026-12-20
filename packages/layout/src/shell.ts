@@ -15,11 +15,13 @@ import type { LayoutNode } from './node'
 export type SignInNoticeLink = { label: string; href: string; action?: never } | { label: string; action: string; href?: never }
 
 /**
- * A line above the sign-in form, with buttons under it (`SignInNoticeLink`), such as "This is a demo: sign in with the
- * account filled in." With `when`, a condition on the sign-in page's reads (`signIn.data`), such as
- * `@data.demo.open = true`, it shows only once a read answered so.
+ * A notice above the sign-in form, with buttons under it (`SignInNoticeLink`), such as "This is a demo: sign in with the
+ * account filled in." Its `text` may hold several lines, one per `\n`, and parts in bold between `**`, such as
+ * `You are a guest of **Acme**.\nYour access ends **tomorrow**.` With `when`, a condition on the sign-in page's reads
+ * (`signIn.data`), such as `@data.demo.open = true`, it shows only once a read answered so. With `place: 'bar'` it sits
+ * in a bar across the top of the page, its buttons beside its text, rather than above the form.
  */
-export type SignInNotice = { text: string; links?: SignInNoticeLink[]; when?: string }
+export type SignInNotice = { text: string; links?: SignInNoticeLink[]; when?: string; place?: 'bar' }
 
 /** What the sign-in form comes filled in with, such as a demo app's shared account. What someone types replaces it. */
 export type SignInPrefill = { email?: string; password?: string }
@@ -114,6 +116,7 @@ const signInReadProblems = ({ data = {}, notice }: NonNullable<ShellOptions['sig
     ...(read.poll ? [`signIn.data "${name}": takes no poll`] : []),
   ]),
   ...(notice?.when === undefined ? [] : noticeWhenProblems(notice.when, new Set(Object.keys(data)))),
+  ...(notice?.place === undefined || notice.place === 'bar' ? [] : [`signIn.notice: "place" is bar, for a bar across the top of the page, or left out`]),
 ]
 
 const noticeWhenProblems = (when: string, reads: ReadonlySet<string>): string[] => {

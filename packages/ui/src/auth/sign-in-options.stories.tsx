@@ -35,3 +35,33 @@ export const DemoSignInOnPhone: StoryObj<SignInFormProps> = {
   ...DemoSignIn,
   tags: ['play', 'phone'],
 }
+
+const guest: Partial<SignInFormProps> = {
+  notices: [
+    { text: 'You are a guest of **Acme**.\nYour access ends **tomorrow at 17:00**.\nSign in with the code from your email.' },
+    { text: 'This is a demo of **Sales**.', place: 'bar', links: [{ label: 'Use this template', href: 'https://platform.example/templates/sales' }] },
+  ],
+}
+
+/** A notice of several lines with parts in bold, and one in a bar across the top of the page, its button beside it. */
+export const LinesAndBar: StoryObj<SignInFormProps> = {
+  name: 'A notice of several lines, and one in a bar above the page (checks)',
+  tags: ['play', '!dev'],
+  args: { onSubmit: fn(), ...guest },
+  render: (args) => <SignInForm {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const [bar, lines] = canvas.getAllByRole('note')
+    // The bar comes first, above the page's card and its heading
+    expect(bar).toHaveTextContent('This is a demo of Sales.')
+    expect(within(bar!).getByText('Sales').tagName).toBe('STRONG')
+    expect(within(bar!).getByRole('link', { name: 'Use this template' })).toBeVisible()
+    expect(bar!.compareDocumentPosition(canvas.getByRole('heading', { level: 1 })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Three lines, each a paragraph, with their bold parts
+    expect(lines!.querySelectorAll('p')).toHaveLength(3)
+    expect(within(lines!).getByText('Acme').tagName).toBe('STRONG')
+    expect(within(lines!).getByText('tomorrow at 17:00').tagName).toBe('STRONG')
+  },
+}
+
+export const LinesAndBarOnPhone: StoryObj<SignInFormProps> = { ...LinesAndBar, name: 'A notice of several lines, and a bar, on a phone', tags: ['play', 'phone'] }
