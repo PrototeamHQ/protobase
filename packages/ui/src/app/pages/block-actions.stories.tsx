@@ -23,6 +23,7 @@ const tree = Card({
   children: [
     FunctionData({ name: 'env', function: 'objective-env', query: { objective: '{{@root.id}}' }, children: FieldItems({ source: 'variables', children: RecordRepeater({ children: Row({ className: 'items-center gap-3', children: [TextField({ source: 'name' }), Action({ name: 'remove_variable' })] }) }) }) }),
     Action({ name: 'restart' }),
+    FunctionData({ name: 'promotion', function: 'objective-promotion', failed: 'Could not read what would be promoted', children: Text({ children: '{{summary}}' }) }),
     Action({ name: 'redeploy', failure: 'below', report: true }),
     Action({ name: 'cancel_plan', ask: 'popover', keep: 'Keep plan', variant: 'danger' }),
     Action({ name: 'add_samples', ran: 'Adding the sample data to {{title}}…' }),
@@ -55,6 +56,7 @@ const Objective = () => {
     const base = fakeApi({ resources: objectiveResources, views, rows: objectiveRows, dialogs }).client
     const invoke = async (name: string, options?: InvokeOptions) => {
       if (name === 'objective-env') return { variables: [{ name: 'API_KEY' }, { name: 'REGION' }] }
+      if (name === 'objective-promotion') throw new Error('The staging branch is gone')
       posts[name] = options?.body
       if (name === 'redeploy') throw new Error('The build server did not answer')
       return { ok: true }
@@ -112,7 +114,8 @@ export const FailureBelow: StoryObj = {
     const canvas = within(canvasElement)
     const redeploy = await canvas.findByRole('button', { name: 'Redeploy' })
     await userEvent.click(redeploy)
-    const said = await canvas.findByRole('alert')
+    // The page's failed read says so too, in a banner of its own
+    const said = (await canvas.findAllByRole('alert')).find((alert) => alert.textContent === 'The build server did not answer')!
     expect(said).toHaveTextContent('The build server did not answer')
     expect(redeploy.parentElement!.parentElement).toContainElement(said)
     expect(within(document.body).queryByText('Redeploy did not finish')).toBeNull()
@@ -170,5 +173,18 @@ export const AsksOnAPhone: StoryObj = {
     const sheet = within(await within(document.body).findByRole('dialog'))
     expect(sheet.getByRole('button', { name: 'Keep plan' })).toBeVisible()
     expect(sheet.getByRole('button', { name: 'Cancel plan' })).toBeVisible()
+  },
+}
+
+/** A read that fails says so in the app's own sentence, over what the server said. */
+export const ReadFailed: StoryObj = {
+  name: "A read that fails says so in the app's own words (checks)",
+  render: () => <Objective />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const said = (await canvas.findByText('Could not read what would be promoted')).closest('[role="alert"]')!
+    expect(within(said as HTMLElement).getByText('The staging branch is gone')).toBeVisible()
+    expect(canvas.queryByText('Could not load')).toBeNull()
   },
 }
