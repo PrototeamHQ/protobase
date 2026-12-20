@@ -27,6 +27,8 @@ export type LogStreamProps = Styled & {
    * reader scrolled up: a live log the page scrolls would jump on every new line. Off, the page grows with the log.
    */
   box?: boolean
+  /** `line`: a read that fails says only what the server said, in a red line, in place of a box titled "Could not load". */
+  failure?: 'line'
 }
 
 export const LogStream = defineBlock<LogStreamProps>('LogStream', false)
