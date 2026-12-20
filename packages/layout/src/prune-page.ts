@@ -25,6 +25,7 @@ import { pruneDiffNotes } from './diff-notes'
 import { isFrameNode } from './frame-node'
 import { pruneFrame } from './prune-frame'
 import { functionChoicesOf, treeScope } from './form-inputs'
+import { functionItemsOf } from './items-input'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
 import { pruneShownFile } from './shown-file'
@@ -253,6 +254,11 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
     case 'FieldInput':
       return scope.root === undefined || readable(String(node.props.source)) ? node : null
+    // Items a function answers only for who may call it
+    case 'ItemsInput': {
+      const called = functionItemsOf(node)?.function
+      return called === undefined || access.functions?.(called) ? node : null
+    }
     // Records to pick only for who may read them
     case 'RecordInput':
       return Object.hasOwn(access.models, String(node.props.resource)) ? node : null
