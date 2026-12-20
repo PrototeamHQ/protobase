@@ -12,7 +12,7 @@ import { propsOf, type BlockProps } from './block-props'
  */
 export const BoxBlock = ({ node, children, className }: BlockProps) => {
   const { current, label } = propsOf<BoxProps>(node)
-  const read = label === undefined ? {} : { role: 'img', 'aria-label': label }
+  const read: Record<string, string> = label === undefined ? {} : { role: 'img', 'aria-label': label }
   // Only one that may be current reads its condition, so a plain box draws anywhere, such as in a mail
   if (current === undefined) return <div className={className} {...read}>{children}</div>
   return <CurrentBox when={current} className={className} read={read}>{children}</CurrentBox>
