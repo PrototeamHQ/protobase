@@ -1,7 +1,8 @@
+import { declaredParams } from './declared-params'
 import type { LayoutNode } from './node'
 import { paramNamePattern, type Choice } from './page-params'
 import { selectBlocks, selectOf, selectResourceProp } from './select-blocks'
-import { walkTree } from './walk'
+import { label, walkTree } from './walk'
 
 // Where a page's parameters are declared, checked without the models: each name once, as a plain name, and a
 // `SelectInput`'s choices and default one value each.
@@ -31,7 +32,11 @@ const selectProblems = ({ type, props, children }: LayoutNode): string[] => {
 /** Problems of a page's parameters: names a page sets twice or that are no names, choices, defaults and `select`s. */
 export const pageParamProblems = (tree: LayoutNode): string[] => {
   const problems: string[] = []
-  const seen = new Set<string>()
+  // What the page reads from its address without drawing it is a name of the address too, which nothing on it sets
+  const read = declaredParams(tree)
+  for (const name of read) nameProblem('params', name).forEach((problem) => problems.push(`${label(tree)}: ${problem}`))
+  for (const name of new Set(read.filter((name, index) => read.indexOf(name) !== index))) problems.push(`${label(tree)}: params names "${name}" twice`)
+  const seen = new Set<string>(read)
   walkTree(tree, (node, { path }) => {
     const report = (problem: string) => problems.push(`${path}: ${problem}`)
     const builtIn = !node.custom
@@ -41,7 +46,8 @@ export const pageParamProblems = (tree: LayoutNode): string[] => {
     // A custom component's `select` is a name of the address as a built-in block's is
     if (!builtIn && typeof declared === 'string') nameProblem('select', declared).forEach(report)
     if (typeof declared !== 'string') return
-    if (seen.has(declared)) report(`the page parameter "${declared}" is set twice on the page; give each SelectInput and select a name of its own`)
+    if (read.includes(declared)) report(`the page parameter "${declared}" is one the Page reads from its address without drawing it; a SelectInput or select that sets it would draw it`)
+    else if (seen.has(declared)) report(`the page parameter "${declared}" is set twice on the page; give each SelectInput and select a name of its own`)
     seen.add(declared)
   })
   return problems

@@ -1,3 +1,4 @@
+import { declaredParams } from './declared-params'
 import type { Styled } from './blocks'
 import { defineBlock } from './create-node'
 import type { LayoutNode } from './node'
@@ -60,7 +61,8 @@ export const inputValue = (input: SelectInputProps, given: string | undefined): 
 
 /** The value of every `SelectInput` of a page, by `source`, from the parameters its address gives; `@params` reads these. */
 export const pageParamValues = (tree: LayoutNode, given: Readonly<Record<string, string>> = {}): Record<string, string> => {
-  const values: Record<string, string> = {}
+  // Those the page reads without drawing them hold what the address gives, as it gives it
+  const values: Record<string, string> = Object.fromEntries(declaredParams(tree).flatMap((name) => (Object.hasOwn(given, name) ? [[name, given[name]!]] : [])))
   for (const [source, input] of pageInputs(tree)) {
     const value = inputValue(input, Object.hasOwn(given, source) ? given[source] : undefined)
     if (value !== undefined) values[source] = value
