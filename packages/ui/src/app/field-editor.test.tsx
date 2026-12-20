@@ -84,3 +84,20 @@ describe('whether a form shows a field as a value', () => {
     expect(showsValue({ ...base, name: 'photo', type: 'file' }, undefined, true, false)).toBe(false)
   })
 })
+
+describe('an enum on a form', () => {
+  const os: FieldModel = { ...base, name: 'os_type', type: 'enum', enumValues: ['linux', 'windows11'], readOnly: false }
+  const edited = (hints?: FieldViewModel) => renderToStaticMarkup(<FieldEditor field={os} hints={hints} value="linux" stored={undefined} onChange={() => {}} />)
+
+  it('offers values that say what they mean as cards, each with its line', () => {
+    const html = edited({ valueLabels: { windows11: 'Windows 11' }, valueDescriptions: { windows11: 'UEFI with Secure Boot and a TPM 2.0' } })
+    expect(html).toContain('role="radiogroup"')
+    expect(html).toContain('>Windows 11</span>')
+    expect(html).toContain('UEFI with Secure Boot and a TPM 2.0')
+    expect(html).not.toContain('<select')
+  })
+
+  it('offers values without descriptions in a select', () => {
+    expect(edited()).toContain('<select')
+  })
+})
