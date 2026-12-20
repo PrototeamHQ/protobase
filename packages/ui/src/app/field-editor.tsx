@@ -4,6 +4,8 @@ import { buttonClass } from '../primitives/button'
 import { Input } from '../primitives/input'
 import { Select } from '../primitives/select'
 import { Choices } from '../primitives/choices'
+import { Segmented } from '../primitives/segmented'
+import type { FieldControl } from '@protobase/layout'
 import { Textarea } from '../primitives/textarea'
 import { cn } from '../lib/cn'
 import { ShownValue } from './pages/field-value'
@@ -55,13 +57,26 @@ export type FieldEditorProps = {
   record?: Record<string, unknown>
   /** The text a url field's link shows instead of its address while nobody may change it. */
   linkText?: string
+  /** How an enum or a boolean is offered instead of its usual control: `segmented`, side by side, a boolean as Yes and No. */
+  control?: FieldControl
   onChange: (value: unknown) => void
+}
+
+// An enum's values side by side, in their labels, or a boolean as Yes and No
+const SegmentedEditor = ({ field, hints, value, onChange }: Pick<FieldEditorProps, 'field' | 'hints' | 'value' | 'onChange'>) => {
+  const label = hints?.label ?? humanize(field.name)
+  if (field.type === 'boolean') {
+    const options = [{ value: 'true' as const, label: appText('yes') }, { value: 'false' as const, label: appText('no') }]
+    return <Segmented label={label} value={value === true ? 'true' : 'false'} options={options} onChange={(next) => onChange(next === 'true')} />
+  }
+  const options = (field.enumValues ?? []).map((option) => ({ value: option, label: enumLabel(option, hints?.valueLabels) }))
+  return <Segmented label={label} value={String(value)} options={options} onChange={onChange} />
 }
 
 // An HTML field's preview shows its source sanitised, as its record page does
 const htmlPreview = (source: string) => <Html source={source} />
 
-const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo, relationPicker, invalid, locked, placeholder, reveal, resource, record, linkText, onChange }: FieldEditorProps) => {
+const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo, relationPicker, invalid, locked, placeholder, reveal, resource, record, linkText, control, onChange }: FieldEditorProps) => {
   if (field.type === 'file') return <FileField field={field} hints={hints} resource={resource ?? ''} record={record} value={value} locked={locked || !resource} invalid={invalid} onChange={onChange} />
   if (field.sensitive) return <SensitiveField field={field} hints={hints} value={value} reveal={reveal} locked={locked || field.readOnly} invalid={invalid} placeholder={placeholder} onChange={onChange} />
   if (field.type === 'relation' && relationPicker && !field.readOnly && !locked) {
@@ -94,6 +109,7 @@ const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo,
   }
   // A value nobody may change here reads as the record page shows it: at full contrast, in its badge, relative when the view says
   if ((!isEditable(field) || locked)) return <div className="min-w-0 break-words py-1.5 text-foreground"><ShownValue field={field} value={stored} hints={hints ?? {}} linkText={linkText} /></div>
+  if (control === 'segmented' && (field.type === 'boolean' || field.type === 'enum')) return <SegmentedEditor field={field} hints={hints} value={value} onChange={onChange} />
   if (field.type === 'boolean') return <Switch checked={Boolean(value)} onChange={onChange} label={hints?.label ?? humanize(field.name)} />
   const multiline = Boolean(hints?.multiline) && field.type === 'text'
   if (isMarkdown(field, hints)) return <MarkdownEditor label={hints?.label ?? humanize(field.name)} invalid={invalid} placeholder={placeholder} value={String(value)} onChange={onChange} />

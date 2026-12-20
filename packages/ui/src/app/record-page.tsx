@@ -292,6 +292,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
             resource={model.name}
             record={stored.record}
             linkText={hint(name)?.format === 'url' ? linkTextOf(model, view, name, stored.record, related.labels) : undefined}
+            {...(own.control && { control: own.control })}
             onChange={(next) => pick(name, next)}
           />
         ) : (

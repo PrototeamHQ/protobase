@@ -101,3 +101,23 @@ describe('an enum on a form', () => {
     expect(edited()).toContain('<select')
   })
 })
+
+describe('a field offered side by side', () => {
+  const firmware: FieldModel = { ...base, name: 'firmware', type: 'enum', enumValues: ['uefi', 'bios'], readOnly: false }
+  const start: FieldModel = { ...base, name: 'start', type: 'boolean', readOnly: false }
+  const edited = (field: FieldModel, value: unknown, hints?: FieldViewModel) => renderToStaticMarkup(<FieldEditor field={field} hints={hints} value={value} stored={undefined} control="segmented" onChange={() => {}} />)
+
+  it("offers an enum's values in one row, in their labels, the chosen one pressed", () => {
+    const html = edited(firmware, 'bios', { valueLabels: { uefi: 'UEFI', bios: 'BIOS' } })
+    expect(html).toContain('role="group"')
+    expect(html).toMatch(/aria-pressed="true"[^>]*>BIOS/)
+    expect(html).not.toContain('<select')
+  })
+
+  it('offers a boolean as Yes and No', () => {
+    const html = edited(start, false)
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Yes/)
+    expect(html).toMatch(/aria-pressed="true"[^>]*>No/)
+    expect(html).not.toContain('role="switch"')
+  })
+})

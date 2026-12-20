@@ -135,6 +135,18 @@ describe('createPageFindings', () => {
     expect(createPageFindings(form, view, input).problems).toEqual([`<CreatePage> › <Connect name="host">: "host" is a field of machines; name the connection apart from the fields, as its mark goes into the address beside theirs`])
   })
 
+  it('offers an enum or a boolean side by side, and refuses that control on a field of another type', () => {
+    const form = (
+      <CreatePage>
+        <FieldInput source="os_type" control="segmented" />
+        <FieldInput source="unattended" control="segmented" />
+        <FieldInput source="name" control="segmented" />
+      </CreatePage>
+    )
+    expect(createPageFindings(form, view, input).problems).toEqual(['<CreatePage> › <FieldInput source="name">: control segmented offers an enum\'s values or a boolean, and this field is text'])
+    expect(createPageProblems(<CreatePage><FieldInput source="os_type" control={'radio' as never} /></CreatePage>)[0]).toContain('"control" must be')
+  })
+
   it('makes several machines at once, numbering the names, and shows the password once they are made', () => {
     const form = (
       <CreatePage>

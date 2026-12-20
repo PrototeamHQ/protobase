@@ -1,7 +1,7 @@
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { treeFindings, type Findings, type PageCheckInput } from './check-page'
 import { structureProblems } from './check-structure'
-import { isCreatePageTree } from './create-page'
+import { fieldControlProblem, isCreatePageTree } from './create-page'
 import { isCreatable, type CreateSectionTitles } from './create-sections'
 import { defaultCreatePage } from './default-create-page'
 import { createFormNames, treeScope } from './form-inputs'
@@ -78,6 +78,8 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
     const field = Object.hasOwn(model.fields, name) ? model.fields[name] : undefined
     if (!field) problems.push(`${path}: "${name}" is no field of ${model.name}`)
     else if (!isCreatable(model, field, view.fields[name])) problems.push(`${path}: a new ${model.name} record takes no "${name}": it is read-only, its tenant, left off the create form, or JSON without a field type`)
+    const control = fieldControlProblem(node.props.control, field?.type)
+    if (control) problems.push(`${path}: ${control}`)
   }, { path: label(tree), scope: treeScope(tree) })
   const found = treeFindings(tree, input)
   return { problems: [...problems, ...found.problems], warnings: found.warnings }

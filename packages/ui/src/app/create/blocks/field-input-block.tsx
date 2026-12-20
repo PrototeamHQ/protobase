@@ -13,7 +13,7 @@ const shown = (value: unknown) => (typeof value === 'string' ? value : undefined
  */
 export const FieldInputBlock = ({ node }: BlockProps) => {
   const form = useRecordForm()
-  const { source, label, help } = propsOf<FieldInputProps>(node)
+  const { source, label, help, control } = propsOf<FieldInputProps>(node)
   if (!form) return <Problem>{text('outsideForm', { name: source })}</Problem>
-  return <>{form.input(source, { ...(shown(label) !== undefined && { label: shown(label) }), ...(shown(help) !== undefined && { help: shown(help) }) })}</>
+  return <>{form.input(source, { ...(shown(label) !== undefined && { label: shown(label) }), ...(shown(help) !== undefined && { help: shown(help) }), ...(control && { control }) })}</>
 }

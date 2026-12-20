@@ -1,3 +1,4 @@
+import { fieldControlProblem } from './create-page'
 import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel } from '@protobase/schema'
 import { addressErrors, fieldRefsIn, goError, rowButtonErrors } from '@protobase/schema/internal'
 import { pageFormProblems } from './page-form-check'
@@ -234,9 +235,13 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       break
     }
     // A create page's are checked against the resource it creates; a record page's show and edit the page's own record
-    case 'FieldInput':
-      if (scope.root !== undefined) path(String(node.props.source))
+    case 'FieldInput': {
+      if (scope.root === undefined) break
+      path(String(node.props.source))
+      const control = fieldControlProblem(node.props.control, models[scope.root]?.fields[String(node.props.source)]?.type)
+      if (control) problems.push(control)
       break
+    }
     case 'Select':
     case 'Checklist': {
       const from = functionChoicesOf(node)

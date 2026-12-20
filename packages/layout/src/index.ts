@@ -228,7 +228,7 @@ export { documentDefinition, documentName, isDocumentDefinition, type DocumentDe
 export { defineBlock } from './create-node'
 export { inlineFieldProblems } from './check-inline-fields'
 export { Answered, Form, formAnswerName, isFormNode, type AnsweredProps, type FormProps } from './page-form'
-export { CreatePage, FieldInput, Section, Steps, Step, FileInput, Connect, CreateCount, Created, createPageOnlyTypes, isCreatePageTree, type CreatePageProps, type FieldInputProps, type SectionProps, type StepsProps, type StepProps, type FileInputProps, type ConnectProps, type CreateCountProps, type CreatedProps } from './create-page'
+export { CreatePage, FieldInput, Section, Steps, Step, FileInput, Connect, CreateCount, Created, createPageOnlyTypes, isCreatePageTree, type CreatePageProps, type FieldInputProps, type FieldControl, type SectionProps, type StepsProps, type StepProps, type FileInputProps, type ConnectProps, type CreateCountProps, type CreatedProps } from './create-page'
 export { createSections, isCreatable, isEditable, type CreateSection, type CreateSectionTitles } from './create-sections'
 export { defaultCreatePage } from './default-create-page'
 export { createPageFindings, createPageProblems, drawsDefaultForm, servedCreatePage } from './check-create-page'
