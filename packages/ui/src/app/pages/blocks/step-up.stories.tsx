@@ -52,7 +52,7 @@ const ownWords = page(
     title: 'Security',
     children: Card({
       title: 'Keys',
-      children: StepUp({ minutes: 10, place: 'after', title: 'Confirm your sign-in', why: 'Changing keys needs a sign-in from the last {minutes} minutes.', confirmed: 'Signed in for {minutes} more minutes.', children: Action({ name: 'rotate', resource: 'keys' }) }),
+      children: StepUp({ minutes: 10, place: 'after', title: 'Confirm your sign-in', why: 'Changing keys needs a sign-in from the last {minutes} minutes.', confirmed: 'Signed in for {minutes} more minutes.', words: { authenticatorCode: 'Authenticator code', codeRefused: 'That code did not work.' }, children: Action({ name: 'rotate', resource: 'keys' }) }),
     }),
   }),
 )
@@ -113,6 +113,12 @@ export const OwnWords: StoryObj = {
     const confirm = await canvas.findByRole('region', { name: 'Confirm your sign-in' })
     expect(confirm).toHaveTextContent('Changing keys needs a sign-in from the last 10 minutes.')
     expect(canvas.getByRole('button', { name: 'Rotate all keys' }).compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Its inner words are the app's too, and so is a refused code's
+    expect(within(confirm).getByText('Authenticator code')).toBeVisible()
+    expect(within(confirm).queryByText('Code from your authenticator app')).toBeNull()
+    await userEvent.type(within(confirm).getAllByRole('textbox')[0]!, '654321')
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent('That code did not work.')
+    for (const box of within(confirm).getAllByRole('textbox')) await userEvent.clear(box)
     await userEvent.type(within(confirm).getAllByRole('textbox')[0]!, '123456')
     expect(await canvas.findByText('Signed in for 10 more minutes.')).toBeVisible()
   },

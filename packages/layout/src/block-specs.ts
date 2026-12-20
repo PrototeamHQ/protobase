@@ -6,12 +6,13 @@ import { focusNoticeLevels, focusZones } from './focus'
 import { isActionDisableList } from './action-disable'
 import { isTextLines } from './text-lines'
 import { parseCondition } from './condition'
+import { stepUpWordKeys } from './step-up'
 import { isCountedText } from './counted-text'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards' | 'progressShow'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards' | 'progressShow' | 'stepUpWords'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -182,7 +183,7 @@ const specs: Record<string, BlockSpec> = {
   LinkedRecord: { children: true, reads: { resource: 'reference' }, props: { source: required('text'), reference: required('text'), link: optional('referenceLink'), empty: optional('shown') } },
   Show: { children: true, props: { when: required('text'), fallback: optional('content') } },
   Refresh: { children: true, props: { every: required('integer'), when: optional('text'), until: optional('text'), times: optional('integer'), ranOut: optional('elements') } },
-  StepUp: { children: true, props: { minutes: optional('integer'), title: optional('text'), why: optional('text'), confirmed: optional('text'), place: optional('stepUpPlace') } },
+  StepUp: { children: true, props: { minutes: optional('integer'), title: optional('text'), why: optional('text'), confirmed: optional('text'), place: optional('stepUpPlace'), words: optional('stepUpWords') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
   Link: { children: true, props: { via: optional('linkVia'), href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), logoAlone: optional('boolean'), reload: optional('boolean') } },
@@ -408,6 +409,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   groupHold: oneOf(['running', 'answered']),
   groupLine: oneOf(['top', 'bottom', 'replace']),
   progressShow: oneOf(['percent']),
+  stepUpWords: [(value) => typeof value === 'object' && value !== null && !Array.isArray(value) && Object.entries(value).every(([key, word]) => (stepUpWordKeys as readonly string[]).includes(key) && typeof word === 'string' && word.trim() !== ''), `an object of words by ${stepUpWordKeys.join(', ')}`],
   selectCards: [(value) => value === true || value === false || value === 'radio' || value === 'ring', "true, false, 'radio' or 'ring'"],
   inputTransform: oneOf(['lowercase', 'uppercase']),
   logoTint: oneOf(['text']),
