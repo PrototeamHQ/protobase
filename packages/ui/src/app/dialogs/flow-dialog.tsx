@@ -5,6 +5,7 @@ import { Button } from '../../primitives/button'
 import { AnchoredAsk } from '../../primitives/anchored-ask'
 import { useIsDesktop } from '../../lib/use-media-query'
 import { AskAnchorProvider, useAskAnchor, type AskAnchor } from '../pages/ask-anchor'
+import { FlowEnded } from './flow-ended'
 import { ResponsiveDialog } from '../../primitives/responsive-dialog'
 import { useActionMailbox } from '../../mailbox/use-action-mailbox'
 import { ConfirmSignIn } from '../confirm-sign-in'
@@ -142,6 +143,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (error: unknown) => {
               if (!open.current) return
+              // A call that ends the flow in the app's words said so already: the dialog closes on it
+              if (error instanceof FlowEnded) return onDone()
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
               setFailure(error)
             },

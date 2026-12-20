@@ -8,6 +8,7 @@ import { mailboxProblemText } from '../../mailbox/mailbox-problem'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from './action-outcome'
+import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { useAppAddress } from '../use-app-address'
@@ -54,6 +55,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const handlerClient = useResourceClient(resource)
   const toast = useToast()
   const outcome = useActionOutcome()
+  const endOnFailure = useFlowEnding()
   const mailboxAction = useMailboxToastAction()
   const refreshResources = useRefreshResource()
   // A create action's resource reloads too, such as a related list of the records it makes
@@ -119,7 +121,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
         continue
       }
       const send = () => handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
-      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send())
+      // A call that says how the flow ends when it fails ends it so, in the app's words
+      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, (path) => scopeValue(scope, path), error)))
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached
@@ -168,6 +171,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const fail = (action: ActionModel, error: unknown) => {
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
+    // A flow a failed call ended has said so in the app's words
+    if (error instanceof FlowEnded) return
     // An `Action` block that shows its own failure takes it
     if (outcome.failed(error)) return
     const connect = mailboxAction(error)
