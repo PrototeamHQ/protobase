@@ -82,29 +82,25 @@ const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerC
 export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, calls, report, scope }: FunctionRoutesInput) => {
   const app = new Hono().basePath(basePath)
   app.onError(onError)
-  // An upgrade with a socket ticket signs in as the page that asked for it, only with a fresh one; the socket's checks
-  // sign in with what the ticket held again, as long as its session stands
-  const ticketed = new WeakMap<Request, Request>()
-  const upgradeCaller = async (request: Request, name: string, opening: boolean) => {
-    const opened = ticketed.get(request)
-    if (opened) return upgradeAuthenticate(opened)
+  // An upgrade with a socket ticket comes as the page that asked for it, with the ticket's parameters, only with a fresh
+  // one; the socket's checks sign in with what the ticket held again, as long as its session stands
+  const ticketed = async (request: Request, name: string) => {
+    if (!isUpgrade(request)) return request
     const ticket = new URL(request.url).searchParams.get('ticket')
-    if (!isSocketTicket(ticket)) return upgradeAuthenticate(request)
+    if (!isSocketTicket(ticket)) return request
     if (!socketTicketSecret) throw unauthorized('This app makes no socket tickets')
-    const signedIn = await ticketedRequest(socketTicketSecret, request, name, ticket, { opening })
-    ticketed.set(request, signedIn)
-    return upgradeAuthenticate(signedIn)
+    return ticketedRequest(socketTicketSecret, request, name, ticket)
   }
-  const sessionOf = (request: Request, name: string) => (isUpgrade(request) ? upgradeCaller(request, name, true) : authenticate(request))
-  const callerOf = async (request: Request, name: string): Promise<FunctionCaller> => {
-    const session = await sessionOf(request, name)
+  const sessionOf = (request: Request) => (isUpgrade(request) ? upgradeAuthenticate(request) : authenticate(request))
+  const callerOf = async (request: Request): Promise<FunctionCaller> => {
+    const session = await sessionOf(request)
     return { session, records: records(session), documents: documents(session) }
   }
   const call = (fn: ApiFunction, subject: string, work: () => Promise<Response>) => runCall(fn, subject, wake, work)
   const contextInput = { db, scope, channels, live, decryptField, personalMailer, ...(calls && { calls }) }
   // The caller as they would be now: refused, or changed, closes the socket so it reconnects as who they are.
   const recheckCaller = async (name: string, gate: FunctionGate, request: Request, first: Session) => {
-    const again = await upgradeCaller(request, name, false)
+    const again = await upgradeAuthenticate(request)
     requireGate(name, gate, again)
     if (!sameCaller(first, again)) throw forbidden('caller-changed', 'Your access changed: open the socket again')
   }
@@ -115,23 +111,24 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
     const gate = functionGate(name, options, access)
     if (options.cors) app.use(`/${name}/*`, cors(options.cors))
     app.all(`/${name}/*`, (c) => call(fn, `${c.req.method} ${c.req.path}`, async () => {
-      const request = relativeRequest(c.req.raw, prefix)
+      const raw = await ticketed(c.req.raw, name)
+      const request = relativeRequest(raw, prefix)
       if (options.public) {
         let caller: Promise<FunctionCaller> | undefined
         let admitted: Session | undefined
-        const resolveCaller = () => (caller ??= callerOf(c.req.raw, name).then((resolved) => ((admitted = resolved.session), resolved)))
+        const resolveCaller = () => (caller ??= callerOf(raw).then((resolved) => ((admitted = resolved.session), resolved)))
         // Only a caller the function asked for ties the socket to them, from the next minute's check on.
         const recheck = async () => {
-          if (admitted) await recheckCaller(name, gate, c.req.raw, admitted)
+          if (admitted) await recheckCaller(name, gate, raw, admitted)
         }
         const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })
         return acceptor.answer(name, await invokeFunction(name, fn, request, await publicContext(contextInput, name, resolveCaller, acceptor.accept)))
       }
-      const caller = await callerOf(c.req.raw, name)
+      const caller = await callerOf(raw)
       await requireCaller(name, gate, options, caller.session)
-      const recheck = () => recheckCaller(name, gate, c.req.raw, caller.session)
+      const recheck = () => recheckCaller(name, gate, raw, caller.session)
       const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })
-      return acceptor.answer(name, await invokeFunction(name, fn, request, await protectedContext(contextInput, name, caller, c.req.raw.headers, acceptor.accept)))
+      return acceptor.answer(name, await invokeFunction(name, fn, request, await protectedContext(contextInput, name, caller, raw.headers, acceptor.accept)))
     }))
   }
   app.all('/*', (c) => {
