@@ -70,4 +70,9 @@ describe('addressErrors', () => {
     expect(addressErrors({ kind: 'list', resource: 'repairs', orderBy: 'colour asc' }, { models })).toEqual([expect.stringContaining('orderBy:')])
     expect(addressErrors({ kind: 'list', resource: 'repairs', filter: 'status = ' }, { models })).toEqual([expect.stringContaining('filter:')])
   })
+
+  it('knows the account page every app has, beside the pages it gives', () => {
+    expect(addressErrors({ kind: 'page', page: 'account', tab: 'preferences' }, { models, pages: new Set(['home']) })).toEqual([])
+    expect(addressErrors({ kind: 'page', page: 'accounts' }, { models, pages: new Set(['home']) })).toEqual(['unknown page "accounts"'])
+  })
 })

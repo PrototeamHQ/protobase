@@ -16,7 +16,7 @@ describe('checkLinkHrefs', () => {
         'The links do not fit:',
         '  - Page "home": href "/tasks/7" is a page of the app; give it as `to`, an address, so the app opens it without loading the page again',
         '  - Page "home": href "/" is a page of the app; give it as `to`, an address, so the app opens it without loading the page again',
-        '  - Page "home": href "/-/account" is a page of the app; give it as `to`, an address, so the app opens it without loading the page again',
+        '  - Page "home": href "/-/account" is a page of the app; give it as `to`, an address, such as { kind: \'page\', page: \'account\' }, so the app opens it without loading the page again',
       ].join('\n'),
     )
   })

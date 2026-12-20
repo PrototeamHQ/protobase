@@ -232,6 +232,8 @@ Everyone signed in has an account page at `/-/account`, which "Account" in the u
 
 A tab whose blocks all leave themselves out is not offered, such as Connected apps in an app without [MCP](#oauth-for-mcp-clients) and Access tokens in an app without [personal access tokens](/reference/personal-access-tokens/). `DeleteAccount` leaves itself out when the app turns [account deletion](#deleting-the-account) off, `PersonalMail` in an app without [personal mail](/reference/email/#from-someones-own-mailbox), `Connections` when no workflow plugin declares a [connection](/reference/workflows/#connecting-an-account), and `AnalyticsConsent` without a [consent page](#session-recording).
 
+A link names it and its tabs as any page's, by its address: `<Link to={{ kind: 'page', page: 'account', tab: 'security' }}>`, in a page, a dialog, an action or a flow's `go`, opens `/-/account/security` in the app, the app's own account page or the standard one. An `href` of `/-/account/...` stops the server at startup and names that address to give instead.
+
 To change it, export a page named `account` of your own: it replaces the standard one at `/-/account`, and is neither at `/account` nor in the sidebar. `accountTabs` holds the standard tabs by name (`profile`, `security`, `devices`, `apps`, `tokens`), so the page lists the ones it keeps beside its own:
 
 ```tsx

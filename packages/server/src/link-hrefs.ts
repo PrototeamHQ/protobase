@@ -1,3 +1,4 @@
+import { accountPageName, accountPath } from '@protobase/schema'
 import { ownOriginPath } from '@protobase/schema/internal'
 
 // A `Link`'s `href` leaves the app or loads a path the server serves outside it, such as `/start`. As the server starts,
@@ -35,12 +36,22 @@ const hrefs = (value: unknown): string[] => {
   return [...own, ...Object.values(value).flatMap(hrefs)]
 }
 
+// The address of the account page or its tab an href names, as `to` writes it
+const accountAddress = (href: string) => {
+  const path = href.split(/[?#]/)[0]!
+  if (path !== accountPath && !path.startsWith(`${accountPath}/`)) return
+  const tab = path.slice(accountPath.length + 1)
+  return `{ kind: 'page', page: '${accountPageName}'${tab ? `, tab: '${tab}'` : ''} }`
+}
+
 /** What is wrong with one href: a path an app route holds, or a scheme the app does not declare. */
 const hrefProblem = (href: string, { routes, schemes }: LinkHrefInput): string | undefined => {
   if (ownOriginPath(href)) {
     const first = href.slice(1).split(/[/?#]/)[0] ?? ''
     const routed = first === '' || first === '-' || routes.has(first)
-    return routed ? `href "${href}" is a page of the app; give it as \`to\`, an address, so the app opens it without loading the page again` : undefined
+    if (!routed) return
+    const account = accountAddress(href)
+    return `href "${href}" is a page of the app; give it as \`to\`, an address${account ? `, such as ${account}` : ''}, so the app opens it without loading the page again`
   }
   const scheme = schemeOf(href)
   if (scheme === undefined || webSchemes.has(scheme) || schemes.includes(scheme)) return
