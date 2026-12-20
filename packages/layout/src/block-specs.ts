@@ -248,7 +248,7 @@ const specs: Record<string, BlockSpec> = {
   UrlField: { children: false, props: { ...inlineField, content: optional('text') } },
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
-  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), waitsForAnswers: optional('boolean') } },
+  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), waitsForAnswers: optional('boolean'), close: optional('text') } },
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('countedShown'), errorTitle: optional('shown'), cancel: optional('boolean'), defaults: optional('text'), defaultsQuery: optional('query'), defaultsSeed: optional('text'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), clearHidden: optional('boolean'), validate: optional('text') } },
   EditField: { children: false, props: { source: required('text'), label: optional('shown'), control: optional('fieldControl') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl'), required: optional('requiredWhen'), clears: optional('texts'), disabled: optional('text'), regenerate: optional('shown'), plain: optional('boolean') } },
