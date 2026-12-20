@@ -1,3 +1,4 @@
+import { useActionLook } from '../action-look'
 import { lazy, Suspense } from 'react'
 import type { ButtonVariant } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
@@ -31,6 +32,7 @@ const PageFlow = ({ action, label, variant, logo, logoTint, className }: PageAct
   const { stack } = useItem()
   const menu = useMenuItems()
   const flow = useShellFlow(action, valueScopeOf(stack))
+  const look = useActionLook()
   const shown = label ?? action.label
   return (
     <>
@@ -44,7 +46,7 @@ const PageFlow = ({ action, label, variant, logo, logoTint, className }: PageAct
           </button>,
         )
       ) : (
-        <Button size="sm" variant={variant ?? action.variant ?? 'secondary'} className={className} loading={flow.running} onClick={() => void flow.run()}>
+        <Button size={look.size} variant={variant ?? action.variant ?? 'secondary'} className={className} loading={flow.running} onClick={() => void flow.run()}>
           <ItemLogo src={logo} tint={logoTint} />
           {shown}
         </Button>
@@ -71,6 +73,7 @@ export const PageActionButton = (props: PageActionProps) => {
   const { stack, item } = useItem()
   const app = useAppAddress()
   const menu = useMenuItems()
+  const look = useActionLook()
   const [holds] = useStackConditions(action.when === undefined ? [] : [action.when], stack)
   if (action.when !== undefined && holds !== true) return null
   const run = action.run
@@ -78,7 +81,7 @@ export const PageActionButton = (props: PageActionProps) => {
     const to = actionLink(run, item, app)
     if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} tint={logoTint} /><span className="block font-medium">{label ?? action.label}</span></RouteLink>)
     return (
-      <RouteLink to={to} className={cn(buttonClass({ size: 'sm', variant: variant ?? action.variant ?? 'secondary' }), className)}>
+      <RouteLink to={to} className={cn(buttonClass({ size: look.size, variant: variant ?? action.variant ?? 'secondary' }), className)}>
         <ItemLogo src={logo} tint={logoTint} />
         {label ?? action.label}
       </RouteLink>

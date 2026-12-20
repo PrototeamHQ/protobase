@@ -1,3 +1,4 @@
+import { useActionLook } from '../action-look'
 import { useState } from 'react'
 import { distinctReasons, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
 import { valueText } from '@protobase/schema/internal'
@@ -36,6 +37,7 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
   const heard = useActionRan()
   const menu = useMenuItems()
   const app = useAppAddress()
+  const look = useActionLook()
   const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => {
     heard?.(ran, resource === undefined || resource === scope?.model.name ? scope : undefined)
     onRun?.(label ?? ran.label)
@@ -68,7 +70,7 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
     const to = actionLink(run, action.record, app)
     const name = about === undefined ? undefined : `${text}: ${about}`
     if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} tint={logoTint} /><span className={labelClass}>{text}</span></RouteLink>)
-    return <RouteLink to={to} className={cn(buttonClass({ size: 'sm', variant: shown }), className)} aria-label={name}><ItemLogo src={logo} tint={logoTint} />{text}</RouteLink>
+    return <RouteLink to={to} className={cn(buttonClass({ size: look.size, variant: shown }), className)} aria-label={name}><ItemLogo src={logo} tint={logoTint} />{text}</RouteLink>
   }
   return (
     <>
@@ -86,7 +88,7 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
             </button>,
           )
         ) : (
-          <Button size="sm" variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
+          <Button size={look.size} variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
             <ItemLogo src={logo} tint={logoTint} />
             {text}
           </Button>
