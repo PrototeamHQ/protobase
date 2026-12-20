@@ -132,4 +132,4 @@ const placedTypes = (node: LayoutNode): ReadonlySet<string> => {
   return types
 }
 
-export const renderText = (node: LayoutNode, options: TextOptions = {}): string => render(node, { ...options, params: pageParamValues(node, options.params), placed: placedTypes(node) }, undefined, '')
+export const renderText = (node: LayoutNode, options: TextOptions = {}): string => render(node, { ...options, params: pageParamValues(node, options.params), placed: placedTypes(node), render: renderText }, undefined, '')

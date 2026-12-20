@@ -52,6 +52,8 @@ export type TextOptions = {
   screen?: ScreenText
   /** The built-in block types the whole tree holds, which `renderText` fills, so a block reads what another part of the page places by itself. */
   placed?: ReadonlySet<string>
+  /** Renders another tree as text with these options, which `renderText` fills, such as a record item's blocks. */
+  render?: (tree: LayoutNode, options: TextOptions) => string
 }
 
 /** What a block's text form gets: its element, and the text of what it holds, already rendered. */

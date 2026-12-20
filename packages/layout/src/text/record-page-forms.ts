@@ -4,7 +4,6 @@ import { recordValue } from './record-value'
 import type { RecordScreenText } from './screen-text'
 import { tableMarkdown } from './table-text'
 import type { LayoutNode } from '../node'
-import { renderText } from './render-text'
 import type { TextForm, TextOptions } from './text-form'
 
 // Text forms of a record page's blocks, from the record and the page's state in the text's `screen`: the title, the
@@ -42,8 +41,8 @@ const itemText = (item: LayoutItemModel, screen: RecordScreenText, options: Text
       return item.sidebar ? '' : heading(level, title)
     // Blocks of the record read as their own text, in the record; their reads are their own plan's, not the page's
     case 'blocks': {
-      const { planned: _, placed: __, ...rest } = options
-      return renderText(item.tree as LayoutNode, rest)
+      const { planned: _, placed: __, render, ...rest } = options
+      return render ? render(item.tree as LayoutNode, rest) : ''
     }
     default:
       return heading(level, title)
