@@ -370,6 +370,7 @@ const viewShape = (
     layout: s.list(layoutShape(resource, model, models, writeOnly, creatable)),
     chart,
     recordMode: s.data,
+    tabStrip: s.data,
     helpWhen: s.data,
     saveFeedback: s.data,
     recordWidth: s.data,
