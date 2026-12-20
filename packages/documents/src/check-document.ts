@@ -1,4 +1,4 @@
-import { blockProblems, isLayoutNode, walkTree, type LayoutChild, type LayoutNode, type LayoutValue } from '@protobase/layout'
+import { blockProblems, browserStateProblems, isLayoutNode, walkTree, type LayoutChild, type LayoutNode, type LayoutValue } from '@protobase/layout'
 import { drawingProblems, drawingTypes, sheetOf } from './drawing-specs'
 
 // A document's tree, checked as the config loads: a `Document` root holding its pages, each drawing block where React
@@ -73,5 +73,6 @@ export const documentProblems = (tree: LayoutNode): string[] => {
   }
 
   visit(tree, { path: '<Document>', page: false, text: false, noMatch: false, sheets: [] })
-  return problems
+  // The server draws it, where no page's state is
+  return [...problems, ...browserStateProblems(tree).map((problem) => `<Document>: ${problem}`)]
 }

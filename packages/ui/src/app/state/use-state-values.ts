@@ -10,8 +10,8 @@ const empty: unknown[] = []
 /**
  * The values of the state paths among `paths`, such as `@form.valid` and `@action.merge.running`, read through the
  * stores around it: one subscription for all of them, to each store that holds one, and a new render only when one
- * of the values it picked is another, by `Object.is`, as nanostores' `useStore` with `keys` draws again. Changes
- * made in one event draw once, as React batches them. Other paths read nothing here.
+ * of the values it picked is another, by `Object.is`. Changes made in one event draw once, as React batches them.
+ * Other paths read nothing here.
  */
 export const useStateValues = (paths: readonly string[]): ((path: string) => unknown) => {
   const stores = useStateStores()

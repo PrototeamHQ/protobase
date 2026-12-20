@@ -7,7 +7,7 @@ import { Action, Page, Show } from './blocks'
 import { FunctionData } from './form-inputs'
 import { page, type PageActions } from './page'
 import { Text } from './elements'
-import { isStatePath, statePathProblem } from './state-paths'
+import { isStatePath, stateNameProblems, statePathProblem } from './state-paths'
 import { Close, Open } from './open-blocks'
 import { Form } from './page-form'
 
@@ -70,5 +70,17 @@ describe('state paths', () => {
 
   it('refuses an input named as the form’s own state', () => {
     expect(problems([Input({ name: 'valid', label: 'Valid' })]).join('\n')).toMatch(/"valid" is the name of the form's own state/)
+  })
+
+  it('read a name only from conditions and slots, not from the text a block shows', () => {
+    expect(problems([Text({ children: 'Write to help@read.example.com' }), Show({ when: 'memo = "x@read.example"', children: 'x' })])).toEqual([])
+    expect(problems([Show({ when: '@read.devices.loading = true', children: 'x' })]).join('\n')).toMatch(/no <FunctionData name="devices">/)
+  })
+
+  it('hold the reads a fallback draws and check the names it reads', () => {
+    const read = { type: 'FunctionData', props: { name: 'devices' }, children: [] }
+    const shown = { type: 'Text', props: {}, children: ['{{@read.devices.loading}}', '{{@read.hosts.loading}}'] }
+    const tree = { type: 'Page', props: {}, children: [{ type: 'Graph', custom: true, props: {}, children: [], fallback: [read, shown] }] }
+    expect(stateNameProblems(tree)).toEqual(['"@read.hosts": no <FunctionData name="hosts"> on the page reads it'])
   })
 })

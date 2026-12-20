@@ -13,13 +13,21 @@ import { useListPageState, type ListPageInput } from './list-page-blocks/use-lis
 import { RenderNode } from './pages/render-node'
 import { text as appText } from './messages'
 import { text } from './list-messages'
+import { PageStateStores } from './state/page-state'
 
 /**
  * A resource's list: its rows, with `listOf` the records its relation points at (`SavedList`), or with `searchesOf` the
  * user's saved searches and what each finds (`SavedSearches`). A visitor who cannot see the resource is told what
- * signing in gives, when its view says (`SignInPrompt`).
+ * signing in gives, when its view says (`SignInPrompt`). The state its blocks read, `@action`, `@read` and `@dialog`,
+ * is held around the whole page, so its bulk actions and the dialogs they open report there too.
  */
-export const ListPage = ({ address }: { address: ListAddress }) => {
+export const ListPage = (props: { address: ListAddress }) => (
+  <PageStateStores>
+    <ListPageContent {...props} />
+  </PageStateStores>
+)
+
+const ListPageContent = ({ address }: { address: ListAddress }) => {
   const { resources, views, signIn } = useAdminMeta()
   const model = resources[address.resource]
   const prompt = signIn?.[address.resource]
