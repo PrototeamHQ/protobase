@@ -40,12 +40,15 @@ type InputBase = {
 /**
  * A line of text; `type` `multiline` takes several lines, which its value keeps, `email` one email address, `number` a number, `date` a date as `YYYY-MM-DD`, and
  * `checkbox` a box to tick, `true` while ticked and `false` else, its label beside it, and
- * `secret` a secret, such as an API key, masked and never offered to save or fill. A secret's value goes only to the
+ * `secret` a secret, such as an API key, masked and never offered to save or fill, and `password` one in the browser's
+ * own password field, announced as one and saved by its password manager as `autoComplete` says. A secret's value goes only to the
  * calls of its own dialog's button: no text, condition, function read, later step or go step reads it, and it takes no
  * `defaultValue`.
  */
 export type InputProps = InputBase & {
-  type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'checkbox' | 'secret' | 'secret-multiline'
+  type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'checkbox' | 'secret' | 'secret-multiline' | 'password'
+  /** With `type` `password`, what the browser may save or fill in it: `new-password` (default), `current-password` or `off`. */
+  autoComplete?: 'new-password' | 'current-password' | 'off'
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */
   placeholder?: string
   /** Fixed text after what is typed, inside the box, such as `.{{@data.domain.name}}` after an app's address; never sent. */
@@ -84,7 +87,7 @@ export const patternProblem = (pattern: unknown) => {
 }
 
 /** Whether a tree's element is a secret input, of one line or of several such as a `.env` file's. */
-export const isSecretInput = (node: LayoutNode) => !node.custom && node.type === 'Input' && (node.props.type === 'secret' || node.props.type === 'secret-multiline')
+export const isSecretInput = (node: LayoutNode) => !node.custom && node.type === 'Input' && (node.props.type === 'secret' || node.props.type === 'secret-multiline' || node.props.type === 'password')
 
 /** The names of a tree's secret inputs, whose values only the calls of its dialog's button get. */
 export const secretInputNames = (tree: LayoutNode) => {

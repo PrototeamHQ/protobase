@@ -43,7 +43,7 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const box = 'type' in props && props.type === 'checkbox'
   // A box to tick that names no default starts unticked, so the form sends false rather than nothing
   const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder) ?? (box ? false : undefined)
-  const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback })
+  const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'password' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback })
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   // Its help, or the first of its help's lines that holds, such as one once it holds a value
   const help = Array.isArray(props.help) ? lineOf(props.help, (path) => scopeValue(scope, path)) : filledText(scope, props.help)
@@ -71,7 +71,7 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(patternText !== undefined && { patternText }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
-  const { type = 'text', placeholder, suffix, trim, disabled, value, transform, look } = props as InputProps
+  const { type = 'text', placeholder, suffix, trim, disabled, value, transform, look, autoComplete = 'new-password' } = props as InputProps
   const hint = filledText(scope, placeholder)
   const after = filledText(scope, suffix)
   const typed = (value: string) => {
@@ -124,7 +124,10 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   return (
     <div className={className}>
       <Field {...field}>
-        {type === 'secret' ? (
+        {type === 'password' ? (
+          // The browser's own password field, which a screen reader announces and its password manager saves
+          <Input type="password" autoComplete={autoComplete} spellCheck={false} value={shown(input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => input.choose(event.target.value)} />
+        ) : type === 'secret' ? (
           <SecretInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'secret-multiline' ? (
           <SecretLinesInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
