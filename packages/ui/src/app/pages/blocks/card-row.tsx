@@ -10,6 +10,8 @@ import { useListPage } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
 import { CardFrame, Quiet } from './card-frame'
 import { RecordsEach } from './record-repeater'
+import { useScopeStack } from '../record-scope'
+import { useStackConditions } from '../use-conditions'
 import { text } from '../messages'
 
 type LoadedProps = Omit<CardRowProps, 'resource' | 'actions' | 'children'> & { model: ResourceModel; at?: string; actions: ReactNode; children: ReactNode[]; className?: string }
@@ -27,7 +29,7 @@ const layouts = {
     item: 'flex flex-col gap-1 py-2 first:pt-0 last:pb-0',
     loading: <div className="flex flex-col gap-2">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-8 w-full" />)}</div>,
   },
-  // A list whose lines read as one group: parted by space alone
+  // A list whose lines read as one group: parted by space alone, or by a rule above a line where a condition says
   plain: {
     list: 'flex flex-col gap-2',
     item: 'flex flex-col gap-1',
@@ -42,7 +44,8 @@ const LoadedCardRow = ({ model, at, filter, sort, layout = 'row', rules = true, 
   const own = useListPage(model, { filter, sort, pageSize: limit, enabled: !planned })
   const page = planned ?? own
   const rows = planned ? planned.rows : (own.data?.items ?? [])
-  const look = layouts[layout === 'list' && !rules ? 'plain' : layout]
+  const look = layouts[layout === 'list' && rules !== true ? 'plain' : layout]
+  const ruled = layout === 'list' && typeof rules === 'string' ? rules : undefined
   return (
     <CardFrame title={title} description={description} actions={actions} className={className}>
       {page.isPending ? (
@@ -61,6 +64,7 @@ const LoadedCardRow = ({ model, at, filter, sort, layout = 'row', rules = true, 
                 </li>
               )}
             >
+              {ruled !== undefined && <RuleAbove when={ruled} />}
               {children}
             </RecordsEach>
           </LayoutListScope>
@@ -68,6 +72,14 @@ const LoadedCardRow = ({ model, at, filter, sort, layout = 'row', rules = true, 
       )}
     </CardFrame>
   )
+}
+
+// The rule above a line of a list, while the line's condition holds, and never above the first
+const RuleAbove = ({ when }: { when: string }) => {
+  const stack = useScopeStack()
+  const [holds] = useStackConditions([when], stack)
+  if (holds !== true || (stack.at(-1)?.row?.index ?? 0) === 0) return null
+  return <hr aria-hidden="true" className="border-border" />
 }
 
 /** Up to `limit` records side by side, each a small card made from the children, with their own actions, or with `layout="list"` one under another as a plain list. */
