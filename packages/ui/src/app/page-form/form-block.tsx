@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { countedText, formAnswerName, isLayoutNode, scopeValue, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
-import { flowBody } from '@protobase/schema/internal'
+import { fillAddressFrom, fillText, flowBody, valueText } from '@protobase/schema/internal'
+import { AppLink } from '../use-app-address'
 import { Button } from '../../primitives/button'
 import { useClient } from '../../data/api-provider'
 import { useAdminMeta } from '../meta-gate'
@@ -190,6 +191,26 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           if (go !== undefined) return goTo({ go: go as string | AppAddress, ...(newTab === true && { newTab: true }) }, (path) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path))
           form.answer(name, done.answer)
           setSent({ made: done.made })
+        }
+        // A file whose send says how the form ends without it ends so: its words, what the server said, its link
+        const ending = unsent?.files[0]?.send?.failed
+        if (unsent && ending) {
+          const lookup = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: unsent.done.answer } }, path)
+          const said = unsent.error instanceof Error ? unsent.error.message : createText('fileNotSent')
+          return (
+            <div className={className ?? 'flex flex-col gap-4'}>
+              <p role="alert" className="text-body text-danger-text">
+                {fillText(ending.text, (path) => valueText(lookup(path)))}: {said}
+              </p>
+              {ending.to && ending.link !== undefined && (
+                <div>
+                  <AppLink to={fillAddressFrom(ending.to, lookup)} className="font-medium text-primary-text hover:underline">
+                    {ending.link}
+                  </AppLink>
+                </div>
+              )}
+            </div>
+          )
         }
         if (unsent) {
           return (

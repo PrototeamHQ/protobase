@@ -1,3 +1,4 @@
+import type { AppAddress } from '@protobase/schema'
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
 import type { LayoutChildren, LayoutNode } from './node'
@@ -130,7 +131,17 @@ export type FileInputProps = {
    * `query` slots read that answer as `@data.<answer>` and the form, such as `path: '/{{@data.answer.id}}'`. The form
    * then goes on, or says the file was not sent and offers to send it again.
    */
-  send?: { function: string; path?: string; query?: Query }
+  send?: {
+    function: string
+    path?: string
+    query?: Query
+    /**
+     * How the form ends when the file does not go, in place of offering to send it again: `text`, its slots reading the
+     * call's answer as `@data.<answer>` and the form, then what the server said, and a link `link` to `to`, such as
+     * `{{@data.answer.name}} is created, but its spreadsheet was not imported` and Open its page.
+     */
+    failed?: { text: string; link?: string; to?: AppAddress }
+  }
   children?: LayoutChildren
 }
 

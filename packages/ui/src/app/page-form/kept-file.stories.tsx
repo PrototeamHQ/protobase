@@ -41,14 +41,37 @@ const newApp = page(
   }),
 )
 
+// The same form whose file not going ends it in the app's words, with a link to the app made
+const endingApp = page(
+  'new-app-ending',
+  Page({
+    title: 'New app',
+    children: Form({
+      submit: 'Create',
+      call: 'create-app',
+      children: [
+        Input({ name: 'name', label: 'Name', required: true }),
+        FileInput({
+          name: 'preview',
+          function: 'preview-sheet',
+          label: 'Spreadsheet',
+          required: true,
+          send: { function: 'app-spreadsheet', path: '/{{@data.answer.id}}', failed: { text: '{{@form.name}} is created, but its spreadsheet was not imported', link: 'Open its page', to: { kind: 'page', page: 'new-app', params: { app: '{{@data.answer.id}}' } } } },
+          children: Text({ children: '{{rows}} rows in {{sheet}}' }),
+        }),
+      ],
+    }),
+  }),
+)
+
 /** Each call made, in order, with the name of the file it carried. */
 const calls: Array<{ name: string; path?: string; query?: Record<string, string>; file?: string; body?: unknown }> = []
 
-const Console = ({ failsOnce = false }: { failsOnce?: boolean }) => {
+const Console = ({ failsOnce = false, url = '/new-app' }: { failsOnce?: boolean; url?: string }) => {
   const [client] = useState(() => {
     calls.length = 0
     let failed = !failsOnce
-    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [newApp.toModel()], rows: { notes: [] } }).client
+    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [newApp.toModel(), endingApp.toModel()], rows: { notes: [] } }).client
     const invoke = async (name: string, options?: InvokeOptions) => {
       calls.push({ name, ...(options?.path && { path: options.path }), ...(options?.query && { query: options.query }), ...(options?.raw instanceof File && { file: options.raw.name }), ...(options?.body !== undefined && { body: options.body }) })
       if (name === 'preview-sheet') {
@@ -66,7 +89,7 @@ const Console = ({ failsOnce = false }: { failsOnce?: boolean }) => {
   })
   return (
     <div className="h-screen">
-      <App client={client} auth={session} initialUrl="/new-app" />
+      <App client={client} auth={session} initialUrl={url} />
     </div>
   )
 }
@@ -117,3 +140,19 @@ export const SentAgain: StoryObj = {
 }
 
 export const OnAPhone: StoryObj = { ...Sent, name: 'On a phone', tags: ['play', 'phone'] }
+
+export const EndsInItsWords: StoryObj = {
+  name: "A file that did not go ends the form in the app's words, with a link to what was made (checks)",
+  render: () => <Console failsOnce url="/new-app-ending" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), 'Shop')
+    await userEvent.upload(canvas.getByLabelText('Spreadsheet'), sheetFile())
+    expect(await canvas.findByText('12 rows in Orders')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Create' }))
+    expect(await canvas.findByRole('alert')).toHaveTextContent('Shop is created, but its spreadsheet was not imported: The upload was cut off')
+    expect(canvas.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/new-app?app=a7')
+    expect(canvas.queryByRole('button', { name: 'Send the file again' })).toBeNull()
+  },
+}
