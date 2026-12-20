@@ -53,6 +53,7 @@ import { PluginGate, usePluginsOff } from '../plugins/plugin-gate'
 import { PluginSourceProvider, type PluginSource } from '../plugins/plugin-source'
 import { PluginNotice } from '../plugins/plugin-notice'
 import { RefreshMark } from './refresh-mark'
+import { SignedOutApiProvider } from './signed-out-api'
 import { StepUpPrompt } from './step-up-prompt'
 import { ConnectPopupReturn } from './create/blocks/connect-popup-return'
 import { useLeaveForServerPath } from './server-path-return'
@@ -543,9 +544,11 @@ export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, plugi
                   <AuthLocale>
                     <PublicFormGate baseUrl={rest.baseUrl} client={rest.client} ui={rest.ui}>
                       <GuestCallGate {...(rest.baseUrl && { baseUrl: rest.baseUrl })} {...(rest.socketOrigin && { socketOrigin: rest.socketOrigin })}>
+                        <SignedOutApiProvider value={{ ...(rest.baseUrl && { baseUrl: rest.baseUrl }), ...(rest.client && { client: rest.client }) }}>
                         <AuthGate workspace={workspace}>
                           <Authenticated workspace={workspace} {...rest} />
                         </AuthGate>
+                        </SignedOutApiProvider>
                       </GuestCallGate>
                     </PublicFormGate>
                   </AuthLocale>

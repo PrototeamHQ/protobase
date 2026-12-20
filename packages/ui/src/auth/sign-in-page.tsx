@@ -3,6 +3,8 @@ import { AuthError } from '@protobase/client'
 import { authMessage, signInMessage } from './auth-messages'
 import { useAuth } from './auth-provider'
 import { useSignInNotices } from './sign-in-notices'
+import { SignedOutActions } from '../app/signed-out-api'
+import { ShellFlow } from '../app/shell-slots/shell-actions'
 import { buttonProviders } from './provider-link'
 import { SignInForm, type SignInFormProps } from './sign-in-form'
 
@@ -41,6 +43,10 @@ export const SignInPage = ({ workspace, notice, forgotPassword, signUp, onBrowse
       notice={notice}
       {...(signInOptions.prefill && { prefill: signInOptions.prefill })}
       {...(notices.length > 0 && { notices })}
+      actionButton={(name) => {
+        const action = signInOptions.actions?.find((each) => each.name === name)
+        return action && <SignedOutActions options={signInOptions} appName={identity.appName ?? ''}><ShellFlow action={action} /></SignedOutActions>
+      }}
       methods={signInMethods}
       first={signInFirst}
       forgotPassword={forgotPassword}

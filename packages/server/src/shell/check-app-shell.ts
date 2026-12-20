@@ -1,5 +1,6 @@
 import { treeFindings, type ShellModel } from '@protobase/layout'
 import { goTarget } from '@protobase/schema/internal'
+import { signInActionProblems } from './sign-in-actions'
 import { noRecordActionProblems, noRecordDialogFindings, openedDialogNames, type NoRecordCheck } from '../no-record-actions/action-checks'
 
 // The shell is checked as the server starts: its trees as a page's tree outside a record, its actions as ones that run on
@@ -42,7 +43,9 @@ export const checkAppShell = (shell: ShellModel, input: ShellCheck): string[] =>
     if (!input.functions.has(read.function)) problems.push(`signIn.data "${name}": reads "${read.function}", which is no API function of the app`)
     else if (!input.publicFunctions.has(read.function)) problems.push(`signIn.data "${name}": reads "${read.function}", which is not public, so nobody signed out can read it: give it public: true`)
   }
+  problems.push(...signInActionProblems(shell, input.dialogs, input.publicFunctions))
   for (const link of (shell.signIn.notices ?? []).flatMap((notice) => notice.links ?? [])) {
+    if (link.href === undefined) continue
     const target = goTarget(link.href)
     if (!target || !('url' in target)) problems.push(`signIn notice link "${link.label}": "${link.href}" is no https: URL, which the sign-in page opens in a new tab`)
   }

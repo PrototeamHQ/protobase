@@ -1,5 +1,5 @@
 import { KeyRound, Mail } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import type { SignInMethod } from '@protobase/client'
 import { Button, buttonClass } from '../primitives/button'
 import { Input } from '../primitives/input'
@@ -21,7 +21,9 @@ export type SignInFormProps = {
   /** What the app's shell has the form come filled in with, such as a demo app's shared account; what someone types replaces it. */
   prefill?: { email?: string; password?: string }
   /** The app's lines above the form, each with links under it as buttons, such as a demo app's "sign in with the account filled in". */
-  notices?: ReadonlyArray<{ text: string; links?: ReadonlyArray<{ label: string; href: string }> }>
+  notices?: ReadonlyArray<{ text: string; links?: ReadonlyArray<{ label: string; href?: string; action?: string }> }>
+  /** Draws a notice's button that runs one of the shell's actions, by its name; such a button is left out without it. */
+  actionButton?: (action: string, label: string) => ReactNode
   /** The ways to sign in the server offers; default a password only. */
   methods?: SignInMethod[]
   /**
@@ -63,7 +65,7 @@ const Divider = () => (
   </div>
 )
 
-export const SignInForm = ({ onSubmit, busy, error, workspace, notice, prefill, notices = [], methods = ['password'], first = 'password', onSendCode, onPasskey, passkeyDomains = [], forgotPassword, providers = [], onContinueWith, signUp, onBrowse, appName, runsOnNote = false }: SignInFormProps) => {
+export const SignInForm = ({ onSubmit, busy, error, workspace, notice, prefill, notices = [], actionButton, methods = ['password'], first = 'password', onSendCode, onPasskey, passkeyDomains = [], forgotPassword, providers = [], onContinueWith, signUp, onBrowse, appName, runsOnNote = false }: SignInFormProps) => {
   const [email, setEmail] = useState(prefill?.email ?? '')
   const [password, setPassword] = useState(prefill?.password ?? '')
   const [passwordChosen, setPasswordChosen] = useState(false)
@@ -93,11 +95,15 @@ export const SignInForm = ({ onSubmit, busy, error, workspace, notice, prefill, 
           <p>{line.text}</p>
           {line.links && line.links.length > 0 && (
             <span className="flex flex-wrap gap-2">
-              {line.links.map((link) => (
-                <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className={buttonClass({ size: 'sm' })}>
-                  {link.label}
-                </a>
-              ))}
+              {line.links.map((link) =>
+                link.action !== undefined ? (
+                  <Fragment key={`action:${link.action}`}>{actionButton?.(link.action, link.label)}</Fragment>
+                ) : (
+                  <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className={buttonClass({ size: 'sm' })}>
+                    {link.label}
+                  </a>
+                ),
+              )}
             </span>
           )}
         </div>
