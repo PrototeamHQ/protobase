@@ -9,7 +9,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -152,7 +152,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
-  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), waitsForAnswers: optional('boolean'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('text'), submit: optional('text'), initialFocus: optional('initialFocus') } },
+  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), waitsForAnswers: optional('boolean'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('text'), ask: optional('actionAsk'), keep: optional('text'), submit: optional('text'), initialFocus: optional('initialFocus') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
   FocusPage: { children: true, props: { label: optional('text') } },
   FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
@@ -404,6 +404,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     "the function the file goes to, such as { function: 'apps', path: '/{{@data.answer.id}}/spreadsheet' }",
   ],
   actionFailure: oneOf(['below']),
+  actionAsk: oneOf(['popover']),
   selectChoices: [
     (value) => checks.functionChoices[0](value) || (Array.isArray(value) && value.every((item) => isChoice(item, true) || typeof item === 'string')),
     "a list of choices, such as [{ id: 'sender', name: 'Own' }] or with pictures, such as [{ id: 'shop', name: 'Shop', images: ['/shots/shop.png'] }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",

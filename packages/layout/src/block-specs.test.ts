@@ -16,3 +16,10 @@ describe("an action's own failure", () => {
     expect(propProblems(blockSpecs.Action!, { name: 'redeploy', failure: 'toast' }, 0)[0]).toMatch(/"failure"/)
   })
 })
+
+describe('an action that asks in a popover', () => {
+  it('takes popover and its keep label, and nothing else', () => {
+    expect(propProblems(blockSpecs.Action!, { name: 'cancel_plan', ask: 'popover', keep: 'Keep plan' }, 0)).toEqual([])
+    expect(propProblems(blockSpecs.Action!, { name: 'cancel_plan', ask: 'inline' }, 0)[0]).toMatch(/"ask"/)
+  })
+})

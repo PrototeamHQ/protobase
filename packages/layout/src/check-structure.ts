@@ -190,7 +190,7 @@ const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
 // An action in a list runs on its records, whose toast counts how it went on each, so it shows no failure of its own
 const listFailureProblems = ({ props }: LayoutNode, scope: Scope): string[] => {
   const inList = scope.list?.resource !== undefined && (props.resource === undefined || props.resource === scope.list.resource)
-  return inList && (props.failure !== undefined || props.report !== undefined || props.ran !== undefined) ? ['failure, report and ran are for one button; in a list, its toast says how the action went on each record'] : []
+  return inList && ['failure', 'report', 'ran', 'ask', 'keep'].some((prop) => props[prop] !== undefined) ? ['failure, report, ran, ask and keep are for one button; in a list, it asks once for the records chosen and its toast says how it went on each'] : []
 }
 
 export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pageActions = new Set<string>() }: { links?: boolean; pageActions?: ReadonlySet<string> } = {}): string[] => {
