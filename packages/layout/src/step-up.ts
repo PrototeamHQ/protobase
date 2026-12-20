@@ -12,6 +12,18 @@ import type { LayoutChildren } from './node'
  * `title` and `why` are its confirmation's words in place of "Confirm it's you" and why, `confirmed` the line once
  * confirmed, `{minutes}` how long it holds; `place` `after` asks under what it holds, such as below a Password section.
  */
-export type StepUpProps = Styled & { minutes?: number; title?: string; why?: string; confirmed?: string; place?: 'after'; children?: LayoutChildren }
+export type StepUpProps = Styled & { minutes?: number; title?: string; why?: string; confirmed?: string; place?: 'after'; words?: StepUpWords; children?: LayoutChildren }
+
+/**
+ * The app's own words for what its confirmation asks with, each in place of Protobase's: the passkey button
+ * (`usePasskey`), the authenticator code's label (`authenticatorCode`), the buttons that email a code and send another
+ * (`emailCode`, `emailNewCode`), the line once one is sent (`codeSent`, `{minutes}` how long it works), the emailed
+ * code's label (`emailedCode`), Confirm (`confirm`), and what it says when a passkey or a code does not work
+ * (`passkeyRefused`, `codeRefused`), such as "That passkey did not work."
+ */
+export type StepUpWords = Partial<Record<(typeof stepUpWordKeys)[number], string>>
+
+/** The words a `StepUp`'s `words` may give, by name. */
+export const stepUpWordKeys = ['usePasskey', 'authenticatorCode', 'emailCode', 'emailNewCode', 'codeSent', 'emailedCode', 'confirm', 'passkeyRefused', 'codeRefused'] as const
 
 export const StepUp = defineBlock<StepUpProps>('StepUp', false)

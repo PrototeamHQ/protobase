@@ -3,6 +3,7 @@ title: Sign-in and accounts
 description: Sign-in methods, users, roles, organizations and tokens.
 ---
 
+- [Confirming it's you in the app's words](/reference/blocks/#stepup): A step-up asks with the app's own words for its passkey button, code fields and refusals.
 - [A sign-in notice of several lines, or in a bar](/reference/shell/): The sign-in page's notice can run over several lines with parts in bold, or sit in a bar across the top of the page with its button beside it.
 - [Built-in sign-in](/reference/auth/): Password sign-in, sessions and short-lived tokens, with no separate identity service.
 - [Sign-in page](/reference/client/#the-admin-app): The app signs people in at its own address, where the browser's Back returns to the step before, and signing in comes back to the page they were on.
