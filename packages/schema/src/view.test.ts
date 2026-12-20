@@ -137,6 +137,7 @@ describe('view builder', () => {
         a.remove('discard', { label: 'Discard', icon: 'trash' }),
         a.link('preview', { label: 'Preview', href: 'https://example.com/a/{{id}}' }),
         a.link('drafts', { label: 'Drafts', to: { kind: 'list', resource: 'article', filter: 'status = "draft"' } }),
+        a.link('edit_page', { label: 'Edit page', to: { kind: 'list', resource: 'article' }, reload: true }),
       ])
       .toModel()
     expect(model.actions).toEqual([
@@ -144,6 +145,7 @@ describe('view builder', () => {
       { name: 'discard', label: 'Discard', bulk: false, icon: 'trash', run: { kind: 'delete' } },
       { name: 'preview', label: 'Preview', bulk: false, run: { kind: 'link', href: 'https://example.com/a/{{id}}' } },
       { name: 'drafts', label: 'Drafts', bulk: false, run: { kind: 'link', to: { kind: 'list', resource: 'article', filter: 'status = "draft"' } } },
+      { name: 'edit_page', label: 'Edit page', bulk: false, run: { kind: 'link', to: { kind: 'list', resource: 'article' } }, reload: true },
     ])
   })
 
