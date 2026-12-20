@@ -24,7 +24,7 @@ export const stepPaths = (step: FlowStep) => {
   return bodyPaths(step.body)
 }
 
-const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab? }"
+const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab?, replace? }"
 
 const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }] }"
 
@@ -51,6 +51,15 @@ export const goError = (go: unknown, newTab: unknown) => {
   if (typeof go !== 'string' || go === '') return "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
   if (go.startsWith('{{') || /^(https:\/\/|mailto:)/i.test(go)) return undefined
   return `go "${go}" is no https: or mailto: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`
+}
+
+// A go step that goes in place stays in this tab, and goes to a place in the app
+const replaceError = (step: { go: unknown; newTab?: unknown; replace?: unknown }) => {
+  if (step.replace === undefined) return undefined
+  if (typeof step.replace !== 'boolean') return '"replace" is true or false'
+  if (step.replace && step.newTab === true) return 'replace goes in place of this page, newTab in a tab of its own; keep one'
+  if (step.replace && typeof step.go === 'string' && /^(https:\/\/|mailto:)/i.test(step.go)) return 'replace goes in place of this page to a place in the app; an https: or mailto: URL leaves it'
+  return undefined
 }
 
 const callError = (step: Record<string, unknown>, keys: string[], named: ReadonlySet<string>) => {
@@ -88,7 +97,7 @@ export const flowStepErrors = (steps: readonly FlowStep[]): string[] => {
     }
     const isGo = 'go' in step && !('call' in step)
     const isSwitch = 'switchOrganization' in step
-    const shape = isSwitch ? undefined : isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab') ? stepShape : goError(step.go, step.newTab)) : callError(step as Record<string, unknown>, keys, named)
+    const shape = isSwitch ? undefined : isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab' && key !== 'replace') ? stepShape : (goError(step.go, step.newTab) ?? replaceError(step))) : callError(step as Record<string, unknown>, keys, named)
     if (shape) return [`${at}: ${shape}`]
     const last = isGo && index !== steps.length - 1 ? [`${at}: a go step ends the flow, so it comes last`] : []
     const what = isGo || isSwitch ? 'step' : 'call'
