@@ -11,6 +11,7 @@ import { FormErrorLines, FormErrors } from '../dialogs/errors-block'
 import { failureErrors } from '../dialogs/form-errors'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
 import { useFlowGo } from '../dialogs/flow-go'
+import { holdsOn } from '../dialogs/flow-steps'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { usePageParamValues, usePageParamsIfAny } from '../pages/page-params'
 import { givenAnswers, KeepAnswers } from './kept-answers'
@@ -45,7 +46,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, sending, failure } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, sending, failure, submitWhen } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -140,6 +141,13 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     return undefined
   }
 
+  // Its button's words: the first of submitWhen whose condition holds on its answers, else submit, counted
+  const buttonWords = (form: FlowFormHandle) => {
+    const lookup = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: form.data }, path)
+    const chosen = submitWhen?.find((entry) => holdsOn(entry.when, lookup))
+    return chosen ? (typeof chosen.submit === 'string' ? chosen.submit : '') : (countedText(submit, eachCount(form.values)) ?? '')
+  }
+
   return (
     <AnsweringForm.Provider value={node}>
     <KeptFilesProvider value={kept.value}>
@@ -219,7 +227,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             {/* Its button, and what sits beside it, such as a link back */}
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" type="submit" loading={running} {...(typeof sending === 'string' && { busyLabel: sending })} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
-                {countedText(submit, eachCount(form.values)) ?? ''}
+                {buttonWords(form)}
               </Button>
               {slots.beside}
             </div>

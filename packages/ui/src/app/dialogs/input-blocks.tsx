@@ -35,8 +35,10 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
   const scope = useValueScope()
   const texts = useAppTexts()
-  const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder)
-  const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'multiline' && { type: props.type }), ...rules(scope), fallback })
+  const box = 'type' in props && props.type === 'checkbox'
+  // A box to tick that names no default starts unticked, so the form sends false rather than nothing
+  const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder) ?? (box ? false : undefined)
+  const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback })
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help: filledText(scope, props.help), error, ...(props.label === false && { labelHidden: true }) }
   return { props, scope, input, field }
@@ -51,7 +53,7 @@ const controls = {
 } as const
 
 /**
- * An `Input` block: a line of text, several lines, an email address, a number, a date, or a secret of one line or
+ * An `Input` block: a line of text, several lines, an email address, a number, a date, a box to tick, or a secret of one line or
  * several, masked and never offered to save; its `placeholder` in the empty box, and with `trim` no spaces at its ends.
  */
 export const InputBlock = ({ node, className }: BlockProps) => {
@@ -59,6 +61,21 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   const { type = 'text', placeholder, trim } = props as InputProps
   const hint = filledText(scope, placeholder)
   const typed = (value: string) => input.choose(trim === true ? value.trim() : value)
+  // A box to tick holds true or false, its label beside it rather than over it
+  if (type === 'checkbox') {
+    return (
+      <div className={className}>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-start gap-2 font-medium">
+            <input type="checkbox" name={props.name} className="mt-1 size-4 shrink-0" checked={input.value === true} aria-invalid={Boolean(field.error) || undefined} onChange={(event) => input.choose(event.target.checked)} />
+            <span>{field.label}</span>
+          </label>
+          {field.help !== undefined && <p className="text-muted-foreground">{field.help}</p>}
+          {field.error !== undefined && <p className="text-danger">{field.error}</p>}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className={className}>
       <Field {...field}>

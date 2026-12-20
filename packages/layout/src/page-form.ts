@@ -44,6 +44,11 @@ export type FormProps = {
   failure?: 'line'
   /** What sits beside its button, after it in its row, such as a `Link` back: Cancel to the Network page. */
   beside?: LayoutChildren
+  /**
+   * Other words for its button while a condition over its answers holds, the first that holds: `[{ when: '@form.myself
+   * = true', submit: 'Add yourself' }]` says Add yourself while that box is ticked, and `submit` otherwise.
+   */
+  submitWhen?: Array<{ when: string; submit: Shown }>
   /** Its button's words while it sends, such as "Adding…", in place of its submit text, with the spinner. */
   sending?: Shown
   /** The title over a failure that belongs to no input, such as "Not every VM was imported". */

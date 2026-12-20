@@ -41,12 +41,26 @@ const refused = page(
   }),
 )
 
+// Adding a user to an app: ticked, the box adds the person themself, and the button says so
+const addUser = page(
+  'add-user',
+  Page({
+    title: 'Add a user',
+    children: Form({
+      submit: 'Add user',
+      submitWhen: [{ when: '@form.myself = true', submit: 'Add yourself' }],
+      call: 'add-user',
+      children: [Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }), Input({ name: 'email', label: 'Email' })],
+    }),
+  }),
+)
+
 /** Lets the story's call answer when the play says so. */
 let answer: () => void = () => undefined
 
 const Console = ({ url = '/add-device' }: { url?: string }) => {
   const [client] = useState(() => {
-    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel()], rows: { notes: [] } }).client
+    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel(), addUser.toModel()], rows: { notes: [] } }).client
     const invoke = (name: string) =>
       name === 'join-device'
         ? Promise.reject(new ApiError({ type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'This login link has expired.' }))
@@ -104,5 +118,20 @@ export const LinkBeside: StoryObj = {
     expect(cancel.closest('div')).toContainElement(canvas.getByRole('button', { name: 'Add device' }))
     await userEvent.click(cancel)
     expect(await canvas.findByText('Your devices')).toBeVisible()
+  },
+}
+
+export const WordsFollowABox: StoryObj = {
+  name: 'Its button says what a ticked box makes of it (checks)',
+  render: () => <Console url="/add-user" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('button', { name: 'Add user' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Add yourself' }))
+    expect(await canvas.findByRole('button', { name: 'Add yourself' })).toBeVisible()
+    expect(canvas.queryByRole('button', { name: 'Add user' })).toBeNull()
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Add yourself' }))
+    expect(await canvas.findByRole('button', { name: 'Add user' })).toBeVisible()
   },
 }
