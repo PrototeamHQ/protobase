@@ -110,6 +110,7 @@ Reference:
 - When writing composed pages in JSX → read [Layouts](references/reference/layouts.md)
 - When looking for a built-in layout block and its props → read [Blocks](references/reference/blocks.md)
 - When an action asks in a dialog or calls API functions without UI code → read [Dialogs and flows](references/reference/dialogs.md)
+- When a block's condition or text must follow a form's, an action's or a read's state, such as a button held until its form is filled → read [Precise re-rendering with Protobase Blocks](references/reference/state.md)
 - When using components and action handlers of your own in layouts → read [Custom components](references/reference/custom-components.md)
 - When drawing a heavy interactive visual of your own, such as a canvas or a remote console, in a sandboxed frame → read [Frame elements](references/reference/frames.md)
 - When building or loading plugins → read [Plugins](references/reference/plugins.md)
