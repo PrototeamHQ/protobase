@@ -474,6 +474,8 @@ export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?:
   logoAlone?: boolean
   /** With `to`, loads the page in full, as a new visit does, instead of opening it in place, such as leaving a flow for good. */
   reload?: boolean
+  /** With an `https:` or `http:` `href`, opens it in this tab, as the app's own pages open, instead of a new one. */
+  sameTab?: boolean
   /**
    * Followed, it first posts to the API function `function`, with `body` filled where it draws, and goes where the
    * answer's `url` says, an `https:` URL or a path on the app's origin, such as an app's signed-in address once its
