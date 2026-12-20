@@ -30,7 +30,7 @@ describe('state paths', () => {
   })
 
   it('says what a state path cannot read', () => {
-    expect(statePathProblem('read', ['devices', 'rows'], '@read.devices.rows')).toMatch(/"rows" is not one of loading, refreshing, failed, value/)
+    expect(statePathProblem('read', ['devices', 'rows'], '@read.devices.rows')).toMatch(/"rows" is not one of loading, refreshing, failed, error, value/)
     expect(statePathProblem('action', ['merge'], '@action.merge')).toMatch(/takes an action's name and one of running/)
     expect(statePathProblem('action', ['merge', 'answer', 'merge', 'merged'], '@action.merge.answer.merge.merged')).toBeUndefined()
     expect(statePathProblem('dialog', ['open'], '@dialog.open')).toBeUndefined()

@@ -62,6 +62,7 @@ import { useRelatedRecords } from './use-related-records'
 import { IncomingCard } from './incoming-card'
 import { isChosen, keyValue } from './create/create-values'
 import { RecordFormProvider, type FieldShown, type RecordForm } from './create/record-form'
+import { isAnswer } from './state/form-state-store'
 import { RelatedSection } from './related-section'
 import { relatedValue } from './related-value'
 import { GroupCount } from './group-count'
@@ -365,6 +366,19 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     input: fieldView,
     answered: (name, answer) => setAnswers((current) => ({ ...current, [name]: answer })),
     fill: notOnRecordPage,
+  }
+  // What `@form.<state>` reads while the record is edited: a field the server refused, a change not saved, its save
+  const editable = Object.values(model.fields).filter((field) => isEditable(field, hint(field.name)))
+  recordForm.state = {
+    filled: true,
+    answered: editable.every((field) => isAnswer(recordForm.values[field.name])),
+    valid: Object.keys(editor.errors).length === 0,
+    dirty: editor.dirty,
+    sending: editor.saving,
+    failed: Object.keys(editor.errors).length > 0,
+    sent: editor.phase === 'saved',
+    errors: Object.fromEntries(Object.entries(editor.errors).map(([name, error]) => [name, typeof error === 'string' ? error : String((error as { message?: unknown }).message ?? '')])),
+    has: Object.fromEntries(editable.map((field) => [field.name, isAnswer(recordForm.values[field.name])])),
   }
 
   // Edit and Delete are actions like the view's own, in the rail; Save leads the sidebar, above them

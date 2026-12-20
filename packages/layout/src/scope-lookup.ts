@@ -24,7 +24,7 @@ type Context = ScopeContext & { label: string; item?: true; answer?: true }
 export type ScopeResolution =
   | { ok: true; kind: 'field'; context: ScopeContext; names: string[]; shadows?: string }
   | { ok: true; kind: 'record'; context: ScopeContext }
-  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'now' | 'index' | 'first' | 'last' | 'action' | 'read' | 'dialog' | 'theme'; names: string[] }
+  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'now' | 'index' | 'first' | 'last' | 'action' | 'read' | 'reveal' | 'dialog' | 'theme'; names: string[] }
   /** `@local.<format>.<field>`: a date or timestamp field, in a format in the reader's time zone. */
   | { ok: true; kind: 'moment'; format: string; field: Extract<ScopeResolution, { kind: 'field' }> }
   /** A `FieldItems` item, or a key of one (`names`), which no model describes. */
@@ -114,7 +114,7 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
     if (isFormState(name)) {
       const problem = statePathProblem('form', path.names, text)
       if (problem) return { ok: false, message: problem }
-      if (name === 'errors' && !scope.form.inputs.has(more[0]!)) return { ok: false, message: `"${text}": no input of the form is named "${more[0]}"${suggestion(more[0]!, [...scope.form.inputs])}` }
+      if ((name === 'errors' || name === 'has') && !scope.form.inputs.has(more[0]!)) return { ok: false, message: `"${text}": no input of the form is named "${more[0]}"${suggestion(more[0]!, [...scope.form.inputs])}` }
       return { ok: true, kind: 'data', variable: 'form', names: path.names }
     }
     if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @form takes one input's name, such as @form.from, or one of ${formStates.join(', ')}` }
@@ -127,7 +127,7 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
     return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> or input of the form is named "${name}"${suggestion(name, [...scope.form.data])}` }
   }
   // State the app holds: its shape here, its action's or read's name with the page (`stateNameProblems`)
-  if (path.variable === 'action' || path.variable === 'read' || path.variable === 'dialog' || path.variable === 'theme') {
+  if (path.variable === 'action' || path.variable === 'read' || path.variable === 'reveal' || path.variable === 'dialog' || path.variable === 'theme') {
     const problem = statePathProblem(path.variable, path.names, text)
     return problem ? { ok: false, message: problem } : { ok: true, kind: 'data', variable: path.variable, names: path.names }
   }

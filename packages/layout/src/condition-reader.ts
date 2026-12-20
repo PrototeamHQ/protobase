@@ -51,19 +51,23 @@ const literal = (value: unknown, span: unknown) =>
   typeof value === 'number' ? { kind: 'number', value, raw: String(value), span } : { kind: 'string', value: String(value), span }
 
 // The evaluator reads a name on the right of a comparison as its text, so `assignee_id = @user.id` compares the field
-// with the value itself; without one, the comparison holds for nobody, as one with a missing field
+// with the value itself, and so does any other path of the scope there, `id = @root.workspace_id` or `@form.to =
+// @form.from`; without one, the comparison holds for nobody, as one with a missing field
 const readerCompare = (node: Compare, values: Record<string, unknown>) => {
   const path = (node.right as Member).path.join('.')
   if (!Object.hasOwn(values, path)) return { kind: 'present', left: { kind: 'member', path: [path] }, span: node.span }
   return { ...node, right: literal(values[path], (node.right as { span?: unknown }).span) }
 }
 
-/** The condition's tree with each `@user.<name>` on the right of a comparison replaced by its value in `values`. */
+/** Whether a name on the right of a comparison is a path of the scope, `@user.id` or `@root.workspace_id`, rather than text. */
+export const isRightPath = (path: string) => path.startsWith('@')
+
+/** The condition's tree with each scope path on the right of a comparison, `@user.<name>` or `@root.<field>`, replaced by its value in `values`. */
 export const withReaderValues = (node: unknown, values: Record<string, unknown>): unknown => {
   if (Array.isArray(node)) return node.map((item) => withReaderValues(item, values))
   if (typeof node !== 'object' || node === null) return node
   const compare = node as Compare
-  if (compare.kind === 'compare' && isMember(compare.right) && isReaderPath(compare.right.path.join('.'))) return readerCompare(compare, values)
+  if (compare.kind === 'compare' && isMember(compare.right) && isRightPath(compare.right.path.join('.'))) return readerCompare(compare, values)
   return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, withReaderValues(value, values)]))
 }
 

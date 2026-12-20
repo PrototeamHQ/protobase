@@ -81,3 +81,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a form's state, an action's runs and a read's progress by name, such as a button held until its form is filled, and each block draws again only when a value it names changes.
 - [Reads that show nothing first](/reference/dialogs/#function-reads): A function read can draw nothing while it first reads, and other blocks wait on it with `NOT @read.<name>.loading`.
 - [Boxes marked current, read as one line](/reference/blocks/#box-row-column-and-text): A tile can be marked as the current one, and a drawing of several texts read out as one sentence.
+- [More of the app's state in blocks](/reference/state/): Conditions compare two paths of the scope, read whether a secret holds text, a read's refusal, a reveal and a dialog button's run, and an action's disable rules read the scope.

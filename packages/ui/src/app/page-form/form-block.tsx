@@ -11,6 +11,7 @@ import { recordKey } from '../../live/model-helpers'
 import { FormErrorLines, FormErrors } from '../dialogs/errors-block'
 import { failureErrors } from '../dialogs/form-errors'
 import { FormButton } from '../state/form-button'
+import { useHolds } from '../state/state-reads'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
 import { useFlowGo } from '../dialogs/flow-go'
 import { holdsOn } from '../dialogs/flow-steps'
@@ -293,16 +294,19 @@ export const AnswerAgainBlock = ({ node, className }: BlockProps) => {
 export const AnsweredBlock = ({ node, children, className }: BlockProps) => {
   const { title, again, focus } = propsOf<AnsweredProps>(node)
   const heading = useRef<HTMLHeadingElement>(null)
+  // A condition over what was answered moves it for some answers only
+  const holds = useHolds(typeof focus === 'string' ? focus : undefined)
+  const focused = focus === true || holds
   // It shows once, as the form is sent, so the focus moves once
   useEffect(() => {
-    if (focus === true) heading.current?.focus()
-  }, [focus])
+    if (focused) heading.current?.focus()
+  }, [focused])
   const answering = useAnsweringForm()
   const answer = useFlowForm()?.data[formAnswerName(answering?.node ?? node)]
   return (
     <div className={className ?? 'flex flex-col gap-4'}>
       {typeof title === 'string' && (
-        <h2 ref={heading} tabIndex={focus === true ? -1 : undefined} className="text-base font-semibold text-foreground outline-none">
+        <h2 ref={heading} tabIndex={focus !== undefined && focus !== false ? -1 : undefined} className="text-base font-semibold text-foreground outline-none">
           {title}
         </h2>
       )}
