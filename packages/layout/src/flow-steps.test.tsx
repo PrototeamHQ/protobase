@@ -1,7 +1,8 @@
 /** @jsxImportSource @protobase/layout */
 import { describe, expect, it } from 'vitest'
 import { Dialog, dialog } from './dialog'
-import { FunctionData, Input } from './form-inputs'
+import { ChoiceButton, FunctionData, Input } from './form-inputs'
+import { FieldItems, RecordRepeater } from './list-blocks'
 import type { FieldModel, FlowStep, ResourceModel } from '@protobase/schema'
 import { callableButtons, flowStepProblems } from './flow-steps'
 
@@ -80,5 +81,11 @@ describe('flowStepProblems', () => {
 
   it("refuses a call named as one of the flow's function reads, which @data reads by the same name", () => {
     expect(checked([{ call: 'send-preview', name: 'preview' }, { dialog: 'send_invoice' }])).toEqual(['step 1: the call is named "preview", as a <FunctionData> of the flow\'s dialogs is; name it otherwise'])
+  })
+
+  it("reads the input a ChoiceButton in a function read's rows answers, as the dialog's own", () => {
+    const plans = dialog('plans', <Dialog title="Choose a plan"><FunctionData name="plans" function="app-plans"><FieldItems source="plans"><RecordRepeater><ChoiceButton name="plan" value="{{id}}" label="Choose" /></RecordRepeater></FieldItems></FunctionData></Dialog>).toModel()
+    const steps: FlowStep[] = [{ dialog: 'plans' }, { call: 'app-checkout', body: { plan: '{{@form.plan}}' } }]
+    expect(flowStepProblems(steps, undefined, [plans], () => true)).toEqual([])
   })
 })
