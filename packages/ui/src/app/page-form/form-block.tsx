@@ -45,7 +45,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, sending } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -216,7 +216,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} {...(madeWith !== undefined && { related: madeWith })} />}
             {children.filter((_, index) => index !== answeredAt)}
             <div>
-              <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
+              <Button variant="primary" type="submit" loading={running} {...(typeof sending === 'string' && { busyLabel: sending })} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
                 {countedText(submit, eachCount(form.values)) ?? ''}
               </Button>
             </div>

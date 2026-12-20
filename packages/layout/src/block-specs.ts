@@ -276,7 +276,7 @@ const specs: Record<string, BlockSpec> = {
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {
     children: true,
-    props: { submit: required('countedShown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), waitsForAnswers: optional('boolean'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean') },
+    props: { submit: required('countedShown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), waitsForAnswers: optional('boolean'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), sending: optional('shown') },
   },
   Answered: { children: true, props: { title: optional('shown') } },
 }
