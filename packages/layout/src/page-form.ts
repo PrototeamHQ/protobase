@@ -109,6 +109,13 @@ export type AnsweredProps = {
 export const Form = defineBlock<FormProps & Styled>('Form', false)
 export const Answered = defineBlock<AnsweredProps & Styled>('Answered', false)
 
+/**
+ * A button inside an `Answered` that starts its form again, its inputs empty, such as "Add another user", wherever the
+ * part places it: beside its links in a row, say, rather than under it all as `Answered again` does.
+ */
+export type AnswerAgainProps = { label: Shown }
+export const AnswerAgain = defineBlock<AnswerAgainProps & Styled>('AnswerAgain', false)
+
 /** The name a form's answer goes by, `answer` unless it names its own. */
 export const formAnswerName = (node: LayoutNode) => (typeof node.props.answer === 'string' ? node.props.answer : 'answer')
 

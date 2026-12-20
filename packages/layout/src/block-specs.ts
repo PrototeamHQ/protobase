@@ -284,6 +284,7 @@ const specs: Record<string, BlockSpec> = {
     props: { submit: required('countedShown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), waitsForAnswers: optional('boolean'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), sending: optional('shown'), failure: optional('formFailure'), beside: optional('elements'), submitWhen: optional('submitWhen') },
   },
   Answered: { children: true, props: { title: optional('shown'), again: optional('shown'), focus: optional('boolean') } },
+  AnswerAgain: { children: false, props: { label: required('shown') } },
 }
 
 // Every built-in element takes Tailwind classes for its outer element.

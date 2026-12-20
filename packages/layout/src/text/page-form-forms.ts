@@ -10,4 +10,7 @@ const Form: TextForm = ({ node, children }) => blocks([...children, `**${shown(c
 
 const Answered: TextForm = ({ node, children }) => blocks([heading(3, shown(node.props.title) || 'Once sent'), ...children])
 
-export const pageFormForms: Record<string, TextForm> = { Form, Answered }
+// Its button, in bold as a form's own
+const AnswerAgain: TextForm = ({ node }) => `**${shown(node.props.label)}**`
+
+export const pageFormForms: Record<string, TextForm> = { Form, Answered, AnswerAgain }
