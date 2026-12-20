@@ -221,7 +221,8 @@ export const FunctionCall = defineBlock<FunctionCallProps & Styled>('FunctionCal
  * plan of a function read's answer in an Upgrade dialog: `value="{{id}}"` is that row's, which the flow's call after the
  * dialog reads as `{{@form.plan}}`. One sits in each row of a list the way any block does.
  */
-export type ChoiceButtonProps = { name: string; value: string | number | boolean; label: Shown; variant?: 'primary' | 'secondary' | 'danger' | 'ghost' }
+/** `disabled`, a condition, holds it while it holds, such as a plan the app cannot move to: `@read.blockers.value.count > 0`. */
+export type ChoiceButtonProps = { name: string; value: string | number | boolean; label: Shown; variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: string }
 export const ChoiceButton = defineBlock<ChoiceButtonProps & Styled>('ChoiceButton', false)
 
 /** The choices a list holds, each `{ id, name }`, a text being both; `[]` for anything that is no list. */

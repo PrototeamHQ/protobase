@@ -73,6 +73,7 @@ The server checks every `@` name as it starts, against the app's own inputs, act
 | `@form.sending` | Its calls run. |
 | `@form.failed` | Its last send failed, until an answer changes. |
 | `@form.sent` | Its last send succeeded, until an answer changes. |
+| `@form.error` | The words of a refusal that names no input, such as why a plan change was turned down. |
 | `@form.errors.<input>` | The problem shown under that input, as text. |
 | `@data.<name>` | What a named read, or one of a flow's named calls, answered. |
 | `@read.<name>.loading` | The page's `FunctionData name="<name>"` reads for the first time. |

@@ -11,7 +11,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -254,7 +254,7 @@ const specs: Record<string, BlockSpec> = {
   UrlField: { children: false, props: { ...inlineField, content: optional('text') } },
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
-  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text') } },
+  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text'), button: optional('noButton') } },
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('countedShown'), errorTitle: optional('shown'), cancel: optional('boolean'), defaults: optional('text'), defaultsQuery: optional('query'), defaultsSeed: optional('text'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), clearHidden: optional('boolean'), validate: optional('text') } },
   EditField: { children: false, props: { source: required('text'), label: optional('shown'), control: optional('fieldControl') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl'), required: optional('requiredWhen'), clears: optional('texts'), disabled: optional('text'), regenerate: optional('shown'), plain: optional('boolean') } },
@@ -271,7 +271,7 @@ const specs: Record<string, BlockSpec> = {
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
   Checklist: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
-  ChoiceButton: { children: false, props: { name: required('text'), value: required('scalar'), label: required('shown'), variant: optional('variant') } },
+  ChoiceButton: { children: false, props: { name: required('text'), value: required('scalar'), label: required('shown'), variant: optional('variant'), disabled: optional('condition') } },
   FunctionCall: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), body: optional('values'), needs: optional('texts'), clears: optional('texts'), resetOn: optional('texts'), again: optional('again') } },
   Confirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean') } },
   Errors: { children: false, props: {} },
@@ -395,6 +395,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   fieldControl: oneOf(['segmented']),
+  noButton: [(value) => value === false, 'false, for a dialog its ChoiceButtons answer'],
   checkboxLook: oneOf(['card']),
   lines: [isTextLines, 'text, or lines of { when?, text }, such as [{ when: "@data.merge.merged", text: "Merged" }, { text: "Not merged" }]'],
   actionSize: oneOf(['sm', 'md']),

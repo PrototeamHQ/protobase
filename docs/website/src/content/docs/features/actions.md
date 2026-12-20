@@ -67,3 +67,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Inputs named for screen readers alone](/reference/dialogs/#inputs): An input can show no label yet still be named to a screen reader.
 - [Choice cards of several lines](/reference/dialogs/#inputs): A choice card can hold lines under its description, and ring the one chosen.
 - [Boxes to tick as cards](/reference/dialogs/#inputs): A box to tick can be a bordered card whose help sits beside it and ticks it too.
+- [A dialog its tiles answer](/reference/dialogs/#dialogs): A dialog can be answered by the buttons of its tiles alone, a tile's button held by a condition, and a refusal shown in the tile pressed.
