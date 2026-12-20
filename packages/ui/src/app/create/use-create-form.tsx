@@ -17,6 +17,8 @@ import { isWideField } from '../field-types/shown-widget'
 import { useAdminMeta } from '../meta-gate'
 import { useProjectUi } from '../pages/project-ui'
 import { useFocusFirstInvalid } from '../use-focus-first-invalid'
+import { useDebounced } from '../../lib/use-debounced'
+import { checkProblems, isCountInRange } from './form-checks'
 import { nothingSaved, useLiveSave, type SaveMode } from '../use-live-save'
 import { createBody, emptiedBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, type Draft } from './create-values'
 import type { CreateFormField } from './create-record-form'
@@ -59,6 +61,8 @@ export type CreateFormOptions = {
   clears?: Readonly<Record<string, readonly string[]>>
   /** The fields no condition lets show, which a create page that clears what it hides sends empty. */
   hidden?: ReadonlySet<string>
+  /** An API function the answers are posted to as they change, whose answer's `errors` say what is wrong, as a create page's `validate` says. */
+  validate?: string
 }
 
 /** A record a create made: what the server answered, and the answers it was sent. */
@@ -91,7 +95,7 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
  * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields, validate }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -126,7 +130,15 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
     return () => setDisabled((known) => new Map(known).set(name, (known.get(name) ?? 1) - 1))
   }, [])
   // How many records it makes: one unless the form asks, or the address says how many it asked for
-  const [count, setCount] = useState(() => givenCount(counted, values))
+  const [count, setCounted] = useState(() => givenCount(counted, values))
+  // Whether the person changed how many, so a check's problem with it shows under it
+  const [countGiven, setCountGiven] = useState(false)
+  const setCount = useCallback((next: number) => {
+    setCountGiven(true)
+    setCounted(next)
+  }, [])
+  // Whether Create was pressed, after which every check's problem shows, not only those of fields given
+  const [submitted, setSubmitted] = useState(false)
   // A create under way, whatever the feedback shows: a second press sends nothing, so it never makes two records
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -152,6 +164,17 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
     if (field && !given.has(name) && Object.hasOwn(answered, name)) current[name] = answerValue(field, answered[name])
     if (field && (disabled.get(name) ?? 0) > 0) current[name] = field.type === 'boolean' ? false : ''
   }
+
+  // The answers as Create would send them, checked by the form's function as they change, once typing pauses
+  const checkedBody = (): Record<string, unknown> => ({ ...emptiedBody(model, createBody(model, meta.resources, current), emptied), ...(counted && { [counted.name]: count }) })
+  const checkedText = validate === undefined ? undefined : JSON.stringify(checkedBody())
+  const settledText = useDebounced(checkedText, 300)
+  const checkQuery = (text: string) => ({ queryKey: ['create-checks', resource, validate, text], queryFn: () => resourceClient.invoke<unknown>(validate!, { method: 'POST', body: JSON.parse(text) as Record<string, unknown> }), retry: false })
+  const checked = useQuery({ ...checkQuery(settledText ?? ''), enabled: settledText !== undefined, placeholderData: keepPreviousData })
+  const problems = checkProblems(checked.data)
+  // A problem shows under a field once it was given, or once Create was pressed
+  const shownProblem = (name: string) => (Object.hasOwn(problems, name) && (submitted || given.has(name) || (name === counted?.name && countGiven)) ? problems[name] : undefined)
+  const countProblem = counted && !isCountInRange(count, counted.max) ? text('countRange', { max: counted.max ?? 1 }) : undefined
 
   // A relation given by its key, by the address or an answer, shows the name of the record it points at once that has loaded.
   const unnamed = names.flatMap((name) => {
@@ -200,13 +223,20 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
     }
   }
 
-  const send = (extra: Record<string, unknown>) => {
+  const send = async (extra: Record<string, unknown>) => {
+    setSubmitted(true)
     // A required field left empty is refused before anything is sent, under the field, as the server would refuse it
     const missing = [...required].flatMap(([name, count]) => (count > 0 && !emptied.has(name) && isEmptyValue(current[name]) ? [name] : []))
     if (missing.length > 0) {
       setErrors((known) => ({ ...known, ...Object.fromEntries(missing.map((name) => [name, { code: 'required', field: name, message: text('requiredField') }])) }))
       setRejections((count) => count + 1)
-      return Promise.resolve(false)
+      return false
+    }
+    // So is how many, out of range, and what the form's checks find wrong with the answers as they are now
+    if (countProblem) return false
+    if (checkedText !== undefined && Object.keys(checkProblems(await queryClient.fetchQuery(checkQuery(checkedText)))).length > 0) {
+      setRejections((count) => count + 1)
+      return false
     }
     return feedback.run(async () => {
       const bodies = numberedBodies({ ...emptiedBody(model, createBody(model, meta.resources, current), emptied), ...extra }, counted ? count : 1, counted?.numbered ?? [])
@@ -254,7 +284,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
       label,
       help: view?.fields[name]?.help,
       required: required ?? isRequired(field),
-      error: problem && fieldMessage(field, label, problem),
+      error: problem ? fieldMessage(field, label, problem) : shownProblem(name),
       wide: isWideField(fieldTypes, field, view?.fields[name]),
       editor: (
         <FieldEditor
@@ -290,9 +320,13 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const counting = counted ? { [counted.name]: count } : {}
   const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name) => [name, formValue(current[name])])), ...counting }), [JSON.stringify(names.map((name) => formValue(current[name]))), count])
   const refused = useMemo(() => new Set(Object.keys(errors)), [errors])
-  const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable }
+  // A check's problems with no field of the form show above it once Create was pressed
+  const elsewhere = Object.entries(problems).flatMap(([name, message]) => (names.includes(name) || name === counted?.name ? [] : [message]))
+  const message = feedback.message ?? (submitted && elsewhere.length > 0 ? elsewhere.join(' ') : undefined)
+  const problemOf = (name: string) => (name === counted?.name ? (countProblem ?? shownProblem(name)) : shownProblem(name))
+  const form: RecordForm = { values: formValues, data, refused, problemOf, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable }
 
-  return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
+  return { ref, sections, set, fill, submit, touched, saving: busy, message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
 }
 
 export type CreateForm = ReturnType<typeof useCreateForm>

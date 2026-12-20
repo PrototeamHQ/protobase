@@ -229,6 +229,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'CreatePage': {
       if (functions && node.props.defaults !== undefined && !functions.has(String(node.props.defaults))) problems.push(`defaults: no function "${node.props.defaults}"; add functions/${node.props.defaults}.ts`)
       if (functions && node.props.call !== undefined && !functions.has(String(node.props.call))) problems.push(`call: no function "${node.props.call}"; add functions/${node.props.call}.ts`)
+      if (functions && node.props.validate !== undefined && !functions.has(String(node.props.validate))) problems.push(`validate: no function "${node.props.validate}"; add functions/${node.props.validate}.ts`)
       const gone = node.props.go === undefined ? undefined : goError(node.props.go, node.props.newTab)
       if (gone) problems.push(`go: ${gone}`)
       if (node.props.call === undefined && (node.props.go !== undefined || node.props.answer !== undefined)) problems.push('answer and go follow a call: name the function it posts to with call')
