@@ -199,7 +199,7 @@ const specs: Record<string, BlockSpec> = {
   PersonalAccessTokens: { children: false, props: {} },
   DeleteAccount: { children: false, props: {} },
   AnalyticsConsent: { children: false, props: {} },
-  Box: { children: true, props: {} },
+  Box: { children: true, props: { current: optional('condition'), label: optional('text') } },
   CardTitle: { children: false, props: { source: required('text'), badge: optional('text') } },
   CardSubtitle: { children: false, props: { source: required('text') } },
   CardCode: { children: false, props: { source: required('text') } },

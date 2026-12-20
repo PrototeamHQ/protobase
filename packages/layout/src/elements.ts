@@ -6,7 +6,12 @@ import type { LayoutChildren } from './node'
 // name says, and take it from their Tailwind classes. Semantic blocks stay the better choice where one fits.
 
 /** An element of its own, such as a panel or a banner. */
-export type BoxProps = Styled & { children?: LayoutChildren }
+/**
+ * An element of its own, such as a panel or a tile. `current`, a condition, marks it as the current one of its kind to
+ * a screen reader while it holds, such as the plan the app is on, `id = @params.plan`; `label` reads it out as that one
+ * line, its `{{…}}` filled, in place of the texts it draws, such as a card drawn as "Visa ending in 4242, expires 12/2030".
+ */
+export type BoxProps = Styled & { current?: string; label?: string; children?: LayoutChildren }
 /** Its children side by side, in a row. */
 export type RowProps = Styled & { children?: LayoutChildren }
 /** Its children one under another, in a column. */
