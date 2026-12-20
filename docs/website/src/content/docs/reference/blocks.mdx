@@ -965,6 +965,16 @@ Its `Action`s as one part, such as a pull request's **Merge and promote** and **
 </ActionGroup>
 ```
 
+### ProgressSteps
+
+The steps of a longer piece of work, such as a promotion's, from the list `source` the record around it holds, such as a function's answer that a `Refresh` reads again: each row's `label` field (default `label`) and its `state` field (default `state`), `done`, `running` or `failed`, anything else being a step still waiting. Each draws its icon before its label, and a screen reader hears its label and how far it is, as the list is a live region that announces each change. Its text form is a list of the labels, each with its state.
+
+```tsx
+<FunctionData name="promotion" function="promotion">
+  <ProgressSteps source="steps" label="name" state="status" />
+</FunctionData>
+```
+
 ### DataTable and DataColumn
 
 The list around it, such as the rows of a function's answer that a `FieldItems` gives, or a `RelatedList`'s records, as an HTML table: a row each, with a column for each `DataColumn`. The table keeps its own column widths, and a screen reader moves through it as a table. Each `DataColumn` has a `label` over it, and its children draw once in each row, as a `RecordRepeater`'s do, such as a field and the row's own actions. On a phone each row is a block of its columns' labels beside their values. Its text form is a Markdown table.
