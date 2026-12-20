@@ -4,7 +4,8 @@ import { ActionButton } from './action-button'
 import { ListActionButton } from './list-action'
 import { PageActionButton } from './page-action'
 import { usePageAction } from '../page-actions'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { ActionLookProvider } from '../action-look'
 import { scopeValue, type ActionProps } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { reportError } from '../../error-reporting'
@@ -19,7 +20,8 @@ import { text } from '../messages'
  * a failure under it, or before it on its left.
  */
 export const ActionBlock = (block: BlockProps) => {
-  const { failure, report, ran, ask, keep } = propsOf<ActionProps>(block.node)
+  const { failure, report, ran, ask, keep, size = 'sm' } = propsOf<ActionProps>(block.node)
+  const look = useMemo(() => ({ size }), [size])
   const anchor = useRef<HTMLSpanElement>(null)
   const values = useValueScope()
   const [failed, setFailed] = useState<unknown>()
@@ -46,7 +48,11 @@ export const ActionBlock = (block: BlockProps) => {
       },
     }),
   }
-  const button = <ActionOutcomeProvider value={outcome}><OneAction {...block} /></ActionOutcomeProvider>
+  const button = (
+    <ActionLookProvider value={look}>
+      <ActionOutcomeProvider value={outcome}><OneAction {...block} /></ActionOutcomeProvider>
+    </ActionLookProvider>
+  )
   // One that asks in a popover drops it from the span around its button, which places it
   const shown =
     ask === 'popover' ? (
