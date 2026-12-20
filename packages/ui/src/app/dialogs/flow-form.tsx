@@ -111,8 +111,11 @@ export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
 
 
 
-/** The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it opened, by input. */
-export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; errorTitle?: string; children: (handle: FlowFormHandle) => ReactNode }) => {
+/**
+ * The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it
+ * opened, by input. With `keepRefusal`, a call's refusal stays while answers change, until the next send.
+ */
+export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; errorTitle?: string; keepRefusal?: boolean; children: (handle: FlowFormHandle) => ReactNode }) => {
   const [chosen, setChosen] = useState<Record<string, unknown>>(() => ({ ...given }))
   const [inputs, setInputs] = useState<ReadonlyMap<string, Registered>>(() => treeInputs(tree))
   const [data, setData] = useState<Record<string, unknown>>({})
@@ -134,12 +137,13 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
   // the answers of the calls it resets, with their problems
   const changed = useCallback(
     (name: string) => {
-      setSend((current) => (current === 'sending' ? current : 'idle'))
+      // A refusal kept until the next send stays, and so does that it failed
+      if (!keepRefusal) setSend((current) => (current === 'sending' ? current : 'idle'))
       const forgotten = resets.get(name) ?? []
-      setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: [], reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => !forgotten.some((call) => read === `call:${call}`))) }))
+      setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: keepRefusal ? current.call : [], reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => !forgotten.some((call) => read === `call:${call}`))) }))
       if (forgotten.length > 0) setData((current) => (forgotten.some((call) => current[call] !== undefined) ? { ...current, ...Object.fromEntries(forgotten.map((call) => [call, undefined])) } : current))
     },
-    [resets],
+    [resets, keepRefusal],
   )
   const choose = useCallback(
     (name: string, value: unknown) => {
@@ -212,7 +216,11 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
     answer: answered,
     readFailed,
     drawn: new Set(drawn.keys()),
-    report: setSend,
+    report: (state) => {
+      // A new send clears a refusal kept from the one before
+      if (keepRefusal && state === 'sending') setSources((current) => ({ ...current, call: [] }))
+      setSend(state)
+    },
   }
   return (
     <FlowFormContext.Provider value={form}>
