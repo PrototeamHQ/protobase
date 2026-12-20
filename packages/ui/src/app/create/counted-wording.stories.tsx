@@ -80,7 +80,8 @@ export const CreateFormChecks: StoryObj = {
     expect(await canvas.findByRole('button', { name: 'Create 3 VMs' })).toBeVisible()
     await userEvent.type(canvas.getByRole('textbox', { name: /Name/ }), 'web')
     await userEvent.click(canvas.getByRole('button', { name: 'Create 3 VMs' }))
-    expect(await canvas.findByText('The VM was not created')).toBeVisible()
+    // The failure's toast slides in, so it is waited for until it shows
+    await waitFor(() => expect(canvas.getByText('The VM was not created')).toBeVisible())
   },
 }
 
