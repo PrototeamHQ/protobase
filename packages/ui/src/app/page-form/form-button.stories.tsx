@@ -27,7 +27,7 @@ const addDevice = page(
       sending: 'Adding…',
       call: 'add-device',
       beside: Link({ to: { kind: 'page', page: 'network' }, children: 'Cancel' }),
-      children: [Input({ name: 'name', label: 'Name', required: true }), Answered({ title: 'Added', children: Text({ children: 'The device can join now.' }) })],
+      children: [Input({ name: 'name', label: 'Name', required: true }), Answered({ title: 'Added', again: 'Add another device', children: Text({ children: 'The device can join now.' }) })],
     }),
   }),
 )
@@ -183,5 +183,21 @@ export const HeldThenFreed: StoryObj = {
     await userEvent.click(box)
     await waitFor(() => expect(email).toHaveValue('ana@shop.example'))
     expect(email).toBeEnabled()
+  },
+}
+
+export const StartAgain: StoryObj = {
+  name: 'Once sent, a button starts the form again, empty (checks)',
+  render: () => <Console />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), 'laptop')
+    await userEvent.click(canvas.getByRole('button', { name: 'Add device' }))
+    await canvas.findByRole('button', { name: /Adding…/ })
+    answer()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add another device' }))
+    expect(await canvas.findByRole('textbox', { name: 'Name' })).toHaveValue('')
+    expect(canvas.queryByText('The device can join now.')).toBeNull()
   },
 }
