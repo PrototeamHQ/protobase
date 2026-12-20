@@ -721,6 +721,7 @@
     "noComments": "No comments yet."
   },
   "app/confirm-sign-in": {
+    "cancel": "Cancel",
     "confirmTitle": "Confirm it's you",
     "confirmWhy": "Showing this needs you to confirm it's you in the last {minutes} minutes.",
     "confirmWhyChange": "This change needs you to confirm it's you in the last {minutes} minutes.",

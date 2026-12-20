@@ -9,6 +9,7 @@ import { useFlowGo } from '../dialogs/flow-go'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
 import { text } from '../pages/messages'
 import { useRefreshPage } from '../pages/use-layout-data'
+import { StepUpDeclined, useStepUp, withStepUp } from '../step-up-prompt'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : text('somethingWrong'))
 
@@ -28,6 +29,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const switchOrganization = useSwitchOrganization()
   const toast = useToast()
   const refreshPage = useRefreshPage()
+  const stepUp = useStepUp()
   const [running, setRunning] = useState(false)
   // What the calls before the first dialog answered, once that dialog is open
   const [opened, setOpened] = useState<FlowAnswers>()
@@ -35,7 +37,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const { lead, parts, go } = flowParts(action.run.steps)
   const lastCalls = parts.at(-1)?.calls ?? lead
 
-  const call = async (calls: CallStep[], answers: FlowAnswers): Promise<FlowAnswers> => {
+  // `outside`: no dialog is open around the calls, so one the server refuses for want of a strong sign-in asks over the page
+  const call = async (calls: CallStep[], answers: FlowAnswers, outside = false): Promise<FlowAnswers> => {
     let reached = answers
     for (const step of calls) {
       const lookup = (path: string) => scopeValue({ ...around, form: reached.form, data: reached.data }, path)
@@ -43,7 +46,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
         await switchOrganization(flowBody({ id: step.switchOrganization }, lookup).id)
         continue
       }
-      const answer = await client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
+      const send = () => client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
+      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send())
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached
@@ -57,11 +61,13 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     if (lastCalls.length > 0) toast.show({ state: 'success', title: text('done', { label: action.label }) })
   }
 
-  const fail = (error: unknown) => toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
+  // Someone who closed the step-up chose not to go on; nothing failed
+  const fail = (error: unknown) => (error instanceof StepUpDeclined ? undefined : toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) }))
 
+  // The calls before its first dialog, with none open around them, ask the person to confirm it's them over the page when the server wants it
   const run = async () => {
     setRunning(true)
-    await call(lead, none).then((answers) => (parts.length > 0 ? setOpened(answers) : end(answers)), fail)
+    await call(lead, none, true).then((answers) => (parts.length > 0 ? setOpened(answers) : end(answers)), fail)
     setRunning(false)
   }
 
