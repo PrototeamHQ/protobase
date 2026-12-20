@@ -50,3 +50,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Asking from its button](/reference/blocks/#action): An action can ask its question in a small panel dropped from its button, with its own words for the button that keeps things as they are, such as Keep plan.
 - [Refusals before the button](/reference/blocks/#action): An Action can say why its run failed on its button's left, in the button's line, in place of a toast.
 - [Steps that end with Done](/reference/dialogs/#dialogs): A flow's last dialog that only shows something can name its one button, such as Done.
+- [Inputs that shape what is typed](/reference/dialogs/#inputs): A dialog's or a page form's input can turn what is typed into small letters as it is typed, take a pattern it must match, and refuse an answer left as it started.

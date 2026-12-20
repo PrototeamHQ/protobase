@@ -908,7 +908,9 @@
     "itemsOf": "{count} van {total}",
     "includeItem": "Meenemen",
     "yes": "Ja",
-    "no": "Nee"
+    "no": "Nee",
+    "inputPattern": "Vul het in zoals aangegeven",
+    "inputUnchanged": "Wijzig het eerst"
   },
   "app/displays": {
     "table": "Tabel",
