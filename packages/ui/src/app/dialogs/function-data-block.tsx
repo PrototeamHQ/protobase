@@ -1,7 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useLayoutEffect, useMemo } from 'react'
 import type { FunctionDataProps } from '@protobase/layout'
-import { isApiError } from '@protobase/client'
 import { wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
 import { Spinner } from '../../primitives/spinner'
@@ -12,14 +11,12 @@ import { FunctionsAroundProvider } from '../pages/functions-around'
 import { ReadData } from '../pages/read-data'
 import { RecordScope, useScopeStack } from '../pages/record-scope'
 import { failureErrors } from './form-errors'
+import { failureMessage } from './failure-message'
 import { useFlowForm } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
 import { functionReadKey, queryText } from './flow-steps'
 import { useFunctionApi } from './function-api'
 import { useReportRead } from '../state/read-states'
-
-// What the server said of a failed read, alone: its problem's detail, or the failure's own words
-const failureMessage = (error: unknown) => (isApiError(error) ? (error.errors[0]?.message ?? error.message) : error instanceof Error ? error.message : text('couldNotLoad'))
 
 /**
  * A `FunctionData` block: reads its function with its query filled where it sits, again whenever a value the query
