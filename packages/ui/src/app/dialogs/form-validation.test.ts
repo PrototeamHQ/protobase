@@ -59,3 +59,14 @@ describe('the checks of a fewest length and of a pick left out', () => {
     expect(validationErrors(new Map([['person', person]]), {})).toEqual([expect.objectContaining({ code: 'required', message: 'Pick the person from the app’s users' })])
   })
 })
+
+describe('the checks of several patterns', () => {
+  it('refuse the answer trimmed and lowercased by the first pattern it fails, in its own words', () => {
+    const address = { label: 'Address', required: true, requiredText: 'Choose an address', checkAs: 'trimmed-lowercase' as const, patterns: [{ match: '^[a-z0-9-]{1,63}$', text: 'Use lowercase letters, digits and hyphens' }, { match: '^(?!.*--)', text: 'Use one hyphen at a time' }] }
+    const said = (value: string) => validationErrors(new Map([['address', address]]), { address: value }).map((error) => error.message)
+    expect(said('')).toEqual(['Choose an address'])
+    expect(said('  My-Shop ')).toEqual([])
+    expect(said('my shop')).toEqual(['Use lowercase letters, digits and hyphens'])
+    expect(said('my--shop')).toEqual(['Use one hyphen at a time'])
+  })
+})

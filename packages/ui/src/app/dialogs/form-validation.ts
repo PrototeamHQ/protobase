@@ -22,6 +22,10 @@ export type InputRule = {
   requiredText?: string
   /** What an answer that is no email address says, in place of Protobase's. */
   emailText?: string
+  /** Rules the answer must each match, with their own words, checked in order. */
+  patterns?: ReadonlyArray<{ match: string; text: string }>
+  /** `trimmed-lowercase` checks the answer trimmed and lowercased. */
+  checkAs?: 'trimmed-lowercase'
   /** The starting value an answer must differ from. */
   unchanged?: unknown
 }
@@ -51,6 +55,10 @@ export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: 
     if (rule.type === 'number' && !Number.isFinite(Number(value))) return [{ field, code: 'invalid-number', params, message: text('inputNumber') }]
     if (rule.type === 'date' && !isDateText(String(value))) return [{ field, code: 'invalid-date', params, message: text('inputDate') }]
     if (rule.minLength !== undefined && String(value).length < rule.minLength) return [{ field, code: 'too-short', params: { ...params, count: rule.minLength }, message: rule.minLengthText ?? text('inputTooShort', { count: rule.minLength }) }]
+    // The answer as the call will take it, such as trimmed and lowercased, without changing what is typed
+    const checked = rule.checkAs === 'trimmed-lowercase' ? String(value).trim().toLowerCase() : String(value)
+    const unmatched = rule.patterns?.find((each) => !new RegExp(each.match, 'u').test(checked))
+    if (unmatched) return [{ field, code: 'invalid-pattern', params, message: unmatched.text }]
     if (rule.pattern !== undefined && !new RegExp(rule.pattern, 'u').test(String(value))) return [{ field, code: 'invalid-pattern', params, message: rule.patternText ?? text('inputPattern') }]
     if (Object.hasOwn(rule, 'unchanged') && String(value) === String(rule.unchanged ?? '')) return [{ field, code: 'unchanged', params, message: text('inputUnchanged') }]
     return []
