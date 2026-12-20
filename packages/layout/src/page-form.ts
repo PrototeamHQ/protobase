@@ -46,6 +46,11 @@ export type FormProps = {
   failure?: 'line'
   /** What sits beside its button, after it in its row, such as a `Link` back: Cancel to the Network page. */
   beside?: LayoutChildren
+  /**
+   * Keys of `body` it leaves out while a condition holds, by key, such as `{ email: '@form.myself', self: 'NOT
+   * @form.myself' }` for a form that sends `{ self: true }` for the person themself and `{ email }` for anyone else.
+   */
+  leaveOut?: Record<string, string>
   /** The title over a failure that belongs to no input, such as "Not every VM was imported". */
   errorTitle?: Shown
   /** Once sent, opens the record it made, or its resource's list when it made several, in place of `go` or `Answered`. */

@@ -119,6 +119,12 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   if (node.type === 'Form' || node.type === 'Dialog') {
     if (typeof node.props.submitDisabled === 'string') condition('submitDisabled', node.props.submitDisabled)
+    if (node.type === 'Form' && isObject(node.props.leaveOut)) {
+      for (const [key, when] of Object.entries(node.props.leaveOut)) {
+        if (!isObject(node.props.body) || !Object.hasOwn(node.props.body, key)) problems.push(`leaveOut: "${key}" is no key of its body`)
+        if (typeof when === 'string') condition(`leaveOut ${key}`, when)
+      }
+    }
     lines('submit', node.props.submit)
   }
   // A call's socket query is filled where it draws, from the records around it
