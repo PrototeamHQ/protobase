@@ -572,7 +572,7 @@ view<typeof apps>('apps').layout(() => [
 ])
 ```
 
-<gap>A page's own action cannot show a row's values in its dialog because slots of a dialog that read the row are not implemented.</gap>
+A page's or a block tree's own action placed in a row opens its dialogs on that row: their title, description, texts and inputs' `defaultValue`s read its keys, such as `title: 'Remove {{name}}?'` or a rename that starts from `defaultValue: '{{name}}'`, unchecked as the action's own slots are, as no model describes the row. A shell action's dialog sits in no row, so the server stops at startup on one that reads one.
 
 ### Links to a record's URL
 
