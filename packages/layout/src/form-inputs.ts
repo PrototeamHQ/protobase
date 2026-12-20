@@ -97,7 +97,15 @@ export type ChecklistProps = Omit<InputBase, 'defaultValue'> & { choices: Array<
  */
 export type FunctionCallProps = { name: string; function: string; label: Shown; help?: Shown; body?: Record<string, unknown>; children?: LayoutChildren }
 
+/**
+ * A record of `resource`, or with `multiple` several, picked with a box to type in that searches them by their search
+ * fields or title, as a relation's picker does: its form value the record's key as text, or the list of keys picked.
+ * A caller who may not read the resource gets no input.
+ */
+export type RecordInputProps = Omit<InputBase, 'defaultValue'> & { resource: string; multiple?: boolean; defaultValue?: string | Array<string | number> }
+
 export const Input = defineBlock<InputProps & Styled>('Input', false)
+export const RecordInput = defineBlock<RecordInputProps & Styled>('RecordInput', false)
 export const TypedConfirm = defineBlock<TypedConfirmProps & Styled>('TypedConfirm', false)
 export const Checklist = defineBlock<ChecklistProps & Styled>('Checklist', false)
 export const Select = defineBlock<ChoiceInputProps & Styled>('Select', false)
