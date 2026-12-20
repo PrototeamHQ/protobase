@@ -34,6 +34,9 @@ export const PageParamsProvider = ({ page, tab, create, tree, given = noValues, 
 /** The values the page's `SelectInput`s hold, which `@params` reads; none outside a composed page. */
 export const usePageParamValues = () => useContext(PageParamsContext)?.values ?? noValues
 
+/** Whether a block sits in a composed page, whose address holds its parameters. */
+export const useInComposedPage = () => useContext(PageParamsContext) !== null
+
 /** What a composed page's address holds, as `usePageParams` gives it as `given`; none outside a composed page. */
 export const usePageParamsGiven = () => useContext(PageParamsContext)?.given ?? noValues
 
