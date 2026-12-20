@@ -1,7 +1,7 @@
 import type { Meta } from '@protobase/client'
 import { firstPartyCodeKey, redactSecrets } from '@protobase/schema/internal'
 
-type Capture = (error: unknown, componentStack?: string) => void
+type Capture = (error: unknown, componentStack?: string, tags?: Readonly<Record<string, string>>) => void
 
 let loading: Promise<void> | undefined
 let capture: Capture | undefined
@@ -26,7 +26,7 @@ export const startErrorReporting = ({ dsn, environment, release, tags }: NonNull
       ],
       beforeSend: (event) => redactSecrets(event),
     })
-    capture = (error, componentStack) => sentry.captureException(error, componentStack ? { contexts: { react: { componentStack } } } : undefined)
+    capture = (error, componentStack, tags) => sentry.captureException(error, componentStack || tags ? { ...(componentStack && { contexts: { react: { componentStack } } }), ...(tags && { tags: { ...tags } }) } : undefined)
   })
   return loading
 }
@@ -34,5 +34,8 @@ export const startErrorReporting = ({ dsn, environment, release, tags }: NonNull
 /** Reports an error a boundary caught while drawing, with the components it was drawn in; nothing before error reporting started. */
 export const reportRenderError = (error: unknown, componentStack?: string | null) => capture?.(error, componentStack ?? undefined)
 
-/** Reports an error the app handled but someone has to fix, such as the push service refusing the app; nothing before error reporting started. */
-export const reportError = (error: unknown) => capture?.(error)
+/**
+ * Reports an error the app handled but someone has to fix, such as the push service refusing the app, with `tags` of
+ * its own beside the app's, such as the button it came from; nothing before error reporting started.
+ */
+export const reportError = (error: unknown, tags?: Readonly<Record<string, string>>) => capture?.(error, undefined, tags)

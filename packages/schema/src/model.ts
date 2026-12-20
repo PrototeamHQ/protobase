@@ -1823,6 +1823,11 @@ export type ActionModel = {
    * keeps what the call changed must, in place of reading the page again; it takes no go step.
    */
   reload?: boolean
+  /**
+   * A flow whose failure is reported to the app's error tracking (`report: true`), with tags of its own beside the
+   * app's, `{ tags: { button: 'open_button' } }`, wherever its button is, as well as shown.
+   */
+  report?: true | { tags: Record<string, string> }
 }
 
 /**
