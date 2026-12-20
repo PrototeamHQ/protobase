@@ -8,7 +8,7 @@ import { text } from '../messages'
  * source, which the user does not see as apart from the app. It has no `href`, so opening it in a new tab cannot reach
  * the app's own resource or page of that name.
  */
-export const OutOfSourceLink = ({ className, children, role = 'link' }: { className: string; children: ReactNode; role?: 'link' | 'menuitem' }) => {
+export const OutOfSourceLink = ({ className, children, role = 'link', title }: { className: string; children: ReactNode; role?: 'link' | 'menuitem'; title?: string | undefined }) => {
   const toast = useToast()
   const refuse = () => toast.show({ state: 'error', title: text('notOnRemoteServer') })
   const onKeyDown = (event: KeyboardEvent) => {
@@ -17,7 +17,7 @@ export const OutOfSourceLink = ({ className, children, role = 'link' }: { classN
     refuse()
   }
   return (
-    <a role={role} tabIndex={0} className={className} onClick={refuse} onKeyDown={onKeyDown}>
+    <a role={role} tabIndex={0} className={className} title={title} onClick={refuse} onKeyDown={onKeyDown}>
       {children}
     </a>
   )

@@ -175,7 +175,7 @@ const specs: Record<string, BlockSpec> = {
   StepUp: { children: true, props: { minutes: optional('integer') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
-  Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant') } },
+  Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text') } },
   Tabs: { children: true, props: {} },
   Tab: { children: true, props: { name: required('text'), label: required('shown') } },
   Settings: { children: false, props: { resource: required('text'), fields: optional('texts'), title: optional('shown'), description: optional('shown'), span: optional('span') } },
@@ -233,7 +233,7 @@ const specs: Record<string, BlockSpec> = {
   Divider: { children: false, props: {} },
   Row: { children: true, props: {} },
   Column: { children: true, props: {} },
-  Text: { children: true, props: { as: optional('textAs') } },
+  Text: { children: true, props: { as: optional('textAs'), title: optional('text') } },
   // A text in the reader's language: its message by key, the values it formats and the elements its tags become
   Trans: { children: false, props: { i18nKey: required('text'), values: optional('transValues'), components: optional('transComponents') } },
   Details: { children: true, props: { open: optional('boolean') } },

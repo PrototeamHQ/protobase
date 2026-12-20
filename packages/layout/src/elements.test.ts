@@ -48,6 +48,12 @@ describe('plain elements', () => {
     expect(problems(Page({ title: 'x', children: Text({ children: Text({ children: 'a' }) }) }))).toEqual(['<Page> › <Text>: holds text, <Link>s, <Text as="span">s and field components such as <TextField> only; put other elements beside it in a <Row> or <Column>'])
   })
 
+  it('give a Text and a Link a tooltip, only text', () => {
+    expect(problems(Page({ title: 'x', children: [Text({ title: 'Test cards only', children: 'Test payments' }), Link({ href: 'https://example.com', title: 'Pro, 20 a month', children: 'Upgrade' })] }))).toEqual([])
+    const tree: LayoutNode = { type: 'Page', props: { title: 'x' }, children: [{ type: 'Text', props: { title: 3 }, children: ['a'] }] }
+    expect(problems(tree)).toEqual(['<Page> › <Text>: "title" must be text'])
+  })
+
   it('refuse a link inside a link, through a Text span too, naming where the inner one is', () => {
     const tree = Page({
       title: 'x',
