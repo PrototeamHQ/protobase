@@ -5,31 +5,58 @@ import { ListActionButton } from './list-action'
 import { PageActionButton } from './page-action'
 import { usePageAction } from '../page-actions'
 import { useState } from 'react'
-import type { ActionProps } from '@protobase/layout'
+import { scopeValue, type ActionProps } from '@protobase/layout'
+import { fillText, valueText } from '@protobase/schema/internal'
 import { reportError } from '../../error-reporting'
-import { ActionFailureProvider } from '../action-failure'
+import { ActionOutcomeProvider } from '../action-outcome'
+import { useValueScope } from '../../dialogs/form-scope'
 import { text } from '../messages'
 
 /**
  * An Action block: its button, on the record around it, or, directly in a list of records and naming no other resource,
- * on each record of that list.
+ * on each record of that list. With `failure` or `ran`, it says itself how its button's run went, beside the button.
  */
 export const ActionBlock = (block: BlockProps) => {
-  const { failure, report } = propsOf<ActionProps>(block.node)
+  const { failure, report, ran } = propsOf<ActionProps>(block.node)
+  const values = useValueScope()
   const [failed, setFailed] = useState<unknown>()
+  const [done, setDone] = useState<string>()
   // Each Action answers for its own button alone, so an Action in a dialog it opens takes nothing of this one's
-  const take = failure === undefined && report !== true ? undefined : (error: unknown) => {
-    if (report === true) reportError(error)
-    if (failure !== 'below') return false
-    setFailed(error)
-    return true
+  const outcome = {
+    ...((failure !== undefined || report === true) && {
+      failed: (error: unknown) => {
+        if (report === true) reportError(error)
+        if (failure !== 'below') return false
+        setFailed(error)
+        return true
+      },
+    }),
+    ...(ran !== undefined && {
+      ran: () => {
+        setDone(fillText(ran, (path) => valueText(scopeValue(values, path))))
+        return true
+      },
+    }),
   }
-  const shown = <ActionFailureProvider value={take}><OneAction {...block} /></ActionFailureProvider>
-  if (failure !== 'below') return shown
+  const shown = <ActionOutcomeProvider value={outcome}><OneAction {...block} /></ActionOutcomeProvider>
+  if (failure !== 'below' && ran === undefined) return shown
   return (
-    // A new press clears the last failure, which shows again if this run fails too
-    <span className="inline-flex flex-col items-start gap-1" onClickCapture={() => setFailed(undefined)}>
-      {shown}
+    // A new press clears what the last run said, which this run says again
+    <span
+      className="inline-flex flex-col items-start gap-1"
+      onClickCapture={() => {
+        setFailed(undefined)
+        setDone(undefined)
+      }}
+    >
+      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+        {shown}
+        {done !== undefined && (
+          <span role="status" className="text-sm text-muted-foreground">
+            {done}
+          </span>
+        )}
+      </span>
       {failed !== undefined && (
         <span role="alert" className="text-xs text-danger-text">
           {failed instanceof Error ? failed.message : text('somethingWrong')}
