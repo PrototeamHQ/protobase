@@ -13,6 +13,8 @@ export type CreateSession = Omit<CreateFormFrameProps, 'children' | 'title' | 's
   defaultsFailure?: unknown
   /** How many records it makes at once, which a `CreateCount` asks for. */
   count?: { value: number; set: (count: number) => void }
+  /** Which of its named `Details` are open, which a page that keeps its answers keeps in its address. */
+  opened?: { isOpen: (name: string) => boolean; set: (name: string, open: boolean) => void }
 }
 
 const CreateSessionContext = createContext<CreateSession | undefined>(undefined)
