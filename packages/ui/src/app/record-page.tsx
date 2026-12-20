@@ -28,7 +28,7 @@ import { MapSection } from './map/map-section'
 import { RecordChartSection } from './record-chart/record-chart-section'
 import { RecordTrendSection } from './record-trend/record-trend-section'
 import { RecordActions } from './pages/record-actions'
-import type { LayoutRecord } from './pages/record-scope'
+import { RootRecordScope, type LayoutRecord } from './pages/record-scope'
 import { FieldEditor, showsValue } from './field-editor'
 import { groupOpen, toggledOpen } from './group-open'
 import { attentionTab, shownTab, splitTabs } from './record-tabs'
@@ -82,6 +82,7 @@ import { text as appText } from './messages'
 import { text } from './record-messages'
 import { layoutFor } from './record-layout'
 import { useRecordPageReads } from './record-reads/use-record-page-reads'
+import { mainReads } from './record-page-blocks/main-reads'
 import { RecordPageScope, type RecordPageValue } from './record-page-blocks/record-page-context'
 import { RenderNode } from './pages/render-node'
 import { RecordSkeleton } from './record-skeleton'
@@ -224,8 +225,9 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   }
   const { fields: fieldTypes } = useProjectUi()
   // The items and fields meant only for the form, or only for reading the record, show only there
-  const scope: LayoutRecord = { model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }
+  const scope = useMemo((): LayoutRecord => ({ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }), [model, stored, recordKey])
   const layout = useShownLayout(layoutFor(model, view, shown === 'read'), scope, editing, preview)
+  const reads = useMemo(() => mainReads(layout), [layout])
   const { before, tabs, after } = splitTabs(layout)
   const tab = shownTab(tabs, addressedTab)
   const needsAttention = (name: string) => editing && (editor.errors[name] !== undefined || editor.conflicts[name] !== undefined)
@@ -507,6 +509,8 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     timestamps,
     incoming: !preview && <IncomingCard model={model} recordKey={recordKey} layout={layout} />,
     form: recordForm,
+    scope,
+    mainReads: reads,
   }
 }
 
@@ -518,7 +522,9 @@ const LoadedRecord = (props: LoadedRecordProps) => {
   return (
     <RecordFormProvider value={state.form}>
       <RecordPageScope value={state}>
-        <RenderNode node={tree} />
+        <RootRecordScope value={state.scope}>
+          <RenderNode node={tree} />
+        </RootRecordScope>
       </RecordPageScope>
     </RecordFormProvider>
   )

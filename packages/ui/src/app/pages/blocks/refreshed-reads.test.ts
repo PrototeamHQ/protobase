@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Field, FunctionData, Graph, LogStream, Refresh, RelatedList, Table, Text } from '@protobase/layout'
-import { refreshedFunctions, refreshedResources } from './refresh'
+import { refreshedFunctions, refreshedResources } from './refreshed-reads'
 
 describe("a Refresh block's reads", () => {
   it('are the resources the blocks inside it read, each once', () => {

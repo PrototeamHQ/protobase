@@ -822,6 +822,26 @@ view<typeof tickets>('tickets').recordPage(
 
 The items become the view's layout, built by `l.*`, so they are checked, pruned for each caller and read as `.layout(...)` is, and `/api/meta` serves the tree with an empty `RecordMain`, which draws them. A view writes them either there or in `.layout(...)`; with an empty `RecordMain` it draws `.layout(...)`, and a `<RecordPage />` with no children draws the default page. A [named tree](/reference/layouts/#named-trees) of record blocks is used as any element is, but not in place of an item.
 
+A [`Refresh`](/reference/blocks/#refresh) around the page's blocks reads the record again every `every` seconds while its `when` holds and the tab is in view, and around the `RecordMain` what the main column's items read too, such as its related lists and block trees, so the page follows what the server changes on a resource that is not [live](/reference/live/), such as an app's builds every 5 seconds while one runs. Its `when` is a condition on the record, which the server checks against the resource's fields as it starts; a caller who cannot read a field it names gets the blocks it holds, read once. The record is not read again while the form holds unsaved changes, as on a return to the tab:
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+view<typeof apps>('apps').recordPage(
+  <RecordPage>
+    <Refresh every={5} when="status = 'building'">
+      <RecordTitle />
+      <RecordColumns>
+        <RecordMain />
+        <RecordSidebar>
+          <RecordActions />
+          <RecordSummary />
+        </RecordSidebar>
+      </RecordColumns>
+    </Refresh>
+  </RecordPage>,
+)
+```
+
 The server checks the tree as it starts and refuses to start on a root that is not `RecordPage`, a second `RecordMain`, a record item outside the `RecordMain`, a record page block outside a record page, any other block or a custom component, or a class that makes an element scroll inside, since the page itself scrolls.
 
 <StoryFrame id="record-page-page-tree--arranged" title="The Summary above the actions and the sections on tabs" height={520} />
