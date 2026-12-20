@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createFormNames, defaultCreatePage, drawsDefaultForm, isLayoutNode, scopeValue, type LayoutNode } from '@protobase/layout'
+import { createFormNames, defaultCreatePage, drawsDefaultForm, isLayoutNode, scopeValue, walkTree, type LayoutNode } from '@protobase/layout'
 import { useFlowGo } from '../dialogs/flow-go'
 import type { GoStep } from '../dialogs/flow-steps'
 import { appPath, type AppAddress, type ResourceModel, type ViewModel } from '@protobase/schema'
@@ -67,6 +67,15 @@ const ownBlock = (tree: LayoutNode, type: string, deep: boolean): LayoutNode | u
   return undefined
 }
 
+// The names of the tree's Details whose being open the address keeps
+const detailsNames = (tree: LayoutNode) => {
+  const names: string[] = []
+  walkTree(tree, (node) => {
+    if (!node.custom && node.type === 'Details' && typeof node.props.name === 'string') names.push(node.props.name)
+  })
+  return names
+}
+
 const countOf = (tree: LayoutNode) => {
   const node = ownBlock(tree, 'CreateCount', true)
   if (!node || typeof node.props.name !== 'string') return
@@ -88,6 +97,8 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   const defaults = defaultsOf(tree)
   const count = countOf(tree)
   const goTo = useFlowGo()
+  // The named Details open, from the address to start with
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(detailsNames(tree).filter((name) => values?.[name] === 'true')))
   const answerName = typeof tree.props.answer === 'string' ? tree.props.answer : 'answer'
   // What a form that posts to a function was answered, which its `Created` part shows when it does not go elsewhere
   const [answered, setAnswered] = useState<{ answer: unknown; sent: Record<string, unknown> }>()
@@ -123,8 +134,8 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   useEffect(() => {
     if (newRecord) go(newRecord, { replace: true })
   }, [newRecord, go])
-  // What the person gave goes into the address as they give it, when the page keeps its answers there
-  const kept = tree.props.keepAnswers === true ? keptAnswers(model, form.given, form.form.values, count && { name: count.name, value: form.count }) : undefined
+  // What the person gave goes into the address as they give it, when the page keeps its answers there, with the parts open
+  const kept = tree.props.keepAnswers === true ? { ...keptAnswers(model, form.given, form.form.values, count && { name: count.name, value: form.count }), ...Object.fromEntries([...opened].map((name) => [name, 'true'])) } : undefined
   const keptText = kept && valuesText(kept)
   useEffect(() => {
     if (keptText === undefined || newRecord || leaving || keptText === valuesText(values)) return
@@ -148,6 +159,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
     message: form.message,
     ...(form.defaultsFailure !== undefined && { defaultsFailure: form.defaultsFailure }),
     ...(count && { count: { value: form.count, set: form.setCount } }),
+    opened: { isOpen: (name: string) => opened.has(name), set: (name: string, open: boolean) => setOpened((known) => (open ? new Set(known).add(name) : new Set([...known].filter((at) => at !== name)))) },
     onSubmit: () => void form.submit(),
     onCancel: () => go({ kind: 'list', resource }),
   }
