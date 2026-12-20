@@ -1,4 +1,4 @@
-import { fillFilter, fillText, formatFieldMoment, formatMoment, parseTemplatePath, readerTimeZone, templatePlaceholders, valueText, wholePlaceholder, type MomentFormat, type PathLookup } from '@protobase/schema/internal'
+import { fillFilter, fillText, formatFieldMoment, formatMoment, localFormats, parseTemplatePath, readerTimeZone, templatePlaceholders, valueText, wholePlaceholder, type MomentFormat, type PathLookup } from '@protobase/schema/internal'
 import { intlProps } from './inline-fields'
 import { intlTakes } from './intl-options'
 import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
@@ -51,7 +51,7 @@ export const scopeValue = (scope: ValueScope, path: string): unknown => {
       const value = scopeValue(scope, field.join('.'))
       // A timestamp holds its offset, a date its day alone: the startup check made sure it is one of the two
       const type = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : 'timestamp'
-      return formatFieldMoment(value, type, format as 'date' | 'time' | 'datetime', scope.clock?.timeZone ?? readerTimeZone())
+      return formatFieldMoment(value, type, format as (typeof localFormats)[number], scope.clock?.timeZone ?? readerTimeZone())
     }
     const row = scope.stack.findLast((frame) => frame.row !== undefined)?.row
     if (!row) return
