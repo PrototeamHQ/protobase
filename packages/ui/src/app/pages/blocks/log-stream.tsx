@@ -15,7 +15,7 @@ const tones = { error: 'text-danger-text', muted: 'text-muted-foreground' }
 
 const lineOf = (line: LogLine) => (typeof line === 'string' ? { text: line } : line)
 
-type Read = { lines: LogLine[]; done: boolean; error?: unknown }
+type Read = { lines: LogLine[]; done: boolean; error?: unknown; emptyText?: string }
 
 /**
  * Reads a log from `called` with `query`, then again every `every` seconds while the tab is in view, each time after
@@ -40,7 +40,7 @@ const useLog = (resource: string, called: string, query: Record<string, string>,
       })
       if (stopped || !page) return
       if (page.next !== undefined) cursor = String(page.next)
-      setRead((last) => ({ lines: [...last.lines, ...(page.lines ?? [])], done: page.done === true }))
+      setRead((last) => ({ lines: [...last.lines, ...(page.lines ?? [])], done: page.done === true, ...(page.emptyText !== undefined && { emptyText: page.emptyText }) }))
       if (page.done !== true) next()
     }
     void follow()
@@ -72,11 +72,12 @@ const useFollowEnd = (on: boolean, lines: number) => {
 /**
  * A log an API function serves, followed as it grows: its lines in a code font that wraps, toned as the function
  * says, under its title; the page scrolls as it grows, or with `box` a box of its own capped in height scrolls, following
- * the newest line while the reader stays at its end. `emptyText` while it has no line. A failed read shows in a box
+ * the newest line while the reader stays at its end. `emptyText`, or the answer's own, once it ended with no line, and
+ * `runningText` under it until it ends. A failed read shows in a box
  * titled after the log, or with `failure: 'line'` as what the server said alone, in red.
  */
 export const LogStreamBlock = ({ node, className }: BlockProps) => {
-  const { function: called, query = {}, every = 2, title, emptyText, box, failure } = propsOf<LogStreamProps>(node)
+  const { function: called, query = {}, every = 2, title, emptyText, runningText, box, failure } = propsOf<LogStreamProps>(node)
   const scope = useValueScope()
   const resource = useLayoutRecord()?.model.name ?? ''
   const filled = useMemo(
@@ -121,10 +122,12 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
           ))}
         </pre>
       ) : log.done ? (
-        emptyText !== undefined && <p className="text-sm text-muted-foreground">{String(emptyText)}</p>
+        // The function's own words for this log, such as one no longer kept, over the block's
+        (log.emptyText ?? emptyText) !== undefined && <p className="text-sm text-muted-foreground">{String(log.emptyText ?? emptyText)}</p>
       ) : (
         log.error === undefined && <Spinner />
       )}
+      {!log.done && runningText !== undefined && <p className="text-sm text-muted-foreground">{String(runningText)}</p>}
     </section>
   )
 }
