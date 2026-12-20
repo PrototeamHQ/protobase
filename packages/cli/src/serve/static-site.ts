@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { getMimeType } from 'hono/utils/mime'
 import { faviconIcoFile, faviconIcoPath } from '../build/favicon-ico'
-import { framesFolder } from '../frames/build-frames'
+import { framesFolder } from '../frames/frames-folder'
 
 export type StaticSite = {
   // Absolute folder with index.html and assets/.
