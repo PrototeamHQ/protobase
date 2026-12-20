@@ -188,11 +188,13 @@ export class FieldView<N extends string = string, V = unknown> {
     if (choices.filter !== undefined && choices.filter.trim() === '') throw new Error(`Field "${this.name}": choices() needs a filter that is not empty`)
     if (choices.orderBy !== undefined && choices.orderBy.trim() === '') throw new Error(`Field "${this.name}": choices() needs an orderBy that is not empty`)
     if (choices.detail !== undefined && (choices.detail.length === 0 || choices.detail.some((name) => name.trim() === ''))) throw new Error(`Field "${this.name}": choices() needs detail to name at least one field, each by name`)
+    if (choices.none !== undefined && choices.none.label.trim() === '') throw new Error(`Field "${this.name}": choices() needs none to have a label`)
     return this.with({
       choices: {
         ...(choices.filter !== undefined && { filter: choices.filter }),
         ...(choices.orderBy !== undefined && { orderBy: choices.orderBy }),
         ...(choices.detail !== undefined && { detail: [...choices.detail] }),
+        ...(choices.none !== undefined && { none: { label: choices.none.label, ...(choices.none.detail !== undefined && { detail: choices.none.detail }) } }),
       },
     })
   }
