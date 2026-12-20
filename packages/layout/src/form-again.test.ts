@@ -34,3 +34,12 @@ describe('a button that starts the form again', () => {
     expect(page(Form({ submit: 'Add user', call: 'add-user', children: [Input({ name: 'email', label: 'Email' }), AnswerAgain({ label: 'Again' })] })).some((problem) => problem.includes(refused))).toBe(true)
   })
 })
+
+describe('a form that closes back to its Open', () => {
+  it('goes nowhere else and shows no answer', () => {
+    const refused = 'closes goes back to its Open once sent, so it takes no go, openMade, again or <Answered>'
+    expect(check({ again: undefined, closes: 'address' })).toEqual([])
+    expect(check({ closes: 'address' })).toContain(refused)
+    expect(check({ again: undefined, closes: 'address', go: '/done' })).toContain(refused)
+  })
+})

@@ -9,4 +9,7 @@ const Reveal: TextForm = ({ node, options }) => {
   return strong(escapeMarkdown(typeof label === 'string' ? label : name))
 }
 
-export const revealForms: Record<string, TextForm> = { Reveal }
+// An Open and a Close read as their buttons' words
+const button: TextForm = ({ node }) => strong(escapeMarkdown(typeof node.props.label === 'string' ? node.props.label : ''))
+
+export const revealForms: Record<string, TextForm> = { Reveal, Open: button, Close: button }
