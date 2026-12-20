@@ -401,7 +401,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   density: oneOf(['compact']),
   stepUpPlace: oneOf(['after']),
   leaveOut: [(value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((when) => typeof when === 'string' && parseCondition(when).ok), "keys of body and the condition that leaves each out, such as { email: '@form.myself' }"],
-  noButton: [(value) => value === false, 'false, for a dialog its ChoiceButtons answer'],
+  noButton: [(value) => value === false || (typeof value === 'string' && parseCondition(value).ok), 'false, for a dialog its ChoiceButtons answer, or a condition, such as "@read.servers.value.count > 0", while which it has its button'],
   checkboxLook: oneOf(['card']),
   lines: [isTextLines, 'text, or lines of { when?, text }, such as [{ when: "@data.merge.merged", text: "Merged" }, { text: "Not merged" }]'],
   actionSize: oneOf(['sm', 'md']),
