@@ -6,8 +6,8 @@ import { blockPages, type BlockQuery } from '../pages/block-query'
 import { shownTab, splitTabs } from '../record-tabs'
 import { relatedCountQueries, relatedQueries, type RecordReader } from './related-queries'
 
-/** What of the record page the address shows: its key, its tab and the groups it opened. */
-export type RecordShown = { recordKey: string; tab?: string; open?: readonly string[] }
+/** What of the record page the address shows: its key, its tab, by title or by a parameter the view names, and the groups it opened. */
+export type RecordShown = { recordKey: string; tab?: string; params?: Readonly<Record<string, string>>; open?: readonly string[] }
 
 // A related section waits for the record when it matches a field of it (`from`), and lines load once the record has
 const tiedToKey = (item: LayoutItemModel) => item.kind === 'related' && item.from === undefined && !item.lines
@@ -18,9 +18,9 @@ const tiedToKey = (item: LayoutItemModel) => item.kind === 'related' && item.fro
  * shows. Each is its section's own query, so the section finds it running or answered. A section that matches a
  * field of the record, rather than its key, still reads once the record has loaded.
  */
-export const recordPageQueries = (reader: RecordReader, model: ResourceModel, layout: LayoutItemModel[], { recordKey, tab, open }: RecordShown): BlockQuery[] => {
+export const recordPageQueries = (reader: RecordReader, model: ResourceModel, layout: LayoutItemModel[], { recordKey, tab, params, open }: RecordShown): BlockQuery[] => {
   const { before, tabs, after } = splitTabs(layout)
-  const shown = [...before, ...(shownTab(tabs, tab)?.items ?? []), ...after]
+  const shown = [...before, ...(shownTab(tabs, { ...(tab !== undefined && { tab }), ...(params && { params }) })?.items ?? []), ...after]
   const queries = (item: LayoutItemModel): BlockQuery[] => {
     if (item.kind === 'group') {
       if (groupOpen(item, open, () => false)) return item.items.flatMap(queries)

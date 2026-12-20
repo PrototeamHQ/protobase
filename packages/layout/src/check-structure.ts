@@ -1,4 +1,4 @@
-import { linkHrefError, parseTemplatePath, templatePlaceholders } from '@protobase/schema/internal'
+import { linkHrefError, parseTemplatePath, tabAddressProblem, templatePlaceholders } from '@protobase/schema/internal'
 import { blockSpecs, propProblems } from './block-specs'
 import { cardBlockFields, cardBlockTypes } from './card-blocks'
 import { listPageBlockTypes } from './list-page-blocks'
@@ -8,7 +8,7 @@ import { sampleSlots } from './filter-slots'
 import type { LayoutChild, LayoutNode } from './node'
 import { listProblems } from './check-lists'
 import { pageParamProblems } from './check-page-params'
-import { tabsProblems } from './check-tabs'
+import { recordTabsProblems, tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
 import { bannerProblems, copyButtonProblems, menuProblems } from './check-content-blocks'
 import { revealShapeProblems } from './check-reveal'
@@ -148,7 +148,13 @@ const recordTreeProblems = (node: LayoutNode): string[] => {
   if (selectOf(node)) return [`<${node.type}> chooses a row into the page's own address with "select", and a record page's address is the record's`]
   if (node.custom) return []
   if (node.type === 'Page') return ['<Page> is a composed page of its own; a record page\'s tree is the blocks inside one']
-  if (node.type === 'SelectInput' || node.type === 'Tabs') return [`<${node.type}> sets the page's own address, and a record page's address is the record's; use l.tab for tabs`]
+  if (node.type === 'SelectInput') return ['<SelectInput> sets the page\'s own address, and a record page\'s address is the record\'s; use l.tab for tabs']
+  // Tabs keep their tab in a parameter of the record's address they name
+  if (node.type === 'Tabs') {
+    if (typeof node.props.param !== 'string') return ['<Tabs> on a record page names the parameter of the record\'s address its tab is in, such as param="view", or use l.tab for the page\'s own tabs']
+    const problem = tabAddressProblem({ param: node.props.param })
+    return problem ? [problem] : []
+  }
   return []
 }
 
@@ -261,7 +267,8 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     blockProblems(node, scope, { ...(pageActions && { pageActions }) }).forEach(report)
   }, { path: label(tree), scope })
   if (create) return [...problems, ...stepsProblems(tree)]
-  return record || slot ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
+  if (record) return [...problems, ...recordTabsProblems(tree)]
+  return slot ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
 }
 
 /** Checks an email's tree, rooted in an `Email`, as a record page's is checked inside its data: the blocks it draws, their props and conditions. */

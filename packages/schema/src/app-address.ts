@@ -114,9 +114,13 @@ const recordQuery = (address: Extract<AppAddress, { kind: 'record' }>) => {
   if (address.file) query.set(addressWords.file, address.file)
   if (address.document) query.set(addressWords.document, address.document)
   if (address.thread) query.set(addressWords.thread, address.thread)
+  for (const [name, value] of Object.entries(address.params ?? {})) if (value !== '') query.set(name, value)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
+
+/** The words a record's address holds of its own, which no parameter of the page may take. */
+export const recordWords: ReadonlySet<string> = new Set(Object.values(addressWords))
 
 /** The path of `address` below `basePath` (such as `/admin`), every name and key encoded the one way the app reads them. */
 export const appPath = (address: AppAddress, basePath = ''): string => {
@@ -186,6 +190,8 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
     const file = url.searchParams.get(addressWords.file) || undefined
     const document = url.searchParams.get(addressWords.document) || undefined
     const thread = url.searchParams.get(addressWords.thread) || undefined
+    // Any other parameter is the page's own, such as the tab of a strip the view names a parameter for
+    const params = Object.fromEntries([...url.searchParams].filter(([name, value]) => !recordWords.has(name) && value !== ''))
     return {
       kind: 'record',
       resource: first,
@@ -202,6 +208,7 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
       ...(file && { file }),
       ...(document && { document }),
       ...(thread && { thread }),
+      ...(Object.keys(params).length > 0 && { params }),
     }
   }
   const params = url.searchParams
