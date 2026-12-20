@@ -16,7 +16,7 @@ type LinkAction = ActionModel & { run: Extract<ActionModel['run'], { kind: 'link
 const ShellLink = ({ action }: { action: LinkAction }) => {
   const app = useAppAddress()
   return (
-    <RouteLink to={actionLink(action.run, undefined, app)} className={buttonClass({ size: 'sm', variant: action.variant ?? 'secondary' })}>
+    <RouteLink to={actionLink(action.run, undefined, app, action.reload === true)} className={buttonClass({ size: 'sm', variant: action.variant ?? 'secondary' })}>
       {action.label}
     </RouteLink>
   )

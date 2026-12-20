@@ -68,7 +68,7 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
   const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((answers) => ask(started, answers)) : void action.run())
   const run = action.action?.run
   if (run?.kind === 'link' && !action.blocked) {
-    const to = actionLink(run, action.record, app)
+    const to = actionLink(run, action.record, app, action.action?.reload === true)
     const name = about === undefined ? undefined : `${text}: ${about}`
     if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} tint={logoTint} /><span className={labelClass}>{text}</span></RouteLink>)
     return <RouteLink to={to} className={cn(buttonClass({ size: look.size, variant: shown }), className)} aria-label={name}><ItemLogo src={logo} tint={logoTint} />{text}</RouteLink>
