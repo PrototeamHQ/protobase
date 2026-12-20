@@ -18,11 +18,12 @@ const session = createStaticSession('story-token', { id: 'story', email: 'story@
 
 const planned = (tree: LayoutNode) => ({ tree, reads: compileReadPlan(tree, { models: {}, data: ['billing'] }).plan })
 const shell: MetaShell = {
-  data: { billing: { function: 'workspace-billing' } },
+  // Read again on the way back from a payment, `?upgrade=done`; elsewhere the parameter is left out
+  data: { billing: { function: 'workspace-billing', query: { upgrade: '{{@params.upgrade}}' } } },
   topBar: [planned(Show({ when: "@data.billing.plan = 'Pro'", children: Text({ as: 'span', children: 'Workspace on {{@data.billing.plan}}' }) }))],
 }
 
-const part = FunctionData({ name: 'billing', function: 'workspace-billing', children: Text({ children: 'This objective is on the {{plan}} plan' }) })
+const part = FunctionData({ name: 'billing', function: 'workspace-billing', query: { upgrade: '{{@params.upgrade}}' }, children: Text({ children: 'This objective is on the {{plan}} plan' }) })
 const layout: LayoutItemModel[] = [{ kind: 'section', title: 'Objective', fields: ['title'] }, { kind: 'blocks', tree: part as unknown as BlockElementModel, reads: compileReadPlan(part, { models: {}, root: 'objectives' }).plan }]
 const views = objectiveViews.map((view) => (view.resource === 'objectives' ? { ...view, layout, recordMode: 'read' as const } : view))
 

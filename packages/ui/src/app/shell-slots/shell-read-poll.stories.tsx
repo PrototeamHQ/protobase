@@ -81,7 +81,7 @@ export const NeverConfirmed: StoryObj = {
   },
 }
 
-/** Any other page reads it once, with an empty parameter, and shows Upgrade at once. */
+/** Any other page reads it once, without the parameter, which the address does not have, and shows Upgrade at once. */
 export const OtherPage: StoryObj = {
   render: () => <ShellApp url="/invoices" />,
   tags: ['play', '!dev'],
@@ -89,6 +89,6 @@ export const OtherPage: StoryObj = {
     const canvas = within(canvasElement)
     expect(await canvas.findByRole('link', { name: 'Upgrade' })).toBeVisible()
     await wait(1500)
-    expect(asked).toEqual([{ upgrade: '' }])
+    expect(asked).toEqual([{}])
   },
 }
