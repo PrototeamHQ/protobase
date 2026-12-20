@@ -1,6 +1,7 @@
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
 import type { LayoutChildren, LayoutNode } from './node'
+import type { StepUpWords } from './step-up'
 
 /**
  * A secret of the record around it behind a button: its sensitive `field`, or a computed `reveal` of its resource
@@ -11,7 +12,21 @@ import type { LayoutChildren, LayoutNode } from './node'
  * it and Hide, such as a hint on where it goes. Once it showed the secret the page reads again, its function reads
  * too, so a line of when it was last revealed reads the reveal it audited.
  */
-export type RevealProps = Styled & { label?: string | LayoutNode; masked?: string; /** Its button's text while it asks the server, such as "Revealing". */ busy?: string; children?: LayoutChildren } & ({ field: string; reveal?: never } | { reveal: string; field?: never })
+export type RevealProps = Styled & {
+  label?: string | LayoutNode
+  masked?: string
+  /** Its button's text while it asks the server, such as "Revealing". */
+  busy?: string
+  /** The app's words for the confirmation it asks for when the server wants a recent strong sign-in, as a `StepUp`'s. */
+  stepUp?: { title?: string; why?: string; words?: StepUpWords }
+  /** The shown secret's Copy button in the app's words: its text, its text once copied, and where the browser refuses the clipboard, such as "Select it to copy". */
+  copy?: { label?: string; copied?: string; refused?: string }
+  /** Its Hide button's text, such as "Hide". */
+  hide?: string
+  /** `line`: a refusal shows as the server's words alone, in red, in place of a box under "Could not show". */
+  failure?: 'line'
+  children?: LayoutChildren
+} & ({ field: string; reveal?: never } | { reveal: string; field?: never })
 
 export const Reveal = defineBlock<RevealProps>('Reveal', false)
 

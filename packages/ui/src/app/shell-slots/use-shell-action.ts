@@ -60,7 +60,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
       }
       const send = () => client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
       // A call that says how the flow ends when it fails ends it so, in the app's words
-      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, lookup, error)))
+      const answer = await (outside ? withStepUp(stepUp, action.label, send, action.stepUp ? { wording: action.stepUp } : {}) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, lookup, error)))
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached

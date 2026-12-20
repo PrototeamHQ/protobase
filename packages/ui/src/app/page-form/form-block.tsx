@@ -58,7 +58,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
 const Announced = ({ on, children }: { on: boolean; children: ReactNode }) => (on ? <div aria-live="polite">{children}</div> : <>{children}</>)
 
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal, announce, goWhen } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal, announce, goWhen, validateEmpty } = propsOf<FormProps>(node)
   const compact = density === 'compact'
   // The ActionGroup around it, whose one line a form with failure group says its refusals in
   const group = useActionGroup()
@@ -298,7 +298,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
               void onSubmit()
             }}
           >
-            {typeof validate === 'string' && <FormChecks function={validate} values={withoutSecrets(form.values, secrets)} pressed={pressed} show={(errors) => form.readFailed('validate', errors)} onProblems={setProblems} />}
+            {typeof validate === 'string' && <FormChecks function={validate} values={withoutSecrets(form.values, secrets)} pressed={pressed || validateEmpty === true} show={(errors) => form.readFailed('validate', errors)} onProblems={setProblems} />}
             {keeps && <KeepAnswers tree={node} values={form.values} given={route.given} replace={route.replace} />}
             {failure !== 'line' && <DefaultErrors />}
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} {...(madeWith !== undefined && { related: madeWith })} />}

@@ -7,6 +7,7 @@ import { fillText, valueText } from '@protobase/schema/internal'
 import { useValueScope } from '../../dialogs/form-scope'
 import { useRefreshPage } from '../use-layout-data'
 import { CopyField } from '../../../account/copy-field'
+import { CopyValue } from './copy-blocks'
 import { useResourceClient } from '../../../data/api-provider'
 import { cn } from '../../../lib/cn'
 import { humanize } from '../../../live/naming'
@@ -55,11 +56,19 @@ export const RevealBlock = ({ node, children, className }: BlockProps) => {
   if (shown !== undefined)
     return (
       <div className={cn('flex flex-col items-start gap-2 sm:flex-row sm:items-center', className)}>
-        <CopyField value={shown} copyLabel={appText('copy', { label: named })} />
+        {/* In the app's words, the secret and a Copy button that says Copied or asks to select it */}
+        {props.copy ? (
+          <>
+            <code className="break-all font-mono text-xs">{shown}</code>
+            <CopyValue value={shown} {...(props.copy.label !== undefined && { label: props.copy.label })} {...(props.copy.copied !== undefined && { copiedText: props.copy.copied })} {...(props.copy.refused !== undefined && { refusedText: props.copy.refused })} />
+          </>
+        ) : (
+          <CopyField value={shown} copyLabel={appText('copy', { label: named })} />
+        )}
         {children}
         <Button size="sm" variant="ghost" onClick={() => (setShown(undefined), reveal.reset())}>
           <EyeOff className="size-3.5" aria-hidden />
-          {appText('hide', { label: named })}
+          {props.hide ?? appText('hide', { label: named })}
         </Button>
       </div>
     )
@@ -72,7 +81,14 @@ export const RevealBlock = ({ node, children, className }: BlockProps) => {
           {props.label === undefined ? appText('show', { label: named }) : label}
         </Button>
       </div>
-      {minutes !== undefined ? <ConfirmSignIn minutes={minutes} onConfirmed={() => reveal.mutate()} /> : reveal.error && <ErrorBanner title={appText('couldNotShow', { label: named })} error={reveal.error} />}
+      {minutes !== undefined ? (
+        <ConfirmSignIn minutes={minutes} {...(props.stepUp?.title !== undefined && { title: props.stepUp.title })} {...(props.stepUp?.why !== undefined && { why: props.stepUp.why })} {...(props.stepUp?.words && { words: props.stepUp.words })} onConfirmed={() => reveal.mutate()} />
+      ) : reveal.error && props.failure === 'line' ? (
+        // The server's words alone, as a line of its own
+        <p role="alert" className="text-danger-text">{reveal.error instanceof Error ? reveal.error.message : appText('couldNotShow', { label: named })}</p>
+      ) : (
+        reveal.error && <ErrorBanner title={appText('couldNotShow', { label: named })} error={reveal.error} />
+      )}
     </div>
   )
 }
