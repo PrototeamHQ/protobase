@@ -448,7 +448,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))
   checkCardTrees(viewModels, pageCheck)
   checkListPages(viewModels)
-  checkRecordPages(viewModels)
+  checkRecordPages(viewModels, resourceModels)
   checkCreatePages(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(

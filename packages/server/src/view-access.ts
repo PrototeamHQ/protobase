@@ -1,6 +1,6 @@
-import { conditionReadable, resolveFieldPath } from '@protobase/layout'
+import { conditionReadable, recordPageForCaller, resolveFieldPath, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
-import type { RecordPageModel, ActionInputModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, CustomSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
+import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, CustomSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
 import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
@@ -386,8 +386,8 @@ const viewShape = (
     forms: s.map<FormModel[]>(() => undefined),
     // Its blocks name no field: each draws the pruned view's own config
     listPage: s.data,
-    // Its blocks name no field either; its main column draws the pruned layout
-    recordPage: s.data,
+    // Its blocks name no field either, but for a Refresh's condition, which gives way to what it holds for a caller who cannot read it; its main column draws the pruned layout
+    recordPage: s.map<BlockElementModel>((tree) => recordPageForCaller(tree as LayoutNode, resource, models) as BlockElementModel),
     lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted), filters: s.list(widgetShape), chart })),
   })
 }

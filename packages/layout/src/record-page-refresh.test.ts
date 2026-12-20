@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { Refresh } from './refresh'
+import { RecordColumns, RecordMain, RecordPage, RecordSidebar, RecordTitle } from './record-page-blocks'
+import { recordPageForCaller, recordPageRefreshProblems } from './record-page-refresh'
+import { recordPageProblems } from './record-page-tree'
+import { models } from './testing/models'
+
+const page = (when?: string) =>
+  RecordPage({ children: [RecordTitle({}), Refresh({ every: 5, ...(when !== undefined && { when }), children: RecordColumns({ children: [RecordMain({}), RecordSidebar({})] }) })] })
+
+describe('a Refresh in a record page', () => {
+  it('may hold its blocks', () => {
+    expect(recordPageProblems(page("status = 'active'"))).toEqual([])
+  })
+
+  it("has a condition on the page's record", () => {
+    expect(recordPageRefreshProblems(page("status = 'active'"), 'subscriptions', models)).toEqual([])
+    expect(recordPageRefreshProblems(page(), 'subscriptions', models)).toEqual([])
+    expect(recordPageRefreshProblems(page('nope = 1'), 'subscriptions', models)).toEqual(['<RecordPage> › <Refresh>: unknown field "nope" on subscriptions'])
+  })
+
+  it('gives way to what it holds for a caller who cannot read its condition', () => {
+    const { status: _hidden, ...fields } = models.subscriptions!.fields
+    const without = { ...models, subscriptions: { ...models.subscriptions!, fields } }
+    expect(recordPageForCaller(page("status = 'active'"), 'subscriptions', models)).toEqual(page("status = 'active'"))
+    expect(recordPageForCaller(page("status = 'active'"), 'subscriptions', without)).toEqual(RecordPage({ children: [RecordTitle({}), RecordColumns({ children: [RecordMain({}), RecordSidebar({})] })] }))
+    expect(recordPageForCaller(page(), 'subscriptions', without)).toEqual(page())
+  })
+})
