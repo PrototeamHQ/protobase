@@ -300,8 +300,10 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'FunctionCall': {
       if (functions && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       // What it waits for, empties and forgets its answer on are inputs of its form
-      for (const prop of ['needs', 'clears', 'resetOn']) {
-        const named = Array.isArray(node.props[prop]) ? (node.props[prop] as unknown[]).map(String) : []
+      const again = node.props.again as { clears?: string[] } | undefined
+      for (const prop of ['needs', 'clears', 'resetOn', 'again.clears']) {
+        const listed = prop === 'again.clears' ? again?.clears : node.props[prop]
+        const named = Array.isArray(listed) ? (listed as unknown[]).map(String) : []
         problems.push(...named.filter((input) => !scope.form?.inputs.has(input)).map((input) => `${prop}: "${input}" names no input of the form`))
       }
       break
