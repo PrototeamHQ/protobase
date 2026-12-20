@@ -306,7 +306,8 @@ const isTableColumn = (value: LayoutValue) =>
   (isObject(value) && !isLayoutNode(value) && typeof value.name === 'string' && typeof value.priority === 'number' && Number.isInteger(value.priority) && value.priority > 0 && Object.keys(value).every((name) => name === 'name' || name === 'priority'))
 
 // react-admin's choice, `{ id, name }`
-const isChoice = (value: LayoutValue) => isObject(value) && !isLayoutNode(value) && (typeof value.id === 'string' || typeof value.id === 'number') && typeof value.name === 'string' && Object.keys(value).length === 2
+const isChoice = (value: LayoutValue) =>
+  isObject(value) && !isLayoutNode(value) && (typeof value.id === 'string' || typeof value.id === 'number') && typeof value.name === 'string' && (value.description === undefined || typeof value.description === 'string') && Object.keys(value).every((key) => ['id', 'name', 'description'].includes(key))
 
 // react-admin's `{ field, order }`, or AIP-132 text
 const isSort = (value: LayoutValue) =>

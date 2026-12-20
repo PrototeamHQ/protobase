@@ -56,7 +56,7 @@ export const translatedResource = (model: ResourceModel, translations: Translati
 
 /**
  * A view with the labels the app's translations give it in the reader's language, keyed by its resource:
- * `resources.<name>.names.singular` and `.plural`, `.help`, `.fields.<field>.label`, `.help`, `.iconLabel` and `.values.<value>`,
+ * `resources.<name>.names.singular` and `.plural`, `.help`, `.fields.<field>.label`, `.help`, `.iconLabel`, `.values.<value>` and `.descriptions.<value>`,
  * `.layout.<index>.title`, `.help` and `.empty` (a tab's own items under `.layout.<index>.items.<index>`), and `.actions.<action>.label` and `.confirm`. A label the
  * translations leave out stays as the config writes it.
  */
@@ -69,6 +69,7 @@ export const translatedView = (view: ViewModel, translations: Translations, lang
     ...(hints.help !== undefined && { help: text(`${prefix}.help`, hints.help) }),
     ...(hints.iconLabel !== undefined && { iconLabel: text(`${prefix}.iconLabel`, hints.iconLabel) }),
     ...(hints.valueLabels && { valueLabels: Object.fromEntries(Object.entries(hints.valueLabels).map(([value, label]) => [value, text(`${prefix}.values.${value}`, label)])) }),
+    ...(hints.valueDescriptions && { valueDescriptions: Object.fromEntries(Object.entries(hints.valueDescriptions).map(([value, description]) => [value, text(`${prefix}.descriptions.${value}`, description)])) }),
   })
   const item = (prefix: string, shown: LayoutItemModel): LayoutItemModel => {
     const texts = shown as { title?: string; help?: string; empty?: string; items?: LayoutItemModel[] }
