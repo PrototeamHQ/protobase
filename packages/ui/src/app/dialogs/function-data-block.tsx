@@ -7,6 +7,7 @@ import { Spinner } from '../../primitives/spinner'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { ErrorBanner } from '../error-banner'
 import { text } from '../pages/messages'
+import { FunctionsAroundProvider } from '../pages/functions-around'
 import { ReadData } from '../pages/read-data'
 import { RecordScope, useScopeStack } from '../pages/record-scope'
 import { failureErrors } from './form-errors'
@@ -62,7 +63,9 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
     <div className={className ?? 'flex flex-col gap-3'} aria-busy={read.isFetching}>
       {/* Its children read the answer as their record and as @data.<name>, and act on the record around it */}
       <RecordScope value={{ item: read.data }} keepsRecord>
-        <ReadData answers={{ [name]: read.data }}>{children}</ReadData>
+        <ReadData answers={{ [name]: read.data }}>
+          <FunctionsAroundProvider called={called}>{children}</FunctionsAroundProvider>
+        </ReadData>
       </RecordScope>
     </div>
   )

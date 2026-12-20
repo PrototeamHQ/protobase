@@ -279,7 +279,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return node.props.fallback === undefined && readerOnlyHolds(String(node.props.when), access.reader) === false ? null : node
     // As a Show: a condition the caller cannot read leaves out what it would read again
     case 'Refresh':
-      return node.props.when === undefined || conditionFits(node.props.when) ? node : null
+      return [node.props.when, node.props.until].every((condition) => condition === undefined || conditionFits(condition)) ? node : null
     case 'Switch':
       return node.children.every((child) => typeof child === 'string' || conditionFits(child.props.when)) ? node : null
     // A tab whose every element is left out has nothing to show, and tabs without one are left out too.

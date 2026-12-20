@@ -88,6 +88,7 @@ export type {
   UsersProps,
 } from './blocks'
 export { FieldItems, RecordRepeater, LinkedRecords, LinkedRecord, RelatedList, defaultPerPage, defaultSort, defaultSource, maxPerPage } from './list-blocks'
+export { declaredParams } from './declared-params'
 export { SelectInput, chosenChoice, chosenParams, inputValue, pageInputs, pageParamValues, paramNamePattern, selectParams, type Choice, type SelectInputProps } from './page-params'
 export { readList, selectBlocks, selectOf, type Selection } from './select-blocks'
 export { readsOf } from './plan-block'
