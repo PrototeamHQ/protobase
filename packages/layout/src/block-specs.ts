@@ -9,7 +9,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld' | 'linkVia'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld' | 'linkVia'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -43,6 +43,7 @@ const specs: Record<string, BlockSpec> = {
   Diff: { children: false, props: { ...inlineField, notes: optional('diffNotes') } },
   CodeBlock: { children: false, props: inlineField },
   CopyButton: { children: false, props: { source: optional('text'), value: optional('text'), label: optional('shown') } },
+  ActionGroup: { children: true, props: { hold: optional('groupHold'), line: optional('groupLine') } },
   Menu: { children: true, props: { label: required('shown'), variant: optional('variant') } },
   MenuDivider: { children: false, props: {} },
   Banner: { children: true, props: { tone: optional('bannerTone'), title: optional('shown'), param: optional('text'), value: optional('text'), corner: optional('boolean'), closesAfter: optional('integer') } },
@@ -387,6 +388,8 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   fieldControl: oneOf(['segmented']),
+  groupHold: oneOf(['running', 'answered']),
+  groupLine: oneOf(['top', 'bottom']),
   inputTransform: oneOf(['lowercase', 'uppercase']),
   logoTint: oneOf(['text']),
   again: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.label === 'string' && (value.clears === undefined || (Array.isArray(value.clears) && value.clears.every((name) => typeof name === 'string'))) && Object.keys(value).every((key) => key === 'label' || key === 'clears'), "{ label, clears? }, such as { label: 'Connect to another host', clears: ['address'] }"],

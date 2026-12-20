@@ -68,7 +68,12 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // A call with no dialog around it asks the person to confirm it's them over the page, when the server wants it
   const stepUp = useStepUp()
   const titleOf = useRecordTitle()
-  const [running, setRunning] = useState<string>()
+  const [running, setRunningName] = useState<string>()
+  // A run's start and end, which an `ActionGroup` around the button hears too
+  const setRunning = (name: string | undefined) => {
+    setRunningName(name)
+    outcome.busy(name !== undefined)
+  }
   // An update shows only while it would change the record, a link to a URL the record holds only while it holds one, its label naming the URL's host
   const actions = (views[resource]?.actions ?? []).flatMap((action) => actionFor(action, scope?.record, resources) ?? [])
 
@@ -154,7 +159,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (action.run?.kind === 'link') return
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
-    if (!outcome.ran() && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (!outcome.ran(action.label) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     if (made) go(made)
   }
@@ -214,7 +219,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (!last) return reached
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
-    if (!outcome.ran() && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (!outcome.ran(action.label) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     return reached
   }

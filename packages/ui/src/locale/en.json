@@ -1787,7 +1787,8 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyRefused": "The browser did not let the page copy it: select it and copy it yourself.",
-    "closeNotice": "Close the notice"
+    "closeNotice": "Close the notice",
+    "groupDone": "{label}: done"
   },
   "app/rank-after": {
     "dependsOn": "{record} depends on {other}."

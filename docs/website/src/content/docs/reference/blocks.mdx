@@ -945,6 +945,22 @@ A button for a [named action](/reference/layouts/#named-actions) of the view, on
 
 In a list, whose toast says how the action went on each record, the server stops at startup on `failure`, `report`, `ran`, `ask` or `keep`. <gap>An action that asks with its `confirm` or `inputs` rather than a flow's dialog cannot ask in a popover because only a flow's dialogs are drawn there; it keeps its dialog.</gap> <gap>A failure cannot show in place of the part its button belongs to, such as a whole section, because a failure that replaces a block other than the button is not implemented.</gap>
 
+### ActionGroup
+
+Its `Action`s as one part, such as a pull request's **Merge and promote** and **Cancel promotion**, or the approvals of a page. While one of them runs, every other button of it is held; with `hold="answered"` they stay held from the first answer on. What an `Action` of it says none of itself, its failure or that it ran, shows in one line the part shares, in place of a toast: under it, or with `line="top"` above it, such as over every card of a page. Its text form is what it holds.
+
+| Prop | |
+| --- | --- |
+| `hold` | `running` (default): the others are held while one runs. `answered`: they stay held once one answered. |
+| `line` | `bottom` (default) or `top`: where the line it shares shows. |
+
+```tsx
+<ActionGroup hold="answered">
+  <Action name="merge" />
+  <Action name="cancel_promotion" />
+</ActionGroup>
+```
+
 ### Menu
 
 A button labelled `label` that opens a list of `Link`s and `Action`s beside it, or in the sheet that rises from the bottom on a phone, as the record's own menu does. Each link is a real link, which opens in a new tab and shows where it leads; each action runs on the record around the menu, or names its `resource`, and asks first as its button would, its dialog over the page once the menu has closed. An action the person cannot run is left out, or shown disabled with its reason, as on the record page; a menu left with no item is left out. A `<MenuDivider />` among them is a line across the list that parts its items into groups, such as the chat apps from the editors; the text form leaves it out.

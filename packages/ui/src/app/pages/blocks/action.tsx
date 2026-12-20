@@ -8,7 +8,7 @@ import { useRef, useState } from 'react'
 import { scopeValue, type ActionProps } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { reportError } from '../../error-reporting'
-import { ActionOutcomeProvider } from '../action-outcome'
+import { ActionOutcomeProvider, useActionGroup } from '../action-outcome'
 import { AskAnchorProvider } from '../ask-anchor'
 import { useValueScope } from '../../dialogs/form-scope'
 import { text } from '../messages'
@@ -24,8 +24,13 @@ export const ActionBlock = (block: BlockProps) => {
   const values = useValueScope()
   const [failed, setFailed] = useState<unknown>()
   const [done, setDone] = useState<string>()
-  // Each Action answers for its own button alone, so an Action in a dialog it opens takes nothing of this one's
+  // Each Action answers for its own button alone, so an Action in a dialog it opens takes nothing of this one's; what it
+  // says none of itself goes to the ActionGroup around it, if any
+  const group = useActionGroup()
   const outcome = {
+    ...(group?.failed && { failed: group.failed }),
+    ...(group?.ran && { ran: group.ran }),
+    ...(group?.busy && { busy: group.busy }),
     ...((failure !== undefined || report === true) && {
       failed: (error: unknown) => {
         if (report === true) reportError(error)
