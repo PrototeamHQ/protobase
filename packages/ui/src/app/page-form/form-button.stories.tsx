@@ -82,6 +82,22 @@ const newApp = page(
   }),
 )
 
+// The same form that sends { self: true, role } for the person themself and { email, role } for anyone else
+const addUserOwnBody = page(
+  'add-user-body',
+  Page({
+    title: 'Add a user',
+    children: Form({
+      submit: [{ when: '@form.myself = true', text: 'Add yourself' }, { text: 'Add user' }],
+      call: 'add-user',
+      body: { self: true, email: '{{@form.email}}', role: 'member' },
+      leaveOut: { self: 'NOT @form.myself = true', email: '@form.myself = true' },
+      again: true,
+      children: [Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }), Input({ name: 'email', label: 'Email' })],
+    }),
+  }),
+)
+
 /** What the add-user call was sent. */
 let added: unknown
 
@@ -90,7 +106,7 @@ let answer: () => void = () => undefined
 
 const Console = ({ url = '/add-device' }: { url?: string }) => {
   const [client] = useState(() => {
-    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel(), addUser.toModel(), newApp.toModel()], rows: { notes: [] } }).client
+    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel(), addUser.toModel(), newApp.toModel(), addUserOwnBody.toModel()], rows: { notes: [] } }).client
     const invoke = (name: string, options?: InvokeOptions) => {
       if (name === 'whoami') return Promise.resolve({ email: 'story@example.test' })
       if (name === 'app-slug') return Promise.resolve({ slug: String(options?.query?.name ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-') })
@@ -251,5 +267,21 @@ export const TypedHelp: StoryObj = {
     expect(canvas.queryByText('Letters, digits, spaces.')).toBeNull()
     await userEvent.clear(name)
     expect(await canvas.findByText('Letters, digits, spaces.')).toBeVisible()
+  },
+}
+
+export const LeavesKeysOut: StoryObj = {
+  name: 'Its body leaves out a key for one answer (checks)',
+  render: () => <Console url="/add-user-body" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Email' }), 'ana@shop.example')
+    await userEvent.click(canvas.getByRole('button', { name: 'Add user' }))
+    await waitFor(() => expect(added).toEqual({ email: 'ana@shop.example', role: 'member' }))
+    added = undefined
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Add yourself' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Add yourself' }))
+    await waitFor(() => expect(added).toEqual({ self: true, role: 'member' }))
   },
 }
