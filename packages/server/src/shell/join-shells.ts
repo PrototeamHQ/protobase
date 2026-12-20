@@ -8,7 +8,7 @@ import { claim } from '../plugins/server/claimed-names'
 export type LabeledShell = { shell: ShellModel; label: string }
 
 /** The shell of an app that declares none. */
-export const emptyShell = (): ShellModel => ({ topBar: [], banner: [], actions: [], data: {}, signIn: {} })
+export const emptyShell = (): ShellModel => ({ topBar: [], topBarEnd: [], banner: [], actions: [], data: {}, signIn: {} })
 
 /** The shells joined, in their order; a name two of them hold stops startup, naming both. */
 export const joinShells = (shells: readonly LabeledShell[]): ShellModel => {
@@ -25,6 +25,7 @@ export const joinShells = (shells: readonly LabeledShell[]): ShellModel => {
     for (const redeem of shell.signIn.redeem ?? []) claim(params, 'address parameter to redeem', redeem.param, label)
     for (const name of Object.keys(shell.signIn.data ?? {})) claim(signInReads, 'sign-in page read', name, label)
     joined.topBar.push(...shell.topBar)
+    joined.topBarEnd.push(...(shell.topBarEnd ?? []))
     joined.banner.push(...shell.banner)
     joined.actions.push(...shell.actions)
     Object.assign(joined.data, shell.data)
@@ -41,4 +42,4 @@ export const joinShells = (shells: readonly LabeledShell[]): ShellModel => {
 
 /** The shell's trees as pages, for the checks that read every tree of a page alike, such as frames and texts. */
 export const shellTrees = (shell: ShellModel): PageModel[] =>
-  [...shell.topBar, ...shell.banner].map((tree, index) => ({ name: `shell-${index}`, title: '', tree }))
+  [...shell.topBar, ...(shell.topBarEnd ?? []), ...shell.banner].map((tree, index) => ({ name: `shell-${index}`, title: '', tree }))
