@@ -151,6 +151,7 @@ export {
   type NumberFieldProps,
   type TextFieldProps,
   type TextFormat,
+  type NumberFormat,
   type UrlFieldProps,
 } from './inline-fields'
 export { bytesText, byteUnitsOf, exactBytesText, type ByteUnits } from './bytes-format'

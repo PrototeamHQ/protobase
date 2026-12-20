@@ -14,6 +14,8 @@ describe('field components as text', () => {
   it('runs on in a line of text with the formatted value', () => {
     const line = Text({ children: ['Due ', DateField({ source: 'due_at', format: 'relative' }), ', ', NumberField({ source: 'hours', options: { style: 'currency', currency: 'EUR' } }), ' so far'] })
     expect(renderText(line, options)).toBe('Due 3 hours ago, €1,200.50 so far')
+    const paused = Text({ children: ['Saving paused for ', NumberField({ source: 'paused_ms', format: 'seconds' })] })
+    expect(renderText(paused, { ...options, record: { paused_ms: 125_000 } })).toBe('Saving paused for 125.0 s')
   })
 
   it('shows emptyText for an empty value, and nothing without it', () => {

@@ -37,6 +37,13 @@ describe('field values as react-admin formats them', () => {
     expect(numberFieldText('n/a', {})).toBe('n/a')
   })
 
+  it('writes a number as a view field format does, with format', () => {
+    expect(numberFieldText(125_000, { format: 'seconds' }, 'en-US')).toBe('125.0 s')
+    expect(numberFieldText('125000', { format: 'duration' }, 'en-US')).toBe('2 min 5 s')
+    expect(numberFieldText(1536, { format: 'bytes' }, 'en-US')).toBe('1.5 KiB')
+    expect(numberFieldText(1500, { format: 'decimal-bytes', locales: 'nl-NL' })).toBe('1,5 KB')
+  })
+
   it('words a boolean by its labels, else the client’s', () => {
     expect(booleanFieldText(true, {}, { yes: 'Yes', no: 'No' })).toBe('Yes')
     expect(booleanFieldText(false, { valueLabelFalse: 'Open' }, { yes: 'Yes', no: 'No' })).toBe('Open')

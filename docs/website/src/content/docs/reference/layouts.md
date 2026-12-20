@@ -260,7 +260,7 @@ The field components show one value of the record around them inside a line of t
 | Component | Shows | Props besides `source` and `emptyText` |
 | --- | --- | --- |
 | [`TextField`](https://marmelab.com/react-admin/TextField.html) | The value as text; an enum value as its label; with `format`, the name or sign its code stands for. | `format`, `locales` |
-| [`NumberField`](https://marmelab.com/react-admin/NumberField.html) | A number, a numeric string read as one, formatted by `Intl.NumberFormat`. | `locales`, `options` |
+| [`NumberField`](https://marmelab.com/react-admin/NumberField.html) | A number, a numeric string read as one, formatted by `Intl.NumberFormat`. `format`, which react-admin does not have, writes it as a view's [field format](/reference/ui-config/#names-and-columns) does: `duration` or `seconds` for milliseconds, `bytes` or `decimal-bytes` for a count of bytes, so `<Text>Saving paused for <NumberField source="paused_ms" format="seconds" /></Text>` reads `Saving paused for 125.0 s` without changing the list's column. | `locales`, `options`, `format` |
 | [`DateField`](https://marmelab.com/react-admin/DateField.html) | A date, by default without its time; a date-only value such as `2026-02-15` on its own day in every time zone. | `showDate` (default `true`), `showTime` (default `false`), `locales`, `options`, `format` |
 | `DateRangeField` | A period, from the date of `source` to the date of `to`, each written as a `DateField` writes it. | `to`, `locales`, `options`, `sameYear`, `separator` (default ` – `) |
 | [`BooleanField`](https://marmelab.com/react-admin/BooleanField.html) | A check mark for true and the word for false. | `valueLabelTrue`, `valueLabelFalse` |
