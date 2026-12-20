@@ -132,6 +132,17 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
       return body.url
     },
 
+    /**
+     * Reads a public function the status's `signIn.data` names, at `path` with `query`, without a session, for the
+     * sign-in page's notices to decide on; resolves to its JSON answer, rejects with `AuthError` when it fails.
+     */
+    readPublic: async (path: string, query: Record<string, string> = {}): Promise<unknown> => {
+      const search = new URLSearchParams(query).toString()
+      const response = await doFetch(`${origin}${path}${search ? `?${search}` : ''}`, { headers: { accept: 'application/json' } })
+      if (!response.ok) throw new AuthError('The sign-in page could not read what it shows', response.status)
+      return response.json()
+    },
+
     /** The signed-in user from the session cookie, or `undefined`. */
     // No session is an answer; a session endpoint that failed is not, so a caller does not take it for signed out
     session: async (): Promise<AuthUser | undefined> => {

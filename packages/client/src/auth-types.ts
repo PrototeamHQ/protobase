@@ -91,12 +91,15 @@ export type SetupStatus = {
 /**
  * The sign-in page's options, as the app's `shell(...)` and its server plugins declare them: `prefill`, what the form
  * comes filled in with; `redeem`, the address parameters that hold a one-time code, each with the path of the function
- * that trades it (POST `{ code, path }`, answering `{ url }`); `notices`, lines above the form with links under them.
+ * that trades it (POST `{ code, path }`, answering `{ url }`); `notices`, lines above the form with links under them,
+ * each shown only while its `when` holds of `data`, the reads of public functions the page makes.
  */
 export type SignInStatus = {
   prefill?: { email?: string; password?: string }
   redeem?: Array<{ param: string; path: string }>
-  notices?: Array<{ text: string; links?: Array<{ label: string; href: string }> }>
+  notices?: Array<{ text: string; links?: Array<{ label: string; href: string }>; when?: string }>
+  /** The public functions the page reads before anyone signs in, by name, which a notice's `when` reads as `@data.<name>.<key>`. */
+  data?: Record<string, { path: string; query?: Record<string, string> }>
 }
 
 /** A role with its label; `membership` when a member can hold it, `grants` the other roles its holders may give. */

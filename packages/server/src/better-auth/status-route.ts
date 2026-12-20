@@ -9,8 +9,11 @@ import { roleLabels } from './roles/role-labels'
 import { effectiveSignInPolicy } from './sign-in-policy'
 import { hasUsers } from './users'
 
-/** The sign-in page's options as the status gives them: each code to redeem with the path of the function that trades it. */
-export type SignInStatus = { prefill?: SignInPrefill; redeem?: Array<{ param: string; path: string }>; notices?: SignInNotice[] }
+/**
+ * The sign-in page's options as the status gives them: each code to redeem with the path of the function that trades it,
+ * and each read of a public function the page makes, by name, at its path with its query, which notices' `when` reads.
+ */
+export type SignInStatus = { prefill?: SignInPrefill; redeem?: Array<{ param: string; path: string }>; notices?: SignInNotice[]; data?: Record<string, { path: string; query?: Record<string, string> }> }
 
 /**
  * `GET {authBase}/status`: `needsAdmin` while the admin store has no user, so a login page can say how to create one,

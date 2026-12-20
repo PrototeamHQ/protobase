@@ -37,6 +37,11 @@ export const checkAppShell = (shell: ShellModel, input: ShellCheck): string[] =>
     if (!input.functions.has(redeem.function)) problems.push(`signIn.redeem "${redeem.param}": calls "${redeem.function}", which is no API function of the app`)
     else if (!input.publicFunctions.has(redeem.function)) problems.push(`signIn.redeem "${redeem.param}": calls "${redeem.function}", which is not public, so nobody signed out can call it: give it public: true`)
   }
+  // The sign-in page reads before anyone signs in, so only a public function answers it
+  for (const [name, read] of Object.entries(shell.signIn.data ?? {})) {
+    if (!input.functions.has(read.function)) problems.push(`signIn.data "${name}": reads "${read.function}", which is no API function of the app`)
+    else if (!input.publicFunctions.has(read.function)) problems.push(`signIn.data "${name}": reads "${read.function}", which is not public, so nobody signed out can read it: give it public: true`)
+  }
   for (const link of (shell.signIn.notices ?? []).flatMap((notice) => notice.links ?? [])) {
     const target = goTarget(link.href)
     if (!target || !('url' in target)) problems.push(`signIn notice link "${link.label}": "${link.href}" is no https: URL, which the sign-in page opens in a new tab`)
