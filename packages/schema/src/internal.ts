@@ -66,6 +66,7 @@ export { appReadMaxBytes, appReadParam, appReadUrl, filePath, filesPath, isAppRe
 export { tapUrl } from './tap-url'
 export { historyIdParam, historyIdPattern, historyPath } from './history-path'
 export { consentPath, type BannerChoice, type ConsentState } from './consent'
+export { socketTicketsPath } from './socket-tickets'
 export { strongSignInPath } from './strong-sign-in'
 export { availabilities, heldStatus, maxStatusText, statusPath, statusTextProblem, type Availability, type PersonStatus, type StatusInput } from './status'
 export { grantsOf, parseCapability } from './access/capability'

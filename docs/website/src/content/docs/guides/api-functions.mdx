@@ -185,7 +185,7 @@ chat.onmessage = (event) => console.log(event.data)
 chat.onopen = () => chat.send('Truing stand is free')
 ```
 
-A client that is no browser sends `Authorization: Bearer <token>` with its upgrade instead. The events:
+A client that is no browser sends `Authorization: Bearer <token>` with its upgrade instead, and a [frame](/reference/frames/#socket-tickets), which holds neither, a socket ticket the app makes for it, as `?ticket=`, which keeps the socket bound to the session that asked and gives it the params the ticket sealed as its query. The events:
 
 | | |
 | --- | --- |

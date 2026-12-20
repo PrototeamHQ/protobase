@@ -18,7 +18,8 @@ export type FrameHandlers = {
   /** The address the page shows for a destination, as its link would, or `undefined` when it cannot be followed. */
   href: (destination: FrameDestination) => string | undefined
   focus: (take: boolean) => void
-  ticket: (fn: string, body: Record<string, unknown> | undefined) => Promise<string>
+  /** A ticket from one of its ticket functions with `body`, or the app's socket ticket of one of its sockets sealing `params`. */
+  ticket: (fn: string, body: Record<string, unknown> | undefined, params: Record<string, string> | undefined) => Promise<string>
   /** Reads a sibling of the file a viewer's frame opened, by its name; absent where the frame opened no file. */
   file?: (name: string) => Promise<Blob>
 }
@@ -56,11 +57,16 @@ export const handleFrameRequest = (request: FrameRequest, spec: FrameSpec, handl
     case 'focus':
       return handlers.focus(request.take)
     case 'ticket': {
-      if (!(spec.tickets ?? []).includes(request.function)) {
+      // A ticket function of its own, or one of its sockets, which the app's own ticket opens
+      if (![...(spec.tickets ?? []), ...(spec.sockets ?? [])].includes(request.function)) {
         send({ kind: 'error', code: 'undeclared-ticket', about: request.function })
-        return send({ kind: 'ticket.done', id: request.id, ok: false, problem: `"${request.function}" is not one of the frame's ticket functions` })
+        return send({ kind: 'ticket.done', id: request.id, ok: false, problem: `"${request.function}" is none of the frame's ticket functions or sockets` })
       }
-      return void handlers.ticket(request.function, request.body).then(
+      // Params are sealed only into the app's own socket ticket; a ticket function of the frame's takes a body
+      if (request.params && (spec.tickets ?? []).includes(request.function)) {
+        return send({ kind: 'ticket.done', id: request.id, ok: false, problem: `${request.function} is a ticket function, which takes a body, not params` })
+      }
+      return void handlers.ticket(request.function, request.body, request.params).then(
         (ticket) => send({ kind: 'ticket.done', id: request.id, ok: true, ticket }),
         () => send({ kind: 'ticket.done', id: request.id, ok: false, problem: `${request.function} gave no ticket` }),
       )
