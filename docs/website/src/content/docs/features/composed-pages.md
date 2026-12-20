@@ -83,3 +83,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Boxes marked current, read as one line](/reference/blocks/#box-row-column-and-text): A tile can be marked as the current one, and a drawing of several texts read out as one sentence.
 - [More of the app's state in blocks](/reference/state/): Conditions compare two paths of the scope, read whether a secret holds text, a read's refusal, a reveal and a dialog button's run, and an action's disable rules read the scope.
 - [Steps of a piece of work](/reference/blocks/#progresssteps): A page can show the steps of a longer piece of work, each done, running, failed or waiting, read out as they change.
+- [Plain menus](/reference/blocks/#menu): A menu's button can go without its chevron, and a short menu can open beside it on a phone instead of as a sheet.

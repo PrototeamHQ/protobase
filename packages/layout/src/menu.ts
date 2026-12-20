@@ -5,9 +5,10 @@ import type { LayoutChildren, LayoutNode } from './node'
 /**
  * A button labelled `label` that opens a list of its children, each a `Link` or an `Action`, parted by `MenuDivider`s,
  * beside it, or in a sheet that rises from the bottom on a phone. Its `variant` is the button's look, secondary by
- * default.
+ * default; `chevron` `false` draws its button without the chevron after its label, and `sheet` `false` opens it beside
+ * its button on a phone too, such as a short menu of two links.
  */
-export type MenuProps = Styled & { label: string | LayoutNode; variant?: ButtonVariant; children?: LayoutChildren }
+export type MenuProps = Styled & { label: string | LayoutNode; variant?: ButtonVariant; chevron?: boolean; sheet?: boolean; children?: LayoutChildren }
 
 export const Menu = defineBlock<MenuProps>('Menu', false)
 
