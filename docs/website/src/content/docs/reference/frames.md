@@ -72,7 +72,8 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 | `navigate(destination, { newTab })` | Goes to an address of the app (`{ to }`), which the app checks, or to a web or mail link (`{ href }`). |
 | `links(destinations)` | The real addresses of places to link to, in order, for `<a href>`s: see [links and activity](#links-and-activity). |
 | `focus(take)` | Takes the keyboard, or gives it back. |
-| `ticket(fn, body)`, `socket(fn, ticket)` | Asks for a ticket, the app's [socket ticket](#socket-tickets) for one of its `sockets` or one from a declared ticket function, and opens a declared function's socket with it as the URL's `ticket`. |
+| `socket(fn, { params })` | Opens one of its `sockets` with the app's [socket ticket](#socket-tickets), which seals `params` as the socket's query. Resolves the WebSocket. |
+| `ticket(fn, body)`, `socket(fn, ticket)` | Asks for a ticket, the app's socket ticket for one of its `sockets` or one from a declared ticket function, and opens a declared function's socket with it as the URL's `ticket`. |
 | `readFile(name)` | In a [file's viewer](#a-field-or-a-file): the content of one of its siblings, by name, as a Blob. |
 | `form`, `setValue`, `setValidity` | In a [field's editor](#a-field-or-a-file): the value, whether it is read-only, refused or changed, and setting it and saying whether it can be saved. |
 
@@ -116,7 +117,16 @@ The app reads the frame's page from its own origin, checks it against the SHA-25
 
 ## Socket tickets
 
-A frame holds no credential of the person's, so its socket cannot sign in with their cookie. It asks the app for a ticket of one of its `sockets` instead, `frame.ticket('console')`, and opens the socket with it, `frame.socket('console', ticket)`; the function sees the signed-in person and their roles, as for a socket the app's own page opens. The app makes the ticket at `POST /api/socket-tickets/<function>`, for a caller that function lets call it: it holds the page's own session credential, sealed with the app's secret, so the frame can neither read it nor use it for anything but opening that function's socket within a minute.
+A frame holds no credential of the person's, so its socket cannot sign in with their cookie. `frame.socket('console')` asks the app for a ticket of one of its `sockets` instead and opens the socket with it; the function sees the signed-in person and their roles, as for a socket the app's own page opens. The app makes the ticket at `POST /api/socket-tickets/<function>`, for a caller that function lets call it: it holds the page's own session credential, sealed with the app's secret, so the frame can neither read it nor use it for anything but opening that function's socket within a minute.
+
+A socket about one record takes it as a parameter, `frame.socket('vm-console', { params: { vm_id } })`. The ticket seals the params, and the socket's request has them as its whole query, so the frame cannot add or change one after the app made it. The app checks them against the function's `query` schema when it makes the ticket, and refuses with `400` `invalid-params` those the schema refuses, and any for a function without one; the function gets them as `context.query`, and still checks the caller may use that record:
+
+```ts
+// query.vm_id is the VM the ticket was made for
+export default defineFunction({ roles: ['admin'], query: z.object({ vm_id: z.uuid() }) }, (_request, { query, acceptWebSocket }) =>
+  acceptWebSocket(vmConsole(query.vm_id)),
+)
+```
 
 The socket stays bound to that session. The framework's check of an open socket each minute signs in with it again, so the socket closes with `1008` within a minute once the session ends, as signing out ends it, or the person is banned, or their roles or organization change; the function's own `recheck` runs after it. A ticket of another function, one older than a minute or one the app did not seal opens nothing (`401`). A frame's own ticket function, under `tickets`, still works for a socket that checks its tickets itself.
 
