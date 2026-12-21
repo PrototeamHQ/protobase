@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { Connect, Form, Input, Page, page } from '@protobase/layout'
+import { Connect, Form, Input, Page, Show, Text, page } from '@protobase/layout'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
 
@@ -19,7 +19,7 @@ const addUser = page(
     title: 'Add user',
     children: [
       Form({ submit: 'Add user', call: 'add-user', children: [Input({ name: 'name', label: 'Name' }), Input({ name: 'email', label: 'Email', type: 'email', required: true, browserChecks: true })] }),
-      Form({ submit: 'Create', call: 'create-app', children: Connect({ name: 'repo', function: 'install-url', label: 'Connect the code host', failure: 'line' }) }),
+      Form({ submit: 'Create', call: 'create-app', children: [Show({ when: 'NOT @read.repo.failed', children: Text({ children: 'The code host asks which repositories to share.' }) }), Connect({ name: 'repo', function: 'install-url', label: 'Connect the code host', failure: 'line' })] }),
     ],
   }),
 )
@@ -55,5 +55,7 @@ export const Refused: StoryObj = {
     window.open = open
     expect(await canvas.findByRole('alert')).toHaveTextContent('Could not start connecting the code host')
     expect(canvas.queryByText('Not connected')).toBeNull()
+    // The page reads the refusal too, and takes the notes away
+    await waitFor(() => expect(canvas.queryByText('The code host asks which repositories to share.')).toBeNull())
   },
 }
