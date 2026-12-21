@@ -33,8 +33,10 @@ describe('a call that fails on the network', () => {
   })
 
   it("leaves a response whose readers cannot be replaced as it is, such as a frozen one of the caller's fetch", async () => {
-    const frozen = Object.freeze(new Response('{"ok":true}'))
-    const response = await createTransport({ fetch: (async () => frozen) as typeof fetch })({ method: 'GET', path: '/orders' })
+    // A response-like object of its own, not the global Response, which a server library may swap for a class whose
+    // readers write to the response
+    const frozen = Object.freeze({ ok: true, status: 200, headers: new Headers(), json: async () => ({ ok: true }) })
+    const response = await createTransport({ fetch: (async () => frozen) as unknown as typeof fetch })({ method: 'GET', path: '/orders' })
     expect(response).toBe(frozen)
     expect(await response.json()).toEqual({ ok: true })
   })
