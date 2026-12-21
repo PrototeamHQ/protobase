@@ -237,9 +237,11 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             (failed: unknown) => {
               if (!open.current) return
               keepResume('own', failed, runs, sent)
-              // A call that ends the flow in the app's words said so already: the dialog closes on it
+              // A call that ends the flow in the app's words said so already: the dialog closes on it, and a flow that asks
+              // for it reports the failure under it, as any of its failures, however it is shown
               if (failed instanceof FlowEnded) {
                 form.report('failed')
+                reportFlowFailure(action, masked(failed.failure), lookupIn(answers))
                 return onDone()
               }
               const error = masked(failed)
