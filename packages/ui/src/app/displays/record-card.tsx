@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
 import { defaultCardTree } from '@protobase/layout'
 import type { KeyValue, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { recordKey } from '../../live/model-helpers'
@@ -17,7 +17,7 @@ import { CardLink } from './card-link'
 import { CardTreeContent, cardColumnClasses } from './card-tree-content'
 import { cn } from '../../lib/cn'
 import { cardFields, type ListDisplayRow } from './list-displays'
-import { showsPicture, shownCardTree } from './shown-card-tree'
+import { placesBlock, showsPicture, shownCardTree } from './shown-card-tree'
 
 type RecordCardProps = {
   model: ResourceModel
@@ -55,7 +55,11 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
     setDrawnBlocks((counts) => ({ ...counts, [type]: (counts[type] ?? 0) + 1 }))
     return () => setDrawnBlocks((counts) => ({ ...counts, [type]: (counts[type] ?? 1) - 1 }))
   }, [])
-  const draws = (type: string) => (drawnBlocks[type] ?? 0) > 0
+  // Until it has drawn, as in a render to text, the blocks its tree places stand for those that draw; its own layout
+  // effect runs after its blocks', so from then on it follows them
+  const [mounted, setMounted] = useState(false)
+  useLayoutEffect(() => setMounted(true), [])
+  const draws = (type: string) => (mounted ? (drawnBlocks[type] ?? 0) > 0 : tree !== undefined && placesBlock(tree, type))
   const favorite = display.favorite && (Card || (tree && draws('CardFavorite'))) ? display.favorite : undefined
   const dots = tree && draws('CardDots') ? cardDotsLines(view, display, row) : []
   const cover = image === undefined ? undefined : row.record[image]
