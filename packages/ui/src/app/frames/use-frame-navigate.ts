@@ -4,6 +4,7 @@ import { useAdminMeta } from '../meta-gate'
 import { openLink } from '../pages/action-href'
 import { useAppAddress } from '../use-app-address'
 import { followedDestination } from './frame-destination'
+import { frameHref } from './frame-href'
 
 /**
  * Where a frame asks to go, as a link of the app goes: `navigate` follows it, an address of the app in place or in a
@@ -27,8 +28,7 @@ export const useFrameNavigate = () => {
     href: (destination: FrameDestination) => {
       const to = followed(destination)
       if (!to) return
-      // In the browser's own form, as an anchor reports its `href`, so the frame finds the link it clicks by it
-      return new URL(to.kind === 'href' ? to.href : href(to.to), window.location.href).href
+      return frameHref(to.kind === 'href' ? to.href : href(to.to), window.location.href)
     },
   }
 }
