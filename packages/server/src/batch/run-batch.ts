@@ -16,7 +16,7 @@ import { moveIn, moveList, type MoveList } from './move'
 import { lockOrders, orderLockName, writeOrderLocks } from './order-lock'
 import { checkOrderField, reorderIn, type NumberedResult } from './reorder'
 import type { BatchOperation } from './schema'
-import { declaredCheckProblem, withDeclaredChecks } from '../declared-checks'
+import { declaredCheckProblem, seenBy, withDeclaredChecks, type FieldSeen } from '../declared-checks'
 
 export type BatchResult =
   | { op: 'create'; resource: string; ref?: string; record: Row; etag: string }
@@ -32,8 +32,8 @@ const entryOf = (deps: Deps, name: string): Entry => {
 }
 
 // A failure keeps its problem, a declared database check's included, and says which operation it was.
-const atOperation = (deps: Deps, error: unknown, index: number, operation: BatchOperation) => {
-  const known = declaredCheckProblem(deps.registry, error) ?? problemOf(error)
+const atOperation = (deps: Deps, error: unknown, index: number, operation: BatchOperation, seen: FieldSeen) => {
+  const known = declaredCheckProblem(deps.registry, error, seen) ?? problemOf(error)
   if (!known) throw error
   return new HttpProblem(known.status, known.slug, known.title, known.detail, { ...known.extras, operation: index, op: operation.op, resource: operation.resource }, known.headers)
 }
@@ -55,13 +55,15 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
     accesses.set(entry.name, access)
     return access
   }
+  // A declared check's message names its field only to a caller who sees it
+  const seen = seenBy((resource) => accesses.get(resource))
 
   // The checks that need the network or a connection of their own run before the transaction opens, each failure named
   // by its operation.
   for (const [index, operation] of operations.entries()) {
     if (operation.op !== 'create' && operation.op !== 'update') continue
     await checkBeforeWrite(deps, { resource: operation.resource, operation: operation.op, body: operation.data }).catch((error: unknown) => {
-      throw atOperation(deps, error, index, operation)
+      throw atOperation(deps, error, index, operation, seen)
     })
   }
   const lists = new Map<number, MoveList>()
@@ -81,7 +83,7 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
       if (operation.op === 'move') lists.set(index, await moveList(deps, access, operation.field, operation.filter))
     }
     await order().catch((error: unknown) => {
-      throw atOperation(deps, error, index, operation)
+      throw atOperation(deps, error, index, operation, seen)
     })
   }
 
@@ -121,7 +123,7 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
           results.push({ op: 'reorder', resource: entry.name, records })
         }
       } catch (error) {
-        throw atOperation(deps, error, index, operation)
+        throw atOperation(deps, error, index, operation, seen)
       }
     }
     for (const access of new Set(later.map((entry) => entry.access))) {
@@ -130,7 +132,7 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
       for (const [at, { result }] of mine.entries()) Object.assign(result, shown[at])
     }
     return results
-  }), actorSettings(deps, session), sessionActor(session)))
+  }), actorSettings(deps, session), sessionActor(session)), seen)
   await scheduleRemovedFiles(deps, removed)
   wakeDispatch(deps)
   return written

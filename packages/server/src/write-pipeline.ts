@@ -21,7 +21,7 @@ import { checkRankAfter } from './rank-after'
 import { withAuthor } from './author'
 import type { Entry } from './registry'
 import { lockOrders, writeOrderLocks } from './batch/order-lock'
-import { withDeclaredChecks } from './declared-checks'
+import { seenBy, withDeclaredChecks } from './declared-checks'
 import { prepareValues } from './prepare-values'
 import { createInput } from './create-input'
 import { batchable, oneBatchWrite } from './one-batch-write'
@@ -166,7 +166,7 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
       return writeIn(trx, deps, access, request, removed)
     }, actorSettings(deps, session), sessionActor(session))
   }
-  const result = await withDeclaredChecks(deps.registry, send)
+  const result = await withDeclaredChecks(deps.registry, send, seenBy((resource) => (resource === entry.name ? access : undefined)))
   await scheduleRemovedFiles(deps, removed)
   wakeDispatch(deps)
   return result

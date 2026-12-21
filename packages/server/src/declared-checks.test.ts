@@ -32,6 +32,11 @@ describe('declaredCheckProblem', () => {
     expect(declaredCheckProblem(registry, violation('tasks_meta_name'))?.extras).toEqual({ errors: [{ field: 'title', path: ['name'], code: 'tasks_meta_name', message: 'Give a name' }] })
   })
 
+  it('names the whole record in place of a field the caller does not see', () => {
+    const seen = (resource: string, field: string) => resource === 'tasks' && field !== 'title'
+    expect(declaredCheckProblem(registry, violation('tasks_title_long'), seen)?.extras).toEqual({ errors: [{ field: '_record', code: 'tasks_title_long', message: 'Give a longer title' }] })
+  })
+
   it('reads the constraint from the driver error a wrapper keeps as its cause', () => {
     const wrapped = Object.assign(new Error('the write failed'), { code: '23514', cause: violation('tasks_parked_by_hand') })
     expect(declaredCheckProblem(registry, wrapped)?.extras).toMatchObject({ errors: [{ code: 'tasks_parked_by_hand' }] })
