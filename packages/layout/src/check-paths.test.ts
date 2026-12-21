@@ -96,3 +96,11 @@ describe("the lines and conditions a block's spec draws", () => {
   })
 })
 
+describe("a block's values from the address", () => {
+  it('take a SelectInput whose choices it gives, and refuse one without, whose text would reach the write', () => {
+    const add = ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { name: '{{@params.room}}' } })
+    expect(findings(add, inTask, ['room'], ['room']).problems).toEqual([])
+    expect(findings(add, inTask, ['room'], []).problems.join('\n')).toContain('comes from a SelectInput without choices')
+  })
+})
+

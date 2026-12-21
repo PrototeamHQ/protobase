@@ -200,7 +200,15 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   if (typeof filter === 'object' && filter !== null && !Array.isArray(filter)) wholes('filter', strings(filter))
   if (typeof node.props.recordKey === 'string') wholes('recordKey', [node.props.recordKey])
   // A <Trans>'s values are text it formats, and a form's or composer's values it sends with a write: either reads any path
-  if (node.props.values !== undefined) for (const text of strings(node.props.values)) for (const path of templatePlaceholders(text)) resolve('values', path)
+  // A write's value from the address is the address's text unless a SelectInput gives its choices, as a read's filter is
+  if (node.props.values !== undefined) {
+    for (const text of strings(node.props.values)) {
+      for (const path of templatePlaceholders(text)) {
+        const resolved = resolve('values', path)
+        if (node.type !== 'Trans' && resolved?.kind === 'data' && resolved.variable === 'params' && !chosen.has(resolved.names[0]!)) problems.push(`values: "{{${path}}}" comes from a SelectInput without choices, so any text in the address would reach the write; give it choices`)
+      }
+    }
+  }
   return { problems, warnings }
 }
 
