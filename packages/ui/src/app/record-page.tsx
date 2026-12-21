@@ -407,9 +407,11 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   )
 
   // The main column's items; a group renders its sections and related tables through the same code
-  const mainItem = (item: LayoutItemModel, index: number): ReactElement[] => {
+  // `list` names the list its items stand in, so a block section is told from one at the same place in another
+  const mainItemsOf = (list: string, items: readonly LayoutItemModel[]) => items.flatMap((item, index) => mainItem(item, index, `${list}${index}`))
+  const mainItem = (item: LayoutItemModel, index: number, place: string): ReactElement[] => {
     if (item.kind === 'group') {
-      const children = item.items.flatMap(mainItem)
+      const children = mainItemsOf(`${place}.`, item.items)
       if (children.length === 0) return []
       const open = groupOpen(item, openGroups, needsAttention)
       const toggle = item.collapsed ? recordAt(toggledOpen(openGroups, item.title), atEdit, addressedTab) : undefined
@@ -435,7 +437,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     if (item.kind === 'gallery') return [<GallerySection key={`gallery:${index}`} item={item} record={stored.record} recordKey={recordKey} />]
     if (item.kind === 'history') return [<HistorySection key={`history:${index}`} item={item} model={model} view={view} recordKey={recordKey} etag={stored.etag} />]
     if (item.kind === 'thread') return [<ThreadSection key={`thread:${index}`} item={item} scope={scope} />]
-    if (item.kind === 'blocks') return [<StashSectionProvider key={`blocks:${index}`} value={String(index)}><RecordBlocks item={item} scope={scope} /></StashSectionProvider>]
+    if (item.kind === 'blocks') return [<StashSectionProvider key={`blocks:${index}`} value={place}><RecordBlocks item={item} scope={scope} /></StashSectionProvider>]
     // Writing waits for the record, so a message never goes out from the preview
     if (item.kind === 'composer') return preview ? [] : [<ComposerSection key={`composer:${index}`} item={item} owner={model} recordKey={recordKey} />]
     if (item.kind === 'comments') return [<CommentsSection key={`comments:${index}`} item={item} resource={model.name} recordKey={recordKey} canWrite={auth.kind !== 'visitor'} />]
@@ -511,7 +513,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     ),
     main: (
       <>
-        {before.flatMap(mainItem)}
+        {mainItemsOf('before.', before)}
         {tab && gone !== undefined && (
           <p role="status" className="rounded-md border bg-surface px-3 py-2 text-body">
             {gone}
@@ -522,10 +524,10 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
         )}
         {tab && (
           <div key={`tab:${tab.title}`} id={tabPanel} role="tabpanel" aria-labelledby={recordTabId(tabPanel, tabs.indexOf(tab))} className="divide-y divide-border">
-            {tab.items.flatMap(mainItem)}
+            {mainItemsOf(`tab:${tab.title}.`, tab.items)}
           </div>
         )}
-        {after.flatMap(mainItem)}
+        {mainItemsOf('after.', after)}
       </>
     ),
     actions: !preview && <RecordActions model={model} stored={stored} recordKey={recordKey} edit={offersEdit ? editAddress : undefined} onDelete={startDelete} />,
