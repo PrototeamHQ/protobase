@@ -53,7 +53,8 @@ export const Refused: StoryObj = {
     window.open = (() => ({ location: { href: '' }, close: () => undefined })) as unknown as typeof window.open
     await userEvent.click(canvas.getByRole('button', { name: 'Connect the code host' }))
     window.open = open
-    expect(await canvas.findByRole('alert')).toHaveTextContent('Could not start connecting the code host')
+    // The email's browser check is an alert of its own, so the connect's is found by its words
+    expect((await canvas.findByText('Could not start connecting the code host')).closest('[role="alert"]')).toHaveTextContent('Could not start connecting the code host')
     expect(canvas.queryByText('Not connected')).toBeNull()
     // The page reads the refusal too, and takes the notes away
     await waitFor(() => expect(canvas.queryByText('The code host asks which repositories to share.')).toBeNull())
