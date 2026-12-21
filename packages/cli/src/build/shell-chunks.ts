@@ -18,6 +18,9 @@ export const npmPackage = (id: string) => /.*node_modules[\\/]((?:@[^\\/]+[\\/])
 
 const reactPackages = new Set(['react', 'react-dom', 'scheduler'])
 
+// Protobase's own packages, which a shell built from an installed @protobase/ui finds under node_modules too
+const isProtobasePackage = (name: string | undefined) => name !== undefined && name.startsWith('@protobase/')
+
 /** Whether a module goes in the `react` chunk. */
 export const isReactModule = (id: string) => reactPackages.has(npmPackage(id) ?? '')
 
@@ -28,7 +31,7 @@ export const isReactModule = (id: string) => reactPackages.has(npmPackage(id) ??
  */
 export const isLibModule = (id: string) => {
   const name = npmPackage(id)
-  return name !== undefined && !reactPackages.has(name) && name !== 'lucide-react'
+  return name !== undefined && !reactPackages.has(name) && name !== 'lucide-react' && !isProtobasePackage(name)
 }
 
 // Vite's helper for lazy imports, which the start's own lazy imports use: in `vendor`, since rolldown would otherwise put
@@ -46,10 +49,14 @@ const slashed = (file: string) => file.replaceAll('\\', '/')
 export const isWorkflowsModule = (id: string, dir = workflowsDir) => slashed(id).startsWith(`${slashed(dir).replace(/\/$/, '')}/`)
 
 /**
- * Whether a module is the app's own code: no third-party one, no virtual module, page, stylesheet or workflow engine's.
- * index.html's own script stays in its entry chunk, which then only imports `app`.
+ * Whether a module is the app's own code, from this repository's sources or an installed @protobase package: no
+ * third-party one, no virtual module, page, stylesheet or workflow engine's. index.html's own script stays in its entry
+ * chunk, which then only imports `app`.
  */
-export const isAppModule = (id: string) => npmPackage(id) === undefined && !id.startsWith('\0') && !/\.(css|html)(\?|$)/.test(id) && !isWorkflowsModule(id)
+export const isAppModule = (id: string) => {
+  const name = npmPackage(id)
+  return (name === undefined || isProtobasePackage(name)) && !id.startsWith('\0') && !/\.(css|html)(\?|$)/.test(id) && !isWorkflowsModule(id)
+}
 
 /** The chunk name of a third-party module: its package's, such as `lib-xyflow-react`. */
 export const libChunkName = (id: string) => `lib-${npmPackage(id)!.replace('@', '').replace('/', '-')}`

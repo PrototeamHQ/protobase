@@ -54,6 +54,14 @@ describe('the shell chunk groups', () => {
     expect(isAppModule('/app/packages/ui/src/app/main.tsx')).toBe(true)
   })
 
+  it("leave an installed @protobase package's modules to app too, as a shell built from an install has them", () => {
+    for (const id of ['/app/node_modules/@protobase/ui/dist/app/main.js', bun('@protobase/layout', 'dist/index.js')]) {
+      expect(isLibModule(id)).toBe(false)
+      expect(isReactModule(id)).toBe(false)
+      expect(isAppModule(id)).toBe(true)
+    }
+  })
+
   it('put in app no third-party module, virtual module, page, stylesheet or workflow engine module', () => {
     expect(isAppModule(bun('@tanstack/react-query', 'build/index.js'))).toBe(false)
     expect(isAppModule('\0vite/preload-helper.js')).toBe(false)
