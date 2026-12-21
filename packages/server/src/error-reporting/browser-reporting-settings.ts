@@ -15,7 +15,7 @@ export const browserReportingSettings = (option: ErrorReportingOptions | false |
   const shared = option?.dsn ?? env[errorReportingVariable]
   const dsn = (own?.trim() || shared)?.trim()
   if (!dsn) return undefined
-  checkDsn(dsn, own?.trim() ? (option?.browser?.dsn === undefined ? browserReportingVariable : 'options.errorReporting.browser.dsn') : option?.dsn === undefined ? errorReportingVariable : 'options.errorReporting.dsn')
+  checkDsn(dsn, own?.trim() ? (option?.browser?.dsn === undefined ? browserReportingVariable : 'options.errorReporting.browser.dsn') : option?.dsn === undefined ? errorReportingVariable : 'options.errorReporting.dsn', { served: true })
   const environment = option?.environment?.trim()
   const release = (option?.release ?? env[errorReleaseVariable])?.trim()
   if (option?.tags) checkTags(option.tags)

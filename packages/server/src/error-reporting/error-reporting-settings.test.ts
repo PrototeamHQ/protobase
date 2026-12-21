@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { browserReportingSettings } from './browser-reporting-settings'
 import { errorReportingSettings } from './error-reporting-settings'
 
 const dsn = 'https://public@errors.example.com/42'
@@ -21,7 +22,11 @@ describe('errorReportingSettings', () => {
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN is not a URL')
     expect(() => errorReportingSettings({ dsn: 'ftp://public@errors.example.com/42' }, {})).toThrow('options.errorReporting.dsn must start with https:// or http://')
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN has no public key')
-    expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://key:hidden@errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN holds a secret key')
+    // A secret key is refused only where a browser would get it, which the browser's settings decide
+    expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://key:hidden@errors.example.com/42' })).not.toThrow()
+    expect(() => browserReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://key:hidden@errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN holds a secret key')
+    expect(() => browserReportingSettings({ browser: false }, { PROTOBASE_SENTRY_DSN: 'https://key:hidden@errors.example.com/42' })).not.toThrow()
+    expect(() => browserReportingSettings({ browser: { dsn: 'https://key@errors.example.com/43' } }, { PROTOBASE_SENTRY_DSN: 'https://key:hidden@errors.example.com/42' })).not.toThrow()
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://secretkey@errors.example.com/' })).toThrow(expect.objectContaining({ message: expect.not.stringContaining('secretkey') }))
   })
 

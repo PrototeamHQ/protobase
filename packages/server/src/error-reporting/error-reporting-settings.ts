@@ -42,13 +42,13 @@ export const checkTags = (tags: Record<string, string>, source = 'options.errorR
 }
 
 /**
- * Refuses a DSN that is no http(s) URL with a public key and a project id, or that holds a secret key, which `/api/meta`
- * would serve to every browser, without printing it; `source` names where it was set.
+ * Refuses a DSN that is no http(s) URL with a public key and a project id, without printing it; `source` names where
+ * it was set. With `served`, the DSN `/api/meta` gives every browser, a secret key in it is refused too.
  */
-export const checkDsn = (dsn: string, source: string) => {
+export const checkDsn = (dsn: string, source: string, { served = false }: { served?: boolean } = {}) => {
   const url = new URL(checkedUrl(dsn, source))
   if (!url.username) throw new Error(`${source} has no public key; copy the DSN from the project's settings in the error tracker`)
-  if (url.password) throw new Error(`${source} holds a secret key, which every browser of the app would get; use the DSN without it, as the error tracker's settings give it for browsers`)
+  if (served && url.password) throw new Error(`${source} holds a secret key, which every browser of the app would get; use the DSN without it, as the error tracker's settings give it for browsers`)
   if (!/\/\d+$/.test(url.pathname)) throw new Error(`${source} does not end with a project id; copy the DSN from the project's settings in the error tracker`)
 }
 
