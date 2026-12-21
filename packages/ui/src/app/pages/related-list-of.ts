@@ -32,11 +32,11 @@ export const relatedListOf = ({ model, filter, perPage, more, planned, expanded,
   if (planned && !expanded) {
     const items = planned.rows.slice(0, perPage)
     const loadMore = more && items.length === perPage ? expand : undefined
-    return { read: planned, list: { model, items, planned: true, ...(loadMore && { loadMore }) } }
+    return { read: planned, list: { model, items, planned: planned.batched ? 'batch' : true, ...(loadMore && { loadMore }) } }
   }
   // While a planned list reads its first two pages, its planned rows stay, still planned, the button loading
   if (planned && !own.error && own.pages < 2 && (own.pages === 0 || own.hasNextPage)) {
-    return { read: planned, list: { model, items: planned.rows.slice(0, perPage), planned: true, loadMore: () => {}, loadingMore: true } }
+    return { read: planned, list: { model, items: planned.rows.slice(0, perPage), planned: planned.batched ? 'batch' : true, loadMore: () => {}, loadingMore: true } }
   }
   // The rows the list read itself are its own, so the reads planned inside them no longer hold theirs
   const loadMore = more && own.hasNextPage ? () => void own.fetchNextPage() : undefined

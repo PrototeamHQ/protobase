@@ -10,15 +10,18 @@ import { searchAll } from './search-all'
 /** Where a row of a page keeps what its page's batched reads hold for it, by the block that draws it. */
 export const batchesKey = '$batches'
 
-/** What one block's batched read holds for one record: its rows and their relations' names, or its count. */
-export type BatchedRead = { rows: Record<string, unknown>[]; labels?: RelatedLabels } | { total: number }
+/** What one block's batched read holds for one record: its rows and their relations' names, its count, or why it failed. */
+export type BatchedRead = { rows: Record<string, unknown>[]; labels?: RelatedLabels } | { total: number } | { error: unknown }
+
+/** A row's batched reads while its page reads them, as `batchesKey` holds it, so a card tells it from none. */
+export const pendingBatches = 'pending'
 
 /** What a page's batched reads hold for one record, by the block's place in the tree. */
 export type Batched = Record<string, BatchedRead>
 
 type Row = Record<string, unknown>
 
-type Read = { batch: PageBatch; rows?: Row[]; labels?: RelatedLabels; groups?: Array<{ value: unknown; count: number }> }
+type Read = { batch: PageBatch; rows?: Row[]; labels?: RelatedLabels; groups?: Array<{ value: unknown; count: number }>; error?: unknown }
 
 // One read for the whole page: a list keeping the first rows per value, all keys an array list names, or a count per value
 const readBatch = async (client: Client, resources: Record<string, ResourceModel>, views: Record<string, ViewModel>, batch: PageBatch, records: Row[]): Promise<Read> => {
@@ -56,12 +59,13 @@ const readBatch = async (client: Client, resources: Record<string, ResourceModel
  */
 export const loadPageBatches = async ({ client, resources, views, batches, records }: { client: Client; resources: Record<string, ResourceModel>; views: Record<string, ViewModel>; batches: PageBatch[]; records: Row[] }): Promise<Batched[]> => {
   if (batches.length === 0) return records.map(() => ({}))
-  const reads = await Promise.all(batches.map((batch) => readBatch(client, resources, views, batch, records)))
+  // A batch that fails fails its own blocks alone: the page's records, and its other batches, still show
+  const reads = await Promise.all(batches.map((batch) => readBatch(client, resources, views, batch, records).then((read): Read => read, (error: unknown): Read => ({ batch, error }))))
   return records.map((record) =>
     Object.fromEntries(
-      reads.map(({ batch, rows = [], labels, groups = [] }): [string, BatchedRead] => [
+      reads.map(({ batch, rows = [], labels, groups = [], error }): [string, BatchedRead] => [
         batch.block,
-        batch.kind === 'count' ? { total: batchCount(batch, record, groups) } : { rows: batchRows(batch, record, rows), ...(labels && { labels }) },
+        error !== undefined ? { error } : batch.kind === 'count' ? { total: batchCount(batch, record, groups) } : { rows: batchRows(batch, record, rows), ...(labels && { labels }) },
       ]),
     ),
   )

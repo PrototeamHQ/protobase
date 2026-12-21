@@ -1,7 +1,7 @@
 import { parseFilter, type ResourceModel } from '@protobase/schema'
 import { parseTemplatePath } from '@protobase/schema/internal'
 import { cardBlockTypes } from './card-blocks'
-import { cardListLimit, cardPageSize, countTie } from './card-batches'
+import { cardListLimit, cardPageSize, countTie, datedTie } from './card-batches'
 import { defaultSource } from './list-blocks'
 import { treeFindings, type Findings, type PageCheckInput } from './check-page'
 import { structureProblems } from './check-structure'
@@ -27,7 +27,7 @@ const cardListBlocks: ReadonlySet<string> = new Set(['ReferenceManyField', 'Refe
 export const cardBlocks: ReadonlySet<string> = new Set(['Field', ...inlineFieldTypes, 'Row', 'Column', 'Box', 'Text', 'Show', 'Switch', 'Match', 'Progress', 'Image', 'Link', 'Action', ...cardBlockTypes, ...cardListBlocks, 'RecordsIterator', 'Stat'])
 
 // What a page of cards reads once for all its cards, each its own rows of it (see `pageBatches`)
-const listProblems = (node: LayoutNode, nested: boolean): string[] => {
+const listProblems = (node: LayoutNode, nested: boolean, models: Readonly<Record<string, ResourceModel>>): string[] => {
   const { props } = node
   if (cardListBlocks.has(node.type)) {
     if (nested) return [`a card reads its lists once for its page of cards, so a <${node.type}> sits in no other list`]
@@ -42,7 +42,10 @@ const listProblems = (node: LayoutNode, nested: boolean): string[] => {
   // A filter that does not parse says so here, before its tie is read
   // As the API reads it, so its own functions, such as regex(), pass
   if (typeof props.filter === 'string' && !parseFilter(sampleSlots(props.filter).text).ok) return [`a <Stat>'s filter "${props.filter}" is no valid filter`]
-  return countTie(typeof props.filter === 'string' ? props.filter : undefined) ? [] : ["a <Stat> in a card counts the records tied to the card's record, so its filter is one `field = {{name}}` of the card's own field, and terms without `{{…}}`"]
+  const tie = countTie(typeof props.filter === 'string' ? props.filter : undefined)
+  if (!tie) return ["a <Stat> in a card counts the records tied to the card's record, so its filter is one `field = {{name}}` of the card's own field, and terms without `{{…}}`"]
+  const counted = models[String(props.resource)]
+  return counted && datedTie(counted, tie.by) ? [`a <Stat> in a card counts once for its page of cards, grouped by its tie, and "${tie.by}" is a date or a time, which a count groups by period`] : []
 }
 
 const blockList = [...cardBlocks].map((name) => `<${name}>`).join(', ')
@@ -55,7 +58,7 @@ const pathProblem = (written: string) => {
 }
 
 /** What keeps a tree from drawing in a card of `model`'s records: a block that does not fit one, or a read of its own. */
-const cardProblems = (tree: LayoutNode, model: ResourceModel) => {
+const cardProblems = (tree: LayoutNode, model: ResourceModel, models: Readonly<Record<string, ResourceModel>>) => {
   const isField = (name: string) => Object.hasOwn(model.fields, name)
   const problems: string[] = []
   walkTree(tree, (node, { path, scope }) => {
@@ -63,7 +66,7 @@ const cardProblems = (tree: LayoutNode, model: ResourceModel) => {
       problems.push(`${path}: <${node.type}> does not fit a card, which holds only ${blockList} and text`)
       return
     }
-    problems.push(...listProblems(node, scope.list !== undefined || scope.stack.length > 0).map((problem) => `${path}: ${problem}`))
+    problems.push(...listProblems(node, scope.list !== undefined || scope.stack.length > 0, models).map((problem) => `${path}: ${problem}`))
     if (node.type === 'Image' && node.props.function !== undefined) problems.push(`${path}: an <Image function> calls its function once per card; a card's picture takes \`src\``)
     if (node.type === 'Action' && node.props.resource !== undefined && node.props.resource !== model.name) problems.push(`${path}: a card's action runs on its record, so it names no other resource`)
     for (const counted of ownTreeCounts(node, isField)) problems.push(`${path}: a card reads only its record's own fields, so it cannot count "${counted}"`)
@@ -76,7 +79,7 @@ const cardProblems = (tree: LayoutNode, model: ResourceModel) => {
 export const cardTreeFindings = (tree: LayoutNode, resource: string, input: PageCheckInput): Findings => {
   const model = input.models[resource]
   if (!model) return { problems: [`"${resource}" is not a resource`], warnings: [] }
-  const own = cardProblems(tree, model)
+  const own = cardProblems(tree, model, input.models)
   if (own.length > 0) return { problems: own, warnings: [] }
   // Checked as a record page's tree is, inside the card's record, with the card's own blocks too
   const structure = structureProblems(tree, { stack: [], root: resource }, { card: true })

@@ -59,6 +59,9 @@ export const countTie = (filter: string | undefined): { by: string; source: stri
 // The fields of `model` the children of a list block read of its records, with the key and the field it is read by
 const childFields = (node: LayoutNode, model: ResourceModel, by: string) => [...new Set([...model.primaryKey, by, ...ownTreeFields(Column({ children: node.children }), model)])]
 
+/** Whether a count's tie is a date or a time field of `model`, which the API's grouped count reads by period, not by value. */
+export const datedTie = (model: ResourceModel, by: string) => ['date', 'timestamp'].includes(model.fields[by]?.type ?? '')
+
 const batchOf = (node: LayoutNode, block: string, models: Readonly<Record<string, ResourceModel>>): PageBatch | undefined => {
   if (node.custom) return
   const { props } = node
@@ -67,7 +70,9 @@ const batchOf = (node: LayoutNode, block: string, models: Readonly<Record<string
     if (!model) return
     const many = node.type === 'ReferenceManyField'
     const by = many ? String(props.target) : model.primaryKey[0]!
-    const source = ownName(text(props.source) ?? (many ? defaultSource : '')) ?? ''
+    // A source of a record further out, such as `../id`, is no value of the page's records: the block reads by itself
+    const source = ownName(text(props.source) ?? (many ? defaultSource : ''))
+    if (source === undefined) return
     const filter = filterText(props.filter)
     return {
       kind: many ? 'many' : 'array',
@@ -83,6 +88,8 @@ const batchOf = (node: LayoutNode, block: string, models: Readonly<Record<string
   }
   if (node.type === 'Stat' && typeof props.resource === 'string' && models[props.resource]) {
     const tie = countTie(text(props.filter))
+    // A count by a date or a time takes no grouped read per value, as the API groups those by period: it counts by itself
+    if (tie && datedTie(models[props.resource]!, tie.by)) return
     return tie && { kind: 'count', block, resource: props.resource, ...tie }
   }
 }

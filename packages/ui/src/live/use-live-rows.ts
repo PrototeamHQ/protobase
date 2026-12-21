@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { useClient } from '../data/api-provider'
-import { keys } from '../data/query-keys'
+import { batchesPart, keys } from '../data/query-keys'
 import type { RowSource } from '../data-grid'
 import { createGridLoader, type GridLoaderOptions } from './grid-loader'
 import type { RelatedColumnLoad } from './related-column-rows'
@@ -26,7 +26,7 @@ export const liveFirstPageQuery = (options: GridLoaderOptions) => {
   const { queryClient, model, columns, filter, orderBy } = options
   return {
     // What the cards read beside the rows is in the key, so a page read without it is not taken for one with it
-    queryKey: [...keys.first(model.name, filter, orderBy), columns.join(','), ...(options.batches ? [JSON.stringify(options.batches)] : [])],
+    queryKey: [...keys.first(model.name, filter, orderBy), columns.join(','), ...(options.batches ? [batchesPart(options.batches)] : [])],
     queryFn: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.pages(model.name, filter, orderBy), refetchType: 'none' })
       return createGridLoader(options).page(0)

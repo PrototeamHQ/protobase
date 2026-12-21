@@ -27,7 +27,8 @@ export const batchedPlanned = ({ reads, blocks, only }: BatchedScope, id: string
   if (id === undefined || !(only || blocks.has(id))) return only ? none : undefined
   if (!reads) return { ...none, isPending: true }
   const read = reads[id]
-  if (!read) return none
-  if ('total' in read) return { ...none, total: read.total }
-  return { ...none, rows: read.rows, ...(read.labels && { labels: read.labels }) }
+  if (!read) return { ...none, batched: true }
+  if ('error' in read) return { ...none, batched: true, error: read.error instanceof Error ? read.error : new Error(String(read.error)) }
+  if ('total' in read) return { ...none, batched: true, total: read.total }
+  return { ...none, batched: true, rows: read.rows, ...(read.labels && { labels: read.labels }) }
 }
