@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActionInputModel } from '@protobase/schema'
-import { answeredValues, inputField, inputHints, refusedAnswers, startingAnswers } from './input-answers'
+import { answeredState, answeredValues, inputField, inputHints, refusedAnswers, startingAnswers } from './input-answers'
 
 const plans = [
   { value: 'free', label: 'Free' },
@@ -63,5 +63,20 @@ describe('action input answers', () => {
     expect(refusedAnswers(checklist, answers(['Key rotated', 'Deploy checked']), boxes)).toEqual({})
     // Records that hold no boxes leave nothing to tick
     expect(refusedAnswers(checklist, answers([]), { checked: [] })).toEqual({})
+  })
+})
+
+describe("what an inputs dialog's @form state reads", () => {
+  // A plan, and a VAT number only a pro plan asks for
+  const inputs: ActionInputModel[] = [
+    { kind: 'choice', name: 'plan', label: 'Plan', required: true, default: 'free', options: [{ value: 'free', label: 'Free' }, { value: 'pro', label: 'Pro' }] } as ActionInputModel,
+    { kind: 'text', name: 'vat', label: 'VAT number', required: true, when: "plan = 'pro'" } as ActionInputModel,
+  ]
+
+  it('counts only the inputs it shows, so a required one its when hides keeps it filled', () => {
+    const free = answeredValues(inputs, { ...startingAnswers(inputs), plan: 'free' })
+    expect(answeredState(inputs, free.values, free.shown)).toEqual({ filled: true, answered: true, has: { plan: true } })
+    const pro = answeredValues(inputs, { ...startingAnswers(inputs), plan: 'pro' })
+    expect(answeredState(inputs, pro.values, pro.shown)).toEqual({ filled: false, answered: false, has: { plan: true, vat: false } })
   })
 })

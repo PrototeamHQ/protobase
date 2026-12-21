@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { FormButton } from '../../state/form-button'
 import { StateStoresProvider } from '../../state/state-stores'
-import { isAnswer, useFormStateStore } from '../../state/form-state-store'
+import { useFormStateStore } from '../../state/form-state-store'
 import type { ActionInputModel, ActionModel } from '@protobase/schema'
 import { Button } from '../../../primitives/button'
 import { ResponsiveDialog } from '../../../primitives/responsive-dialog'
@@ -16,7 +16,7 @@ import { checklistBoxes } from './checklist-boxes'
 import { ChecklistInput } from './checklist-input'
 import { SecretInput } from './secret-input'
 import { maskedFailure, maskedMessages, secretAnswers } from './secret-mask'
-import { answeredValues, inputField, inputHints, refusedAnswers, startingAnswers } from './input-answers'
+import { answeredState, answeredValues, inputField, inputHints, refusedAnswers, startingAnswers } from './input-answers'
 import { inputErrors } from './input-errors'
 import { clearDrafts, keepDraft, withDrafts } from './input-drafts'
 import { text } from '../messages'
@@ -78,9 +78,7 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
 
   // What `@form.<state>` reads of its inputs, for its button's words and its submitDisabled
   const stores = useFormStateStore({
-    filled: action.inputs.every((input) => input.required !== true || isAnswer(values[input.name])),
-    answered: action.inputs.every((input) => isAnswer(values[input.name])),
-    has: Object.fromEntries(action.inputs.map((input) => [input.name, isAnswer(values[input.name])])),
+    ...answeredState(action.inputs, values, shown),
     valid: Object.keys(refusedAnswers(action.inputs, values, boxes)).length === 0,
     dirty: JSON.stringify(draft) !== JSON.stringify(starting),
     sending: running,

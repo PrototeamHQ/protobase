@@ -3,6 +3,7 @@ import type { ActionInputModel, FieldModel, FieldType, FieldViewModel } from '@p
 import { toDraft, toPatchValue } from '../../../live/field-values'
 import { isChosen, type Draft } from '../../create/create-values'
 import { text } from '../messages'
+import { isAnswer } from '../../state/form-state-store'
 
 const fieldTypes: Record<Exclude<ActionInputModel['kind'], 'choice' | 'checklist'>, FieldType> = { text: 'text', integer: 'integer', decimal: 'decimal', boolean: 'boolean', date: 'date', secret: 'text' }
 
@@ -52,6 +53,19 @@ export const answeredValues = (inputs: ActionInputModel[], draft: Draft) => {
   const all = Object.fromEntries(inputs.map((input) => [input.name, answerOf(input, draft[input.name])]))
   const shown = shownInputs(inputs, all)
   return { shown, values: Object.fromEntries(Object.entries(all).filter(([name]) => shown.has(name))) }
+}
+
+/**
+ * What `@form.filled`, `@form.answered` and `@form.has.<input>` read of an inputs dialog: of the inputs it shows only,
+ * so a required input its `when` hides keeps no button held.
+ */
+export const answeredState = (inputs: ActionInputModel[], values: Record<string, unknown>, shown: ReadonlySet<string>) => {
+  const showing = inputs.filter((input) => shown.has(input.name))
+  return {
+    filled: showing.every((input) => input.required !== true || isAnswer(values[input.name])),
+    answered: showing.every((input) => isAnswer(values[input.name])),
+    has: Object.fromEntries(showing.map((input) => [input.name, isAnswer(values[input.name])])),
+  }
 }
 
 const decimal = /^-?\d+(\.\d+)?$/
