@@ -121,7 +121,7 @@ A prop is a string, a finite number, a boolean, `null`, or an array or plain obj
 - **At build time.** `protobase build` and `protobase dev` read every file with the `@jsxImportSource @protobase/layout` comment and refuse a function, class or `new` value in a prop or child, and any call to a hook (`useState`, ...), with the file, line and column. Two kinds of arrow are data and pass: a [filter's arrow](#the-condition-builder), and a [`Graph`](/reference/blocks/#graph)'s `edgeFilter`, `animated`, `dashed` and `dotted`, and a record block's child arrow or a `Graph`'s `node` in a [typed layout](#typed-layouts), each one expression, never a body of statements. No project code runs for this.
 - **When the config loads.** The JSX runtime refuses anything else that is not plain data (a function in a variable, a `Date`, a `Map`, `NaN`), `page()` checks every element's props against its block (unknown, missing and mistyped props, children where none are allowed, elements that need a record outside one), and `createAdmin` checks every resource, field, filter, sort, action and condition against the models. Each problem names its place, such as `Page "overview": <Page> › <Table resource="invoices">: unknown column "amount" on invoices`.
 
-Behaviour comes from [named actions](#named-actions); React code from [custom components](/reference/custom-components/).
+Behaviour comes from [named actions](#named-actions); pieces of your own made of blocks from [named trees](#named-trees); React code from [custom components](/reference/custom-components/).
 
 ## Data
 
@@ -387,6 +387,35 @@ Comparisons, `AND`, `OR`, `NOT`, parentheses, `isNull(field)`, `in(field, "a", "
 In a [typed layout](#typed-layouts), `when` takes [the builder's](#the-condition-builder) condition too: `when={data.status.eq('done')}` or `when={resources.invoices.count.gt(0)}`.
 
 Record pages take the same conditions in the `when` of `l.section`, `l.related` and `l.sidebar`; see [Form and read view](/reference/ui-config/#form-and-read-view).
+
+## Named trees
+
+A piece of your own made of blocks, such as a badge you place on pages, record pages and dialogs, is a **named tree**: declared once with `tree(name, options, body)`, exported, and used through a plain import like a block.
+
+```tsx
+// config/tickets/due-badge.tsx
+/** @jsxImportSource @protobase/layout */
+import { ChipField, DateField, Show, Switch, Match, Text, tree } from '@protobase/layout'
+
+export const DueBadge = tree('DueBadge', { needs: 'record', fields: ['due_at', 'status'], props: { soonDays: 'number' } }, () => (
+  <Show when="due_at != null AND status != 'done'">
+    <Switch fallback={<Text>Due <DateField source="due_at" format="relative" /></Text>}>
+      <Match when="due_at < now()"><ChipField source="status" /></Match>
+      <Match when="due_at < now() + {{@props.soonDays}}d"><Text>Due soon</Text></Match>
+    </Switch>
+  </Show>
+))
+
+// anywhere a ticket is around it
+<DueBadge soonDays={3} />
+```
+
+- `needs` is the context it must sit in: `record` (inside a record, or on a record page), `list` (inside a `ReferenceManyField`'s, `ReferenceArrayField`'s or `ArrayField`'s list), `form` (in a [dialog](/reference/dialogs/)) or `page`, anywhere, the default.
+- `fields` are fields the record around it must have.
+- `props` are what a use takes, each `text`, `number`, `boolean`, `field` (a field of the record around it), `condition` or `elements`, with `?` when a use may leave it out. `children: 'elements'` takes the elements written inside a use. TypeScript types a use's props from them.
+- The body is built once, as the config loads, and reads the props as `{{@props.<name>}}`: a whole prop or child takes the value as it is, elements too, and text inside a longer text or a condition takes its text, escaped where it is quoted. In a condition, `@props.<name>` is also a name, which takes the value as a literal: `status = @props.status`. A missing optional prop is left out where it is a whole prop or child, and empty, or `null` as a name, elsewhere. Everything else in the body reads the context it is placed in, as built-in blocks do: `{{title}}` and `Field source="title"` read the record around the use.
+
+A use is stored as `{ type: 'Component', props: { name, props } }`. As the server starts, it gathers every named tree the config's pages, dialogs, record page blocks, sidebar rows and documents reach, those used inside other named trees included, and replaces each use with the tree's body before anything is checked, planned or pruned. So the reads of the body join the page's [read plan](#how-a-page-reads-its-data), what a caller may not see is left out of their page as for any block, and a client only ever draws built-in blocks. Each block a use expands to keeps the tree's name as `from: 'DueBadge'`, and errors name the tree and where it is used: `Page "home": <Page> › <DueBadge>: DueBadge needs a record around it`. Startup stops on a use that does not fit where it sits (a missing context, a field the record lacks, a prop it does not declare, a missing one or a value of another kind), on a tree that uses itself, and on two named trees of one name, naming the files that declare them. Trees are found only through the config that uses them, never by their folder. <gap>A named tree cannot be used in an email template because the templates do not expand named trees.</gap>
 
 ## Named actions
 

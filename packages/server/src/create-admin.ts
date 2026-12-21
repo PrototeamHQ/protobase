@@ -47,7 +47,11 @@ import { mcpServer } from './mcp/mcp-server'
 import { mcpTools } from './mcp/mcp-tools'
 import { mcpServerInstructions } from './mcp/mcp-server-instructions'
 import { customStepInstructions, workflowInstructions } from './workflows/mcp/workflow-instructions'
-import { checkFlows } from './check-flows'
+import { checkFlows, dialogOpeners } from './check-flows'
+import { expandConfigTrees } from './named-trees'
+import { checkCardTrees } from './view-card-trees'
+import { checkListPages } from './view-list-pages'
+import { checkRecordPages } from './view-record-pages'
 import { checkMcpWrites, rolesWithoutApproval } from './mcp/mcp-writes'
 import { withoutSessionTokens } from './better-auth/without-session-tokens'
 import { webauthnPath } from './better-auth/origins'
@@ -345,14 +349,26 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const mentions = withComments ? mentionJob(commentUsers, shownAppName(auth, globalThis.process?.env ?? {})) : undefined
   const registry = buildRegistry(resources)
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
-  const documentModels = documents.map((entry) => entry.toModel())
-  const viewModels = withOpenLinks(views.map((view) => view.toModel()), Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), documentModels)
+  const declaredDocuments = documents.map((entry) => entry.toModel())
+  const registryModels = Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model]))
+  const declaredViews = withOpenLinks(views.map((view) => view.toModel()), registryModels, declaredDocuments)
   const userMenuModel = userMenu?.toUserMenuModel()
   // The page named `account` is the signed-in person's own, at `/-/account` rather than beside the others; the standard
   // one when the app has none.
   const allPages = pages.map((entry) => entry.toModel())
-  const pageModels = allPages.filter((entry) => entry.name !== accountPageName)
-  const accountModel = allPages.find((entry) => entry.name === accountPageName) ?? accountPage.toModel()
+  // The named trees the config uses are expanded before anything checks, plans or serves it
+  const expanded = expandConfigTrees(
+    {
+      pages: allPages.filter((entry) => entry.name !== accountPageName),
+      account: allPages.find((entry) => entry.name === accountPageName) ?? accountPage.toModel(),
+      dialogs: dialogs.map((entry) => entry.toModel()),
+      views: declaredViews,
+      documents: declaredDocuments,
+    },
+    Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)])),
+    dialogOpeners(declaredViews),
+  )
+  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: viewModels, documents: documentModels } = expanded
   checkShell(registry, viewModels, userMenuModel, pageModels.map((entry) => entry.name))
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
   checkBottomBars(registry, bottomBarModels, pageModels.map((entry) => entry.name), declaredRoles(auth, options.roles))
@@ -375,11 +391,13 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     functions: new Set(Object.keys(apiFunctions)),
   }
   checkPages([...pageModels, accountModel], pageCheck)
-  const dialogModels = dialogs.map((entry) => entry.toModel())
   const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions })
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkNavRows(viewModels, pageCheck)
+  checkCardTrees(viewModels, pageCheck)
+  checkListPages(viewModels)
+  checkRecordPages(viewModels, pageCheck)
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
     [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],

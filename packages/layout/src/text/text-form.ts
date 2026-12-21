@@ -2,6 +2,7 @@ import type { ResourceModel } from '@protobase/schema'
 import type { LayoutNode } from '../node'
 import type { ReaderTexts } from '../translations'
 import { blocks } from './markdown'
+import type { ScreenText } from './screen-text'
 import type { TableText } from './table-text'
 
 /** How a field of the record around a tree reads: its label, and the labels of its enum values. */
@@ -47,6 +48,12 @@ export type TextOptions = {
   locale?: string
   /** What the app's paths start with, such as `https://example.com/admin`; none when omitted. */
   basePath?: string
+  /** The state of the list page or record page the tree draws, which their blocks read as; they read as nothing without it. */
+  screen?: ScreenText
+  /** The built-in block types the whole tree holds, which `renderText` fills, so a block reads what another part of the page places by itself. */
+  placed?: ReadonlySet<string>
+  /** Renders another tree as text with these options, which `renderText` fills, such as a record item's blocks. */
+  render?: (tree: LayoutNode, options: TextOptions) => string
 }
 
 /** What a block's text form gets: its element, and the text of what it holds, already rendered. */

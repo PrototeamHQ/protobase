@@ -1,4 +1,5 @@
 import type {
+  BlockElementModel,
   ActionModel,
   AppAddress,
   CreateModel,
@@ -27,6 +28,7 @@ import { formNamePattern } from './form-address'
 import { layoutItems } from './layout-items'
 import { isMenuHref } from './menu-href'
 import { viewOfList } from './named-list'
+import { recordPageItems } from './record-page-items'
 import { navRecentErrors } from './nav-recent'
 import { membersTitle, recordPageErrors } from './record-page'
 import { navStartErrors } from './nav-start'
@@ -407,6 +409,33 @@ export class ViewBuilder<R extends {
   }
 
   /**
+   * The list page at `/<resource>` is `tree`: a `ListPage` root with the list page's blocks inside it, such as
+   * `ListHeader`, `ListFilters` and `ListDisplay`, in any order and among `Row`, `Column`, `Box`, `Text` and `Link`.
+   * Each block stands for its part of the list page, so the filters under the display are `<ListFilters />` after
+   * `<ListDisplay />`. The server checks the tree as it starts and expands the named trees in it; `/meta` does not carry
+   * it.
+   */
+  listPage(tree: BlockElementModel) {
+    if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error(`View "${this.state.resource}": listPage takes one layout element, a <ListPage>`)
+    return this.next({ listPage: structuredClone(tree) })
+  }
+
+  /**
+   * The standard record page at `/<resource>/<key>` is `tree`: a `RecordPage` root with the record page's blocks inside
+   * it, such as `RecordTitle`, `RecordColumns`, `RecordMain` and `RecordSidebar`, in any order and among `Row`,
+   * `Column`, `Box`, `Text` and `Link`. The record's items go in its one `RecordMain`, each `l.*` item written as its
+   * block: `<RecordSection title="Issue" fields={['title']} />` for `l.section`, `<Related ... />` for `l.related`,
+   * and `<RecordTabs><RecordTab title="...">...</RecordTab></RecordTabs>` for `l.tab`s. They become the view's layout,
+   * which the record page draws as it draws `.layout(...)`, so a view takes them either here or in `.layout(...)`. The
+   * server checks the tree around them as it starts; `/meta` does not carry it. Throws in `toModel` on an item that does
+   * not fit.
+   */
+  recordPage(tree: BlockElementModel) {
+    if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error(`View "${this.state.resource}": recordPage takes one layout element, a <RecordPage>`)
+    return this.next({ recordPage: structuredClone(tree) })
+  }
+
+  /**
    * A record's page opens `to` in its place, replacing the address in the history, `{{field}}` in its resource, key and
    * run replaced by the record's values: a workflow run's opens its workflow's page with the run on the graph. A list
    * of addresses opens the first whose `{{field}}`s all have a value in the record, as a row button's choices do: a
@@ -491,8 +520,11 @@ export class ViewBuilder<R extends {
     }
     const clash = resource ? list?.relatedColumns?.find((column) => Object.hasOwn(resource.fields, column.name)) : undefined
     if (clash) throw new Error(`View "${this.state.resource}": related column "${clash.name}" has the name of a field of the resource`)
+    // The record page's items are the layout, so its tabs, groups and galleries are checked as the layout's are
+    const ownPage = this.recordPageModel()
+    const layout = ownPage?.layout ?? this.state.layout
     const groupTitles = new Set<string>()
-    const tabs = this.state.layout.flatMap((item, index) => (item.kind === 'tab' ? [{ item, index }] : []))
+    const tabs = layout.flatMap((item, index) => (item.kind === 'tab' ? [{ item, index }] : []))
     const apart = tabs.find((tab, at) => at > 0 && tab.index !== tabs[at - 1]!.index + 1)
     if (apart) throw new Error(`View "${this.state.resource}": tabs stand together, and "${apart.item.title}" is apart from the others`)
     const tabTitles = new Set<string>()
@@ -500,12 +532,12 @@ export class ViewBuilder<R extends {
       if (tabTitles.has(item.title)) throw new Error(`View "${this.state.resource}": two tabs are titled "${item.title}"`)
       tabTitles.add(item.title)
     }
-    for (const item of this.state.layout.flatMap((item) => (item.kind === 'tab' ? item.items : [item]))) {
+    for (const item of layout.flatMap((item) => (item.kind === 'tab' ? item.items : [item]))) {
       if (item.kind !== 'group') continue
       if (groupTitles.has(item.title)) throw new Error(`View "${this.state.resource}": two groups are titled "${item.title}"`)
       groupTitles.add(item.title)
     }
-    for (const item of resource ? layoutItems(this.state.layout) : []) {
+    for (const item of resource ? layoutItems(layout) : []) {
       if (item.kind !== 'gallery' || item.image === undefined) continue
       if (!Object.hasOwn(resource!.fields, item.image)) throw new Error(`View "${this.state.resource}": gallery "${item.title}" names field "${item.image}", which the resource does not have`)
       if (resource!.fields[item.image]!.type !== 'file') throw new Error(`View "${this.state.resource}": gallery "${item.title}" shows "${item.image}" as its image, which is not a file field`)
@@ -540,7 +572,16 @@ export class ViewBuilder<R extends {
     const pageErrors = resource ? recordPageErrors(this.state.record, resource) : []
     if (pageErrors.length > 0) throw new Error(`View "${this.state.resource}": record ${pageErrors.join('; ')}`)
     for (const named of this.state.lists ?? []) new ViewBuilder<R>(viewOfList(this.state, named.name)!).toModel(resource)
-    return structuredClone({ ...this.state, ...(!titleFrom && membersTitle(this.state.record)) })
+    return structuredClone({ ...this.state, ...ownPage, ...(!titleFrom && membersTitle(this.state.record)) })
+  }
+
+  // A record page's own tree with its RecordMain's items taken out as the view's layout; nothing without one
+  private recordPageModel(): Partial<Pick<ViewModel, 'recordPage' | 'layout'>> | undefined {
+    if (!this.state.recordPage) return
+    const { tree, items } = recordPageItems(this.state.recordPage, `View "${this.state.resource}" recordPage`)
+    if (!items) return { recordPage: tree }
+    if (this.state.layout.length > 0) throw new Error(`View "${this.state.resource}": the record's items go either in .layout(...) or in recordPage's RecordMain, not both`)
+    return { recordPage: tree, layout: items }
   }
 
   private refs() {

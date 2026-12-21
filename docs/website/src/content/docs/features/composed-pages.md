@@ -39,3 +39,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Settings block](/reference/blocks/#settings): Each person's own settings from a resource with one record per person, saved as they change, with defaults until the first save.
 - [Users block](/reference/blocks/#users): User management on any page: find users, set roles, block them and invite by email.
 - [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a dialog's form, an action's runs and a read's progress by name, and a change of that state draws again only the blocks that name it.
+- [Named trees](/reference/layouts/#named-trees): A piece of your own made of blocks, such as a due badge, declared once with its props and used on pages, record pages and dialogs like a block, checked where it sits as the server starts.

@@ -1,4 +1,4 @@
-import { isLayoutNode, type Block, type ComponentReads, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
+import { isLayoutNode, type Block, type ComponentReads, type LayoutChild, type LayoutNode, type LayoutValue, type NamedTreeModel } from './node'
 import { Condition, Now, fieldRecorder, inScope, isRecorded, keepScope, markScope, placeholder, recorder } from './typed/record'
 import { namespacedKey } from './text-namespaces'
 
@@ -74,7 +74,8 @@ const builtProps = (name: string, props: Record<string, unknown>) => {
     built.i18nKey = namespacedKey(built.ns, built.i18nKey)
     delete built.ns
   }
-  if (built.sort !== undefined) {
+  // A list of fields becomes the API's one text; a `Related` takes `l.related`'s text as it is
+  if (built.sort !== undefined && !(name === 'Related' && typeof built.sort === 'string')) {
     if (!Array.isArray(built.sort) || !built.sort.every((entry) => typeof entry === 'string')) throw new Error(`<${name} sort> takes a list of fields, each with asc or desc if it likes: sort={['next_run_at asc']}`)
     built.sort = built.sort.join(', ')
   }
@@ -109,8 +110,28 @@ const builtRecordProp = (name: string, prop: string, value: unknown): { value: u
   return { value: one(built), scope }
 }
 
+/** The type of the element a named tree's use is, which the server replaces with the tree's body. */
+export const treeUseType = 'Component'
+
+// A use of a named tree: its name and the values of its props, children among them, and the tree it uses, which is
+// how the server finds every tree the config reaches
+const treeUse = (tree: NamedTreeModel, props: Record<string, unknown>): LayoutNode => {
+  const { children, ...rest } = props
+  // A prop the tree takes elements in is elements as children are, numbers and nested lists among them
+  const elements = (key: string) => Object.hasOwn(tree.props, key) && tree.props[key]!.kind === 'elements'
+  const values = Object.fromEntries(
+    Object.entries(rest).flatMap(([key, value]) => {
+      if (value === undefined) return []
+      return [[key, elements(key) ? normalizeChildren(value, `<${tree.name} ${key}>`) : staticValue(value, `<${tree.name} ${key}>`)]]
+    }),
+  )
+  // Children given, even none, are the use's; none written leaves the prop out
+  return { type: treeUseType, props: { name: tree.name, props: children === undefined ? values : { ...values, children: normalizeChildren(children, `<${tree.name}>`) } }, children: [], tree }
+}
+
 /** The element for `<type {...props} />`: checks that every prop and child is static and returns plain data. */
 export const createNode = (type: unknown, props: Record<string, unknown>): LayoutNode => {
+  if (isBlock(type) && type.tree) return treeUse(type.tree, props)
   if (typeof type === 'string') throw new Error(`<${type}> is an HTML element, not a layout block: use the blocks from @protobase/layout or a custom component`)
   if (!isBlock(type)) {
     throw new Error(`<${typeof type === 'function' && type.name ? type.name : 'unknown'}> is not a layout block. Components in a layout are declared with component('Name') and implemented in the app; ${advice}`)
