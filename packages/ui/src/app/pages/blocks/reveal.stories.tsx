@@ -96,6 +96,8 @@ export const RevealChecks: StoryObj = {
     expect(canvasElement.textContent).not.toContain('sk_live_51H8')
     await userEvent.type(within(step).getByLabelText('Code from your authenticator app'), '123456')
     expect(await canvas.findByText('sk_live_51H8')).toBeVisible()
+    // The shown secret is kept out of session recordings
+    expect(canvas.getByText('sk_live_51H8').closest('[data-sensitive]')).not.toBeNull()
     expect(canvas.getByRole('button', { name: 'Copy the Secret key' })).toBeVisible()
     // Hide drops it; the next press asks the server again
     await userEvent.click(canvas.getByRole('button', { name: 'Hide Secret key' }))

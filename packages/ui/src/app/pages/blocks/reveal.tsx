@@ -17,6 +17,7 @@ import { ErrorBanner } from '../../error-banner'
 import { useAdminMeta } from '../../meta-gate'
 import { text as appText } from '../../messages'
 import { strongSignInMinutes } from '../../strong-sign-in'
+import { sensitiveMark } from '../../session-recording/recording-options'
 import { useLayoutRecord } from '../record-scope'
 import { propsOf, type BlockProps } from './block-props'
 
@@ -37,15 +38,20 @@ export const RevealBlock = ({ node, children, className }: BlockProps) => {
   // What it reveals in words: the view's label for its field, else its name
   const named = (record && views[record.model.name]?.fields[name]?.label) ?? humanize(name)
   const label = typeof props.label === 'string' ? props.label : named
-  const [shown, setShown] = useState<string>()
+  // The secret is shown for the record it was revealed on only: another record around the block, such as the next
+  // file's, shows its own as hidden
+  const [revealed, setRevealed] = useState<{ of: string; value: string }>()
+  const shown = revealed && record && revealed.of === `${record.model.name}/${record.key}` ? revealed.value : undefined
   // Whether it shows the secret, which `@reveal.<name>.shown` reads on the page
   useReportReveal(name, shown !== undefined)
   // The page reads again once it showed, so a line of when it was last revealed reads this reveal
   const refreshPage = useRefreshPage()
+  // Nothing keeps the secret once the block hides it: the mutation's cache drops its answer as soon as it is unused
   const reveal = useMutation({
-    mutationFn: () => client.reveal(record!.model.name, record!.key, name),
-    onSuccess: (value) => {
-      setShown(value === null || value === undefined ? '' : String(value))
+    mutationFn: async () => ({ of: `${record!.model.name}/${record!.key}`, value: await client.reveal(record!.model.name, record!.key, name) }),
+    gcTime: 0,
+    onSuccess: ({ of, value }) => {
+      setRevealed({ of, value: value === null || value === undefined ? '' : String(value) })
       void refreshPage()
     },
   })
@@ -55,7 +61,8 @@ export const RevealBlock = ({ node, children, className }: BlockProps) => {
   const minutes = strongSignInMinutes(reveal.error)
   if (shown !== undefined)
     return (
-      <div className={cn('flex flex-col items-start gap-2 sm:flex-row sm:items-center', className)}>
+      // Kept out of session recordings, as a sensitive field's value is
+      <div {...sensitiveMark} className={cn('flex flex-col items-start gap-2 sm:flex-row sm:items-center', className)}>
         {/* In the app's words, the secret and a Copy button that says Copied or asks to select it */}
         {props.copy ? (
           <>
@@ -66,7 +73,7 @@ export const RevealBlock = ({ node, children, className }: BlockProps) => {
           <CopyField value={shown} copyLabel={appText('copy', { label: named })} />
         )}
         {children}
-        <Button size="sm" variant="ghost" onClick={() => (setShown(undefined), reveal.reset())}>
+        <Button size="sm" variant="ghost" onClick={() => (setRevealed(undefined), reveal.reset())}>
           <EyeOff className="size-3.5" aria-hidden />
           {props.hide ?? appText('hide', { label: named })}
         </Button>
