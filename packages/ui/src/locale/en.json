@@ -1790,7 +1790,8 @@
     "stepDone": "done",
     "stepRunning": "running",
     "stepFailed": "failed",
-    "stepPending": "waiting"
+    "stepPending": "waiting",
+    "organizationNotFound": "The organization of this page could not be opened."
   },
   "app/rank-after": {
     "dependsOn": "{record} depends on {other}."

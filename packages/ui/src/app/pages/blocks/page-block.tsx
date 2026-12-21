@@ -4,10 +4,12 @@ import { cn } from '../../../lib/cn'
 import { propsOf, type BlockProps } from './block-props'
 import { Spinner } from '../../../primitives/spinner'
 import { useAddressOrganization } from './address-organization'
+import { ErrorBanner } from '../../error-banner'
+import { text } from '../messages'
 
 /**
  * A page: its header and what it holds. One that works in its address's organization draws once the session works in
- * it, and says `notMember` in its place when the person is no member of it.
+ * it, says `notMember` in its place when the person is no member of it, and what went wrong when it could not find it.
  */
 export const PageBlock = ({ node, children, slots, className }: BlockProps) => {
   const { title, description, width, organization } = propsOf<PageProps>(node)
@@ -19,6 +21,7 @@ export const PageBlock = ({ node, children, slots, className }: BlockProps) => {
         {found === 'ready' && children}
         {found === 'finding' && <Spinner />}
         {found === 'notMember' && <p role="status" className="text-muted-foreground">{organization?.notMember}</p>}
+        {typeof found === 'object' && <ErrorBanner title={text('organizationNotFound')} error={found.failed} onRetry={found.retry} />}
       </div>
     </div>
   )

@@ -1790,7 +1790,8 @@
     "stepDone": "klaar",
     "stepRunning": "bezig",
     "stepFailed": "mislukt",
-    "stepPending": "wacht"
+    "stepPending": "wacht",
+    "organizationNotFound": "De organisatie van deze pagina kon niet worden geopend."
   },
   "app/rank-after": {
     "dependsOn": "{record} hangt af van {other}."

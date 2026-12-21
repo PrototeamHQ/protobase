@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession } from '@protobase/client'
 import { Page, Text, page } from '@protobase/layout'
 import { App } from '../../app'
@@ -22,8 +22,9 @@ const plans = page(
 
 const switched: string[] = []
 
-// A person in two workspaces, working in the first
-const signedIn = (): AuthSession => {
+// A person in two workspaces, working in the first; with `failing`, the first switch fails
+const signedIn = (failing = false): AuthSession => {
+  let fails = failing
   const base = createStaticSession('story-token', { id: 'ana', email: 'ana@lab.example', name: 'Ana', role: 'admin' })
   let working = 'o1'
   const organizations = {
@@ -31,6 +32,10 @@ const signedIn = (): AuthSession => {
     list: async () => [{ id: 'o1', name: 'Lab', slug: 'lab' }, { id: 'o2', name: 'Acme', slug: 'acme' }],
     current: async () => ({ organization: { id: working, name: working, slug: working }, globalRoles: [] }),
     switchTo: async (id: string | null) => {
+      if (fails) {
+        fails = false
+        throw new Error('The sign-in server did not answer')
+      }
       switched.push(String(id))
       working = String(id)
       return { organizationId: id }
@@ -39,9 +44,9 @@ const signedIn = (): AuthSession => {
   return { ...base, organizations } as unknown as AuthSession
 }
 
-const Lab = ({ url }: { url: string }) => {
+const Lab = ({ url, failing = false }: { url: string; failing?: boolean }) => {
   const [api] = useState(() => fakeApi({ resources: [], pages: [plans.toModel()], rows: {} }))
-  const [session] = useState(signedIn)
+  const [session] = useState(() => signedIn(failing))
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl={url} />
@@ -71,5 +76,21 @@ export const NotYours: StoryObj = {
     expect(await canvas.findByText(/is not one of yours/)).toBeVisible()
     expect(canvas.queryByText('Choose a plan')).toBeNull()
     expect(switched).toEqual([])
+  },
+}
+
+export const SwitchFails: StoryObj = {
+  name: 'Says why it could not switch, and tries again (checks)',
+  render: () => <Lab url="/plans?workspace=acme" failing />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    switched.length = 0
+    const canvas = within(canvasElement)
+    const alert = await canvas.findByRole('alert')
+    expect(alert).toHaveTextContent('The organization of this page could not be opened.')
+    expect(alert).toHaveTextContent('The sign-in server did not answer')
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(canvas.getByText('Choose a plan')).toBeVisible())
+    expect(switched).toEqual(['o2'])
   },
 }
