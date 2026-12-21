@@ -176,7 +176,7 @@ const mailBlocks = new Set([...mailOnlyBlocks, 'Text', 'Trans', 'Link', 'Image',
 
 // An email's tree is drawn once, as the mail is sent, from its data alone: no reads, actions or page addresses
 const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
-  if (node.custom) return mail ? [`<${node.type}> is a custom component, which an email cannot draw`] : []
+  if (node.custom) return mail ? [`<${node.type}> is no built-in block, such as a frame element, which an email cannot draw`] : []
   if (mail && !mailBlocks.has(node.type)) return [`<${node.type}> does not draw in an email, which takes ${[...mailBlocks].filter((name) => name !== 'Email' && name !== 'Fragment').join(', ')}`]
   if (!mail && mailOnlyBlocks.has(node.type)) return [`<${node.type}> draws only in an email: write it in defineTemplate's body`]
   if (mail && node.type === 'Link' && node.props.to !== undefined) return ['a link in an email takes "href", a full address, not "to"']

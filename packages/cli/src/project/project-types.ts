@@ -78,8 +78,8 @@ const typedNamespaces = (projectDir: string) => {
 const registerCode = (config: boolean, namespaces: ReadonlyArray<readonly [string, string]>) =>
   [
     "// Written by protobase: the project's config module, which layout(), recordLayout() and <Trans> read the app's",
-    '// resources, fields and texts from, and the namespaces of locales/, which <Trans> and useTranslation() read the',
-    '// keys of. Wrap a typed layout in page() or a view; a layout exported bare refers to itself.',
+    '// resources, fields and texts from, and the namespaces of locales/, which <Trans> reads the keys of. Wrap a typed',
+    '// layout in page() or a view; a layout exported bare refers to itself.',
     // A top-level import or export keeps the file a module, so `declare module` augments the package instead of replacing it
     config ? "import type * as app from '../config/index'" : 'export {}',
     '',

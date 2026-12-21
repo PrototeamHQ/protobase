@@ -1353,21 +1353,21 @@ export type ThreadSectionModel = {
 }
 
 /**
- * One element of a layout block tree, as `@protobase/layout`'s JSX makes it: a block's or a registered component's
- * `type`, its props and children, all plain data.
+ * One element of a layout block tree, as `@protobase/layout`'s JSX makes it: a block's or a frame element's `type`,
+ * its props and children, all plain data.
  */
 export type BlockElementModel = {
-  /** A built-in block's name, such as `Thread`, or a registered component's. */
+  /** A built-in block's name, such as `Thread`, or a frame element's. */
   type: string
   /** Its props, plain data. */
   props: Record<string, JsonValue>
   /** The elements and text inside it. */
   children: Array<BlockElementModel | string>
-  /** A component the project registers, rather than a built-in block. */
+  /** An element that is no built-in block, such as a frame element. */
   custom?: true
-  /** What a client draws in place of a component it does not have. */
+  /** What a client draws in place of such an element, such as where a frame does not draw. */
   fallback?: Array<BlockElementModel | string>
-  /** Which of a component's props name what it reads. */
+  /** Which of its props name what it reads. */
   reads?: unknown
   /** A frame element's spec, as `frame()` of `@protobase/layout` declares it. */
   frame?: unknown
@@ -1774,7 +1774,7 @@ export type FlowStep =
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */
 export type ActionModel = {
-  /** The action's name, which `<Action name="..." />` and handlers use. */
+  /** The action's name, which `<Action name="..." />` places it by. */
   name: string
   /** The button's label. */
   label: string
@@ -1854,7 +1854,7 @@ export type ActionInputKind = 'text' | 'integer' | 'decimal' | 'boolean' | 'date
 
 /** One input of a named action's dialog (`inputs: (i) => [...]`); see [Named actions](docs/website/src/content/docs/reference/ui-config.mdx#actions-that-ask-for-input). */
 export type ActionInputModel = {
-  /** The input's name: the key of its answer in the handler's `values`, and how `when` names it. */
+  /** The input's name: the key of its answer, which the action's `set`, `values` or body names as `{{<name>}}`, and how `when` names it. */
   name: string
   /** What it asks for. */
   kind: ActionInputKind
@@ -1874,12 +1874,12 @@ export type ActionInputModel = {
   max?: number
   /** A choice's values, each with its label, in order. */
   options?: Array<{
-    /** The value the handler gets. */
+    /** The value its answer is. */
     value: string
     /** What it reads as. */
     label: string
   }>
-  /** The resource a choice picks a record of; the handler gets its key. */
+  /** The resource a choice picks a record of; its answer is that record's key. */
   resource?: string
   /** A checklist's boxes, the same for every record. */
   items?: string[]
@@ -2134,7 +2134,7 @@ export type ViewModel = {
   roles?: string[]
   /** Field used as the record's display title in breadcrumbs, relation links and search results. */
   title?: string
-  /** A title derived per reader in place of `title`, from a reader field or a rule of the project's UI (see `TitleFromModel`). */
+  /** A title derived per reader in place of `title`, from a reader field (see `TitleFromModel`). */
   titleFrom?: TitleFromModel
   /** A record in the global search: a title of one or more fields joined by spaces, over a subtitle field by default. */
   searchResult?: SearchResultModel

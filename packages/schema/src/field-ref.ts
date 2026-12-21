@@ -26,7 +26,7 @@ export const markFieldRefs = (value: unknown): JsonValue => {
   return value as JsonValue
 }
 
-/** Props as a custom component gets them: every field reference as its field's name. */
+/** Props as a frame element gets them: every field reference as its field's name. */
 export const unmarkFieldRefs = <T>(value: T): T => {
   if (isFieldRef(value)) return value.$field as T
   if (Array.isArray(value)) return value.map(unmarkFieldRefs) as T

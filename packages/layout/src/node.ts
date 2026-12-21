@@ -21,25 +21,25 @@ export type BlockReads = {
 }
 
 /**
- * What a custom component reads: one read, or several, each named by the prop of its resource (`nodes`, `edges`), as
- * the page's plan names them.
+ * What an element that is no built-in block, a frame element, reads: one read, or several, each named by the prop of
+ * its resource (`nodes`, `edges`), as the page's plan names them.
  */
 export type ComponentReads = BlockReads | BlockReads[]
 
 /** One element of a layout tree. Plain data: it is sent to the browser as JSON and rendered there. */
 export type LayoutNode = {
-  /** A built-in block (`Table`) or a custom component's registered name. */
+  /** A built-in block (`Table`), or a frame element's or named tree's name. */
   type: string
   props: Record<string, LayoutValue>
   children: LayoutChild[]
-  /** Set on custom components, which the app renders with the React component registered under `type`. */
+  /** Set on an element that is no built-in block, such as a frame element, which the app draws in a sandboxed frame. */
   custom?: true
   /**
-   * What a client draws in place of a custom component it does not have, or that fails to draw: elements and text,
-   * or none to draw nothing. Absent when the component declares no fallback.
+   * What a client draws in place of such an element where it does not draw it, such as a frame without its page:
+   * elements and text, or none to draw nothing. Absent when the element declares no fallback.
    */
   fallback?: LayoutChild[]
-  /** Which of a custom component's props name what it reads, as its `component()` declares, so the page's plan reads it. */
+  /** Which of its props name what it reads, as its `frame()` declares, so the page's plan reads it. */
   reads?: ComponentReads
   /** Set on frame elements (`frame()`): the app's bundle drawn in a sandboxed frame, and what the host lets it do. */
   frame?: FrameSpec

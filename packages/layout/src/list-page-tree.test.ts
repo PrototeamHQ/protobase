@@ -18,7 +18,7 @@ describe('listPageProblems', () => {
     const Badge = component('Badge')
     expect(listPageProblems(ListPage({ children: [Page({ title: 'Home' }), Badge({})] }))).toEqual([
       "<ListPage> › <Page>: <Page> cannot sit in a list page: it holds the list page's blocks and Row, Column, Box, Text, Link, Trans",
-      '<ListPage> › <Badge>: a list page holds only built-in blocks; <Badge> is a custom component',
+      '<ListPage> › <Badge>: a list page holds only built-in blocks; <Badge> is no built-in block, such as a frame element',
     ])
   })
 

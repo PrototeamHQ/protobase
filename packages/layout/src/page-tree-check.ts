@@ -19,7 +19,7 @@ export const pageTreeProblems = (tree: LayoutNode, root: string, blocks: Readonl
   if (tree.custom || tree.type !== root) problems.push(`the root element is ${label(tree)}, it must be <${root}>`)
   walkTree(tree, (node, { path }) => {
     const report = (problem: string) => problems.push(`${path}: ${problem}`)
-    if (node.custom) return report(`a ${screen} holds only built-in blocks; ${label(node)} is a custom component`)
+    if (node.custom) return report(`a ${screen} holds only built-in blocks; ${label(node)} is no built-in block, such as a frame element`)
     if (node.type === root && node !== tree) report(`<${root}> is only allowed as the root`)
     if (!blocks.has(node.type) && !arranging.has(node.type)) return report(`<${node.type}> cannot sit in a ${screen}: it holds the ${screen}'s blocks and ${[...arranging].join(', ')}`)
     propProblems(blockSpecs[node.type]!, node.props, node.children.length).forEach(report)

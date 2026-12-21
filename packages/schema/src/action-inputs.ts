@@ -33,20 +33,20 @@ export const inputs = {
    */
   text: (name: string, o: InputOptions<string> & { multiline?: boolean; max?: number; from?: string; draft?: boolean }) =>
     input(name, 'text', o, { ...(o.multiline && { multiline: true }), ...(o.max !== undefined && { max: o.max }), ...(o.from !== undefined && { from: o.from }), ...(o.draft && { draft: true }) }),
-  /** A whole number; the handler gets a number. */
+  /** A whole number; its answer is a number. */
   integer: (name: string, o: InputOptions<number>) => input(name, 'integer', o),
-  /** A number with decimals; the handler gets its text, as the API gives decimals, so no digit is lost. */
+  /** A number with decimals; its answer is its text, as the API gives decimals, so no digit is lost. */
   decimal: (name: string, o: InputOptions<string>) => input(name, 'decimal', o),
-  /** A switch; the handler gets `true` or `false`, so it is never required. */
+  /** A switch; its answer is `true` or `false`, so it is never required. */
   boolean: (name: string, o: { label: string; help?: string; when?: string; default?: boolean }) => input(name, 'boolean', o),
   /**
    * A secret, such as an API key, in a masked field that browsers and password managers do not offer to save or fill.
-   * It takes no default and no `when` reads it; the handler gets its text, and no update writes it.
+   * It takes no default and no `when` reads it; its answer is its text, which only the action's own calls get, and no update writes it.
    */
   secret: (name: string, o: { label: string; help?: string; optional?: boolean; when?: string }) => input(name, 'secret', o),
   /** A date as `YYYY-MM-DD`. */
   date: (name: string, o: InputOptions<string>) => input(name, 'date', o),
-  /** One of `options`, each a value with its label, or a record of `resource`, whose key the handler gets. */
+  /** One of `options`, each a value with its label, or a record of `resource`, whose key is its answer. */
   choice: (name: string, o: InputOptions<string> & ({ options: Array<{ value: string; label: string }> } | { resource: string })) =>
     input(name, 'choice', o, 'options' in o ? { options: o.options.map(({ value, label }) => ({ value, label })) } : { resource: o.resource }),
   /**

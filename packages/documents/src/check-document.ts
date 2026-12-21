@@ -52,7 +52,7 @@ export const documentProblems = (tree: LayoutNode): string[] => {
 
   const visit = (node: LayoutNode, place: Place) => {
     const report = (problem: string) => problems.push(`${place.path}: ${problem}`)
-    if (node.custom) return report(`<${node.type}> is a custom component, which a document cannot draw`)
+    if (node.custom) return report(`<${node.type}> is no built-in block, such as a frame element, which a document cannot draw`)
     const own = node === tree || drawingTypes.has(node.type)
     if (!own && !layoutBlocks.has(node.type)) return report(`<${node.type}> does not draw in a document, which takes ${[...drawingTypes, ...layoutBlocks].join(', ')}`)
     if (node !== tree) placeProblems(node, place).forEach(report)

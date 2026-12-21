@@ -105,19 +105,19 @@ export type AssistantCardPart = {
 }
 
 /**
- * A part drawn by one of the app's components, which fetches what it shows itself: the chat keeps only the
- * component's name and props such as `{ taskId }`, so the part shows the record as it is now.
+ * A part named for what it shows, with props such as `{ taskId }`: the chat keeps only those, so a client of the chat
+ * that knows the name draws the record as it is now, fetching it itself; the admin app draws its `fallback`.
  */
 export type AssistantWidgetPart = {
   /** Marks a widget part. */
   type: 'widget'
   /** The part's id, unique in its message; a part with the same id replaces it. */
   id: string
-  /** The name of what the part shows, PascalCase. The admin app draws no app components, so it shows the part's `fallback`. */
+  /** The name of what the part shows, PascalCase. */
   name: string
-  /** JSON the component gets as props: ids and settings, not the state it shows. At most 2 KB. */
+  /** JSON a client that draws the part gets: ids and settings, not the state it shows. At most 2 KB. */
   props: Record<string, unknown>
-  /** Drawn, as a plain card, when the app has no component by that name: what the part was about when it was made. */
+  /** Drawn, as a plain card, where no client draws the name, the admin app included: what the part was about when it was made. */
   fallback?: {
     /** The card's title. */
     title: string
