@@ -10,6 +10,8 @@ import { useToast } from '../../toasts'
 import { useActionOutcome } from './action-outcome'
 import { useReportRun } from '../state/action-runs'
 import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
+import { maskedFailure } from './action-inputs/secret-mask'
+import { flowSecrets } from './flow-secrets'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { useAppAddress } from '../use-app-address'
@@ -66,6 +68,11 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refresh = () => refreshResources(resource, ...created, ...recordPageResources(views[resource]?.layout ?? []))
   // A flow's calls may change anything its functions reach, so once it ends the whole page is read again
   const refreshAfter = (action: ActionModel) => (action.run?.kind === 'flow' ? Promise.all([refresh(), refreshPage()]) : refresh())
+  // A flow that stops midway, a later call failing or its go refused, may have changed what its earlier calls reach
+  const refreshStopped = async (action: ActionModel, error: unknown) => {
+    if (action.run?.kind === 'flow' && !(error instanceof StepUpDeclined)) await refreshAfter(action)
+    throw error
+  }
   const { go, href } = useAppAddress()
   const goFlow = useFlowGo()
   const reloadPage = useReloadPage()
@@ -152,7 +159,10 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
         if (error instanceof StepUpDeclined) return Promise.reject(error)
         // In a dialog, which asks the person to confirm it's them, the calls go on from this one once they did
         if (!outside && strongSignInMinutes(error) !== undefined) markRefusedAt(error, { reached, rest: calls.slice(index) })
-        return endOnFailure(step, (path) => scopeValue(scope, path), error)
+        // Its notice never repeats a secret its dialogs were given; a refusal for want of a strong sign-in keeps the
+        // error it marked, which repeats none
+        const shown = strongSignInMinutes(error) === undefined ? maskedFailure(error, flowSecrets(action, reached, dialogs)) : error
+        return endOnFailure(step, (path) => scopeValue(scope, path), shown)
       })
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
@@ -222,7 +232,11 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // `on` is another record than the scope's, such as a list's row.
   const run = async (action: ActionModel, on = scope) => {
     if (blockedOn(action, on)) return
-    await during(action, () => perform(action, on).catch((error: unknown) => fail(action, error, on)))
+    await during(action, () =>
+      perform(action, on)
+        .catch((error: unknown) => refreshStopped(action, error))
+        .catch((error: unknown) => fail(action, error, on)),
+    )
   }
 
   // A flow's calls before its first dialog run as its button is pressed, before that dialog opens; a failure shows as a
@@ -237,10 +251,11 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return during(action, () =>
       callFlow(action, calls, scope, none, true).then(
         (reached) => refresh().then(() => reached),
-        (error: unknown) => {
-          fail(action, error)
-          return undefined
-        },
+        (error: unknown) =>
+          refreshStopped(action, error).catch((stopped: unknown) => {
+            fail(action, stopped)
+            return undefined
+          }),
       ),
     )
   }
@@ -263,10 +278,13 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
     // The dialog shows the failure; the page hears it too, but not a step-up the person closed
     const reached = await during(action, () =>
-      callThenGo(action, calls, scope, answers, last).catch((error: unknown) => {
-        if (!(error instanceof StepUpDeclined)) report.failed(action.name, error)
-        throw error
-      }),
+      callThenGo(action, calls, scope, answers, last)
+        .catch((error: unknown) => refreshStopped(action, error))
+        .catch((error: unknown) => {
+          // `@action.<name>.error` never holds a secret the dialog was given; the dialog masks what it shows itself
+          if (!(error instanceof StepUpDeclined)) report.failed(action.name, maskedFailure(error, flowSecrets(action, answers, dialogs)))
+          throw error
+        }),
     )
     if (!last) return reached
     if (action.reload) {
