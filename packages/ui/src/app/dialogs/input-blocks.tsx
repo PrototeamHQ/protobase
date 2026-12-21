@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { validationErrors } from './form-validation'
+import { PickerCombobox, usePickerSearch } from '../picker/picker-combobox'
 import { cn } from '../../lib/cn'
 import { useDensity } from '../../primitives/density'
 import { formChoices, functionChoicesOf, lineOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
@@ -210,9 +211,38 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   // A compact form's cards keep room above their label
   const density = useDensity()
   const choice = props as ChoiceInputProps
-  const fromFunction = useFunctionChoices(isFunctionChoices(choice.choices) ? choice.choices : undefined, scope, field.label)
+  // A combobox types its search in its own box, which lists what the function answered under it
+  const combobox = choice.combobox === true && isFunctionChoices(choice.choices) && choice.choices.search !== undefined
+  const picker = usePickerSearch()
+  const [picked, setPicked] = useState('')
+  const fromFunction = useFunctionChoices(isFunctionChoices(choice.choices) ? choice.choices : undefined, scope, field.label, combobox ? picker.text : undefined)
   const choices = fromFunction ? fromFunction.choices : fixedChoices(choice.choices, scope)
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
+  if (combobox && isFunctionChoices(choice.choices)) {
+    const searched = choice.choices
+    return (
+      <div className={className}>
+        <Field {...field}>
+          <PickerCombobox
+            search={picker}
+            options={choices.map((entry) => ({ key: String(entry.id), label: entry.name, ...(entry.description !== undefined && { detail: entry.description }) }))}
+            chosen={value === '' ? [] : [value]}
+            several={false}
+            closedText={picked}
+            placeholder={searched.searchPlaceholder ?? ''}
+            invalid={Boolean(field.error)}
+            loading={fromFunction?.pending === true && picker.text.trim().length >= (searched.searchFrom ?? 1)}
+            failed={false}
+            {...(searched.searchLabel !== undefined && { name: searched.searchLabel })}
+            onChoose={(option) => {
+              setPicked(option.label)
+              input.choose(choiceOf(choices, option.key)?.id ?? option.key)
+            }}
+          />
+        </Field>
+      </div>
+    )
+  }
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
   const empty = value === ''
   // Once it read none, its sentence in place of the choices, under the search that found none, if any

@@ -34,6 +34,8 @@ export type PickerComboboxProps = {
   /** The options could not be read. */
   failed: boolean
   onChoose: (option: PickerOption) => void
+  /** What a screen reader calls the box, when no label names it, such as "Their email or name". */
+  name?: string
 }
 
 /** Loads the next page while `sentinel` is in view of the list; it re-arms after each page, in case it still is. */
@@ -50,7 +52,7 @@ const useLoadMoreInView = (list: HTMLElement | null, sentinel: HTMLElement | nul
  * A box to type in that lists the options its owner reads for the text: choose with the mouse or with the arrow keys
  * and Enter; Escape closes the list. The pickers of records and of members draw their lists with it.
  */
-export const PickerCombobox = ({ search, options, chosen, several, closedText, placeholder, invalid, paging, loading, failed, onChoose }: PickerComboboxProps) => {
+export const PickerCombobox = ({ search, options, chosen, several, closedText, placeholder, invalid, paging, loading, failed, onChoose, name }: PickerComboboxProps) => {
   const { text, setText, open, setOpen } = search
   const [active, setActive] = useState(-1)
   const [list, setList] = useState<HTMLUListElement | null>(null)
@@ -109,6 +111,7 @@ export const PickerCombobox = ({ search, options, chosen, several, closedText, p
         ref={input}
         role="combobox"
         aria-autocomplete="list"
+        {...(name !== undefined && { 'aria-label': name })}
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open && options[active] ? optionId(active) : undefined}
