@@ -1,8 +1,13 @@
 /** What a frame's bundle built to: its script, a module, and its styles. */
 export type BuiltFrame = { script: string; styles: string }
 
-// Text inside an inline script or style element ends it at `</script` or `</style`, whatever the language around it says
-const inline = (text: string, tag: 'script' | 'style') => text.replace(new RegExp(`</${tag}`, 'gi'), `<\\/${tag}`)
+// Text inside an inline script or style element ends it at `</script` or `</style`, whatever the language around it says,
+// and a script's `<!--` followed later by `<script` keeps the parser from ever ending it: each is written escaped, as
+// the HTML standard advises, which reads the same in a string or regular expression of the script
+const inline = (text: string, tag: 'script' | 'style') => {
+  const closed = text.replace(new RegExp(`</${tag}`, 'gi'), `<\\/${tag}`)
+  return tag === 'script' ? closed.replace(/<!--/g, '<\\!--') : closed
+}
 
 /**
  * A frame's page: one self-contained HTML document holding its styles and its script inline, loading nothing from the
