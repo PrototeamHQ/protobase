@@ -193,14 +193,14 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   )
 }
 
-// Ctrl or Cmd with Enter in a box of several lines presses the form's own button, its first submit button as the
-// browser's Enter in a line would, and sends nothing while that button is held; Enter alone starts a line
+// Ctrl or Cmd with Enter in a box of several lines presses the form's own button, the one it sends with, never a
+// ChoiceButton's choice, and sends nothing while that button is held or where the form has none; Enter alone starts a line
 const sendOnShortcut = (event: KeyboardEvent<HTMLTextAreaElement>) => {
   if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
   const form = event.currentTarget.form
   if (!form) return
   event.preventDefault()
-  const button = [...form.elements].find((element): element is HTMLButtonElement => element instanceof HTMLButtonElement && element.type === 'submit')
+  const button = [...form.elements].find((element): element is HTMLButtonElement => element instanceof HTMLButtonElement && element.hasAttribute('data-own-submit'))
   if (button && !button.disabled) button.click()
 }
 

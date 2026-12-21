@@ -376,7 +376,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 {leading}
                 <Button onClick={onCancel} disabled={(holdsCancel || root.props.holdClose === true) && busy}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
-                <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
+                <FormButton variant={danger ? 'danger' : 'primary'} type="submit" data-own-submit="" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
               </OwnButtonWhen>
               )
             }

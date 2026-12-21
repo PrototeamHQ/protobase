@@ -253,16 +253,20 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
               return undefined
             },
           )
-          sending.current = false
           leaving.free()
           shared?.busy?.(false)
-          if (!mounted.current) return
+          if (!mounted.current || !done) {
+            sending.current = false
+            if (!mounted.current) return
+            setRunning(false)
+            return form.report('failed')
+          }
           // A send that went through clears what the group said before, and says nothing of its own
-          if (done) shared?.ran?.({ label: '', quiet: true })
-          setRunning(false)
-          form.report(done ? 'sent' : 'failed')
-          if (!done) return
+          shared?.ran?.({ label: '', quiet: true })
+          // It sends once until its kept files went too, `@form.sending` holding meanwhile, so a second press calls nothing
           await afterCall(done, [...kept.files.values()])
+          sending.current = false
+          if (mounted.current) form.report('sent')
         }
         const finish = (done: Done) => {
           // A form an Open showed goes back to it once sent, and the page reads again, so what it changed shows there, such as
@@ -347,7 +351,7 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
               {!row && failure === 'line' && <FormErrorLines />}
               {/* Its button, and what sits beside it, such as a link back */}
               <div className={cn('flex flex-wrap items-center', compact ? 'gap-2' : 'gap-3')}>
-                <FormButton variant="primary" type="submit" loading={running} lines={lines} fallback={buttonWords(form)} {...(submitDisabled !== undefined && { disabledWhen: submitDisabled })} held={form.blocked || form.busy || problems > 0 || kept.missing} />
+                <FormButton variant="primary" type="submit" data-own-submit="" loading={running} lines={lines} fallback={buttonWords(form)} {...(submitDisabled !== undefined && { disabledWhen: submitDisabled })} held={form.blocked || form.busy || problems > 0 || kept.missing} />
                 {slots.beside}
               </div>
             </div>
