@@ -41,7 +41,7 @@ const machineForm = CreatePage({
         name: 'machine',
         label: 'The machine',
         children: [
-          Section({ title: 'The machine', children: [FieldInput({ source: 'name' }), FieldInput({ source: 'host_id', label: 'Host' }), FieldInput({ source: 'os_type', label: 'OS type' }), FieldInput({ source: 'vcpus', label: 'vCPUs', help: 'Two for Linux, four for Windows, unless you choose' })] }),
+          Section({ title: 'The machine', children: [FieldInput({ source: 'name' }), FieldInput({ source: 'host_id', label: 'Host' }), FieldInput({ source: 'os_type', label: 'OS type' }), FieldInput({ source: 'vcpus', label: 'vCPUs', help: 'Two for Linux, four for a desktop, unless you choose' })] }),
           Show({
             when: "@form.os_type = 'desktop'",
             children: Section({ title: 'Desktop', children: FieldInput({ source: 'unattended', label: 'Hands-off install' }) }),

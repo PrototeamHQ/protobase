@@ -31,7 +31,7 @@ const newApp = page(
       children: [
         Input({ name: 'name', label: 'Name', required: true }),
         Input({ name: 'token', label: 'Deploy token', type: 'secret' }),
-        Connect({ name: 'github', function: 'install-url', label: 'Connect GitHub', children: Text({ children: 'Installed as {{installation_id}}' }) }),
+        Connect({ name: 'github', function: 'install-url', label: 'Connect the code host', children: Text({ children: 'Installed as {{installation_id}}' }) }),
       ],
     }),
   }),

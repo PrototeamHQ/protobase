@@ -16,10 +16,10 @@ const session = createStaticSession('story-token', { id: 'ana', email: 'ana@lab.
 // the OS type changes, until the person asks for a new password
 const machines = resource('machines')
   .table('machines')
-  .fields({ id: f.integer().readOnly().filterable().sortable(), template: f.text().optional(), os_type: f.enum(['linux', 'windows']).default('linux'), name: f.text(), password: f.text().optional().sensitive() })
+  .fields({ id: f.integer().readOnly().filterable().sortable(), template: f.text().optional(), os_type: f.enum(['linux', 'desktop']).default('linux'), name: f.text(), password: f.text().optional().sensitive() })
   .primaryKey((r) => r.id)
 const machinesView = view<typeof machines>('machines')
-  .fields((r) => ({ os_type: r.os_type.label('OS type').valueLabels({ linux: 'Linux', windows: 'Windows' }) }))
+  .fields((r) => ({ os_type: r.os_type.label('OS type').valueLabels({ linux: 'Linux', desktop: 'Desktop' }) }))
   .createPage(
     CreatePage({
       defaults: 'machine_defaults',
@@ -69,10 +69,10 @@ export const MadeUpChecks: StoryObj = {
     await waitFor(() => expect(valueOf(password)).toMatch(/^pw-/))
     const first = valueOf(password)
     // The name follows the template, keeping its random end; the password stays as it is
-    await userEvent.type(canvas.getByRole('textbox', { name: /Template/ }), 'ubuntu')
+    await userEvent.type(canvas.getByRole('textbox', { name: /Template/ }), 'standard')
     const name = canvas.getByRole('textbox', { name: /Name/ })
-    await waitFor(() => expect(valueOf(name)).toMatch(/^ubuntu-/))
-    await userEvent.click(canvas.getByRole('button', { name: 'Windows' }))
+    await waitFor(() => expect(valueOf(name)).toMatch(/^standard-/))
+    await userEvent.click(canvas.getByRole('button', { name: 'Desktop' }))
     expect(valueOf(password)).toBe(first)
     // A new password only when asked, and the name keeps its end
     const end = valueOf(name)

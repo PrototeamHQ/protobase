@@ -30,7 +30,7 @@ const app = page('app', Page({ title: 'App', children: Action({ name: 'link' }) 
 }).toModel()
 
 const trees = {
-  account: dialog('account', Dialog({ title: 'GitHub account', submit: [{ text: 'Next' }], children: Input({ name: 'account', label: 'Account' }) })).toModel().tree,
+  account: dialog('account', Dialog({ title: 'Code host account', submit: [{ text: 'Next' }], children: Input({ name: 'account', label: 'Account' }) })).toModel().tree,
   repository: dialog('repository', Dialog({ title: 'Repository', submit: [{ text: 'Check' }], back: 'Back', children: Input({ name: 'repository', label: 'Repository' }) })).toModel().tree,
   diverged: dialog('diverged', Dialog({ title: 'The branch has diverged', submit: [{ text: 'Link anyway' }], back: 'Pick another repository', backTo: 'repository', children: Text({ children: 'Its history differs from the app’s.' }) })).toModel().tree,
 }
@@ -64,7 +64,7 @@ export const Back: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Link a repository' }))
-    let body = await shown('GitHub account')
+    let body = await shown('Code host account')
     expect(body.queryByRole('button', { name: 'Back' })).toBeNull()
     await userEvent.type(body.getByRole('textbox', { name: 'Account' }), 'acme')
     await userEvent.click(body.getByRole('button', { name: 'Next' }))
@@ -72,7 +72,7 @@ export const Back: StoryObj = {
     await userEvent.type(body.getByRole('textbox', { name: 'Repository' }), 'shop')
     // Back to the account, as it was answered, and forward again to the repository, as it was left
     await userEvent.click(body.getByRole('button', { name: 'Back' }))
-    body = await shown('GitHub account')
+    body = await shown('Code host account')
     expect(body.getByRole('textbox', { name: 'Account' })).toHaveValue('acme')
     await userEvent.click(body.getByRole('button', { name: 'Next' }))
     body = await shown('Repository')
