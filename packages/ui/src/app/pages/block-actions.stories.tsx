@@ -48,6 +48,9 @@ const blocks = l.blocks(tree as unknown as BlockElementModel, {
 const planned = { ...blocks, reads: compileReadPlan(tree, { models: Object.fromEntries(objectiveResources.map((model) => [model.name, model])), root: 'objectives' }).plan }
 const views = objectiveViews.map((view) => (view.resource === 'objectives' ? { ...view, layout: [{ kind: 'section' as const, title: 'Objective', fields: ['title'] }, planned] } : view))
 
+// The objective's title once the sample data is added
+const samplesTitle = 'Launch the beta, with samples'
+
 /** What each call posted, by the call. */
 const posts: Record<string, unknown> = {}
 
@@ -59,6 +62,8 @@ const Objective = () => {
       if (name === 'objective-promotion') throw new Error('The staging branch is gone')
       posts[name] = options?.body
       if (name === 'redeploy') throw new Error('The build server did not answer')
+      // Adding the samples renames the objective, which the line beside its button then reads
+      if (name === 'add-samples') await base.update('objectives', 1, { title: samplesTitle }, '*')
       return { ok: true }
     }
     return { ...base, invoke } as typeof base
@@ -122,7 +127,7 @@ export const FailureBelow: StoryObj = {
   },
 }
 
-/** A block action that says itself it ran shows its own line beside its button, not the done toast. */
+/** A block action that says itself it ran shows its own line beside its button, not the done toast, read from the record as the run left it. */
 export const RanLine: StoryObj = {
   name: 'A block action says beside its button that it ran (checks)',
   render: () => <Objective />,
@@ -130,8 +135,7 @@ export const RanLine: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Add sample data' }))
-    const title = String(objectiveRows.objectives![0]!.title)
-    expect(await canvas.findByText(`Adding the sample data to ${title}…`)).toHaveAttribute('role', 'status')
+    expect(await canvas.findByText(`Adding the sample data to ${samplesTitle}…`)).toHaveAttribute('role', 'status')
     // No toast says it is done as well
     await waitFor(() => expect(posts['add-samples']).toEqual({ objective: 1 }))
     expect(within(document.body).queryByText('Add sample data: done')).toBeNull()

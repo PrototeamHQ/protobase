@@ -26,7 +26,8 @@ export const ActionBlock = (block: BlockProps) => {
   const anchor = useRef<HTMLSpanElement>(null)
   const values = useValueScope()
   const [failed, setFailed] = useState<unknown>()
-  const [done, setDone] = useState<string>()
+  // What the run's calls answered, once it ran; its line is filled as it draws, so it reads the record as it is now
+  const [ranWith, setRanWith] = useState<{ answers: ActionRan['answers'] }>()
   // Each Action answers for its own button alone, so an Action in a dialog it opens takes nothing of this one's; what it
   // says none of itself goes to the ActionGroup around it, if any
   const group = useActionGroup()
@@ -45,12 +46,13 @@ export const ActionBlock = (block: BlockProps) => {
     ...(ran !== undefined && {
       // Its slots read the record around it and what the flow's calls answered
       ran: ({ answers }: ActionRan) => {
-        const line = lineOf(ran, (path) => scopeValue(answers ? { ...values, form: answers.form, data: answers.data } : values, path))
-        setDone(line)
+        setRanWith({ answers })
         return true
       },
     }),
   }
+  const answers = ranWith?.answers
+  const done = ranWith && ran !== undefined ? lineOf(ran, (path) => scopeValue(answers ? { ...values, form: answers.form, data: answers.data } : values, path)) : undefined
   const button = (
     <ActionLookProvider value={look}>
       <ActionOutcomeProvider value={outcome}><OneAction {...block} /></ActionOutcomeProvider>
@@ -79,7 +81,7 @@ export const ActionBlock = (block: BlockProps) => {
       className="inline-flex flex-col items-start gap-1"
       onClickCapture={() => {
         setFailed(undefined)
-        setDone(undefined)
+        setRanWith(undefined)
       }}
     >
       <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
