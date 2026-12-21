@@ -66,3 +66,18 @@ describe('countTie', () => {
     expect(countTie('open = true')).toBeUndefined()
   })
 })
+
+describe('what a page does not batch', () => {
+  const dated = { ...models, claims: model('claims', [field('id', 'integer', { readOnly: true }), field('task_id', 'integer', { filterable: true }), field('due_on', 'date', { filterable: true })]) }
+  it('leaves a list tied to a record further out, and a count by a date, to read by themselves', () => {
+    expect(pageBatches(RelatedList({ reference: 'claims', target: 'task_id', source: '../id', perPage: 3, children: RecordRepeater({ children: Field({ source: 'id' }) }) }), models)).toEqual([])
+    expect(pageBatches(Stat({ label: 'Due', resource: 'claims', filter: 'due_on = {{title}}' }), dated)).toEqual([])
+  })
+
+  it('refuses a count by a date in a card, which a page counts once for its cards', () => {
+    expect(cardTreeFindings(Column({ children: [Stat({ label: 'Due', resource: 'claims', filter: 'due_on = {{title}}' })] }), 'tasks', { ...input, models: dated }).problems).toEqual([
+      '<Column> › <Stat resource="claims">: a <Stat> in a card counts once for its page of cards, grouped by its tie, and "due_on" is a date or a time, which a count groups by period',
+    ])
+  })
+})
+

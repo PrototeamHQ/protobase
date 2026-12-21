@@ -1,6 +1,7 @@
-import type { LayoutItemModel, ResourceModel } from '@protobase/schema'
+import { isRecordCondition, type LayoutItemModel, type ResourceModel } from '@protobase/schema'
 import { commentsQuery } from '../comments/use-record-comments'
 import { groupOpen } from '../group-open'
+import { whenShown } from '../record-mode/record-mode'
 import { historyQuery } from '../history/use-record-history'
 import { blockPages, type BlockQuery } from '../pages/block-query'
 import { shownTab, splitTabs } from '../record-tabs'
@@ -16,12 +17,17 @@ const tiedToKey = (item: LayoutItemModel) => item.kind === 'related' && item.fro
  * The queries of a record page's related sections, history and comments, which it starts with the record's own read
  * rather than once the record is drawn: those the shown tab and the open groups draw, and the counts a closed group
  * shows. Each is its section's own query, so the section finds it running or answered. A section that matches a
- * field of the record, rather than its key, still reads once the record has loaded.
+ * field of the record, rather than its key, still reads once the record has loaded, and so does one the read view does
+ * not show, or shows only while a condition on the record holds.
  */
 export const recordPageQueries = (reader: RecordReader, model: ResourceModel, layout: LayoutItemModel[], { recordKey, tab, params, open }: RecordShown): BlockQuery[] => {
   const { before, tabs, after } = splitTabs(layout)
   const shown = [...before, ...(shownTab(tabs, { ...(tab !== undefined && { tab }), ...(params && { params }) })?.items ?? []), ...after]
   const queries = (item: LayoutItemModel): BlockQuery[] => {
+    // An item the page opens without, one shown only on the form or one whose record condition is not known yet, starts
+    // nothing: it reads by itself once it draws
+    const when = item.kind === 'tab' ? undefined : item.when
+    if (isRecordCondition(when) || !whenShown(when, false)) return []
     if (item.kind === 'group') {
       if (groupOpen(item, open, () => false)) return item.items.flatMap(queries)
       return item.count ? item.items.flatMap((inner) => (inner.kind === 'related' && tiedToKey(inner) ? relatedCountQueries(reader, inner, recordKey) : [])) : []

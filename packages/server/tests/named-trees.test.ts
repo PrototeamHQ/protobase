@@ -1,6 +1,9 @@
 import { Kysely } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { Column, Field, Stat, ListDisplay, ListFilters, ListHeader, ListPage, Page, RecordActions, RecordCard, RecordMain, RecordPage, RecordSection, RecordTitle, Show, Text, page, tree } from '@protobase/layout'
+import { Column, Field, Stat, ListDisplay, ListFilters, ListHeader, ListPage, Page, RecordActions, RecordCard, RecordMain, RecordNotices, RecordPage, RecordSection, RecordTitle, SaveControls, Show, Text, page, tree } from '@protobase/layout'
+
+// The blocks a record page arranged by hand keeps, which its edit is saved and said through
+const saving = [RecordNotices({}), SaveControls({})]
 import { f, l, resource, view } from '@protobase/schema'
 import { createAdmin } from '../src/create-admin'
 import { as, testAuthenticator } from '../../../test-support/server'
@@ -84,7 +87,7 @@ describe('named trees', () => {
   })
 
   it('stops startup on a record page whose text names a field the resource does not have', () => {
-    const wrong = view<typeof orders>('orders').recordPage(RecordPage({ children: [Text({ children: 'Order {{nubmer}}' }), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number'] })] })] }))
+    const wrong = view<typeof orders>('orders').recordPage(RecordPage({ children: [Text({ children: 'Order {{nubmer}}' }), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number'] })] }), ...saving] }))
     expect(() => createAdmin({ resources: [orders], views: [wrong], db: db(), authenticate: testAuthenticator })).toThrow(/The record pages do not fit:[\s\S]*nubmer/)
   })
 
@@ -95,7 +98,7 @@ describe('named trees', () => {
 
   it("serves a record page's items as the view's layout, and expands its named trees in the record", async () => {
     const Heading = tree('Heading', {}, [RecordTitle({}), RecordActions({})])
-    const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Heading({}), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number', 'margin'] })] })] }))
+    const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Heading({}), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number', 'margin'] })] }), ...saving] }))
     const app = createAdmin({ resources: [orders], views: [arranged], db: db(), authenticate: testAuthenticator })
     const served = async (roles: string) => (await (await app.request('/api/meta', { headers: as(1, roles) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders')
     const admin = await served('admin')
@@ -103,6 +106,8 @@ describe('named trees', () => {
       { type: 'RecordTitle', props: {}, children: [], from: 'Heading' },
       { type: 'RecordActions', props: {}, children: [], from: 'Heading' },
       { type: 'RecordMain', props: {}, children: [] },
+      { type: 'RecordNotices', props: {}, children: [] },
+      { type: 'SaveControls', props: {}, children: [] },
     ])
     expect(admin.layout[0]).toMatchObject({ kind: 'section', title: 'Order', fields: ['number', 'margin'] })
     // The items are pruned for each caller as the layout always is
@@ -110,7 +115,7 @@ describe('named trees', () => {
   })
 
   it('prunes a record page tree for each caller, so no hidden field its blocks name reaches them', async () => {
-    const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Text({ children: 'Margin {{margin}}' }), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number'] })] })] }))
+    const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Text({ children: 'Margin {{margin}}' }), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number'] })] }), ...saving] }))
     const app = createAdmin({ resources: [orders], views: [arranged], db: db(), authenticate: testAuthenticator })
     const served = async (roles: string) => (await (await app.request('/api/meta', { headers: as(1, roles) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders')
     expect(JSON.stringify((await served('admin')).recordPage)).toContain('margin')

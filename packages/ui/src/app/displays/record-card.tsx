@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { KeyValue, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { recordKey } from '../../live/model-helpers'
 import { Badge } from '../../primitives/badge'
@@ -40,16 +40,27 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
   const tree = shownCardTree(model, view, display)
   const pictured = showsPicture(display, tree)
   const photos = pictured ? display.photos : undefined
-  const favorite = display.favorite && placesBlock(tree, 'CardFavorite') ? display.favorite : undefined
-  const dots = placesBlock(tree, 'CardDots') ? cardDotsLines(view, display, row) : []
+  // What the card draws around its tree follows the blocks that draw for this record, a Show's hidden ones none
+  const [drawnBlocks, setDrawnBlocks] = useState<Readonly<Record<string, number>>>({})
+  const drawn = useCallback((type: string) => {
+    setDrawnBlocks((counts) => ({ ...counts, [type]: (counts[type] ?? 0) + 1 }))
+    return () => setDrawnBlocks((counts) => ({ ...counts, [type]: (counts[type] ?? 1) - 1 }))
+  }, [])
+  // Until it has drawn, as in a render to text, the blocks its tree places stand for those that draw; its own layout
+  // effect runs after its blocks', so from then on it follows them
+  const [mounted, setMounted] = useState(false)
+  useLayoutEffect(() => setMounted(true), [])
+  const draws = (type: string) => (mounted ? (drawnBlocks[type] ?? 0) > 0 : placesBlock(tree, type))
+  const favorite = display.favorite && draws('CardFavorite') ? display.favorite : undefined
+  const dots = draws('CardDots') ? cardDotsLines(view, display, row) : []
   const cover = image === undefined ? undefined : row.record[image]
   // A tree's `CardTitle` is the card's link; without one, the link is named by the title unseen
-  const link = placesBlock(tree, 'CardTitle') ? undefined : (
+  const link = draws('CardTitle') ? undefined : (
     <CardLink model={model} row={row} className="absolute inset-0 -z-10" over={false}>
       <span className="sr-only">{values.shown(title)}</span>
     </CardLink>
   )
-  const content = (picture: ReactNode) => <CardTreeContent tree={tree} card={{ model, view, display, row, dots, favorite: favorite !== undefined, linkedTitle: true, ...(pictured && { picture }) }} />
+  const content = (picture: ReactNode) => <CardTreeContent tree={tree} card={{ model, view, display, row, dots, favorite: favorite !== undefined, linkedTitle: true, drawn, ...(pictured && { picture }) }} />
   // Isolated, so what sits beside the card in the document, such as the photo arrows and the heart, stays over its link.
   // A tree draws over the link, which takes every press but on the tree's own links and buttons
   const card = (picture: ReactNode) => (
@@ -73,7 +84,7 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
     <div className={photos ? 'group/card relative h-full' : favorite || mark || dots.length > 0 ? 'relative h-full' : 'h-full'}>
       {photos ? (
         // A card drawn for another record, as the map's chosen card is, starts again at that record's first photo
-        <CardCarousel key={row.key} photos={row.photos ?? []} cover={cover} swipe={swipe}>
+        <CardCarousel key={row.key} photos={row.photos ?? []} cover={cover} swipe={swipe} controls={draws('CardPicture')}>
           {(picture) =>
             card(
               // The photos sit over the card's link, so a swipe moves them; a tap opens the record through a link of their

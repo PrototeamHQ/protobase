@@ -1,4 +1,4 @@
-import { defaultRecordPage, RecordColumns, RecordMain, RecordPage, Refresh } from '@protobase/layout'
+import { defaultRecordPage, RecordColumns, RecordMain, RecordNotices, RecordPage, Refresh, SaveControls } from '@protobase/layout'
 import { f, resource, type BlockElementModel, type ViewModel } from '@protobase/schema'
 import { describe, expect, it } from 'vitest'
 import { checkRecordPages, withDefaultRecordPages } from './view-record-pages'
@@ -18,7 +18,8 @@ describe('withDefaultRecordPages', () => {
 
 describe('checkRecordPages', () => {
   const tasks = resource('tasks').table('tasks').fields({ id: f.integer(), status: f.text() }).primaryKey((r) => r.id).toModel()
-  const following = (when: string) => RecordPage({ children: Refresh({ every: 5, when, children: RecordColumns({ children: RecordMain({}) }) }) }) as unknown as BlockElementModel
+  // Arranged by hand, it holds its save blocks, as every record page does
+  const following = (when: string) => RecordPage({ children: [RecordNotices({}), Refresh({ every: 5, when, children: RecordColumns({ children: [RecordMain({}), SaveControls({})] }) })] }) as unknown as BlockElementModel
 
   it("takes a Refresh around the page's blocks with a condition on the record", () => {
     expect(() => checkRecordPages([view(following("status = 'building'"))], { models: { tasks }, actions: () => new Set() })).not.toThrow()

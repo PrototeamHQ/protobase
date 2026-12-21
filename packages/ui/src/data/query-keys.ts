@@ -103,14 +103,16 @@ export const isLiveList = (key: readonly unknown[]) => {
 }
 
 /**
- * The key of the lists and counts batched inside one page of a list's records of `resource`: the resources they read
- * beside the rows' own, so a change of any of them reads them again, what is batched, and the page's records by key.
+ * The part of a key that names what a page of records reads beside them in batches (`PageBatch`): the batches as text,
+ * which keep pages of other cards apart, and the resources they read, which a write to one of them refreshes.
  */
-export const batchesQueryKey = (resource: string, read: readonly string[], signature: string, keys: readonly string[]) => ['batches', resource, [...new Set([resource, ...read])].sort(), signature, keys] as const
+export const batchesPart = (batches: ReadonlyArray<{ resource: string }>) => ({ batches: JSON.stringify(batches), batchReads: [...new Set(batches.map((batch) => batch.resource))].sort() })
+
+const batchReadsOf = (part: unknown): readonly string[] => (typeof part === 'object' && part !== null && 'batchReads' in part && Array.isArray(part.batchReads) ? (part.batchReads as string[]) : [])
 
 /**
  * Whether a query reads one of `resources`: one keyed by it, a planned read that reads it through a `related()` term,
- * or the lists and counts batched inside a list's records.
+ * or a page of records whose batches read it.
  */
 export const readsResource = (key: readonly unknown[], resources: ReadonlySet<string>) =>
-  resources.has(key[1] as string) || ((key[0] === 'plan' || key[0] === 'batches') && (key[2] as readonly string[]).some((resource) => resources.has(resource)))
+  resources.has(key[1] as string) || (key[0] === 'plan' && (key[2] as readonly string[]).some((resource) => resources.has(resource))) || key.some((part) => batchReadsOf(part).some((resource) => resources.has(resource)))

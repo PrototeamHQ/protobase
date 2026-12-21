@@ -3,7 +3,7 @@ import type { ResourceModel, ViewModel } from '@protobase/schema'
 import type { Client } from '@protobase/client'
 import type { GridRow } from '../data-grid'
 import { gridPageSize } from '../data-grid'
-import { keys } from '../data/query-keys'
+import { batchesPart, keys } from '../data/query-keys'
 import { recordId } from './model-helpers'
 import { loadRelatedColumn, type RelatedColumnLoad } from './related-column-rows'
 import { batchesKey, loadPageBatches } from './page-batches'
@@ -43,7 +43,7 @@ export const createGridLoader = ({ queryClient, client, resources, views, model,
   // A page with related columns holds more than the same rows without, which an embedded list of them loads
   // and so does one with what its cards read beside it
   const relatedNames = related.map((load) => load.column.name).join(',')
-  const batchNames = JSON.stringify(batches)
+  const batchNames = batchesPart(batches)
   const pageKey = (number: number) =>
     related.length === 0 && batches.length === 0 ? keys.page(model.name, filter, orderBy, gridPageSize, number) : [...keys.page(model.name, filter, orderBy, gridPageSize, number), relatedNames, ...(batches.length > 0 ? [batchNames] : [])]
   const labels = listLabels(resources, views, model, columns)

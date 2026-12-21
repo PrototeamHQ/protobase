@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Refresh } from './refresh'
-import { RecordColumns, RecordMain, RecordPage, RecordSidebar, RecordTitle } from './record-page-blocks'
+import { RecordColumns, RecordMain, RecordNotices, RecordPage, RecordSidebar, RecordTitle, SaveControls } from './record-page-blocks'
 import { recordPageForCaller, recordPageRefreshProblems } from './record-page-refresh'
 import { recordPageProblems } from './record-page-tree'
 import { models } from './testing/models'
@@ -10,7 +10,9 @@ const page = (when?: string) =>
 
 describe('a Refresh in a record page', () => {
   it('may hold its blocks', () => {
-    expect(recordPageProblems(page("status = 'active'"))).toEqual([])
+    // A page arranged by hand holds its save blocks, as any does
+    const saving = RecordPage({ children: [RecordTitle({}), RecordNotices({}), Refresh({ every: 5, when: "status = 'active'", children: RecordColumns({ children: [RecordMain({}), RecordSidebar({ children: SaveControls({}) })] }) })] })
+    expect(recordPageProblems(saving)).toEqual([])
   })
 
   it("has a condition on the page's record", () => {

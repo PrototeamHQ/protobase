@@ -44,9 +44,10 @@ export const useRelatedList = ({ model, filter, sort, perPage, more, planned, bl
   }, [planned, expanded, error, pages, hasNextPage, isFetchingNextPage, fetchNextPage])
   const own = { pages, items: query.items, hasNextPage, isFetchingNextPage, isPending: query.isPending, error, fetchNextPage }
   const shown = relatedListOf({ model, filter, perPage, more, planned, expanded, expand: () => setExpanded(true), own })
-  // The records it read itself, which the page's plan did not, read the lists and counts inside them once for all of them
+  // The records it read itself, or a batched read gave it, which the page's plan did not, read the lists and counts
+  // inside them once for all of them
   const batches = useMemo(() => (block?.at === undefined ? [] : innerBatches(block.node, block.at, resources)), [block?.node, block?.at, resources])
-  const reads = useBatchesOf({ resources, views, model, batches, rows: shown.list.planned ? undefined : (shown.list.items as Array<Record<string, unknown>>), pageSize: perPage })
+  const reads = useBatchesOf({ resources, views, model, batches, rows: shown.list.planned === true ? undefined : (shown.list.items as Array<Record<string, unknown>>), pageSize: perPage })
   const blocks = useMemo(() => new Set(batches.map((batch) => batch.block)), [batches])
   return reads ? { ...shown, list: { ...shown.list, batched: { reads, blocks } } } : shown
 }

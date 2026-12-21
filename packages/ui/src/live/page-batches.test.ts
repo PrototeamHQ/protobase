@@ -60,3 +60,15 @@ describe('loadPageBatches', () => {
     expect(requests.map((request) => request.params.limit)).toEqual([40, 40, 10])
   })
 })
+
+describe('a batch that fails', () => {
+  it('fails its own block alone, and the page and its other batches still read', async () => {
+    const refused = new Error('You may not count claims')
+    const { client } = recording()
+    const failing = { ...client, aggregate: async () => Promise.reject(refused) } as unknown as Client
+    const [first] = await loadPageBatches({ client: failing, resources, views: {}, batches: [many, count], records: [{ id: 1 }] })
+    expect(first!['/children/2']).toEqual({ error: refused })
+    expect(first!['/children/1']).toEqual({ rows: [{ id: 10, task_id: 1, who: 'ann' }, { id: 11, task_id: 1, who: 'bo' }], labels: {} })
+  })
+})
+

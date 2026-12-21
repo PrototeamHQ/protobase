@@ -10,7 +10,8 @@ import { useListPage } from './list-page-context'
 
 /**
  * The view's filters, as the address lays them out: on a desktop a bar with the sort before them and the search after,
- * or, for a side panel, the sort and the search in a row, the panel itself beside the `ListDisplay`; on a phone a
+ * or, for a side panel, the sort and the search in a row, the panel itself beside the `ListDisplay`, or under the row on
+ * a page without one; on a phone a
  * Filters button that opens them in a sheet, beside the search, with the active filters under it. Each of the sort, the
  * search and the chips is left out where the page places it itself.
  */
@@ -25,8 +26,14 @@ export const ListFiltersBlock = (_: BlockProps) => {
   const drawn = desktop ? (
     filters.layout === 'bar' ? (
       <FilterPanel {...filters} layout="bar" leading={ownSort} trailing={ownSearch} />
-    ) : (
+    ) : placed.has('ListDisplay') ? (
       <ToolbarRow groups={[ownSort ? [ownSort] : []]} trailing={ownSearch} />
+    ) : (
+      // Without a ListDisplay, which holds the panel beside it, the panel draws here, under the row
+      <div className="flex flex-col gap-3">
+        <ToolbarRow groups={[ownSort ? [ownSort] : []]} trailing={ownSearch} />
+        <FilterPanel {...filters} layout="panel" fullWidth />
+      </div>
     )
   ) : (
     <div className="flex flex-col gap-2">

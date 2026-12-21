@@ -1,7 +1,7 @@
 import type { Client } from '@protobase/client'
 import { describe, expect, it } from 'vitest'
 import { listPagesQuery, type UseListParams } from './use-list'
-import { batchesQueryKey, isLiveList, keys, readsResource } from './query-keys'
+import { batchesPart, isLiveList, keys, readsResource } from './query-keys'
 
 const keyOf = (request: UseListParams) => listPagesQuery({} as Client, 'messages', request).queryKey
 
@@ -19,11 +19,11 @@ describe('isLiveList', () => {
   })
 })
 
-describe('readsResource', () => {
-  it("counts the lists and counts batched in a list's records as reads of what they read, not only of the rows'", () => {
-    const key = batchesQueryKey('tasks', ['claims'], '[]', ['1', '2'])
+describe('a page whose batches read another resource', () => {
+  it('is read again when that resource changes', () => {
+    const key = ['first-page', 'tasks', '', 'id asc', 'title', batchesPart([{ resource: 'claims' }])]
     expect(readsResource(key, new Set(['claims']))).toBe(true)
-    expect(readsResource(key, new Set(['tasks']))).toBe(true)
-    expect(readsResource(key, new Set(['invoices']))).toBe(false)
+    expect(readsResource(key, new Set(['notes']))).toBe(false)
   })
 })
+

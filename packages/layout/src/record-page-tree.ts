@@ -1,7 +1,7 @@
 import type { LayoutNode } from './node'
 import { pageTreeProblems } from './page-tree-check'
 import { recordPageBlockTypes } from './record-page-blocks'
-import { walkTree } from './walk'
+import { label, walkTree } from './walk'
 
 // A `Refresh` reads nothing of its own: it reads the record and the page's blocks inside it again on a schedule
 const recordPageElements: ReadonlySet<string> = new Set([...recordPageBlockTypes, 'Refresh'])
@@ -19,5 +19,13 @@ export const recordPageProblems = (tree: LayoutNode): string[] => {
     if (mains === 2) problems.push(`${path}: a record page has one RecordMain`)
     if (node.children.length > 0) problems.push(`${path}: a RecordMain holds the record's items as their own blocks, such as RecordSection and Related; a named tree cannot stand for one`)
   })
+  // The page's edit is saved, and a draft or a refused save said, through these blocks alone, so a page arranged by
+  // hand keeps them; a RecordPage with no children is the default page, which holds both
+  if (tree.custom || tree.type !== 'RecordPage' || tree.children.length === 0) return problems
+  const placed = new Set<string>()
+  walkTree(tree, (node) => void (node.custom || placed.add(node.type)))
+  for (const [type, why] of [['SaveControls', 'saves the record while it is edited'], ['RecordNotices', "says a kept draft and a refused save"]] as const) {
+    if (!placed.has(type)) problems.push(`${label(tree)}: a record page holds a ${type}, which ${why}`)
+  }
   return problems
 }

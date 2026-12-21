@@ -24,8 +24,9 @@ export const CardTreeContent = ({ tree, card }: Props) => {
   const { model, row } = card
   const { node: RenderNode, children: RenderChildren } = useTreeRenderer()
   const scope = useMemo(() => ({ model, record: row.record, key: row.key, labels: row.labels }), [model, row.record, row.key, row.labels])
-  // A card whose page read none for it draws no lists or counts: they never read by themselves
-  const batched = useMemo(() => ({ reads: row.batched ?? {}, blocks: new Set<string>(), only: true }), [row.batched])
+  // A card whose page read none for it draws no lists or counts: they never read by themselves; one whose page reads
+  // them waits for them, and one whose read failed says so
+  const batched = useMemo(() => ({ reads: row.batched === 'pending' ? undefined : (row.batched ?? {}), blocks: new Set<string>(), only: true }), [row.batched])
   return (
     <CardScope value={card}>
       <BatchedReads value={batched}>

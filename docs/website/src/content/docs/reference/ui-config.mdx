@@ -559,7 +559,7 @@ A bar moves along its row by dragging it, by a long press and drag on a touch sc
 
 ### Card photos
 
-`photos: { resource, field, image, sort? }` names where a card's further photos come from: the records of `resource` whose relation `field` points at the card's record, in `sort` order, each shown by its file field `image`. The card's picture snaps photo by photo as it is swiped on a touch screen, and shows a left and a right arrow while the pointer is over it. The photos come with the list's records, in the same request through the list API's [`photos`](/reference/api/#card-photos), so every card on the page has them from the start, and a map's card too. The card's own `image` comes first and is not shown twice when it is among the photos too, and a card steps through ten pictures at most, its own among them; the arrows wrap around at both ends, dots under the picture mark the photo shown, and a card with no further photos has no arrows. Swiping or pressing an arrow does not open the record; tapping the picture does. In a row that scrolls sideways, as an embedded list shows its cards on a phone, a swipe scrolls the row instead, and the arrows show at all times on a touch screen. A card drawn by a `card` tree has no arrows.
+`photos: { resource, field, image, sort? }` names where a card's further photos come from: the records of `resource` whose relation `field` points at the card's record, in `sort` order, each shown by its file field `image`. The card's picture snaps photo by photo as it is swiped on a touch screen, and shows a left and a right arrow while the pointer is over it. The photos come with the list's records, in the same request through the list API's [`photos`](/reference/api/#card-photos), so every card on the page has them from the start, and a map's card too. The card's own `image` comes first and is not shown twice when it is among the photos too, and a card steps through ten pictures at most, its own among them; the arrows wrap around at both ends, dots under the picture mark the photo shown, and a card with no further photos has no arrows. Swiping or pressing an arrow does not open the record; tapping the picture does. In a row that scrolls sideways, as an embedded list shows its cards on a phone, a swipe scrolls the row instead, and the arrows show at all times on a touch screen. A `card` tree keeps them while its `CardPicture` draws.
 
 ```ts
 d.cards({ image: r.photo, title: r.address }, { photos: { resource: 'listing_photos', field: 'listing_id', image: 'photo', sort: 'position' } })
@@ -795,6 +795,7 @@ The server expands the [named trees](/reference/layouts/#named-trees) in each tr
 view<typeof tickets>('tickets').recordPage(
   <RecordPage>
     <RecordTitle />
+    <RecordNotices />
     <RecordColumns>
       <RecordMain>
         <RecordTabs>
@@ -804,6 +805,7 @@ view<typeof tickets>('tickets').recordPage(
         <SidebarFields fields={['state']} />
       </RecordMain>
       <RecordSidebar>
+        <SaveControls />
         <RecordSummary />
         <RecordActions />
       </RecordSidebar>
@@ -834,7 +836,7 @@ view<typeof apps>('apps').recordPage(
 )
 ```
 
-The server checks the tree as it starts and refuses to start on a root that is not `RecordPage`, a second `RecordMain`, a record item outside the `RecordMain`, a record page block outside a record page or any other block, or a class that makes an element scroll inside, since the page itself scrolls.
+The server checks the tree as it starts and refuses to start on a root that is not `RecordPage`, a page arranged by hand without its `SaveControls` and `RecordNotices`, through which an edit is saved and a kept draft or a refused save is said, a second `RecordMain`, a record item outside the `RecordMain`, a record page block outside a record page, or any other block, or a class that makes an element scroll inside, since the page itself scrolls.
 
 <StoryFrame id="record-page-page-tree--arranged" title="The Summary above the actions and the sections on tabs" height={520} />
 

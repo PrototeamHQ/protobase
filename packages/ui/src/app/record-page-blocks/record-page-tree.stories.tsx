@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { RecordActions, RecordColumns, RecordMain, RecordPage, RecordSidebar, RecordSummary, RecordTab, RecordTabs, RecordSection, RecordTitle, Refresh, SidebarFields } from '@protobase/layout'
+import { RecordActions, RecordColumns, RecordMain, RecordNotices, RecordPage, RecordSidebar, RecordSummary, RecordTab, RecordTabs, RecordSection, RecordTitle, Refresh, SaveControls, SidebarFields } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -21,6 +21,7 @@ const tickets = resource('tickets')
 const arranged = RecordPage({
   children: [
     RecordTitle({}),
+    RecordNotices({}),
     RecordColumns({
       children: [
         RecordMain({
@@ -29,7 +30,7 @@ const arranged = RecordPage({
             SidebarFields({ fields: ['state'] }),
           ],
         }),
-        RecordSidebar({ children: [RecordSummary({}), RecordActions({})] }),
+        RecordSidebar({ children: [SaveControls({}), RecordSummary({}), RecordActions({})] }),
       ],
     }),
   ],

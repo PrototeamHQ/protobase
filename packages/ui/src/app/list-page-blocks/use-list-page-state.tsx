@@ -102,10 +102,11 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   const [sorting, setSorting] = useState(false)
   const handSorting = sorting && handOrder !== undefined
   // A list that turns `drag.rank` on drags its table's rows while it shows them all in their order, without Reorder
-  const dragging = !display && !handSorting && dragsRank(view, handOrder, orderBy, loadFilter)
+  const ranks = !handSorting && dragsRank(view, handOrder, orderBy, loadFilter)
+  const dragging = !display && ranks
   // The table, the cards, a board, a calendar, a timeline, a frame's display and the records sorted by hand are as tall as all their rows and
-  // scroll with the page; the map fills the screen
-  const pageScroll = handSorting || display?.kind !== 'map'
+  // scroll with the page, a table or cards the page places by themselves too; the map alone fills the screen
+  const pageScroll = handSorting || display?.kind !== 'map' || placed.has('ListTable') || placed.has('ListCards')
   usePageScroll(pageScroll)
   // A frame's display pages through the rows with `loadMore`; the table and cards scroll through them, and the map asks
   // for the records in its view
@@ -180,6 +181,7 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
     handOrder,
     handSorting,
     dragging,
+    ranks,
     remove,
     exportFlow,
     named,

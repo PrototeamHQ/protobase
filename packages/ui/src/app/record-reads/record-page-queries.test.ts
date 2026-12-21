@@ -34,4 +34,8 @@ describe('recordPageQueries', () => {
   it('leaves a section that matches a field of the record to read once the record has loaded', () => {
     expect(keysOf([l.related('Notes', { resource: 'notes', field: 'team_id', from: 'team_id' })], { recordKey: '7' })).toEqual([])
   })
+
+  it('leaves a section the read view does not show, or shows only while a condition holds, to read once it draws', () => {
+    expect(keysOf([l.comments('Comments', { when: 'editing' }), l.related('Claims', { resource: 'claims', field: 'task_id', when: "title = 'x'" }), l.history('History', { limit: 5 })], { recordKey: '7' })).toEqual([keys.history('tasks', '7', 5)])
+  })
 })

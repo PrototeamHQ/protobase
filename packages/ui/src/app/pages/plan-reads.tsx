@@ -42,10 +42,10 @@ const plannedAt = (running: ReadonlyMap<string, Running>, stack: ReturnType<type
   const found = id === undefined ? undefined : running.get(id)
   if (!found) return
   const { read, query } = found
-  // A record the page's plan did not read, such as one of a list's later pages, has no rows in a nested read: the
-  // block reads its own
+  // A record the page's plan did not read, such as one of a list's later pages or one a batched read gave, has no rows
+  // in a nested read: the block reads its own
   const nearest = stack.at(-1)
-  if (read.split && !(nearest && 'model' in nearest && nearest.planned)) return
+  if (read.split && !(nearest && 'model' in nearest && nearest.planned === true)) return
   const rows = query.data ? plannedRows(read, query.data.rows, { ...valueScopeOf(stack), params }) : []
   const { total, labels, photos } = query.data ?? {}
   return { isPending: query.isPending, error: query.error, rows, ...(total !== undefined && { total }), ...(labels && { labels }), ...(photos && { photos }) }

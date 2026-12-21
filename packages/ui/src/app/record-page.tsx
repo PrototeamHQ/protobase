@@ -552,6 +552,7 @@ const LoadedRecord = (props: LoadedRecordProps) => {
   const view = useAdminMeta().views[props.model.name]
   const tree = useMemo(() => (view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), [view?.recordPage])
   const state = useRecordPageState(props)
+  // The tree's own elements read the opened record as `@root`, as the server checked them against it
   return (
     <RecordFormProvider value={state.form}>
       <RecordPageScope value={state}>
