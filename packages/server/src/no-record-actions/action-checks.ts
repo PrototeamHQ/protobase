@@ -52,6 +52,11 @@ export const noRecordActionProblems = (action: ActionModel, input: NoRecordCheck
     const slots = 'to' in run ? addressPlaceholders(run.to) : templatePlaceholders(run.href)
     if (slots.length > 0 && !kind.items) own.push(`its link fills ${slots.map((slot) => `{{${slot}}}`).join(', ')}, but ${kind.what} is on no record`)
     if ('to' in run) own.push(...addressErrors(run.to, { models: input.models, pages: input.pages, ...(input.createPages && { createPages: input.createPages }), placeholderError: () => undefined }))
+    // A web address on a record page fills the page's record's fields
+    if ('href' in run) for (const slot of templatePlaceholders(run.href)) {
+      const name = slot.startsWith('@root.') ? slot.split('.')[1]! : undefined
+      if (name !== undefined && !(kind.root && (Object.hasOwn(kind.root.fields, name) || Object.hasOwn(kind.root.lookups ?? {}, name)))) own.push(`its link fills {{${slot}}}, which is no field of ${kind.root?.name ?? 'the record page it sits on'}`)
+    }
     return own
   }
   if (run?.kind === 'flow') return [...own, ...flowProblems(run.steps, input, kind)]

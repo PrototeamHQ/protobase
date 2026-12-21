@@ -183,6 +183,8 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const callerAccess = {
       reader,
       createPages,
+      // The pages the caller's roles give them, which a link or go step leads to
+      pages: new Set((deps.pages ?? []).filter((page) => !page.roles || page.roles.some((role) => session.user.roles.includes(role))).map((page) => page.name)),
       models: listed,
       permissions,
       actions: (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.map((action) => action.name) ?? []),

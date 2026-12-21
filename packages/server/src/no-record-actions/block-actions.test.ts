@@ -19,6 +19,12 @@ describe('checkBlockActions', () => {
     expect(() => checkBlockActions([written({ app: '{{@root.nope}}' })], input)).toThrow('"{{@root.nope}}": "nope" is no field of apps')
   })
 
+  it("checks the record page's fields a link's web address fills", () => {
+    const linked = (href: string) => view<typeof apps>('apps').layout(() => [l.blocks(Card({ children: Action({ name: 'open' }) }) as unknown as BlockElementModel, { actions: (a) => [a.link('open', { label: 'Open', href })] })]).toModel()
+    expect(() => checkBlockActions([linked('https://example.test/{{@root.name}}')], input)).not.toThrow()
+    expect(() => checkBlockActions([linked('https://example.test/{{@root.nope}}')], input)).toThrow('its link fills {{@root.nope}}, which is no field of apps')
+  })
+
   it('refuses one that calls a function the app does not have, or asks first', () => {
     const written = view<typeof apps>('apps')
       .layout(() => [l.blocks(tree, { actions: (a) => [a.flow('cancel_plan', { label: 'Cancel plan', confirm: 'Sure?', steps: [{ call: 'stop-plan' }] })] })])

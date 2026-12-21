@@ -1,6 +1,6 @@
 import { callableButtons, flowStepProblems, pruneDialog, readerOnlyHolds, walkTree, type CallerAccess, type DialogModel, type LayoutNode } from '@protobase/layout'
 import type { ActionModel, AppAddress, ResourceModel } from '@protobase/schema'
-import { addressErrors } from '@protobase/schema/internal'
+import { addressErrors, templatePlaceholders } from '@protobase/schema/internal'
 import { callsBeforeDialog, openedDialogNames } from './action-checks'
 
 // Actions on no record as one caller gets them in `/meta`: the shell's and a page's. A `when` that reads the session
@@ -11,11 +11,13 @@ import { callsBeforeDialog, openedDialogNames } from './action-checks'
 const runnable = (action: ActionModel, access: CallerAccess, dialogs: readonly DialogModel[], items: boolean, root: ResourceModel | undefined) =>
   action.run?.kind !== 'flow' || flowStepProblems(action.run.steps, undefined, dialogs, (name) => access.functions?.(name) ?? false, { items, ...(root && { root }) }).length === 0
 
-// Whether every place the action leads, a link's address and a flow's go steps, is one the caller may see; what its
-// slots fill in is known only as it runs, so the address is checked without them
-const leadsToSeen = (action: ActionModel, access: CallerAccess) => {
-  const seen = (to: AppAddress) => addressErrors(to, { models: access.models, ...(access.createPages && { createPages: access.createPages }), placeholderError: () => undefined }).length === 0
-  if (action.run?.kind === 'link') return !('to' in action.run) || seen(action.run.to)
+// Whether every place the action leads, a link's address and a flow's go steps, is one the caller may see, a page among
+// them one their roles give them; what its slots fill in is known only as it runs, so the address is checked without
+// them. A link's web address names the fields it fills, which the caller must read of the record page it sits on
+const leadsToSeen = (action: ActionModel, access: CallerAccess, root: ResourceModel | undefined) => {
+  const seen = (to: AppAddress) => addressErrors(to, { models: access.models, ...(access.pages && { pages: access.pages }), ...(access.createPages && { createPages: access.createPages }), placeholderError: () => undefined }).length === 0
+  if (action.run?.kind === 'link' && 'href' in action.run) return templatePlaceholders(action.run.href).every((slot) => !slot.startsWith('@root.') || (root !== undefined && Object.hasOwn(root.fields, slot.split('.')[1]!)))
+  if (action.run?.kind === 'link') return seen(action.run.to)
   if (action.run?.kind !== 'flow') return true
   return action.run.steps.every((step) => !('go' in step) || typeof step.go === 'string' || seen(step.go))
 }
@@ -27,7 +29,7 @@ const withButtons = (action: ActionModel, access: CallerAccess): ActionModel =>
 const shown = (declared: ActionModel, access: CallerAccess, dialogs: readonly DialogModel[], items: boolean, root: ResourceModel | undefined): ActionModel[] => {
   const action = withButtons(declared, access)
   const decided = action.when === undefined ? true : readerOnlyHolds(action.when, access.reader)
-  if (decided === false || !leadsToSeen(action, access) || !runnable(action, access, dialogs, items, root)) return []
+  if (decided === false || !leadsToSeen(action, access, root) || !runnable(action, access, dialogs, items, root)) return []
   if (decided === undefined) return [action]
   const { when: _, otherwise: __, reason: ___, ...served } = action
   return [served]

@@ -39,6 +39,8 @@ export type CallerAccess = {
   actions: (resource: string) => ReadonlySet<string>
   /** The resources whose view for the caller opens a create page, which a create link may give values of any name. */
   createPages?: ReadonlySet<string>
+  /** The pages the caller gets, by name, which a link or go step to another page leads nowhere for. */
+  pages?: ReadonlySet<string>
   /** Whether the caller may call an API function, which an `Image` draws; without it, no image is kept. */
   functions?: (name: string) => boolean
   /** Whether every `Link` is kept, as in a source's dialog, whose links out of the source the app draws as such. */
@@ -287,7 +289,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return called === undefined || access.functions?.(called) ? node : null
     }
     case 'Link': {
-      const follows = node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0
+      const follows = node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages, ...(access.pages && { pages: access.pages }) }).length === 0
       if (!follows) return null
       // A call the caller may not make is left out, and the link goes where it leads by itself
       const via = node.props.via as { function?: unknown } | undefined

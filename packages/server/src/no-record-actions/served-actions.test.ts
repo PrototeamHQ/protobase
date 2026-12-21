@@ -15,6 +15,22 @@ describe('the actions on no record a caller is served', () => {
     ]
     expect(servedNoRecordActions(actions, access, [], true).actions.map((action) => action.name)).toEqual(['tasks'])
   })
+
+  it("leave out a link or a go step to a page the caller's roles do not give them", () => {
+    const actions = [
+      viewActions.link('console', { label: 'Console', to: { kind: 'page', page: 'admin-console', params: { tab: 'keys' } } }),
+      viewActions.flow('open', { label: 'Open', steps: [{ go: { kind: 'page', page: 'admin-console' } }] }),
+      viewActions.link('home', { label: 'Home', to: { kind: 'page', page: 'home' } }),
+      viewActions.link('account', { label: 'Account', to: { kind: 'page', page: 'account' } }),
+    ]
+    expect(servedNoRecordActions(actions, { ...access, pages: new Set(['home']) }, [], true).actions.map((action) => action.name)).toEqual(['home', 'account'])
+  })
+
+  it("leave out a web link that fills a field of the record page the caller may not read", () => {
+    const actions = [viewActions.link('docs', { label: 'Docs', href: 'https://example.test/{{@root.margin}}' }), viewActions.link('site', { label: 'Site', href: 'https://example.test/{{@root.title}}' })]
+    const root = { name: 'tasks', fields: { title: {} }, primaryKey: ['id'] } as never
+    expect(servedNoRecordActions(actions, access, [], true, root).actions.map((action) => action.name)).toEqual(['site'])
+  })
 })
 
 describe('placedActionNames', () => {
