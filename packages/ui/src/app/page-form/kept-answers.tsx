@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { formInputTypes, secretInputNames, walkOwnForm, type LayoutNode } from '@protobase/layout'
+import { formChoices, formInputTypes, secretInputNames, walkOwnForm, type LayoutNode } from '@protobase/layout'
 import type { ParamChange } from '../pages/page-params'
 
 // A page's form that keeps its answers (`keepAnswers`) holds its inputs' values in the page's address, as text: a
@@ -7,8 +7,17 @@ import type { ParamChange } from '../pages/page-params'
 // press of a Confirm, a TypedConfirm or a ChoiceButton, which a link must not make for the person. Each comes back in
 // its input's own type: a box ticked as `true`, a record's key as its resource's key field holds it.
 
-/** How an input's value goes back from its text: as text, a list, a box's tick, or a record's key or keys. */
-type Kept = { kind: 'text' } | { kind: 'list' } | { kind: 'tick' } | { kind: 'record'; resource: string; multiple: boolean }
+/**
+ * How an input's value goes back from its text: as text, a list, a box's tick, or a record's key or keys; with `ids`,
+ * the input's fixed choices, each as the choice's own id, a number among them.
+ */
+type Kept = { kind: 'text'; ids?: ReadonlyArray<string | number> } | { kind: 'list'; ids?: ReadonlyArray<string | number> } | { kind: 'tick' } | { kind: 'record'; resource: string; multiple: boolean }
+
+// The ids of an input's fixed choices, none for choices a function or a slot answers
+const fixedIds = (choices: unknown) => (Array.isArray(choices) ? formChoices(choices).map((choice) => choice.id) : undefined)
+
+// A choice's id from its text, as the choice gives it; the text as it is for none
+const idOf = (text: string, ids: ReadonlyArray<string | number> | undefined) => ids?.find((id) => String(id) === text) ?? text
 
 // The presses a link may not make for the person, so the address keeps none of them
 const pressed = new Set(['Confirm', 'TypedConfirm', 'ChoiceButton'])
@@ -21,11 +30,16 @@ const keptInputs = (tree: LayoutNode) => {
     // A list of items keeps none: they come from a read, not from the address
     if (node.custom || !formInputTypes.has(node.type) || node.type === 'ItemsInput' || pressed.has(node.type) || typeof node.props.name !== 'string' || secrets.has(node.props.name)) return
     if (node.type === 'RecordInput') inputs.set(node.props.name, { kind: 'record', resource: String(node.props.resource), multiple: node.props.multiple === true })
-    else if (node.type === 'Checklist') inputs.set(node.props.name, { kind: 'list' })
+    else if (node.type === 'Checklist') inputs.set(node.props.name, { kind: 'list', ...withIds(node.props.choices) })
     else if (node.type === 'Input' && node.props.type === 'checkbox') inputs.set(node.props.name, { kind: 'tick' })
-    else inputs.set(node.props.name, { kind: 'text' })
+    else inputs.set(node.props.name, { kind: 'text', ...(node.type === 'Select' || node.type === 'Segmented' ? withIds(node.props.choices) : {}) })
   })
   return inputs
+}
+
+const withIds = (choices: unknown) => {
+  const ids = fixedIds(choices)
+  return ids ? { ids } : {}
 }
 
 // A record's key from its text, a number where the resource's key field holds one
@@ -41,10 +55,10 @@ export const givenAnswers = (tree: LayoutNode, given: Readonly<Record<string, st
       const value = given[name]
       if (value === undefined) return []
       const ids = () => value.split(',').filter((id) => id !== '')
-      if (kept.kind === 'list') return [[name, ids()]]
+      if (kept.kind === 'list') return [[name, ids().map((id) => idOf(id, kept.ids))]]
       if (kept.kind === 'tick') return [[name, value === 'true']]
       if (kept.kind === 'record') return [[name, kept.multiple ? ids().map((id) => keyOf(id, numericKey(kept.resource))) : keyOf(value, numericKey(kept.resource))]]
-      return [[name, value]]
+      return [[name, idOf(value, kept.ids)]]
     }),
   )
 

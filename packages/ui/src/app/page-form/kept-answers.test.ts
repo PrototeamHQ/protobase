@@ -16,7 +16,14 @@ const form = Form({
 
 describe('givenAnswers', () => {
   it('starts the inputs from the address, a checklist from its ids split by commas, never a secret', () => {
-    expect(givenAnswers(form, { name: 'pool', host_ids: '1,2', password: 'hunter2', other: 'x' })).toEqual({ name: 'pool', host_ids: ['1', '2'] })
+    // Each id as its choice gives it, a number as a number
+    expect(givenAnswers(form, { name: 'pool', host_ids: '1,2', password: 'hunter2', other: 'x' })).toEqual({ name: 'pool', host_ids: [1, 2] })
+  })
+
+  it('gives back a choice with a number id as that number, and one no choice has as its text', () => {
+    const plans = Form({ submit: 'Pick', call: 'pick', keepAnswers: true, children: [Select({ name: 'plan', label: 'Plan', choices: [{ id: 1, name: 'Free' }, { id: 2, name: 'Pro' }] })] })
+    expect(givenAnswers(plans, { plan: '2' })).toEqual({ plan: 2 })
+    expect(givenAnswers(plans, { plan: '9' })).toEqual({ plan: '9' })
   })
 
   it("gives each back in its input's type, a box's tick and a record's key, and never a press a link would make", () => {
