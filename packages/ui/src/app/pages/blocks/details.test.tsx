@@ -10,7 +10,7 @@ const drawn = (open: boolean | undefined, kept: boolean | undefined) => {
   const session = { opened: { isOpen: () => kept, set: () => undefined } } as unknown as CreateSession
   return renderToStaticMarkup(
     <CreateSessionProvider value={session}>
-      <DetailsBlock node={node}>{['Advanced options']}</DetailsBlock>
+      <DetailsBlock node={node} slots={{}}>{['Advanced options']}</DetailsBlock>
     </CreateSessionProvider>,
   )
 }
