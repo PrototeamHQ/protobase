@@ -91,7 +91,9 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
   // A corner notice around it hears how it stands
   const status = useRefreshStatus()
   const id = useId()
-  const state = !bounded ? undefined : run.ended ?? (run.started ? 'reading' : undefined)
+  // The read that made `until` hold ends it as held at once, also where its tries ran out with that read
+  const ended = run.ended === 'ranOut' && settled === true ? 'held' : run.ended
+  const state = !bounded ? undefined : ended ?? (run.started ? 'reading' : undefined)
   useEffect(() => {
     if (!status) return
     status.report(id, state)
@@ -100,7 +102,7 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
   const shown = (
     <>
       {children}
-      {run.ended === 'ranOut' && slots.ranOut}
+      {ended === 'ranOut' && slots.ranOut}
     </>
   )
   return className === undefined ? shown : <div className={className}>{shown}</div>
