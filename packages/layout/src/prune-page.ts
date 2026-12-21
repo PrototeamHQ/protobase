@@ -110,7 +110,8 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   // A `{{path}}` the caller cannot read leaves the element out, as a field they cannot read does, in its props, its
   // text and its fallback's text alike
   if (pathFindings(node, scope, { models, params, chosen }).problems.length > 0) return null
-  if (textChildFindings(node, scope, { models, params }).problems.length > 0) return null
+  // A Match keeps its place, empty, as its own text goes: left out, a later one would stand in for it, the wrong branch
+  if (textChildFindings(node, scope, { models, params }).problems.length > 0) return node.type === 'Match' && !node.custom ? { ...node, children: [] } : null
   const readable = (name: string) => (innermost(scope) !== undefined || scope.root !== undefined) && resolveScopePath(name, { models, scope, params, mode: 'relations' }).ok
   const conditionFits = (when: unknown) => typeof when === 'string' && scopedConditionReadable(when, { models, scope, params })
 

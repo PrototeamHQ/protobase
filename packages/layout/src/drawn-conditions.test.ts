@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Page, Progress, RecordCard } from './blocks'
+import { Match, Page, Progress, RecordCard, Switch } from './blocks'
 import { Box, Text } from './elements'
 import type { PageModel } from './page'
 import { treeFindings } from './check-page'
@@ -23,4 +23,13 @@ describe('the conditions a block draws by', () => {
     const tree = on(Box({ current: "plan.name = 'Pro'", children: Text({ children: 'Pro' }) }))
     expect(kept(tree, restricted({ subscriptions: ['plan'] }))).not.toContain('Pro')
   })
+
+  it("keep a Match whose own text names a field the caller cannot read in its place, empty, so no later branch stands in", () => {
+    const tree = on(Switch({ children: [Match({ when: "status = 'active'", children: 'Active on {{plan}}' }), Match({ when: 'status:*', children: 'Settled' })] }) as never)
+    const served = kept(tree, restricted({ subscriptions: ['plan'] }))
+    expect(served).not.toContain('{{plan}}')
+    expect(served).toContain("status = 'active'")
+    expect(served).toContain('Settled')
+  })
 })
+
