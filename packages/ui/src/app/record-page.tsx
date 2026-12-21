@@ -68,6 +68,7 @@ import { titleBadgeField } from './read-values/title-badge'
 import { useClient } from '../data/api-provider'
 import { markdownExcerpt } from '../markdown/markdown-excerpt'
 import { ThreadSection } from './conversation/thread-section'
+import { StashSectionProvider } from './page-form/stashed-answers'
 import { RecordBlocks } from './pages/record-blocks'
 import { isMarkdown } from '../markdown/markdown-hint'
 import { htmlExcerpt } from '../html/html-text'
@@ -434,7 +435,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     if (item.kind === 'gallery') return [<GallerySection key={`gallery:${index}`} item={item} record={stored.record} recordKey={recordKey} />]
     if (item.kind === 'history') return [<HistorySection key={`history:${index}`} item={item} model={model} view={view} recordKey={recordKey} etag={stored.etag} />]
     if (item.kind === 'thread') return [<ThreadSection key={`thread:${index}`} item={item} scope={scope} />]
-    if (item.kind === 'blocks') return [<RecordBlocks key={`blocks:${index}`} item={item} scope={scope} />]
+    if (item.kind === 'blocks') return [<StashSectionProvider key={`blocks:${index}`} value={String(index)}><RecordBlocks item={item} scope={scope} /></StashSectionProvider>]
     // Writing waits for the record, so a message never goes out from the preview
     if (item.kind === 'composer') return preview ? [] : [<ComposerSection key={`composer:${index}`} item={item} owner={model} recordKey={recordKey} />]
     if (item.kind === 'comments') return [<CommentsSection key={`comments:${index}`} item={item} resource={model.name} recordKey={recordKey} canWrite={auth.kind !== 'visitor'} />]
