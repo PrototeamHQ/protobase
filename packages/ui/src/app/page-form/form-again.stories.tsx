@@ -65,6 +65,8 @@ export const Checks: StoryObj = {
     expect(await canvas.findByText('API_KEY')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'NAME' })).toHaveValue(''))
     expect(canvas.getByRole('textbox', { name: 'Value' })).toHaveValue('')
+    // The emptied form shows no problem with what it has not been given yet
+    expect(canvas.getByRole('textbox', { name: 'NAME' })).not.toHaveAttribute('aria-invalid', 'true')
     await userEvent.type(canvas.getByRole('textbox', { name: 'NAME' }), 'DEBUG')
     await userEvent.type(canvas.getByRole('textbox', { name: 'Value' }), '1')
     await userEvent.click(canvas.getByRole('button', { name: 'Add variable' }))

@@ -92,6 +92,11 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   const setOpen = useSetOpen()
   // How many times a form that stays for the next entry was sent: each starts it afresh
   const [round, setRound] = useState(0)
+  // Each new round is an empty form, whose problems show again only once it is pressed
+  const nextRound = () => {
+    setPressed(false)
+    setRound((count) => count + 1)
+  }
   const formId = useId()
   const [running, setRunning] = useState(false)
   // One send at a time, as Ctrl+Enter or a ChoiceButton submits the form whatever its button says; while it sends,
@@ -201,7 +206,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     <StashProvider value={{ path: pagePath, secrets }}>
     <AnsweringForm.Provider value={{ node, startAgain: () => {
       setSent(undefined)
-      setRound((count) => count + 1)
+      nextRound()
     } }}>
     <KeptFilesProvider value={kept.value}>
     <DensityProvider value={compact ? 'compact' : 'default'}>
@@ -270,7 +275,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           // One that stays for the next entry starts afresh, and the page reads again, so what it made shows at once
           if (again === true) {
             void refreshPage()
-            return setRound((count) => count + 1)
+            return nextRound()
           }
           if (openMade === true && target) return goTo({ go: done.made.length === 1 ? { kind: 'record', resource: target.name, key: recordKey(target, done.made[0]!) } : { kind: 'list', resource: target.name } }, () => undefined)
           // A go for some answers only goes while its condition holds over what was answered, else the form shows its answer
