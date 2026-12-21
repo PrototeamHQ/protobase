@@ -48,6 +48,9 @@ describe('flowStepProblems', () => {
     expect(callableButtons(steps, (name) => name !== 'test-key')).toEqual([{ dialog: 'set_key', buttons: [{ label: 'Ping', calls: [{ call: 'ping' }] }] }, { call: 'set-key' }])
     expect(callableButtons(steps, (name) => name === 'set-key')).toEqual([{ dialog: 'set_key' }, { call: 'set-key' }])
     expect(callableButtons(steps, () => true)[0]).toBe(steps[0])
+    // The step keeps its condition, so the dialog is still skipped where it would be for a caller with every function
+    const conditional: FlowStep[] = [{ dialog: 'set_key', when: '@form.env = "production"', buttons: [{ label: 'Test', calls: [{ call: 'test-key' }] }] }]
+    expect(callableButtons(conditional, (name) => name !== 'test-key')).toEqual([{ dialog: 'set_key', when: '@form.env = "production"' }])
   })
 
   it("gives a secret input's value to its own dialog's calls only, never a later step or a go step", () => {

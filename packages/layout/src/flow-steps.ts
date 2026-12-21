@@ -43,7 +43,10 @@ export const callableButtons = (steps: readonly FlowStep[], called: (name: strin
   steps.map((step) => {
     if (!('dialog' in step) || step.buttons === undefined) return step
     const buttons = step.buttons.filter((button) => button.calls.every((call) => called(call.call)))
-    return buttons.length === step.buttons.length ? step : { dialog: step.dialog, ...(buttons.length > 0 && { buttons }) }
+    if (buttons.length === step.buttons.length) return step
+    // Everything else of the step stays, its condition included
+    const { buttons: _, ...rest } = step
+    return { ...rest, ...(buttons.length > 0 && { buttons }) }
   })
 
 /**
