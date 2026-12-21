@@ -110,8 +110,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   // A more button's refusal as its own red line, and whether a dialog that stays open after its calls ran them
   const [pressFailed, setPressFailed] = useState<string>()
   const [stayed, setStayed] = useState(false)
-  // What a confirmed step-up presses again: the button that was refused
-  const refused = useRef<() => void>(undefined)
+  // What a confirmed step-up presses again: the button that was refused, the dialog's own or one beside it by its
+  // place, pressed as it draws now, with what is answered now
+  const refused = useRef<'own' | number>(undefined)
   const toast = useToast()
   // An Action that asks in a popover drops the dialog from its button; what the dialog holds asks in its own way again
   const anchor = useAskAnchor()
@@ -122,17 +123,19 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const open = useRef(true)
   // One send at a time: the dialog's button is held while it sends, but a ChoiceButton or Ctrl+Enter submits the form too
   const sending = useRef(false)
-  // How far a button's calls got when a strong sign-in stopped one, its own or one beside it by its place, so the press
-  // of that button after the person confirmed goes on from there
-  const resume = useRef<{ by: 'own' | number; at: RefusedAt }>(undefined)
-  const resumeOf = (by: 'own' | number) => {
+  // How far a button's calls got when a strong sign-in stopped one, its own or one beside it by its place: the part of
+  // the flow whose calls it was, a later one its button ran past included, and the dialog and answers it was made on.
+  // The press of that button after the person confirmed goes on from there, unless the dialog or its answers changed
+  // since, which Back and an edited answer do: then its calls run anew from the dialog's own
+  const resume = useRef<{ by: 'own' | number; at: RefusedAt; part: number; shown: number; values: string }>(undefined)
+  const resumeOf = (by: 'own' | number, values: Readonly<Record<string, unknown>>) => {
     const kept = resume.current
     resume.current = undefined
-    return kept?.by === by ? kept.at : undefined
+    return kept?.by === by && kept.shown === index && kept.values === JSON.stringify(values) ? kept : undefined
   }
-  const keepResume = (by: 'own' | number, failed: unknown) => {
+  const keepResume = (by: 'own' | number, failed: unknown, part: number, values: Readonly<Record<string, unknown>>) => {
     const at = refusedAt(failed)
-    resume.current = at && { by, at }
+    resume.current = at && { by, at, part, shown: index, values: JSON.stringify(values) }
   }
   useEffect(() => {
     open.current = true
@@ -186,23 +189,27 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         }
         const submit = async () => {
           if (sending.current) return
-          refused.current = submit
+          refused.current = 'own'
           setFailure(undefined)
           if (form.busy || mailbox.blocked) return
           if (!form.check()) return focusRefused()
           sending.current = true
           setRunning(true)
           form.report('sending')
-          const resumed = resumeOf('own')
-          const reached = resumed?.reached ?? { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
-          await onCalls(resumed?.rest ?? part.calls, reached, last)
+          const sent = form.values
+          const resumed = resumeOf('own', sent)
+          // The part whose calls run: this dialog's, or the later one a strong sign-in stopped, from the refused call on
+          let runs = resumed?.part ?? index
+          const reached = resumed?.at.reached ?? { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
+          await onCalls(resumed?.at.rest ?? part.calls, reached, runs === parts.length - 1)
             .then(async (called) => {
-              if (last) return { called, at: parts.length }
+              if (runs === parts.length - 1) return { called, at: parts.length }
               // A dialog whose condition fails on what came before is skipped, its calls running with this button; the
               // last one's end the flow, going where its go step says
               let held = called
-              let at = index + 1
+              let at = runs + 1
               while (at < parts.length && !holdsOn(parts[at]!.when, lookupIn(held))) {
+                runs = at
                 held = await onCalls(parts[at]!.calls, held, at === parts.length - 1)
                 at += 1
               }
@@ -229,7 +236,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (failed: unknown) => {
               if (!open.current) return
-              keepResume('own', failed)
+              keepResume('own', failed, runs, sent)
               // A call that ends the flow in the app's words said so already: the dialog closes on it
               if (failed instanceof FlowEnded) {
                 form.report('failed')
@@ -250,7 +257,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         const press = async (at: number) => {
           if (sending.current) return
           const button = part.buttons[at]!
-          refused.current = () => void press(at)
+          refused.current = at
           setFailure(undefined)
           setPressed(undefined)
           setPressFailed(undefined)
@@ -261,7 +268,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           setPressing(at)
           // Its run is the form's send too, which `@form.sending`, `@form.sent` and `@form.failed` read
           form.report('sending')
-          const resumed = resumeOf(at)
+          const sent = form.values
+          const resumed = resumeOf(at, sent)?.at
           const reached = resumed?.reached ?? { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(resumed?.rest ?? button.calls, reached, false).then(
             (called) => {
@@ -280,7 +288,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (failed: unknown) => {
               if (!open.current) return
-              keepResume(at, failed)
+              keepResume(at, failed, index, sent)
               const error = masked(failed)
               form.report('failed')
               reportFlowFailure(action, error, lookupIn(answers))
@@ -304,6 +312,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         const target = backTo === undefined ? trail.at(-2) : trail.slice(0, -1).findLast((at) => parts[at]!.dialog === backTo)
         const back = () => {
           if (target === undefined) return
+          // What a refused call would have gone on from belongs to this dialog, which Back leaves
+          resume.current = undefined
           setKept((before) => ({ ...before, [index]: withoutSecrets(form.values, new Set(secretInputNames(model.tree as LayoutNode))) }))
           setTrail((before) => before.slice(0, before.indexOf(target) + 1))
           setAnswers(entered[target] ?? { form: {}, data: {} })
@@ -370,7 +380,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             }
           >
             {/* Beside the form, which it is no part of: it has a form of its own for the authenticator's code */}
-            {stepUp !== undefined && <ConfirmSignIn minutes={stepUp} purpose="change" onConfirmed={() => (refused.current ?? submit)()} />}
+            {stepUp !== undefined && <ConfirmSignIn minutes={stepUp} purpose="change" onConfirmed={() => void (typeof refused.current === 'number' ? press(refused.current) : submit())} />}
             {/* The form checks its answers itself and words what it refuses, under each input */}
             <form
               id={formId}
