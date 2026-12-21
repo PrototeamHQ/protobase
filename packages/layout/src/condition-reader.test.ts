@@ -113,6 +113,8 @@ describe('a Show on the reader in /meta', () => {
     expect(kept.fallback ?? kept.props.fallback).toBeDefined()
     expect(JSON.stringify(kept)).not.toContain('Staff tools')
     expect(JSON.stringify(prunePage(withFallback, [], access(staff)))).toContain('Staff tools')
+    // One that holds for the reader goes without its fallback, which they never see
+    expect(JSON.stringify(prunePage(withFallback, [], access(staff)))).not.toContain('Ask a member of staff')
   })
 
   it("decides a Switch's Matches on the reader, so a branch for others never reaches them", () => {
@@ -123,6 +125,10 @@ describe('a Show on the reader in /meta', () => {
     const forStaff = JSON.stringify(prunePage(switched, [], access(staff)))
     expect(forStaff).toContain('Staff tools')
     expect(forStaff).not.toContain('For everyone')
+    // Where a Match holds for the reader, the Switch's fallback never shows, so it is not sent
+    const withFallback = page(Switch({ fallback: 'Nothing for you', children: [Match({ when: '@user.roles:"staff"', children: 'Staff tools' })] }))
+    expect(JSON.stringify(prunePage(withFallback, [], access(staff)))).not.toContain('Nothing for you')
+    expect(JSON.stringify(prunePage(withFallback, [], access(visitor)))).toContain('Nothing for you')
   })
 })
 

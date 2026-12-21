@@ -66,6 +66,14 @@ const writable = (model: ResourceModel, name: string) => Object.hasOwn(model.fie
 
 // A graph needs its nodes and edges, a node's label and an edge's ends; what else names a field the caller cannot read
 // is left out, a node's position whole
+// A Show or Switch whose condition is decided for the reader: its fallback never draws for them
+const withoutFallback = (node: LayoutNode): LayoutNode => {
+  if (node.props.fallback === undefined && node.fallback === undefined) return node
+  const { fallback: _gone, ...props } = node.props
+  const { fallback: _drawn, ...rest } = node
+  return { ...rest, props }
+}
+
 const pruneGraph = (node: LayoutNode, { models }: CallerAccess): LayoutNode | null => {
   const nodes = models[String(node.props.nodes)]
   const edges = models[String(node.props.edges)]
@@ -312,11 +320,15 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return node
     }
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in.
-    // One on the reader alone that fails for them keeps only its fallback, so what it holds never reaches them
-    case 'Show':
+    // One on the reader alone is decided here: one that fails for them keeps only its fallback, so what it holds never
+    // reaches them, and one that holds goes without its fallback, which they never see
+    case 'Show': {
       if (!conditionFits(node.props.when)) return null
-      if (readerOnlyHolds(String(node.props.when), access.reader) !== false) return node
+      const holds = readerOnlyHolds(String(node.props.when), access.reader)
+      if (holds === undefined) return node
+      if (holds) return withoutFallback(node)
       return node.props.fallback === undefined ? null : { ...node, children: [] }
+    }
     // As a Show: a condition the caller cannot read leaves out what it would read again
     case 'Refresh':
       return [node.props.when, node.props.until].every((condition) => condition === undefined || conditionFits(condition)) ? node : null
@@ -326,7 +338,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       const decided = (child: LayoutChild) => (typeof child === 'string' || typeof child.props.when !== 'string' ? undefined : readerOnlyHolds(child.props.when, access.reader))
       const held = node.children.findIndex((child) => decided(child) === true)
       const children = node.children.filter((child, at) => decided(child) !== false && (held === -1 || at <= held))
-      return children.length === node.children.length ? node : { ...node, children }
+      // Where one holds, the Switch's fallback, drawn when none does, never shows
+      const kept = held === -1 ? node : withoutFallback(node)
+      return children.length === node.children.length ? kept : { ...kept, children }
     }
     // A tab whose every element is left out has nothing to show, and tabs without one are left out too.
     case 'Tab':
