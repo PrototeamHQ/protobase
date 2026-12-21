@@ -94,8 +94,20 @@ export const misplacedReaderPaths = (node: unknown): string[] => {
   if (typeof node !== 'object' || node === null) return []
   const own = node as Compare & { name?: string; args?: unknown[] }
   if (own.kind === 'compare' && isMember(own.right) && own.right.path.join('.') === `${readerPrefix}.roles`) return [`${readerPrefix}.roles`]
-  // A scope path compared with a name reads that name as text, so `@user.id = assignee_id` holds for nobody
-  if (own.kind === 'compare' && isMember(own.left) && isRightPath(own.left.path.join('.')) && isMember(own.right) && !isRightPath(own.right.path.join('.'))) return [own.left.path.join('.')]
   if (own.kind === 'call' && own.name === 'in') return (own.args ?? []).slice(1).filter(readerMember).map((arg) => (arg as Member).path.join('.'))
   return Object.values(node).flatMap(misplacedReaderPaths)
 }
+
+/**
+ * The comparisons of a scope path with a bare name, `@user.id = assignee_id`, as `{ left, right }`: the name is read
+ * as text, so where it is a field of the record the comparison holds for nobody. A text value, `@form.plan = free`, is
+ * the same shape, which only the record's fields tell apart.
+ */
+export const scopeComparisons = (node: unknown): Array<{ left: string; right: string }> => {
+  if (Array.isArray(node)) return node.flatMap(scopeComparisons)
+  if (typeof node !== 'object' || node === null) return []
+  const own = node as Compare
+  if (own.kind === 'compare' && isMember(own.left) && isRightPath(own.left.path.join('.')) && isMember(own.right) && !isRightPath(own.right.path.join('.'))) return [{ left: own.left.path.join('.'), right: own.right.path.join('.') }]
+  return Object.values(node).flatMap(scopeComparisons)
+}
+

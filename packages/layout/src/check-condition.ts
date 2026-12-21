@@ -1,6 +1,6 @@
 import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { countedResource, parseCondition } from './condition'
-import { isReaderPath } from './condition-reader'
+import { isReaderPath, scopeComparisons } from './condition-reader'
 import { isStatePath } from './state-paths'
 import { resolveFieldPath } from './field-path'
 import { sampleSlots } from './filter-slots'
@@ -92,8 +92,17 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
     if (bare) problems.push(bare)
   }
   for (const slot of slots) lookup(slot.path, 'stored')
+  // A scope path compared with a bare name reads the name as text: a field of the record goes first, and a text value
+  // is quoted, so neither is mistaken for the other
+  const compared = scopeComparisons(parsed.ast)
+  for (const { left, right } of compared) {
+    const resolved = resolveScopePath(right, { models: input.models, scope: input.scope, params: input.params, mode: 'relations' })
+    if (resolved.ok && resolved.kind === 'field') problems.push(`"when" compares ${left} with the text "${right}", not the field ${right}; write the field first, as ${right} = ${left}, or quote the text, as '${right}'`)
+    else problems.push(`"when" compares ${left} with "${right}", which is no field; quote a text value, as ${left} = '${right}'`)
+  }
+  const bareValues = new Set(compared.map(({ right }) => right))
   // What the session says of the reader is always theirs to read
-  for (const name of parsed.paths.filter((path) => !isReaderPath(path))) {
+  for (const name of parsed.paths.filter((path) => !isReaderPath(path) && !bareValues.has(path))) {
     // What a form holds is no record's: a dialog's inputs, a create page's fields and their answers; nor is the page's address
     if (isFormPath(name) || isParamPath(name) || isStatePath(name)) {
       lookup(name, 'relations')

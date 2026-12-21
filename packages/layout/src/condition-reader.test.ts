@@ -71,8 +71,12 @@ describe('a scope path where a value is filled', () => {
     expect(evaluateCondition(parsed('in(brand, @root.last4)'), { brand: 'visa' })).toBe(false)
   })
 
-  it('refuses one on the left of a name, which the condition would read as text', () => {
-    expect(parseCondition('@user.id = assignee_id')).toMatchObject({ ok: false, message: expect.stringContaining('compare a field with it, as assignee_id = @user.id') })
+  it('refuses one compared with a bare name, a field of the record or a text, which the condition would read as text', () => {
+    const tasks = model('tasks', [field('assignee_id', 'text')])
+    const onTask = { models: { tasks }, scope: { stack: [{ resource: 'tasks' }] }, params: new Set<string>() } as unknown as Parameters<typeof conditionFindings>[1]
+    expect(conditionFindings('@user.id = assignee_id', onTask).problems).toEqual(['"when" compares @user.id with the text "assignee_id", not the field assignee_id; write the field first, as assignee_id = @user.id, or quote the text, as \'assignee_id\''])
+    expect(conditionFindings('@user.id = desk', onTask).problems).toEqual(['"when" compares @user.id with "desk", which is no field; quote a text value, as @user.id = \'desk\''])
+    expect(conditionFindings("@user.id = 'desk'", onTask).problems).toEqual([])
     expect(parseCondition('@user.id = "u-1"').ok).toBe(true)
   })
 })
