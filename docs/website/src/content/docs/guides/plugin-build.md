@@ -41,4 +41,4 @@ Delete `protobase.ui.tsx` and the components it exported, and drop `@protobase/p
 
 ## 4. Check it
 
-`protobase dev` and `protobase build` stop at startup on anything left: an unknown block, a class the shell has not, a widget that is no built-in field type, a drop rule or board call naming no API function, a title rule other than `members`, and a mark naming a hook.
+`protobase dev`, `protobase serve` and `protobase doctor` stop on anything left as the app starts, so run one of them before you deploy, as `protobase build` does not start the app: an unknown block, a class the shell has not, a widget that is no built-in field type, a drop rule or board call naming no API function, a title rule other than `members`, and a mark naming a hook.
