@@ -82,7 +82,7 @@ export const RevealBlock = ({ node, children, className }: BlockProps) => {
         </Button>
       </div>
       {minutes !== undefined ? (
-        <ConfirmSignIn minutes={minutes} {...(props.stepUp?.title !== undefined && { title: props.stepUp.title })} {...(props.stepUp?.why !== undefined && { why: props.stepUp.why })} {...(props.stepUp?.words && { words: props.stepUp.words })} {...(props.stepUp?.look && { look: props.stepUp.look })} {...(props.stepUp?.resend && { resend: props.stepUp.resend })} {...(props.stepUp?.byEmail === false && { byEmail: false as const })} onConfirmed={() => reveal.mutate()} />
+        <ConfirmSignIn minutes={minutes} {...(props.stepUp?.title !== undefined && { title: props.stepUp.title })} {...(props.stepUp?.why !== undefined && { why: props.stepUp.why })} {...(props.stepUp?.words && { words: props.stepUp.words })} {...(props.stepUp?.look && { look: props.stepUp.look })} {...(props.stepUp?.resend && { resend: props.stepUp.resend })} {...(props.stepUp?.byEmail !== undefined && { byEmail: props.stepUp.byEmail })} onConfirmed={() => reveal.mutate()} />
       ) : reveal.error && props.failure === 'line' ? (
         // The server's words alone, as a line of its own
         <p role="alert" className="text-danger-text">{reveal.error instanceof Error ? reveal.error.message : appText('couldNotShow', { label: named })}</p>

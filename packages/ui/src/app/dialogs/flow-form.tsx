@@ -11,7 +11,8 @@ import { useReadData } from '../pages/read-data'
 // of the tree holds a value from the start, its `defaultValue` until it is changed, and keeps it while a `Show` hides
 // it; one that draws fills its default where it draws, and only a drawn input is checked and shows errors.
 
-type Registered = InputRule & { fallback: unknown; drawn: boolean }
+// `native`: the browser's own checks (`browserChecks`), which never hold a button: pressing it again checks again
+type Registered = InputRule & { fallback: unknown; drawn: boolean; takesRefusal?: true; native?: true }
 
 type FlowForm = {
   /** Each drawn input's value: what was chosen in it, else its default. */
@@ -21,7 +22,7 @@ type FlowForm = {
   /** Each function read's answer, by its name. */
   data: Readonly<Record<string, unknown>>
   /** The errors under each drawn input, and those no drawn input claims. */
-  errors: { byInput: Record<string, FormError[]>; rest: FormError[] }
+  errors: { byInput: Record<string, FormError[]>; rest: FormError[]; refused?: { input: string; errors: FormError[] } }
   /** Whether an `<Errors />` shows the rest; the form shows them first otherwise. */
   errorsPlaced: boolean
   /** The title over the errors no input claims, such as a page form's `errorTitle`. */
@@ -129,7 +130,10 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
   const shown = useMemo(() => withoutSecrets(values, secrets), [values, secrets])
   const drawn = new Map([...inputs].filter(([, input]) => input.drawn))
   const all = openErrors(sources, new Set(drawn.keys()))
-  const errors = placedErrors(all, new Set(drawn.keys()))
+  const placed = placedErrors(all, new Set(drawn.keys()))
+  // The first drawn input that takes the refusals no input claims says them in its help's place, out of the error box
+  const taker = [...drawn].find(([, input]) => input.takesRefusal)?.[0]
+  const errors = taker !== undefined && placed.rest.length > 0 ? { byInput: placed.byInput, rest: [], refused: { input: taker, errors: placed.rest } } : placed
 
   // The calls whose answer a change of each input forgets (`resetOn`), whether or not they draw now
   const resets = useMemo(() => callResets(tree), [tree])
@@ -206,7 +210,8 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
   const handle: FlowFormHandle = {
     values,
     data,
-    blocked: holdsButton(sources, new Set(drawn.keys())),
+    // A browser's own check holds nothing, so pressing again moves the focus to it and says it again, as the browser does
+    blocked: holdsButton({ ...sources, checks: sources.checks.filter((error) => error.field === undefined || !drawn.get(error.field)?.native) }, new Set(drawn.keys())),
     busy: busyReads.size > 0,
     complete: refused.length === 0,
     check: () => {
@@ -241,7 +246,7 @@ export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
   const name = `${useContext(ItemFormContext)?.prefix ?? ''}${own}`
   if (!form) throw new Error(`The input "${name}" draws only in a dialog`)
   const { register } = form
-  const { fallback, label, required, type, matches, every, pattern, patternText, minLength, minLengthText, requiredText, emailText, patterns, checkAs } = input
+  const { fallback, label, required, type, matches, every, pattern, patternText, minLength, minLengthText, requiredText, emailText, patterns, checkAs, takesRefusal, native } = input
   const rules = patterns === undefined ? undefined : JSON.stringify(patterns)
   const unchanged = Object.hasOwn(input, 'unchanged') ? { unchanged: input.unchanged } : undefined
   // The ids a checklist must hold, by their text, so a new list of the same ones registers nothing new
@@ -265,10 +270,12 @@ export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
         ...(rules !== undefined && { patterns: JSON.parse(rules) as Array<{ match: string; text: string }> }),
         ...(checkAs !== undefined && { checkAs }),
         ...(starting !== undefined && { unchanged: JSON.parse(starting) as unknown }),
+        ...(takesRefusal && { takesRefusal }),
+        ...(native && { native }),
       }),
-    [register, name, fallback, label, required, type, matches, all, pattern, patternText, minLength, minLengthText, requiredText, emailText, rules, checkAs, starting],
+    [register, name, fallback, label, required, type, matches, all, pattern, patternText, minLength, minLengthText, requiredText, emailText, rules, checkAs, starting, takesRefusal, native],
   )
-  return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [] }
+  return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [], refused: form.errors.refused?.input === name ? form.errors.refused.errors : [] }
 }
 
 /**
