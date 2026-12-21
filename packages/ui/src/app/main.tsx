@@ -12,6 +12,7 @@ import { loadInternalClient } from '../internal/load-internal-client'
 import { App } from './app'
 import { preloadPages } from './lazy-routes'
 import { judgesFirstFrame, showFirstFrame } from './first-frame'
+import { reportOnceStarted } from './start-screen'
 import { restorePage } from './live-update/kept-page'
 import { nativeBridgeOf, type NativeBridge } from './native-auth-fetch'
 import { showKeyboardAccessoryBar } from './native-keyboard'
@@ -43,9 +44,9 @@ const texts = loadTexts(locale).catch(() => undefined)
 // on code: the texts of the languages it may be in are loaded first, and, when the cache holds a page to draw, the
 // pages' code too.
 // The hosting platform's own client code, when the server names it in this page. One that does not load is reported
-// as any error of the page is, and the app starts without it.
+// as any error of the page is once the app started, which it does without it.
 const internalClient = loadInternalClient(document, window.location.origin).catch((error: unknown) => {
-  window.reportError(error)
+  reportOnceStarted(document, error, (failure) => window.reportError(failure))
   return {}
 })
 
