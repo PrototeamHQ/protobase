@@ -48,7 +48,8 @@ const accountAddress = (href: string) => {
 const hrefProblem = (href: string, { routes, schemes }: LinkHrefInput): string | undefined => {
   if (ownOriginPath(href)) {
     const first = href.slice(1).split(/[/?#]/)[0] ?? ''
-    const routed = first === '' || first === '-' || routes.has(first)
+    // Of the app's own pages under `/-/` only the account page has an address; the others, such as a form's, are served
+    const routed = first === '' || routes.has(first) || accountAddress(href) !== undefined
     if (!routed) return
     const address = href.split(/[?#]/)[0] === '/' ? "{ kind: 'home' }, the page the reader opens first" : accountAddress(href)
     return `href "${href}" is a page of the app; give it as \`to\`, an address${address ? `, such as ${address}` : ''}, so the app opens it without loading the page again`

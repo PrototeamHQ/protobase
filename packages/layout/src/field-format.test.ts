@@ -71,4 +71,9 @@ describe('field values as react-admin formats them', () => {
     expect(safeFieldUrl(' \tJava\nScript:alert(1)')).toBeUndefined()
     expect(safeFieldUrl('data:text/html,<b>x</b>')).toBeUndefined()
   })
+
+  it("links to no other origin's path, and not to nothing", () => {
+    for (const refused of ['//evil.example/x', '/\\evil.example', '\\\\evil.example', ' //evil.example', '']) expect(safeFieldUrl(refused), refused).toBeUndefined()
+    expect(safeFieldUrl('notes/7')).toBe('notes/7')
+  })
 })

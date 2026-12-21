@@ -120,8 +120,9 @@ const PlainLink = ({ node, children, className, role }: BlockProps & { role?: 'm
   }
   // A path on the app's origin is a page the server serves outside the app, loaded in full in this tab; a web address
   // opens in a new one. One a record filled with a scheme that could run code, or that the app does not declare, shows as text.
-  const href = safeFieldUrl(filledHref(props.href ?? '', scopeLookup(scope)), schemes)
-  if (href === undefined) return <span className={className} title={props.title}>{content ?? props.href}</span>
+  const filled = filledHref(props.href ?? '', scopeLookup(scope))
+  const href = safeFieldUrl(filled, schemes)
+  if (href === undefined) return <span className={className} title={props.title}>{content ?? filled}</span>
   // A web address opens in a new tab, unless the app says it goes in this one
   const newTab = /^https?:/i.test(href) && props.sameTab !== true
   return <a href={href} className={style} role={role} title={props.title} {...(newTab && { target: '_blank', rel: 'noreferrer' })}>{logo}{content ?? href}</a>

@@ -84,6 +84,7 @@ describe('flow actions', () => {
     expect(flowStepErrors([{ go: 'https://example.com' }, { call: 'f' }])).toEqual(['step 1: a go step ends the flow, so it comes last'])
     expect(flowStepErrors([{ go: 'javascript:alert(1)' }])).toEqual([`step 1: go "javascript:alert(1)" is no https: or mailto: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`])
     expect(flowStepErrors([{ go: '/orders' }])[0]).toContain('is no https: or mailto: URL')
+    expect(flowStepErrors([{ call: 'checkout', name: 'checkout' }, { go: '{{@data.checkout.url}}?utm=app' }])[0]).toContain('starts with a slot and goes on')
     expect(flowStepErrors([{ go: 'https://example.com', newTab: 'yes' } as never])).toEqual(['step 1: "newTab" is true or false'])
     expect(flowStepErrors([{ go: 'https://example.com', body: {} } as never])).toEqual(["step 1: a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when?, failed? }, { switchOrganization } or { go, newTab?, replace?, reload? }"])
     expect(flowStepErrors([{ call: 'f' }, { go: '{{@data.signin.url}}' }])).toEqual(['step 2: "{{@data.signin.url}}" reads a dialog or a named call, and neither comes before this step'])
@@ -102,7 +103,7 @@ describe('flow actions', () => {
   it('goes only to an https: URL or a path of the app', () => {
     expect(goTarget('https://pay.example/c?x=1')).toEqual({ url: 'https://pay.example/c?x=1' })
     expect(goTarget('/orders/7?tab=lines#a')).toEqual({ path: '/orders/7?tab=lines#a' })
-    for (const refused of ['http://pay.example', 'javascript:alert(1)', '//evil.example/x', '/\\evil.example', 'mailto:a@b.example', '', 7, undefined]) expect(goTarget(refused)).toBeUndefined()
+    for (const refused of ['http://pay.example', 'javascript:alert(1)', '//evil.example/x', '/\\evil.example', '/..//evil.example/x', '//', 'mailto:a@b.example', '', 7, undefined]) expect(goTarget(refused)).toBeUndefined()
   })
 
   it("goes to a mailto: URL too for a flow's go step, its slots percent-encoded as an https: one's, and to no other scheme", () => {

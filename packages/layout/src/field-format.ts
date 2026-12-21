@@ -61,15 +61,16 @@ const safeSchemes = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 
 /**
  * The address `UrlField` and a `Link`'s `href` link to: one with an `http:`, `https:`, `mailto:` or `tel:` scheme, one
- * of the app's declared `schemes` (`cursor`), or a path on the app's own origin; `undefined` for any other, which then
- * shows as text.
+ * of the app's declared `schemes` (`editor`), or a path on the app's own origin; `undefined` for any other, such as
+ * another origin's `//host` or an empty one, which then shows as text.
  */
 export const safeFieldUrl = (value: string, schemes: readonly string[] = []): string | undefined => {
   // Browsers drop leading control characters and spaces, and tabs and newlines anywhere, before reading the scheme
   // eslint-disable-next-line no-control-regex
   const read = value.replace(/^[\u0000- ]+/, '').replace(/[\t\n\r]/g, '')
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(read)?.[1]
-  if (scheme === undefined) return read.startsWith('/') || !read.includes(':') ? value : undefined
+  // A browser reads `//host` and `/\host`, and `\` as `/`, as another origin
+  if (scheme === undefined) return read !== '' && !/^[/\\][/\\]/.test(read) && !read.startsWith('\\') && (read.startsWith('/') || !read.includes(':')) ? value : undefined
   const lower = scheme.toLowerCase()
   return safeSchemes.has(`${lower}:`) || schemes.includes(lower) ? value : undefined
 }

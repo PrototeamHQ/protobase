@@ -50,7 +50,9 @@ export const goError = (go: unknown, newTab: unknown) => {
   if (newTab !== undefined && typeof newTab !== 'boolean') return '"newTab" is true or false'
   if (isObject(go)) return typeof go.kind === 'string' ? undefined : "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
   if (typeof go !== 'string' || go === '') return "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
-  if (go.startsWith('{{') || /^(https:\/\/|mailto:)/i.test(go)) return undefined
+  // A slot is known only as the flow goes, which checks it then; one followed by more text would be refused there
+  if (/^\{\{[^{}]+\}\}$/.test(go) || /^(https:\/\/|mailto:)/i.test(go)) return undefined
+  if (go.startsWith('{{')) return `go "${go}" starts with a slot and goes on; give the whole URL in one slot, such as "{{@data.checkout.url}}", and add to it in the function that answers it`
   return `go "${go}" is no https: or mailto: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`
 }
 
@@ -185,8 +187,10 @@ const here = 'https://app.invalid'
 export const goTarget = (value: unknown, { mail = false } = {}): { url: string } | { path: string } | undefined => {
   if (typeof value !== 'string' || value === '') return
   if (value.startsWith('/')) {
+    if (!URL.canParse(value, here)) return
     const url = new URL(value, here)
-    return url.origin === here ? { path: `${url.pathname}${url.search}${url.hash}` } : undefined
+    // A path such as `/..//host` comes out as `//host`, which a browser goes to as another origin
+    return url.origin === here && !url.pathname.startsWith('//') ? { path: `${url.pathname}${url.search}${url.hash}` } : undefined
   }
   if (!URL.canParse(value)) return
   const url = new URL(value)

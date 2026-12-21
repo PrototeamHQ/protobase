@@ -7,7 +7,7 @@ const routes = new Set(['home', 'tasks'])
 
 describe('checkLinkHrefs', () => {
   it('takes web and mail links, and paths the server serves outside the app', () => {
-    expect(() => checkLinkHrefs(page('https://example.com', 'mailto:a@example.com', 'tel:+3112345678', '/start', '/oidc/staff?request=7'), { routes, schemes: [] })).not.toThrow()
+    expect(() => checkLinkHrefs(page('https://example.com', 'mailto:a@example.com', 'tel:+3112345678', '/start', '/oidc/staff?request=7', '/-/forms/contact', '/-/organization'), { routes, schemes: [] })).not.toThrow()
   })
 
   it("refuses a path one of the app's routes holds, which goes in to", () => {
