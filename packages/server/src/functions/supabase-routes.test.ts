@@ -121,10 +121,11 @@ describe('supabaseFunctionRoutes', () => {
     }
   })
 
-  it('stops startup for supabase: true with roles or a capability, of any value and on a public function too', () => {
+  it('stops startup for supabase: true with roles, a capability or a strong sign-in, of any value and on a public function too', () => {
     const handler = () => new Response('never')
     expect(() => serve({ admin: defineFunction({ roles: ['admin'], supabase: true }, handler) })).toThrow('The function "admin" has supabase: true and roles, which /api/sb/functions/v1 cannot check: drop one')
     expect(() => serve({ vms: defineFunction({ capability: 'vms.update', supabase: true }, handler) })).toThrow('The function "vms" has supabase: true and a capability, which /api/sb/functions/v1 cannot check: drop one')
+    expect(() => serve({ rotate: defineFunction({ strongSignIn: true, supabase: true }, handler) })).toThrow('The function "rotate" has supabase: true and strongSignIn, which /api/sb/functions/v1 cannot check: drop one')
     expect(() => serve({ admin: defineFunction({ roles: [], supabase: true }, handler) })).toThrow('and roles')
     expect(() => serve({ vms: defineFunction({ capability: '' as never, supabase: true }, handler) })).toThrow('and a capability')
     expect(() => serve({ admin: defineFunction({ public: true, supabase: true, roles: ['admin'] } as never, handler) })).toThrow('and roles')

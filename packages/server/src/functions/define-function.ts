@@ -117,7 +117,7 @@ type SharedOptions = {
   longQueries?: boolean
   /**
    * Also answers at `/api/sb/functions/v1/<name>`, as Supabase's `verify_jwt` does, where the app's publishable key alone
-   * admits a caller. For functions moved from Supabase; not together with `roles` or `capability`.
+   * admits a caller. For functions moved from Supabase; not together with `roles`, `capability` or `strongSignIn`.
    */
   supabase?: boolean
 }
