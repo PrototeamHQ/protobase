@@ -42,6 +42,9 @@ export const runActionTool = (input: WriteRecordToolsInput = {}) =>
       const { action, resource, key, read } = target
       if (target.refusal !== undefined) return refusalText('does-not-apply', `${target.refusal}; nothing ran.`, [])
       if (action.run.kind === 'link') return JSON.stringify({ link: linkOf(action, read.record) })
+      // A create action writes a record of its own resource, which the limit reaches too
+      const creates = action.run.kind === 'create' ? outside(input, action.run.resource) : undefined
+      if (creates) return creates
       const locale = context.locale ?? 'en'
       const words = writeText(locale)
       const prepared = action.run.kind === 'flow' ? await prepareFlow(target, answers, words, locale) : prepareRecordAction(target, context.records, answers, words, locale)

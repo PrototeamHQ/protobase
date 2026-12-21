@@ -111,4 +111,10 @@ describe('run_action', () => {
     expect(await run({ action: 'open_site' })).toEqual({ link: { href: 'https://pay.example/F-7' } })
     expect(await run({ action: 'remove' }, actionContext(), { resources: ['orders'] })).toEqual({ error: 'forbidden', message: 'Writes over MCP reach only orders, not invoices; nothing was written.' })
   })
+
+  it('creates no record of a resource outside the ones writes reach, though the action sits on one inside', async () => {
+    const setup = actionContext()
+    expect(await run({ action: 'credit', inputs: { reason: 'Damaged' } }, setup, { resources: ['invoices'] })).toEqual({ error: 'forbidden', message: 'Writes over MCP reach only invoices, not credit_notes; nothing was written.' })
+    expect(setup.actions.create).not.toHaveBeenCalled()
+  })
 })
