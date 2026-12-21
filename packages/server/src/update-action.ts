@@ -2,6 +2,7 @@ import { actionApplies } from '@protobase/layout'
 import { pickView } from '@protobase/schema'
 import { updateSetInput, updateValues } from '@protobase/schema/internal'
 import { withInputErrors } from './action-input-errors'
+import { whenReadable } from './action-when-readable'
 import type { ActionBody } from './action-body'
 import type { Deps } from './deps'
 import { badRequest, HttpProblem, notFound } from './problem'
@@ -30,6 +31,7 @@ export const runUpdateAction = async (deps: Deps, entry: Entry, session: Session
   const stray = Object.keys(body.inputs).find((name) => !asked.has(name))
   if (stray !== undefined) throw badRequest('invalid-inputs', `The action "${action.name}" asks for no input "${stray}"`)
   const { record } = await readRecord(deps, entry, session, key)
+  if (!whenReadable(action, entry, record)) throw notFound('There is no such update action')
   if (!actionApplies(action, record)) throw new HttpProblem(409, 'action-does-not-apply', 'Conflict', action.reason ?? `The action "${action.name}" does not apply to this ${entry.name} record`)
   const write = () => runWrite(deps, entry, session, { operation: 'update', key, body: updateValues(run.values, body.inputs, new Date()), ifMatch })
   return withInputErrors((field) => updateSetInput(run.values, field), write)
