@@ -1,6 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { embeddedFilterFields, templatePlaceholders, wholePlaceholder } from '@protobase/schema/internal'
 import { parseCondition } from './condition'
+import { scopeComparisonProblems } from './condition-reader'
 import { equalitySlots } from './filter-slots'
 import { intlProps } from './inline-fields'
 import { defaultSource } from './list-blocks'
@@ -104,7 +105,12 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   const condition = (prop: string, when: string) => {
     const parsed = parseCondition(when)
     if (!parsed.ok) return problems.push(`${prop}: not a valid condition: ${parsed.message}`)
-    for (const path of parsed.paths) resolveIn(prop, path)
+    const compared = scopeComparisonProblems(parsed.ast, (name) => {
+      const resolved = resolveScopePath(name, { models, scope: inner, params, mode: 'stored' })
+      return resolved.ok && resolved.kind === 'field'
+    })
+    for (const problem of compared.problems) problems.push(`${prop}: ${problem}`)
+    for (const path of parsed.paths) if (!compared.named.has(path)) resolveIn(prop, path)
   }
   // `texts` false where the prop's texts are checked with the input's other slots, above
   const lines = (prop: string, value: LayoutValue | undefined, texts = true) => {

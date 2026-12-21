@@ -5,7 +5,7 @@ import { readerName, readerPrefix, sessionPrefix, type ReaderValues } from '@pro
 // server gives them the page in `/meta`, never the page itself.
 
 type Member = { kind: 'member'; path: string[] }
-type Compare = { kind: string; left?: unknown; right?: unknown; span?: unknown }
+type Compare = { kind: string; op?: string; left?: unknown; right?: unknown; span?: unknown }
 
 const isMember = (node: unknown): node is Member => typeof node === 'object' && node !== null && (node as Member).kind === 'member'
 
@@ -103,11 +103,33 @@ export const misplacedReaderPaths = (node: unknown): string[] => {
  * as text, so where it is a field of the record the comparison holds for nobody. A text value, `@form.plan = free`, is
  * the same shape, which only the record's fields tell apart.
  */
-export const scopeComparisons = (node: unknown): Array<{ left: string; right: string }> => {
+export const scopeComparisons = (node: unknown): Array<{ left: string; op: string; right: string }> => {
   if (Array.isArray(node)) return node.flatMap(scopeComparisons)
   if (typeof node !== 'object' || node === null) return []
   const own = node as Compare
-  if (own.kind === 'compare' && isMember(own.left) && isRightPath(own.left.path.join('.')) && isMember(own.right) && !isRightPath(own.right.path.join('.'))) return [{ left: own.left.path.join('.'), right: own.right.path.join('.') }]
+  const compares = own.kind === 'compare' || own.kind === 'has'
+  if (compares && isMember(own.left) && isRightPath(own.left.path.join('.')) && isMember(own.right) && !isRightPath(own.right.path.join('.'))) return [{ left: own.left.path.join('.'), op: own.kind === 'has' ? ':' : (own.op ?? '='), right: own.right.path.join('.') }]
   return Object.values(node).flatMap(scopeComparisons)
+}
+
+// The same comparison with its sides swapped
+const swapped: Readonly<Record<string, string>> = { '=': '=', '!=': '!=', '<': '>', '>': '<', '<=': '>=', '>=': '<=' }
+
+/**
+ * What every condition check says of a scope path compared with a bare name (`scopeComparisons`), its advice in the
+ * condition's own operator: `null` is no value, so whether there is one is asked with `:*`; a field of the record
+ * (`isField`) goes first; any other name is a text, which is quoted. Gives each name it spoke of, which the caller
+ * checks no further.
+ */
+export const scopeComparisonProblems = (ast: unknown, isField: (name: string) => boolean) => {
+  const compared = scopeComparisons(ast)
+  const problems = compared.map(({ left, op, right }) => {
+    if (right === 'null') return `"when" compares ${left} with null, which is no value; ask whether it holds one with ${op === '!=' ? `${left}:*` : `NOT ${left}:*`}`
+    const field = isField(right)
+    if (field && swapped[op]) return `"when" compares ${left} with the text "${right}", not the field ${right}; write the field first, as ${right} ${swapped[op]} ${left}, or quote the text, as ${left} ${op} '${right}'`
+    if (field) return `"when" compares ${left} with the text "${right}", not the field ${right}; quote the text, as ${left} ${op} '${right}'`
+    return `"when" compares ${left} with "${right}", which is no field; quote a text value, as ${left} ${op} '${right}'`
+  })
+  return { problems, named: new Set(compared.map(({ right }) => right)) }
 }
 

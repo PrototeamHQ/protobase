@@ -1,4 +1,5 @@
 import { parseCondition } from './condition'
+import { scopeComparisonProblems } from './condition-reader'
 import type { FlowStep, ResourceModel } from '@protobase/schema'
 import { bodyPaths, parseTemplatePath, stepPaths } from '@protobase/schema/internal'
 import type { DialogModel } from './dialog'
@@ -74,7 +75,8 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
     if (when === undefined) return []
     const parsed = parseCondition(when)
     if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
-    return parsed.paths.flatMap((path) => pathError(path, model, inputs, data, spent, items, root) ?? []).map((error) => `"when": ${error}`)
+    const compared = scopeComparisonProblems(parsed.ast, (name) => pathError(name, model, inputs, data, spent, items, root) === undefined)
+    return [...compared.problems, ...parsed.paths.filter((path) => !compared.named.has(path)).flatMap((path) => pathError(path, model, inputs, data, spent, items, root) ?? []).map((error) => `"when": ${error}`)]
   }
   return steps.flatMap((step, index) => {
     const at = `step ${index + 1}`

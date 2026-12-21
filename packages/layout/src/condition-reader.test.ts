@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Match, Page, Show, Switch } from './blocks'
+import { Match, Page, RecordCard, Show, Switch } from './blocks'
 import { conditionFindings, conditionProblems } from './check-condition'
+import { flowStepProblems } from './flow-steps'
+import { Input } from './form-inputs'
+import { Form } from './page-form'
+import { pageProblems } from './check-page'
 import { evaluateCondition, parseCondition, type Condition } from './condition'
 import { readerConditionValues } from './condition-reader'
 import { Text } from './elements'
@@ -74,10 +78,30 @@ describe('a scope path where a value is filled', () => {
   it('refuses one compared with a bare name, a field of the record or a text, which the condition would read as text', () => {
     const tasks = model('tasks', [field('assignee_id', 'text')])
     const onTask = { models: { tasks }, scope: { stack: [{ resource: 'tasks' }] }, params: new Set<string>() } as unknown as Parameters<typeof conditionFindings>[1]
-    expect(conditionFindings('@user.id = assignee_id', onTask).problems).toEqual(['"when" compares @user.id with the text "assignee_id", not the field assignee_id; write the field first, as assignee_id = @user.id, or quote the text, as \'assignee_id\''])
+    expect(conditionFindings('@user.id = assignee_id', onTask).problems).toEqual(['"when" compares @user.id with the text "assignee_id", not the field assignee_id; write the field first, as assignee_id = @user.id, or quote the text, as @user.id = \'assignee_id\''])
     expect(conditionFindings('@user.id = desk', onTask).problems).toEqual(['"when" compares @user.id with "desk", which is no field; quote a text value, as @user.id = \'desk\''])
     expect(conditionFindings("@user.id = 'desk'", onTask).problems).toEqual([])
     expect(parseCondition('@user.id = "u-1"').ok).toBe(true)
+  })
+
+  it('gives its advice in the condition\'s own operator, and asks after null with :*', () => {
+    const tasks = model('tasks', [field('assignee_id', 'text'), field('organization_id', 'integer')])
+    const onTask = { models: { tasks }, scope: { stack: [{ resource: 'tasks' }] }, params: new Set<string>() } as unknown as Parameters<typeof conditionFindings>[1]
+    expect(conditionFindings('@user.organization_id != organization_id', onTask).problems).toEqual(['"when" compares @user.organization_id with the text "organization_id", not the field organization_id; write the field first, as organization_id != @user.organization_id, or quote the text, as @user.organization_id != \'organization_id\''])
+    expect(conditionFindings('@user.id > assignee_id', onTask).problems[0]).toContain('as assignee_id < @user.id')
+    expect(conditionFindings('@user.organization_id != null', onTask).problems).toEqual(['"when" compares @user.organization_id with null, which is no value; ask whether it holds one with @user.organization_id:*'])
+    expect(conditionFindings('@user.organization_id = null', onTask).problems[0]).toContain('with NOT @user.organization_id:*')
+    expect(conditionFindings('@user.roles : staff', onTask).problems).toEqual(['"when" compares @user.roles with "staff", which is no field; quote a text value, as @user.roles : \'staff\''])
+  })
+
+  it('is refused wherever a condition is checked, not only in a tree', () => {
+    const tasks = model('tasks', [field('assignee_id', 'text'), field('organizationId', 'integer')])
+    expect(conditionProblems('@user.id = assignee_id', 'tasks', { tasks })).toEqual(['"when" compares @user.id with the text "assignee_id", not the field assignee_id; write the field first, as assignee_id = @user.id, or quote the text, as @user.id = \'assignee_id\''])
+    expect(conditionProblems('@user.organization_id != organizationId', 'tasks', { tasks }, () => false, { own: true })[0]).toContain('write the field first, as organizationId != @user.organization_id')
+    expect(conditionProblems("assignee_id = @user.id", 'tasks', { tasks })).toEqual([])
+    expect(flowStepProblems([{ call: 'check', when: '@user.id = assignee_id' }], tasks, [], () => true)[0]).toContain('write the field first, as assignee_id = @user.id')
+    const tree = Page({ title: 'x', children: RecordCard({ resource: 'tasks', recordKey: '1', children: Form({ call: 'move', submitDisabled: '@form.to = organizationId', children: Input({ name: 'to', label: 'To' }) }) }) })
+    expect(pageProblems({ name: 'x', title: 'x', tree }, { models: { tasks }, actions: () => new Set() }).join('\n')).toContain('submitDisabled: "when" compares @form.to with the text "organizationId", not the field organizationId')
   })
 })
 

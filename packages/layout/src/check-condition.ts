@@ -1,6 +1,6 @@
 import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { countedResource, parseCondition } from './condition'
-import { isReaderPath, scopeComparisons } from './condition-reader'
+import { isReaderPath, scopeComparisonProblems } from './condition-reader'
 import { isStatePath } from './state-paths'
 import { resolveFieldPath } from './field-path'
 import { sampleSlots } from './filter-slots'
@@ -36,7 +36,8 @@ const countedBy = (models: Models, resource: string | undefined, path: string) =
 export const conditionProblems = (when: string, resource: string | undefined, models: Models, checkedElsewhere: (path: string) => boolean = () => false, { own = false }: { own?: boolean } = {}): string[] => {
   const parsed = parseCondition(when)
   if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
-  return parsed.paths.filter((name) => !isReaderPath(name) && !checkedElsewhere(name)).flatMap((name) => {
+  const compared = scopeComparisonProblems(parsed.ast, (name) => resource !== undefined && resolveFieldPath(models, resource, name).ok)
+  return [...compared.problems, ...parsed.paths.filter((name) => !isReaderPath(name) && !checkedElsewhere(name) && !compared.named.has(name)).flatMap((name) => {
     // A view's condition reads records: state the app holds is the blocks', which read it where they draw
     if (isStatePath(name)) return [`"when" names "${name}", state the blocks of a page read; a view's condition reads its record`]
     const counted = countedBy(models, resource, name)
@@ -49,7 +50,7 @@ export const conditionProblems = (when: string, resource: string | undefined, mo
     if (own && resolved.steps.length > 1) return [`"when" reads "${name}" through a relation, which is read where the record is: name its own fields only`]
     const bare = parsed.bare.includes(name) ? bareFieldProblem(name, resolved.steps.at(-1)?.field) : undefined
     return bare ? [bare] : []
-  })
+  })]
 }
 
 /** Whether a caller whose `models` are all they may see can evaluate the condition: it parses and every name it uses is theirs. */
@@ -97,13 +98,12 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
   for (const slot of slots) lookup(slot.path, 'stored')
   // A scope path compared with a bare name reads the name as text: a field of the record goes first, and a text value
   // is quoted, so neither is mistaken for the other
-  const compared = scopeComparisons(parsed.ast)
-  for (const { left, right } of compared) {
-    const resolved = resolveScopePath(right, { models: input.models, scope: input.scope, params: input.params, mode: 'relations' })
-    if (resolved.ok && resolved.kind === 'field') problems.push(`"when" compares ${left} with the text "${right}", not the field ${right}; write the field first, as ${right} = ${left}, or quote the text, as '${right}'`)
-    else problems.push(`"when" compares ${left} with "${right}", which is no field; quote a text value, as ${left} = '${right}'`)
-  }
-  const bareValues = new Set(compared.map(({ right }) => right))
+  const compared = scopeComparisonProblems(parsed.ast, (name) => {
+    const resolved = resolveScopePath(name, { models: input.models, scope: input.scope, params: input.params, mode: 'relations' })
+    return resolved.ok && resolved.kind === 'field'
+  })
+  problems.push(...compared.problems)
+  const bareValues = compared.named
   // What the session says of the reader is always theirs to read
   for (const name of parsed.paths.filter((path) => !isReaderPath(path) && !bareValues.has(path))) {
     // What a form holds is no record's: a dialog's inputs, a create page's fields and their answers; nor is the page's address
