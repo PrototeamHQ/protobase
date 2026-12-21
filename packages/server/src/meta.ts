@@ -193,8 +193,8 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     // The shell's flows open theirs on no record, served beside the records' own
     const dialogs = [...recordDialogs, ...(shellParts?.dialogs ?? [])]
     // A page's own actions the caller may use, which its tree's Actions place, and the dialogs they open on no record
-    const pages = deps.pages.flatMap((page) => {
-      if (!page.actions) return prunePage(page, session.user.roles, callerAccess) ?? []
+    const servedPage = (page: PageModel): PageModel[] => {
+      if (!page.actions) return [prunePage(page, session.user.roles, callerAccess) ?? []].flat()
       const served = servedNoRecordActions(page.actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true)
       const pruned = prunePage({ ...page, actions: served.actions }, session.user.roles, { ...callerAccess, pageActions: new Set(served.actions.map((action) => action.name)) })
       if (!pruned) return []
@@ -203,7 +203,8 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       const opened = openedDialogNames(served.actions.filter((action) => placed.has(action.name)))
       for (const dialog of served.dialogs) if (opened.has(dialog.name) && !dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
       return [served.actions.length > 0 ? pruned : (({ actions: _, ...rest }) => rest)(pruned)]
-    })
+    }
+    const pages = deps.pages.flatMap(servedPage)
     // A block tree's own actions the caller may use, and the dialogs they open on no record
     // `{{@root.<field>}}` in their calls reads the record page's own record, as the caller sees its resource
     const blockActions = (actions: readonly ActionModel[], resource: string) => {
@@ -219,7 +220,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       viewWithoutHiddenSlots(withFrameFallbacks(withListPage(withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess, blockActions), callerAccess), callerAccess, allModels), callerAccess, allModels), slotModels), callerAccess, allModels), slotModels))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
-    const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined
+    const account = deps.account && !session.anonymous ? servedPage(deps.account)[0] : undefined
     // The app's own texts in the reader's language: the messages their trees name, and the labels and page titles in it
     const language = textsLanguage(deps.translations, preferred, deps.locale)
     const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : []), ...shellPages(shell)], withBlocks, dialogs) : undefined
