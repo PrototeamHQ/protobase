@@ -35,12 +35,19 @@ export const innermost = (scope: Scope): Frame | undefined => scope.stack.at(-1)
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
-// A page's form: the names of its inputs, and of its function reads and its answer, from anywhere inside it
+// What a `Show` draws when its condition fails, its `fallback` prop, as elements
+const propFallback = (node: LayoutNode): LayoutNode[] => {
+  const given = node.props.fallback
+  return (Array.isArray(given) ? given : [given]).filter(isLayoutNode)
+}
+
+// A page's form: the names of its inputs, and of its function reads and its answer, from anywhere inside it, a
+// `fallback` that draws in place of its element's children among them
 const pageFormScope = (node: LayoutNode): FormScope => {
   const inputs = new Set<string>()
   const data = new Set<string>([typeof node.props.answer === 'string' ? node.props.answer : 'answer'])
   const visit = (at: LayoutNode) => {
-    for (const child of at.children) {
+    for (const child of [...at.children, ...(at.fallback ?? []), ...propFallback(at)]) {
       if (!isLayoutNode(child)) continue
       if (!child.custom && typeof child.props.name === 'string') {
         if (formInputTypes.has(child.type)) inputs.add(child.props.name)
