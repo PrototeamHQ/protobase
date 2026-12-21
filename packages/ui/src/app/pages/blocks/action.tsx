@@ -65,7 +65,7 @@ export const ActionBlock = (block: BlockProps) => {
         </span>
       </AskAnchorProvider>
     ) : (
-      <AskAnchorProvider value={keep === undefined ? undefined : { keep }}>{button}</AskAnchorProvider>
+      <AskAnchorProvider value={ask === 'inline' ? { inline: true, ...(keep !== undefined && { keep }) } : keep === undefined ? undefined : { keep }}>{button}</AskAnchorProvider>
     )
   if (failure !== 'below' && failure !== 'before' && ran === undefined) return shown
   const said = failed !== undefined && (

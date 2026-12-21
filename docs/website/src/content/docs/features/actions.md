@@ -82,3 +82,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Step-up in the app's words](/reference/dialogs/#step-up): A flow's and a reveal's confirm-it's-you can use the app's own words, two code refusals apart, and the flow's button gives way while it asks.
 - [Rules checked as you type](/reference/dialogs/#inputs): An input can check several rules, each with its own words, on its answer trimmed and lowercased, and say the first that fails in place of its help as it is typed.
 - [A person picked as you type](/reference/dialogs/#choices-from-a-function): A dialog's searched choice can be one combobox that lists the people as they are typed, each with their details under them, and a dialog can wait to open until its reads answered.
+- [Questions asked in place](/reference/blocks/#action): An action can ask its question in the part, in place of its button, rather than in a dialog over the page.
