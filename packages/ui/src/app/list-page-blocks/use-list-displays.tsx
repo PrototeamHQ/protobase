@@ -43,6 +43,8 @@ type Input = {
   handOrder: string | undefined
   handSorting: boolean
   dragging: boolean
+  /** Whether the table drags its rows by rank (`drag.rank`), wherever the page places it. */
+  ranks: boolean
   remove: ReturnType<typeof useDeleteFlow>
   exportFlow: ReturnType<typeof useExportFlow>
   named: ReturnType<typeof useListActions>
@@ -52,7 +54,7 @@ type Input = {
 }
 
 /** A list page's displays from its one read: its table, the view's first cards, and the display the address picks. */
-export const useListDisplays = ({ model, view, address, display, rows, loaded, loadFilter, columns, displayRows, scroll, handOrder, handSorting, dragging, remove, exportFlow, named, permissions, empty: emptyInput }: Input) => {
+export const useListDisplays = ({ model, view, address, display, rows, loaded, loadFilter, columns, displayRows, scroll, handOrder, handSorting, dragging, ranks, remove, exportFlow, named, permissions, empty: emptyInput }: Input) => {
   const { set, listTo, go, href } = useAppAddress()
   const resource = model.name
   const { orderBy } = address
@@ -117,10 +119,12 @@ export const useListDisplays = ({ model, view, address, display, rows, loaded, l
   const table = rows.source?.total === 0 && !rows.error ? empty : grid
   // A change of filter or sort starts the cards again at the top
   const cardsOf = (cards: Extract<ListDisplayModel, { kind: 'cards' }>) => <ListCards key={rows.key.join(' ')} model={model} view={view} display={cards} list={cardsList} empty={empty} />
-  const firstCards = firstCardsDisplay(view)
+  // Cards the page places by themselves draw the display shown when it is cards, so one tree's reads serve both
+  const placedCards = display?.kind === 'cards' ? display : firstCardsDisplay(view)
+  const rankList = <HandSortedList model={model} view={view} field={handOrder!} filter="" columns={listColumnNames(model, view)} sort={{ value: parseSort(orderBy), onChange: (sort) => set({ orderBy: sortToOrderBy(sort) }) }} />
 
   const drawDisplay = () => {
-    if (dragging) return <HandSortedList model={model} view={view} field={handOrder!} filter="" columns={listColumnNames(model, view)} sort={{ value: parseSort(orderBy), onChange: (sort) => set({ orderBy: sortToOrderBy(sort) }) }} />
+    if (dragging) return rankList
     if (!display) return table
     if (display.kind === 'cards') return cardsOf(display)
     if (display.kind === 'map') {
@@ -131,13 +135,13 @@ export const useListDisplays = ({ model, view, address, display, rows, loaded, l
     if (display.kind === 'timeline') return <TimelineDisplay model={model} view={view} display={display} fields={loaded} filter={loadFilter} at={address.timeline} linkTo={(timeline) => listTo({ timeline })} />
     return <CustomDisplay display={display} list={displayRows} />
   }
-  const shown = handSorting ? (
+  const handSorted = (
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground">{text('dragToSort')}</p>
       <HandSortedList model={model} view={view} field={handOrder!} filter="" columns={listColumnNames(model, view)} />
     </div>
-  ) : (
-    drawDisplay()
   )
-  return { display: shown, table, cards: firstCards && cardsOf(firstCards) }
+  // Reordering by hand shows the records in their order wherever the page places its records, a table or cards of their own too
+  if (handSorting) return { display: handSorted, table: handSorted, cards: handSorted }
+  return { display: drawDisplay(), table: ranks ? rankList : table, cards: placedCards && cardsOf(placedCards) }
 }

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import { useLayoutEffect, type ComponentType } from 'react'
 import type { LayoutNode } from '@protobase/layout'
 import type { BlockProps } from '../../pages/blocks/block-props'
 import { useCard, type CardContextValue } from './card-context'
@@ -10,6 +10,9 @@ export type InCardProps = { card: CardContextValue; node: LayoutNode; className:
 export const inCard = (Draw: ComponentType<InCardProps>) => {
   const CardBlock = ({ node, className }: BlockProps) => {
     const card = useCard()
+    // It tells the card it draws, so what the card draws around its tree for it, such as the heart, follows a Show
+    const drawn = card?.drawn
+    useLayoutEffect(() => drawn?.(node.type), [drawn, node.type])
     return card ? <Draw card={card} node={node} className={className} /> : null
   }
   return CardBlock

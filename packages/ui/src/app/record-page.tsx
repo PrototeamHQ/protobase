@@ -27,7 +27,7 @@ import { MapSection } from './map/map-section'
 import { RecordChartSection } from './record-chart/record-chart-section'
 import { RecordTrendSection } from './record-trend/record-trend-section'
 import { RecordActions } from './pages/record-actions'
-import type { LayoutRecord } from './pages/record-scope'
+import { RootRecordScope, type LayoutRecord } from './pages/record-scope'
 import { FieldEditor, showsValue } from './field-editor'
 import { groupOpen, toggledOpen } from './group-open'
 import { attentionTab, shownTab, splitTabs } from './record-tabs'
@@ -506,9 +506,14 @@ const LoadedRecord = (props: LoadedRecordProps) => {
   const view = useAdminMeta().views[props.model.name]
   const tree = useMemo(() => (view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), [view?.recordPage])
   const state = useRecordPageState(props)
+  // The tree's own elements read the opened record as `@root`, as the server checked them against it
+  const { model, stored, recordKey } = props
+  const root = useMemo(() => ({ model, record: stored.record, key: recordKey, etag: stored.etag, ...(stored.permissions && { permissions: stored.permissions }) }), [model, stored, recordKey])
   return (
     <RecordPageScope value={state}>
-      <RenderNode node={tree} />
+      <RootRecordScope value={root}>
+        <RenderNode node={tree} />
+      </RootRecordScope>
     </RecordPageScope>
   )
 }

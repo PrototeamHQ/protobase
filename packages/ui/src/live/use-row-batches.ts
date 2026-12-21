@@ -8,6 +8,10 @@ import { batchesKey, loadPageBatches, pendingBatches, type Batched } from './pag
 
 type Row = Record<string, unknown>
 
+// A row with each relation as its key, where a list that names them holds `{ id, name }`, so a batch ties by the key
+const withRelationKeys = (model: ResourceModel, row: Row): Row =>
+  Object.fromEntries(Object.entries(row).map(([name, value]) => [name, model.fields[name]?.type === 'relation' && typeof value === 'object' && value !== null && 'id' in value ? (value as { id: unknown }).id : value]))
+
 type Request<R> = {
   resources: Record<string, ResourceModel>
   views: Record<string, ViewModel>
@@ -25,13 +29,14 @@ type Request<R> = {
  */
 export const useBatchesOf = <R extends Row>({ resources, views, model, batches, rows, pageSize = cardPageSize }: Request<R>): Array<Batched | undefined> | undefined => {
   const client = useClient()
-  const pages = rows === undefined || batches.length === 0 ? [] : Array.from({ length: Math.ceil(rows.length / pageSize) }, (_, index) => rows.slice(index * pageSize, (index + 1) * pageSize))
+  const keyed = rows === undefined || batches.length === 0 ? [] : rows.map((row) => withRelationKeys(model, row))
+  const pages = Array.from({ length: Math.ceil(keyed.length / pageSize) }, (_, index) => keyed.slice(index * pageSize, (index + 1) * pageSize))
   const signature = batchesPart(batches)
   const queries = useQueries({
     queries: pages.map((page) => ({
       // The rows' values the batches read by, not their keys alone, so a row whose source changes reads again
       queryKey: ['batches', model.name, signature, page.map((row) => [...model.primaryKey, ...new Set(batches.map((batch) => batch.source))].map((name) => JSON.stringify(row[name] ?? null)).join(','))],
-      queryFn: () => loadPageBatches({ client, resources, views, batches, records: [...page] }),
+      queryFn: () => loadPageBatches({ client, resources, views, batches, records: page }),
     })),
   })
   if (pages.length === 0) return

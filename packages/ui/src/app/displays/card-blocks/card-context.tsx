@@ -17,6 +17,8 @@ export type CardContextValue = {
   favorite: boolean
   /** Whether the title is the card's link; not where the card has a link of its own, as around a component's content. */
   linkedTitle: boolean
+  /** Tells the card a block of `type` draws for its record, until the cleanup it answers runs. */
+  drawn?: (type: string) => () => void
 }
 
 const CardContext = createContext<CardContextValue | undefined>(undefined)
