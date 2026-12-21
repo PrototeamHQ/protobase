@@ -61,7 +61,7 @@ const served = async (admin: AdminOptions) => {
   return { app, mcp: tokens.access_token, rest }
 }
 
-const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record', 'get_action']
+const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record', 'get_action', 'page_text']
 const writes = ['create_record', 'update_record', 'delete_record', 'batch_write', 'run_action']
 
 describe('record comments over MCP', () => {

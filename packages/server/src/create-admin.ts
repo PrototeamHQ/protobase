@@ -49,9 +49,6 @@ import { mcpServerInstructions } from './mcp/mcp-server-instructions'
 import { customStepInstructions, workflowInstructions } from './workflows/mcp/workflow-instructions'
 import { checkFlows, dialogOpeners } from './check-flows'
 import { expandConfigTrees } from './named-trees'
-import { checkCardTrees } from './view-card-trees'
-import { checkListPages } from './view-list-pages'
-import { checkRecordPages } from './view-record-pages'
 import { checkMcpWrites, rolesWithoutApproval } from './mcp/mcp-writes'
 import { withoutSessionTokens } from './better-auth/without-session-tokens'
 import { webauthnPath } from './better-auth/origins'
@@ -134,6 +131,9 @@ import { checkLiveReads } from './check-live-reads'
 import { checkPositionAfter } from './check-position-after'
 import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
+import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
+import { checkListPages, withDefaultListPages } from './view-list-pages'
+import { checkRecordPages, withDefaultRecordPages } from './view-record-pages'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
@@ -368,7 +368,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)])),
     dialogOpeners(declaredViews),
   )
-  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: viewModels, documents: documentModels } = expanded
+  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: expandedViews, documents: documentModels } = expanded
+  const viewModels = withDefaultRecordPages(withDefaultListPages(withDefaultCardTrees(expandedViews, registryModels)))
   checkShell(registry, viewModels, userMenuModel, pageModels.map((entry) => entry.name))
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
   checkBottomBars(registry, bottomBarModels, pageModels.map((entry) => entry.name), declaredRoles(auth, options.roles))
@@ -590,7 +591,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   else if (auth?.mcp && mcpAuthenticate) {
     const writes = (options.mcp !== false && options.mcp?.writes) || false
     const commented = registry.entries.filter((entry) => entry.model.comments).map((entry) => entry.name)
-    const tools = mcpTools({ db, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [] })
+    const tools = mcpTools({ db, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
     const instructions = mcpServerInstructions(options.mcp ? options.mcp.instructions : undefined, engine ? [workflowInstructions, ...(engine.customSteps ? [customStepInstructions] : [])].join('\n') : undefined)
     const approvals = mcpApprovals({ secret: async () => currentSecret(await auth.secretKey()), used: createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table')) })
     const { resource } = auth.mcp

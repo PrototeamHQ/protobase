@@ -528,7 +528,7 @@ export type ListDisplayModel =
       /**
        * A tree of layout blocks for each card's content, once per record with that record as `@root`. It reads only the
        * record's own fields, its relations' names and its lookups. The server checks it against the resource as it
-       * starts; `/meta` does not carry it.
+       * starts; `/meta` serves it, pruned for each caller.
        */
       cardTree?: BlockElementModel
       /** Where the card's further photos come from. */
@@ -1897,12 +1897,12 @@ export type ViewModel = {
   lists?: NamedListModel[]
   /**
    * A tree of layout blocks for its list page: a `ListPage` root and the list's blocks inside it. The server checks it
-   * as it starts; `/meta` does not carry it.
+   * as it starts; `/meta` serves it, pruned for each caller.
    */
   listPage?: BlockElementModel
   /**
    * A tree of layout blocks for its standard record page: a `RecordPage` root and the record page's blocks inside it.
-   * The server checks it as it starts; `/meta` does not carry it.
+   * The server checks it as it starts; `/meta` serves it, pruned for each caller.
    */
   recordPage?: BlockElementModel
 }

@@ -742,6 +742,90 @@
           "attempts",
           "failed_at"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -841,6 +925,90 @@
           "actor_id",
           "changed"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -906,6 +1074,90 @@
           "record_key",
           "author_id",
           "body"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     },
@@ -1006,6 +1258,90 @@
           "error",
           "failed_at"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -1052,6 +1388,90 @@
           "recipient",
           "topic",
           "created_at"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     },
@@ -1143,6 +1563,90 @@
           "bounce_type",
           "reason",
           "created_at"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     }

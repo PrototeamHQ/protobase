@@ -40,5 +40,35 @@ export type RecordScreenText = {
   timestamps: LabelledText[]
 }
 
-/** The state of the page a tree draws, for the text forms of its blocks. */
-export type ScreenText = { list?: ListScreenText; record?: RecordScreenText }
+/** The words a list page's and a record page's blocks read with, in the reader's language. */
+export type ScreenWords = {
+  search: string
+  sortedBy: string
+  noRecords: string
+  /** Under a list's table when it holds only its first records. */
+  firstOf: (shown: number, total: number) => string
+  nothingHere: string
+  noChanges: string
+  noComments: string
+  summary: string
+  actions: string
+}
+
+/** The words in English, which a screen without its own reads with. */
+export const englishScreenWords: ScreenWords = {
+  search: 'Search',
+  sortedBy: 'Sorted by',
+  noRecords: 'No records.',
+  firstOf: (shown, total) => `The first ${shown} of ${total}.`,
+  nothingHere: 'Nothing here yet.',
+  noChanges: 'No changes yet.',
+  noComments: 'No comments yet.',
+  summary: 'Summary',
+  actions: 'Actions',
+}
+
+/** The state of the page a tree draws, for the text forms of its blocks; `words` in the reader's language, English when omitted. */
+export type ScreenText = { list?: ListScreenText; record?: RecordScreenText; words?: ScreenWords }
+
+/** The words a screen's blocks read with. */
+export const screenWords = (screen: ScreenText | undefined) => screen?.words ?? englishScreenWords

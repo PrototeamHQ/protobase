@@ -113,5 +113,23 @@
   },
   "personal-mail": {
     "MAIL_SENDER_IN_USE": "{address} is nog het afzenderadres van records in deze app. Geef ze eerst een ander afzenderadres."
+  },
+  "assistant/page-text": {
+    "details": "Gegevens",
+    "history": "Geschiedenis",
+    "comments": "Opmerkingen",
+    "filter": "Filter",
+    "notAScreen": "Geef het adres van een lijstpagina, zoals '{ \"path\": \"/tickets\" }', of van een recordpagina, zoals '{ \"path\": \"/tickets/7\" }'.",
+    "noResource": "Er is geen resource \"{resource}\" die je mag lezen",
+    "noVersion": "page_text leest een record zoals het nu is; het kan geen eerdere versie lezen, zoals versie {version}. Geef het adres van het record zonder versie.",
+    "search": "Zoeken",
+    "sortedBy": "Gesorteerd op",
+    "noRecords": "Geen records.",
+    "firstOf": "De eerste {shown} van {total}.",
+    "nothingHere": "Hier staat nog niets.",
+    "noChanges": "Nog geen wijzigingen.",
+    "noComments": "Nog geen opmerkingen.",
+    "summary": "Samenvatting",
+    "actions": "Acties"
   }
 }

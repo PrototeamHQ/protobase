@@ -53,8 +53,8 @@ export const displays = {
    * With `card`, a tree of layout blocks for each card's content, once per record with that record as `@root`, such
    * as `<Column><Field source="title" label={false} /><ChipField source="status" /></Column>`: it holds only blocks
    * that read nothing of their own, and reads only the record's own fields, its relations' names and its lookups. The
-   * server checks it against the resource when it starts; `/meta` does not carry it, so the card stays the built-in
-   * one. `card` may instead be a component of the project or a plugin, which draws each card's content from the row of those fields
+   * server checks it against the resource when it starts; `/meta` serves it pruned for each caller, yet the app
+   * still draws the built-in card. `card` may instead be a component of the project or a plugin, which draws each card's content from the row of those fields
    * (`{ row }`); without either, or when the component throws, the card is the built-in one. With `photos`, the built-in card's
    * picture gets arrows through the `image` of the records of another resource that point at the card's record, after
    * its own `image`, ten pictures at most; they come with the list's records, so its dots mark the one shown from the
