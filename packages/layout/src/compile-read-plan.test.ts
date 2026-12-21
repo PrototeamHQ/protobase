@@ -31,6 +31,14 @@ describe('compileReadPlan', () => {
     ])
   })
 
+  it("plans a tree that starts in a row of a read, as a page action's dialog does, the same as one that starts in none", () => {
+    const tree = Page({ title: 'Task', children: RecordCard({ resource: 'tasks', recordKey: '1', children: [Field({ source: 'title' }), RelatedList({ reference: 'task_claims', target: 'task_id', children: RecordRepeater({ children: Field({ source: 'claimed_at' }) }) })] }) })
+    const inRow = compileReadPlan(tree, { models, item: true })
+    expect(inRow.problems).toEqual([])
+    expect(inRow.plan.reads.map((read) => read.fields)).toEqual(plan(tree).plan.reads.map((read) => read.fields))
+    expect(inRow.plan.reads[0]!.fields).toEqual(['id', 'title'])
+  })
+
   it('derives the fields each read draws in its scope, its key included', () => {
     const tree = Page({ title: 'Tasks', children: [openTasks(Field({ source: 'title' }), TextField({ source: 'status', emptyText: 'Owner {{owner_id}}' }))] })
     expect(reads(tree)[0]!.fields).toEqual(['id', 'owner_id', 'status', 'title'])

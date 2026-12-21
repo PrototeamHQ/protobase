@@ -404,7 +404,7 @@ export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: 
   }, { path: label(tree), scope })
   // The plan reads a tree the checks above accept
   if (problems.length === 0) {
-    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }), ...(input.data && { data: input.data }) })
+    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }), ...(input.data && { data: input.data }), ...(input.item && { item: true }) })
     problems.push(...planned.problems)
     warnings.push(...planned.warnings)
   }

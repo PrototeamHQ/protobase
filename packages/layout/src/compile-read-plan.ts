@@ -123,7 +123,8 @@ export const compileReadPlan = (tree: LayoutNode, { models, root, complete, data
     node.fallback?.forEach((child, index) => walk(child, scope, rows, list, pointerOf(pointer, 'fallback', index), typeof child === 'string' ? at : `${at} fallback={${label(child)}}`))
   }
 
-  visit(tree, treeScope(tree, root, data, item), [], undefined, '', label(tree))
+  // The rows go with the scope's stack, one per frame: a dialog on a row of a read starts in that row, which it reads none of
+  visit(tree, treeScope(tree, root, data, item), item ? [undefined] : [], undefined, '', label(tree))
   const planned = [...drafts.map(({ draft, at }) => finalRead(draft, context, at)), ...[...counts.values()].map((draft) => finalRead(draft, context, label(tree)))]
   return { plan: { reads: planned, ...(functions.length > 0 && { functions }), outside }, problems: context.problems, warnings: context.warnings }
 }
