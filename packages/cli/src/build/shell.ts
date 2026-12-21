@@ -100,11 +100,11 @@ export const installedShellDir = path.extname(uiEntry) === '.js' ? prebuiltShell
 
 /**
  * The shell `protobase build` copies into a bundle, with its source maps' folder when `sourceMaps` asks for them: the
- * prebuilt one of the installed @protobase/ui, or one built into the `scratch` folder when the CLI runs from this
- * repository's sources, so it is never older than the code, or when `internalClient` names client code to bundle in.
+ * prebuilt one of the installed @protobase/ui, or, when the CLI runs from this repository's sources, one built from
+ * them into the `scratch` folder, so it is never older than the code.
  */
-export const shellForBuild = async (sourceMaps: boolean, internalClient?: string): Promise<{ dir: string; sourceMapsDir?: string; shell: BundleShell; scratch?: string }> => {
-  if (installedShellDir && internalClient === undefined) {
+export const shellForBuild = async (sourceMaps: boolean): Promise<{ dir: string; sourceMapsDir?: string; shell: BundleShell; scratch?: string }> => {
+  if (installedShellDir) {
     if (sourceMaps && !existsSync(prebuiltShellSourceMapsDir)) throw new Error(`The installed @protobase/ui ships no source maps of its shell (${prebuiltShellSourceMapsDir}); install a version that does, or build without --source-maps`)
     const { native: _, ...shell } = await readShell(installedShellDir)
     return { dir: installedShellDir, ...(sourceMaps && { sourceMapsDir: prebuiltShellSourceMapsDir }), shell }
@@ -112,5 +112,5 @@ export const shellForBuild = async (sourceMaps: boolean, internalClient?: string
   const scratch = await mkdtemp(path.join(tmpdir(), 'protobase-shell-'))
   const dir = path.join(scratch, 'shell')
   const sourceMapsDir = sourceMaps ? path.join(scratch, 'source-maps') : undefined
-  return { dir, ...(sourceMapsDir && { sourceMapsDir }), shell: await buildShell(dir, sourceMapsDir, internalClient), scratch }
+  return { dir, ...(sourceMapsDir && { sourceMapsDir }), shell: await buildShell(dir, sourceMapsDir), scratch }
 }

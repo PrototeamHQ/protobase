@@ -34,8 +34,6 @@ export type DeployBundleInput = {
   strict?: boolean
   /** The app's own mobile signing key (`PROTOBASE_MOBILE_SIGNING_KEY`): with a mobile section, it signs the app's release.json. */
   signingKey?: KeyObject
-  /** The module of the hosting platform's own client code, which the shell is built with (./internal-client). */
-  internalClient?: string
 }
 
 // A folder of the output that a build writes, such as node_modules, is replaced only when the previous build's
@@ -51,8 +49,8 @@ const removeOwnFolder = async (outDir: string, name: string, key: 'nodeModules' 
 
 // The shell's files, without the file naming its version, which the manifest carries instead, and its source maps
 // beside its scripts when asked for.
-const copyShell = async (publicDir: string, sourceMaps: boolean, internalClient?: string) => {
-  const { dir, sourceMapsDir, shell, scratch } = await shellForBuild(sourceMaps, internalClient)
+const copyShell = async (publicDir: string, sourceMaps: boolean) => {
+  const { dir, sourceMapsDir, shell, scratch } = await shellForBuild(sourceMaps)
   try {
     await rm(publicDir, { recursive: true, force: true })
     await cp(dir, publicDir, { recursive: true, filter: (file) => path.basename(file) !== shellManifestFile })
@@ -69,7 +67,7 @@ const copyShell = async (publicDir: string, sourceMaps: boolean, internalClient?
 // paths go to the server, which Protobase version the bundle runs on, its theme, shell and migrations,
 // which icons are the project's own, the native packages the shell runs on in the mobile app, and with a mobile section
 // its app id, native plugins and whether it has native push, with a signing key the app's release.json beside the public files (writeBundleRelease), and for an app that uses or can move to Realtime the app's part of its entry in the Protobase Realtime apps file, as `realtime`, and the change model a reader of the WAL maps rows to resources by, as `changes`, and the SHA-256 of the config module, which holds every access rule, as `access`. Of the project's server config only the config folder runs at build time, to check its views against its resources.
-export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = [], sourceMaps = false, onWarning, strict = false, signingKey, internalClient }: DeployBundleInput): Promise<BundleManifest> => {
+export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = [], sourceMaps = false, onWarning, strict = false, signingKey }: DeployBundleInput): Promise<BundleManifest> => {
   const protobase = bundleProtobaseVersion(projectDir)
   await removeOwnFolder(outDir, bundleNodeModules, 'nodeModules')
   await removeOwnFolder(outDir, bundleMigrations, 'migrations')
@@ -81,7 +79,7 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   checkPageScopes(pages, models, { strict, onWarning, views })
   const packages = native.length > 0 ? await copyPackages(native, path.join(outDir, bundleNodeModules)) : []
   const publicDir = path.join(outDir, bundleLayout.public)
-  const shell = await copyShell(publicDir, sourceMaps, internalClient)
+  const shell = await copyShell(publicDir, sourceMaps)
   const migrations = await copyMigrations({ projectDir, outDir })
   for (const warning of await buildTheme({ projectDir, outFile: path.join(publicDir, bundleLayout.theme) })) onWarning?.(warning)
   const icons = await buildIcons({ projectDir, publicDir })

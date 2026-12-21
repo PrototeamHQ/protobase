@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import path from 'node:path'
-import { Command, InvalidArgumentError } from 'commander'
+import { Command, InvalidArgumentError, Option } from 'commander'
 import { registerBuckets } from './buckets/register'
 import { registerEffects } from './effects/register'
 import { databaseCommands, readsDatabaseUrl, stopOnEnd, useProjectPostgres } from './db/command-database'
@@ -140,18 +140,17 @@ program
   .option('--source-maps', 'end each script with a //# debugId= comment and write its source map, carrying the same id, beside it', false)
   .option('--strict', 'fail on what it otherwise warns of in the pages, such as a name a nearer record shadows', false)
   .action(async (opts) => {
-    const [{ buildDeployBundle }, { manifestFile }, { resolveExtensions }, { writeProjectTypes }, { readSigningKey }, { internalClientEntry }] = await Promise.all([
+    const [{ buildDeployBundle }, { manifestFile }, { resolveExtensions }, { writeProjectTypes }, { readSigningKey }] = await Promise.all([
       import('./build/deploy-bundle'),
       import('./bundle/manifest'),
       import('./project/extensions'),
       import('./project/project-types'),
       import('@protobase/server/mobile-release'),
-      import('./build/internal-client'),
     ])
     const extensions = resolveExtensions(opts.extend)
     await writeProjectTypes(process.cwd())
     const onWarning = (message: string) => process.stderr.write(`warning: ${message}\n`)
-    const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env), internalClient: internalClientEntry(process.env) })
+    const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env) })
     const packages = manifest.nodeModules ? `, ${manifest.nodeModules}/` : ''
     out(`built ${opts.out}: ${manifest.server}${packages}, ${manifest.public}/ and ${manifestFile} (api ${manifest.api.join(', ')})\n`)
   })
@@ -182,9 +181,11 @@ program
   .description("Build the admin app every bundle shares, as @protobase/ui's package and the protobase image ship it")
   .argument('<out>', 'output folder')
   .option('--source-maps <dir>', 'end each script with a //# debugId= comment and write its source map, carrying the same id, to this folder')
+  .addOption(new Option('--internal-client <file>').hideHelp())
   .action(async (outDir: string, opts) => {
-    const { buildShell } = await import('./build/shell')
-    const shell = await buildShell(path.resolve(outDir), opts.sourceMaps && path.resolve(opts.sourceMaps))
+    const [{ buildShell }, { internalClientFile }] = await Promise.all([import('./build/shell'), import('./build/internal-client')])
+    const internalClient = opts.internalClient === undefined ? undefined : internalClientFile(opts.internalClient)
+    const shell = await buildShell(path.resolve(outDir), opts.sourceMaps && path.resolve(opts.sourceMaps), internalClient)
     out(`built ${outDir}: the shell of Protobase ${shell.protobase}\n`)
   })
 
