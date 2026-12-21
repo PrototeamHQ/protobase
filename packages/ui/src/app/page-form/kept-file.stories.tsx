@@ -151,8 +151,10 @@ export const EndsInItsWords: StoryObj = {
     await userEvent.upload(canvas.getByLabelText('Spreadsheet'), sheetFile())
     expect(await canvas.findByText('12 rows in Orders')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Create' }))
-    expect(await canvas.findByRole('alert')).toHaveTextContent('Shop is created, but its spreadsheet was not imported: The upload was cut off')
-    expect(canvas.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/new-app?app=a7')
+    const alert = await canvas.findByRole('alert')
+    expect(alert).toHaveTextContent('Shop is created, but its spreadsheet was not imported: The upload was cut off')
+    // The link is in the alert too, so a screen reader reads both
+    expect(within(alert).getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/new-app?app=a7')
     expect(canvas.queryByRole('button', { name: 'Send the file again' })).toBeNull()
   },
 }
