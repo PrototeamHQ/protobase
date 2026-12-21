@@ -98,7 +98,9 @@ export const CheckFailsChecks: StoryObj = {
     const canvas = within(canvasElement)
     await userEvent.type(await canvas.findByRole('textbox', { name: /Name/ }), 'web')
     await userEvent.click(canvas.getByRole('button', { name: /^Create/ }))
-    expect(await within(canvasElement.ownerDocument.body).findByText('The checks are down for maintenance')).toBeVisible()
+    // The failure's toast says why once it has come in
+    const body = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(body.getByText('The checks are down for maintenance')).toBeVisible())
     expect(saved).toEqual([])
   },
 }
