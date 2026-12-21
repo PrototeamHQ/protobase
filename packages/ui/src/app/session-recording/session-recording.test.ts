@@ -36,13 +36,14 @@ describe('the session recorder', () => {
     await recorder.stop()
     await recorder.start(project, '9')
     expect(fake.loads()).toBe(1)
-    expect(fake.calls).toEqual([`init phc_project ${JSON.stringify(recordingOptions(project.host))}`, 'register {"consent_record":"7"}', 'opt in', 'opt out', 'reset', 'register {"consent_record":"9"}', 'opt in'])
+    expect(fake.calls).toEqual([`init phc_project ${JSON.stringify(recordingOptions(project.host))}`, 'register {"consent_record":"7"}', 'opt in', 'reset', 'opt out', 'register {"consent_record":"9"}', 'opt in'])
   })
 })
 
 describe('the recording options', () => {
   it('load no script at run time and keep password inputs and sensitive values out of recordings', () => {
     expect(recordingOptions(project.host)).toMatchObject({
+      opt_out_capturing_by_default: true,
       api_host: 'https://eu.i.posthog.com',
       disable_external_dependency_loading: true,
       session_recording: { maskInputOptions: { password: true }, blockSelector: '[data-sensitive]' },

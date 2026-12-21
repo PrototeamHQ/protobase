@@ -12,8 +12,9 @@ export const loadRecorder = async (): Promise<Client> => (await import('posthog-
 /**
  * Starts and stops recording on the page. The library loads on the first start and is set up once; each start opts
  * in, as a stop before it, on this page or an earlier one, opted out, and marks every event and recording with the id
- * of the consent record it rests on (`consent_record`), so each traces back to the choice that allowed it. Stopping opts
- * out, which ends the recording, and forgets the anonymous id, so the next person's sessions are not joined to it.
+ * of the consent record it rests on (`consent_record`), so each traces back to the choice that allowed it. Stopping
+ * forgets the anonymous id, so the next person's sessions are not joined to it, and then opts out, which ends the
+ * recording: the library's reset clears a stored opt-out, so opting out first would capture again.
  */
 export const sessionRecorder = (load: () => Promise<Client>) => {
   let client: Promise<Client> | undefined
@@ -30,8 +31,8 @@ export const sessionRecorder = (load: () => Promise<Client>) => {
     stop: async () => {
       if (!client) return
       const loaded = await client
-      loaded.opt_out_capturing()
       loaded.reset()
+      loaded.opt_out_capturing()
     },
   }
 }
