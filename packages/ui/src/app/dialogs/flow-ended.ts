@@ -11,6 +11,9 @@ export class FlowEnded extends Error {
   }
 }
 
+/** A flow's failure as `@action.<name>.error` reads it: the server's own, not the wrapper of a call that ended the flow. */
+export const reportedFailure = (error: unknown) => (error instanceof FlowEnded ? error.failure : error)
+
 type Failing = Extract<CallStep, { call: string }>
 
 /**

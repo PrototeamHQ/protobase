@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type { ActionModel } from '@protobase/schema'
 import { scopeValue, type ValueScope } from '@protobase/layout'
 import { flowBody } from '@protobase/schema/internal'
@@ -6,7 +6,10 @@ import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from '../pages/action-outcome'
 import { useReportRun } from '../state/action-runs'
-import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
+import { FlowEnded, reportedFailure, useFlowEnding } from '../dialogs/flow-ended'
+import { maskedFailure } from '../pages/action-inputs/secret-mask'
+import { flowSecrets } from '../pages/flow-secrets'
+import { MetaContext } from '../../data/meta-context'
 import { useReloadPage } from '../dialogs/reload-page'
 import { reportFlowFailure } from '../dialogs/flow-report'
 import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
@@ -38,6 +41,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const outcome = useActionOutcome()
   const endOnFailure = useFlowEnding()
   const refreshPage = useRefreshPage()
+  // Its dialogs, whose secret answers a failure never repeats; none where no meta is read, such as on the sign-in page
+  const dialogs = useContext(MetaContext)?.dialogs ?? []
   const reloadPage = useReloadPage()
   const stepUp = useStepUp()
   const [running, setRunning] = useState(false)
@@ -83,7 +88,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
         if (error instanceof StepUpDeclined) return Promise.reject(error)
         // In a dialog, which asks the person to confirm it's them, the calls go on from this one once they did
         if (!outside && strongSignInMinutes(error) !== undefined) markRefusedAt(error, { reached, rest: calls.slice(index) })
-        return endOnFailure(step, lookup, error)
+        // Its notice never repeats a secret its dialogs were given
+        return endOnFailure(step, lookup, strongSignInMinutes(error) === undefined ? maskedFailure(error, flowSecrets(action, reached, dialogs)) : error)
       })
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
@@ -106,9 +112,11 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   // An `Action` block that shows its own failure takes it
   const fail = (error: unknown) => {
     if (error instanceof StepUpDeclined) return
+    // A flow that stopped midway may have changed what its earlier calls reach: the page reads again
+    void refreshPage()
     // A flow that asks for it reports its failure, however it is then shown
     reportFlowFailure(action, error, (path) => scopeValue({ ...around, form: {}, data: {} }, path))
-    report.failed(action.name, error)
+    report.failed(action.name, reportedFailure(error))
     if (error instanceof FlowEnded || outcome.failed(error)) return
     toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
   }
@@ -135,7 +143,11 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     report.started(action.name)
     const reached = await call(calls, answers)
       .catch((error: unknown) => {
-        if (!(error instanceof StepUpDeclined)) report.failed(action.name, error)
+        if (!(error instanceof StepUpDeclined)) {
+          void refreshPage()
+          // `@action.<name>.error` holds the server's words, never a secret the dialog was given
+          report.failed(action.name, maskedFailure(reportedFailure(error), flowSecrets(action, answers, dialogs)))
+        }
         throw error
       })
       .finally(() => report.ended(action.name))

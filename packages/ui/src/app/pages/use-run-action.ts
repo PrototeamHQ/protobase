@@ -9,7 +9,7 @@ import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from './action-outcome'
 import { useReportRun } from '../state/action-runs'
-import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
+import { FlowEnded, reportedFailure, useFlowEnding } from '../dialogs/flow-ended'
 import { maskedFailure } from './action-inputs/secret-mask'
 import { flowSecrets } from './flow-secrets'
 import { useAdminMeta, usePermissions } from '../meta-gate'
@@ -69,8 +69,9 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // A flow's calls may change anything its functions reach, so once it ends the whole page is read again
   const refreshAfter = (action: ActionModel) => (action.run?.kind === 'flow' ? Promise.all([refresh(), refreshPage()]) : refresh())
   // A flow that stops midway, a later call failing or its go refused, may have changed what its earlier calls reach
+  // The page reads again on its side: the failure goes on at once, so a dialog says it, or asks for a step-up, unheld
   const refreshStopped = async (action: ActionModel, error: unknown) => {
-    if (action.run?.kind === 'flow' && !(error instanceof StepUpDeclined)) await refreshAfter(action)
+    if (action.run?.kind === 'flow' && !(error instanceof StepUpDeclined)) void refreshAfter(action)
     throw error
   }
   const { go, href } = useAppAddress()
@@ -220,7 +221,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     reportFlowFailure(action, error, (path) => scopeValue(flowScope(on, { form: {}, data: {} }), flowPath(path)))
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
-    report.failed(action.name, error)
+    report.failed(action.name, reportedFailure(error))
     // A flow a failed call ended has said so in the app's words
     if (error instanceof FlowEnded) return
     // An `Action` block that shows its own failure takes it
@@ -266,7 +267,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     // The dialog shows the failure; the page hears it too, but not a step-up the person closed
     await during(action, () =>
       perform(action, scope, answersFor(action.inputs ?? [], values, scope?.record)).catch((error: unknown) => {
-        if (!(error instanceof StepUpDeclined)) report.failed(action.name, error)
+        if (!(error instanceof StepUpDeclined)) report.failed(action.name, reportedFailure(error))
         throw error
       }),
     )
@@ -282,7 +283,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
         .catch((error: unknown) => refreshStopped(action, error))
         .catch((error: unknown) => {
           // `@action.<name>.error` never holds a secret the dialog was given; the dialog masks what it shows itself
-          if (!(error instanceof StepUpDeclined)) report.failed(action.name, maskedFailure(error, flowSecrets(action, answers, dialogs)))
+          if (!(error instanceof StepUpDeclined)) report.failed(action.name, maskedFailure(reportedFailure(error), flowSecrets(action, answers, dialogs)))
           throw error
         }),
     )
