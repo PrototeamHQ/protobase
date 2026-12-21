@@ -8,4 +8,5 @@ export const bundleSite = (dir: string, manifest: BundleLayout): ServedSite => (
   publicDir: path.resolve(dir, manifest.public),
   spa: manifest.spa,
   api: manifest.api,
+  copied: manifest.shell.paths,
 })

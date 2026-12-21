@@ -12,6 +12,8 @@ export type StaticSite = {
   // A shell of the server's own (absolute `dir`): it answers its `paths`, the root and navigations instead of the copy
   // in publicDir.
   shell?: { dir: string; paths: string[] }
+  // Without a shell of its own, the URL paths of the copy of the shell in publicDir, the manifest's `shell.paths`
+  copied?: string[]
 }
 
 const missing = ['ENOENT', 'ENOTDIR']
@@ -69,20 +71,24 @@ export const frameHeaders = { 'x-frame-options': 'DENY', 'content-security-polic
 export const framePageHeaders = { 'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' } as const
 
 /**
- * Headers of an SVG, such as the project's favicon: drawn as an icon or an image it runs nothing anyway, and opened by
- * itself it runs no script either, so a favicon holding one never runs on the app's origin. A host that serves
- * `public/` itself should send them for its `.svg` files too.
+ * Headers of every file the site serves that is not the shell's own, such as the project's theme, favicon and icons:
+ * a stylesheet, icon or image is drawn as before, and a file opened by itself, an `.svg`, `.html` or `.xml` the
+ * project's build left there among them, runs no script on the app's origin. Only the shell's files run any: the
+ * project ships no client code. A host that serves `public/` itself should send them for those files too.
  */
-export const svgHeaders = { 'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' } as const
+export const sandboxHeaders = { 'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' } as const
 
-const fileResponse = async (root: string, file: string) =>
+/** Whether the URL path `pathname` of the site is one of the shell's own files, which alone run script. */
+export const isShellFile = ({ shell, copied = [], spa }: StaticSite, pathname: string) => isUnder(shell?.paths ?? copied, pathname) || pathname === `/${spa}`
+
+const fileResponse = async (root: string, file: string, shellFile: boolean) =>
   new Response(await readFile(file), {
     headers: {
       'content-type': getMimeType(file) ?? 'application/octet-stream',
       'cache-control': cacheControl(root, file),
       ...frameHeaders,
+      ...(!shellFile && sandboxHeaders),
       ...(folders(root, file)[0] === framesFolder && framePageHeaders),
-      ...(file.toLowerCase().endsWith('.svg') && svgHeaders),
     },
   })
 
@@ -101,10 +107,11 @@ export const serveStaticSite = async (site: StaticSite, request: Request) => {
   const pathname = new URL(request.url).pathname
   const appDir = shell?.dir ?? publicDir
   const icon = pathname === faviconIcoPath ? faviconIcoFile(publicDir) : undefined
-  if (icon) return fileResponse(publicDir, icon)
+  if (icon) return fileResponse(publicDir, icon, false)
   const root = siteRoot(site, pathname)
   const file = await fileFor(root, pathname)
-  if (file) return fileResponse(root, file)
-  if (isNavigation(request)) return fileResponse(appDir, path.join(appDir, spa))
+  // The root is the shell's page; any other file is the shell's when it lies under the shell's own paths
+  if (file) return fileResponse(root, file, pathname === '/' || isShellFile(site, pathname))
+  if (isNavigation(request)) return fileResponse(appDir, path.join(appDir, spa), true)
   return new Response('Not Found', { status: 404 })
 }
