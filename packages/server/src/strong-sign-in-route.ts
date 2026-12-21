@@ -7,9 +7,17 @@ import type { AdminEnv, Session } from './types'
 
 const strongAt = async (session: Session) => (session.anonymous || !session.signIn || session.signIn.staff || session.client ? undefined : await session.signIn.strongAt?.())
 
-/** `GET /`: `{ at }`, the ISO time of the caller's last strong sign-in, or `null` without one. No cache may keep it. */
-export const strongSignInRoutes = () => {
+/**
+ * `GET /`: `{ at, age }`, the ISO time of the caller's last strong sign-in and how many milliseconds ago that was by the
+ * server's clock, so a browser whose clock is off counts from when the answer came; `{ at: null }` without one. No
+ * cache may keep it.
+ */
+export const strongSignInRoutes = (now: () => number = Date.now) => {
   const app = new Hono<AdminEnv>()
-  app.get('/', async (c) => c.json({ at: (await strongAt(c.get('session')))?.toISOString() ?? null }, 200, { 'Cache-Control': 'no-store' }))
+  app.get('/', async (c) => {
+    const at = await strongAt(c.get('session'))
+    const body = at ? { at: at.toISOString(), age: Math.max(0, now() - at.getTime()) } : { at: null }
+    return c.json(body, 200, { 'Cache-Control': 'no-store' })
+  })
   return app
 }
