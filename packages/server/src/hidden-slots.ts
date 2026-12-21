@@ -4,8 +4,11 @@ import { fillPlaceholders, parseTemplatePath } from '@protobase/schema/internal'
 
 type Models = Readonly<Record<string, ResourceModel>>
 
-/** Every resource's model, in which a slot's name is found, and the caller's, whose fields they may read. */
-export type SlotModels = { all: Models; readable: Models }
+/**
+ * Every resource's model, in which a slot's name is found, and the caller's, whose fields they may read. On a create
+ * page, `form` names the fields a `@form.<name>` may read: every field of the resource, and those the caller may give.
+ */
+export type SlotModels = { all: Models; readable: Models; form?: { all: ReadonlySet<string>; given: ReadonlySet<string> } }
 
 // The resources of the records around a place, outermost first: the tree's own record, then each a block pushes; an
 // item or a function's answer has none, as no model describes it
@@ -20,6 +23,8 @@ const kept = (text: string, contexts: Array<string | undefined>, models: SlotMod
   if (!path) return true
   // A field shown in the reader's own time, `@local.<format>.<field>`, names that field of the nearest record
   if (path.kind === 'data' && path.variable === 'local') return path.names[1] === undefined || bareKept(path.names[1], contexts, models)
+  // On a create page, the answer a field of it holds, which only a caller who may give that field has
+  if (path.kind === 'data' && path.variable === 'form' && models.form && path.names[0] !== undefined) return !models.form.all.has(path.names[0]) || models.form.given.has(path.names[0])
   if (path.kind === 'data') return path.variable !== 'root' || path.names.length === 0 || (contexts[0] !== undefined && reads(models.readable, contexts[0], path.names[0]!))
   const [name] = path.names
   if (name === undefined) return true

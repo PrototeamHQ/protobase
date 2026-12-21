@@ -229,7 +229,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     // The create form from the translated view, so the default one's sections read as the view's do, in the reader's language
     const createText = createPageText(deps.locale ?? pickLocale(preferred))
     const createModels = Object.fromEntries(visible.map((access) => [access.entry.name, createModel(access)]))
-    const shownViews = translatedViews.map((view) => withCreatePage(view, callerAccess, createModels, { details: createText('details'), otherFields: createText('otherFields') }))
+    const shownViews = translatedViews.map((view) => withCreatePage(view, callerAccess, createModels, { details: createText('details'), otherFields: createText('otherFields') }, slotModels))
     const shown = (item: UserMenuItemModel | BottomBarItemModel) =>
       item.kind === 'link' || item.kind === 'search' || (item.kind === 'resource' ? visible.some((access) => access.entry.name === item.resource) || prompted.has(item.resource) : pages.some((page) => page.name === item.page))
     const bar = bottomBarFor(deps.bottomBars, activeRole(session))
