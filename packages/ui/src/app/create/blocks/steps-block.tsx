@@ -48,7 +48,7 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
   useEffect(() => {
     if (firstRefused === -1 || (index !== -1 && refused(steps[index]!))) return
     go(at(firstRefused), { replace: true })
-  }, [refusedKey])
+  }, [refusedKey, form?.refusals])
   if (!session) return <Problem>{text('outsideCreate', { type: 'Steps' })}</Problem>
   const shown = index === -1 ? undefined : steps[index]
   return (

@@ -139,7 +139,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const [errors, setErrors] = useState<Record<string, ProblemError>>({})
   const [data, setData] = useState<Record<string, unknown>>({})
   const [labels, setLabels] = useState<Record<string, string>>({})
-  // How many creates the server turned down for their fields
+  // How many creates were turned down for their answers, by the form or the server
   const [rejections, setRejections] = useState(0)
   const ref = useFocusFirstInvalid<HTMLFormElement>(rejections)
   const [touched, setTouched] = useState(false)
@@ -273,8 +273,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     }
     // So is how many, out of range, under its input, which a form in steps moves to; and what the form's checks find
     // wrong with the answers as they are now
-    if (countProblem && counted) {
-      setErrors((known) => ({ ...known, [counted.name]: { code: 'count', field: counted.name, message: countProblem } }))
+    if (countProblem) {
       setRejections((count) => count + 1)
       return false
     }
@@ -284,7 +283,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
         (error: unknown) => ({ error }),
       )
       // A check that failed says why as a failed create does, and sends nothing
-      if ('error' in checked) return feedback.run(() => Promise.reject(checked.error))
+      if ('error' in checked) return feedback.run(() => Promise.reject(checked.error), { checking: true })
       if (Object.keys(checkProblems(checked.answer)).length > 0) {
         setRejections((count) => count + 1)
         return false
@@ -380,7 +379,9 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
 
   const counting = counted ? { [counted.name]: count } : {}
   const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name) => [name, formValue(current[name])])), ...counting }), [JSON.stringify(names.map((name) => formValue(current[name]))), count])
-  const refused = useMemo(() => new Set(Object.keys(errors)), [errors])
+  // How many it makes, out of range once Create was pressed, is refused until it is put right
+  const refusedCount = submitted && counted && countProblem ? { [counted.name]: countProblem } : {}
+  const refused = new Set([...Object.keys(errors), ...Object.keys(refusedCount)])
   // A check's problems with no field of the form show above it once Create was pressed
   const elsewhere = Object.entries(problems).flatMap(([name, message]) => (names.includes(name) || name === counted?.name ? [] : [message]))
   const message = feedback.message ?? (submitted && elsewhere.length > 0 ? elsewhere.join(' ') : undefined)
@@ -395,10 +396,10 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     sending: busy,
     failed: feedback.message !== undefined,
     sent: false,
-    errors: Object.fromEntries(Object.entries(errors).map(([name, problem]) => [name, problem.message])),
+    errors: { ...Object.fromEntries(Object.entries(errors).map(([name, problem]) => [name, problem.message])), ...refusedCount },
     has: Object.fromEntries(names.map((name) => [name, !isEmptyValue(current[name])])),
   }
-  const form: RecordForm = { values: formValues, data, refused, problemOf, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable, state }
+  const form: RecordForm = { values: formValues, data, refused, refusals: rejections, problemOf, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable, state }
 
   return { ref, sections, set, fill, submit, touched, saving: busy, message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
 }

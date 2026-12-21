@@ -19,6 +19,8 @@ export type RecordForm = {
   problemOf?: (name: string) => string | undefined
   /** The fields the server turned down on the last save, which a step that holds one marks. */
   refused: ReadonlySet<string>
+  /** How many times a create was turned down for its answers, so a form in steps moves to one to put right each time. */
+  refusals?: number
   /** One field, labelled, with its field type's editor bound to the form; `null` for a field the form does not have. */
   input: (name: string, shown?: FieldShown) => ReactNode
   /** Keeps an answer under its name. */
