@@ -26,4 +26,13 @@ describe('a Refresh in a record page', () => {
     expect(recordPageForCaller(page("status = 'active'"), 'subscriptions', without)).toEqual(RecordPage({ children: [RecordTitle({}), RecordColumns({ children: [RecordMain({}), RecordSidebar({})] })] }))
     expect(recordPageForCaller(page(), 'subscriptions', without)).toEqual(page())
   })
+
+  it('reads its until as it reads its when, so a caller who cannot read it gets what it holds, not a blank page', () => {
+    const until = RecordPage({ children: [RecordTitle({}), Refresh({ every: 5, until: "status = 'canceled'", children: RecordColumns({ children: [RecordMain({}), RecordSidebar({})] }) })] })
+    const { status: _hidden, ...fields } = models.subscriptions!.fields
+    const without = { ...models, subscriptions: { ...models.subscriptions!, fields } }
+    expect(recordPageForCaller(until, 'subscriptions', without)).toEqual(RecordPage({ children: [RecordTitle({}), RecordColumns({ children: [RecordMain({}), RecordSidebar({})] })] }))
+    const wrong = RecordPage({ children: [Refresh({ every: 5, until: 'nope = 1', children: RecordColumns({ children: [RecordMain({}), RecordSidebar({})] }) })] })
+    expect(recordPageRefreshProblems(wrong, 'subscriptions', models)).toEqual(['<RecordPage> › <Refresh>: unknown field "nope" on subscriptions'])
+  })
 })
