@@ -2108,11 +2108,13 @@ export type TitleFromModel =
        * for a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
        */
       members?: string
+      /** Never set on a title the caller can read. */
       unreadable?: undefined
     }
   | {
       /** None: `/meta` names no field to a caller who cannot read the reader field, whose records it titles by key. */
       fields: []
+      /** Marks a title the caller cannot read. */
       unreadable: true
     }
 
