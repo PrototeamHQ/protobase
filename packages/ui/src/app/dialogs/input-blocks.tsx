@@ -113,30 +113,11 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   // While one of its value's lines holds it shows and sends that value, greyed; what was typed comes back after
   const heldValue = value === undefined ? undefined : lineOf(value, (path) => scopeValue(scope, path))
   const holds = heldValue !== undefined || (disabled !== undefined && holdsOn(disabled, (path) => scopeValue(scope, path)))
-  // What was typed is kept as the hold starts, not as its value changes while it holds, which would keep a held value
-  const typedBefore = useRef<unknown>(undefined)
-  const holding = useRef(false)
-  const choose = useRef(input.choose)
-  choose.current = input.choose
-  useEffect(() => {
-    if (heldValue === undefined) {
-      if (holding.current) choose.current(typedBefore.current)
-      holding.current = false
-      return
-    }
-    if (!holding.current) typedBefore.current = input.value
-    holding.current = true
-    choose.current(heldValue)
-    // Only a change of whether it holds, or of the value it holds, moves the value
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heldValue])
-  // Gone while it holds, it gives back what was typed
-  useEffect(
-    () => () => {
-      if (holding.current) choose.current(typedBefore.current)
-    },
-    [],
-  )
+  const hold = useRef(input.hold)
+  hold.current = input.hold
+  const holding = heldValue !== undefined
+  // The form holds the value over what was typed, which is the answer again once it no longer does, or the input goes
+  useEffect(() => (holding ? hold.current(heldValue) : undefined), [holding, heldValue])
   // As a card, the box, its label and its help sit in one bordered label, so a press anywhere on it ticks the box
   if (type === 'checkbox' && look === 'card') {
     return (
@@ -210,6 +191,18 @@ const isFunctionChoices = (choices: ChoiceInputProps['choices']): choices is Fun
 const fixedChoices = (choices: ChoiceInputProps['choices'], scope: ValueScope) => (isFunctionChoices(choices) ? [] : formChoices(filledValue(scope, choices, wholePlaceholder)))
 
 
+// An answer from the page's address is text until the choices are known: it then becomes its choice's own id, such as a number
+const useOwnIds = (input: ReturnType<typeof useFormInput>, choices: readonly FormChoice[]) => {
+  const own = (value: unknown) => choices.find((choice) => String(choice.id) === String(value))?.id ?? value
+  const value = Array.isArray(input.value) ? input.value.map(own) : own(input.value)
+  const differs = input.chosen && JSON.stringify(value) !== JSON.stringify(input.value)
+  const choose = useRef(input.choose)
+  choose.current = input.choose
+  useEffect(() => {
+    if (differs) choose.current(value)
+  }, [differs, JSON.stringify(value)])
+}
+
 // The choice of `value`, by its text, so a number chosen by its text stays the choice's own id
 const choiceOf = (choices: FormChoice[], value: string) => choices.find((choice) => String(choice.id) === value)
 
@@ -237,6 +230,7 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const [picked, setPicked] = useState('')
   const fromFunction = useFunctionChoices(isFunctionChoices(choice.choices) ? choice.choices : undefined, scope, field.label, combobox ? picker.text : undefined)
   const choices = fromFunction ? fromFunction.choices : fixedChoices(choice.choices, scope)
+  useOwnIds(input, choices)
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
   if (combobox && isFunctionChoices(choice.choices)) {
     const searched = choice.choices
@@ -316,6 +310,7 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
 export const SegmentedBlock = ({ node, className }: BlockProps) => {
   const { props, scope, input, field } = useInput(node)
   const choices = fixedChoices((props as ChoiceInputProps).choices, scope)
+  useOwnIds(input, choices)
   return (
     <div className={className}>
       <Field {...field}>
@@ -346,6 +341,7 @@ export const ChecklistBlock = ({ node, className }: BlockProps) => {
   const { scope, input, field } = useInput(node, (inner) => (props.all ? { every: fixedChoices(props.choices, inner).map((choice) => choice.id) } : {}))
   const paged = usePagedFunctionChoices(functionChoicesOf(node), scope)
   const choices = paged?.choices ?? fixedChoices(props.choices, scope)
+  useOwnIds(input, choices)
   const ticked = new Set(Array.isArray(input.value) ? input.value.map(String) : [])
   // Boxes by their text, as the checklist draws them, back to the ids the form holds
   const tick = (names: string[]) => input.choose(choices.filter((choice) => names.includes(choice.name)).map((choice) => choice.id))

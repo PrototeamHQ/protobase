@@ -7,10 +7,13 @@ import { useLoadPage } from './reload-page'
 /** Opens `href` in a new tab that gets neither the app's window nor its address. */
 const newTab = (href: string) => window.open(href, '_blank', 'noopener,noreferrer')
 
+/** A place a go step led to that is none it may go to, in the app's words, with which nothing opened. */
+export class GoRefused extends Error {}
+
 /**
  * Goes where a flow's go step says, its slots read through `lookup`: an address in the app, or a URL that turns out an
  * `https:` or `mailto:` one, left for in place, or a path of the app, which the router follows; with `newTab`, in a new tab. Any
- * other place, such as a `javascript:` URL a call answered, is refused with an error and nothing opens.
+ * other place, such as a `javascript:` URL a call answered, is refused with a `GoRefused` and nothing opens.
  */
 export const useFlowGo = () => {
   const { go, href, open } = useAppAddress()
@@ -27,7 +30,7 @@ export const useFlowGo = () => {
       return
     }
     const target = goTarget(goText(step.go, lookup), { mail: true })
-    if (!target) throw new Error(text('goRefused'))
+    if (!target) throw new GoRefused(text('goRefused'))
     if ('path' in target) {
       if (step.newTab) newTab(target.path)
       else if (step.reload) load(target.path, step.replace === true)

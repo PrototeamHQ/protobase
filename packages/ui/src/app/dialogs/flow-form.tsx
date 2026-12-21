@@ -28,7 +28,11 @@ type FlowForm = {
   errorsPlaced: boolean
   /** The title over the errors no input claims, such as a page form's `errorTitle`. */
   errorTitle?: string
+  /** What was chosen in each input, without the defaults `values` holds for the rest. */
+  chosen: Readonly<Record<string, unknown>>
   choose: (name: string, value: unknown) => void
+  /** Holds an input at a value while something else decides it, over what was chosen, which it holds again once let go. */
+  hold: (name: string, value: unknown) => () => void
   /** Takes back what was chosen in an input, which then holds its `defaultValue` again, as a change of it. */
   clear: (name: string) => void
   register: (name: string, input: Omit<Registered, 'drawn'>) => () => void
@@ -93,6 +97,8 @@ export type FlowFormHandle = {
   /** What the person chose, without the defaults the rest of `values` holds, which Back keeps and nothing more. */
   chosen: Readonly<Record<string, unknown>>
   data: Readonly<Record<string, unknown>>
+  /** Whether a read's problem is open, such as a file refused, with which nothing is sent whatever button is pressed. */
+  refused: boolean
   /** Whether an input's check or a read's problem is open, which holds the dialog's button; a call's errors do not. */
   blocked: boolean
   /** Whether a function read is still reading, which holds the button too, so no answer goes out with an older read's. */
@@ -115,14 +121,18 @@ export type FlowFormHandle = {
 /** How a form's last send went: `sending` while its calls run, then `failed` or `sent` until an answer changes. */
 export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
 
-// Two answers are the same when both are empty, such as a cleared text and none at all, or when they hold the same
-const sameAnswer = (one: unknown, other: unknown) => (!isAnswer(one) && !isAnswer(other)) || JSON.stringify(one) === JSON.stringify(other)
+// Two answers are the same when both are empty, such as a cleared text and none at all, or when they hold the same, a
+// number and its text among them, as an answer from the page's address is text until its input's choices are known
+const sameAnswer = (one: unknown, other: unknown) => (!isAnswer(one) && !isAnswer(other)) || answerText(one) === answerText(other)
+const answerText = (answer: unknown) => JSON.stringify(answer, (_, value: unknown) => (typeof value === 'number' ? String(value) : value))
+
 /**
  * The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it
  * opened, by input. With `keepRefusal`, a call's refusal stays while answers change, until the next send.
  */
 export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; errorTitle?: string; keepRefusal?: boolean; children: (handle: FlowFormHandle) => ReactNode }) => {
   const [chosen, setChosen] = useState<Record<string, unknown>>(() => ({ ...given }))
+  const [held, setHeld] = useState<Record<string, unknown>>({})
   const [inputs, setInputs] = useState<ReadonlyMap<string, Registered>>(() => treeInputs(tree))
   const [data, setData] = useState<Record<string, unknown>>({})
   const [sources, setSources] = useState<ErrorSources>({ checks: [], reads: {}, call: [] })
@@ -130,7 +140,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
   const [busyReads, setBusyReads] = useState<ReadonlySet<string>>(new Set())
   const [send, setSend] = useState<SendState>('idle')
 
-  const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
+  const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(held, name) ? held[name] : Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen, held])
   const secrets = useMemo(() => new Set(secretInputNames(tree)), [tree])
   const shown = useMemo(() => withoutSecrets(values, secrets), [values, secrets])
   // The secret answers as they are now: a call's or a read's error that repeats one shows discs in its place
@@ -168,6 +178,17 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
     (name: string) => {
       setChosen(({ [name]: _, ...rest }) => rest)
       changed(name)
+    },
+    [changed],
+  )
+  const hold = useCallback(
+    (name: string, value: unknown) => {
+      setHeld((current) => ({ ...current, [name]: value }))
+      changed(name)
+      return () => {
+        setHeld(({ [name]: _, ...rest }) => rest)
+        changed(name)
+      }
     },
     [changed],
   )
@@ -222,12 +243,13 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
   // `@form.<state>` reads this store, so a block that reads one draws again when that one changes, not on every key
   const stores = useFormStateStore(formState)
 
-  const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, clear, register, placeErrors, answered, readFailed, reading }
+  const form: FlowForm = { values, chosen, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, hold, clear, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
     chosen,
     data,
     // A browser's own check holds nothing, so pressing again moves the focus to it and says it again, as the browser does
+    refused: holdsButton({ ...sources, checks: [] }, new Set(drawn.keys())),
     blocked: holdsButton({ ...sources, checks: sources.checks.filter((error) => error.field === undefined || !drawn.get(error.field)?.native) }, new Set(drawn.keys())),
     busy: busyReads.size > 0,
     complete: refused.length === 0,
@@ -292,7 +314,7 @@ export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
       }),
     [register, name, fallback, label, required, type, matches, all, pattern, patternText, minLength, minLengthText, requiredText, emailText, rules, checkAs, starting, takesRefusal, native],
   )
-  return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [], refused: form.errors.refused?.input === name ? form.errors.refused.errors : [] }
+  return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, chosen: Object.hasOwn(form.chosen, name), choose: (value: unknown) => form.choose(name, value), hold: (value: unknown) => form.hold(name, value), errors: form.errors.byInput[name] ?? [], refused: form.errors.refused?.input === name ? form.errors.refused.errors : [] }
 }
 
 /**

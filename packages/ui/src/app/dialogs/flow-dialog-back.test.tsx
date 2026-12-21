@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Dialog, Input } from '@protobase/layout'
 import type { CallStep, FlowAnswers } from './flow-steps'
@@ -42,6 +43,43 @@ describe('Back in a flow dialog', () => {
     await press('Link')
     expect(sent.at(-1)).toEqual({ call: 'link-repo', form: { repository: 'site', branch: 'develop' } })
     expect(done).toHaveBeenCalledOnce()
+    await unmount()
+  })
+  it('keeps nothing of a value that only another answer held the input at', async () => {
+    const sent: Sent[] = []
+    const email = Input({ name: 'email', label: 'Email', value: [{ text: '{{@data.check.default_branch}}@lab.example', when: "@data.check.default_branch = 'main'" }] })
+    const trees = {
+      repository: Dialog({ title: 'Repository', submit: [{ text: 'Next' }], children: Input({ name: 'repository', label: 'Repository' }) }),
+      owner: Dialog({ title: 'Owner', submit: [{ text: 'Link' }], back: 'Back', children: email }),
+    }
+    const { unmount } = await mount(flow([{ dialog: 'repository' }, { call: 'check-repo', name: 'check' }, { dialog: 'owner' }, { call: 'link-repo' }]), trees, runner(sent))
+    await type('Repository', 'shop')
+    await press('Next')
+    expect(input('Email')?.value).toBe('main@lab.example')
+    await press('Back')
+    await type('Repository', 'site')
+    await press('Next')
+    expect(input('Email')?.value).toBe('')
+    await press('Link')
+    expect(sent.at(-1)?.form.email).toBeUndefined()
+    await unmount()
+  })
+
+  it('sends a held value, and what was typed before it was held once it no longer is', async () => {
+    const sent: Sent[] = []
+    const inputs = [Input({ name: 'myself', label: 'Myself', type: 'checkbox' }), Input({ name: 'email', label: 'Email', value: [{ text: 'ana@lab.example', when: '@form.myself = true' }] })]
+    const { unmount } = await mount(flow([{ dialog: 'owner' }, { call: 'link-repo' }]), { owner: Dialog({ title: 'Owner', submit: [{ text: 'Link' }], stays: '@form.myself = true', children: inputs }) }, async (calls, answers) => {
+      await runner(sent)(calls, answers)
+      throw new Error('Not now')
+    })
+    const tick = () => act(async () => input('Myself')!.click())
+    await type('Email', 'bo@lab.example')
+    await tick()
+    await press('Link')
+    await tick()
+    expect(input('Email')?.value).toBe('bo@lab.example')
+    await press('Link')
+    expect(sent.map(({ form }) => form.email)).toEqual(['ana@lab.example', 'bo@lab.example'])
     await unmount()
   })
 })

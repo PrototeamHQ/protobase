@@ -30,3 +30,26 @@ describe('a flow dialog that stays open on what its calls answered', () => {
     await unmount()
   })
 })
+
+describe('Enter in the one input of a flow dialog', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it.each([
+    ['sends nothing while its button does not draw', '@form.search = \'ready\'', 'x', []],
+    ['sends it while its button draws', '@form.search = \'ready\'', 'ready', ['link-repo']],
+  ])('%s', async (_, when, typed, calls) => {
+    const sent: string[] = []
+    const runner = async (steps: CallStep[], answers: FlowAnswers) => {
+      for (const step of steps) if ('call' in step) sent.push(step.call)
+      return answers
+    }
+    const { unmount } = await mount(flow([{ dialog: 'pick' }, { call: 'link-repo' }]), { pick: Dialog({ title: 'Pick', submit: [{ text: 'Link' }], button: when, children: Input({ name: 'search', label: 'Search' }) }) }, runner)
+    await type('Search', typed)
+    await act(async () => void document.querySelector('form')!.requestSubmit())
+    await settle()
+    expect(sent).toEqual(calls)
+    await unmount()
+  })
+})

@@ -77,8 +77,21 @@ const HoldsOr = ({ when, without, children }: { when: string; without: ReactNode
 // The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
 type SurfaceProps = { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; closeButton?: { focus?: boolean }; keepFocus?: boolean; children: ReactNode }
 
-// Held hidden, its reads running, until they answered, as a dialog that opens once its server is read; then the dialog
-const AskSurface = ({ hidden = false, ...props }: SurfaceProps & { hidden?: boolean }) => (hidden ? <div hidden>{props.children}</div> : <OpenSurface {...props} />)
+// Held hidden, its reads running, until they answered, as a dialog that opens once its server is read; then the dialog,
+// for good, as a read that runs again closes no dialog someone is in
+const AskSurface = ({ hidden = false, ...props }: SurfaceProps & { hidden?: boolean }) => {
+  const [opened, setOpened] = useState(!hidden)
+  if (!hidden && !opened) setOpened(true)
+  return opened ? <OpenSurface {...props} /> : <div hidden>{props.children}</div>
+}
+
+// Runs `send`, a button's press again once the person confirmed it's them, as soon as the dialog's reads have answered
+const SendOnceRead = ({ busy, send }: { busy: boolean; send: () => void }) => {
+  useEffect(() => {
+    if (!busy) send()
+  }, [busy])
+  return null
+}
 
 const OpenSurface = ({ anchor, title, description, onClose, actions, closeButton, keepFocus, children }: SurfaceProps) => {
   const desktop = useIsDesktop()
@@ -113,6 +126,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   // What a confirmed step-up presses again: the button that was refused, the dialog's own or one beside it by its
   // place, pressed as it draws now, with what is answered now
   const refused = useRef<'own' | number>(undefined)
+  const [confirmed, setConfirmed] = useState(false)
   const toast = useToast()
   // An Action that asks in a popover drops the dialog from its button; what the dialog holds asks in its own way again
   const anchor = useAskAnchor()
@@ -189,10 +203,13 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         }
         const submit = async () => {
           if (sending.current) return
+          if (form.busy) return
           refused.current = 'own'
           setFailure(undefined)
-          if (form.busy || mailbox.blocked) return
+          if (mailbox.blocked) return
           if (!form.check()) return focusRefused()
+          // A read's refusal, such as of a file, holds a ChoiceButton's press as it holds the dialog's own button
+          if (form.refused) return
           sending.current = true
           setRunning(true)
           form.report('sending')
@@ -257,14 +274,13 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         }
         // A button beside the dialog's own runs its calls with what the dialog holds, its secrets included, and the dialog stays open
         const press = async (at: number) => {
-          if (sending.current) return
+          if (sending.current || form.busy) return
           const button = part.buttons[at]!
           refused.current = at
           setFailure(undefined)
           setPressed(undefined)
           setPressFailed(undefined)
           // One that sends without the inputs' checks, such as a test, skips them, as a button outside a form would
-          if (form.busy) return
           if (button.checks !== false && !form.check()) return focusRefused()
           sending.current = true
           setPressing(at)
@@ -382,7 +398,16 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             }
           >
             {/* Beside the form, which it is no part of: it has a form of its own for the authenticator's code */}
-            {stepUp !== undefined && <ConfirmSignIn minutes={stepUp} purpose="change" onConfirmed={() => void (typeof refused.current === 'number' ? press(refused.current) : submit())} />}
+            {stepUp !== undefined && <ConfirmSignIn minutes={stepUp} purpose="change" onConfirmed={() => setConfirmed(true)} />}
+            {confirmed && (
+              <SendOnceRead
+                busy={form.busy}
+                send={() => {
+                  setConfirmed(false)
+                  void (typeof refused.current === 'number' ? press(refused.current) : submit())
+                }}
+              />
+            )}
             {/* The form checks its answers itself and words what it refuses, under each input */}
             <form
               id={formId}
@@ -392,6 +417,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 event.preventDefault()
                 // Stayed open on what its calls answered, it has only Close: Enter in an input sends nothing again
                 if (stayed) return
+                // Enter in the one input of a dialog sends it only as its own button would, not while that does not draw or is held
+                const own = [...event.currentTarget.elements].find((element) => element instanceof HTMLButtonElement && element.hasAttribute('data-own-submit'))
+                if (!(event.nativeEvent as SubmitEvent).submitter && (!own || (own as HTMLButtonElement).disabled)) return
                 void submit()
               }}
             >
