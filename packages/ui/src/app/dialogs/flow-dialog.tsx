@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { FormButton } from '../state/form-button'
 import { useStateValues } from '../state/use-state-values'
 import type { DialogProps } from '@protobase/layout'
-import { fillProps, lineOf, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
+import { fillProps, lineOf, scopeValue, secretInputNames, walkTree, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
@@ -27,7 +27,7 @@ import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
 import { useDialogOpen } from '../state/page-state'
-import { FlowFormProvider, useFlowForm, withoutSecrets } from './flow-form'
+import { FlowFormProvider, useFlowForm, withoutSecrets, type FlowFormHandle } from './flow-form'
 import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
 import { reportFlowFailure } from './flow-report'
 
@@ -73,7 +73,12 @@ const OwnButtonWhen = ({ when, without, children }: { when: string | undefined; 
 const HoldsOr = ({ when, without, children }: { when: string; without: ReactNode; children: ReactNode }) => <>{useHolds(when) ? children : without}</>
 
 // The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
-const AskSurface = ({ anchor, title, description, onClose, actions, closeButton, keepFocus, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; closeButton?: { focus?: boolean }; keepFocus?: boolean; children: ReactNode }) => {
+type SurfaceProps = { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; closeButton?: { focus?: boolean }; keepFocus?: boolean; children: ReactNode }
+
+// Held hidden, its reads running, until they answered, as a dialog that opens once its server is read; then the dialog
+const AskSurface = ({ hidden = false, ...props }: SurfaceProps & { hidden?: boolean }) => (hidden ? <div hidden>{props.children}</div> : <OpenSurface {...props} />)
+
+const OpenSurface = ({ anchor, title, description, onClose, actions, closeButton, keepFocus, children }: SurfaceProps) => {
   const desktop = useIsDesktop()
   // Open over the page, which `@dialog.open` reads
   useDialogOpen()
@@ -138,6 +143,11 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const holdsCancel = (model.tree as LayoutNode).props.holdCancel === true
   // One that stays open once its calls ran shows what they answered, with Close alone
   const stays = (model.tree as LayoutNode).props.stays as boolean | string | undefined
+
+  // A dialog that opens once its reads answered: every FunctionData of its tree has an answer and none still reads
+  const waits = (model.tree as LayoutNode).props.opensAfterRead === true
+  const readNames = useMemo(() => (waits ? functionReadNames(model.tree as LayoutNode) : []), [waits, model.tree])
+  const opened = (form: FlowFormHandle) => !waits || (!form.busy && readNames.every((name) => Object.hasOwn(form.data, name)))
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
@@ -244,6 +254,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         const leading = first.length > 0 && <span className="flex flex-wrap gap-2 sm:mr-auto">{first}</span>
         return (
           <AskSurface
+            hidden={!opened(form)}
             anchor={anchor}
             title={String(root.props.title)}
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
@@ -329,3 +340,12 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
 
 // Its children while the form's state `path` holds, such as a more button's line while the form stays as it sent
 const WhileState = ({ path, children }: { path: string; children: ReactNode }) => (useStateValues([path])(path) === true ? <>{children}</> : null)
+
+// The names of a dialog's own function reads
+const functionReadNames = (tree: LayoutNode) => {
+  const names: string[] = []
+  walkTree(tree, (node) => {
+    if (!node.custom && node.type === 'FunctionData' && typeof node.props.name === 'string') names.push(node.props.name)
+  })
+  return names
+}
