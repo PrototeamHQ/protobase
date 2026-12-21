@@ -1,4 +1,5 @@
 import type { BlockElementModel, ListDisplayModel, ListModel, ViewModel } from '@protobase/schema'
+import { tableDisplay } from '@protobase/schema/internal'
 
 /**
  * A frame a view puts in a slot of its own: a list display's, its own list's or a named one's, which draws the list's
@@ -23,18 +24,19 @@ export const frameSlots = (view: ViewModel): FrameSlot[] => [
 
 type FrameMap = (element: BlockElementModel, root?: string) => BlockElementModel | undefined
 
-// A display whose frame `map` leaves out goes with it
-const mapListFrames = (list: ListModel, map: FrameMap): ListModel =>
-  list.displays
-    ? {
-        ...list,
-        displays: list.displays.flatMap((display): ListDisplayModel[] => {
-          if (display.kind !== 'frame') return [display]
-          const frame = map(display.frame)
-          return frame ? [{ ...display, frame }] : []
-        }),
-      }
-    : list
+// A display whose frame `map` leaves out goes with it, and the list then opens as one that names no such display does
+const mapListFrames = (list: ListModel, map: FrameMap): ListModel => {
+  if (!list.displays) return list
+  const displays = list.displays.flatMap((display): ListDisplayModel[] => {
+    if (display.kind !== 'frame') return [display]
+    const frame = map(display.frame)
+    return frame ? [{ ...display, frame }] : []
+  })
+  if (displays.length === list.displays.length) return { ...list, displays }
+  const { displays: _displays, default: opens, ...rest } = list
+  const opened = opens === tableDisplay || displays.some((display) => display.name === opens)
+  return { ...rest, ...(displays.length > 0 && { displays }), ...(opens !== undefined && opened && { default: opens }) }
+}
 
 /**
  * The view with each frame of its slots given by `map`, which gets the record's resource it draws in, none for a

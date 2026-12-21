@@ -63,5 +63,33 @@ describe("a slot frame's own props", () => {
   it('stop startup on a field the resource does not have', () => {
     expect(() => createAdmin({ resources: [orders], views: [viewWith('nope')], db, authenticate: testAuthenticator, frames: { NoteBy: { src: '/frames/NoteBy.html' } } as never })).toThrow('nope')
   })
-})
+  it('go too where the field is one through a relation, and stay for a relation field they may read', async () => {
+    const customers = resource('customers')
+      .table('customers')
+      .fields({ id: f.integer().readOnly().filterable().sortable(), name: f.text(), tier: f.text().access({ read: isAdmin }) })
+      .primaryKey((r) => r.id)
+    const linked = resource('orders')
+      .table('orders')
+      .fields({ id: f.integer().readOnly().filterable().sortable(), note: f.text(), customer_id: f.relation('customers').filterable() })
+      .primaryKey((r) => r.id)
+    const frameOf = async (role: string, field: string) => {
+      const written = view<typeof linked>('orders').fields((r) => ({ note: r.note.frame(NoteBy({ value: fieldRef(field) })) }))
+      const app = createAdmin({ resources: [linked, customers], views: [written], db, authenticate: testAuthenticator, frames: { NoteBy: { src: '/frames/NoteBy.html' } } as never })
+      return (await (await app.request('/api/meta', { headers: as(1, role) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders').fields.note?.frame
+    }
+    expect(await frameOf('viewer', 'customer_id.tier')).toBeUndefined()
+    expect(await frameOf('viewer', 'customer_id.name')).toBeDefined()
+    expect(await frameOf('admin', 'customer_id.tier')).toBeDefined()
+  })
 
+  it('leave a list that opened in the frame to open as one without a default', async () => {
+    const OrderMap = frame<{ by: unknown }>('OrderMap', { bundle: './map.tsx', needs: 'list' })
+    const mapped = view<typeof orders>('orders').list((r, d) => ({ columns: [r.number], default: 'map', displays: [d.frame(OrderMap({ by: fieldRef('margin') }), { name: 'map', label: 'Map', fields: [r.number] })] }))
+    const listOf = async (role: string) => {
+      const app = createAdmin({ resources: [orders], views: [mapped], db, authenticate: testAuthenticator, frames })
+      return (await (await app.request('/api/meta', { headers: as(1, role) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders').list
+    }
+    expect(await listOf('viewer')).toEqual({ columns: ['number'] })
+    expect((await listOf('admin')).default).toBe('map')
+  })
+})
