@@ -21,6 +21,7 @@ import { inputErrors } from './input-errors'
 import { clearDrafts, keepDraft, withDrafts } from './input-drafts'
 import { text } from '../messages'
 import { introOf, wordedInputs, type DialogWording } from '../action-wording'
+import { useOptionalAuth } from '../../../auth/auth-provider'
 
 type InputEditorProps = { input: ActionInputModel; held: unknown; invalid: boolean; onChange: (value: unknown) => void; boxes: string[]; empty?: string }
 
@@ -63,7 +64,10 @@ type ActionInputsDialogProps = {
 }
 
 /** The dialog an action with inputs opens: the inputs that show, edited as on the create form, and the action's button. */
-export const ActionInputsDialog = ({ action, label, title = label, danger, records = [], names = [], draftKey, wording, onCancel, onSubmit }: ActionInputsDialogProps) => {
+export const ActionInputsDialog = ({ action, label, title = label, danger, records = [], names = [], draftKey: given, wording, onCancel, onSubmit }: ActionInputsDialogProps) => {
+  // Each person's drafts are their own, though they share a tab
+  const auth = useOptionalAuth()
+  const draftKey = given === undefined ? undefined : `${auth?.state.kind === 'signed-in' ? auth.state.user.id : 'visitor'}:${given}`
   // Open over the page, which `@dialog.open` reads
   useDialogOpen()
   const [draft, setDraft] = useState<Draft>(() => withDrafts(startingAnswers(action.inputs, records), action.inputs, draftKey))

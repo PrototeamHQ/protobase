@@ -19,4 +19,19 @@ describe('action input drafts', () => {
     clearDrafts(inputs, 'files:7:request_changes')
     expect(withDrafts({ note: 'Saved', reason: '' }, inputs, 'files:7:request_changes')).toEqual({ note: 'Saved', reason: '' })
   })
+
+  it('keeps nothing, and fails nothing, where the browser keeps no storage', () => {
+    const blocked = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    }
+    const storage = Object.getOwnPropertyDescriptor(window, 'sessionStorage')!
+    Object.defineProperty(window, 'sessionStorage', { configurable: true, get: blocked })
+    try {
+      expect(() => keepDraft([note], 'files:7:request_changes', 'note', 'Typed')).not.toThrow()
+      expect(withDrafts({ note: 'Saved' }, [note], 'files:7:request_changes')).toEqual({ note: 'Saved' })
+      expect(() => clearDrafts([note], 'files:7:request_changes')).not.toThrow()
+    } finally {
+      Object.defineProperty(window, 'sessionStorage', storage)
+    }
+  })
 })
