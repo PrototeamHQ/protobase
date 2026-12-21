@@ -221,7 +221,9 @@ describe('pruneView', () => {
     const derived = view<typeof repairs>('repairs').titleFrom((r) => r.costPrice).toModel()
     expect(pruneView(derived, all.repairs, all).titleFrom).toEqual({ reader: 'costPrice', fields: ['costPrice'] })
     const hidden = without({ repairs: ['costPrice'] })
-    expect(pruneView(derived, hidden.repairs!, hidden).titleFrom).toEqual({ reader: 'costPrice', fields: [], unreadable: true })
+    const pruned = pruneView(derived, hidden.repairs!, hidden)
+    expect(pruned.titleFrom).toEqual({ fields: [], unreadable: true })
+    expect(JSON.stringify(pruned)).not.toContain('costPrice')
   })
 
   it('keeps a sidebar group without a status unless its order or filter names a hidden field', () => {

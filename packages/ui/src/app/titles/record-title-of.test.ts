@@ -18,6 +18,6 @@ describe('recordTitleOf', () => {
   it('shows the key while the reader field is empty, was not read, or the reader cannot read it', () => {
     expect(recordTitleOf(model, derived, { id: 'dm-1', member_ids_names: '' }, 'dm-1')).toBe('dm-1')
     expect(recordTitleOf(model, derived, { id: 'dm-1' }, 'dm-1')).toBe('dm-1')
-    expect(recordTitleOf(model, { ...derived, titleFrom: { ...derived.titleFrom!, unreadable: true } }, { id: 'dm-1', member_ids_names: 'Sam Okafor' }, 'dm-1')).toBe('dm-1')
+    expect(recordTitleOf(model, { ...derived, titleFrom: { fields: [], unreadable: true } }, { id: 'dm-1', member_ids_names: 'Sam Okafor' }, 'dm-1')).toBe('dm-1')
   })
 })

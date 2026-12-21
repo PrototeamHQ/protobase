@@ -2098,19 +2098,24 @@ export type SearchResultModel = {
  * out. Presentation only: it is no filter or sort key. `unreadable` marks one the caller cannot read, which then titles
  * by the key.
  */
-export type TitleFromModel = {
-  /** The reader field whose value is the title. */
-  reader: string
-  /** The reader field alone, which every request that titles a record asks for. */
-  fields: string[]
-  /**
-   * The field of user ids the built-in reader field names the record after, the members other than the reader, for
-   * a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
-   */
-  members?: string
-  /** Set in `/meta` for a caller who cannot read the reader field, which it then leaves out. */
-  unreadable?: true
-}
+export type TitleFromModel =
+  | {
+      /** The reader field whose value is the title. */
+      reader: string
+      /** The reader field alone, which every request that titles a record asks for. */
+      fields: string[]
+      /**
+       * The field of user ids the built-in reader field names the record after, the members other than the reader,
+       * for a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
+       */
+      members?: string
+      unreadable?: undefined
+    }
+  | {
+      /** None: `/meta` names no field to a caller who cannot read the reader field, whose records it titles by key. */
+      fields: []
+      unreadable: true
+    }
 
 /**
  * How the admin shows a resource: its names, list, filters, record page and actions, built by `view(...)` and sent to

@@ -16,7 +16,7 @@ const messages = {
   },
 } as unknown as ResourceModel
 const resources = { messages, direct_messages: directMessages, channels }
-const views = { direct_messages: { resource: 'direct_messages', titleFrom: { reader: 'member_ids_names', fields: ['member_ids_names'] } } as ViewModel }
+const views = { direct_messages: { resource: 'direct_messages', titleFrom: { reader: 'member_ids_names', fields: ['member_ids_names'] } } as unknown as ViewModel }
 const column = (id: string): ColumnSpec => ({ id, header: id, kind: 'relation', width: 200 })
 
 describe('withRelationTitleCells', () => {
