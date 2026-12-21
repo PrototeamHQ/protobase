@@ -17,7 +17,7 @@ describe('serveStaticSite', () => {
     await mkdir(path.join(publicDir, 'assets'), { recursive: true })
     await writeFile(path.join(publicDir, 'index.html'), '<!doctype html><title>app</title>')
     await writeFile(path.join(publicDir, 'assets/index-abc123.js'), 'console.log(1)')
-    // What a project's build could leave beside the shell, which must run nothing
+    // A page of the app's own beside the shell
     await writeFile(path.join(publicDir, 'own.html'), '<script>document.title = "mine"</script>')
     site = { publicDir, spa: 'index.html' }
   })
@@ -36,7 +36,12 @@ describe('serveStaticSite', () => {
     expect(await index.text()).toContain('<title>app</title>')
   })
 
-  it('answers a navigation to a path that is no file with the SPA page', async () => {
+  it('answers a navigation to a path that is no file, or cannot be decoded, with the SPA page', async () => {
+    for (const pathname of ['/100%', '/%E0%A4%A']) {
+      const undecoded = await serveStaticSite(site, navigation(pathname))
+      expect(undecoded.status).toBe(200)
+      expect(await undecoded.text()).toContain('<title>app</title>')
+    }
     const deep = await serveStaticSite(site, navigation('/orders/42'))
     expect(deep.status).toBe(200)
     expect(await deep.text()).toContain('<title>app</title>')
@@ -57,7 +62,6 @@ describe('serveStaticSite', () => {
     const svg = await serveStaticSite(own, page('/favicon.ico'))
     expect(svg.headers.get('content-type')).toContain('image/svg+xml')
     expect(await svg.text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
-    // Opened by itself, by either path, the favicon runs no script it holds
 
     await writeFile(path.join(own.publicDir, 'protobase.icon-512.png'), 'png')
     const png = await serveStaticSite(own, page('/favicon.ico'))

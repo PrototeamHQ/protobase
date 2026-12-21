@@ -15,11 +15,11 @@ export type StaticSite = {
   shell?: { dir: string; paths: string[]; release?: string[] }
 }
 
-const missing = ['ENOENT', 'ENOTDIR']
+const absent = ['ENOENT', 'ENOTDIR']
 
 const statOrUndefined = (file: string) =>
   stat(file).catch((error: NodeJS.ErrnoException) => {
-    if (missing.includes(error.code ?? '')) return undefined
+    if (absent.includes(error.code ?? '')) return undefined
     throw error
   })
 
@@ -101,14 +101,17 @@ export const serveStaticSite = async (site: StaticSite, request: Request) => {
   const { publicDir, spa, shell } = site
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
   const pathname = sitePath(new URL(request.url).pathname)
-  if (pathname === undefined) return new Response('Not Found', { status: 404 })
+  const noFile = () => {
+    if (!isNavigation(request)) return new Response('Not Found', { status: 404 })
+    return shell ? fileResponse(shell.dir, path.join(shell.dir, shellPageFile)) : fileResponse(publicDir, path.join(publicDir, spa))
+  }
+  // A path that cannot be decoded, such as `/100%`, names no file: the app's page says it is not found
+  if (pathname === undefined) return noFile()
   // The release the bundle was built with names the bundle's copy of the shell, which this site does not serve
   if (shell && !shell.release && pathname === `/${releaseStatementFile}`) return new Response('Not Found', { status: 404 })
   const icon = pathname === faviconIcoPath ? faviconIcoFile(publicDir) : undefined
   if (icon) return fileResponse(publicDir, icon)
   const root = siteRoot(site, pathname)
   const file = await fileFor(root, pathname)
-  if (file) return fileResponse(root, file)
-  if (!isNavigation(request)) return new Response('Not Found', { status: 404 })
-  return shell ? fileResponse(shell.dir, path.join(shell.dir, shellPageFile)) : fileResponse(publicDir, path.join(publicDir, spa))
+  return file ? fileResponse(root, file) : noFile()
 }
