@@ -293,6 +293,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'ItemsInput': {
       const from = functionItemsOf(node)
       if (functions && from !== undefined && !functions.has(from.function)) problems.push(`items: no function "${from.function}"; add functions/${from.function}.ts`)
+      // Only a list a slot gives needs telling when it is another one: a function's is, once its query reads otherwise
+      if (from !== undefined && node.props.listKey !== undefined) problems.push('listKey: the items of a function are another list when its query or body changes; listKey is for a list one slot holds')
+      if (from === undefined && node.props.itemKey !== undefined && node.props.listKey === undefined) problems.push('itemKey: name with listKey what the list belongs to, such as listKey="{{@form.host}}", as the same key may stand for another item in another list')
       // Whether an item is blocked reads the item, as its children do
       if (typeof node.props.blocked === 'string') {
         const found = conditionFindings(node.props.blocked, { models, scope: childScope(node, scope), params })

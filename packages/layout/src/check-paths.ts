@@ -171,6 +171,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   // A copy button's text is filled where it draws, from any path, and so is a link's web address
   if (node.type === 'CopyButton' && typeof node.props.value === 'string') for (const path of templatePlaceholders(node.props.value)) resolve('value', path)
   if (node.type === 'Link' && typeof node.props.href === 'string') for (const path of templatePlaceholders(node.props.href)) resolve('href', path)
+  if (node.type === 'ItemsInput' && typeof node.props.listKey === 'string') for (const path of templatePlaceholders(node.props.listKey)) resolve('listKey', path)
   // A log's function query is filled where it draws, from the records around it
   if (node.type === 'LogStream') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
 

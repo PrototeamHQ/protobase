@@ -46,6 +46,14 @@ describe('ItemsInput', () => {
     expect(() => page('p', <Page title="P">{form({ function: 'source_vms', body: {}, query: {} })}</Page>).toModel()).toThrow('"items" must be')
   })
 
+  it('takes with an itemKey what a list one slot holds belongs to, which a function\'s items have in their query', () => {
+    expect(problems(form('{{@data.file.vms}}', { itemKey: 'id' }))).toEqual([expect.stringContaining('itemKey: name with listKey what the list belongs to')])
+    expect(problems(form('{{@data.file.vms}}', { itemKey: 'id', listKey: '{{@form.nope}}' }))[0]).toContain('listKey: "@form.nope": no input of the form is named "nope"')
+    expect(problems(form({ function: 'source_vms' }, { listKey: 'a' }))).toEqual([expect.stringContaining('listKey: the items of a function are another list when its query or body changes')])
+    for (const listKey of ['{{@form.vms}}', 'one']) expect(problems(form('{{@data.file.vms}}', { itemKey: 'id', listKey }))).toEqual([])
+    expect(problems(form({ function: 'source_vms' }, { itemKey: 'id' }))).toEqual([])
+  })
+
   it('reads as its label over what each item asks', () => {
     expect(renderText(form({ function: 'source_vms' }))).toContain('**VMs**')
   })

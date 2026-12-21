@@ -12,3 +12,13 @@ export const placesBefore = (before: readonly string[], now: readonly string[]) 
     return from
   })
 }
+
+/** `keys` as each row's own: one that stands more than once with how many of it came before. */
+export const distinctKeys = (keys: readonly string[]) => {
+  const seen = new Map<string, number>()
+  return keys.map((key) => {
+    const at = seen.get(key) ?? 0
+    seen.set(key, at + 1)
+    return `${at} ${key}`
+  })
+}

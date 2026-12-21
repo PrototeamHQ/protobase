@@ -34,8 +34,13 @@ export type ItemsInputProps = {
   required?: boolean
   /** A list, one slot holding one, such as `"{{@data.file.vms}}"`, or the pages an API function answers. */
   items: string | FunctionItems
-  /** The key of an item that tells it from the others, such as `id`, so its tick and answers stay with it when the list is read again and something else of it changed. */
+  /** The key of an item that tells it from the others, such as `id`, so its tick and answers stay with it when the list is read again and something else of it changed. With a list one slot holds it takes `listKey` too. */
   itemKey?: string
+  /**
+   * What a list one slot holds belongs to, such as `"{{@form.host}}"`: once it changes the items are others, though
+   * their keys be the same, and no tick or answer carries over. Without it such a list is another one unless it only grew.
+   */
+  listKey?: string
   heading?: string
   detail?: string
   tick?: Shown

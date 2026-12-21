@@ -14,7 +14,7 @@ import { errorText, failureErrors } from './form-errors'
 import { ItemFormProvider, itemValues, useFlowForm, useFormInput, useItemPrefix } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
 import { functionReadKey, queryText } from './flow-steps'
-import { placesBefore } from './items-moved'
+import { distinctKeys, placesBefore } from './items-moved'
 import { text } from './messages'
 
 type Item = Record<string, unknown>
@@ -53,7 +53,8 @@ const useItems = (node: BlockProps['node'], scope: ValueScope) => {
   })
   if (!from) {
     const listed = filledValue(scope, node.props.items, wholePlaceholder)
-    return { items: Array.isArray(listed) ? listed.filter(isItem) : [], readOf: 'items' }
+    // What the list belongs to, where the block says so (`listKey`); without it only a list that grew is still the same
+    return { items: Array.isArray(listed) ? listed.filter(isItem) : [], readOf: JSON.stringify([filledValue(scope, node.props.listKey, wholePlaceholder) ?? null]), growsOnly: node.props.listKey === undefined }
   }
   const pages = read.data?.pages ?? []
   // Which read the items come from: another query reads other items
@@ -72,26 +73,32 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   const texts = useAppTexts()
   const form = useFlowForm()
   const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, fallback: undefined })
-  const { items, total, more, loading, error, readOf } = useItems(node, scope)
+  const { items, total, more, loading, error, readOf, growsOnly = false } = useItems(node, scope)
   // Which items are ticked, by their place, and which cannot be
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
   const [blocked, setBlocked] = useState<ReadonlySet<number>>(new Set())
-  const [seenOf, setSeenOf] = useState(readOf)
+  // Which list these are: another one's rows are drawn anew, so nothing an inner list ticked stays in them
+  const [list, setList] = useState(0)
   // An item's inputs go by its place in the form, under the item this list sits in, if any
   const outer = useItemPrefix()
   const prefix = (index: number) => `${outer}${props.name}.${index}.`
   // Items new to the list start ticked when it says they do. An item read again keeps its tick and answers wherever it
-  // now stands, told by its `itemKey`, or without one while all it holds is the same; items read with another query are
-  // others, which start afresh. Whether one can be ticked each row says itself, from its own item.
+  // now stands, told by its `itemKey`, or without one while all it holds is the same; items of another list, read with
+  // another query or under another `listKey`, are others, which start afresh though their keys be the same. Whether one
+  // can be ticked each row says itself, from its own item.
   const listed = JSON.stringify(items.map((item) => JSON.stringify(props.itemKey === undefined ? item : (item[props.itemKey] ?? item))))
-  const before = useRef<string[]>([])
+  const keys = JSON.parse(listed) as string[]
+  const before = useRef<{ keys: string[]; of: string; leaving: boolean }>({ keys: [], of: readOf, leaving: false })
   useLayoutEffect(() => {
-    const now = JSON.parse(listed) as string[]
-    const places = placesBefore(readOf === seenOf ? before.current : [], now)
-    const stands = places.length >= before.current.length && before.current.every((_, at) => places[at] === at)
-    before.current = now
-    setSeenOf(readOf)
-    if (!stands) moveAnswers(places)
+    const { keys: known, of, leaving } = before.current
+    const same = keys.length === known.length && keys.every((key, at) => known[at] === key)
+    const grown = known.every((key, at) => keys[at] === key)
+    const other = readOf !== of || (leaving && !same) || (growsOnly && !grown)
+    // The `listKey` may change before the list it names is read, so what is ticked until then is still the old list's
+    before.current = { keys, of: readOf, leaving: same && (readOf !== of || leaving) }
+    const places = placesBefore(other ? [] : known, keys)
+    if (other) setList((current) => current + 1)
+    if (other || !grown) moveAnswers(places)
     setTicked((known) => new Set(places.flatMap((from, at) => ((from === undefined ? props.ticked === true : known.has(from)) ? [at] : []))))
   }, [listed, readOf])
   // What was answered in each item goes with it to its place now, and goes with an item that left
@@ -103,6 +110,7 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
       for (const [name, answer] of answers) if (name.startsWith(prefix(from))) form?.choose(`${prefix(at)}${name.slice(prefix(from).length)}`, answer)
     }
   }
+  const rowKeys = distinctKeys(keys)
   const picking = props.pick !== false
   const value = items.flatMap((item, index) => ((ticked.has(index) || !picking) && !blocked.has(index) ? [{ ...item, ...itemValues(form?.values ?? {}, prefix(index)) }] : []))
   const valueKey = JSON.stringify(value)
@@ -117,7 +125,7 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
         <div className="flex flex-col divide-y divide-border rounded-lg border">
           {items.map((item, index) => (
             <ItemRow
-              key={index}
+              key={`${list} ${rowKeys[index]}`}
               node={node}
               item={item}
               inputs={children}
@@ -152,7 +160,7 @@ const ItemRow = ({ node, item, inputs, prefix, ticked, picking, onTick, onBlocke
   const inner = [...stack, { item }]
   const [cannot] = useStackConditions(typeof props.blocked === 'string' ? [props.blocked] : [], inner)
   const isBlocked = cannot === true
-  useLayoutEffect(() => onBlocked(isBlocked), [isBlocked])
+  useLayoutEffect(() => onBlocked(isBlocked), [isBlocked, prefix])
   const filled = (shown: unknown) => (typeof shown === 'string' ? fillText(shown, (path) => valueText(scopeValue({ stack: [{ record: item }] }, path))) : undefined)
   const tick = typeof props.tick === 'string' ? props.tick : text('includeItem')
   return (

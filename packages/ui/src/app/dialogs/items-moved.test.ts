@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { placesBefore } from './items-moved'
+import { distinctKeys, placesBefore } from './items-moved'
 
 describe('placesBefore', () => {
   it('keeps each item that stands where it stood, those after them new', () => {
@@ -13,5 +13,12 @@ describe('placesBefore', () => {
 
   it('takes each place once where two items read the same', () => {
     expect(placesBefore(['a', 'a'], ['b', 'a', 'a'])).toEqual([undefined, 1, 0])
+  })
+})
+
+describe('distinctKeys', () => {
+  it('names each row once, the same row the same wherever it stands', () => {
+    expect(distinctKeys(['a', 'b', 'a'])).toEqual(['0 a', '0 b', '1 a'])
+    expect(distinctKeys(['b', 'a'])).toEqual(['0 b', '0 a'])
   })
 })
