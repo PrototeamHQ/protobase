@@ -100,7 +100,7 @@ describe('a scope path where a value is filled', () => {
     expect(conditionProblems('@user.organization_id != organizationId', 'tasks', { tasks }, () => false, { own: true })[0]).toContain('write the field first, as organizationId != @user.organization_id')
     expect(conditionProblems("assignee_id = @user.id", 'tasks', { tasks })).toEqual([])
     expect(flowStepProblems([{ call: 'check', when: '@user.id = assignee_id' }], tasks, [], () => true)[0]).toContain('write the field first, as assignee_id = @user.id')
-    const tree = Page({ title: 'x', children: RecordCard({ resource: 'tasks', recordKey: '1', children: Form({ call: 'move', submitDisabled: '@form.to = organizationId', children: Input({ name: 'to', label: 'To' }) }) }) })
+    const tree = Page({ title: 'x', children: RecordCard({ resource: 'tasks', recordKey: '1', children: Form({ call: 'move', submit: 'Move', submitDisabled: '@form.to = organizationId', children: Input({ name: 'to', label: 'To' }) }) }) })
     expect(pageProblems({ name: 'x', title: 'x', tree }, { models: { tasks }, actions: () => new Set() }).join('\n')).toContain('submitDisabled: "when" compares @form.to with the text "organizationId", not the field organizationId')
   })
 })

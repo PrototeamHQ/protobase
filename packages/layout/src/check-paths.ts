@@ -2,6 +2,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { embeddedFilterFields, templatePlaceholders, wholePlaceholder } from '@protobase/schema/internal'
 import { parseCondition } from './condition'
 import { scopeComparisonProblems } from './condition-reader'
+import { actionPathProblems } from './check-action-paths'
 import { equalitySlots } from './filter-slots'
 import { intlProps } from './inline-fields'
 import { defaultSource } from './list-blocks'
@@ -79,8 +80,10 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     for (const path of embeddedFilterFields(value)) problems.push(`${prop}: "{{${path}}}" sits inside a longer quoted value; quote it alone, such as title = '{{${path}}}'`)
   }
   // What it draws as text: the props named here, and each its spec draws as text or lines; a Form's and a Dialog's own
-  // button is read below, in the form it sends
-  const drawn = [...new Set([...displayProps, ...shownProps(node.type)])].filter((prop) => !((node.type === 'Form' || node.type === 'Dialog') && prop === 'submit'))
+  // button is read below, in the form it sends, and an Action's button and what it ran, which read its dialog and its
+  // calls, by the Action
+  const actionProps = node.type === 'Action' ? ['submit', 'ran'] : node.type === 'Form' || node.type === 'Dialog' ? ['submit'] : []
+  const drawn = [...new Set([...displayProps, ...shownProps(node.type)])].filter((prop) => !actionProps.includes(prop))
   for (const prop of drawn) {
     const value = node.props[prop]
     if (typeof value === 'string') for (const path of templatePlaceholders(value)) resolve(prop, path)
@@ -102,7 +105,8 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     const resolved = resolveScopePath(path, { models, scope: inner, params, mode: 'stored' })
     if (!resolved.ok) problems.push(`${prop}: ${resolved.message}`)
   }
-  const condition = (prop: string, when: string) => {
+  // `checkedElsewhere` for the paths another check reads, such as a call's answer, which its flow knows
+  const condition = (prop: string, when: string, checkedElsewhere: (path: string) => boolean = () => false) => {
     const parsed = parseCondition(when)
     if (!parsed.ok) return problems.push(`${prop}: not a valid condition: ${parsed.message}`)
     const compared = scopeComparisonProblems(parsed.ast, (name) => {
@@ -110,7 +114,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
       return resolved.ok && resolved.kind === 'field'
     })
     for (const problem of compared.problems) problems.push(`${prop}: ${problem}`)
-    for (const path of parsed.paths) if (!compared.named.has(path)) resolveIn(prop, path)
+    for (const path of parsed.paths) if (!compared.named.has(path) && !checkedElsewhere(path)) resolveIn(prop, path)
   }
   // `texts` false where the prop's texts are checked with the input's other slots, above
   const lines = (prop: string, value: LayoutValue | undefined, texts = true) => {
@@ -123,17 +127,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   // Text given as lines, each with the condition under which it shows
   for (const prop of drawn) lines(prop, node.props[prop])
-  // An Action's dialog's button and the condition that holds it read the dialog's inputs, which only its action knows,
-  // and the record it runs on, whose fields are read where it sits
-  if (node.type === 'Action') {
-    const onRecord = (prop: string, when: string) => {
-      const parsed = parseCondition(when)
-      if (!parsed.ok) return problems.push(`${prop}: not a valid condition: ${parsed.message}`)
-      for (const path of parsed.paths) if (!path.startsWith('@')) resolveIn(prop, path)
-    }
-    if (typeof node.props.submitDisabled === 'string') onRecord('submitDisabled', node.props.submitDisabled)
-    if (Array.isArray(node.props.submit)) for (const [at, line] of node.props.submit.entries()) if (isObject(line) && typeof line.when === 'string') onRecord(`submit ${at + 1}`, line.when)
-  }
+  if (node.type === 'Action') problems.push(...actionPathProblems(node, { models, scope, params }))
   // The steps a ProgressSteps draws are a field of the record around it
   if (node.type === 'ProgressSteps' && typeof node.props.source === 'string') resolve('source', node.props.source)
   if ((node.type === 'Input' || node.type === 'ChoiceButton') && typeof node.props.disabled === 'string') condition('disabled', node.props.disabled)
@@ -156,7 +150,15 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
       }
     }
     lines('submit', node.props.submit)
+    if (typeof node.props.submit === 'string') for (const path of templatePlaceholders(node.props.submit)) resolveIn('submit', path)
   }
+  // When a dialog's own button draws, and when it stays open on what its calls answered (`@data.<call>`, the flow's)
+  if (node.type === 'Dialog') {
+    if (typeof node.props.button === 'string') condition('button', node.props.button)
+    if (typeof node.props.stays === 'string') condition('stays', node.props.stays, (path) => path.startsWith('@data.'))
+  }
+  // The answer a choice button gives is filled where it draws
+  if (node.type === 'ChoiceButton' && typeof node.props.value === 'string') for (const path of templatePlaceholders(node.props.value)) resolveIn('value', path)
   // What a form sends is filled from its answers and what is around it: a Form's and a FunctionCall's body. An answer's
   // own part, such as an item's `@form.vms.name`, is the item's to have, so only the input it names is checked.
   if (node.type === 'Form' || node.type === 'FunctionCall') {
@@ -164,10 +166,9 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   // A call's socket query is filled where it draws, from the records around it
   if (node.type === 'Call') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
-  // A copy button's text is filled where it draws, from any path, and so are a link's web address and a stat's value
+  // A copy button's text is filled where it draws, from any path, and so is a link's web address
   if (node.type === 'CopyButton' && typeof node.props.value === 'string') for (const path of templatePlaceholders(node.props.value)) resolve('value', path)
   if (node.type === 'Link' && typeof node.props.href === 'string') for (const path of templatePlaceholders(node.props.href)) resolve('href', path)
-  if (node.type === 'Stat' && typeof node.props.value === 'string') for (const path of templatePlaceholders(node.props.value)) resolve('value', path)
   // A log's function query is filled where it draws, from the records around it
   if (node.type === 'LogStream') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
 

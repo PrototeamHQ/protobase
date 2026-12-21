@@ -163,3 +163,21 @@ describe('@form and @data values', () => {
     expect(scopeValue({ stack: [] }, '@form.from')).toBeUndefined()
   })
 })
+
+describe("a dialog's own button and when it stays open", () => {
+  const lock = (props: Partial<Parameters<typeof Dialog>[0]>) => dialog('lock', Dialog({ title: 'Lock', ...props, children: Input({ name: 'note', label: 'Note' }) })).toModel()
+  const problems = (props: Partial<Parameters<typeof Dialog>[0]>) => dialogFindings(lock(props), 'invoices', { models, actions: () => new Set() }).problems.join('\n')
+
+  it('read the record, the form and what the calls answered, each name checked', () => {
+    expect(problems({ button: "status = 'open'", stays: '@data.lock.key:* AND @form.note:*' })).toBe('')
+    expect(problems({ button: 'nope > 0' })).toContain('button: "nope" is no field of invoices')
+    expect(problems({ stays: 'nope:*' })).toContain('stays: "nope" is no field of invoices')
+    expect(problems({ submit: [{ text: 'Lock {{nope}}' }] })).toContain('submit 1: "nope" is no field of invoices')
+  })
+
+  it('leave the dialog out for a caller who cannot read what they name', () => {
+    const access = { models: restricted({ invoices: ['total', 'memo'] }), permissions: {}, actions: () => new Set<string>() }
+    for (const props of [{ button: 'total > 0' }, { stays: 'memo:*' }]) expect(pruneDialog(lock(props), 'invoices', access)).toBeUndefined()
+    expect(pruneDialog(lock({ button: "status = 'open'" }), 'invoices', access)).toBeDefined()
+  })
+})
