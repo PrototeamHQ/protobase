@@ -47,7 +47,9 @@ export const recordScreen = async (context: ToolContext, models: readonly Resour
     related: (item) => tables.get(item),
     ...(comments && { comments }),
     actions: (view?.actions ?? []).map((action) => action.label ?? action.name),
-    timestamps: ['created_at', 'updated_at'].flatMap((name) => (record[name] === undefined || record[name] === null ? [] : [{ label: labels[name]?.label ?? name, value: String(record[name]) }])),
+    // No model declares which fields say when a record was made or changed, so none is guessed from its name; a view
+    // that shows them shows them in its sections, which read as text
+    timestamps: [],
   }
   return { screen, record, labels }
 }
