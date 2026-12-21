@@ -39,7 +39,6 @@ const cliModuleFiles = ['packages/cli/src/project/admin-app.ts', 'packages/cli/s
 const exampleDatabase = (example) => ({ from: [`tests/examples/${example}/**`], reads: [`tests/apps/${example}/db/migrations/**`, `tests/apps/${example}/seed/**`] })
 
 export const edges = [
-  // The plugin build's test builds a plugin that extends the file viewer plugins, which it names only in that plugin's code.
   // The config bundle's test loads @protobase/documents from disk, which it names only in the project it writes.
   { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts'] },
   // The test of when React PDF's renderer loads imports the package's entries in a Bun process of its own.
@@ -75,8 +74,15 @@ export const edges = [
   { from: ['scripts/config-schema/config-schema.ts'], reads: ['packages/*/src/**', 'packages/config/schema.json', 'packages/cli/tests/fixtures/erp-json/**', 'tsconfig.json'] },
   // The test of @protobase/cli/auth runs a script that imports it, in a project beside the ERP.
   { from: ['packages/cli/tests/auth/project-auth.integration.test.ts'], starts: ['packages/cli/src/project-auth.ts'] },
-  // Those that build, serve or develop the ERP, with its UI.
-  { from: ['tests/smoke/erp-bundle.test.ts', 'packages/cli/tests/dev/dev.integration.test.ts'], loads: [...cliModuleFiles, 'tests/apps/erp/protobase.ui.tsx'] },
+  // Those that build, serve or develop the ERP.
+  { from: ['tests/smoke/erp-bundle.test.ts', 'packages/cli/tests/dev/dev.integration.test.ts'], loads: cliModuleFiles },
+  // The shell's classes are compiled from @protobase/ui's stylesheet and sources, read by path, against the list the
+  // server checks app trees by.
+  { from: ['scripts/shell-classes/shell-classes.ts'], reads: ['packages/ui/src/**', 'packages/layout/src/shell-classes.json'] },
+  // A frame's bundle is compiled with the app's components and tokens, from a fixture read by path.
+  { from: ['packages/cli/src/frames/bundle-frame.test.ts'], reads: ['packages/cli/tests/fixtures/ui-frame/**', 'packages/ui/src/**'] },
+  // The frame's theme names every token of the app's stylesheet, read by path.
+  { from: ['packages/ui/src/app/frames/frame-theme.test.ts'], reads: ['packages/ui/src/tokens.css'] },
   // The admin API of every example, built with its own auth.
   { from: ['packages/cli/src/project/examples-admin.test.ts'], loads: ['tests/apps/*/protobase.config.ts'] },
   // Every example served on its own migrations, with the resources its config/ holds.
@@ -115,7 +121,6 @@ export const edges = [
   { from: ['packages/server/src/changes/changes-module.test.ts'], reads: ['packages/server/src/changes/steps/written-before-steps.sql'] },
   // The other schema modules' steps are compared with what their migrations wrote before they had them.
   { from: ['packages/server/src/schema-modules/written-before-steps.test.ts'], reads: ['packages/server/src/**/written-before-steps.sql'] },
-  // The check that @protobase/ui's stable entry exports its building blocks reads every module of its source.
   // The examples' tests run on a clone of a template database, migrated and seeded from the example.
   exampleDatabase('erp'),
   exampleDatabase('real-estate'),
