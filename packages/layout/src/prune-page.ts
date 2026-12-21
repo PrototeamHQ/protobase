@@ -137,9 +137,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return readable(String(node.props.source)) ? node : null
     case 'CopyButton':
       return text(node.props.source) === undefined || readable(String(node.props.source)) ? node : null
-    // A menu whose every item is left out has nothing to open
+    // A menu whose every item is left out has nothing to open: a divider is no item
     case 'Menu':
-      return node.children.some((child) => typeof child !== 'string') ? node : null
+      return node.children.some((child) => typeof child !== 'string' && child.type !== 'MenuDivider') ? node : null
     // A field the caller cannot read is left out; a computed reveal's own read rule answers on its press
     case 'Reveal':
       return node.props.field === undefined || (model !== undefined && Object.hasOwn(model.fields, String(node.props.field))) ? node : null

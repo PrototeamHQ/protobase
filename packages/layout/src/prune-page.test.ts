@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fieldRef, type FieldRefValue, type RowButtonModel } from '@protobase/schema'
 import { Action, Card, Chart, Composer, Image, Link, Page, RecordCard, RecordCards, Show, Tab, Table, Tabs, Thread } from './blocks'
+import { Menu, MenuDivider } from './menu'
 import { customElement as component } from './testing/custom-element'
 import { Text } from './elements'
 import { NumberField, TextField } from './inline-fields'
@@ -33,6 +34,13 @@ const find = (page: PageModel | undefined, type: string) => {
 }
 
 describe('prunePage', () => {
+  it('leaves out a menu whose every item went, though a divider is left', () => {
+    const away = (name: string) => Link({ to: { kind: 'list', resource: name }, children: name })
+    const menu = (children: LayoutNode['children']) => ({ name: 'p', title: 'p', tree: Page({ title: 'p', children: Menu({ label: 'More', children }) }) }) as PageModel
+    expect(find(prunePage(menu([away('secrets'), MenuDivider({}), away('vaults')]), [], access()), 'Menu')).toBeUndefined()
+    expect(find(prunePage(menu([away('secrets'), MenuDivider({}), away('invoices')]), [], access()), 'Menu')).toBeDefined()
+  })
+
   it('keeps everything for a caller who may use everything', () => {
     const { reads, ...page } = prunePage(billing.toModel(), [], access())!
     expect(page).toEqual(billing.toModel())
