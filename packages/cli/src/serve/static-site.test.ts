@@ -120,24 +120,7 @@ describe('serveStaticSite', () => {
     expect(await (await serveStaticSite(rewritten, page('/frames/..%2Findex.html'))).text()).toContain('own app')
   })
 
-  it("names the platform's client code in the shell's own page, and serves it, when the server has some", async () => {
-    const dir = path.join(path.dirname(site.publicDir), 'shell')
-    await writeFile(path.join(dir, 'index.html'), '<!doctype html><html><head><title>own app</title></head><body></body></html>')
-    const internalClient = { path: '/-/internal-client.0123456789ab.js', body: 'export default {}' }
-    const withClient = { ...site, shell: { dir, paths: ['/index.html', '/assets'] }, internalClient }
-    for (const request of [page('/'), page('/index.html'), navigation('/orders/42')]) {
-      expect(await (await serveStaticSite(withClient, request)).text()).toContain('<meta name="protobase-internal-client" content="/-/internal-client.0123456789ab.js"></head>')
-    }
-    const module = await serveStaticSite(withClient, page(internalClient.path))
-    expect(await module.text()).toBe('export default {}')
-    expect(module.headers.get('content-type')).toBe('text/javascript; charset=utf-8')
-    expect(module.headers.get('content-security-policy')).toBe(frameHeaders['content-security-policy'])
-    // Without it the page names none; the bundle's copy of the shell never does
-    expect(await (await serveStaticSite({ ...withClient, internalClient: undefined }, page('/'))).text()).not.toContain('protobase-internal-client')
-    expect(await (await serveStaticSite({ ...site, internalClient }, page('/'))).text()).not.toContain('protobase-internal-client')
-  })
-
-  it("answers the release its own shell carries, and every file it names, byte for byte, the page the platform's code is named in apart", async () => {
+  it("answers the release its own shell carries, and every file it names, byte for byte", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'protobase-released-shell-'))
     const files = { 'index.html': '<!doctype html><html><head></head></html>', 'assets/app-1.js': 'app', 'protobase.shell.json': JSON.stringify({ protobase: '0.13.0', paths: ['/index.html', '/assets'] }) }
     await mkdir(path.join(dir, 'assets'))
@@ -146,12 +129,12 @@ describe('serveStaticSite', () => {
     const statement = JSON.stringify({ payload, signature: '00' })
     await writeFile(path.join(dir, 'release.json'), statement)
     const { shell } = await servedShell(dir)
-    const released = { ...site, shell: shell!, internalClient: { path: '/-/internal-client.0123456789ab.js', body: 'export default {}' } }
+    const released = { ...site, shell: shell! }
     for (const [href, text] of Object.entries({ ...files, 'release.json': statement })) expect({ href, text: await (await serveStaticSite(released, page(`/${href}`))).text() }).toEqual({ href, text })
     expect((await serveStaticSite(released, page('/release.json'))).headers.get('cache-control')).toBe('no-cache')
     // What the updater downloads is the file, whatever it says it accepts
     expect(await (await serveStaticSite(released, navigation('/index.html'))).text()).toBe(files['index.html'])
-    for (const request of [page('/'), navigation('/orders/42')]) expect(await (await serveStaticSite(released, request)).text()).toContain('protobase-internal-client')
+    for (const request of [page('/'), navigation('/orders/42')]) expect(await (await serveStaticSite(released, request)).text()).toBe(files['index.html'])
     // The bundle's own files beside the shell are still served
     expect(await (await serveStaticSite(released, page('/own.html'))).text()).toContain('mine')
     await rm(dir, { recursive: true, force: true })

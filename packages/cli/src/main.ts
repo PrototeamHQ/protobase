@@ -203,13 +203,13 @@ program
   .description('Serve a bundle written by `protobase build` until SIGTERM or SIGINT: a folder as a host serves it, a config module as its API alone')
   .argument('<bundle>', 'the bundle folder, e.g. dist, or its dist/protobase.config.js')
   .action(async (bundle: string) => {
-    const envFile = loadNearestEnvFile(process.cwd())
+    loadNearestEnvFile(process.cwd())
     warn(placeholderSecretWarning(process.env))
     // Under Bun the bundle gets the CLI's own host modules, as the runtime image gives them; under Node they resolve
     // from the node_modules next to the bundle.
     const { provideHostModules } = await import('./serve/host-modules')
     provideHostModules()
-    if (statSync(bundle).isDirectory()) await (await import('./serve/serve-dir')).serveBundleDir(bundle, process.env, out, { cwd: process.cwd(), ...(envFile && { envFile }) })
+    if (statSync(bundle).isDirectory()) await (await import('./serve/serve-dir')).serveBundleDir(bundle, process.env, out)
     else await (await import('./serve/serve-bundle')).serveBundle(bundle, process.env, out)
   })
 

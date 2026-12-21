@@ -3,18 +3,18 @@ import * as jsxRuntime from 'react/jsx-runtime'
 import type { InternalClient } from './internal-client'
 import * as ui from './index'
 
-// The hosting platform's own client code, which the server names in the shell's page when the platform configures it
-// for the app (`PROTOBASE_INTERNAL_CLIENT` in the server's own environment): a module the shell imports at start, that
+// The hosting platform's own client code, which the platform's host names in the shell's page it serves for the app
+// and answers the path of; `protobase serve` names none. It is a module the shell imports at start, that
 // reads the shell's own React, JSX runtime and @protobase/ui/internal exports from `internalShellKey` on `globalThis`,
 // so its components draw in the shell's tree, contexts and query client. An app's page names none.
 
-/** The `<meta name>` the server puts in the shell's page, its content the module's path. */
+/** The `<meta name>` the host puts in the shell's page, its content the module's path. */
 export const internalClientMeta = 'protobase-internal-client'
 
 /** Where on `globalThis` the module finds what it draws with (`InternalShell`). */
 export const internalShellKey = Symbol.for('protobase.internal.shell')
 
-/** The one path the server serves the module at: named by its content's hash, on the app's own origin. */
+/** The one path the host serves the module at: named by its content's hash, on the app's own origin. */
 const modulePath = /^\/-\/internal-client\.[0-9a-f]{12}\.js$/
 
 const internalShell = { react, jsxRuntime, ui }

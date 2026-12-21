@@ -1,8 +1,8 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 
-// Client code of the hosting platform, which the shell imports when the server names it in the shell's page
-// (./load-internal-client). It is no extension point of an app: apps ship no client code, and only the server's own
-// environment names it.
+// Client code of the hosting platform, which the shell imports when the platform's host names it in the shell's page
+// (./load-internal-client). It is no extension point of an app: apps ship no client code, and only that host
+// names it.
 
 /** What the slot around the signed-out pages gets from the app. */
 export type BeforeSignInProps = {

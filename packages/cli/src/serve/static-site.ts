@@ -4,7 +4,6 @@ import { getMimeType } from 'hono/utils/mime'
 import { releaseStatementFile } from '@protobase/schema/internal'
 import { faviconIcoFile, faviconIcoPath } from '../build/favicon-ico'
 import { framesFolder } from '../frames/frames-folder'
-import { withInternalClient, type InternalClientModule } from './host-internal-client'
 
 export type StaticSite = {
   // Absolute folder with index.html and assets/.
@@ -14,8 +13,6 @@ export type StaticSite = {
   // A shell of the server's own (absolute `dir`): it answers its `paths`, the root and navigations instead of the copy
   // in publicDir, and the paths of the mobile app's `release` the folder carries, byte for byte as they are there
   shell?: { dir: string; paths: string[]; release?: string[] }
-  // The hosting platform's own client code for the app, which the page of a shell of the server's own names
-  internalClient?: InternalClientModule
 }
 
 const missing = ['ENOENT', 'ENOTDIR']
@@ -78,8 +75,8 @@ export const frameHeaders = { 'x-frame-options': 'DENY', 'content-security-polic
  */
 export const framePageHeaders = { 'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' } as const
 
-const fileResponse = async (root: string, file: string, body?: string) =>
-  new Response(body ?? (await readFile(file)), {
+const fileResponse = async (root: string, file: string) =>
+  new Response(await readFile(file), {
     headers: {
       'content-type': getMimeType(file) ?? 'application/octet-stream',
       'cache-control': cacheControl(root, file),
@@ -95,38 +92,23 @@ const isUnder = (paths: readonly string[], pathname: string) => paths.some((pref
 /** The folder the site serves the URL path `pathname` from: its own shell's, for the root, the shell's paths and the release's it carries, else publicDir. */
 export const siteRoot = ({ publicDir, shell }: StaticSite, pathname: string) => (shell && (pathname === '/' || isUnder(shell.paths, pathname) || shell.release?.includes(pathname)) ? shell.dir : publicDir)
 
-// The page of a shell of the server's own, naming the platform's client code when the server has some for the app
-const shellPage = async (site: StaticSite, shellDir: string) => {
-  const page = path.join(shellDir, shellPageFile)
-  if (!site.internalClient) return fileResponse(shellDir, page)
-  return fileResponse(shellDir, page, withInternalClient(await readFile(page, 'utf8'), site.internalClient))
-}
-
-// The platform's client code, a script of the app's own origin as the shell's are
-const internalClientResponse = (module: InternalClientModule) =>
-  new Response(module.body, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', ...frameHeaders } })
-
 /** The page of a shell of the server's own, which its root and every navigation answer. */
 const shellPageFile = 'index.html'
 
 // A built UI as a host serves it: the file a GET or HEAD names, `/favicon.ico` the app's icon (see `faviconIcoFile`),
 // else the SPA page for a navigation, else 404. With a shell of its own, the shell's paths and its own page come from it.
 export const serveStaticSite = async (site: StaticSite, request: Request) => {
-  const { publicDir, spa, shell, internalClient } = site
+  const { publicDir, spa, shell } = site
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
   const pathname = sitePath(new URL(request.url).pathname)
   if (pathname === undefined) return new Response('Not Found', { status: 404 })
-  if (shell && internalClient && pathname === internalClient.path) return internalClientResponse(internalClient)
   // The release the bundle was built with names the bundle's copy of the shell, which this site does not serve
   if (shell && !shell.release && pathname === `/${releaseStatementFile}`) return new Response('Not Found', { status: 404 })
   const icon = pathname === faviconIcoPath ? faviconIcoFile(publicDir) : undefined
   if (icon) return fileResponse(publicDir, icon)
   const root = siteRoot(site, pathname)
   const file = await fileFor(root, pathname)
-  // The page as a file of the release stays as signed; the one the root and navigations get names the platform's code
-  const released = shell?.release?.includes(pathname) === true
-  if (shell && !released && file === path.join(shell.dir, shellPageFile)) return shellPage(site, shell.dir)
   if (file) return fileResponse(root, file)
   if (!isNavigation(request)) return new Response('Not Found', { status: 404 })
-  return shell ? shellPage(site, shell.dir) : fileResponse(publicDir, path.join(publicDir, spa))
+  return shell ? fileResponse(shell.dir, path.join(shell.dir, shellPageFile)) : fileResponse(publicDir, path.join(publicDir, spa))
 }
