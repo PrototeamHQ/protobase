@@ -10,3 +10,12 @@ export { Segmented, type SegmentedOption, type SegmentedProps } from '../primiti
 
 /** Typed identity, for `export default defineInternalClient({ shellActions, beforeSignIn })` in the bundled module. */
 export const defineInternalClient = (client: InternalClient) => client
+
+// What central's own standalone pages (a hosting platform's sign-up and connect pages) and the bundled client code draw with.
+export { useQuery } from '@tanstack/react-query'
+export { Button } from '../primitives/button'
+export { Choices, type ChoiceOption, type ChoicesProps } from '../primitives/choices'
+export { Input, type InputProps } from '../primitives/input'
+export { OtpInput, type OtpInputProps } from '../primitives/otp-input'
+export { Spinner } from '../primitives/spinner'
+export { StepList, type Step, type StepState } from '../step-list'

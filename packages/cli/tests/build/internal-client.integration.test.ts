@@ -4,11 +4,16 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildShell } from '../../src/build/shell'
 
-// The hosting platform's own client code, in a folder of its own outside the app: a top bar action drawn with the
-// shell's button class, and a slot around the signed-out pages.
-const client = `import { buttonClass, defineInternalClient } from '@protobase/ui/internal'
+// The hosting platform's own client code, in a folder of its own outside the app: a top bar action that reads with the
+// shell's query client and draws with its spinner and button class, and a slot around the signed-out pages.
+const client = `import { buttonClass, defineInternalClient, Spinner, useQuery } from '@protobase/ui/internal'
 
-const Upgrade = () => <a className={buttonClass()} href="/upgrade">Upgrade to the platform plan</a>
+// The plan read again in the shell's own query client, with the shell's spinner while it reads
+const Upgrade = () => {
+  const plan = useQuery({ queryKey: ['platform-plan'], queryFn: async () => 'free' })
+  if (plan.isPending) return <Spinner />
+  return <a className={buttonClass()} href="/upgrade">Upgrade to the platform plan</a>
+}
 const Around = ({ children }) => <div title="platform guest access">{children}</div>
 
 export default defineInternalClient({ shellActions: Upgrade, beforeSignIn: Around })
