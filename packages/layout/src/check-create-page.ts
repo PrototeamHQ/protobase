@@ -123,7 +123,7 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
     if (node.props.regenerate !== undefined && tree.props.defaults === undefined) problems.push(`${path}: regenerate asks the form's defaults for a new value; name the function that makes it with the CreatePage's defaults`)
     if (node.props.plain === true && field && field.type !== 'text') problems.push(`${path}: plain types a text, and this field is ${field.type}`)
     if (typeof node.props.disabled === 'string') problems.push(...conditionFindings(node.props.disabled, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: disabled: ${problem}`))
-    // A field required only while a condition over the form holds, such as an installer only for Windows
+    // A field required only while a condition over the form holds, such as an end date only for a fixed term
     if (typeof node.props.required === 'string') problems.push(...conditionFindings(node.props.required, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: required: ${problem}`))
   }, { path: label(tree), scope: treeScope(tree) })
   // The query the starting values are read with is filled from the form's answers: those of the default form's fields

@@ -169,7 +169,7 @@ export type ConnectProps = {
   help?: Shown
   query?: Query
   /**
-   * A condition while which it is connected already, such as `@read.github.value.connected = true`: its children draw
+   * A condition while which it is connected already, such as `@read.source.value.connected = true`: its children draw
    * at once, under `connectedLabel` and `connectedHelp` on a quieter button, such as "Add an account or repository".
    */
   connected?: string

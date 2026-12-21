@@ -11,7 +11,7 @@ export { Segmented, type SegmentedOption, type SegmentedProps } from '../primiti
 /** Typed identity, for `export default defineInternalClient({ shellActions, beforeSignIn })` in the platform's module. */
 export const defineInternalClient = (client: InternalClient) => client
 
-// What central's own standalone pages (a hosting platform's sign-up and connect pages) and the bundled client code draw with.
+// What a hosting platform's standalone pages, such as sign-up, and its client code draw with.
 export { useQuery } from '@tanstack/react-query'
 export { Button } from '../primitives/button'
 export { Choices, type ChoiceOption, type ChoicesProps } from '../primitives/choices'

@@ -205,8 +205,8 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // signed in as them and visitors have none.
   const bell = meta.bell && user && !staff && <NotificationBell />
   const shellAnswers = useShellReads(meta.shell?.data)
-  // The top bar's actions of the client code the hosting platform bundles into the shell, if any
-  const { shellActions: BundledActions } = useInternalClient()
+  // The top bar's actions of the hosting platform's client code, if any
+  const { shellActions: PlatformActions } = useInternalClient()
   // The app's own shell from `/meta`: its top bar's trees and actions, and the banner's trees below the bar
   // and the shell's function reads, which both regions read as `@data.<name>`
   // An action a tree of the shell places, such as in a menu, is no button of the bar's own
@@ -404,7 +404,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
       sidebarNotice={<NewVersionBanner />}
       banner={(staff || onReplica || shellBanner) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{onReplica && <ReplicaNotice />}{shellBanner}</>}
       search={search.available && inOrganization ? { placeholder: search.placeholder, text: search.text, onTextChange: search.setText, query: search.query, loading: search.loading, groups: search.groups, onSelect: open } : undefined}
-      actions={(shellTop || BundledActions || shellTopEnd || bell || reloadButton || runtimeButton || assistantButton) && <>{shellTop}{BundledActions && <CustomBoundary name="shellActions" fallback={null}><BundledActions /></CustomBoundary>}{shellTopEnd}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
+      actions={(shellTop || PlatformActions || shellTopEnd || bell || reloadButton || runtimeButton || assistantButton) && <>{shellTop}{PlatformActions && <CustomBoundary name="shellActions" fallback={null}><PlatformActions /></CustomBoundary>}{shellTopEnd}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
       overlays={
         <>
           {status.dialog}

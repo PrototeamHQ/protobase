@@ -76,7 +76,6 @@ export const createAppServer = (options: AppServerOptions, plugins: Plugin[]) =>
     },
     plugins: [
       ...plugins,
-      // The dev server bundles no client code of the hosting platform's
       themeLink(options.projectDir),
       faviconLink(options.projectDir),
       ...(bundled ? [bundledImports(projectDirs)] : []),
