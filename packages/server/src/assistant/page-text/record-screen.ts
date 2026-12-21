@@ -19,8 +19,8 @@ const flat = (items: readonly LayoutItemModel[]): LayoutItemModel[] => items.fla
 
 const and = (...parts: Array<string | undefined>) => parts.filter((part): part is string => Boolean(part)).map((part) => `(${part})`).join(' AND ')
 
-// A tab has no condition: it shows while any of its items does
-const whenOf = (item: LayoutItemModel) => (item.kind === 'tab' ? undefined : item.when)
+// A tab's condition holds as an item's does; one without a condition shows while any of its items does
+const whenOf = (item: LayoutItemModel) => item.when
 
 // The items the read view shows: one shown only on the form goes, one whose condition on the record does not hold for
 // the record read goes, and a group or tab keeps those of its items that show

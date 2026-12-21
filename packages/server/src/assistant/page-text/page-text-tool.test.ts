@@ -68,6 +68,14 @@ describe('page_text', () => {
     expect(await pageTextTool().run({ path: '/tickets/7' }, contextWith([], { views: [open] }))).toBe(['# Broken lift', '## Open', '**title**: Broken lift'].join('\n\n'))
   })
 
+  it('reads no tab whose condition does not hold for the record, as the page shows none', () => {
+    const tabbed = view<typeof ticketsResource>('tickets')
+      .title((r) => r.title)
+      .layout((r) => [l.tab('Issue', [l.section('Issue', [r.title])]), l.tab('Closed', [l.section('Closed', [r.state])], { when: 'state = "done"' })])
+      .toModel(tickets)
+    return expect(pageTextTool().run({ path: '/tickets/7' }, contextWith([], { views: [tabbed] }))).resolves.not.toContain('Closed')
+  })
+
   it('reads a related list the caller may not read as its heading, and the rest of the page', async () => {
     expect(await pageTextTool().run({ path: '/tickets/7' }, contextWith([], { refused: 'claims' }))).toBe(['# Broken lift', '## Issue', '**title**: Broken lift\n**State**: Open', '## Claims'].join('\n\n'))
   })
