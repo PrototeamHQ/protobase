@@ -28,7 +28,7 @@ export type ConfirmSignInProps = {
  * How the confirmation is drawn: `look` `line` as one plain line, its title alone, rather than a named box with a why line;
  * `resend` `first` puts Send another right after "code sent", before the code; `byEmail` `false` offers no emailed
  * confirmation code, so an account without a passkey or an authenticator is asked nothing, and `always` offers an account
- * with two-step sign-in its emailed code even when it has an authenticator app; `rereadMs` reads the account's ways to
+ * with two-step sign-in its emailed code, where the app sends mail, even when it has an authenticator app; `rereadMs` reads the account's ways to
  * confirm again that often.
  */
 export type StepUpLook = { look?: 'line'; resend?: 'first'; byEmail?: false | 'always'; rereadMs?: number }

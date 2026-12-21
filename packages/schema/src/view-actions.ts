@@ -41,7 +41,7 @@ const named = (name: string, o: ActionOptions & { bulk?: boolean }): Omit<Action
 }
 
 /**
- * `mailbox: true` says the handler sends mail from the person's own mailbox, such as an invoice: its dialog offers to
+ * `mailbox: true` says the action sends mail from the person's own mailbox, such as an invoice: its dialog offers to
  * connect one instead of running while none is linked.
  * @inline
  */
@@ -82,7 +82,7 @@ export const actions = {
   /**
    * Sets fields of the record, as one update with its ETag, for example `{ status: 'paid' }`. It is not offered on a
    * record that holds these values already. With `inputs`, the button first asks for them in a dialog, and a `set` value
-   * that is exactly `'{{name}}'` is written as that input's answer, with no handler code:
+   * that is exactly `'{{name}}'` is written as that input's answer, with no code:
    * `a.update('answer', { label: 'Answer', inputs: (i) => [i.text('answer', { label: 'Answer', multiline: true })], set: { answer: '{{answer}}' } })`.
    * With `bulk`, the list offers it for the selected rows too, asks its inputs once, and updates each it applies to.
    */

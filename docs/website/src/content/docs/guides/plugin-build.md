@@ -32,6 +32,7 @@ grep -rnE "component\(|d\.custom|l\.custom|i\.custom|\.record\(\{ *component|a\.
 | `shell.actions`, `shell.rightPanel`, `shell.logo`, `shell.bell` | `shell({ topBar, banner, actions })` trees ([The shell](/reference/shell/)); the built-in logo and bell |
 | `beforeSignIn` | `shell({ signIn: { prefill, redeem } })` |
 | A client plugin, `PROTOBASE_PLUGINS`, `PROTOBASE_PLUGINS_BEFORE_SIGN_IN` | A [server plugin](/reference/server-plugins/), `serverPlugins` and `PROTOBASE_SERVER_PLUGINS` |
+| `GET /api/meta/texts/{namespace}`, the client's `texts()`, `useTranslation` | A [`<Trans>`](/reference/layouts/#texts-in-the-readers-language) in the tree; the messages the caller's trees name are in `/api/meta`'s `texts` |
 | `extends: [pdfViewer]`, `extends: [imageViewer]` | Nothing: drop `@protobase/pdf-viewer` and `@protobase/image-viewer` from `package.json` |
 | Tailwind classes of your own in trees | Classes of the shell's stylesheet only ([App pieces](/reference/custom-components/#the-look)) |
 

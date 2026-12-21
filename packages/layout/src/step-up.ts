@@ -25,7 +25,8 @@ export type StepUpProps = Styled & {
   resend?: 'first'
   /**
    * `false`: no emailed confirmation code, so an account without a passkey or an authenticator is asked nothing;
-   * `always`: an account with two-step sign-in is offered its emailed code even when it has an authenticator app too.
+   * `always`: where the app sends mail, an account with two-step sign-in is offered its emailed code even when it has an
+   * authenticator app too.
    */
   byEmail?: false | 'always'
   /** Reads whether the person confirmed, and what they confirm with, again every so many seconds, so a passkey or an authenticator added in another part of the page asks without a reload. */

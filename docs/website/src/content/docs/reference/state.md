@@ -96,7 +96,7 @@ The server checks every `@` name as it starts, against the app's own inputs, act
 
 ## Comparing two paths
 
-The right side of a comparison may be any `@` path too, checked at startup as the left is, such as `id = @root.workspace_id` to pick the page record's row out of a shared read, or `@form.to != @form.from`. A bare word on the right stays text, as `status = open`. While the right side reads nothing, the comparison holds for nobody.
+The right side of a comparison may be any `@` path too, checked at startup as the left is, such as `id = @root.workspace_id` to pick the page record's row out of a shared read, or `@form.to != @form.from`. A text value is quoted, as `status = 'open'`, and where a field meets a path the field goes first, as `assignee_id = @user.id`: a bare word after a path on the left, as `@user.id = assignee_id`, stops startup. While the right side reads nothing, the comparison holds for nobody.
 
 ## Text that follows state
 

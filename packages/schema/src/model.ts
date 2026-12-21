@@ -1383,7 +1383,7 @@ export type BlockElementModel = {
 export type BlocksSectionModel = {
   /** A tree of layout blocks. */
   kind: 'blocks'
-  /** Its root element: any block or component but a `Page`. */
+  /** Its root element: any block or frame element but a `Page`. */
   tree: BlockElementModel
   /** The reads that draw `tree`, as the server plans them for each caller: `@protobase/layout`'s `ReadPlan`. */
   reads?: unknown
