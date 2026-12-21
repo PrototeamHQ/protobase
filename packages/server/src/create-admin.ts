@@ -397,7 +397,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkNavRows(viewModels, pageCheck)
   checkCardTrees(viewModels, pageCheck)
   checkListPages(viewModels)
-  checkRecordPages(viewModels)
+  checkRecordPages(viewModels, pageCheck)
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
     [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],

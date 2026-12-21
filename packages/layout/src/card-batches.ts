@@ -37,6 +37,8 @@ const conjuncts = (node: FilterExpr): FilterExpr[] => (node.kind === 'and' ? nod
  * which holds no other `{{path}}`; `undefined` for a filter that is not one such tie and plain terms.
  */
 export const countTie = (filter: string | undefined): { by: string; source: string; filter?: string } | undefined => {
+  // A filter that writes a slot's stand-in itself, such as "__pb_slot_0__", cannot be told from its slots, so it ties nothing
+  if (filter?.includes('__pb_slot_')) return
   const slots = newSlots()
   const parsed = parseSlotted(filter, slots)
   if (!parsed) return

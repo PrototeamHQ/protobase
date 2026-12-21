@@ -75,6 +75,11 @@ describe('named trees', () => {
     expect(body.views.find((entry: { resource: string }) => entry.resource === 'orders')).not.toHaveProperty('listPage')
   })
 
+  it('stops startup on a record page whose text names a field the resource does not have', () => {
+    const wrong = view<typeof orders>('orders').recordPage(RecordPage({ children: [Text({ children: 'Order {{nubmer}}' }), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number'] })] })] }))
+    expect(() => createAdmin({ resources: [orders], views: [wrong], db: db(), authenticate: testAuthenticator })).toThrow(/The record pages do not fit:[\s\S]*nubmer/)
+  })
+
   it('stops startup on a list page that does not fit', () => {
     const misplaced = view<typeof orders>('orders').listPage(ListPage({ children: [Stat({ label: 'Open' })] }))
     expect(() => createAdmin({ resources: [orders], views: [misplaced], db: db(), authenticate: testAuthenticator })).toThrow(/The list pages do not fit:[\s\S]*View "orders" listPage/)

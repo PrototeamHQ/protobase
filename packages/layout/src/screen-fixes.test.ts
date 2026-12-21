@@ -24,8 +24,8 @@ describe('cards, their batches and the screens as text', () => {
     expect(cardTreeFindings(Stat({ label: 'Notes', resource: 'notes', filter: 'ticket_id =' }), 'tickets', input).problems.join('\n')).toContain('is no valid filter')
     // The API's own functions pass, as the API reads the filter
     expect(cardTreeFindings(Stat({ label: 'Urgent', resource: 'notes', filter: 'ticket_id = {{id}} AND regex(body, "urgent")' }), 'tickets', input).problems).toEqual([])
-    // Text in the rest that looks like a slot's stand-in is no slot
-    expect(cardTreeFindings(Stat({ label: 'Odd', resource: 'notes', filter: 'ticket_id = {{id}} AND regex(body, "__pb_slot_")' }), 'tickets', input).problems).toEqual([])
+    // A filter that writes a slot's stand-in itself cannot be told from its slots, so it is refused rather than misread
+    expect(cardTreeFindings(Stat({ label: 'Odd', resource: 'notes', filter: 'body = "__pb_slot_0__" AND regex(body, "{{id}}")' }), 'tickets', input).problems).not.toEqual([])
   })
 
   it("batch a list in a Show's fallback, and tie a count by a boolean", () => {
