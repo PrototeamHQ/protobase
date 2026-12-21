@@ -43,12 +43,12 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
   const at = (position: number): AppAddress => ({ kind: 'create', resource: session?.resource ?? '', ...(session?.values && { values: session.values }), ...(position > 0 && { step: steps[position]!.name }) })
   const refused = (step: ShownStep) => [...step.fields].some((name) => form?.refused.has(name))
   const firstRefused = steps.findIndex(refused)
-  const refusedKey = [...(form?.refused ?? [])].join(',')
-  // A turned-down create moves to the first step that holds a field to put right, unless the shown one holds one
+  // A turned-down create moves to the first step that holds a field to put right, unless the shown one holds one; only a
+  // press moves, as putting one field right leaves the person where they type
   useEffect(() => {
     if (firstRefused === -1 || (index !== -1 && refused(steps[index]!))) return
     go(at(firstRefused), { replace: true })
-  }, [refusedKey, form?.refusals])
+  }, [form?.refusals])
   if (!session) return <Problem>{text('outsideCreate', { type: 'Steps' })}</Problem>
   const shown = index === -1 ? undefined : steps[index]
   return (

@@ -59,6 +59,33 @@ describe('a count out of range in a create form in steps', () => {
   })
 })
 
+describe('a refused field of a create form in steps', () => {
+  it('keeps the person on its step while they put it right, though a later step still holds one', async () => {
+    const three = view<typeof machines>('machines').createPage(
+      CreatePage({
+        children: Steps({
+          children: [
+            Step({ name: 'machine', label: 'The machine', children: FieldInput({ source: 'name', required: true }) }),
+            Step({ name: 'notes', label: 'Notes', children: FieldInput({ source: 'note' }) }),
+            Step({ name: 'many', label: 'How many', children: CreateCount({ name: 'count', label: 'Copies', max: 5, numbered: ['name'] }) }),
+          ],
+        }),
+      }),
+    )
+    const app = await mountApp('/machines/new', { ...input(), views: [three.toModel()] })
+    await type('Copies', '9')
+    await next()
+    await create()
+    expect(step()).toContain('The machine')
+    await type('Name', 'w')
+    expect(step()).toContain('The machine')
+    // The next press moves on to what is left
+    await create()
+    expect(step()).toContain('How many')
+    await app.unmount()
+  })
+})
+
 describe('a create that gets no answer', () => {
   const lost = () => Promise.reject(new NetworkError())
 
