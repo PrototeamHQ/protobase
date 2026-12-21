@@ -32,10 +32,16 @@ const projectFiles = ({ resources, functions, modules }: BundleFiles, packages: 
   functions,
   module: (file) => modules[file],
   folder: (folder) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`) && !file.slice(folder.length + 1).includes('/')).sort(),
+  // A package the bundle carries, or else one installed where the server runs, such as a server plugin a host names in
+  // PROTOBASE_SERVER_PLUGINS for every app it serves
   package: async (name) => {
     const load = packages[name]
-    if (!load) throw new AppError(`The bundle carries no ${name}; build it again`)
-    return load()
+    if (load) return load()
+    return import(/* @vite-ignore */ name).catch((error: unknown) => {
+      const code = (error as { code?: unknown } | null)?.code
+      if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') throw error
+      throw new AppError(`Neither the bundle nor this server carries ${name}: name it in the config's serverPlugins and build again, install it where the server runs, or give its absolute path`)
+    })
   },
 })
 

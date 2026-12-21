@@ -38,3 +38,13 @@ describe('bundledConfig', () => {
     )
   })
 })
+
+describe("a package the bundle's config loads", () => {
+  it('comes from the bundle, else from where the server runs, and says what to do when neither has it', async () => {
+    const config = await bundledConfig(bundleModule(module({}), 'bundle.js'), 'serve', '/srv/app')
+    const files = config.sources.at(-1)!.files
+    expect(await files.package('zod')).toHaveProperty('z')
+    await expect(files.package('@acme/badges-nowhere')).rejects.toThrow('Neither the bundle nor this server carries @acme/badges-nowhere')
+  })
+})
+

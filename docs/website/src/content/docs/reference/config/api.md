@@ -219,7 +219,7 @@ export default defineConfig({ userTables: true })
 - **Default:** none, and those the environment variable lists
 - **Environment variable:** `PROTOBASE_SERVER_PLUGINS`, package names or absolute module paths separated by commas, run after the config's
 
-The server plugins the app runs. `package` names a package of the project whose default export is a `defineServerPlugin(...)`, or the absolute path of such a module; the plugin gets `settings`, which its own schema checks at startup. Each runs once, where it is first listed. A `protobase build` bundle carries the packages `serverPlugins` names, so where it serves, `PROTOBASE_SERVER_PLUGINS` names one of those or an absolute path. See [Server plugins](/reference/server-plugins/).
+The server plugins the app runs. `package` names a package of the project whose default export is a `defineServerPlugin(...)`, or the absolute path of such a module; the plugin gets `settings`, which its own schema checks at startup. Each runs once, where it is first listed. A `protobase build` bundle carries the packages `serverPlugins` names; where it serves, a package `PROTOBASE_SERVER_PLUGINS` names is one of those, or else one installed where the server runs, as a host installs the plugins it runs in every app. See [Server plugins](/reference/server-plugins/).
 
 ```ts
 export default defineConfig({
