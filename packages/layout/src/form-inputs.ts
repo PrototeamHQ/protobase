@@ -70,6 +70,12 @@ export type InputProps = InputBase & {
   requiredText?: string
   /** Shows its first problem in place of its help as it is typed, an empty answer's too, such as "Choose an address". */
   live?: boolean
+  /**
+   * A refusal of the form's that names no input, such as a server's `{ error: { message } }`, shows in place of its help,
+   * ahead of its live problem and not in the form's error box, without marking it invalid, as an address field that
+   * says the server's words under it does; the first input that takes one, of those that draw.
+   */
+  takesRefusal?: boolean
   /** With `type` `number`, the browser's own number field with its arrows, which a screen reader calls a spin button, such as a port. */
   spin?: boolean
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */

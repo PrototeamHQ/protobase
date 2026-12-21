@@ -289,9 +289,10 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
         if (unsent && ending) {
           const lookup = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: unsent.done.answer } }, path)
           const said = unsent.error instanceof Error ? unsent.error.message : createText('fileNotSent')
+          // The line and its link are one alert, so a screen reader reads both
           return (
-            <div className={stacked}>
-              <p role="alert" className="text-body text-danger-text">
+            <div role="alert" className={stacked}>
+              <p className="text-body text-danger-text">
                 {fillText(ending.text, (path) => valueText(lookup(path)))}: {said}
               </p>
               {ending.to && ending.link !== undefined && (

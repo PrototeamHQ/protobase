@@ -144,6 +144,12 @@ export type FileInputProps = {
      */
     failed?: { text: string; link?: string; to?: AppAddress }
   }
+  /** In a page's `Form`, `line` says a refused read under it as a line of its own, the server's words alone, in place of what it shows, not in the form's error box. */
+  failure?: 'line'
+  /** In a page's `Form`, `false` leaves out what it showed of the last file while another read runs, such as the previous sheet's table. */
+  keepsPreview?: false
+  /** In a page's `Form`, the line while it reads, such as "Reading the file", in place of Protobase's. */
+  readingText?: string
   children?: LayoutChildren
 }
 
