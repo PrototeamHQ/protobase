@@ -43,12 +43,14 @@ const billing = page(
 /** How many times the page read the billing. */
 let reads = 0
 
-const Console = ({ url, confirmedAt }: { url: string; confirmedAt?: number }) => {
+const Console = ({ url, confirmedAt, slowLast = false }: { url: string; confirmedAt?: number; slowLast?: boolean }) => {
   const [client] = useState(() => {
     reads = 0
     const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [billing.toModel()], rows: { notes: [] } }).client
     const invoke = async () => {
       reads += 1
+      // The last read takes a while to answer
+      if (slowLast && reads === 4) await new Promise((resolve) => setTimeout(resolve, 800))
       return { subscribed: confirmedAt !== undefined && reads >= confirmedAt }
     }
     return { ...base, invoke } as unknown as typeof base
@@ -98,6 +100,21 @@ export const LastTry: StoryObj = {
     expect(await canvas.findByText('Your plan is active.', undefined, { timeout: 6000 })).toBeInTheDocument()
     await waitFor(() => expect(canvas.queryByText('Not confirmed yet. Reload in a minute.')).toBeNull())
     expect(reads).toBe(4)
+  },
+}
+
+export const SlowLastTry: StoryObj = {
+  name: 'While the last read is answering, the reload line waits for it (checks)',
+  render: () => <Console url="/billing?upgrade=done" confirmedAt={4} slowLast />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(reads).toBe(4), { timeout: 6000 })
+    // The last read went, and has not answered yet
+    await wait(300)
+    expect(canvas.queryByText('Not confirmed yet. Reload in a minute.')).toBeNull()
+    expect(await canvas.findByText('Your plan is active.', undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(canvas.queryByText('Not confirmed yet. Reload in a minute.')).toBeNull()
   },
 }
 

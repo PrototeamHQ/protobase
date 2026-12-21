@@ -24,7 +24,8 @@ const holdsMain = (node: LayoutNode) => {
 const none: MainReads = { resources: [], functions: [] }
 
 /** How a `Refresh` with `until` or `times` stands: whether `when` started it, how many reads it made, and how it ended. */
-type Run = { started: boolean; tries: number; ended?: 'held' | 'ranOut' }
+// `tries`: the reads sent; `lastSent` once the last of `times` went, which ends it as ran out only once it answered
+type Run = { started: boolean; tries: number; lastSent?: boolean; ended?: 'held' | 'ranOut' }
 
 /**
  * Its children, read again every `every` seconds while `when` holds and the tab is in view: every read of the resources
@@ -65,18 +66,28 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
   const key = [...resources, '', ...functions].join('\n')
   useEffect(() => {
     if (!active || (resources.length === 0 && functions.length === 0)) return
+    if (run.lastSent) return
     const read = new Set(resources)
+    let tries = run.tries
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return
       const kept = focusRefresh?.paused() ?? false
-      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => readsResource(queryKey, read) && !(kept && queryKey[0] === 'record') })
-      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'function' && functions.includes(queryKey[2] as string) })
-      if (times !== undefined) setRun((current) => (current.tries + 1 >= times ? { ...current, tries: current.tries + 1, ended: current.ended ?? 'ranOut' } : { ...current, tries: current.tries + 1 }))
+      const answered = Promise.all([
+        queryClient.invalidateQueries({ predicate: ({ queryKey }) => readsResource(queryKey, read) && !(kept && queryKey[0] === 'record') }),
+        queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'function' && functions.includes(queryKey[2] as string) }),
+      ])
+      if (times === undefined) return
+      tries += 1
+      if (tries < times) return setRun((current) => ({ ...current, tries }))
+      // The last read is sent: it ran out once that read answered without `until` holding, which then ends it as held
+      clearInterval(timer)
+      setRun((current) => ({ ...current, tries, lastSent: true }))
+      void answered.then(() => setRun((current) => ({ ...current, ended: current.ended ?? 'ranOut' })))
     }, every * 1000)
     return () => clearInterval(timer)
     // The resources are named by their key, so a new list of the same ones keeps the timer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, every, times, focusRefresh, queryClient, key])
+  }, [active, every, times, focusRefresh, queryClient, key, run.lastSent])
   // A corner notice around it hears how it stands
   const status = useRefreshStatus()
   const id = useId()
