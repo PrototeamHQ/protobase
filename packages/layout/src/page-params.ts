@@ -1,3 +1,4 @@
+import { declaredParams } from './declared-params'
 import type { Styled } from './blocks'
 import { defineBlock } from './create-node'
 import type { LayoutNode } from './node'
@@ -15,7 +16,11 @@ export type Choice = { id: string | number; name: string }
  * A choice of the page's parameter `source`, written into the page's own address as `?<source>=<id>`, never into a
  * form. `defaultValue` holds while the address names none of the choices.
  */
-export type SelectInputProps = { source: string; choices?: Choice[]; label?: string; defaultValue?: string | number }
+/**
+ * A page parameter's choice under its `label`, a link to the page with it chosen; with `local`, held by the page alone,
+ * never in its address, such as which of a person's apps a page shows, so a reload starts from its default again.
+ */
+export type SelectInputProps = { source: string; choices?: Choice[]; label?: string; defaultValue?: string | number; local?: boolean }
 
 export const SelectInput = defineBlock<SelectInputProps & Styled>('SelectInput', false)
 
@@ -60,7 +65,8 @@ export const inputValue = (input: SelectInputProps, given: string | undefined): 
 
 /** The value of every `SelectInput` of a page, by `source`, from the parameters its address gives; `@params` reads these. */
 export const pageParamValues = (tree: LayoutNode, given: Readonly<Record<string, string>> = {}): Record<string, string> => {
-  const values: Record<string, string> = {}
+  // Those the page reads without drawing them hold what the address gives, as it gives it
+  const values: Record<string, string> = Object.fromEntries(declaredParams(tree).flatMap((name) => (Object.hasOwn(given, name) ? [[name, given[name]!]] : [])))
   for (const [source, input] of pageInputs(tree)) {
     const value = inputValue(input, Object.hasOwn(given, source) ? given[source] : undefined)
     if (value !== undefined) values[source] = value

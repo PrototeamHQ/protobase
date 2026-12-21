@@ -1,12 +1,12 @@
-import type { ResourceModel } from '@protobase/schema'
+import type { ReaderValues, ResourceModel } from '@protobase/schema'
 import type { LayoutNode } from '../node'
 import type { ReaderTexts } from '../translations'
 import { blocks } from './markdown'
 import type { ScreenText } from './screen-text'
 import type { TableText } from './table-text'
+import type { TextFieldLabels } from './field-labels'
 
-/** How a field of the record around a tree reads: its label, and the labels of its enum values. */
-export type TextFieldLabels = { label?: string; valueLabels?: Record<string, string> }
+export type { TextFieldLabels }
 
 export type TextOptions = {
   /** Text forms by block type, over the built-in ones: a custom component's, or a built-in block's used, wrapped or replaced. */
@@ -22,7 +22,7 @@ export type TextOptions = {
    */
   tables?: (node: LayoutNode, at: string, record: Record<string, unknown> | undefined, around: unknown[] | undefined) => TableText | undefined
   /**
-   * The records a `ReferenceManyField`, `ReferenceArrayField` or `ReferenceField` holds for `record`, the record around
+   * The records a `RelatedList`, `LinkedRecords` or `LinkedRecord` holds for `record`, the record around
    * it, a `RecordCard`'s record, a `CardRow`'s records, or the row a block's `select` chose, which the caller read; such
    * a block reads as a link to its records without them. `at` is the element's place in the tree, as for `tables`.
    */
@@ -48,6 +48,8 @@ export type TextOptions = {
   locale?: string
   /** What the app's paths start with, such as `https://example.com/admin`; none when omitted. */
   basePath?: string
+  /** What the session says of the person reading, which a condition's `@user.<name>` reads; a condition that names one reads as holding without it. */
+  reader?: ReaderValues
   /** The state of the list page or record page the tree draws, which their blocks read as; they read as nothing without it. */
   screen?: ScreenText
   /** The built-in block types the whole tree holds, which `renderText` fills, so a block reads what another part of the page places by itself. */

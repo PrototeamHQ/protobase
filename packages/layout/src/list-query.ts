@@ -1,4 +1,4 @@
-import { defaultPerPage, defaultSort, defaultSource, maxPerPage, type ReferenceArrayFieldProps, type ReferenceManyFieldProps } from './list-blocks'
+import { defaultPerPage, defaultSort, defaultSource, maxPerPage, type LinkedRecordsProps, type RelatedListProps } from './list-blocks'
 import type { LayoutValue } from './node'
 
 // A list context's read as the list API takes it: react-admin's sort and filter objects written as the AIP-132 order
@@ -31,14 +31,14 @@ export const allOf = (...terms: Array<string | undefined>) => {
 }
 
 /**
- * The filter a `ReferenceManyField` reads: `target` equal to the record's `source` value and its own `filter`;
+ * The filter a `RelatedList` reads: `target` equal to the record's `source` value and its own `filter`;
  * `undefined` when the record holds no value there, so no record can match.
  */
 export const referenceManyFilter = (target: string, value: unknown, filter: LayoutValue | undefined) =>
   value === null || value === undefined ? undefined : allOf(`${target} = ${filterLiteral(value)}`, filterText(filter))
 
 /**
- * The filter a `ReferenceArrayField` reads: its keys in the record's list `ids`, and its own `filter`; `undefined` when
+ * The filter a `LinkedRecords` reads: its keys in the record's list `ids`, and its own `filter`; `undefined` when
  * the list holds no key, so no record can match. The read plan replaces it with a `related()` read.
  */
 export const referenceArrayFilter = (key: string, ids: unknown, filter: LayoutValue | undefined) => {
@@ -50,17 +50,17 @@ export const referenceArrayFilter = (key: string, ids: unknown, filter: LayoutVa
 export type ListRead = { filter: string | undefined; sort: string; perPage: number }
 
 /**
- * A `ReferenceManyField`'s read, react-admin's defaults filled in: `source` the nearest record's `id`, its `key`
+ * A `RelatedList`'s read, react-admin's defaults filled in: `source` the nearest record's `id`, its `key`
  * descending, 25 records. `value` reads a path of the records around it.
  */
-export const referenceManyRead = (props: ReferenceManyFieldProps, key: string, value: (path: string) => unknown): ListRead => ({
+export const referenceManyRead = (props: RelatedListProps, key: string, value: (path: string) => unknown): ListRead => ({
   filter: referenceManyFilter(props.target, value(props.source ?? defaultSource), props.filter as LayoutValue | undefined),
   sort: sortText(props.sort as LayoutValue | undefined) ?? defaultSort(key),
   perPage: props.perPage ?? defaultPerPage,
 })
 
-/** A `ReferenceArrayField`'s read: its keys with `in()`, its `key` descending, the API's largest page. */
-export const referenceArrayRead = (props: ReferenceArrayFieldProps, key: string, value: (path: string) => unknown): ListRead => ({
+/** A `LinkedRecords`'s read: its keys with `in()`, its `key` descending, the API's largest page. */
+export const referenceArrayRead = (props: LinkedRecordsProps, key: string, value: (path: string) => unknown): ListRead => ({
   filter: referenceArrayFilter(key, value(props.source), props.filter as LayoutValue | undefined),
   sort: sortText(props.sort as LayoutValue | undefined) ?? defaultSort(key),
   perPage: props.perPage ?? maxPerPage,

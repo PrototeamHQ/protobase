@@ -25,7 +25,7 @@ const listFilterErrors = (model: ResourceModel, view: ViewModel) => {
   const parsed = parseFilter(source)
   if (!parsed.ok) return parsed.errors.map((error) => `the list's filter: ${error.message}`)
   if (!parsed.ast) return []
-  const checked = checkFilter(model, parsed.ast)
+  const checked = checkFilter(model, parsed.ast, { reader: 'sample' })
   return checked.ok ? [] : checked.errors.map((error) => `the list's filter: ${error.message}`)
 }
 

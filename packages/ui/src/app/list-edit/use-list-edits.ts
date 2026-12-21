@@ -31,37 +31,44 @@ export const useListEdits = (model: ResourceModel) => {
     setPatches(current.current)
   }
 
-  const send = async (row: GridRow, name: string, value: unknown) => {
+  // Saves `values`, several fields of the row at once; resolves to the record as saved, or to nothing when refused
+  const send = async (row: GridRow, values: Record<string, unknown>): Promise<Record<string, unknown> | undefined> => {
     const key = recordKey(model, row)
     const etag = String(current.current.get(row.id)?.etag ?? row.etag)
+    const names = Object.keys(values)
     try {
-      const stored = await client.update(model.name, key, { [name]: value }, etag)
-      patch(row.id, { [name]: stored.record[name], etag: stored.etag })
+      const stored = await client.update(model.name, key, values, etag)
+      patch(row.id, { ...Object.fromEntries(names.map((each) => [each, stored.record[each]])), etag: stored.etag })
       queryClient.setQueryData(keys.record(model.name, encodeKey(key)), stored)
       void queryClient.invalidateQueries({ queryKey: ['page', model.name] })
       void queryClient.invalidateQueries({ queryKey: ['list', model.name] })
       void queryClient.invalidateQueries({ queryKey: ['map', model.name] })
       void queryClient.invalidateQueries({ queryKey: ['count', model.name] })
+      return stored.record
     } catch (error) {
       if (!isApiError(error)) {
-        patch(row.id, { [name]: row[name] })
+        patch(row.id, Object.fromEntries(names.map((each) => [each, row[each]])))
         throw error
       }
       const changed = error.status === 412
       const latest = changed ? await client.get(model.name, key) : undefined
-      patch(row.id, latest ? { [name]: latest.record[name], etag: latest.etag } : { [name]: row[name] })
-      const reason = error.errors.find((entry) => entry.field === name)?.message ?? error.message
+      patch(row.id, latest ? { ...Object.fromEntries(names.map((each) => [each, latest.record[each]])), etag: latest.etag } : Object.fromEntries(names.map((each) => [each, row[each]])))
+      const reason = error.errors.find((entry) => names.includes(entry.field ?? ''))?.message ?? error.message
       toast.show({ state: 'error', title: changed ? text('changedBySomeoneElse') : text('couldNotSave'), description: reason })
+      return
     }
   }
 
-  /** Saves `value` as the field `name` of `row`, as the grid shows it before the edit. */
-  const save = (row: GridRow, name: string, value: unknown) => {
-    patch(row.id, { [name]: value })
-    const queued = (queues.current.get(row.id) ?? Promise.resolve()).then(() => send(row, name, value))
-    queues.current.set(row.id, queued.catch(() => undefined))
+  /** Saves `values`, fields of `row` by name, as the grid shows it before the edit, in one write; resolves to the record as saved. */
+  const saveMany = (row: GridRow, values: Record<string, unknown>) => {
+    patch(row.id, values)
+    const queued = (queues.current.get(row.id) ?? Promise.resolve()).then(() => send(row, values))
+    queues.current.set(row.id, queued.then(() => undefined, () => undefined))
     return queued
   }
 
-  return { patches, save }
+  /** Saves `value` as the field `name` of `row`, as the grid shows it before the edit. */
+  const save = (row: GridRow, name: string, value: unknown) => saveMany(row, { [name]: value })
+
+  return { patches, save, saveMany }
 }

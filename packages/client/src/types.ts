@@ -1,5 +1,5 @@
-import type { DialogModel, PageModel } from '@protobase/layout'
-import type { BottomBarModel, InferRecord, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
+import type { DialogModel, LayoutNode, PageModel, ReadPlan, ShellRead } from '@protobase/layout'
+import type { ActionModel, BottomBarModel, InferRecord, ReaderValues, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { FilterInput } from './query-string'
 
 /** A resource by name, or the builder from `resource(...)`, which carries its record type. */
@@ -234,7 +234,18 @@ export type DeleteBlockers = { pointing: Array<{ resource: string; field: string
  * `sources`: the other APIs whose resources the admin app draws for the caller.
  * `replica`: on a read replica, how its replication stands (see `ReplicaState`).
  */
-export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; dialogs?: DialogModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; deleteBlockers?: Record<string, DeleteBlockers>; maxBatchOperations?: number; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string }; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[]; calls?: string[] }; locale?: 'en' | 'nl'; texts?: AppTexts; files?: { trustedHosts: string[] }; documents?: Record<string, Array<{ name: string; type: string; extension: string; filename?: string }>>; plugins?: PluginRef[]; sources?: SourceRef[]; replica?: ReplicaState }
+/**
+ * The app's shell as the caller sees it: trees at the end of the top bar and in a banner below it, each with the reads
+ * that draw it, and the app's own actions in the top bar, links and flows on no record, those whose `when` fails for the
+ * caller already left out.
+ */
+/** The shell as `/meta` gives it to the caller: its trees, its actions, and its function reads, which they read as `@data.<name>`. */
+export type MetaShell = { topBar?: Array<{ tree: LayoutNode; reads: ReadPlan }>; topBarEnd?: Array<{ tree: LayoutNode; reads: ReadPlan }>; banner?: Array<{ tree: LayoutNode; reads: ReadPlan }>; actions?: ActionModel[]; data?: Record<string, ShellRead> }
+
+/** Where a frame element's page lies on the app's origin, and the SHA-256 it is checked by before it draws, when built. */
+export type MetaFrame = { src: string; sha256?: string }
+
+export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; dialogs?: DialogModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; reader?: ReaderValues; shell?: MetaShell; deleteBlockers?: Record<string, DeleteBlockers>; maxBatchOperations?: number; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string; release?: string; tags?: Record<string, string>; urlQueries?: true }; linkSchemes?: string[]; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[]; calls?: string[] }; locale?: 'en' | 'nl'; texts?: AppTexts; files?: { trustedHosts: string[] }; documents?: Record<string, Array<{ name: string; type: string; extension: string; filename?: string }>>; plugins?: PluginRef[]; sources?: SourceRef[]; replica?: ReplicaState; frames?: Record<string, MetaFrame>; analytics?: { posthog: { key: string; host: string }; consentUrl?: string } }
 
 /**
  * How the replication of a read replica stands: `streaming` while it keeps up with the primary, `behind` while it

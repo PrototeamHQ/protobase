@@ -1,5 +1,6 @@
-import { useQueryClient, type Query, type QueryClient, type QueryState } from '@tanstack/react-query'
-import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
+import type { Query, QueryClient, QueryState } from '@tanstack/react-query'
+import { createContext, useContext } from 'react'
+import { useQueryCacheValue } from '../query-cache-value'
 
 /** When the query client started: an answer older than this came from the start cache. */
 export const ClientStartContext = createContext(0)
@@ -41,9 +42,6 @@ export const keepCachedOnFailure = (client: QueryClient, startedAt: number) =>
 
 /** `restoredState` of the queries on screen, kept up to date as they refresh. */
 export const useRestoredState = () => {
-  const cache = useQueryClient().getQueryCache()
   const startedAt = useContext(ClientStartContext)
-  const subscribe = useCallback((changed: () => void) => cache.subscribe(changed), [cache])
-  const read = useCallback(() => restoredState(cache.findAll({ type: 'active' }), startedAt), [cache, startedAt])
-  return useSyncExternalStore(subscribe, read, read)
+  return useQueryCacheValue((cache) => restoredState(cache.findAll({ type: 'active' }), startedAt))
 }

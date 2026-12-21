@@ -258,6 +258,25 @@ describe('generate', () => {
   })
 })
 
+describe('createFrom', () => {
+  it("posts the create action's name and answers to the record's :create method and resolves to the record it made", async () => {
+    const { calls, fetch } = fakeFetch(() => json({ id: 3, kind: 'vm.start', etag: '"o1"' }, { status: 201, headers: { etag: '"o1"' } }))
+    const made = await createClient({ fetch }).createFrom('vms', 12, 'start', { note: 'Now' })
+    expect([calls[0]!.url, calls[0]!.init.method, JSON.parse(String(calls[0]!.init.body))]).toEqual(['/api/v1/vms/12:create', 'POST', { action: 'start', inputs: { note: 'Now' } }])
+    expect(made).toMatchObject({ record: { id: 3, kind: 'vm.start' }, etag: '"o1"' })
+  })
+})
+
+describe('updateFrom', () => {
+  it("posts the update action's name and answers to the record's :update method with the ETag the caller saw", async () => {
+    const { calls, fetch } = fakeFetch(() => json({ id: 12, status: 'paused', etag: '"v2"' }, { headers: { etag: '"v2"' } }))
+    const written = await createClient({ fetch }).updateFrom('hosts', 12, 'pause', { reason: 'Disk swap' }, '"v1"')
+    expect([calls[0]!.url, calls[0]!.init.method, JSON.parse(String(calls[0]!.init.body))]).toEqual(['/api/v1/hosts/12:update', 'POST', { action: 'pause', inputs: { reason: 'Disk swap' } }])
+    expect(new Headers(calls[0]!.init.headers).get('if-match')).toBe('"v1"')
+    expect(written).toMatchObject({ record: { id: 12, status: 'paused' }, etag: '"v2"' })
+  })
+})
+
 describe('comments', () => {
   const wire = { id: '3', created_at: '2026-10-18T09:00:00.000Z', body: 'Hi @Bo', author: { id: 'ann', name: 'Ann' }, mentions: [{ id: 'bo' }] }
 
@@ -364,6 +383,26 @@ describe('errors', () => {
     expect(error.status).toBe(502)
     expect(error.slug).toBe('unknown')
   })
+
+  it("reads a function's 422 that names its inputs' messages, each under the field it names", async () => {
+    const { fetch } = fakeFetch(() => json({ errors: { pin: 'Wrong PIN', phone: 'Unknown number' } }, { status: 422, statusText: 'Unprocessable Content' }))
+    const error = (await createClient({ fetch }).invoke('verify-caller', { body: {} }).catch((e: unknown) => e)) as ApiError
+    expect(error.slug).toBe('invalid-input')
+    expect(error.errors).toEqual([
+      { field: 'pin', message: 'Wrong PIN' },
+      { field: 'phone', message: 'Unknown number' },
+    ])
+    expect(error.message).toBe('Wrong PIN; Unknown number')
+  })
+
+  it('wraps a 422 whose errors are no messages by field, or another status with such a body, as any other answer', async () => {
+    for (const [body, status] of [[{ errors: ['Wrong PIN'] }, 422], [{ errors: { pin: 3 } }, 422], [{ errors: {} }, 422], [{ errors: { pin: 'Wrong PIN' } }, 400]] as const) {
+      const { fetch } = fakeFetch(() => json(body, { status }))
+      const error = (await createClient({ fetch }).invoke('verify-caller', { body: {} }).catch((e: unknown) => e)) as ApiError
+      expect(error.slug).toBe('unknown')
+      expect(error.errors).toEqual([])
+    }
+  })
 })
 
 describe('functionSocketUrl', () => {
@@ -401,6 +440,15 @@ describe('invoke', () => {
     ])
     expect(calls[0]!.init.headers).toMatchObject({ authorization: 'Bearer tok' })
     expect(calls[0]!.init.cache).toBeUndefined()
+  })
+
+  it('posts a file as it is, with its type and its name, which may hold any letters', async () => {
+    const { calls, fetch } = fakeFetch(() => json({ rows: 2 }))
+    const file = new File(['a,b'], 'Gäste 2026.csv', { type: 'text/csv' })
+    expect(await createClient({ fetch }).invoke('read-import', { raw: file })).toEqual({ rows: 2 })
+    expect(calls[0]!.init.method).toBe('POST')
+    expect(calls[0]!.init.body).toBe(file)
+    expect(calls[0]!.init.headers).toMatchObject({ 'content-type': 'text/csv', 'content-disposition': "attachment; filename*=UTF-8''G%C3%A4ste%202026.csv" })
   })
 
   it('passes a cache policy to the request, such as no-store for an answer only its caller may see', async () => {

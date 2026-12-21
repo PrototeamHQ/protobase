@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ResourceModel } from '@protobase/schema'
+import type { Batched } from '../../live/page-batches'
 import { Button } from '../../primitives/button'
 import { Skeleton } from '../../primitives/skeleton'
 import { ErrorBanner } from '../error-banner'
@@ -7,8 +8,8 @@ import { Quiet } from './blocks/card-frame'
 import { text } from './messages'
 
 /**
- * The list a `ReferenceManyField`, `ReferenceArrayField`, `ArrayField` or `CardRow` puts around its children, as
- * react-admin's ListContext: records of `model`, or without one the items of a JSON list. A `RecordsIterator` draws its
+ * The list a `RelatedList`, `LinkedRecords`, `FieldItems` or `CardRow` puts around its children, as
+ * react-admin's ListContext: records of `model`, or without one the items of a JSON list. A `RecordRepeater` draws its
  * children once per entry, and a `Table` without `resource` draws its records.
  */
 export type LayoutList = {
@@ -19,6 +20,11 @@ export type LayoutList = {
   loadingMore?: boolean
   /** Whether its records came from the page's planned read, so the reads planned inside them hold their rows. */
   planned?: boolean
+  /**
+   * What the list's own batched reads hold for each of its records, by index, `undefined` while a record's page reads,
+   * for the lists and counts inside them, the blocks of `blocks`.
+   */
+  batched?: { reads: ReadonlyArray<Batched | undefined>; blocks: ReadonlySet<string> }
 }
 
 const LayoutListContext = createContext<LayoutList | undefined>(undefined)

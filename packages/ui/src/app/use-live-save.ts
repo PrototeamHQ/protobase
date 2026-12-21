@@ -16,9 +16,9 @@ export const nothingSaved = Symbol('nothing saved')
  * Shows the outcome of a save the way the view asks: a toast (spinner, then check) or the state of
  * the Save button. API errors are reported and not rethrown; anything else propagates. An action that resolves to
  * `nothingSaved` wrote nothing and says nothing: its toast goes away. `run` resolves to whether the save went through
- * or wrote nothing.
+ * or wrote nothing. `failed` titles a failure in place of "Could not save", such as "The VM was not created".
  */
-export const useLiveSave = (mode: SaveMode, subject: string) => {
+export const useLiveSave = (mode: SaveMode, subject: string, failed?: string) => {
   const toast = useToast()
   const [phase, setPhase] = useState<SavePhase>('idle')
   const [message, setMessage] = useState<string>()
@@ -43,7 +43,7 @@ export const useLiveSave = (mode: SaveMode, subject: string) => {
       return true
     } catch (error) {
       if (!isApiError(error)) throw error
-      const title = error.status === 412 ? text('changedBySomeoneElse') : text('couldNotSave')
+      const title = error.status === 412 ? text('changedBySomeoneElse') : (failed ?? text('couldNotSave'))
       const description = saveFailureDescription(error)
       if (id !== undefined) toast.update(id, { state: 'error', title, description })
       if (mode === 'button') {

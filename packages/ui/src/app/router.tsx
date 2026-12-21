@@ -27,14 +27,17 @@ type RouterValue = {
   /** Whether `back` to that path takes the browser's Back: whether the entry behind this one in history is that page. */
   backIsHistory: (to: string) => boolean
   /**
-   * Asks to be told before the page changes, or one of the page parameters `params` whose content the guard sits in;
-   * returns how to stop asking. Used by `useNavigationGuard`.
+   * Asks to be told before the page changes, or one of the page parameters `params` whose content the guard sits in,
+   * but for a move between paths at or below `within`, a path below the base path; returns how to stop asking. Used by
+   * `useNavigationGuard`.
    */
-  registerGuard: (kind?: GuardKind, params?: readonly string[]) => () => void
+  registerGuard: (kind?: GuardKind, params?: readonly string[], within?: string) => () => void
   /** Reloads the page, asking first while a guard holds unsaved changes. */
   reload: () => void
   /** Whether the person chose to reload despite unsaved changes, so the page leaves without asking again. */
   reloadConfirmed: () => boolean
+  /** Opens another site in this tab without asking, for a draft that the address the site sends the person back to keeps. */
+  leaveFor: (href: string) => void
   /** Whether a guard holds unsaved changes, so leaving the page would ask first. */
   holdsChanges: () => boolean
 }
@@ -96,7 +99,7 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
   const memory = initialUrl !== undefined
   const [page, setPage] = useState(() => ({ url: initialUrl ?? browserUrl(), entry: memory ? newEntry() : historyEntry() }))
   const [places] = useState(() => createPagePlaces(memory ? noStorage : (guarded(() => window.sessionStorage, undefined) ?? noStorage)))
-  const guards = useRef(new Map<symbol, { kind: GuardKind; params: readonly string[] }>())
+  const guards = useRef(new Map<symbol, { kind: GuardKind; params: readonly string[]; within?: string }>())
   const losesInput = () => [...guards.current.values()].some((guard) => guard.kind === 'input-lost')
   const current = useRef(page)
   current.current = page
@@ -206,11 +209,14 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
     [backIsHistory, navigate],
   )
 
-  const registerGuard = useCallback((kind: GuardKind = 'draft-kept', params: readonly string[] = []) => {
-    const token = Symbol('guard')
-    guards.current.set(token, { kind, params })
-    return () => void guards.current.delete(token)
-  }, [])
+  const registerGuard = useCallback(
+    (kind: GuardKind = 'draft-kept', params: readonly string[] = [], within?: string) => {
+      const token = Symbol('guard')
+      guards.current.set(token, { kind, params, ...(within !== undefined && { within: `${basePath}${within}` }) })
+      return () => void guards.current.delete(token)
+    },
+    [basePath],
+  )
 
   const reload = useCallback(() => {
     if (guards.current.size > 0) return setPending({ kind: 'reload', inputLost: losesInput() })
@@ -218,6 +224,10 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
   }, [])
 
   const reloadConfirmed = useCallback(() => reloading.current, [])
+  const leaveFor = useCallback((href: string) => {
+    reloading.current = true
+    window.location.assign(href)
+  }, [])
   const holdsChanges = useCallback(() => guards.current.size > 0, [])
 
   const leave = () => {
@@ -247,9 +257,10 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       registerGuard,
       reload,
       reloadConfirmed,
+      leaveFor,
       holdsChanges,
     }
-  }, [page, basePath, navigate, back, backIsHistory, registerGuard, reload, reloadConfirmed, holdsChanges])
+  }, [page, basePath, navigate, back, backIsHistory, registerGuard, reload, reloadConfirmed, leaveFor, holdsChanges])
 
   return (
     <RouterContext.Provider value={value}>
@@ -296,12 +307,12 @@ export const Link = ({ to, replace, ...rest }: AnchorHTMLAttributes<HTMLAnchorEl
 
 /**
  * While `active`, leaving the page asks first (in-app links, a reload and closing the tab), and so does changing a page
- * parameter whose content it sits in (`GuardedParams`).
+ * parameter whose content it sits in (`GuardedParams`); a move between paths at or below `within` stays.
  */
-export const useNavigationGuard = (active: boolean, kind: GuardKind = 'draft-kept') => {
+export const useNavigationGuard = (active: boolean, kind: GuardKind = 'draft-kept', { within }: { within?: string } = {}) => {
   const { registerGuard, reloadConfirmed } = useRouter()
   const params = useGuardedParams()
-  useEffect(() => (active ? registerGuard(kind, params) : undefined), [active, kind, params, registerGuard])
+  useEffect(() => (active ? registerGuard(kind, params, within) : undefined), [active, kind, params, within, registerGuard])
   useEffect(() => {
     if (!active) return
     const warn = (event: BeforeUnloadEvent) => {

@@ -1,5 +1,6 @@
 import type { ResourceModel } from '@protobase/schema'
 import { embeddedFilterFields, templatePlaceholders, wholePlaceholder } from '@protobase/schema/internal'
+import { parseCondition } from './condition'
 import { equalitySlots } from './filter-slots'
 import { intlProps } from './inline-fields'
 import { defaultSource } from './list-blocks'
@@ -26,14 +27,16 @@ export type PathFindings = { problems: string[]; warnings: string[] }
 const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order', 'columns', 'perPage', 'limit', 'pagination', 'fields']
 
 /** Props drawn as text, which read any path. */
-const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename']
+const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename', 'masked']
 
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
-const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
+const formProps = ['query', 'choices', 'defaultValue', 'value', 'help', 'suffix']
 
-const formBlocks = new Set(['FunctionData', 'Input', 'Select', 'Segmented'])
+const formBlocks = new Set(['FunctionData', 'FileInput', 'Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist'])
 
 const waits = 'this would wait for the parent\'s rows'
+
+const isObject = (value: LayoutValue | undefined): value is Record<string, LayoutValue> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const strings = (value: LayoutValue | undefined): string[] => {
   if (typeof value === 'string') return [value]
@@ -68,7 +71,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (strings(node.props[prop]).some((text) => templatePlaceholders(text).length > 0)) problems.push(`"${prop}" shapes the read and takes no {{…}}; ${waits}`)
   }
   // A slot inside a longer quoted value would be filled unescaped, so only one quoted alone is taken, as in a link's filter
-  for (const prop of ['filter', 'edgeFilter', 'when', 'working']) {
+  for (const prop of ['filter', 'edgeFilter', 'when', 'working', 'until']) {
     const value = node.props[prop]
     if (typeof value !== 'string') continue
     for (const path of embeddedFilterFields(value)) problems.push(`${prop}: "{{${path}}}" sits inside a longer quoted value; quote it alone, such as title = '{{${path}}}'`)
@@ -85,6 +88,51 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (!formBlocks.has(node.type)) continue
     for (const text of strings(node.props[prop])) for (const path of templatePlaceholders(text)) resolve(prop, path)
   }
+  // A link's call on the side fills its body where it draws, from any path
+  if (node.type === 'Link' && isObject(node.props.via)) for (const text of strings(node.props.via.body)) for (const path of templatePlaceholders(text)) resolve('via', path)
+  // Conditions and lines that read the form's answers and its state where they draw: an input's disabled, its value's
+  // and help's lines, and a form's or a dialog's button, its words and the condition that holds it, in the form it sends
+  const inner = node.type === 'Form' || node.type === 'Dialog' ? childScope(node, scope) : scope
+  const resolveIn = (prop: string, path: string) => {
+    const resolved = resolveScopePath(path, { models, scope: inner, params, mode: 'stored' })
+    if (!resolved.ok) problems.push(`${prop}: ${resolved.message}`)
+  }
+  const condition = (prop: string, when: string) => {
+    const parsed = parseCondition(when)
+    if (!parsed.ok) return problems.push(`${prop}: not a valid condition: ${parsed.message}`)
+    for (const path of parsed.paths) resolveIn(prop, path)
+  }
+  // `texts` false where the prop's texts are checked with the input's other slots, above
+  const lines = (prop: string, value: LayoutValue | undefined, texts = true) => {
+    if (!Array.isArray(value)) return
+    for (const [at, line] of value.entries()) {
+      if (!isObject(line)) continue
+      if (typeof line.when === 'string') condition(`${prop} ${at + 1}`, line.when)
+      if (texts && typeof line.text === 'string') for (const path of templatePlaceholders(line.text)) resolveIn(`${prop} ${at + 1}`, path)
+    }
+  }
+  if ((node.type === 'Input' || node.type === 'ChoiceButton') && typeof node.props.disabled === 'string') condition('disabled', node.props.disabled)
+  if (node.type === 'Answered' && typeof node.props.focus === 'string') condition('focus', node.props.focus)
+  if (formBlocks.has(node.type)) {
+    lines('value', node.props.value, false)
+    lines('help', node.props.help, false)
+  }
+  if (node.type === 'Form' || node.type === 'Dialog') {
+    if (typeof node.props.submitDisabled === 'string') condition('submitDisabled', node.props.submitDisabled)
+    if (node.type === 'Form' && isObject(node.props.leaveOut)) {
+      for (const [key, when] of Object.entries(node.props.leaveOut)) {
+        if (!isObject(node.props.body) || !Object.hasOwn(node.props.body, key)) problems.push(`leaveOut: "${key}" is no key of its body`)
+        if (typeof when === 'string') condition(`leaveOut ${key}`, when)
+      }
+    }
+    lines('submit', node.props.submit)
+  }
+  // A call's socket query is filled where it draws, from the records around it
+  if (node.type === 'Call') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
+  // A copy button's text is filled where it draws, from any path
+  if (node.type === 'CopyButton' && typeof node.props.value === 'string') for (const path of templatePlaceholders(node.props.value)) resolve('value', path)
+  // A log's function query is filled where it draws, from the records around it
+  if (node.type === 'LogStream') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
 
   // A slot in a read's data: an address value anywhere, a field of a record around it only as the one per-row split
   // of each read, a Graph's edges being a read of their own
@@ -102,7 +150,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (perRow.get(read)! > 1) problems.push(`${prop}: "{{${path}}}" is a second per-row condition, and a read splits by one; ${waits}`)
   }
   // A reference block's `source` is the implicit equality `target = {{source}}`, or `id in {{source}}`
-  if (['ReferenceManyField', 'ReferenceArrayField', 'ReferenceField'].includes(node.type)) dataSlot('source', typeof node.props.source === 'string' ? node.props.source : defaultSource, true)
+  if (['RelatedList', 'LinkedRecords', 'LinkedRecord'].includes(node.type)) dataSlot('source', typeof node.props.source === 'string' ? node.props.source : defaultSource, true)
   const filter = node.props.filter
   for (const prop of ['filter', 'edgeFilter']) {
     const value = node.props[prop]

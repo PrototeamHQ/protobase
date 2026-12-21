@@ -271,13 +271,34 @@
       ]
     },
     "errorReporting": {
-      "description": "Where the app's errors go: the server's 500s, stopped queries and crashes, and the admin app's errors in the\nbrowser (see `ErrorReportingOptions`). Defaults to the DSN the platform passes in `PROTOBASE_SENTRY_DSN`; `false`\nturns it off.",
+      "description": "Where the app's errors go: the server's 500s, stopped queries and crashes, and the admin app's errors in the\nbrowser (see `ErrorReportingOptions`). Defaults to the DSN the platform passes in `PROTOBASE_SENTRY_DSN`; `false`\nturns it off. `browser` sends the admin app's errors to a project of their own.",
       "anyOf": [
         {
           "const": false
         },
         {
           "$ref": "#/definitions/ErrorReportingOptions"
+        }
+      ]
+    },
+    "linkSchemes": {
+      "description": "The schemes of other apps a `Link`'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, such as\n`['cursor']` for an editor's `cursor://` install links. A link with another scheme stops startup, and one whose\nhref a record fills shows as text. `javascript`, `data` and the like cannot be declared.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
+        },
+        {
+          "$ref": "#/definitions/EnvValue"
         }
       ]
     },
@@ -792,6 +813,20 @@
       ],
       "additionalProperties": false
     },
+    "serverPlugins": {
+      "description": "The server plugins the app runs (see `defineServerPlugin`), each a package's default export with the settings it\ngets, before those `PROTOBASE_SERVER_PLUGINS` adds.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ServerPluginOption"
+          }
+        },
+        {
+          "$ref": "#/definitions/EnvValue"
+        }
+      ]
+    },
     "realtime": {
       "description": "How the record channels are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`).",
       "$ref": "#/definitions/RealtimeOptions"
@@ -1167,6 +1202,71 @@
               "$ref": "#/definitions/EnvValue"
             }
           ]
+        },
+        "release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
+        },
+        "browser": {
+          "anyOf": [
+            {
+              "const": false
+            },
+            {
+              "$ref": "#/definitions/BrowserReportingOptions"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "BrowserReportingOptions": {
+      "type": "object",
+      "properties": {
+        "dsn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
+        },
+        "urlQueries": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -2162,6 +2262,21 @@
         "tokens": {
           "description": "How a request's token is checked: against the token revocations by default, or in the database (`TokenCheckOptions`).",
           "$ref": "#/definitions/TokenCheckOptions"
+        },
+        "analytics": {
+          "description": "Records the sessions of people whose latest consent choice accepts analytics, in a PostHog project (see\n`AnalyticsOptions`); `PROTOBASE_POSTHOG_KEY` and its siblings turn it on where this is not set. Off by default.",
+          "$ref": "#/definitions/AnalyticsOptions"
+        },
+        "consentRecords": {
+          "description": "Keeps people's consent choices in the app's own append-only records (see `ConsentRecordsOptions`).",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "$ref": "#/definitions/ConsentRecordsOptions"
+            }
+          ]
         },
         "schema": {
           "description": "The schema of the auth store in the app's database; default `auth`.",
@@ -6169,6 +6284,135 @@
       },
       "additionalProperties": false
     },
+    "AnalyticsOptions": {
+      "type": "object",
+      "properties": {
+        "posthog": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            },
+            "host": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "host"
+          ],
+          "additionalProperties": false
+        },
+        "consentUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "consentProvider": {
+          "$ref": "#/definitions/ConsentProviderOptions"
+        }
+      },
+      "required": [
+        "posthog"
+      ],
+      "additionalProperties": false
+    },
+    "ConsentProviderOptions": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "publicKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "publicKey",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "ConsentRecordsOptions": {
+      "type": "object",
+      "properties": {
+        "readers": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "signingKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "AuthenticateSettings": {
       "type": "object",
       "properties": {
@@ -7002,6 +7246,55 @@
           ]
         }
       },
+      "additionalProperties": false
+    },
+    "ServerPluginOption": {
+      "type": "object",
+      "properties": {
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "package"
+      ],
       "additionalProperties": false
     },
     "RealtimeOptions": {

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createAuthSession, createClient, type AuthSession, type AuthUser, type PersonalMailLink, type PlatformSignIn, type PluginRef, type SamlSignIn, type SetupStatus, type SignInMethod, type SignInResult, type TwoFactorMethod, type WorkflowConnection } from '@protobase/client'
+import { createAuthSession, createClient, type AuthSession, type AuthUser, type PersonalMailLink, type PlatformSignIn, type PluginRef, type SamlSignIn, type SetupStatus, type SignInMethod, type SignInResult, type SignInStatus, type TwoFactorMethod, type WorkflowConnection } from '@protobase/client'
 import type { Locale } from '@protobase/schema/internal'
 import { nativeAuthFetch, type NativeBridge } from '../app/native-auth-fetch'
 import { nativeSignInBridge } from './native-sign-in'
@@ -86,6 +86,12 @@ export type AuthApi = {
   recheck: () => void
   /** The plugins the app loads before anyone signs in, as the setup status names them. */
   beforeSignIn: PluginRef[]
+  /** The sign-in page's options the app's shell declares: the form filled in, codes in the address to redeem, notices (see `SignInStatus`). */
+  signInOptions: SignInStatus
+  /** Trades a one-time code from the address with the function at `path`, resolving to where to go next (see `AuthSession['redeem']`). */
+  redeem: (path: string, code: string, at: string) => Promise<string>
+  /** Reads a public function the sign-in page reads (`signInOptions.data`), without a session. */
+  readPublic: (path: string, query?: Record<string, string>) => Promise<unknown>
   /** The language the app sets for everyone, as the setup status names it, for the screens before `/meta`. */
   locale?: Locale
   /** The app's name and own icon, and whether the sign-in page ends on the "Runs on Protobase" note, for the screens before `/meta`. */
@@ -114,6 +120,7 @@ const noMail: PersonalMailLink[] = []
 const noSaml: SamlSignIn[] = []
 const noPlatform: PlatformSignIn[] = []
 const noPlugins: PluginRef[] = []
+const noSignInOptions: SignInStatus = {}
 
 export const useAuth = () => {
   const api = useContext(AuthContext)
@@ -169,6 +176,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   // Whether visitors may browse without signing in; signing out then goes back to browsing.
   const anonymous = Boolean(status?.anonymous)
   const beforeSignIn = status?.plugins ?? noPlugins
+  const signInOptions = status?.signIn ?? noSignInOptions
   const locale = status?.locale
   const identity = useMemo<AuthIdentity>(() => ({ ...(status?.appName && { appName: status.appName }), ...(status?.appIcon && { appIcon: status.appIcon }), runsOnNote: Boolean(status?.runsOnNote) }), [status])
   const signedOutState = useCallback((): AuthState => (anonymous ? { kind: 'visitor' } : { kind: 'signed-out' }), [anonymous])
@@ -292,6 +300,9 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       markSignedOut,
       recheck,
       beforeSignIn,
+      signInOptions,
+      redeem: (path: string, code: string, at: string) => session.redeem(path, code, at),
+      readPublic: (path: string, query?: Record<string, string>) => session.readPublic(path, query),
       locale,
       identity,
       adoptSession: async () => {
@@ -351,7 +362,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       },
       push,
     }),
-    [push, state, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, beforeSignIn, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
+    [push, state, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, beforeSignIn, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
   )
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>
 }

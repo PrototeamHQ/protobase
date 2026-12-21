@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { Field, Page, ReferenceField, Timeline, page } from '@protobase/layout'
+import { Field, Page, LinkedRecord, Timeline, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../../app'
 import { fakeApi } from '../../../testing/fake-api'
@@ -59,7 +59,7 @@ const work = page(
         end: 'ended_at',
         color: 'phase',
         select: 'task',
-        children: [ReferenceField({ source: 'task_id', reference: 'tasks' }), Field({ source: 'note' })],
+        children: [LinkedRecord({ source: 'task_id', reference: 'tasks' }), Field({ source: 'note' })],
       }),
     ],
   }),

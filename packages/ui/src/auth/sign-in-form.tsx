@@ -6,6 +6,7 @@ import { Input } from '../primitives/input'
 import { RouteLink, type RouteTarget } from '../primitives/route-link'
 import { brandName } from '../app-shell/app-mark'
 import { AuthLayout } from './auth-layout'
+import { NoticeBars, NoticeCards, type ActionButton, type NoticeLine } from './notice-lines'
 import { ProviderIcon } from './provider-icon'
 import { RunsOnNote } from './runs-on-note'
 import { text } from './messages'
@@ -18,6 +19,12 @@ export type SignInFormProps = {
   workspace?: string
   /** Shown above the form, for example after a password reset. */
   notice?: string
+  /** What the app's shell has the form come filled in with, such as a demo app's shared account; what someone types replaces it. */
+  prefill?: { email?: string; password?: string }
+  /** The app's lines above the form, each with links under it as buttons, such as a demo app's "sign in with the account filled in". */
+  notices?: ReadonlyArray<NoticeLine>
+  /** Draws a notice's button that runs one of the shell's actions, by its name; such a button is left out without it. */
+  actionButton?: ActionButton
   /** The ways to sign in the server offers; default a password only. */
   methods?: SignInMethod[]
   /**
@@ -59,9 +66,9 @@ const Divider = () => (
   </div>
 )
 
-export const SignInForm = ({ onSubmit, busy, error, workspace, notice, methods = ['password'], first = 'password', onSendCode, onPasskey, passkeyDomains = [], forgotPassword, providers = [], onContinueWith, signUp, onBrowse, appName, runsOnNote = false }: SignInFormProps) => {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+export const SignInForm = ({ onSubmit, busy, error, workspace, notice, prefill, notices = [], actionButton, methods = ['password'], first = 'password', onSendCode, onPasskey, passkeyDomains = [], forgotPassword, providers = [], onContinueWith, signUp, onBrowse, appName, runsOnNote = false }: SignInFormProps) => {
+  const [email, setEmail] = useState(prefill?.email ?? '')
+  const [password, setPassword] = useState(prefill?.password ?? '')
   const [passwordChosen, setPasswordChosen] = useState(false)
   const emailInput = useRef<HTMLInputElement>(null)
   const withPassword = methods.includes('password')
@@ -77,13 +84,15 @@ export const SignInForm = ({ onSubmit, busy, error, workspace, notice, methods =
     onSendCode?.(email.trim())
   }
 
+  const bar = notices.some((line) => line.place === 'bar') && <NoticeBars notices={notices} {...(actionButton && { actionButton })} />
   return (
-    <AuthLayout title={text('signInTitle', { name: appName ?? brandName })} description={workspace} appName={appName} footer={runsOnNote && <RunsOnNote />}>
+    <AuthLayout bar={bar} title={text('signInTitle', { name: appName ?? brandName })} description={workspace} appName={appName} footer={runsOnNote && <RunsOnNote />}>
       {notice && (
         <p role="status" className="mb-4 rounded-md bg-success-soft px-3 py-2 text-body font-medium text-success-text">
           {notice}
         </p>
       )}
+      <NoticeCards notices={notices} {...(actionButton && { actionButton })} />
       {(offered.length > 0 || withPasskey) && (
         <>
           <div className="flex flex-col gap-2">

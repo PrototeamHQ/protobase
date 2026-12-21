@@ -1,6 +1,8 @@
 import type { AppAddress, FieldFormat, PageWidth, RowButtonModel, ToolCallFields } from '@protobase/schema'
+import type { TextLine, TextLines } from './text-lines'
 import type { LayoutChildren, LayoutNode, LayoutValue } from './node'
 import type { TableColumn } from './table-columns'
+import type { ActionDisable } from './action-disable'
 
 // The props each built-in block is stored with, as /meta serves them and the UI draws them; what a block takes as it is
 // written, with typed names and arrows, is in typed/inputs.ts.
@@ -30,6 +32,17 @@ export type PageProps = {
   actions?: Elements
   /** `full` fills the content pane beside the sidebar instead of the centred column, the default. */
   width?: PageWidth
+  /**
+   * Query parameters of the page's address it reads without drawing them, such as `['app']` for `/add-user?app=7`: each
+   * is `@params.<name>` in its conditions, slots, function reads' queries, form bodies and links.
+   */
+  params?: string[]
+  /**
+   * Switches the session, as the page opens, to the organization the address names in `param`, by its id or slug, such
+   * as an app's Upgrade link with `?workspace=acme`, then reads afresh; one the person is no member of shows `notMember`
+   * in place of the page. `param` is one of `params`.
+   */
+  organization?: { param: string; notMember: string }
   children?: LayoutChildren
 }
 export type GridProps = { columns?: 1 | 2 | 3 | 4; span?: GridSpan; children?: LayoutChildren }
@@ -51,8 +64,8 @@ export type RecordCardProps = DataProps & Heading & { recordKey?: string; empty?
 /** A field of the record around it under its label; `source` is its path, as react-admin's fields name it. */
 export type FieldProps = { source: string; label?: string | false; format?: FieldFormat; /** Shown when the value is empty, such as "No message"; without it, a record's empty field shows a dash and a function answer's empty value nothing. */ emptyText?: string }
 /**
- * A table of `resource`'s records; without `resource`, inside a `ReferenceManyField`, `ReferenceArrayField` or
- * `ArrayField`, of that list's records, which it reads nothing of its own for, as react-admin's `DataTable` does.
+ * A table of `resource`'s records; without `resource`, inside a `RelatedList`, `LinkedRecords` or
+ * `FieldItems`, of that list's records, which it reads nothing of its own for, as react-admin's `DataTable` does.
  */
 export type TableProps = Omit<DataProps, 'resource'> &
   Heading & {
@@ -91,7 +104,22 @@ export type TableProps = Omit<DataProps, 'resource'> &
     parentKey?: string
     children?: LayoutChildren
   }
-export type CardRowProps = DataProps & Heading & { limit?: number; empty?: string; span?: GridSpan; children?: LayoutChildren }
+/** How a `CardRow` draws its records: `row`, small cards side by side, or `list`, one under another as a plain list. */
+export type CardRowLayout = 'row' | 'list'
+export type CardRowProps = DataProps &
+  Heading & {
+    layout?: CardRowLayout
+    /**
+     * With `layout="list"`, where rules part its lines: `false` parts them by space alone, for lines that read as one
+     * group, and a condition over each line's record draws the rule above that line only while it holds, such as
+     * `"kind != 'waiting'"` for no rule above a last line of what waits.
+     */
+    rules?: boolean | string
+    limit?: number
+    empty?: string
+    span?: GridSpan
+    children?: LayoutChildren
+  }
 /**
  * What a filter finds, as the resource's list draws it: the filter's chips, how many records match, and the records as
  * the cards of `display` in one row that scrolls sideways, loading more as it scrolls, with "View all".
@@ -263,6 +291,15 @@ export type ProgressProps = {
   /** A number or a field; default 100. */
   max?: number | string
   label?: string
+  /**
+   * The bar's name to a screen reader in place of `label`, which then shows only as text over it, such as `Move progress`
+   * while the label is the move's phase; with no label it names the bar alone.
+   */
+  barLabel?: string
+  /** A condition on the scope, such as `state = 'failed'`: while it holds the bar is red, as a failed move's. */
+  failed?: string
+  /** `percent` writes how far it is as a share, `81%`, in place of `81 / 100`. */
+  show?: 'percent'
   span?: GridSpan
 }
 export type ModalFormProps = {
@@ -340,7 +377,85 @@ export type ImageProps = (
   /** Every how many seconds the client asks for it again; once when omitted. Regaining window focus never asks again. */
   refresh?: number
 }
-export type ActionProps = { name: string; resource?: string; label?: string; variant?: ButtonVariant }
+export type ActionProps = {
+  name: string
+  resource?: string
+  /** A logo before its label, such as another app's: an `https:` URL or a path on the app's own origin. */
+  logo?: string
+  /** `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark follows dark mode. */
+  logoTint?: 'text'
+  /** Its text; as lines, the first whose `when` holds, such as `[{ when: '@action.restore.running', text: 'Restoring' }, { text: 'Restore' }]`. */
+  label?: string | TextLine[]
+  variant?: ButtonVariant
+  /** In a list, whether its label counts the records it applies to, as "Approve (3)"; it does unless `false`. */
+  count?: boolean
+  /**
+   * The title of the dialog it opens, its `{{…}}` filled from the record around it, such as the line a list of records
+   * sits on; the action's label by default.
+   */
+  title?: string
+  /**
+   * Where this button shows its action disabled, whatever the view allows: each `when` that holds on the record it runs
+   * on adds its `reason`, its `{{field}}` slots filled from that record. Pressed, it opens a dialog that says why, with
+   * the button of each held condition's `offer`, another action of the view, such as one that asks again. In a list, a
+   * record one holds on is not ready: the button runs on the ready ones, and shows disabled while none is.
+   */
+  disable?: ActionDisable[]
+  /** In a list, whether it runs only once every record is ready, as all or none, instead of on the ready ones; disabled with why until then. */
+  all?: boolean
+  /** The line under its dialog's title, its `{{…}}` filled from the record around it, instead of the action's `confirm`; `false` shows none. */
+  intro?: string | false
+  /** Its dialog's wording of the action's inputs, by input name. */
+  inputs?: Record<string, ActionInputWording>
+  /**
+   * A condition over its dialog's form while which its dialog's button is held, such as `NOT @form.valid` for Approve
+   * until each box of a sign-off is ticked.
+   */
+  submitDisabled?: string
+  /**
+   * Its dialog's own button, the one that runs the action, such as "Done" where the button that opens it says "Mark
+   * done"; its label by default. As lines, the first whose `when` holds, such as `[{ when: '@form.sending', text: 'Saving…' }, { text: 'Save' }]`.
+   */
+  submit?: TextLines
+  /** `cancel` puts focus on its dialog's Cancel as it opens, rather than on the first input. */
+  initialFocus?: 'cancel'
+  /**
+   * Where a failure of its button's run shows, until it runs again, in place of a toast: `below`, under the button, or
+   * `before`, beside it on its left. A failure in its dialog stays the dialog's to show. Not in a list, whose toast counts
+   * the records.
+   */
+  failure?: 'below' | 'before'
+  /** Sends each failure of its button's run to the app's error tracking too, such as a call that should never fail. */
+  report?: boolean
+  /**
+   * A line beside its button once its run succeeded, in place of the done toast, its `{{…}}` filled from the record
+   * around it and from what its flow's named calls answered, `@data.<name>`, such as "Adding the sample data…" for work
+   * that goes on after the call; until it is pressed again. As lines, the first whose `when` holds, such as one for a
+   * call that answered `merged` and one for one that did not.
+   */
+  ran?: TextLines
+  /**
+   * `popover` asks its flow's dialogs in a small panel dropped from its button on a wide screen, over the page, instead
+   * of a modal, such as a "Cancel plan?" with Cancel plan and Keep plan; a phone keeps its sheet. `inline` asks in its
+   * place, as part of the page, in place of its button, such as "Unlink shop-api? The repository stays on GitHub.".
+   */
+  ask?: 'popover' | 'inline'
+  /** The label of the button that closes what it asks and keeps things as they are, such as "Keep plan"; Cancel by default. */
+  keep?: string
+  /** `md` draws its button full size, such as a page's main action or a plan tile's; small by default. */
+  size?: 'sm' | 'md'
+  /** `false` only holds its button while it runs, greyed, with no spinner. */
+  spinner?: boolean
+  /** `true` keeps its button pressable while it runs, with no spinner, such as a Try again pressed again before its call answers. */
+  pressable?: boolean
+}
+/** How an `Action` block's dialog words one of its action's inputs, over what the action declares; `label` `false` shows none, nor a lone required mark. */
+export type ActionInputWording = {
+  label?: string | false
+  help?: string
+  /** For a checklist, the note it shows when the records hold nothing to tick. */
+  empty?: string
+}
 /**
  * Its children while `when` holds, else `fallback`, as SolidJS's `<Show when fallback>`; `when` is an AIP-160 condition
  * on the records around it, such as `status = 'done'`.
@@ -357,11 +472,34 @@ export type MatchProps = { when: string; children?: LayoutChildren }
 export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?: never }) & {
   /** Draws it as a button of this variant, with the button's hover and focus states; `className` then adds to it. */
   variant?: ButtonVariant
+  /** A tooltip shown on hover, `{{path}}` in it filled from the records around it. */
+  title?: string
+  /** A logo before what it shows, such as another app's in a menu: an `https:` URL or a path on the app's own origin. */
+  logo?: string
+  /** `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark follows dark mode. */
+  logoTint?: 'text'
+  /** Shows the logo alone, as wide as it is, such as an app's wordmark, its children naming the link only for screen readers. */
+  logoAlone?: boolean
+  /** With `to`, loads the page in full, as a new visit does, instead of opening it in place, such as leaving a flow for good. */
+  reload?: boolean
+  /** With an `https:` or `http:` `href`, opens it in this tab, as the app's own pages open, instead of a new one. */
+  sameTab?: boolean
+  /**
+   * Followed, it first posts to the API function `function`, with `body` filled where it draws, and goes where the
+   * answer's `url` says, an `https:` URL or a path on the app's origin, such as an app's signed-in address once its
+   * opening is recorded; to its own `to` or `href` when the call fails or answers none. It opens in this tab, and a
+   * click that opens a new tab or copies the link only follows it.
+   */
+  via?: { function: string; body?: Record<string, LayoutValue> }
   children?: LayoutChildren
 }
 
 /** One route per `Tab` below the page's address: the first tab at the page's own, each other at `/<page>/<tab name>`. */
-export type TabsProps = { children?: LayoutChildren }
+/**
+ * A page's tabs, or a record page's in a block tree: there `param` names the query parameter of the record's address that
+ * holds the shown tab's name, as `?view=history`, since the record's address is the record's own.
+ */
+export type TabsProps = { param?: string; children?: LayoutChildren }
 /** One tab of a `Tabs`: `name` is its address, after the page's, `label` the word it shows. */
 export type TabProps = { name: string; label: string; children?: LayoutChildren }
 

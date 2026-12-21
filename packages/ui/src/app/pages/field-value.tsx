@@ -1,4 +1,4 @@
-import type { FieldFormat, FieldModel, FieldViewModel, ResourceModel } from '@protobase/schema'
+import { enumWords, type FieldFormat, type FieldModel, type FieldViewModel, type ResourceModel } from '@protobase/schema'
 import { displayValue, valueTitle } from '../../live/display-value'
 import { FileImage } from '../../live/file-image'
 import { fileShown, shownImage } from '../../live/file-values'
@@ -20,6 +20,7 @@ import { JsonBlock } from '../field-types/json/json-block'
 import { text as appText } from '../messages'
 import { FileLink } from '../file-viewers/file-link'
 import { MailSenderValue } from '../../mailbox/mail-sender-select'
+import { namedIcon } from '../named-icon'
 
 // A relation's target named as the record page names it, read unless the page already knows the name
 const RelationLink = ({ target, id, known }: { target: ResourceModel; id: string; known?: string }) => {
@@ -58,6 +59,18 @@ const EmptyValue = () => (
   </span>
 )
 
+// A boolean shown as an icon: the icon and what it means while true, a dash while not
+const IconValue = ({ value, hints }: { value: unknown; hints: FieldViewModel }) => {
+  if (value !== true) return <EmptyValue />
+  const Icon = namedIcon(hints.icon)
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {Icon && <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+      {hints.iconLabel}
+    </span>
+  )
+}
+
 type ShownValueProps = {
   field: FieldModel
   value: unknown
@@ -76,6 +89,7 @@ type ShownValueProps = {
  * viewer (`fileViewers`) when given its `model` and `record`.
  */
 export const ShownValue = ({ field, value, hints, relationLabel, linkText, model, record }: ShownValueProps) => {
+  if (field.type === 'boolean' && hints.format === 'icon') return <IconValue value={value} hints={hints} />
   if (value === null || value === undefined || value === '') return <EmptyValue />
   if (field.type === 'relation') return <RelationValue field={field} value={value} known={relationLabel} />
   const file = field.type === 'file' ? fileShown(value) : undefined
@@ -95,6 +109,8 @@ export const ShownValue = ({ field, value, hints, relationLabel, linkText, model
   const text = displayValue(field, value, hints)
   const contact = field.type === 'text' ? contactFormat(hints) : undefined
   if (contact) return <ContactLink format={contact} value={text} label={linkText} />
+  // As words in a sentence, the console's capitalised text, rather than a badge
+  if (field.type === 'enum' && hints.format === 'text') return <span>{enumWords(String(value), hints.valueLabels)}</span>
   if (field.type === 'enum' || hints.format === 'badge') return <ValueBadge value={value} hints={hints}>{text}</ValueBadge>
   if (field.type === 'timestamp' || field.type === 'date') return <time dateTime={String(value)} title={valueTitle(field, value, undefined, hints)}>{text}</time>
   return <span title={valueTitle(field, value, undefined, hints)} className={cn(hints.format === 'code' && 'font-mono text-xs', (field.type === 'decimal' || field.type === 'integer') && 'tabular-nums', hints.multiline && 'whitespace-pre-line break-words')}>{text}</span>

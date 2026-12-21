@@ -63,6 +63,15 @@ describe('pruneView', () => {
     expect(pruneView(repairsView, hidden.repairs!, hidden).fields).toEqual({ number: { format: 'url' } })
   })
 
+  it("shows in a relation's choices' detail line only the fields the caller may read of the records offered", () => {
+    const repairsView = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = "x"', detail: ['name', 'id'] }) })).toModel()
+    expect(pruneView(repairsView, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['name', 'id'] } } })
+    const nameHidden = without({ customers: ['name'] })
+    expect(pruneView(repairsView, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['id'] } } })
+    const named = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ detail: ['name'] }) })).toModel()
+    expect(pruneView(named, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: {} } })
+  })
+
   it('leaves out links that read a hidden field or lead where the caller cannot go', () => {
     const repairsView = view<typeof repairs>('repairs')
       .actions((a) => [
@@ -88,6 +97,15 @@ describe('pruneView', () => {
     expect(opens(without({ repairs: ['customerId', 'number'] }))).toBeUndefined()
   })
 
+  it("leaves a caller who cannot read the condition under which a record's page opens elsewhere the record's own page", () => {
+    const customer = { kind: 'record' as const, resource: 'customers', key: '{{customerId}}' }
+    const repairsView = view<typeof repairs>('repairs').recordOpens(customer, { when: 'paid = true' }).toModel()
+    const opened = (models: Record<string, ResourceModel>) => pruneView(repairsView, models.repairs!, models)
+    expect([opened(all).recordOpens, opened(all).recordOpensWhen]).toEqual([[customer], 'paid = true'])
+    expect([opened(without({ repairs: ['paid'] })).recordOpens, opened(without({ repairs: ['paid'] })).recordOpensWhen]).toEqual([undefined, undefined])
+    expect([opened(without({}, ['customers'])).recordOpens, opened(without({}, ['customers'])).recordOpensWhen]).toEqual([undefined, undefined])
+  })
+
   it('keeps a create link with values beyond the fields only when the resource opens a create page', () => {
     const customersView = view<typeof customers>('customers')
       .actions((a) => [a.link('book', { label: 'Book a repair', to: { kind: 'create', resource: 'repairs', values: { owner_id: '{{id}}' } } })])
@@ -104,6 +122,17 @@ describe('pruneView', () => {
     expect(actions(all)).toEqual([{ name: 'triage', label: 'Triage', bulk: false, run: { kind: 'ai', writes: 'status' } }])
     expect(actions(without({ repairs: ['estimate'] }))).toEqual([])
     expect(actions(without({ repairs: ['status'] }))).toEqual([])
+  })
+
+  it('keeps a create action for a caller who may create the record with every field it sets, from fields they can read', () => {
+    const repairsView = view<typeof repairs>('repairs')
+      .actions((a) => [a.create('claim', { label: 'Claim', resource: 'customer_repairs', values: { repairId: '{{id}}', customerId: '{{customerId}}' } })])
+      .toModel()
+    const actions = (models: Record<string, ResourceModel>, creatable: Record<string, string[]>) => pruneView(repairsView, models.repairs!, models, new Set(), new Set(), new Set(), creatable).actions
+    expect(actions(all, { customer_repairs: ['customerId', 'repairId'] })).toEqual(repairsView.actions)
+    expect(actions(all, { customer_repairs: ['repairId'] })).toEqual([])
+    expect(actions(all, {})).toEqual([])
+    expect(actions(without({ repairs: ['customerId'] }), { customer_repairs: ['customerId', 'repairId'] })).toEqual([])
   })
 
   it("keeps an action's condition, and leaves the action out when the caller cannot read a field it reads", () => {
@@ -504,6 +533,15 @@ describe('pruneView', () => {
     expect(pruneView(written, hidden.repairs!, hidden).layout).toEqual([])
   })
 
+  it("keeps a field's change rules the caller can read, and drops one whose condition or fields they cannot", () => {
+    const written = view<typeof repairs>('repairs')
+      .fields((r) => ({ status: r.status.onChange([{ label: 'Paid?', when: 'paid = true', fields: ['number'] }, { label: 'Note', fields: ['estimate'] }]) }))
+      .toModel()
+    expect(pruneView(written, all.repairs, all).fields.status?.onChange?.map((rule) => rule.label)).toEqual(['Paid?', 'Note'])
+    const hidden = without({ repairs: ['paid'] })
+    expect(pruneView(written, hidden.repairs!, hidden).fields.status?.onChange?.map((rule) => rule.label)).toEqual(['Note'])
+  })
+
   it('prunes a group by what it holds, and drops one left empty', () => {
     const written = view<typeof customers>('customers')
       .layout(() => [l.group('More', [l.related('Repairs', { resource: 'customer_repairs', field: 'customerId' })], { collapsed: true })])
@@ -511,6 +549,15 @@ describe('pruneView', () => {
     const layout = (models: Record<string, ResourceModel>) => pruneView(written, models.customers!, models).layout
     expect(layout(all)).toEqual(written.layout)
     expect(layout(without({}, ['customer_repairs']))).toEqual([])
+  })
+
+  it("keeps a tab's condition and address, and leaves out a tab whose condition names a field the caller cannot read", () => {
+    const written = view<typeof repairs>('repairs')
+      .layout((r) => [l.tab('Repair', [l.section('Repair', [r.status])]), l.tab('Paid', [l.section('Paid', [r.number])], { when: 'paid = true', param: 'view', value: 'paid' })])
+      .toModel()
+    expect(pruneView(written, all.repairs, all).layout).toEqual(written.layout)
+    const hidden = without({ repairs: ['paid'] })
+    expect(pruneView(written, hidden.repairs!, hidden).layout).toEqual([written.layout[0]])
   })
 
   it('prunes a tab by what it holds, and drops one left empty', () => {

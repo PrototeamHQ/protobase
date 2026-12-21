@@ -1,12 +1,13 @@
 import type { Db } from '@protobase/query'
 import { AppError } from '@protobase/server'
-import type { AdminAuth, AdminOptions, AuthHooks, AppIdentity, Authenticator, CallsOptions, DerivedCompute, Mailer, EventsOptions, FilesOptions, FunctionSource, HistoryOptions, JobDefinition, MobileConfig, NotificationsOptions, RealtimeOptions, StatusOptions, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
+import type { AdminAuth, AdminOptions, AuthHooks, AppIdentity, Authenticator, CallsOptions, DerivedCompute, EnabledServerPlugin, Mailer, EventsOptions, FilesOptions, FunctionSource, HistoryOptions, JobDefinition, MobileConfig, NotificationsOptions, RealtimeOptions, StatusOptions, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { buildAppAuth, buildAuthenticator, checkCallsOptions, checkStatusOptions, isOverSignIn, workflowPlugins } from '@protobase/server/internal'
 import type { MergedConfig } from './merge-config'
 import { projectDerived, projectDocumentRenderers, projectFiles, projectFunctions, projectJobs, projectNotifications, projectOptions, projectResources, projectWebhooks, projectWorkflows } from './project-parts'
 import { mailFeedbackOn } from './mail-feedback-config'
 import { projectUnsubscribe } from './unsubscribe-config'
 import { userTablesOn } from './user-tables-config'
+import { projectServerPlugins } from './server-plugins'
 
 /** The app's database: Kysely over its pool, which its Better Auth store's queries run through. */
 export type AppDatabase = { db: Db }
@@ -85,6 +86,8 @@ export type BuiltProject = {
   app?: AppIdentity
   /** Whether the tables users add serve beside the config's resources (`userTables`). */
   userTables?: boolean
+  /** The server plugins it runs, from `serverPlugins` and `PROTOBASE_SERVER_PLUGINS` (`projectServerPlugins`). */
+  serverPlugins?: EnabledServerPlugin[]
   options?: AdminOptions
 }
 
@@ -92,7 +95,7 @@ export type BuiltProject = {
 export const buildProject = async (config: MergedConfig, database: AppDatabase): Promise<BuiltProject> => {
   // The workflows' plugins come first: sign-in connects the accounts their connections declare.
   const workflows = await projectWorkflows(config)
-  const [resources, functions, files, options, auth, webhooks, notifications, mailer, documentRenderers] = await Promise.all([
+  const [resources, functions, files, options, auth, webhooks, notifications, mailer, documentRenderers, serverPlugins] = await Promise.all([
     projectResources(config),
     projectFunctions(config),
     projectFiles(config),
@@ -102,6 +105,7 @@ export const buildProject = async (config: MergedConfig, database: AppDatabase):
     projectNotifications(config),
     projectMailer(config),
     projectDocumentRenderers(config),
+    projectServerPlugins(config, process.env),
   ])
   const jobs = projectJobs(config)
   const derived = projectDerived(config)
@@ -132,6 +136,7 @@ export const buildProject = async (config: MergedConfig, database: AppDatabase):
     ...(config.secret && { secret: config.secret }),
     ...(identity && { app: identity }),
     ...(userTablesOn(config) && { userTables: true }),
+    ...(serverPlugins.length > 0 && { serverPlugins }),
     options,
   }
 }

@@ -31,6 +31,9 @@ export const code = (text: string) => {
   return ticks.length > 1 ? `${ticks} ${text} ${ticks}` : `${ticks}${text}${ticks}`
 }
 
+/** Markdown that `escapeMarkdown` wrote, back as the text it was, for a fenced block, which shows its text as it is. */
+export const unescapeMarkdown = (text: string) => text.replace(/\\([\\`*_~[\]<>#+\-.])/g, '$1')
+
 /** Text as a fenced code block in `language`, its fence longer than any run of backticks in the text. */
 export const fenced = (text: string, language = '') => {
   const fence = ticksAround(text, 3)

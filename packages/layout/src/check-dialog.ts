@@ -7,11 +7,12 @@ import { pruneTree, type CallerAccess } from './prune-page'
 // are inside the page's record: its `{{id}}` is that record's.
 
 /**
- * Everything a dialog names that the models do not have, inside the record of `resource`, which its flow runs on, and
- * an input default that reads itself.
+ * Everything a dialog names that the models do not have, inside the record of `resource`, which its flow runs on, or
+ * on no record without one, as the shell's flows open it, reading what the calls before it answered as `@data` (`data`),
+ * and an input default that reads itself.
  */
-export const dialogFindings = (dialog: DialogModel, resource: string, input: PageCheckInput): Findings => {
-  const found = treeFindings(dialog.tree, { ...input, root: resource })
+export const dialogFindings = (dialog: DialogModel, resource: string | undefined, input: PageCheckInput, data: readonly string[] = [], item = false): Findings => {
+  const found = treeFindings(dialog.tree, { ...input, ...(resource !== undefined && { root: resource }), ...(data.length > 0 && { data }), ...(item && { item }) })
   return { ...found, problems: [...found.problems, ...defaultCycleProblems(dialog.tree).map((problem) => `<Dialog>: ${problem}`)] }
 }
 
@@ -37,12 +38,13 @@ export const checkDialogs = (dialogs: readonly DialogModel[], openers: ReadonlyM
 }
 
 /**
- * The dialog as one caller may see it on a record of `resource`, with the read plan of what is left: what names a
- * resource, field or function they cannot use is left out, as on a page. `undefined` when nothing is left, or when what
- * is left reads an input or function read that was left out, such as a choice list from a preview they may not call.
+ * The dialog as one caller may see it on a record of `resource`, or on no record without one, with the read plan of
+ * what is left: what names a resource, field or function they cannot use is left out, as on a page. `undefined` when
+ * nothing is left, or when what is left reads an input or function read that was left out, such as a choice list from
+ * a preview they may not call.
  */
-export const pruneDialog = (dialog: DialogModel, resource: string, access: CallerAccess): DialogModel | undefined => {
-  const pruned = pruneTree(dialog.tree, access, resource)
-  if (!pruned || dialogFindings({ ...dialog, tree: pruned.tree }, resource, { models: access.models, actions: access.actions, ...(access.createPages && { createPages: access.createPages }), ...(access.anyLinks && { anyLinks: true }) }).problems.length > 0) return
-  return { name: dialog.name, resource, ...pruned }
+export const pruneDialog = (dialog: DialogModel, resource: string | undefined, access: CallerAccess, data: readonly string[] = [], item = false): DialogModel | undefined => {
+  const pruned = pruneTree(dialog.tree, access, resource, data.length > 0 ? data : undefined, item)
+  if (!pruned || dialogFindings({ ...dialog, tree: pruned.tree }, resource, { models: access.models, actions: access.actions, ...(access.createPages && { createPages: access.createPages }), ...(access.anyLinks && { anyLinks: true }) }, data, item).problems.length > 0) return
+  return { name: dialog.name, ...(resource !== undefined && { resource }), ...pruned }
 }

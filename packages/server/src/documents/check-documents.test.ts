@@ -7,7 +7,7 @@ const renderer: DocumentRenderer = { root: 'Document', type: 'application/pdf', 
 
 describe('checkDocuments', () => {
   it('serves each document by resource and name, drawn by the renderer of its root, with its read plan', () => {
-    const lines = node('ReferenceManyField', { reference: 'invoice_lines', target: 'invoiceId', sort: ['id'] }, node('RecordsIterator', {}, node('TextField', { source: 'description' })))
+    const lines = node('RelatedList', { reference: 'invoice_lines', target: 'invoiceId', sort: ['id'] }, node('RecordRepeater', {}, node('TextField', { source: 'description' })))
     const registry = checkDocuments([invoiceDocument('pdf', [lines])], models, [renderer])
     const served = registry.get('invoices')!.get('pdf')!
     expect(served.renderer).toBe(renderer)

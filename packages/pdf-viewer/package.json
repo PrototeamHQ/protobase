@@ -1,7 +1,7 @@
 {
   "name": "@protobase/pdf-viewer",
   "version": "0.14.2",
-  "description": "A file viewer plugin that opens stored PDF files in the admin app, loaded only when one opens.",
+  "description": "The PDF viewer plugin apps attached before the admin app opened stored PDF files itself; it registers no viewer now.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -31,9 +31,6 @@
       ".": "./dist/index.js"
     },
     "types": "./dist/index.d.ts"
-  },
-  "dependencies": {
-    "pdfjs-dist": "^6.5.438"
   },
   "peerDependencies": {
     "@protobase/ui": "workspace:^",

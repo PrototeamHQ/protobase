@@ -30,7 +30,7 @@ describe('field components and Details', () => {
 
   it('need a record around them', () => {
     expect(structureProblems(Page({ title: 'x', children: Text({ children: BooleanField({ source: 'paid' }) }) }))).toEqual([
-      '<Page> › <Text> › <BooleanField source="paid">: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator',
+      '<Page> › <Text> › <BooleanField source="paid">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater',
     ])
   })
 
@@ -51,6 +51,7 @@ describe('field components and Details', () => {
     expect(structureProblems(inInvoice(DateField({ source: 'issuedOn', showDate: false, showTime: true, options: { dateStyle: 'full' } })))).toEqual([optionProblem])
     expect(structureProblems(inInvoice(DateField({ source: 'issuedOn', showTime: true, options: { dateStyle: 'full', timeStyle: 'short' } })))).toEqual([])
     expect(structureProblems(inInvoice(DateField({ source: 'issuedOn', format: 'relative', showTime: true })))[0]).toMatch(/format="relative" takes no showDate/)
+    expect(structureProblems(inInvoice(DateField({ source: 'issuedOn', format: 'relative-short', showTime: true })))[0]).toMatch(/format="relative-short" takes no showDate/)
   })
 
   it('take options that read the record, checked with a value Intl takes for them', () => {

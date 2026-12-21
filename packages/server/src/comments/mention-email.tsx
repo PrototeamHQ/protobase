@@ -1,5 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { ArrayField, Button, RecordsIterator, Text, Trans, translations } from '@protobase/layout'
+import { FieldItems, Button, RecordRepeater, Text, Trans, translations } from '@protobase/layout'
 import { defineTemplate } from '../mail/template/define-template'
 
 /** The comment comes as its lines, `commentLines(body)`, so each keeps its own line in both parts. */
@@ -41,11 +41,11 @@ export const mentionEmail = defineTemplate<MentionData>({
       <Text>
         <Trans i18nKey="intro" values={{ author: data.author, record: data.record, app: app.name }} />
       </Text>
-      <ArrayField source="lines">
-        <RecordsIterator>
+      <FieldItems source="lines">
+        <RecordRepeater>
           <Text>{'{{text}}'}</Text>
-        </RecordsIterator>
-      </ArrayField>
+        </RecordRepeater>
+      </FieldItems>
       <Button href={`${data.url}`}>
         <Trans i18nKey="action" values={{ record: data.record }} />
       </Button>

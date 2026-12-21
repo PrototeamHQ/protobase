@@ -67,9 +67,15 @@ export type AdminOptions = {
   /**
    * Where the app's errors go: the server's 500s, stopped queries and crashes, and the admin app's errors in the
    * browser (see `ErrorReportingOptions`). Defaults to the DSN the platform passes in `PROTOBASE_SENTRY_DSN`; `false`
-   * turns it off.
+   * turns it off. `browser` sends the admin app's errors to a project of their own.
    */
   errorReporting?: ErrorReportingOptions | false
+  /**
+   * The schemes of other apps a `Link`'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, such as
+   * `['cursor']` for an editor's `cursor://` install links. A link with another scheme stops startup, and one whose
+   * href a record fills shows as text. `javascript`, `data` and the like cannot be declared.
+   */
+  linkSchemes?: string[]
   /** The assistant in the admin app's dock: a backend elsewhere or the built-in one (see `AssistantOptions`); `false` turns it off. */
   assistant?: AssistantOptions | false
   /**

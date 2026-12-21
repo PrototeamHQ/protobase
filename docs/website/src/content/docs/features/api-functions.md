@@ -7,6 +7,7 @@ description: Endpoints of your own beside the REST API.
 - [Records as the caller](/guides/api-functions/#reading-and-writing-records-as-the-caller): Functions read and write records with the caller's access, validation and hooks.
 - [Input checks](/guides/api-functions/#checking-input): A function's query parameters and request body are checked against zod, Valibot or other Standard Schemas before it runs and arrive typed, and `validate` checks any other input, such as a header, the same way.
 - [Roles for functions](/guides/api-functions/#roles): A function can be limited to roles or a capability; in an app with roles, one with neither is open only to roles that hold everything.
+- [Strong sign-in for functions](/guides/api-functions/#recent-strong-sign-in): A function can ask for a passkey or a second step in the last minutes, and a flow that calls it asks the person to confirm it's them, then calls again.
 - [Public functions and webhooks](/guides/api-functions/#public-functions-and-webhooks): A function can be open to anyone, with helpers that check webhook signatures.
 - [WebSockets](/guides/api-functions/#websockets): A function can accept a WebSocket, and the caller is checked again every minute.
 - [TCP bridges](/reference/tcp-bridges/): A signed-in user's page reaches a TCP service on the app's private network, such as a server's console or a database, over a WebSocket, as an access rule the app writes allows, without a VPN client; a bridge token opens once, on any instance serving the app.

@@ -64,7 +64,7 @@ describe('the built shell', () => {
   })
 
   it('loads the pages, the libraries only they use and the texts of each language as they are needed', () => {
-    for (const lazy of ['list-page', 'record-page', 'composed-page', 'lib-recharts', 'lib-ajv', 'lib-jsonata', 'lib-zod', 'en', 'nl', 'workflows']) {
+    for (const lazy of ['list-page', 'record-page', 'composed-page', 'lib-recharts', 'lib-ajv', 'lib-jsonata', 'lib-zod', 'lib-pdfjs-dist', 'en', 'nl', 'workflows']) {
       expect([...chunks.keys()].some((file) => named(file, lazy)), lazy).toBe(true)
       expect([...withPlugins].filter((file) => named(file, lazy)), lazy).toEqual([])
     }
@@ -75,6 +75,19 @@ describe('the built shell', () => {
     const record = loadedWith([[...chunks.keys()].find((file) => named(file, 'record-page'))!], chunks)
     expect([...list].filter((file) => named(file, 'lib-recharts') || named(file, 'lib-ajv'))).toEqual([])
     expect([...record].filter((file) => named(file, 'workflows') || named(file, 'lib-ajv') || named(file, 'lib-jsonata'))).toEqual([])
+  })
+
+  it("opens PDF files and images with viewers of their own chunks, pdf.js's worker and decoders files of the build", async () => {
+    for (const viewer of ['pdf-view', 'image-view', 'markdown-viewer']) {
+      expect([...chunks.keys()].some((file) => named(file, viewer)), viewer).toBe(true)
+      expect([...withPlugins].filter((file) => named(file, viewer)), viewer).toEqual([])
+    }
+    const assets = await readdir(path.join(dir, 'assets'))
+    const worker = assets.find((file) => /^pdf\.worker\.min-[\w-]+\.mjs$/.test(file))
+    expect(worker).toBeDefined()
+    const codes = await Promise.all([...chunks.keys()].map((file) => readFile(path.join(dir, 'assets', file), 'utf8')))
+    expect(codes.some((code) => code.includes(worker!))).toBe(true)
+    expect(assets.some((file) => /^openjpeg-[\w-]+\.wasm$/.test(file))).toBe(true)
   })
 
   it('has no chunk of a library that imports a chunk of first-party code, so it changes only with its package', () => {

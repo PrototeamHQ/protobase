@@ -6,7 +6,7 @@ import { drawingProblems, drawingTypes, sheetOf } from './drawing-specs'
 // it, and every style a block names in the sheets around it. Its paths are checked against the models as the server starts.
 
 /** The layout blocks a document takes: each draws no element of its own, only what it reads or shows. */
-export const layoutBlocks: ReadonlySet<string> = new Set(['Show', 'Switch', 'Match', 'ReferenceField', 'ReferenceManyField', 'RecordsIterator', 'RecordCard', 'TextField', 'NumberField', 'DateField', 'DateRangeField'])
+export const layoutBlocks: ReadonlySet<string> = new Set(['Show', 'Switch', 'Match', 'LinkedRecord', 'RelatedList', 'RecordRepeater', 'RecordCard', 'TextField', 'NumberField', 'DateField', 'DateRangeField'])
 
 /** The blocks that run inline in a `Text`: the field components. */
 const inlineBlocks: ReadonlySet<string> = new Set(['TextField', 'NumberField', 'DateField', 'DateRangeField'])

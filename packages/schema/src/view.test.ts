@@ -137,6 +137,7 @@ describe('view builder', () => {
         a.remove('discard', { label: 'Discard', icon: 'trash' }),
         a.link('preview', { label: 'Preview', href: 'https://example.com/a/{{id}}' }),
         a.link('drafts', { label: 'Drafts', to: { kind: 'list', resource: 'article', filter: 'status = "draft"' } }),
+        a.link('edit_page', { label: 'Edit page', to: { kind: 'list', resource: 'article' }, reload: true }),
       ])
       .toModel()
     expect(model.actions).toEqual([
@@ -144,6 +145,7 @@ describe('view builder', () => {
       { name: 'discard', label: 'Discard', bulk: false, icon: 'trash', run: { kind: 'delete' } },
       { name: 'preview', label: 'Preview', bulk: false, run: { kind: 'link', href: 'https://example.com/a/{{id}}' } },
       { name: 'drafts', label: 'Drafts', bulk: false, run: { kind: 'link', to: { kind: 'list', resource: 'article', filter: 'status = "draft"' } } },
+      { name: 'edit_page', label: 'Edit page', bulk: false, run: { kind: 'link', to: { kind: 'list', resource: 'article' } }, reload: true },
     ])
   })
 
@@ -278,6 +280,14 @@ describe('view builder', () => {
     expect(view<typeof article>('article').record({ component: ChannelChat }).toModel(article.toModel()).record).toEqual({ component: 'ChannelChat' })
     const Built = Object.assign(() => null, { blockName: 'Card', custom: false })
     expect(() => view<typeof article>('article').record({ component: Built })).toThrow('record component takes a component declared with component(...), not the built-in block Card')
+  })
+
+  it('fills the whole record page with a frame of the record, and refuses an element that is none', () => {
+    const screen = { type: 'Screen', props: {}, children: [], custom: true as const, frame: { needs: 'record', height: { min: 240 }, phone: 'frame' } }
+    expect(view<typeof article>('article').record({ frame: screen }).toModel(article.toModel()).record).toEqual({ frame: true, tree: screen })
+    const editor = { ...screen, frame: { ...screen.frame, needs: 'form' } }
+    expect(() => view<typeof article>('article').record({ frame: editor })).toThrow(`View "article": record({ frame }) takes an element of a frame declared with needs: 'record' or 'page', such as <Console />`)
+    expect(() => view<typeof article>('article').record({ frame: { type: 'Card', props: {}, children: [] } })).toThrow('record({ frame }) takes an element of a frame')
   })
 
   it("opens another address in place of a record's page, naming only the record's fields", () => {
@@ -500,6 +510,14 @@ describe('view builder', () => {
     expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.confirm(' ') }))).toThrow('Field "featured": .confirm() needs the question to ask')
   })
 
+  it("carries a field's change rules as a hint, and refuses one without a label, asking for the field itself or with a dialog step", () => {
+    const rule = { label: 'Take it live', when: "status = 'live'", confirm: 'It shows on the site at once.', fields: ['title'], then: [{ call: 'announce', body: { id: '{{id}}' } }] }
+    expect(view<typeof article>('article').fields((r) => ({ status: r.status.onChange([rule]) })).toModel().fields).toEqual({ status: { onChange: [rule] } })
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: ' ' }]) }))).toThrow('Field "status": .onChange() rule 1 needs a label')
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: 'Go', fields: ['status'] }]) }))).toThrow('rule 1 asks for the field itself')
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: 'Go', then: [{ dialog: 'x' }] }]) }))).toThrow('rule 1: then takes calls and a go step only')
+  })
+
   it('carries multiline as a field hint', () => {
     const hinted = view<typeof article>('article').fields((r) => ({ title: r.title.multiline().label('Body') })).toModel()
     expect(hinted.fields).toEqual({ title: { multiline: true, label: 'Body' } })
@@ -517,6 +535,37 @@ describe('view builder', () => {
     expect(relinked.fields).toEqual({ title: { format: 'url', linkText: 'Report' } })
     const reformatted = view<typeof article>('article').fields((r) => ({ title: r.title.format('url', { text: 'Report' }).format('code') })).toModel()
     expect(reformatted.fields).toEqual({ title: { format: 'code' } })
+  })
+
+  it("carries a boolean's icon format with its icon and label, and refuses one without them", () => {
+    const iconed = view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'circle-help', label: 'Not shaped yet' }) })).toModel()
+    expect(iconed.fields).toEqual({ featured: { format: 'icon', icon: 'circle-help', iconLabel: 'Not shaped yet' } })
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { label: 'Featured' }) }))).toThrow(`Field "featured": format('icon') needs the icon to show, such as { icon: 'circle-help' }`)
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'heart', label: ' ' }) }))).toThrow(`Field "featured": format('icon') needs a label that says what the icon means`)
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('badge', { icon: 'heart' }) }))).toThrow(`Field "featured": only format('icon') takes an icon and a label`)
+  })
+
+  it("drops an icon format's label on another format, and keeps the icon for the meta row", () => {
+    const reformatted = view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'heart', label: 'Featured' }).format('badge') })).toModel()
+    expect(reformatted.fields).toEqual({ featured: { format: 'badge', icon: 'heart' } })
+  })
+
+  it('carries the bytes format', () => {
+    expect(view<typeof article>('article').fields((r) => ({ id: r.id.format('bytes') })).toModel().fields).toEqual({ id: { format: 'bytes' } })
+  })
+
+  it("carries a relation's choices, and refuses an empty filter or order", () => {
+    const chosen = view<typeof article>('article').fields((r) => ({ title: r.title.choices({ filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' }) })).toModel()
+    expect(chosen.fields).toEqual({ title: { choices: { filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' } } })
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ filter: ' ' }) }))).toThrow(`Field "title": choices() needs a filter that is not empty`)
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ orderBy: '' }) }))).toThrow(`Field "title": choices() needs an orderBy that is not empty`)
+  })
+
+  it("carries the fields of a relation's choices' detail line, and refuses one that names none", () => {
+    const detailed = view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: ['kind', 'bridge'] }) })).toModel()
+    expect(detailed.fields).toEqual({ title: { choices: { detail: ['kind', 'bridge'] } } })
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: [] }) }))).toThrow('Field "title": choices() needs detail to name at least one field, each by name')
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: [' '] }) }))).toThrow('Field "title": choices() needs detail to name at least one field, each by name')
   })
 
   it('carries markdown as a field hint', () => {
@@ -698,6 +747,8 @@ describe('view builder', () => {
     expect(model).toMatchObject({ recordMode: 'read', helpWhen: 'editing', fields: { title: { help: 'Shown in lists', helpWhen: 'always' }, price: { help: 'Without VAT' } } })
     expect(model.layout).toEqual([{ kind: 'section', title: 'Content', fields: ['title'], help: 'Main fields', helpWhen: 'always' }])
     expect(view<typeof article>('article').recordMode('locked').toModel().recordMode).toBe('locked')
+    expect(view<typeof article>('article').tabStrip('underline').toModel().tabStrip).toBe('underline')
+    expect(() => view<typeof article>('article').tabStrip('boxes' as 'pills')).toThrow('.tabStrip() takes pills or underline, not boxes')
   })
 
   it('offers Import on the list page unless turned off', () => {

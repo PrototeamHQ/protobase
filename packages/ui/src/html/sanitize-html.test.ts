@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { sanitizeHtml } from './sanitize-html'
+import { markdownHtml } from '../markdown/markdown-html'
+import { sanitizeHtml, sanitizeMarkdownHtml } from './sanitize-html'
 
 describe('sanitizeHtml', () => {
   it('keeps formatting, lists, tables, images and line breaks', () => {
     const html = '<p><b>Ann</b> <i>Smith</i><br><u>Sales</u> <font color="#333" face="Arial" size="2">Ltd</font></p><ul><li>One</li></ul><table border="0" cellpadding="2"><tr><td colspan="2" valign="top">Cell</td></tr></table><img src="https://example.com/logo.png" alt="Logo" width="80">'
     expect(sanitizeHtml(html)).toBe(html.replace('<table border="0" cellpadding="2"><tr>', '<table border="0" cellpadding="2"><tbody><tr>').replace('</tr></table>', '</tr></tbody></table>'))
+  })
+
+  it('keeps sections that open and close, and whether they start open', () => {
+    const html = '<details open=""><summary>Checks</summary><p>All green</p></details><details><summary>Logs</summary>Quiet</details>'
+    expect(sanitizeHtml(html)).toBe(html)
+    expect(sanitizeHtml('<details ontoggle="alert(1)"><summary onclick="alert(1)">Open</summary>x</details>')).toBe('<details><summary>Open</summary>x</details>')
   })
 
   it('opens a link in a new tab without handing it the page, whatever target it had', () => {
@@ -53,5 +60,32 @@ describe('sanitizeHtml', () => {
   it('keeps only the allowed style properties with plain values', () => {
     expect(sanitizeHtml('<span style="color: #333; position: fixed; background: url(x.png)">Hi</span>')).toBe('<span style="color: #333">Hi</span>')
     expect(sanitizeHtml('<span style="position: fixed">Hi</span>')).toBe('<span>Hi</span>')
+  })
+})
+
+describe('sanitizeMarkdownHtml', () => {
+  it('keeps the HTML written in markdown as an HTML field does, with markdown\'s task boxes and list numbers', () => {
+    const source = 'Intro <b>bold</b>\n\n3. three\n4. four\n\n- [x] done\n\n<table><tr><td style="color: red">Cell</td></tr></table>\n\n<a href="https://example.com" target="_self">Site</a> <img src="https://example.com/a.png" alt="A">'
+    const html = sanitizeMarkdownHtml(markdownHtml(source))
+    expect(html).toContain('<p>Intro <b>bold</b></p>')
+    expect(html).toContain('<ol start="3">')
+    expect(html).toContain('<li><input checked="" type="checkbox" disabled=""> done</li>')
+    expect(html).toContain('<td style="color: red">Cell</td>')
+    expect(html).toContain('<a href="https://example.com" target="_blank" rel="noopener noreferrer nofollow">Site</a>')
+    expect(html).toContain('<img src="https://example.com/a.png" alt="A">')
+  })
+
+  it('keeps the sections that open and close written in markdown', () => {
+    expect(sanitizeMarkdownHtml(markdownHtml('<details>\n<summary>Checks</summary>\n\nAll **green**\n\n</details>'))).toBe('<details>\n<summary>Checks</summary><p>All <strong>green</strong></p>\n</details>')
+  })
+
+  it('drops scripts, handlers, script addresses and inputs to fill in', () => {
+    const html = sanitizeMarkdownHtml(markdownHtml('<script>alert(1)</script>\n\nHi <img src=x onerror="alert(1)"> <a href="javascript:alert(1)">x</a> <input type="text" value="a"> <iframe src="https://example.com"></iframe>'))
+    expect(html).not.toMatch(/script|onerror|iframe|value=/)
+    expect(html).toContain('<input type="checkbox" disabled="">')
+  })
+
+  it('inside a link keeps the text of the links and drops the images written in HTML', () => {
+    expect(sanitizeMarkdownHtml(markdownHtml('See <a href="https://example.com">the site</a> <img src="https://example.com/a.png">', { inLink: true }), { inLink: true })).toBe('<p>See the site </p>\n')
   })
 })

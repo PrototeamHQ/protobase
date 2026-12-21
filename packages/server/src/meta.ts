@@ -1,12 +1,13 @@
 import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
 import type { ReaderTexts } from '@protobase/layout'
 import { prunePage, type DialogModel, type PageModel } from '@protobase/layout'
-import { pickView, type BottomBarItemModel, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
-import { bottomBarFor, withLookups, type Locale } from '@protobase/schema/internal'
+import { pickView, type ActionModel, type BottomBarItemModel, type ReaderValues, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
+import { bottomBarFor, pickLocale, withLookups, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
 import type { Deps } from './deps'
-import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
+import { browserAnalytics, type BrowserAnalytics } from './consent/browser-analytics'
+import type { BrowserReportingSettings } from './error-reporting/error-reporting-settings'
 import { sha256Hex, stableJson } from './hash'
 import type { MapSettings } from './maps/map-settings'
 import { pluginsFor, type PluginRef } from './plugins/plugin-settings'
@@ -14,18 +15,24 @@ import { metaModel } from './meta-model'
 import { withCurrentTenant } from './nav-tenant'
 import { protobaseVersion } from './protobase-version'
 import type { ReplicaState } from './replica/replica-state'
+import { messages } from './locale/messages'
 import { requestAccess, writeOnlyFields } from './request-access'
 import { seesRuntime } from './runtime/runtime-settings'
 import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
+import { readerOf } from './reader-values'
+import { callerShell, shellPages, type CallerShell } from './shell/caller-shell'
+import { servedNoRecordActions } from './no-record-actions/served-actions'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
+import { createModel, withCreatePage } from './view-create-page'
 import { withNavRow } from './view-nav-row'
 import { withCardTrees } from './view-card-trees'
 import { withListPage } from './view-list-pages'
 import { withRecordPage } from './view-record-pages'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
+import { callerFrames, type MetaFrame } from './meta-frames'
 
 /** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
 export type MetaDocument = { name: string; type: string; extension: string; filename?: string }
@@ -58,7 +65,7 @@ export type CallerMeta = {
   views: ViewModel[]
   /** The composed pages the caller may open, without the elements that name what they cannot see or do. */
   pages: PageModel[]
-  /** The dialogs the caller's flows open, once per resource whose flows open each, pruned as the pages are. */
+  /** The dialogs the caller's flows open, once per resource whose flows open each, and once without one for the shell's flows, pruned as the pages are. */
   dialogs?: DialogModel[]
   /** The caller's account page, at `/-/account`, when they are signed in, pruned as the pages are. */
   account?: PageModel
@@ -67,6 +74,10 @@ export type CallerMeta = {
   deleteBlockers?: Record<string, DeleteBlockers>
   /** With `deleteBlockers`: how many operations one batch write takes, so a delete knows up front whether its records fit. */
   maxBatchOperations?: number
+  /** What the session says of the caller, which the conditions of their pages read as `@user.id`, `@user.roles` and `@user.organization_id`. */
+  reader: ReaderValues
+  /** The app's shell as the caller sees it: its top bar's and banner's trees and its own actions, when any is left for them. */
+  shell?: CallerShell
   /** The user menu with the resources the caller cannot see left out. */
   userMenu?: UserMenuModel
   /** For a visitor who is not signed in, the resources they cannot see whose view tells them what signing in gives. */
@@ -78,7 +89,15 @@ export type CallerMeta = {
   /** The runtime updates endpoint, for a caller with the `admin` role when the app has one. */
   runtime?: { url: string }
   /** Where the admin app sends its errors, when the app reports them: the DSN is public, as in any browser app. */
-  errorReporting?: ErrorReportingSettings
+  errorReporting?: BrowserReportingSettings
+  /** The schemes of other apps a link may open, such as `cursor`, when the app declares any. */
+  linkSchemes?: readonly string[]
+  /**
+   * Session recording, for a signed-in caller when the app records the sessions of people who consented
+   * (`auth.analytics`): the PostHog project, whose key is public as in any browser app, and the deployment's consent
+   * page. The shell records only once the session's user has consent.
+   */
+  analytics?: BrowserAnalytics
   /** The map style the admin app draws its maps with, and the layers they may switch to, when the app has one: public, as the tiles are. */
   maps?: MapSettings
   /**
@@ -113,6 +132,8 @@ export type CallerMeta = {
   plugins?: PluginRef[]
   /** The other APIs whose resources the admin app draws for the caller: those for everyone, and those for one of their roles. */
   sources?: SourceRef[]
+  /** The pages of the frame elements the caller's pages, views and dialogs draw, by name. */
+  frames?: Record<string, MetaFrame>
 }
 
 // What a visitor is told about a resource: what its view calls it, its icon, where it sits in the sidebar without its recent
@@ -122,6 +143,8 @@ const signInView = (view: ViewModel | undefined): SignInViewModel[] => {
   const { recent: _recent, ...nav } = view.nav ?? {}
   return [{ resource: view.resource, ...(view.names && { names: view.names }), ...(view.icon && { icon: view.icon }), ...(view.nav && { nav }), signIn: view.signIn }]
 }
+
+const createPageText = messages('create-page')
 
 const modelsHash = (deps: Deps) => sha256Hex(stableJson(deps.registry.entries.map((entry) => entry.model))).then((hash) => hash.slice(0, 32))
 
@@ -155,27 +178,51 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const permissions = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }]))
     const pruned = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
     const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], pruned, functions))
-    const dialogs = openedDialogs(pruned, views)
+    const recordDialogs = openedDialogs(pruned, views)
+    const reader = readerOf(session, deps.sessionFacts)
     const callerAccess = {
+      reader,
       createPages,
       models: listed,
       permissions,
       actions: (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.map((action) => action.name) ?? []),
       functions,
     }
-    const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
+    const shellParts = deps.shell ? callerShell(deps.shell, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog)) : undefined
+    const shell = shellParts?.shell
+    // The shell's flows open theirs on no record, served beside the records' own
+    const dialogs = [...recordDialogs, ...(shellParts?.dialogs ?? [])]
+    // A page's own actions the caller may use, which its tree's Actions place, and the dialogs they open on no record
+    const pages = deps.pages.flatMap((page) => {
+      if (!page.actions) return prunePage(page, session.user.roles, callerAccess) ?? []
+      const served = servedNoRecordActions(page.actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true)
+      const pruned = prunePage({ ...page, actions: served.actions }, session.user.roles, { ...callerAccess, pageActions: new Set(served.actions.map((action) => action.name)) })
+      for (const dialog of served.dialogs) if (!dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
+      return pruned ? [served.actions.length > 0 ? pruned : (({ actions: _, ...rest }) => rest)(pruned)] : []
+    })
+    // A block tree's own actions the caller may use, and the dialogs they open on no record
+    // `{{@root.<field>}}` in their calls reads the record page's own record, as the caller sees its resource
+    const blockActions = (actions: readonly ActionModel[], resource: string) => {
+      const served = servedNoRecordActions(actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true, listed[resource])
+      for (const dialog of served.dialogs) if (!dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
+      return served.actions
+    }
     // Lookups read as fields of their record, as the caller's own models hold them
     const allModels = Object.fromEntries(deps.registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
     const withBlocks = views.map((view) =>
-      withListPage(withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess, allModels), callerAccess, allModels), { all: allModels, readable: listed }))
+      withListPage(withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess, blockActions), callerAccess), callerAccess, allModels), callerAccess, allModels), { all: allModels, readable: listed }))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined
     // The app's own texts in the reader's language: the messages their trees name, and the labels and page titles in it
     const language = textsLanguage(deps.translations, preferred, deps.locale)
-    const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : [])], withBlocks, dialogs) : undefined
+    const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : []), ...shellPages(shell)], withBlocks, dialogs) : undefined
     const shownPages = texts ? pages.map((page) => translatedPage(page, texts)) : pages
-    const shownViews = deps.translations && language ? withBlocks.map((view) => translatedView(view, deps.translations!, language)) : withBlocks
+    const translatedViews = deps.translations && language ? withBlocks.map((view) => translatedView(view, deps.translations!, language)) : withBlocks
+    // The create form from the translated view, so the default one's sections read as the view's do, in the reader's language
+    const createText = createPageText(deps.locale ?? pickLocale(preferred))
+    const createModels = Object.fromEntries(visible.map((access) => [access.entry.name, createModel(access)]))
+    const shownViews = translatedViews.map((view) => withCreatePage(view, callerAccess, createModels, { details: createText('details'), otherFields: createText('otherFields') }))
     const shown = (item: UserMenuItemModel | BottomBarItemModel) =>
       item.kind === 'link' || item.kind === 'search' || (item.kind === 'resource' ? visible.some((access) => access.entry.name === item.resource) || prompted.has(item.resource) : pages.some((page) => page.name === item.page))
     const bar = bottomBarFor(deps.bottomBars, activeRole(session))
@@ -187,6 +234,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
     // From the foreign keys read as the server started, trimmed to what this caller may delete and list
     const blockers = deps.foreignKeys && deletable.length > 0 ? deleteBlockers(deps.foreignKeys, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
+    const frames = callerFrames({ pages, account, views: withBlocks, dialogs, shell }, deps.frames, deps.pluginFrames)
     const body: CallerMeta = {
       appName,
       protobaseVersion,
@@ -196,6 +244,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       pages: shownPages,
       ...(dialogs.length > 0 && { dialogs }),
       ...(account && { account: texts ? translatedPage(account, texts) : account }),
+      reader,
       permissions: Object.fromEntries(visible.map(({ entry, resolved, full }) => [entry.name, {
         read: resolved.operations.read || resolved.operations.list,
         create: resolved.operations.create,
@@ -205,11 +254,14 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       } satisfies ResourcePermissions])),
       ...(Object.keys(blockers).length > 0 && { deleteBlockers: blockers, maxBatchOperations: deps.maxBatchOperations }),
       ...(signIn.length > 0 && { signIn }),
+      ...(shell && { shell }),
       ...(deps.userMenu && { userMenu: { items: deps.userMenu.items.filter(shown) } }),
       ...(bar && barItems.length > 0 && { bottomBar: { label: bar.label, items: barItems } }),
       ...(deps.assistant && seesAssistant(session.user.roles) && { assistant: { url: deps.assistant } }),
       ...(deps.runtime && seesRuntime(session.user.roles) && { runtime: { url: deps.runtime } }),
       ...(deps.errorReporting && { errorReporting: deps.errorReporting }),
+      ...(deps.linkSchemes && deps.linkSchemes.length > 0 && { linkSchemes: deps.linkSchemes }),
+      ...(deps.analytics && !session.anonymous && { analytics: browserAnalytics(deps.analytics) }),
       ...(deps.maps && { maps: deps.maps }),
       ...((deps.bell || deps.webPushKey) && { notifications: { ...(deps.bell && { bell: true as const }), ...(deps.webPushKey && { webPushKey: deps.webPushKey }) } }),
       ...(deps.status && { status: true as const }),
@@ -222,6 +274,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(plugins.length > 0 && { plugins }),
       ...(sources.length > 0 && { sources }),
       ...(Object.keys(documents).length > 0 && { documents }),
+      ...(Object.keys(frames).length > 0 && { frames }),
     }
     return { body, etag: `"${(await sha256Hex(stableJson(body))).slice(0, 32)}"` }
   }

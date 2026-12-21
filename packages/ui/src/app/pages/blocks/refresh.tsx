@@ -1,0 +1,95 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useContext, useEffect, useId, useMemo, useState } from 'react'
+import { walkTree, type LayoutNode, type RefreshProps } from '@protobase/layout'
+import { useLayoutRecord, useScopeStack } from '../record-scope'
+import { useStackConditions } from '../use-conditions'
+import { FocusRefreshContext } from '../../../data/focus-refresh'
+import { readsResource } from '../../../data/query-keys'
+import type { MainReads } from '../../record-page-blocks/main-reads'
+import { useRecordPageAround } from '../../record-page-blocks/record-page-context'
+import { useFunctionsAround } from '../functions-around'
+import { propsOf, type BlockProps } from './block-props'
+import { useRefreshStatus } from '../refresh-status'
+import { refreshedFunctions, refreshedResources } from './refreshed-reads'
+
+// Whether the element holds the record page's main column, whose items' reads it then reads again too
+const holdsMain = (node: LayoutNode) => {
+  let found = false
+  walkTree(node, (inner) => {
+    if (!inner.custom && inner.type === 'RecordMain') found = true
+  })
+  return found
+}
+
+const none: MainReads = { resources: [], functions: [] }
+
+/** How a `Refresh` with `until` or `times` stands: whether `when` started it, how many reads it made, and how it ended. */
+type Run = { started: boolean; tries: number; ended?: 'held' | 'ranOut' }
+
+/**
+ * Its children, read again every `every` seconds while `when` holds and the tab is in view: every read of the resources
+ * the blocks inside it read, of the functions its function reads call, of the function reads around it, and of the
+ * record around it, whose read tells when `when` stops holding; around a record page's `RecordMain`, what its items read
+ * too. Nothing is read again while a value `when` reads loads, or once it does not hold, and the record is not while a
+ * form on screen holds unsaved changes, which keep the version they were made from, as on a return to the tab. With
+ * `until` or `times`, `when` only starts it: it reads again until `until` holds or it read `times` times, and then
+ * shows `ranOut` when `until` never held.
+ */
+export const RefreshBlock = ({ node, children, slots, className }: BlockProps) => {
+  const { every, when, until, times } = propsOf<RefreshProps>(node)
+  const stack = useScopeStack()
+  const conditions = [...(when === undefined ? [] : [when]), ...(until === undefined ? [] : [until])]
+  const held = useStackConditions(conditions, stack)
+  const holds = when === undefined ? true : held[0]
+  const settled = until === undefined ? false : held[conditions.length - 1]
+  const bounded = until !== undefined || times !== undefined
+  const [run, setRun] = useState<Run>({ started: false, tries: 0 })
+  const starts = when === undefined || holds === true
+  // A bounded one starts once `when` holds, and ends once `until` does
+  useEffect(() => {
+    if (bounded && !run.started && starts) setRun({ started: true, tries: 0 })
+  }, [bounded, run.started, starts])
+  useEffect(() => {
+    if (run.started && run.ended === undefined && settled === true) setRun((current) => ({ ...current, ended: 'held' }))
+  }, [run.started, run.ended, settled])
+  const active = bounded ? run.started && run.ended === undefined : starts
+  const around = useLayoutRecord()?.model.name
+  const page = useRecordPageAround()
+  const reads = useFunctionsAround()
+  const main = useMemo(() => (page && holdsMain(node) ? page.mainReads : none), [node, page?.mainReads])
+  const resources = useMemo(() => [...new Set([...refreshedResources(node), ...main.resources, ...(around === undefined ? [] : [around])])], [node, main, around])
+  const functions = useMemo(() => [...new Set([...refreshedFunctions(node), ...main.functions, ...reads])], [node, main, reads])
+  const queryClient = useQueryClient()
+  const focusRefresh = useContext(FocusRefreshContext)
+  const key = [...resources, '', ...functions].join('\n')
+  useEffect(() => {
+    if (!active || (resources.length === 0 && functions.length === 0)) return
+    const read = new Set(resources)
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      const kept = focusRefresh?.paused() ?? false
+      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => readsResource(queryKey, read) && !(kept && queryKey[0] === 'record') })
+      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'function' && functions.includes(queryKey[2] as string) })
+      if (times !== undefined) setRun((current) => (current.tries + 1 >= times ? { ...current, tries: current.tries + 1, ended: current.ended ?? 'ranOut' } : { ...current, tries: current.tries + 1 }))
+    }, every * 1000)
+    return () => clearInterval(timer)
+    // The resources are named by their key, so a new list of the same ones keeps the timer
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, every, times, focusRefresh, queryClient, key])
+  // A corner notice around it hears how it stands
+  const status = useRefreshStatus()
+  const id = useId()
+  const state = !bounded ? undefined : run.ended ?? (run.started ? 'reading' : undefined)
+  useEffect(() => {
+    if (!status) return
+    status.report(id, state)
+    return () => status.report(id, undefined)
+  }, [status, id, state])
+  const shown = (
+    <>
+      {children}
+      {run.ended === 'ranOut' && slots.ranOut}
+    </>
+  )
+  return className === undefined ? shown : <div className={className}>{shown}</div>
+}

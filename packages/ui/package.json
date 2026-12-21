@@ -22,6 +22,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./frame": "./src/frame.ts",
+    "./frame.css": "./src/frame.css",
     "./theme.css": "./src/theme.css",
     "./styles.css": "./src/styles.css",
     "./unstable/*": {
@@ -44,6 +46,8 @@
     "access": "public",
     "exports": {
       ".": "./dist/index.js",
+      "./frame": "./dist/frame.js",
+      "./frame.css": "./dist/frame.css",
       "./theme.css": "./dist/theme.css",
       "./styles.css": "./dist/styles.css",
       "./unstable/*": "./dist/*.js"
@@ -54,6 +58,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@protobase/client": "workspace:*",
+    "@protobase/frame": "workspace:*",
     "@protobase/layout": "workspace:*",
     "@protobase/schema": "workspace:*",
     "@protobase/workflows": "workspace:*",
@@ -70,7 +75,9 @@
     "maplibre-gl": "^6.14.0",
     "marked": "^18.1.1",
     "papaparse": "^5.7.0",
+    "pdfjs-dist": "^6.5.438",
     "pmtiles": "^4.5.0",
+    "posthog-js": "^1.467.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-map-gl": "^8.1.3",

@@ -144,3 +144,82 @@ export const ScrollLoadsMore: StoryObj = {
     await waitFor(() => expect(canvas.getAllByRole('option')).toHaveLength(64))
   },
 }
+
+// Networks belong to a host, and only some are for virtual machines.
+const networks = resource('networks')
+  .table('networks')
+  .fields({ id: f.integer().filterable().sortable(), name: f.text().filterable(), host_id: f.integer().filterable(), for_vms: f.boolean().filterable(), is_default: f.boolean().sortable(), kind: f.enum(['bridge', 'nat']).optional(), bridge: f.text().optional() })
+  .primaryKey((r) => r.id)
+
+// How the networks' view names their kinds and their default flag, for the picker's detail line
+const networksView = view<typeof networks>('networks')
+  .fields((r) => ({ kind: r.kind.valueLabels({ bridge: 'Host bridge', nat: 'Virtual network' }), is_default: r.is_default.label('Default for new VMs') }))
+  .toModel()
+
+const networkRows = {
+  networks: [
+    { id: 1, name: 'lan', host_id: 1, for_vms: true, is_default: false, kind: 'nat', bridge: null },
+    { id: 2, name: 'bridge', host_id: 1, for_vms: true, is_default: true, kind: 'bridge', bridge: 'br0' },
+    { id: 3, name: 'storage', host_id: 1, for_vms: false, is_default: false },
+    { id: 4, name: 'dmz', host_id: 2, for_vms: true, is_default: false },
+  ],
+}
+
+const vmNetworks = { filter: 'host_id = {{@form.host_id}} AND for_vms = true', orderBy: 'is_default desc, name' }
+
+const NetworkPicker = ({ detail }: { detail?: string[] }) => {
+  const [client] = useState(() => fakeApi({ resources: [networks.toModel()], rows: structuredClone(networkRows) }).client)
+  const [host, setHost] = useState('')
+  const [chosen, setChosen] = useState({ key: '', label: '' })
+  return (
+    <ApiProvider client={client}>
+      <div className="w-80 space-y-3 p-6">
+        <label className="block text-sm">
+          Host
+          <select aria-label="Host" value={host} onChange={(event) => setHost(event.target.value)} className="ml-2 rounded border border-border">
+            <option value="">None</option>
+            <option value="1">Rack 1</option>
+            <option value="2">Rack 2</option>
+          </select>
+        </label>
+        <RelationPicker target={networks.toModel()} view={detail ? networksView : undefined} value={chosen.key} label={chosen.label} choices={{ ...vmNetworks, ...(detail && { detail }) }} form={(field) => (field === 'host_id' ? host : undefined)} onChange={(key, label) => setChosen({ key, label })} />
+        <p className="mt-40">Chosen: {chosen.key || 'none'}</p>
+      </div>
+    </ApiProvider>
+  )
+}
+
+// The picker's options, not the host select's
+const pickerOptions = (canvasElement: HTMLElement) => [...canvasElement.querySelectorAll('[role="listbox"] [role="option"]')].map((option) => option.textContent)
+
+/** Choices narrowed by a filter over the form: the networks of the host the form names, for virtual machines, the default first; none until it names one. */
+export const ChoicesFollowTheForm: StoryObj = {
+  render: () => <NetworkPicker />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByPlaceholderText('Search networks'))
+    await expect(pickerOptions(canvasElement)).toEqual([])
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Host' }), '1')
+    await userEvent.click(canvas.getByPlaceholderText('Search networks'))
+    await waitFor(() => expect(pickerOptions(canvasElement)).toEqual(['bridge', 'lan']))
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Host' }), '2')
+    await userEvent.click(canvas.getByPlaceholderText('Search networks'))
+    await waitFor(() => expect(pickerOptions(canvasElement)).toEqual(['dmz']))
+  },
+}
+
+/** Each option shows a line of the fields `detail` names under its name, as the networks' view names them: a true flag by its label, an empty value left out. */
+export const ChoicesShowADetailLine: StoryObj = {
+  render: () => <NetworkPicker detail={['is_default', 'kind', 'bridge']} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Host' }), '1')
+    await userEvent.click(canvas.getByPlaceholderText('Search networks'))
+    await waitFor(() => expect(pickerOptions(canvasElement)).toEqual(['bridgeDefault for new VMs · Host bridge · br0', 'lanVirtual network']))
+    await expect(canvas.getByText('Default for new VMs · Host bridge · br0')).toHaveClass('text-muted-foreground')
+    // Choosing one names it by its name alone
+    await userEvent.click(canvas.getByRole('option', { name: /^lan/ }))
+    await expect(canvas.getByText('Chosen: 1')).toBeVisible()
+    await expect(canvas.getByPlaceholderText('Search networks')).toHaveValue('lan')
+  },
+}

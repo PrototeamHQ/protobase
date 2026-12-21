@@ -4,7 +4,8 @@ import { Input } from '../../primitives/input'
 import { text as appText } from '../messages'
 
 /** One choice in a picker's list: what it stores and what it reads as. */
-export type PickerOption = { key: string; label: string }
+/** `detail` is a line under the option's label, such as a record's kind and address; none when it is empty. */
+export type PickerOption = { key: string; label: string; detail?: string }
 
 /** What the box holds while it is open, and whether it is: its owner reads the options for them. */
 export type PickerSearch = { text: string; setText: (text: string) => void; open: boolean; setOpen: (open: boolean) => void }
@@ -33,6 +34,14 @@ export type PickerComboboxProps = {
   /** The options could not be read. */
   failed: boolean
   onChoose: (option: PickerOption) => void
+  /** What a screen reader calls the box, when no label names it, such as "Their email or name". */
+  name?: string
+  /** Whether its list may open, such as once a search of enough characters answered; it may by default. */
+  ready?: boolean
+  /** Its words when nothing matches, such as "No user matches", in place of Protobase's. */
+  noneText?: string
+  /** A refused search, said under the box in place of the list. */
+  failure?: string
 }
 
 /** Loads the next page while `sentinel` is in view of the list; it re-arms after each page, in case it still is. */
@@ -49,7 +58,7 @@ const useLoadMoreInView = (list: HTMLElement | null, sentinel: HTMLElement | nul
  * A box to type in that lists the options its owner reads for the text: choose with the mouse or with the arrow keys
  * and Enter; Escape closes the list. The pickers of records and of members draw their lists with it.
  */
-export const PickerCombobox = ({ search, options, chosen, several, closedText, placeholder, invalid, paging, loading, failed, onChoose }: PickerComboboxProps) => {
+export const PickerCombobox = ({ search, options, chosen, several, closedText, placeholder, invalid, paging, loading, failed, onChoose, name, ready = true, noneText, failure }: PickerComboboxProps) => {
   const { text, setText, open, setOpen } = search
   const [active, setActive] = useState(-1)
   const [list, setList] = useState<HTMLUListElement | null>(null)
@@ -108,6 +117,7 @@ export const PickerCombobox = ({ search, options, chosen, several, closedText, p
         ref={input}
         role="combobox"
         aria-autocomplete="list"
+        {...(name !== undefined && { 'aria-label': name })}
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open && options[active] ? optionId(active) : undefined}
@@ -123,7 +133,12 @@ export const PickerCombobox = ({ search, options, chosen, several, closedText, p
           setOpen(true)
         }}
       />
-      {open && (
+      {failure !== undefined && (
+        <p role="alert" className="mt-1 text-danger-text">
+          {failure}
+        </p>
+      )}
+      {open && ready && failure === undefined && (
         <ul
           ref={setList}
           id={listId}
@@ -138,16 +153,17 @@ export const PickerCombobox = ({ search, options, chosen, several, closedText, p
               id={optionId(index)}
               role="option"
               aria-selected={index === active}
-              className={cn('cursor-pointer truncate px-3 py-1.5', index === active && 'bg-muted', chosen.includes(option.key) && 'font-medium')}
+              className={cn('cursor-pointer px-3 py-1.5', index === active && 'bg-muted', chosen.includes(option.key) && 'font-medium')}
               onMouseMove={() => index !== active && setActive(index)}
               onClick={() => choose(option)}
             >
-              {option.label}
+              <span className="block truncate">{option.label}</span>
+              {option.detail && <span className="block truncate text-xs leading-snug text-muted-foreground">{option.detail}</span>}
             </li>
           ))}
           {more && <li ref={setSentinel} aria-hidden className="h-px" />}
           {failed && <li className="px-3 py-1.5 text-muted-foreground">{appText('couldNotLoadOptions')}</li>}
-          {!more && !loading && !failed && options.length === 0 && <li className="px-3 py-1.5 text-muted-foreground">{appText('noMatches')}</li>}
+          {!more && !loading && !failed && options.length === 0 && <li className="px-3 py-1.5 text-muted-foreground">{noneText ?? appText('noMatches')}</li>}
           {loading && <li className="px-3 py-1.5 text-muted-foreground">{appText('loading')}</li>}
         </ul>
       )}

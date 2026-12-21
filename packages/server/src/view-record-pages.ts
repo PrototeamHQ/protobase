@@ -1,10 +1,11 @@
-import { defaultRecordPage, pruneRecordBlocks, recordPageProblems, treeFindings, type CallerAccess, type LayoutNode, type PageCheckInput } from '@protobase/layout'
+import { defaultRecordPage, pruneRecordBlocks, recordPageProblems, recordPageRefreshProblems, treeFindings, type CallerAccess, type LayoutNode, type PageCheckInput } from '@protobase/layout'
 import type { BlockElementModel, ViewModel } from '@protobase/schema'
 import { withoutHiddenSlots, type SlotModels } from './hidden-slots'
 
 // A view's standard record page is a tree of the record page's blocks under a `RecordPage` root. A view without one,
 // or whose root has no children, gets the default page once, as the server starts, so /meta serves it as a tree,
-// pruned for each caller. A view's own record page is checked then too, its named trees expanded.
+// pruned for each caller. A view's own record page is checked then too, its named trees expanded, and the conditions
+// of its `Refresh`es on its resource's fields.
 
 const isChildless = (tree: BlockElementModel) => tree.children.length === 0
 
@@ -13,14 +14,14 @@ export const withDefaultRecordPages = (views: readonly ViewModel[]): ViewModel[]
   views.map((view) => (view.recordPage && !isChildless(view.recordPage) ? view : { ...view, recordPage: { ...(defaultRecordPage() as BlockElementModel), props: { ...view.recordPage?.props } } }))
 
 /**
- * Throws one error listing every problem of the views' record pages: their blocks and, read in the view's record as a
- * record page's blocks are, the fields and paths their texts and conditions name.
+ * Throws one error listing every problem of the views' record pages: their blocks, the conditions of their `Refresh`es
+ * and, read in the view's record as a record page's blocks are, the fields and paths their texts and conditions name.
  */
 export const checkRecordPages = (views: readonly ViewModel[], input: PageCheckInput) => {
   const problems = views.flatMap((view) => {
     if (!view.recordPage) return []
     const tree = view.recordPage as LayoutNode
-    const own = recordPageProblems(tree)
+    const own = [...recordPageProblems(tree), ...recordPageRefreshProblems(tree, view.resource, input.models)]
     const read = own.length > 0 ? [] : treeFindings(tree, { ...input, root: view.resource }).problems
     return [...own, ...read].map((problem) => `View "${view.resource}" recordPage: ${problem}`)
   })

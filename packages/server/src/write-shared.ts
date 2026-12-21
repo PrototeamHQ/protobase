@@ -11,6 +11,7 @@ import { removedFiles } from './files/attach'
 import type { ScheduledDelete } from './files/cleanup-schedule'
 import { parentGuard } from './parent-access'
 import { presentFiles } from './files/present'
+import { withReaderValues } from './readers/reader-values'
 import { pickFields } from './rows'
 import { tenantScope } from './tenant'
 import type { Row, WriteEvent } from './types'
@@ -94,11 +95,11 @@ const lookupValues = async (trx: Db, access: RequestAccess, written: StoredRecor
  * the whole record, a set encrypted field as `encrypted`.
  */
 export const shown = async (trx: Db, access: RequestAccess, written: StoredRecord): Promise<WriteResult> =>
-  presented(access, { ...written, record: { ...written.record, ...(await lookupValues(trx, access, written)) } })
+  presented(access, { ...written, record: { ...written.record, ...(await lookupValues(trx, access, written)) } }, trx)
 
-/** `shown` for a record whose lookup fields were read with it. */
-export const presented = async (access: RequestAccess, written: StoredRecord): Promise<WriteResult> =>
-  ({ record: (await presentFiles(access, [pickFields(written.record, Object.keys(access.model.fields))]))[0]!, etag: written.etag })
+/** `shown` for a record whose lookup fields were read with it; its reader fields read through `db`. */
+export const presented = async (access: RequestAccess, written: StoredRecord, db: Db): Promise<WriteResult> =>
+  ({ record: (await presentFiles(access, await withReaderValues(access, [pickFields(written.record, Object.keys(access.model.fields))], db)))[0]!, etag: written.etag })
 
 /**
  * Runs the pipeline hooks for one write, inside the transaction, and adds the files it took out of its row to `removed`,

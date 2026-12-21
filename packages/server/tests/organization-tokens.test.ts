@@ -25,7 +25,7 @@ describe('the token of a signed-in person', () => {
     const authenticate = betterAuthAuthenticator({ auth })
     const session = await authenticate(new Request(origin, { headers: { authorization: `Bearer ${await tokenOf(await signIn('root@example.com'))}` } }))
     // Root starts in Globex, the first they own.
-    expect(session).toEqual({ user: { id: expect.any(String), roles: ['admin'] }, tenant: '2', organization: { id: '2', role: 'owner' }, signIn: { session: expect.any(String), staff: false, strongAt: expect.any(Function) }, memberships: expect.any(Function) })
+    expect(session).toEqual({ user: { id: expect.any(String), roles: ['admin'], email: 'root@example.com' }, tenant: '2', organization: { id: '2', role: 'owner' }, signIn: { session: expect.any(String), staff: false, strongAt: expect.any(Function) }, memberships: expect.any(Function) })
     const sanne = await authenticate(new Request(origin, { headers: { authorization: `Bearer ${await tokenOf(await signIn('sanne@example.com'))}` } }))
     expect(sanne.user.roles).toEqual(['sales'])
     expect(sanne.organization).toEqual({ id: '1', role: 'member' })

@@ -8,7 +8,8 @@ import type { StatusMarkProps } from '../status/status-mark'
  * status, and `content` after its title, such as the group's row tree drawn with the record, which describes the row
  * for screen readers.
  */
-export type NavRecord = { id: string; label: string; href: string; status?: { label: string; tone: StatusTone; pulse: boolean }; content?: ReactNode; active: boolean }
+/** A record under a sidebar entry; `fieldMark` is its mark as its own fields hold it, such as reader fields (`nav.recent.marks`). */
+export type NavRecord = { id: string; label: string; href: string; status?: { label: string; tone: StatusTone; pulse: boolean }; content?: ReactNode; active: boolean; fieldMark?: RecordMark }
 
 /**
  * How a record under a sidebar entry stands out for the person reading, such as an unread conversation: `strong` draws

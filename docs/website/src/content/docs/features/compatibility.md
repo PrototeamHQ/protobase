@@ -28,10 +28,10 @@ description: Apps written for other systems that keep working on Protobase, and 
 
 ## react-admin
 
-- [Related records](/reference/layouts/#related-records): Layouts take react-admin's `ReferenceManyField`, `ReferenceArrayField`, `ArrayField`, `RecordsIterator` and `ReferenceField` with their names, props and defaults: `sort` is the key descending, and a `ReferenceManyField`'s `source` is `id` and its `perPage` 25.
+- [Related records](/reference/layouts/#related-records): Layouts take the props and defaults of react-admin's `ReferenceManyField`, `ReferenceArrayField`, `ArrayField`, `RecordsIterator` and `ReferenceField` under names that say what each does, `RelatedList`, `LinkedRecords`, `FieldItems`, `RecordRepeater` and `LinkedRecord`: `sort` is the key descending, and a `RelatedList`'s `source` is `id` and its `perPage` 25.
 - [Filters and sorts on related records](/reference/layouts/#related-records): `filter` is AIP-160 text or the condition builder's arrow, since an object cannot say `OR`, and `sort` a list of fields, `['claimed_at desc']`; react-admin's `{ field: value }` and `{ field, order }` objects are not taken.
-- [Page size of related records](/reference/layouts/#related-records): A list reads at most 500 records, the API's largest page, which is also a `ReferenceArrayField`'s `perPage` where react-admin's is 1000.
-- [Items of an ArrayField](/reference/layouts/#related-records): A text item of an `ArrayField` is read as `this`. An `ArrayField` takes no `filter`, `sort` or `perPage` yet.
-- [RecordsIterator without functions](/reference/layouts/#related-records): `RecordsIterator` takes no `render`, `data`, `total` or `isPending`, as a layout holds no functions and the list around it gives the rest.
+- [Page size of related records](/reference/layouts/#related-records): A list reads at most 500 records, the API's largest page, which is also a `LinkedRecords`'s `perPage` where react-admin's is 1000.
+- [Items of a FieldItems](/reference/layouts/#related-records): A text item of a `FieldItems` is read as `this`. A `FieldItems` takes no `filter`, `sort` or `perPage` yet.
+- [RecordRepeater without functions](/reference/layouts/#related-records): `RecordRepeater` takes no `render`, `data`, `total` or `isPending`, as a layout holds no functions and the list around it gives the rest.
 - [SelectInput in the address](/reference/layouts/#page-parameters): `SelectInput` takes react-admin's `source`, `choices` as `{ id, name }`, `label` and `defaultValue`, and writes its choice into the page's address as `?<source>=<id>`, read as `@params.<source>`, instead of into a form.
-- [Links of a ReferenceField](/reference/layouts/#related-records): A `ReferenceField` links to the record's page for both `edit` and `show`, as a record has one page.
+- [Links of a LinkedRecord](/reference/layouts/#related-records): A `LinkedRecord` links to the record's page for both `edit` and `show`, as a record has one page.

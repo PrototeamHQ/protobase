@@ -155,6 +155,10 @@ const version = validate(z.coerce.number().int().positive(), request.headers.get
 
 In an app with [roles](/reference/access/) (`config/roles.ts`), a function with neither is closed like a resource without a rule: only callers whose roles hold `*`, such as `admin: ['*']`, may call it, unless `defaultAccess` is `allow`. A function for everyone signed in says so with its roles. In an app without roles, every signed-in caller may call it. A `capability` needs the app's roles, and a function takes `roles` or `capability`, not both: the server refuses to start otherwise.
 
+### Recent strong sign-in
+
+A function that does something sensitive, such as rotating an app's keys, can ask for more than a role: `defineFunction({ roles: ['owner'], strongSignIn: true }, handler)` lets in only a caller whose sign-in proved a passkey or a second step in the last 15 minutes, or `strongSignIn: { minutes: 5 }` in the minutes you give, or, for an account with neither, an [emailed confirmation code](/reference/auth/#emailed-confirmation-code), as a field's [`.strongSignIn()`](/reference/data-config/#recent-strong-sign-in) does. Anyone else gets a `403 strong-sign-in-required` problem carrying `minutes`, before the handler runs; staff [signed in as someone](/reference/auth/#staff-sign-in) and an outside app acting as them, such as an MCP client, always do. A [flow](/reference/dialogs/#step-up) that calls it asks the person to confirm it's them in its dialog, then calls it again.
+
 ## Public functions and webhooks
 
 <Code code={paymentWebhook} lang="ts" title="functions/payment-webhook.ts" />
@@ -181,7 +185,7 @@ chat.onmessage = (event) => console.log(event.data)
 chat.onopen = () => chat.send('Truing stand is free')
 ```
 
-A client that is no browser sends `Authorization: Bearer <token>` with its upgrade instead. The events:
+A client that is no browser sends `Authorization: Bearer <token>` with its upgrade instead, and a [frame](/reference/frames/#socket-tickets), which holds neither, a socket ticket the app makes for it, as `?ticket=`, which keeps the socket bound to the session that asked and gives it the params the ticket sealed as its query. The events:
 
 | | |
 | --- | --- |

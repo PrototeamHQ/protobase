@@ -1,3 +1,4 @@
+import type { LayoutNode } from '@protobase/layout'
 import type { FieldModel, FieldViewModel, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { encodeKey, tableDisplay, textPlaceholders } from '@protobase/schema/internal'
 import { listColumnNames } from '../../live/columns-from-model'
@@ -5,8 +6,10 @@ import { displayValue } from '../../live/display-value'
 import { recordKey, recordTitleField } from '../../live/model-helpers'
 import { humanize } from '../../live/naming'
 import { photosKey } from '../../live/row-photos'
+import { batchesKey, type Batched } from '../../live/page-batches'
 import { filledFields } from '../filled-fields'
 import { boardCard } from './board-columns'
+import { cardTreeReads } from './card-tree-fields'
 import { text } from './messages'
 
 /** A row as a list display gets it: its key, the record as the list API gives it, and names of the records its relations point at. */
@@ -18,6 +21,8 @@ export type ListDisplayRow = {
   labels: Record<string, string>
   /** The files of its first photos, when the list loaded the photos its cards display names. */
   photos?: unknown[]
+  /** What its page's batched reads hold for it, by the card block that draws it, when its cards read lists or counts. */
+  batched?: Batched
 }
 
 /** What a card component of a cards display (`d.cards(..., { card })`) gets: the record it draws, of the display's fields. */
@@ -29,6 +34,9 @@ export type DisplayChoice = { name: string; label: string; icon?: string }
 type CardsDisplayModel = Extract<ListDisplayModel, { kind: 'cards' }>
 
 export const displaysOf = (view: ViewModel | undefined): ListDisplayModel[] => view?.list?.displays ?? []
+
+/** The view's first cards display, which a list page's `ListCards` draws. */
+export const firstCardsDisplay = (view: ViewModel | undefined): CardsDisplayModel | undefined => displaysOf(view).find((display): display is CardsDisplayModel => display.kind === 'cards')
 
 /** The display a list is set to open in: `preferred`, such as a block's `display`, else the view's `default`, else none. */
 const configuredDisplay = (view: ViewModel | undefined, preferred?: string) => preferred ?? view?.list?.default
@@ -138,16 +146,14 @@ export const mapCards = (view: ViewModel | undefined, display: Extract<ListDispl
 
 /** Every field a display shows, the fields its rows are loaded and labelled for. */
 export const shownFields = (model: ResourceModel, view: ViewModel | undefined, display: ListDisplayModel): string[] => {
-  if (display.kind === 'custom') return display.fields
+  if (display.kind === 'custom' || display.kind === 'frame') return display.fields
   if (display.kind === 'map') return [display.latitude, display.longitude, ...shownFields(model, view, mapCards(view, display))]
-  if (display.kind === 'board') {
-    const card = boardCard(model, view, display)
-    return [display.by, card.title, card.subtitle, card.badge, ...(card.meta ?? [])].filter((name): name is string => name !== undefined)
-  }
+  if (display.kind === 'board') return [display.by, ...shownFields(model, view, boardCard(model, view, display))]
   if (display.kind === 'calendar') return [display.start, display.end, display.title ?? recordTitleField(model, view)].filter((name): name is string => name !== undefined)
   if (display.kind === 'timeline') return [display.start, display.end, display.group, display.title ?? recordTitleField(model, view)].filter((name): name is string => name !== undefined)
   const { image, title, subtitle, amount, badge, code, meta, footer, flags } = cardFields(model, view, display)
-  return [image, title, subtitle, ...amount, badge, code, ...meta, ...footer, ...flags].filter((name): name is string => name !== undefined)
+  const tree = display.cardTree === undefined ? [] : cardTreeReads(display.cardTree as LayoutNode, model, view)
+  return [...[image, title, subtitle, ...amount, badge, code, ...meta, ...footer, ...flags].filter((name): name is string => name !== undefined), ...tree]
 }
 
 // The fields the view's actions read from a row: each checklist's `from` field, which holds the row's own boxes.
@@ -187,8 +193,9 @@ export const displayRow = (model: ResourceModel, row: Record<string, unknown>): 
   const record: Record<string, unknown> = {}
   const labels: Record<string, string> = {}
   const photos = Array.isArray(row[photosKey]) ? (row[photosKey] as unknown[]) : undefined
+  const batched = typeof row[batchesKey] === 'object' && row[batchesKey] !== null ? (row[batchesKey] as Batched) : undefined
   for (const [name, value] of Object.entries(row)) {
-    if ((name === 'id' || name === photosKey) && !Object.hasOwn(model.fields, name)) continue
+    if ((name === 'id' || name === photosKey || name === batchesKey) && !Object.hasOwn(model.fields, name)) continue
     if (model.fields[name]?.type === 'relation' && isLabelled(value)) {
       record[name] = value.id
       labels[name] = value.name
@@ -196,5 +203,5 @@ export const displayRow = (model: ResourceModel, row: Record<string, unknown>): 
       record[name] = value
     }
   }
-  return { key: encodeKey(recordKey(model, record)), record, labels, ...(photos && { photos }) }
+  return { key: encodeKey(recordKey(model, record)), record, labels, ...(photos && { photos }), ...(batched && { batched }) }
 }

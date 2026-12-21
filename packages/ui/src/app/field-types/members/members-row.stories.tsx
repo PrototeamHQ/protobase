@@ -13,7 +13,8 @@ export default meta
 // Direct messages whose sidebar rows draw their members field: the other people's presence, never the reader's
 const directMessages = resource('direct_messages')
   .table('direct_messages')
-  .fields({ id: f.integer().filterable().sortable(), member_ids: f.json(), created_at: f.timestamp().filterable().sortable() })
+  // `member_ids_names` is the reader field the server adds for the `members` title and works out for each reader, here Sanne
+  .fields({ id: f.integer().filterable().sortable(), member_ids: f.json(), member_ids_names: f.text().readOnly().optional(), created_at: f.timestamp().filterable().sortable() })
   .primaryKey((r) => r.id)
 
 const directMessagesView = view<typeof directMessages>('direct_messages')
@@ -47,8 +48,8 @@ const session: AuthSession = (() => {
 
 const rows = {
   direct_messages: [
-    { id: 1, member_ids: ['u-sanne', 'u-bo'], created_at: '2026-12-02T09:00:00Z' },
-    { id: 2, member_ids: ['u-sanne', 'u-bo', 'u-jan'], created_at: '2026-12-01T09:00:00Z' },
+    { id: 1, member_ids: ['u-sanne', 'u-bo'], member_ids_names: 'Bo Jansen', created_at: '2026-12-02T09:00:00Z' },
+    { id: 2, member_ids: ['u-sanne', 'u-bo', 'u-jan'], member_ids_names: 'Bo Jansen, Jan Smit', created_at: '2026-12-01T09:00:00Z' },
   ],
 }
 
@@ -102,6 +103,7 @@ export const OnAPhoneChecks: StoryObj = {
   tags: ['play', 'phone', '!dev'],
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Open navigation' }))
-    await checkRows(canvasElement.ownerDocument.body)
+    // The drawer is modal: the page under it, whose list draws the same records as cards, is not read while it is open
+    await checkRows(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Navigation' }))
   },
 }

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { Action, CardRow, Field, Image, Link, ModalForm, Page, RecordCard, RecordCards, RecordRow, Show, Stat, Table } from './blocks'
 import { fieldRef, type FieldRefValue } from '@protobase/schema'
 import { checkPages, pageProblems } from './check-page'
+import { structureProblems } from './check-structure'
 import { component } from './component'
-import { RecordsIterator, ReferenceManyField } from './list-blocks'
+import { RecordRepeater, RelatedList } from './list-blocks'
 import { resolveFieldPath } from './field-path'
 import type { LayoutNode } from './node'
 import type { PageModel } from './page'
@@ -88,6 +89,13 @@ describe('pageProblems', () => {
     ])
   })
 
+  it('draws a CardRow as a row of cards or a plain list, and nothing else', () => {
+    const row = (layout: string) => Page({ title: 'x', children: CardRow({ resource: 'subscriptions', layout: layout as 'list', children: Field({ source: 'status' }) }) })
+    expect(pageProblems(model(row('list')), input)).toEqual([])
+    expect(pageProblems(model(row('row')), input)).toEqual([])
+    expect(structureProblems(row('grid'))).toEqual([expect.stringContaining('"layout"')])
+  })
+
   it('wants a RecordCards card width only in a carousel', () => {
     const cards = (props: Record<string, string>) => Page({ title: 'x', children: RecordCards({ resource: 'subscriptions', ...props }) })
     expect(pageProblems(model(cards({ layout: 'carousel', cardWidth: '1/2' })), input)).toEqual([])
@@ -122,12 +130,18 @@ describe('pageProblems', () => {
     ])
   })
 
-  it('checks an Action in a list against the list resource, and one inside its RecordsIterator against each record', () => {
-    const list = (...children: LayoutNode[]) => RecordCard({ resource: 'subscriptions', recordKey: '1', children: ReferenceManyField({ reference: 'paymentMethods', target: 'id', children }) })
-    expect(pageProblems(model(Page({ title: 'x', children: list(Action({ name: 'makeDefault' }), RecordsIterator({ children: Action({ name: 'makeDefault' }) })) })), input)).toEqual([])
+  it('checks an Action in a list against the list resource, and one inside its RecordRepeater against each record', () => {
+    const list = (...children: LayoutNode[]) => RecordCard({ resource: 'subscriptions', recordKey: '1', children: RelatedList({ reference: 'paymentMethods', target: 'id', children }) })
+    expect(pageProblems(model(Page({ title: 'x', children: list(Action({ name: 'makeDefault' }), RecordRepeater({ children: Action({ name: 'makeDefault' }) })) })), input)).toEqual([])
     expect(pageProblems(model(Page({ title: 'x', children: list(Action({ name: 'cancel' })) })), input)).toEqual([
-      `<Page> › <RecordCard resource="subscriptions"> › <ReferenceManyField reference="paymentMethods"> › <Action name="cancel">: no action "cancel" on paymentMethods; declare it with view('paymentMethods').actions(...)`,
+      `<Page> › <RecordCard resource="subscriptions"> › <RelatedList reference="paymentMethods"> › <Action name="cancel">: no action "cancel" on paymentMethods; declare it with view('paymentMethods').actions(...)`,
     ])
+  })
+
+  it("takes an Action in a list without its count and with a title read from the record the list sits on", () => {
+    const list = (...children: LayoutNode[]) => RecordCard({ resource: 'subscriptions', recordKey: '1', children: RelatedList({ reference: 'paymentMethods', target: 'id', children }) })
+    expect(pageProblems(model(Page({ title: 'x', children: list(Action({ name: 'makeDefault', count: false, title: 'Default for {{status}}' })) })), input)).toEqual([])
+    expect(pageProblems(model(Page({ title: 'x', children: list(Action({ name: 'makeDefault', title: 'Default for {{nope}}' })) })), input)).not.toEqual([])
   })
 
   it('checks what conditions count and read', () => {
@@ -155,6 +169,7 @@ describe('links', () => {
         Link({ to: { kind: 'list', resource: 'invoice' } }),
         Link({ to: { kind: 'page', page: 'billing' } }),
         Link({ to: { kind: 'page', page: 'help' } }),
+        Link({ to: { kind: 'page', page: 'account', tab: 'preferences' } }),
         RecordCard({ resource: 'subscriptions', children: [Link({ to: { kind: 'record', resource: 'plans', key: '{{plan}}' } }), Link({ to: { kind: 'list', resource: 'invoices', filter: 'number = "{{reference}}"' } })] }),
       ],
     })
@@ -195,7 +210,7 @@ describe('custom components', () => {
     const Board = component<{ resource: string; sort: string; filter: string }>('Board', { reads: { resource: 'resource', sort: 'sort', filter: 'filter' } })
     const tree = RecordCard({ resource: 'invoices', children: [Board({ resource: 'invoices', sort: '{{number}}', filter: 'number = "{{number}}"' })] })
     expect(pageProblems(model(Page({ title: 'x', children: tree })), input)).toEqual([
-      '<Page> › <RecordCard resource="invoices"> › <Board resource="invoices">: "sort" holds a {{path}}; a read\'s resource, sort, limit and fields are fixed in the layout, and only its filter takes one',
+      '<Page> › <RecordCard resource="invoices"> › <Board resource="invoices">: "sort" holds a {{path}}; a read\'s resource, sort, limit, all and fields are fixed in the layout, and only its filter takes one',
     ])
   })
 })

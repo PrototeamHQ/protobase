@@ -60,9 +60,9 @@ export const derivedSchema = (trees: readonly LayoutNode[]): JsonSchema => {
       const parsed = parseCondition(node.props.when.replace(/\{\{[^}]*\}\}/g, '""'))
       if (parsed.ok) for (const path of parsed.paths) read(path)
     }
-    if (!node.custom && typeof node.props.source === 'string' && node.type !== 'ArrayField') read(node.props.source)
+    if (!node.custom && typeof node.props.source === 'string' && node.type !== 'FieldItems') read(node.props.source)
     let inner = stack
-    if (!node.custom && node.type === 'ArrayField' && typeof node.props.source === 'string') {
+    if (!node.custom && node.type === 'FieldItems' && typeof node.props.source === 'string') {
       const list = read(node.props.source, true)
       if (list) inner = [...stack, list]
     }

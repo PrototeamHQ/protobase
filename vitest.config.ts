@@ -15,6 +15,7 @@ const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'packages/mobile/page-script-
 // process signals that a handler another file loaded would act on, so each runs in a registry of its own (project
 // `unit-isolated`); a new unit test that does any of these belongs here.
 const mocking = [
+  'packages/frame/src/frame-client.test.ts',
   'docs-examples/email.test.ts',
   'docs-examples/events/subscriptions.test.ts',
   'docs-examples/forms/forms.test.ts',
@@ -51,6 +52,7 @@ const mocking = [
   'packages/server/src/mcp/mcp-server.test.ts',
   'packages/server/src/notifications/senders-of-connect.test.ts',
   'packages/server/src/workflows/workflow-trace-route.test.ts',
+  'packages/ui/src/app/dialogs/flow-report.test.ts',
   'packages/ui/src/app/error-reporting.test.ts',
   'packages/ui/src/app/field-types/workflow-status/status-reason.test.ts',
   'packages/ui/src/app/field-types/workflow/use-layout.test.ts',
@@ -106,6 +108,7 @@ const snapshotIsolated = [
   'packages/server/tests/auth-store-hidden.test.ts',
   'packages/server/tests/better-auth.test.ts',
   'packages/server/tests/confirmation-code.test.ts',
+  'packages/server/tests/consent-records.test.ts',
   'packages/server/tests/cors.test.ts',
   'packages/server/tests/encrypted.test.ts',
   'packages/server/tests/first-factor-confirmation.test.ts',

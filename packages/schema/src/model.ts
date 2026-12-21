@@ -78,6 +78,14 @@ export type FieldModel = {
   formula?: string
   /** A lookup field: the linked record's field it shows, which has no column of this table (`.lookup()`). */
   lookup?: Lookup
+  /**
+   * A reader field: worked out on the server for the person reading, once per page of records, from the record's
+   * fields `reads` names, and stored nowhere (`.reader()`).
+   */
+  reader?: {
+    /** The record's own fields it reads. */
+    reads: string[]
+  }
   /** A rollup's or formula's decimal, for the column `protobase migration` adds. */
   decimal?: {
     /** Its number of digits. */
@@ -137,6 +145,11 @@ export type ResourceModel = {
    * A read's model, such as `/meta`'s, has those the caller may read among its `fields` instead.
    */
   lookups?: Record<string, FieldModel>
+  /**
+   * Its reader fields, by field name (`.reader()`): each worked out for the caller as a read returns its records, with no
+   * column. A read's model, such as `/meta`'s, has those the caller may read among its `fields` instead.
+   */
+  readers?: Record<string, FieldModel>
   /** The fields of its key, in order; records are addressed by it. */
   primaryKey: string[]
   /** The field a delete sets instead of removing the row, and lists leave such rows out (`.softDelete()`). */
@@ -357,6 +370,8 @@ export type AppAddress =
       run?: string
       /** The panel a focus page opens with, by a name its surface knows (`?panel=`). */
       panel?: string
+      /** The related record whose file a focus page's surface shows, by its key (`?item=`). */
+      item?: string
       /** The message whose thread a conversation page opens beside it, by its key (`?thread=`). */
       thread?: string
       /**
@@ -369,6 +384,11 @@ export type AppAddress =
        * (`?document=`), in place of the record page.
        */
       document?: string
+      /**
+       * The page's own parameters by name, such as the tab of a strip whose tabs the view names a parameter for
+       * (`l.tab(..., { param: 'branch' })`), or of a block tree's `<Tabs param>`: `?branch=development`.
+       */
+      params?: Readonly<Record<string, string>>
     }
   | {
       /** The form for a new record. */
@@ -377,6 +397,8 @@ export type AppAddress =
       resource: string
       /** Fields of the new record filled in by name, as text; a start the person can change. */
       values?: Readonly<Record<string, string>>
+      /** The step of the create page's `<Steps>` shown, by name (`<Step name>`); the first step when omitted. */
+      step?: string
     }
   | {
       /** A composed page. */
@@ -388,14 +410,80 @@ export type AppAddress =
       /** The page's parameters by name, as its `SelectInput`s and a block's `select` write them into the query: `?window=7d`. */
       params?: Readonly<Record<string, string>>
     }
+  | {
+      /**
+       * The app's root, `/`, which opens the first page the reader may see, as their roles give it, such as a member's
+       * overview and staff's dashboard: a Cancel or "Go to the console" that suits everyone.
+       */
+      kind: 'home'
+    }
 
 /**
  * How a value is shown: `badge` as a coloured badge, `code` in monospace (a list's identifier column), `percent` with a
- * % sign, `signed` as a number with its sign, green above zero and red below; a text field's
+ * % sign, `signed` as a number with its sign, green above zero and red below, `bytes` a whole number of bytes in the
+ * largest binary unit it fills, such as `1.5 GiB`, the exact count on hover; a boolean's `icon` as its view's `icon`
+ * while true, named by its `iconLabel`, and as nothing while false; a text field's
  * `email`, `phone` and `url` as a link that writes, calls or opens it, edited with the keyboard for it. `relative`,
- * `absolute` and `compact` are carried in `/meta` for apps that render their own lists.
+ * `absolute` and `compact` are carried in `/meta` for apps that render their own lists. `text` shows an enum as plain
+ * words instead of its badge: its label, else its value with its first letter capitalised, `active` as `Active`.
+ * `duration` shows a number of milliseconds in its largest unit, such as `850 ms`, `1.8 s` or `2 min 5 s`, after the
+ * view's prefix, `for 1.8 s` with `.prefix('for ')`; `seconds` shows it in seconds with one decimal, such as `125.0 s`.
+ * `decimal-bytes` shows a whole number of bytes as `bytes` does, in decimal units of 1000 instead, such as `1.5 GB`.
  */
-export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'badge' | 'code' | 'email' | 'phone' | 'url'
+export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'decimal-bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url' | 'text' | 'duration' | 'seconds'
+
+/**
+ * The records a relation's picker offers in forms: those `filter` matches, an AIP-160 filter over the resource it points
+ * at whose `{{@form.<field>}}` slots read the form's values, in `orderBy`'s order. See
+ * [Relation choices](docs/website/src/content/docs/reference/ui-config.mdx#relation-choices).
+ */
+export type RelationChoicesModel = {
+  /** Which records the picker offers, such as `host_id = {{@form.host_id}}`; it offers none while a value it reads is empty. */
+  filter?: string
+  /** The order it offers them in, such as `is_default desc, name`; the picker's own when omitted. */
+  orderBy?: string
+  /**
+   * Fields of the records it offers, shown in a line under each one's name, as those records' view shows them and
+   * joined by ` · `, such as `['kind', 'bridge', 'address']`: an empty value is left out, and a true/false field shows its
+   * label while it is true.
+   */
+  detail?: string[]
+  /**
+   * A choice offered first that leaves the field empty, with what it means in a line under it, such as `{ label: 'No
+   * network', detail: 'The VM has no NIC.' }`: picked, the field is sent empty, where a default would fill it otherwise.
+   */
+  none?: {
+    /** The choice's name, such as "No network". */
+    label: string
+    /** The line under it that says what choosing it means. */
+    detail?: string
+  }
+}
+
+/**
+ * What changing a choice field does, as a record's action would, for the first rule whose `when` holds on the record
+ * with the field's new value, such as `verdict = 'changes_requested'`: with `confirm` or `fields`, a dialog titled `label`
+ * asks `confirm` and for the record's `fields`, such as a note, and its submit writes the new value and those fields
+ * together, while Cancel keeps the value the field had; `then` are calls and a go step that run once the change is
+ * saved, their slots reading the record as saved, the dialog's fields included. No rule holding is a plain change.
+ */
+export type FieldChangeRule = {
+  /** The title of the dialog that asks, and the rule's name in the problems startup reports. */
+  label: string
+  /** The condition on the record with the field's new value under which the rule applies; every change without it. */
+  when?: string
+  /** The question the dialog asks before the change is saved, such as "Ask for changes?". */
+  confirm?: string
+  /** Fields of the record the dialog asks for, saved with the new value, such as a note on why. */
+  fields?: string[]
+  /** Calls and a go step that run once the change is saved, their slots reading the record as saved. */
+  then?: FlowStep[]
+  /**
+   * The resource of the record page whose own record `when` reads as `@root.<field>`, such as the go a file belongs to
+   * and its count of files still undecided. Where the field is edited on no record page of it, `@root` reads empty.
+   */
+  root?: string
+}
 
 /** A view's hints for one field (`.fields((r) => ...)`); see [Names and columns](docs/website/src/content/docs/reference/ui-config.mdx#names-and-columns). */
 export type FieldViewModel = {
@@ -411,8 +499,14 @@ export type FieldViewModel = {
   notOnCreate?: true
   /** The question a form or a list cell asks before the field's value first changes; cancelling keeps the value. */
   confirm?: string
+  /** What a change of the field does, by the first rule whose `when` holds for its new value (`FieldChangeRule`). */
+  onChange?: FieldChangeRule[]
   /** How the value is shown. */
   format?: FieldFormat
+  /** What the `icon` format's icon says, as its hover text and to a screen reader, such as `Not shaped yet`. */
+  iconLabel?: string
+  /** The records a relation's picker offers in forms; every record the reader may see when omitted. */
+  choices?: RelationChoicesModel
   /**
    * The text a `url` field's link shows instead of the address: fixed, such as `Error report`, or with `{{field}}`
    * placeholders filled from the record, such as `{{title}}`; the address shows when it comes out empty.
@@ -440,6 +534,11 @@ export type FieldViewModel = {
   /** What an enum value reads as wherever it is shown; a value without one reads as itself in words (`enumLabel`). */
   valueLabels?: Record<string, string>
   /**
+   * A line under an enum value where a form offers it, saying what it means, such as `{ windows11: 'UEFI with Secure
+   * Boot and a TPM 2.0' }`: a form offers an enum whose values have one as a list of cards, each with its line.
+   */
+  valueDescriptions?: Record<string, string>
+  /**
    * A badge tone or a hex colour per enum value, such as `{ paid: 'green', a: '#00a651' }`; a hex colour fills the badge.
    * A value without one is `neutral`.
    */
@@ -454,6 +553,21 @@ export type FieldViewModel = {
    * without it.
    */
   widget?: FieldWidgetModel
+  /**
+   * A frame element (`frame()` of `@protobase/layout`) that edits the field on forms, declared with `needs: 'form'`, or
+   * that opens a file field's file, declared with `needs: 'file'`. See
+   * [Frame elements](docs/website/src/content/docs/reference/frames.md#a-field-or-a-file).
+   */
+  frame?: BlockElementModel
+  /** The media types a file field's frame opens; files of others open in the viewer for their type. Every type without it. */
+  frameTypes?: string[]
+  /**
+   * The relation fields whose records hold a file field's siblings, the files its viewer finds by name, nearest first:
+   * the record's own other files, then those of the records that share its value of the first field, then of the
+   * second, and so on. Without it, those of the records that share each of its relations a list filters by. See
+   * [Sibling files](docs/website/src/content/docs/reference/files.mdx#sibling-files).
+   */
+  siblings?: string[]
 }
 
 /**
@@ -488,7 +602,7 @@ export type FieldWidgetModel = {
  * A way to show a list besides its table: a card per record, its content the built-in one, a component's (`card`) or a
  * tree of layout blocks (`cardTree`),
  * a map of the records at their `latitude` and `longitude`, each opening the card of the cards display named `cards`
- * (`map`), or a project component (`custom`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
+ * (`map`), or a project component (`custom`) or frame element (`frame`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
  * a value, `footer` its fields with a value joined by bullets, and `flags` boolean fields shown as small badges of their
  * labels when true. `name` is what the address names (`?display=cards`); `label` and `icon` are its switch's. See
  * [List displays](docs/website/src/content/docs/reference/ui-config.mdx#list-displays).
@@ -637,6 +751,20 @@ export type ListDisplayModel =
       fields: string[]
       /** The plain data the component gets, with field references where it takes a field. */
       props?: Record<string, JsonValue>
+    }
+  | {
+      /** The rows drawn by a frame element of the list (`frame()` of `@protobase/layout` with `needs: 'list'`). */
+      kind: 'frame'
+      /** What the address names (`?display=map`). */
+      name: string
+      /** The display's name in the switch. */
+      label: string
+      /** The display's icon in the switch. */
+      icon?: string
+      /** The frame's element, with its props. */
+      frame: BlockElementModel
+      /** The fields it shows, loaded with the names of the records relations point at. */
+      fields: string[]
     }
 
 /**
@@ -791,6 +919,10 @@ export type CheckModel = {
    * the app has it, never from the database's error. Translated as `resources.<resource>.checks.<name>.label`.
    */
   label: string
+  /** The field it is about, which the error names instead of the whole record (`_record`); a field of the resource. */
+  field?: string
+  /** With `field`, where inside its JSON value, as keys and indexes, such as `['name']`. */
+  path?: (string | number)[]
 }
 
 /** A view's list page (`.list(...)`). */
@@ -1257,6 +1389,8 @@ export type BlockElementModel = {
   fallback?: Array<BlockElementModel | string>
   /** Which of a component's props name what it reads. */
   reads?: unknown
+  /** A frame element's spec, as `frame()` of `@protobase/layout` declares it. */
+  frame?: unknown
   /** The app's named tree (`tree()`) the server expanded this element from, such as `DueBadge`. */
   from?: string
 }
@@ -1275,6 +1409,12 @@ export type BlocksSectionModel = {
   reads?: unknown
   /** Whether it shows on the form, the read view or both. */
   when?: ShowWhen
+  /**
+   * The tree's own actions, links and flows, which its `<Action name>`s place on the record, or on a row of a function
+   * read's answer in it, and which the record's rail does not show: as a composed page's own, they run on no record of
+   * a view, their slots and `when` reading the row or the record, and open their dialogs on no record.
+   */
+  actions?: ActionModel[]
 }
 
 /**
@@ -1371,10 +1511,24 @@ export type GroupItemModel = SectionModel | RelatedModel
 export type TabModel = {
   /** A tab of the record page. */
   kind: 'tab'
-  /** Its label, unique among the view's tabs: the address names the open tab by it. */
+  /** Its label, unique among the view's tabs: the address names the open tab by it, unless it has a `param`. */
   title: string
   /** The main-column items it shows, in order. */
   items: TabItemModel[]
+  /**
+   * Shows the tab only while this condition on the record holds, such as `development_branch_id:*`, or only on the
+   * form (`'editing'`) or the read view (`'reading'`); without it, while any of its items shows.
+   */
+  when?: RecordWhen
+  /** The query parameter of the record's address that opens it, with `value`, as `?branch=development`, instead of `?tab=<title>`. */
+  param?: string
+  /** With `param`, the value that opens it; its title by default. */
+  value?: string
+  /**
+   * With `param`, what the page says over the first tab when the address's parameter names no tab of it, such as a
+   * branch since deleted: `{{value}}` is the value it names, as in `{{value}} is gone.`.
+   */
+  gone?: string
 }
 
 /** An item a tab may hold: any of the main column. */
@@ -1458,9 +1612,10 @@ export type SaveFeedback = 'toast' | 'button'
 export type PageWidth = 'column' | 'full'
 
 /**
- * What a named action does in the app: set fields of the record (`update`), delete it (`delete`), go to an address in
- * the app (`link` with `to`), open a link that leaves it (`link` with `href`), `{{field}}` replaced by the record's
- * values, or have the model write a field (`ai`). Without it the app runs a handler it registered by name.
+ * What a named action does in the app: set fields of the record (`update`), create a record of another resource from it
+ * (`create`), delete it (`delete`), go to an address in the app (`link` with `to`), open a link that leaves it (`link`
+ * with `href`), `{{field}}` replaced by the record's values, or have the model write a field (`ai`). Without it the app
+ * runs a handler it registered by name.
  */
 export type ActionRun =
   | {
@@ -1468,6 +1623,16 @@ export type ActionRun =
       kind: 'update'
       /** The fields it sets, by name; a value that is exactly `{{input}}` is that input's answer. */
       values: Record<string, unknown>
+    }
+  | {
+      /** Creates a record of `resource` as the caller, through its create rules, the server filling `values` from the record. */
+      kind: 'create'
+      /** The resource the record is made in. */
+      resource: string
+      /** The fields it is made with, by name: literals, `{{field}}` of the record, and `{{@form.<input>}}` answers. */
+      values: Record<string, unknown>
+      /** Goes to the record it made, once made, instead of staying on this one. */
+      open?: boolean
     }
   | {
       /** Deletes the record, soft deleting when the resource does. */
@@ -1506,7 +1671,7 @@ export type ActionRun =
       writes: string
     }
   | {
-      /** Runs its steps in order on the record: opens a dialog and waits for its button, or calls an API function. */
+      /** Runs its steps in order on the record: opens a dialog and waits for its button, calls an API function, or goes where it says. */
       kind: 'flow'
       /** Its steps, in order. */
       steps: FlowStep[]
@@ -1515,18 +1680,118 @@ export type ActionRun =
 /**
  * One step of a flow action (`a.flow`): `{ dialog }` opens the dialog layout of that name on the record and waits for
  * its button; `{ call, body }` posts `body` to the API function `call`, its `{{…}}`, `{{@form.x}}` and
- * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs and its function reads.
+ * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs, its function reads and the answers of the
+ * named calls before it; `{ go }`, the last step, sends the person where it says, such as where a call's answer says.
  */
+/**
+ * A button of a flow's dialog beside its own, such as "Send test email": it posts its calls in order with what the
+ * dialog holds, its secret inputs included, and the dialog stays open, so the person can try before going on.
+ */
+export type DialogButton = {
+  /** Its text. */
+  label: string
+  /**
+   * The line the dialog shows once its calls succeeded, in place of the done toast, its `{{…}}` filled from the form
+   * and its named calls' answers, `@data.<name>`, such as "The server took the test email: it is on its way to you.";
+   * under the inputs, until an answer changes or a button is pressed again. As lines, the first whose `when` holds.
+   */
+  ran?: string | DialogButtonLine[]
+  /**
+   * Lines of a call that answered yet refused, the first whose `when` holds over its answer, such as `[{ when:
+   * '@data.test.delivered = false', text: '{{@data.test.error}}' }]`: it shows as the dialog's red line, as a failure does.
+   */
+  refused?: string | DialogButtonLine[]
+  /** Its text while its calls run, such as "Sending…", beside the spinner. */
+  sending?: string
+  /** `false` sends without checking the inputs first, such as a test email sent before the sender is right. */
+  checks?: false
+  /** `line`: a refusal that names no input shows as a red line under the inputs, the server's words alone, until an answer changes. */
+  failure?: 'line'
+  /** `start`: it sits at the dialog's start, before Cancel, rather than beside the dialog's own button. */
+  place?: 'start'
+  /** The API functions it posts to, in order, their bodies filled as the dialog's own button's calls are. */
+  calls: Array<{
+    /** The API function it posts to, as in `functions/<call>.ts`. */
+    call: string
+    /** What it posts, its slots filled as a call step's `body` is. */
+    body?: Record<string, unknown>
+    /** What its `ran` and `refused` lines read its answer as, `@data.<name>`. */
+    name?: string
+  }>
+}
+
+/** A line of a dialog button's `ran` or `refused`: `text` while `when` holds, or always without it. */
+export type DialogButtonLine = {
+  /** A condition on the call's answer and the form, such as `@data.answer.sent = true`; the line shows always without it. */
+  when?: string
+  /** What the line says. */
+  text: string
+}
+
+/** A step of a flow action (`a.flow`): a dialog it opens, an API function it calls, or a page it goes to. */
 export type FlowStep =
   | {
       /** The name of the dialog layout it opens. */
       dialog: string
+      /** Buttons beside the dialog's own, which run calls and leave it open. */
+      buttons?: DialogButton[]
+      /**
+       * Opens only while this condition holds on what came before, such as `@data.choice.asks_production = true` or
+       * `@form.plan = 'pro'`, else it is skipped and the calls after it run with the button before; a flow's first
+       * dialog takes none.
+       */
+      when?: string
     }
   | {
       /** The API function it posts to, as in `functions/<call>.ts`. */
       call: string
       /** What it posts, its slots filled; a value that is one whole slot keeps its type, and one without a value is left out. */
       body?: Record<string, unknown>
+      /** The name its answer goes by for the steps after it, as `{{@data.<name>.<key>}}`. */
+      name?: string
+      /** Runs only while this condition holds on the record and what came before, else it is skipped and its answer is none. */
+      when?: string
+      /**
+       * How the flow ends when this call fails, such as one after the call that made the record: in a notice of
+       * `text`, its slots filled as the call's body is, over what the server said, with a link `link` to `to`, such as
+       * `{{@form.name}} is created, but its repository was not connected` and Open its page; any dialog closes.
+       */
+      failed?: {
+        /** The words the flow ends in, its slots filled as the call's body is, over what the server said. */
+        text: string
+        /** The text of the link under them, given with `to`. */
+        link?: string
+        /** Where the link leads in the app, such as the record the flow made. */
+        to?: AppAddress
+      }
+    }
+  | {
+      /**
+       * The organization the person works in from this step on, such as `'{{organization_id}}'`: the session switches to
+       * it, as the organization switcher does, and the app reads its pages again for it, so a go step after it opens a
+       * record of that organization. Only the app's own sign-in, with organizations on, takes it.
+       */
+      switchOrganization: string
+    }
+  | {
+      /**
+       * Where it sends the person: a URL, such as `'{{@data.signin.url}}'`, which must turn out an `https:` URL or a
+       * path of the app, or an address in the app, its `{{…}}` slots filled as a call's body is.
+       */
+      go: string | AppAddress
+      /** Opens it in a new tab, leaving the app open. */
+      newTab?: boolean
+      /**
+       * Goes there in place of this page in the history, keeping where the page is scrolled, such as this page's own
+       * address with a parameter the answer gave, `{ kind: 'page', page: 'promote', params: { promotion: '{{@data.start.id}}' } }`,
+       * so a reload, or coming back later, keeps following it.
+       */
+      replace?: boolean
+      /**
+       * Loads the place in the app in full, as the browser does a new address, rather than opening it in the page: a
+       * page whose own code reads the session once, such as a dashboard after a switch of the organization.
+       */
+      reload?: boolean
     }
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */
@@ -1544,6 +1809,8 @@ export type ActionModel = {
   icon?: string
   /** The question the button asks before it runs the action. */
   confirm?: string
+  /** An AIP-160 condition over the record: the button asks `confirm` only on a record where it holds. */
+  confirmWhen?: string
   /** Whether the action is offered for the rows selected in the list, running on each it applies to (`bulk`). */
   bulk: boolean
   /**
@@ -1566,6 +1833,38 @@ export type ActionModel = {
    * instead of running while none is linked.
    */
   mailbox?: boolean
+  /** A flow that ends without the done toast (`quiet: true`), such as a rename whose dialog closes as the page reads again. */
+  quiet?: boolean
+  /**
+   * The app's words for the confirmation a call of the flow with no dialog around it asks for, when the server wants a
+   * recent strong sign-in: its `title`, `why`, and `words` as a `StepUp`'s, such as `{ codeSent: 'We emailed you a code.' }`.
+   */
+  stepUp?: StepUpWording
+  /**
+   * A flow that ends by loading the page in full once its last call answered (`reload: true`), as a page whose own code
+   * keeps what the call changed must, in place of reading the page again; it takes no go step.
+   */
+  reload?: boolean
+  /**
+   * A flow whose failure is reported to the app's error tracking (`report: true`), with tags of its own beside the
+   * app's, `{ tags: { button: 'open_button' } }`, wherever its button is, as well as shown.
+   */
+  report?:
+    | true
+    | {
+        /** Tags of its own beside the app's, such as `{ button: 'open_button' }`. */
+        tags?: Record<string, string>
+        /**
+         * Refusals that are no fault to report, by their problem's slug or HTTP status, such as `['unauthenticated',
+         * 'trial-ended', '409']`: a failure of one of them is shown, not reported.
+         */
+        except?: string[]
+        /**
+         * Contexts the report carries, by name, each of keys and values, such as `{ open: { app: '{{id}}', button:
+         * 'app-list' } }`, their `{{field}}` slots filled from the record the flow runs on.
+         */
+        contexts?: Record<string, Record<string, string>>
+      }
 }
 
 /**
@@ -1610,12 +1909,32 @@ export type ActionInputModel = {
   props?: Record<string, JsonValue>
   /** A checklist's boxes, the same for every record. */
   items?: string[]
-  /** The JSON field of the record that holds a checklist's boxes, as a list of texts, so each record brings its own. */
+  /**
+   * The JSON field of the record that holds a checklist's boxes, as a list of texts, so each record brings its own; for a
+   * text, the field of the record whose value it starts with, such as the note saved last time.
+   */
   from?: string
+  /** A text's draft, kept for the browser tab while the dialog is closed and opened again on the record, until the action ran. */
+  draft?: true
 }
 
 /** The colour of a status dot in the sidebar. */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
+/**
+ * The fields a sidebar record's mark is read from, each optional: usually reader fields (`.reader()`), worked out on the
+ * server for the person reading.
+ */
+export type NavMarksModel = {
+  /** A boolean field: the record's title is drawn bold while it holds. */
+  strong?: string
+  /** A number field: a badge with it at the end of the row, none at 0. */
+  count?: string
+  /** A text field added to the record's name for screen readers and its tooltip, such as "3 mentions". */
+  label?: string
+  /** A field with the user id of the one person the record stands for: the row shows their presence and status. */
+  person?: string
+}
 
 /** A collapsible list of a few records under the resource's sidebar entry, each with a status dot. */
 export type NavRecentModel = {
@@ -1632,10 +1951,11 @@ export type NavRecentModel = {
   /** How many records to show, 1 to 20; 3 when omitted. */
   limit?: number
   /**
-   * Marks each record for the person reading, such as bold with a count of unread messages: the name of a hook in the
-   * project UI's `marks`, which the sidebar calls in the browser. Presentation only: it is no field, filter or sort key.
+   * Marks each record for the person reading, such as bold with a count of unread messages: fields of the record, such
+   * as reader fields the server works out for the reader (`NavMarksModel`), which the sidebar's list read selects; or the
+   * name of a hook in the project UI's `marks`, which the sidebar calls in the browser.
    */
-  marks?: string
+  marks?: string | NavMarksModel
   /**
    * Says "typing…" beside a record while someone else types in it, wherever the reader is in the app: a record of a
    * channel resource of the app's realtime relay, whose conversation page has `typing`.
@@ -1805,18 +2125,33 @@ export type SearchResultModel = {
 }
 
 /**
- * A record's title derived in the browser, for the person reading it: the project UI's `titles[rule]` gets the record's
- * `fields` and the reader, such as the names of a conversation's other members. Presentation only: it is no field,
- * filter or sort key. `unreadable` marks one that reads a field the caller cannot read, which then titles by the key.
+ * A record's title derived for the person reading it, in place of the stored title: a reader field the server works out
+ * (`reader`), or a rule the project UI's `titles` runs in the browser (`rule`), which gets the record's `fields` and the
+ * reader. Presentation only: it is no filter or sort key. `unreadable` marks one that reads a field the caller cannot
+ * read, which then titles by the key.
  */
-export type TitleFromModel = {
-  /** The name of the function under the project UI's `titles`. */
-  rule: string
-  /** The fields the rule reads, which every request that titles a record asks for. */
-  fields: string[]
-  /** Set in `/meta` for a caller who cannot read one of the fields, which it then leaves out. */
-  unreadable?: true
-}
+export type TitleFromModel =
+  | {
+      /** The name of the function under the project UI's `titles`. */
+      rule: string
+      /** The fields the rule reads, which every request that titles a record asks for. */
+      fields: string[]
+      /** Set in `/meta` for a caller who cannot read one of the fields, which it then leaves out. */
+      unreadable?: true
+    }
+  | {
+      /** The reader field whose value is the title. */
+      reader: string
+      /** The reader field alone, which every request that titles a record asks for. */
+      fields: string[]
+      /**
+       * The field of user ids the built-in reader field names the record after, the members other than the reader, for
+       * a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
+       */
+      members?: string
+      /** Set in `/meta` for a caller who cannot read the reader field, which it then leaves out. */
+      unreadable?: true
+    }
 
 /**
  * How the admin shows a resource: its names, list, filters, record page and actions, built by `view(...)` and sent to
@@ -1829,7 +2164,7 @@ export type ViewModel = {
   roles?: string[]
   /** Field used as the record's display title in breadcrumbs, relation links and search results. */
   title?: string
-  /** A title the browser derives per reader in place of `title`, by a rule of the project's UI (see `TitleFromModel`). */
+  /** A title derived per reader in place of `title`, from a reader field or a rule of the project's UI (see `TitleFromModel`). */
   titleFrom?: TitleFromModel
   /** A record in the global search: a title of one or more fields joined by spaces, over a subtitle field by default. */
   searchResult?: SearchResultModel
@@ -1858,6 +2193,8 @@ export type ViewModel = {
   chart?: ChartModel
   /** How the record page opens: as its form, a read view or a locked form; as its form when omitted. */
   recordMode?: RecordMode
+  /** How the record page draws its tabs: `pills`, the default, side by side in a box, or `underline`, words over a rule. */
+  tabStrip?: 'pills' | 'underline'
   /** When the help lines of its fields and sections show, unless their own `helpWhen` says; always when omitted. */
   helpWhen?: HelpWhen
   /** How the record page shows that a save went through. */
@@ -1885,10 +2222,18 @@ export type ViewModel = {
   export?: false | ExportModel
   /** The page that creates the resource's records, in place of the create form. */
   create?: CreateModel
+  /**
+   * The create form at `/<resource>/new` as a tree rooted in a `CreatePage` block (`.createPage(tree)`), its fields drawn
+   * by `FieldInput`s. A `CreatePage` with no children draws the default form; the server fills that in as it starts, and
+   * serves the default to a view without one, so `/meta` always holds the form the caller sees.
+   */
+  createPage?: BlockElementModel
   /** The component of the app's own that is the whole record page, in place of the standard one. */
   record?: RecordPageModel
   /** The addresses a record's page may open in its place, in order: the first whose `{{field}}`s all have a value in the record, filled with them. */
   recordOpens?: AppAddress[]
+  /** The condition on the record's own fields under which its page opens `recordOpens`; always without it. */
+  recordOpensWhen?: string
   /** Its create address opens this in place of the form (`.createOpens(...)`). */
   createOpens?: AppAddress
   /** Public forms that create its records for people without an account, each at `/-/forms/<name>`. */
@@ -1960,7 +2305,8 @@ export type CreateModel = {
 /**
  * The record page as something else than the form (`.record(...)`): a component of the app's own, filling the content
  * area, on a focus page with its bar and Save when `focus`; a focus page whose surface is one field, drawn by its
- * field type and saved by the framework; or the record's conversation, filling the content area.
+ * field type and saved by the framework; a focus page drawn from a tree of blocks; or the record's conversation, filling
+ * the content area.
  */
 export type RecordPageModel =
   | {
@@ -1972,6 +2318,22 @@ export type RecordPageModel =
   | {
       /** The field the page's surface draws. */
       surface: string
+    }
+  | {
+      /** A focus page drawn from a tree of blocks, rooted in a `FocusPage`. */
+      focus: true
+      /** The tree: the surface, and the parts that fill the bar, the notice and the panels. */
+      tree: BlockElementModel
+      /** The reads that draw `tree`, as the server plans them for each caller: `@protobase/layout`'s `ReadPlan`. */
+      reads?: unknown
+    }
+  | {
+      /** A frame element of the record, filling the page: the element, rooted in the frame, with its fallback. */
+      frame: true
+      /** The frame's element. */
+      tree: BlockElementModel
+      /** The reads that draw `tree`, as the server plans them for each caller: `@protobase/layout`'s `ReadPlan`. */
+      reads?: unknown
     }
   | {
       /** The record's conversation, its whole page. */
@@ -2425,8 +2787,29 @@ export type RelatedFilter = {
   span: Span
 }
 
+/** What the session says of the person reading, which a filter names as `@user.<name>`. */
+export type ReaderName = 'id' | 'roles' | 'organization_id'
+
+/**
+ * `field = @user.id`, any comparison of a field with `@user.id` or `@user.organization_id`, or `in(field, @user.roles)`:
+ * the field compared with what the session says of the person reading. The server fills it in from the session before it
+ * checks the filter (`fillReader`), so a parsed filter may hold it and a checked one never does.
+ */
+export type ReaderFilter = {
+  /** Which filter this is. */
+  kind: 'reader'
+  /** The comparison, or `in` for one of a list. */
+  op: CompareOp | 'in'
+  /** The field compared. */
+  field: FieldPath
+  /** What the session says that it is compared with. */
+  name: ReaderName
+  /** Where it stands in the filter text. */
+  span: Span
+}
+
 /** A filter as parsed, its fields as written (`parseFilter`). */
-export type FilterExpr = FilterOf<FieldPath, RelatedFilter>
+export type FilterExpr = FilterOf<FieldPath, RelatedFilter | ReaderFilter>
 
 /** A filter checked against a resource, its fields resolved to the resource's (`checkFilter`). */
 export type CheckedFilter = FilterOf<FieldModel>
@@ -2480,4 +2863,20 @@ export type OrderByItem = {
   direction: 'asc' | 'desc'
   /** Where it stands in the order text. */
   span: Span
+}
+
+/** The app's words for a step-up confirmation, each in place of Protobase's: its title, why it asks, and its other words by name. */
+export type StepUpWording = {
+  /** Its title, such as `Confirm it's you`. */
+  title?: string
+  /** Why it asks, such as `This is good for 15 minutes.` */
+  why?: string
+  /** Its other words by name, as a `StepUp` block's `words` names them, such as `emailNewCode: 'Send another'`. */
+  words?: Readonly<Record<string, string>>
+  /** `line`: one plain line, its title alone, in place of a named box with a why line. */
+  look?: 'line'
+  /** `first`: Send another right after the line that a code was sent, before the code. */
+  resend?: 'first'
+  /** `false`: no emailed confirmation code is offered, so an account without a passkey or an authenticator is asked nothing. */
+  byEmail?: false
 }

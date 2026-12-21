@@ -242,6 +242,9 @@
     "addToClaude": "Add to Claude",
     "deleteAccount": "Delete account",
     "deleteAccountDescription": "Delete your account and sign out everywhere. You can no longer sign in with it, and this cannot be undone.",
+    "analyticsConsent": "Analytics",
+    "analyticsConsentDescription": "Manage whether this app records how you use it, on the page where you gave your consent.",
+    "manageAnalyticsConsent": "Manage analytics consent",
     "deleteAccountStaff": "Staff signed in as someone cannot delete their account.",
     "deleteAccountQuestion": "Delete your account?",
     "deleteAccountWarning": "Your account, its sign-in methods and every device signed in to it are deleted. This cannot be undone.",
@@ -302,6 +305,8 @@
     "loadingRecord": "Loading record",
     "noComponent": "No component is registered as {component}. Export it from protobase.ui.tsx, or load the plugin that provides it.",
     "choose": "Choose...",
+    "yes": "Yes",
+    "no": "No",
     "noValue": "No value",
     "fileMissing": "The file is missing from storage",
     "chooseFileFor": "Choose a file for {label}",
@@ -364,7 +369,8 @@
     "stopStaffSession": "Stop staff session",
     "open": "Open",
     "openLabel": "Open {label}",
-    "opensNewTab": "(opens in a new tab)"
+    "opensNewTab": "(opens in a new tab)",
+    "copy": "Copy the {label}"
   },
   "app-shell": {
     "navigation": "Navigation",
@@ -685,6 +691,7 @@
     "mail.feedback.layout.1.title": "Message"
   },
   "app/change-confirm": {
+    "failed": "{label} did not finish",
     "title": "Change {label}?",
     "change": "Change",
     "cancel": "Cancel"
@@ -715,6 +722,7 @@
     "noComments": "No comments yet."
   },
   "app/confirm-sign-in": {
+    "cancel": "Cancel",
     "confirmTitle": "Confirm it's you",
     "confirmWhy": "Showing this needs you to confirm it's you in the last {minutes} minutes.",
     "confirmWhyChange": "This change needs you to confirm it's you in the last {minutes} minutes.",
@@ -726,7 +734,9 @@
     "codeSent": "We emailed you a code. It works for {minutes} minutes.",
     "emailedCode": "Code from the email",
     "emailNewCode": "Email a new code",
-    "nothingToConfirmWith": "Add a passkey or an authenticator app on your account page first."
+    "nothingToConfirmWith": "Add a passkey or an authenticator app on your account page first.",
+    "confirmWhyFollowing": "What follows needs you to confirm it's you in the last {minutes} minutes.",
+    "confirmedFor": "You confirmed it's you: what follows works for up to {minutes} minutes after."
   },
   "app/conversation": {
     "couldNotLoad": "Could not load the messages",
@@ -804,10 +814,37 @@
     "notSaved": "Not saved",
     "cancel": "Cancel",
     "setByDatabase": "Set by the database",
+    "requiredField": "Required",
+    "countRange": "From 1 to {max}",
     "details": "Details",
     "otherFields": "Other fields",
     "notAllowed": "Not allowed",
-    "cannotCreate": "You cannot create {plural}."
+    "cannotCreate": "You cannot create {plural}.",
+    "outsideCreate": "{type} draws only on a create page.",
+    "outsideForm": "The field {name} draws only on a create page or a record page.",
+    "steps": "Steps",
+    "stepOf": "Step {number} of {count}: {label}",
+    "stepRefused": "Has a field to put right",
+    "noStep": "This form has no step called {name}.",
+    "back": "Back",
+    "next": "Next",
+    "readingFile": "Reading the file…",
+    "fileNotRead": "The file was not read",
+    "fileNotSent": "The file was not sent",
+    "sendFileAgain": "Send the file again",
+    "pickFile": "Pick a file for {label}.",
+    "connectNoUrl": "The function {function} gave no https: address to connect with.",
+    "notConnected": "Not connected",
+    "connectedClosing": "Connected. This window closes now.",
+    "connectPopupBlocked": "Your browser blocked the window to connect in. Allow pop-ups for this site, then try again.",
+    "outsideConnect": "{type} draws only in a create page, a dialog, a form or a record page.",
+    "defaultsNotRead": "Defaults not read",
+    "created": "{count, plural, one {{noun} created} other {# <lower>{collection}</lower> created}}",
+    "open": "Open {title}",
+    "createdLinks": "Made",
+    "madeOn": "{made} on {related}",
+    "sent": "Done",
+    "bodiesNotWorkedOut": "The function {function} answered no record for each of the {count} items"
   },
   "app/delete": {
     "confirmTitle": "Delete {title}?",
@@ -858,8 +895,23 @@
   },
   "app/dialogs": {
     "inputRequired": "{label} is required",
+    "inputRequiredUnnamed": "Required",
     "inputEmail": "Enter one email address, such as name@example.com",
-    "inputNumber": "Enter a number"
+    "inputNumber": "Enter a number",
+    "inputDate": "Enter a date as YYYY-MM-DD",
+    "inputNotTyped": "Type {text} exactly to go on.",
+    "inputNotAllTicked": "Tick every box to go on.",
+    "searchChoices": "Search {label}",
+    "moreChoices": "More",
+    "outsideForm": "{type} draws only in a dialog or a page's form.",
+    "itemsShown": "{count, plural, one {# shown} other {# shown}}",
+    "itemsOf": "{count} of {total}",
+    "includeItem": "Include it",
+    "yes": "Yes",
+    "no": "No",
+    "inputPattern": "Enter it as shown",
+    "inputTooShort": "Use at least {count} characters",
+    "inputUnchanged": "Change it first"
   },
   "app/displays": {
     "table": "Table",
@@ -1473,7 +1525,10 @@
     "backToRecord": "Back to the record",
     "couldNotShow": "{name} could not be shown here. Download it to open it.",
     "noPreview": "There is no preview for {name} here.",
-    "loading": "Loading {name}"
+    "loading": "Loading {name}",
+    "pdfPage": "Page {number} of {count}",
+    "actualSize": "Actual size",
+    "imageDimensions": "{width} × {height} pixels"
   },
   "app/gallery": {
     "couldNotLoad": "Could not load the photos",
@@ -1689,6 +1744,7 @@
     "tabs": "Tabs",
     "noTab": "This page has no tab called {name}.",
     "cancel": "Cancel",
+    "close": "Close",
     "couldNotDraw": "{name} could not be drawn.",
     "noComponent": "No component is registered as {component}. Export it from protobase.ui.tsx, or load the plugin that provides it.",
     "unknownBlock": "{type} is not a block this version of the app knows.",
@@ -1727,7 +1783,17 @@
     "timelineNow": "now",
     "timelinePoint": "Point at a bar to see its times.",
     "noDialog": "The dialog {name} is missing.",
-    "readFailed": "Could not load {name}"
+    "goRefused": "It would go to a place that is no https: or mailto: address or page of the app, so it did not go.",
+    "readFailed": "Could not load {name}",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyRefused": "The browser did not let the page copy it: select it and copy it yourself.",
+    "closeNotice": "Close the notice",
+    "groupDone": "{label}: done",
+    "stepDone": "done",
+    "stepRunning": "running",
+    "stepFailed": "failed",
+    "stepPending": "waiting"
   },
   "app/rank-after": {
     "dependsOn": "{record} depends on {other}."
@@ -1961,6 +2027,8 @@
     "repeatPassword": "Repeat new password",
     "setPassword": "Set new password",
     "signingInWith": "Signing in with {name}",
+    "redeeming": "Signing you in…",
+    "redeemFailed": "This link could not be used: {message}",
     "takingYouTo": "Taking you to {name}…",
     "providerNotOffered": "Signing in with {name} is not offered here. Sign in another way.",
     "turnOnTwoFactor": "Turn on two-factor authentication",
@@ -2193,7 +2261,13 @@
     "minutesAgo": "{count} min ago",
     "hoursAgo": "{count} h ago",
     "daysAgo": "{count} d ago",
-    "justNow": "just now"
+    "justNow": "just now",
+    "agoYesterday": "yesterday",
+    "agoDays": "{count, plural, one {# day ago} other {# days ago}}",
+    "inMinutes": "in {count} min",
+    "inHours": "in {count} h",
+    "agoTomorrow": "tomorrow",
+    "inDays": "{count, plural, one {in # day} other {in # days}}"
   },
   "forms": {
     "loading": "Loading",
@@ -2432,31 +2506,6 @@
     "badStylesheet": "its plugin.json names a stylesheet that is no URL",
     "badVersion": "its plugin.json has a version that is no text"
   },
-  "primitives": {
-    "close": "Close",
-    "loading": "Loading",
-    "remove": "Remove {label}",
-    "previous": "Previous {label}",
-    "next": "Next {label}",
-    "dragToClose": "Drag down to close"
-  },
-  "record-view": {
-    "headingCount": "({count, plural, one {# <lower>{singular}</lower>} other {# <lower>{plural}</lower>}})",
-    "headingCountRecords": "({count, plural, one {# record} other {# records}})",
-    "savedDifferent": "{name} saved a different value",
-    "example": "Example:",
-    "savedThis": "saved this {ago}:",
-    "keepMine": "Keep mine",
-    "useTheirs": "Use theirs",
-    "actions": "Actions",
-    "saving": "Saving...",
-    "savedAgo": "Saved {ago}",
-    "notSavedRetrying": "Not saved, retrying",
-    "lastEditedBy": "Last edited by",
-    "lastUpdated": "Last updated {ago}",
-    "viewing": "{count} viewing",
-    "tabs": "Tabs"
-  },
   "roles": {
     "couldNotReadRoles": "Could not read your roles",
     "couldNotSwitch": "Could not switch the role"
@@ -2522,6 +2571,14 @@
   "focus-page": {
     "tools": "Page tools",
     "more": "More"
+  },
+  "shown-file": {
+    "previous": "Previous file",
+    "next": "Next file",
+    "position": "{index} of {count}",
+    "item": "{index} · {name}",
+    "itemWith": "{index} · {name} · {detail}",
+    "moved": "{action}: {done}. Showing {next}, {index} of {count}."
   },
   "search-picker": {
     "search": "Search",

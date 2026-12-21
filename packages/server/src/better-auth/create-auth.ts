@@ -111,6 +111,7 @@ import { passwordConfirmationPath, passwordConfirmationPlugin } from './password
 import { tokenClaims } from './token-claims'
 import { twoFactorAfterFirstFactor } from './two-factor-challenge'
 import { metadataField, userTable, type UserTableOptions } from './user-table'
+import { analyticsSettings, consentRecordsSettings, type AnalyticsOptions, type ConsentRecordsOptions } from '../consent/consent-settings'
 import { betterAuthNames } from './names/better-auth-names'
 import { storeNamesPlugin } from './names/names-plugin'
 import { modulesOf } from './names/modules-on'
@@ -342,6 +343,13 @@ export type CreateAuthOptions = {
    * `add_verifier` (`auth/hooks.ts` `senderVerifiers`), or a host's runtime passes; needs `personalMail`. Default none.
    */
   senderVerifiers?: readonly SenderAddressVerifier[]
+  /**
+   * Records the sessions of people whose latest consent choice accepts analytics, in a PostHog project (see
+   * `AnalyticsOptions`); `PROTOBASE_POSTHOG_KEY` and its siblings turn it on where this is not set. Off by default.
+   */
+  analytics?: AnalyticsOptions
+  /** Keeps people's consent choices in the app's own append-only records (see `ConsentRecordsOptions`). */
+  consentRecords?: true | ConsentRecordsOptions
 }
 
 // The session hooks, with a new session ending the one the browser's cookie held (see `endReplacedSession`).
@@ -948,6 +956,15 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     openIdProvider: Boolean(openId),
     /** Personal access tokens, when on: the prefix every token starts with. */
     personalAccessTokens,
+    /**
+     * Session recording for people whose latest choice accepts analytics, when on (`analytics` or the platform's
+     * environment): the PostHog project, the consent page and the consent provider.
+     */
+    analytics: analyticsSettings(options.analytics, globalThis.process?.env ?? {}),
+    /** The app's own consent records, when it keeps them (`consentRecordsSettings`). */
+    consentRecords: consentRecordsSettings(options, globalThis.process?.env ?? {}),
+    /** The id of the user of an address, for a consent provider's answers; `undefined` for an address no user has. */
+    userIdOf: async (email: string) => (await (await auth.$context).internalAdapter.findUserByEmail(email.toLowerCase()))?.user.id,
     /** The jobs of the app's verifiers of From addresses: the sweep that checks and expires their verifications. */
     senderVerificationJobs: verifications ? verifications.jobs : [],
     /** The job that delivers the OpenID provider's logout tokens to the origins its sessions got ID tokens for, when it is one. */

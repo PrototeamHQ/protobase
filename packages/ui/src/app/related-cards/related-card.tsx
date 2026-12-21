@@ -1,6 +1,6 @@
 import type { RowButtonModel, ViewModel } from '@protobase/schema'
 import { recordKey } from '../../live/model-helpers'
-import { ActionButton } from '../pages/blocks/action'
+import { ActionButton } from '../pages/blocks/action-button'
 import { RecordScope, type LayoutRecord } from '../pages/record-scope'
 import { useRecordTitle } from '../titles/record-titles'
 import { useAdminMeta } from '../meta-gate'

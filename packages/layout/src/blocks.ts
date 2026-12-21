@@ -51,3 +51,5 @@ export const ConnectedApps = builtIn<AccountBlockProps>('ConnectedApps')
 /** The signed-in person's personal access tokens, for their scripts (`auth.personalAccessTokens`); nothing when the app has none. */
 export const PersonalAccessTokens = builtIn<AccountBlockProps>('PersonalAccessTokens')
 export const DeleteAccount = builtIn<AccountBlockProps>('DeleteAccount')
+/** The link to the deployment's page where the signed-in person manages their consent to analytics (`auth.analytics.consentUrl`); nothing without one. */
+export const AnalyticsConsent = builtIn<AccountBlockProps>('AnalyticsConsent')

@@ -49,6 +49,20 @@ describe('error reporting in the app', () => {
     vi.unstubAllEnvs()
   })
 
+  it('names the release deployed and tags every error, as `/meta` says', async () => {
+    vi.resetModules()
+    await (await import('./error-reporting')).startErrorReporting({ dsn: 'https://public@errors.example.com/42', release: 'a1b2c3', tags: { app: 'console' } })
+    expect(sentry.init.mock.lastCall![0]).toMatchObject({ release: 'a1b2c3', initialScope: { tags: { app: 'console' } } })
+  })
+
+  it('collects URL queries only when the app keeps them', async () => {
+    vi.resetModules()
+    await (await import('./error-reporting')).startErrorReporting({ dsn: 'https://public@errors.example.com/42', urlQueries: true })
+    const options = sentry.init.mock.lastCall![0]
+    expect(options.dataCollection).toMatchObject({ urlQueryParams: true, cookies: false })
+    expect(options.beforeSend({ request: { url: 'https://app.example.com/orders?page=2&code=abc' } }, {})).toEqual({ request: { url: 'https://app.example.com/orders?page=2&code=[Filtered]' } })
+  })
+
   it("drops an error raised only in scripts that are not the app's, and sends one that passes through the app's", async () => {
     vi.stubEnv('DEV', false)
     const filter = (await startedIntegrations()).find((integration) => integration.name === 'ThirdPartyErrorsFilter')!

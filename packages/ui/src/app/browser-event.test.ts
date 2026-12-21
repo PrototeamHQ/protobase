@@ -16,6 +16,7 @@ describe("the admin app's error report", () => {
         ],
       }),
       {},
+      false,
     )
     expect(sent).toEqual({
       type: undefined,
@@ -35,6 +36,7 @@ describe("the admin app's error report", () => {
         extra: { signup_code: 's', private_key: 'k', dsn: 'https://key@errors.example.com/1', note: 'kept' },
       }),
       {},
+      false,
     )
     expect(sent).toEqual({
       type: undefined,
@@ -44,10 +46,14 @@ describe("the admin app's error report", () => {
     })
   })
 
+  it('keeps URL queries and the query string only when the app keeps them, their credentials still filtered', () => {
+    const sent = browserEvent(event({ request: { url: 'https://app.example.com/cb?code=abc&page=2', query_string: 'code=abc&page=2', cookies: { sid: 's' } } }), {}, true)
+    expect(sent?.request).toEqual({ url: 'https://app.example.com/cb?code=[Filtered]&page=2', query_string: 'code=[Filtered]&page=2' })
+  })
 
   it('names a failed call by its method and path, never a query or fragment its path holds', () => {
     const failed = new FailedCall('POST', '/api/v1/functions/export?code=abc#top')
-    expect(browserEvent(event({ contexts: { os: { name: 'Linux' } } }), { originalException: failed })?.contexts).toEqual({ os: { name: 'Linux' }, call: { method: 'POST', path: '/api/v1/functions/export' } })
+    expect(browserEvent(event({ contexts: { os: { name: 'Linux' } } }), { originalException: failed }, false)?.contexts).toEqual({ os: { name: 'Linux' }, call: { method: 'POST', path: '/api/v1/functions/export' } })
   })
 
   it("drops the report of the refusal that ended the app's own session, and keeps another API's 401", async () => {
@@ -55,11 +61,11 @@ describe("the admin app's error report", () => {
     const own = createClient({ fetch: unauthorized, token: async () => 'token', onUnauthenticated: () => {} })
     const ended = await own.invoke('orders').catch((error: unknown) => error)
     expect(ended).toBeInstanceOf(ApiError)
-    expect(browserEvent(event({ message: 'x' }), { originalException: ended })).toBeNull()
+    expect(browserEvent(event({ message: 'x' }), { originalException: ended }, false)).toBeNull()
     // A source API signs nobody out, so its 401 is reported
     const source = createClient({ fetch: unauthorized, token: async () => 'token' })
     const refused = await source.invoke('orders').catch((error: unknown) => error)
-    expect(browserEvent(event({ message: 'x' }), { originalException: refused })).not.toBeNull()
-    expect(browserEvent(event({ message: 'x' }), { originalException: new ApiError({ type: 'urn:protobase:problem:unauthenticated', title: 'Unauthorized', status: 401 }) })).not.toBeNull()
+    expect(browserEvent(event({ message: 'x' }), { originalException: refused }, false)).not.toBeNull()
+    expect(browserEvent(event({ message: 'x' }), { originalException: new ApiError({ type: 'urn:protobase:problem:unauthenticated', title: 'Unauthorized', status: 401 }) }, false)).not.toBeNull()
   })
 })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { booleanFieldText, dateFieldText, isEmptyFieldValue, numberFieldText, safeFieldUrl, textFieldText } from './field-format'
 
 const now = Date.parse('2026-11-14T12:00:00Z')
-const relative = (seconds: number) => `${seconds}s`
+const relative = (seconds: number, style?: 'short') => `${seconds}s${style ? ` ${style}` : ''}`
 const date = (value: unknown, props = {}) => dateFieldText(value, props, { locale: 'en-US', now, relative })
 
 describe('field values as react-admin formats them', () => {
@@ -22,6 +22,7 @@ describe('field values as react-admin formats them', () => {
 
   it('counts a relative date from now', () => {
     expect(date('2026-11-14T11:00:00Z', { format: 'relative' })).toBe('3600s')
+    expect(date('2026-11-14T11:00:00Z', { format: 'relative-short' })).toBe('3600s short')
   })
 
   it('shows nothing for a value that is no date', () => {
@@ -34,6 +35,13 @@ describe('field values as react-admin formats them', () => {
     expect(numberFieldText(1200.5, { options: { style: 'currency', currency: 'EUR' } }, 'en-US')).toBe('€1,200.50')
     expect(numberFieldText('1200.5', { locales: 'nl-NL' })).toBe('1.200,5')
     expect(numberFieldText('n/a', {})).toBe('n/a')
+  })
+
+  it('writes a number as a view field format does, with format', () => {
+    expect(numberFieldText(125_000, { format: 'seconds' }, 'en-US')).toBe('125.0 s')
+    expect(numberFieldText('125000', { format: 'duration' }, 'en-US')).toBe('2 min 5 s')
+    expect(numberFieldText(1536, { format: 'bytes' }, 'en-US')).toBe('1.5 KiB')
+    expect(numberFieldText(1500, { format: 'decimal-bytes', locales: 'nl-NL' })).toBe('1,5 KB')
   })
 
   it('words a boolean by its labels, else the client’s', () => {

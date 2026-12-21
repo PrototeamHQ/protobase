@@ -1,6 +1,7 @@
 import { isLayoutNode, type Block, type ComponentReads, type LayoutChild, type LayoutNode, type LayoutValue, type NamedTreeModel } from './node'
 import { Condition, Now, fieldRecorder, inScope, isRecorded, keepScope, markScope, placeholder, recorder } from './typed/record'
 import { namespacedKey } from './text-namespaces'
+import { withFrame } from './frame-node'
 
 const advice = 'Layouts are static data, sent to the browser as JSON: use <Action name="..."> for behaviour, or register a custom component for React code.'
 
@@ -49,7 +50,7 @@ export const fragmentName = 'Fragment'
 const isBlock = (type: unknown): type is Block<unknown> => typeof type === 'function' && typeof (type as Block<unknown>).blockName === 'string'
 
 /** The blocks that draw their children inside a record of their own, whose children may be a function of that record. */
-export const recordChildBlocks = ['RecordCard', 'CardRow', 'ReferenceField', 'RecordsIterator']
+export const recordChildBlocks = ['RecordCard', 'CardRow', 'LinkedRecord', 'RecordRepeater', 'DataColumn', 'ShownFile']
 
 /** The props that are a condition on a block's own records, which a typed layout writes as an arrow of their fields. */
 const conditionArrows = ['filter', 'edgeFilter', 'animated', 'dashed', 'dotted']
@@ -159,6 +160,7 @@ export const createNode = (type: unknown, props: Record<string, unknown>): Layou
   if (type.fallback) node.fallback = type.fallback
   if (ownFallback && fallback !== undefined) node.fallback = normalizeChildren(fallback, `<${name} fallback>`)
   if (type.reads) node.reads = type.reads
+  if (type.frame) withFrame(node, type.frame, type.frameReads)
   return node
 }
 

@@ -239,6 +239,28 @@ Lets the signed-in person delete their own account from the account page, as app
 export default defineConfig({ auth: { accountDeletion: false } })
 ```
 
+## auth.analytics
+
+- **Type:** `{ posthog: { key: string; host: string }; consentUrl?: string; consentProvider?: { url: string; publicKey: string; token: string } }`
+- **Default:** off, or the platform's `PROTOBASE_POSTHOG_*` and `PROTOBASE_CONSENT_*` variables
+
+Records the sessions of people whose latest consent choice accepts analytics, in a PostHog project: `posthog.key` is the project's public token, `posthog.host` where its events go. `consentUrl` is your page where people manage their consent, which the account page links to. `consentProvider` names the app that keeps the consent records; without it the app keeps its own, which `protobase migration` adds. See [Session recording](/reference/auth/#session-recording).
+
+```ts
+export default defineConfig({ auth: { analytics: { posthog: { key: 'phc_...', host: 'https://eu.i.posthog.com' }, consentUrl: 'https://example.com/privacy/consent' } } })
+```
+
+## auth.consentRecords
+
+- **Type:** `true | { readers?: string[]; signingKey?: string }`
+- **Default:** on with `auth.analytics` without a consent provider, off otherwise
+
+Keeps people's consent choices in the app's own append-only records, `consent.records`, which `protobase migration` adds. As a [consent provider](/reference/auth/#a-consent-provider) for other apps, `signingKey` is the Ed25519 private key its answers are signed with, else `PROTOBASE_CONSENT_SIGNING_KEY`, and `readers` the roles that may ask it, `admin` by default.
+
+```ts
+export default defineConfig({ auth: { consentRecords: { readers: ['consent_reader'] } } })
+```
+
 ## auth.tables
 
 - **Type:** `{ prefix?: string }`, and for each [built-in table](/reference/auth/#table-and-column-names), by its name, `{ name?: string; columns?: { [column]?: string } }` with its built-in columns as keys

@@ -1,6 +1,7 @@
 import { templatePlaceholders } from '@protobase/schema/internal'
 import { isScopeField } from './check-condition'
 import { countedResource, parseCondition } from './condition'
+import { isReaderPath } from './condition-reader'
 import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { cardBlockFields } from './card-blocks'
 import { dataProps, type LayoutNode, type LayoutValue } from './node'
@@ -28,11 +29,12 @@ export const conditionPaths = (when: string, isField: (name: string) => boolean)
   const { text, slots } = sampleSlots(when)
   const parsed = parseCondition(text)
   if (!parsed.ok) return { counts: [], paths: slots.map((slot) => slot.path), stored: slots.map((slot) => slot.path) }
-  const counts = parsed.paths.flatMap((path) => countedResource(path, isField) ?? [])
-  return { counts, paths: parsed.paths.filter((path) => countedResource(path, isField) === undefined), stored: slots.map((slot) => slot.path) }
+  const read = parsed.paths.filter((path) => !isReaderPath(path))
+  const counts = read.flatMap((path) => countedResource(path, isField) ?? [])
+  return { counts, paths: read.filter((path) => countedResource(path, isField) === undefined), stored: slots.map((slot) => slot.path) }
 }
 
-const conditionProps = ['when', 'working']
+const conditionProps = ['when', 'working', 'until']
 
 /** Adds every field `node` reads of the records around it to the reads that hold them. */
 export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, context: PlanContext) => {
@@ -56,7 +58,8 @@ export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, cont
   }
   if (inlineFieldTypes.has(node.type)) for (const path of inlineFieldPaths(node)) add(path, 'relations')
   for (const path of cardBlockFields(node)) add(path, 'relations')
-  if (node.type === 'Field' || node.type === 'Diff' || node.type === 'ArrayField') add(String(node.props.source), 'relations')
+  if (node.type === 'Field' || node.type === 'Diff' || node.type === 'CodeBlock' || node.type === 'FieldItems' || node.type === 'EditField') add(String(node.props.source), 'relations')
+  if (node.type === 'CopyButton' && typeof node.props.source === 'string') add(node.props.source, 'relations')
   if (node.type === 'Stat' && node.props.resource === undefined && typeof node.props.field === 'string') add(node.props.field, 'relations')
   if (node.type === 'Progress') for (const value of [node.props.value, node.props.max]) if (typeof value === 'string') add(value, 'relations')
 }

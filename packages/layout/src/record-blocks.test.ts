@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Action, Card, Field, Page, Show, Table, Thread } from './blocks'
+import { Action, Card, Field, Page, Show, Tab, Table, Tabs, Thread } from './blocks'
+import { Text } from './elements'
+import { EditField } from './create-page'
 import { component } from './component'
 import { SelectInput } from './page-params'
-import { RecordsIterator, ReferenceManyField } from './list-blocks'
+import { RecordRepeater, RelatedList } from './list-blocks'
 import { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
 import { field, model, nested } from './testing/models'
 
@@ -45,8 +47,8 @@ describe('recordBlocksFindings', () => {
   })
 
   it('warns of a name a nearer record shadows, saying how to reach the page record', () => {
-    const tree = ReferenceManyField({ reference: 'task_claims', target: 'task_id', children: RecordsIterator({ children: Field({ source: 'status' }) }) })
-    expect(findings(tree).warnings).toEqual(['<ReferenceManyField reference="task_claims"> › <RecordsIterator> › <Field source="status">: "status" resolves to task_claims; write ../status or @root.status for the one of tasks (@root)'])
+    const tree = RelatedList({ reference: 'task_claims', target: 'task_id', children: RecordRepeater({ children: Field({ source: 'status' }) }) })
+    expect(findings(tree).warnings).toEqual(['<RelatedList reference="task_claims"> › <RecordRepeater> › <Field source="status">: "status" resolves to task_claims; write ../status or @root.status for the one of tasks (@root)'])
   })
 
   it('refuses a block or custom component that chooses a row into the address', () => {
@@ -62,6 +64,55 @@ describe('recordBlocksFindings', () => {
     expect(findings(Card({ children: SelectInput({ source: 'window', choices: [{ id: '1h', name: 'Hour' }] }) })).problems).toEqual([
       `<Card> › <SelectInput source="window">: <SelectInput> sets the page's own address, and a record page's address is the record's; use l.tab for tabs`,
     ])
+  })
+})
+
+describe('a field edited in place', () => {
+  it('edits a field of the record around it, the nearest one', () => {
+    const notesWithEdits = RelatedList({ reference: 'task_notes', target: 'task_id', children: RecordRepeater({ children: EditField({ source: 'body' }) }) })
+    expect(findings(Card({ children: [EditField({ source: 'title' }), notesWithEdits] })).problems).toEqual([])
+  })
+
+  it('refuses a field the record around it does not have, one that is read-only, and a control that does not fit', () => {
+    expect(findings(Card({ children: [EditField({ source: 'nope' }), EditField({ source: 'id' }), EditField({ source: 'title', control: 'segmented' })] })).problems).toEqual([
+      '<Card> › <EditField source="nope">: "nope" is no field of tasks, the record around it',
+      '<Card> › <EditField source="id">: "id" is read-only on tasks, so it cannot be edited in place',
+      expect.stringMatching(/^<Card> › <EditField source="title">: .*segmented/),
+    ])
+  })
+
+  it('goes for a caller who cannot read its field', () => {
+    const access = { models: { ...models, tasks: { ...models.tasks, fields: { id: models.tasks.fields.id!, title: models.tasks.fields.title! } } }, permissions: {}, actions: input.actions }
+    expect(pruneRecordBlocks(Card({ children: [EditField({ source: 'title' }), EditField({ source: 'status' })] }), 'tasks', access)!.tree.children).toHaveLength(1)
+  })
+})
+
+describe("a record page tree's own actions", () => {
+  it("are the record's there, beside its view's, and nowhere else", () => {
+    const tree = Card({ children: [Action({ name: 'cancel_plan' }), Action({ name: 'close' })] })
+    expect(recordBlocksFindings(tree, 'tasks', input, { own: ['cancel_plan'] }).problems).toEqual([])
+    expect(findings(tree).problems).toEqual(['<Card> › <Action name="cancel_plan">: no action "cancel_plan" on tasks; declare it with view(\'tasks\').actions(...)'])
+  })
+
+  it("stay for a caller who gets them, and go with the Actions placing them for one who does not", () => {
+    const tree = Card({ children: [Action({ name: 'cancel_plan' }), Text({ children: 'Plan' })] })
+    const access = { models, permissions: {}, actions: input.actions }
+    expect(pruneRecordBlocks(tree, 'tasks', access, ['cancel_plan'])!.tree.children).toHaveLength(2)
+    expect(pruneRecordBlocks(tree, 'tasks', access)!.tree.children).toHaveLength(1)
+  })
+})
+
+describe('tabs in a record page\'s tree', () => {
+  const tabs = (param?: string) => Tabs({ ...(param !== undefined && { param }), children: [Tab({ name: 'notes', label: 'Notes', children: Text({ children: 'Notes' }) }), Tab({ name: 'history', label: 'History', children: Text({ children: 'History' }) })] })
+
+  it("keep their tab in the parameter of the record's address they name", () => {
+    expect(findings(Card({ children: tabs('view') })).problems).toEqual([])
+  })
+
+  it('refuse tabs without a parameter, one the address takes, or one another Tabs keeps its tab in', () => {
+    expect(findings(Card({ children: tabs() })).problems).toEqual(["<Card> › <Tabs>: <Tabs> on a record page names the parameter of the record's address its tab is in, such as param=\"view\", or use l.tab for the page's own tabs"])
+    expect(findings(Card({ children: tabs('tab') })).problems).toEqual(['<Card> › <Tabs>: "param" "tab" is a word of the record\'s own address; name another, such as branch'])
+    expect(findings(Card({ children: [tabs('view'), tabs('view')] })).problems).toEqual(['<Card> › <Tabs>: another <Tabs> keeps its tab in "view"'])
   })
 })
 

@@ -13,6 +13,7 @@ import type {
   MobileConfig,
   NotificationsOptions,
   RealtimeOptions,
+  ServerPluginOption,
   StatusOptions,
   WebhooksOptions,
   WorkflowsOptions,
@@ -120,6 +121,11 @@ export type ProtobaseConfig = AppKeys &
      * documents of one root block, such as `@protobase/documents/server` for `<Document>`.
      */
     documents?: { renderers: string[] }
+    /**
+     * The server plugins the app runs (see `defineServerPlugin`), each a package's default export with the settings it
+     * gets, before those `PROTOBASE_SERVER_PLUGINS` adds.
+     */
+    serverPlugins?: ServerPluginOption[]
     /** How the record channels are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`). */
     realtime?: RealtimeOptions
     /** Each user's devices and inbox (see `NotificationsOptions`); `{}` turns them on. */

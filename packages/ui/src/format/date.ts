@@ -55,7 +55,7 @@ export const formatAgo = (seconds: number) => {
   return text('daysAgo', { count: Math.floor(seconds / 86_400) })
 }
 
-const relative = () => cachedFormat('relative', (tag) => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' }))
+const relative = (style?: 'short') => (style ? cachedFormat('relative-short', (tag) => new Intl.RelativeTimeFormat(tag, { numeric: 'auto', style })) : cachedFormat('relative', (tag) => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' })))
 
 const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', 31_536_000],
@@ -65,10 +65,29 @@ const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['minute', 60],
 ]
 
-/** "5 minutes ago", "yesterday", "in 3 hours"; `seconds` is how long ago it was, negative for a time to come. */
-export const formatRelativeTime = (seconds: number) => {
+/**
+ * "5 minutes ago", "yesterday", "in 3 hours", or with `style` `short` the narrow words of `formatShortRelative`, "12 min
+ * ago"; `seconds` is how long ago it was, negative for a time to come.
+ */
+export const formatRelativeTime = (seconds: number, style?: 'short') => {
+  if (style === 'short') return formatShortRelative(seconds)
   const away = Math.abs(seconds)
   const [unit, size] = units.find(([, size]) => away >= size) ?? ['second', 1]
   if (unit === 'second' && away < 45) return text('justNow')
-  return relative().format(-Math.sign(seconds) * Math.floor(away / size), unit)
+  return relative(style).format(-Math.sign(seconds) * Math.floor(away / size), unit)
+}
+
+/**
+ * How long ago or ahead, as people say it in a narrow line, the same words wherever it runs: "just now", "12 min ago",
+ * "3 h ago", "yesterday", "2 days ago", and "in 12 min", "in 3 h", "tomorrow", "in 2 days" for a time to come.
+ */
+export const formatShortRelative = (seconds: number) => {
+  const away = Math.abs(seconds)
+  const ahead = seconds < 0
+  if (away < 60) return text('justNow')
+  if (away < 3600) return text(ahead ? 'inMinutes' : 'minutesAgo', { count: Math.floor(away / 60) })
+  if (away < 86_400) return text(ahead ? 'inHours' : 'hoursAgo', { count: Math.floor(away / 3600) })
+  const days = Math.floor(away / 86_400)
+  if (days === 1) return text(ahead ? 'agoTomorrow' : 'agoYesterday')
+  return text(ahead ? 'inDays' : 'agoDays', { count: days })
 }

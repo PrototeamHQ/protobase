@@ -1,17 +1,18 @@
 import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
+import { formInputTypes } from './form-input-types'
 import { selectOf } from './select-blocks'
 
 /**
- * One context of the stack, as Mustache calls it: the record of a `RecordCard` or `ReferenceField`, or one of the rows
- * of a `CardRow` or `RecordsIterator`, which `@index`, `@first` and `@last` count. `item` marks an item of an
- * `ArrayField`, a JSON value with no model, so any name may be one of its keys; with `answer`, a `FunctionData`'s answer,
+ * One context of the stack, as Mustache calls it: the record of a `RecordCard` or `LinkedRecord`, or one of the rows
+ * of a `CardRow` or `RecordRepeater`, which `@index`, `@first` and `@last` count. `item` marks an item of an
+ * `FieldItems`, a JSON value with no model, so any name may be one of its keys; with `answer`, a `FunctionData`'s answer,
  * whose keys a bare name reads before any record further out. `block` names the element that pushed it, for messages.
  */
 export type Frame = { resource?: string; repeated: boolean; item?: true; answer?: true; block: string }
 
 /**
- * The list a `ReferenceManyField`, `ReferenceArrayField` or `ArrayField` puts around its children, which a
- * `RecordsIterator` or a `Table` without `resource` draws: the records of `resource`, or with `items` a JSON list's items.
+ * The list a `RelatedList`, `LinkedRecords` or `FieldItems` puts around its children, which a
+ * `RecordRepeater` or a `Table` without `resource` draws: the records of `resource`, or with `items` a JSON list's items.
  */
 export type ListFrame = { resource?: string; items: boolean; block: string }
 
@@ -21,8 +22,11 @@ export type ListFrame = { resource?: string; items: boolean; block: string }
  */
 export type Scope = { stack: readonly Frame[]; root?: string; list?: ListFrame; form?: FormScope }
 
-/** In a dialog: the names of its inputs, which `@form.<name>` reads, and of its function reads, which `@data.<name>` reads. */
-export type FormScope = { inputs: ReadonlySet<string>; data: ReadonlySet<string> }
+/**
+ * In a dialog, a create page or a page's `Form` (`page`): the names of its inputs, which `@form.<name>` reads, a create
+ * page's being its fields, and of its function reads and a form's answer, which `@data.<name>` reads.
+ */
+export type FormScope = { inputs: ReadonlySet<string>; data: ReadonlySet<string>; page?: true }
 
 export const pageScope: Scope = { stack: [] }
 
@@ -31,14 +35,34 @@ export const innermost = (scope: Scope): Frame | undefined => scope.stack.at(-1)
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
-// A record pushed ends the list around it: a RecordsIterator inside it would draw another list's records
+// A page's form: the names of its inputs, and of its function reads and its answer, from anywhere inside it
+const pageFormScope = (node: LayoutNode): FormScope => {
+  const inputs = new Set<string>()
+  const data = new Set<string>([typeof node.props.answer === 'string' ? node.props.answer : 'answer'])
+  const visit = (at: LayoutNode) => {
+    for (const child of at.children) {
+      if (!isLayoutNode(child)) continue
+      if (!child.custom && typeof child.props.name === 'string') {
+        if (formInputTypes.has(child.type)) inputs.add(child.props.name)
+        if (child.type === 'FunctionData' || child.type === 'FunctionCall') data.add(child.props.name)
+      }
+      // An item's inputs are its own, not the form's
+      if (!child.custom && child.type === 'ItemsInput') continue
+      visit(child)
+    }
+  }
+  visit(node)
+  return { inputs, data, page: true }
+}
+
+// A record pushed ends the list around it: a RecordRepeater inside it would draw another list's records
 const pushed = (scope: Scope, frame: Frame): Scope => ({ stack: [...scope.stack, frame], ...(scope.root !== undefined && { root: scope.root }), ...(scope.form && { form: scope.form }) })
 
 const listed = (scope: Scope, list: ListFrame): Scope => ({ ...scope, list })
 
 /**
- * The scope of an element's children: a `RecordCard` and a `ReferenceField` push their record, a block or custom
- * component with `select` the row chosen, a `FunctionData` its answer, a `CardRow` each of its rows, a `RecordsIterator` each record or item of the list around it; a list context puts its list around them.
+ * The scope of an element's children: a `RecordCard` and a `LinkedRecord` push their record, a block or custom
+ * component with `select` the row chosen, a page's `Form` the names of its inputs and answer, a `FunctionData` its answer, a `CardRow` each of its rows, a `RecordRepeater` each record or item of the list around it; a list context puts its list around them.
  */
 export const childScope = (node: LayoutNode, scope: Scope): Scope => {
   const block = label(node)
@@ -50,16 +74,48 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
     case 'RecordCard':
     case 'CardRow':
       return pushed(scope, { resource: text(node.props.resource), repeated: node.type === 'CardRow', block })
-    case 'ReferenceField':
+    case 'LinkedRecord':
       return pushed(scope, { resource: text(node.props.reference), repeated: false, block })
-    case 'ReferenceManyField':
-    case 'ReferenceArrayField':
+    case 'RelatedList':
+    case 'LinkedRecords':
       return listed(scope, { resource: text(node.props.reference), items: false, block })
-    case 'ArrayField':
+    case 'FieldItems':
       return listed(scope, { items: true, block })
-    case 'FunctionData':
+    case 'Form':
+      return { ...scope, form: pageFormScope(node) }
+    case 'FunctionData': {
+      // Its answer is the record its children read, and `@data.<name>` inside it, outside a form as in one
+      const answered = pushed(scope, { repeated: false, item: true, answer: true, block })
+      const name = text(node.props.name)
+      if (!name || scope.form?.data.has(name)) return answered
+      return { ...answered, form: { ...scope.form, inputs: scope.form?.inputs ?? new Set(), data: new Set([...(scope.form?.data ?? []), name]) } }
+    }
+    case 'ItemsInput': {
+      // Each item is the record its children read, and its own inputs are what `@form` reads inside it
+      const item = pushed(scope, { repeated: true, item: true, block })
+      const own = new Set<string>()
+      const visit = (at: LayoutNode) => {
+        for (const child of at.children) {
+          if (!isLayoutNode(child) || child.custom) continue
+          if (formInputTypes.has(child.type) && typeof child.props.name === 'string') own.add(child.props.name)
+          if (child.type !== 'ItemsInput') visit(child)
+        }
+      }
+      visit(node)
+      return { ...item, form: { ...scope.form, inputs: new Set([...(scope.form?.inputs ?? []), ...own]), data: scope.form?.data ?? new Set() } }
+    }
+    case 'FunctionCall':
+    case 'FileInput':
+    case 'Connect':
+    case 'Created':
+    case 'Answered':
       return pushed(scope, { repeated: false, item: true, answer: true, block })
-    case 'RecordsIterator':
+    case 'ShownFile':
+      if (scope.list?.items !== false) return scope
+      return pushed(scope, { ...(scope.list.resource !== undefined && { resource: scope.list.resource }), repeated: false, block: scope.list.block })
+    // A DataTable's column draws its children once in each row of the list around the table
+    case 'RecordRepeater':
+    case 'DataColumn':
       if (!scope.list) return scope
       return pushed(scope, { ...(scope.list.resource !== undefined && { resource: scope.list.resource }), repeated: true, ...(scope.list.items && { item: true as const }), block: scope.list.block })
     default:
@@ -69,7 +125,7 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
 
 /**
  * Whether an `Action` runs on every record of the list around it: it sits in a list of records, outside any
- * `RecordsIterator`, and names no `resource` or the list's own.
+ * `RecordRepeater`, and names no `resource` or the list's own.
  */
 export const actsOnList = (node: LayoutNode, scope: Scope) =>
   !node.custom && node.type === 'Action' && scope.list?.resource !== undefined && (node.props.resource === undefined || node.props.resource === scope.list.resource)

@@ -7,7 +7,11 @@ const tasks = resource('tasks')
   .table('tasks')
   .fields({ id: f.integer(), title: f.text() })
   .primaryKey((r) => r.id)
-  .checks({ tasks_parked_by_hand: { label: '{title} waits for a day, so it stays parked.' } })
+  .checks({
+    tasks_parked_by_hand: { label: '{title} waits for a day, so it stays parked.' },
+    tasks_title_long: { label: 'Give a longer title', field: 'title' },
+    tasks_meta_name: { label: 'Give a name', field: 'title', path: ['name'] },
+  })
 const registry = buildRegistry([tasks])
 
 /** An error as the database driver throws it: a message, a SQLSTATE and the constraint it names. */
@@ -21,6 +25,11 @@ describe('declaredCheckProblem', () => {
     const problem = declaredCheckProblem(registry, violation('tasks_parked_by_hand'))!
     expect(problem).toMatchObject({ status: 400, slug: 'invalid-record', extras: { errors: [{ field: '_record', code: 'tasks_parked_by_hand', message: '{title} waits for a day, so it stays parked.' }] } })
     expect(JSON.stringify({ detail: problem.detail, extras: problem.extras })).not.toContain('secret')
+  })
+
+  it('names the field, and the path inside it, a check declares it is about', () => {
+    expect(declaredCheckProblem(registry, violation('tasks_title_long'))?.extras).toEqual({ errors: [{ field: 'title', code: 'tasks_title_long', message: 'Give a longer title' }] })
+    expect(declaredCheckProblem(registry, violation('tasks_meta_name'))?.extras).toEqual({ errors: [{ field: 'title', path: ['name'], code: 'tasks_meta_name', message: 'Give a name' }] })
   })
 
   it('reads the constraint from the driver error a wrapper keeps as its cause', () => {

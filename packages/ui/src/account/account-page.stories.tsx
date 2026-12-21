@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { accountPage, accountTabs, Card, Page, page, Passkeys, Tab, Tabs, TwoFactor, type PageModel } from '@protobase/layout'
+import { accountPage, accountTabs, Card, Link, Page, page, Passkeys, Tab, Tabs, TwoFactor, type PageModel } from '@protobase/layout'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 
@@ -29,8 +29,11 @@ const own = page(
   }),
 )
 
+// A page of the app that points at a tab of the account page, as a hint to turn a setting back on does
+const help = page('help', Page({ title: 'Help', children: Link({ to: { kind: 'page', page: 'account', tab: 'security' }, children: 'Sign-in & security, on your account' }) }))
+
 const Account = ({ url = '/-/account', account }: { url?: string; account: PageModel }) => {
-  const [api] = useState(() => fakeApi({ resources: [], rows: {}, account }))
+  const [api] = useState(() => fakeApi({ resources: [], rows: {}, account, pages: [help.toModel()] }))
   return (
     <div className="min-h-screen">
       <App client={api.client} auth={session} initialUrl={url} />
@@ -80,6 +83,20 @@ export const OwnChecks: StoryObj = {
     const nav = within(await canvas.findByRole('navigation', { name: 'Tabs' }))
     expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Profile', 'Sign-in & security', 'Privacy'])
     expect(await canvas.findByRole('heading', { name: 'Company policy' })).toBeVisible()
+    expect(await canvas.findByRole('region', { name: 'Passkeys' })).toBeVisible()
+  },
+}
+
+/** A link of a page names the account page's tab by its address, and opens it in the app. */
+export const LinkedTab: StoryObj = {
+  name: 'A link to a tab of the account page (checks)',
+  render: () => <Account url="/help" account={accountPage.toModel()} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const link = await canvas.findByRole('link', { name: 'Sign-in & security, on your account' })
+    expect(link).toHaveAttribute('href', '/-/account/security')
+    await userEvent.click(link)
     expect(await canvas.findByRole('region', { name: 'Passkeys' })).toBeVisible()
   },
 }

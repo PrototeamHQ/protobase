@@ -4,13 +4,82 @@ description: Buttons that change records, ask for input or run your own code, pe
 ---
 
 - [Record actions](/reference/ui-config/#actions-and-views-per-role): Buttons that update fields, delete, open a link, run an AI action or call your own code.
+- [Actions that create a record](/reference/ui-config/#actions-that-create-a-record): A button makes a record of another resource from the one it is on, such as an operation that starts a VM, with values from the record and its inputs, written by the server as the person through that resource's access rules.
+- [Refusals under their inputs](/reference/ui-config/#actions-that-create-a-record): When a create or update action's write refuses a value one of its inputs filled, even a key of a JSON field, the message shows under that input and the dialog stays open.
+- [Actions that open what they create](/reference/ui-config/#actions-that-create-a-record): A create action can go to the record it made once made, such as the operation it started, to follow its progress.
+- [Updates that stamp the time](/reference/ui-config/#actions-that-ask-for-input): An update action can write the moment it runs, by the server's clock, such as when a host went into maintenance.
 - [Actions that ask for input](/reference/ui-config/#actions-that-ask-for-input): An action opens a dialog for text, numbers, dates, choices or records before it runs.
 - [Secret inputs](/reference/ui-config/#secret-inputs): An action can take a secret value, such as an API key, in a masked input that browsers and password managers do not offer to save, and the value is never sent back.
 - [Actions that send from someone's mailbox](/reference/ui-config/#actions-that-send-from-someones-mailbox): An action that sends from the person's own mailbox offers to connect it right in its dialog while none is linked or its link expired.
 - [Dialogs](/reference/dialogs/#dialogs): A dialog is a JSX layout the server serves, with inputs checked in the browser, a live preview from an API function and errors in the app's own words, so an action asks and shows without UI code.
 - [Flows](/reference/dialogs/#flows): A button opens dialogs and calls API functions in turn, with what the dialogs showed and what was chosen in them.
+- [Going where a call says](/reference/dialogs/#going-where-a-call-says): A flow ends by sending the person where an API function's answer says, such as a sign-in link in a new tab or the record it made, only ever to an https: or mailto: address or a page of the app.
+- [Input errors from a function](/reference/dialogs/#errors): A function a flow calls refuses an input by answering 422 with a message per input, which shows under that input while the dialog stays open.
+- [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
+- [Actions in a list, as a step](/reference/layouts/#actions-in-a-list): A list's action can read as its label alone, title its dialog from the record the list sits on, and stay disabled with its reason when no record of the list can take it.
+- [Disabled on the block](/reference/layouts/#disabled-on-the-block): One `<Action>` button can show its action disabled with reasons of its own, still opening a dialog that says why and offers another action, such as asking again; in a list it can wait until every record is ready, and it words its dialog's intro and inputs itself.
+- [Secrets in dialogs](/reference/dialogs/#secrets): A flow's dialog asks for a secret, such as an API key, masked and never saved, which only the function its button calls gets.
+- [Secrets of several lines](/reference/dialogs/#secrets): A dialog asks for a secret of several lines, such as a `.env` file's variables, masked line by line and sent only to its call.
+- [Actions of a record page's blocks](/reference/layouts/#a-pages-own-actions): A block tree on a record page has actions of its own, on the record or on each row of a function's answer, which stay off the record's rail, such as a Remove beside each variable of an environment.
+- [Dialogs that name their row](/reference/layouts/#a-pages-own-actions): An action on a row of a function's answer opens its dialog on that row, such as "Remove laptop?" or a rename that starts from the current name.
+- [Confirm it's you before a call](/reference/dialogs/#step-up): An action whose call needs a recent strong sign-in asks the person to confirm it's them, also when no dialog comes before the call, then sends it again.
+- [A button on each row of a dialog](/reference/dialogs/#inputs): A dialog's rows, such as plan tiles a function answers, each have a button that answers the dialog with that row, such as Choose on an Upgrade dialog's plans.
+- [Steps that run while a condition holds](/reference/dialogs/#steps-that-run-while-a-condition-holds): A flow's later dialog or call runs only while a condition on what came before holds, such as asking which app is production only for some plans.
+- [Switching the organization](/reference/dialogs/#switching-the-organization): A flow switches the organization the person works in, then goes to a record of it, such as staff opening a support ticket's app in the customer's workspace, with no reload.
+- [More than one button in a dialog](/reference/dialogs/#more-buttons): A flow's dialog has buttons beside its own, such as "Send test email", which call a function with what was typed, a secret included, and leave the dialog open, so the person tries before saving.
+- [Several lines in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a note of several lines, which the function it calls gets with its line breaks.
+- [Asking only when it decides](/reference/layouts/#named-actions): An action asks its question only on a record where a condition holds, such as the approval that starts what it approves.
+- [Notes that keep their draft](/reference/ui-config/#actions-that-ask-for-input): An action's text starts from a field of its record, such as the note saved last time, and keeps what is typed while its dialog is closed and opened again.
+- [Dates in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a date, typed as a date field takes it, starting from a date of the record or one a function answers.
+- [Calls before the button](/reference/dialogs/#calls-before-the-button): A form can call a function as a button among its inputs is pressed, such as a password opening a session with another service, then list what it answers, page by page, as boxes to tick, each one ticked becoming a record of its own.
+- [Choices from a function](/reference/dialogs/#choices-from-a-function): A dialog's choice lists what an API function answers, searched on the server as the person types.
+- [Step-up in flows](/reference/dialogs/#step-up): A flow whose function needs a recent strong sign-in asks the person to confirm it's them in its dialog, then calls it again.
 - [Conditional and bulk actions](/reference/ui-config/#where-an-action-applies): Actions show, or show disabled with a reason, only where a condition holds, and run on several selected rows at once.
 - [Signing several records off](/reference/blocks/#signing-several-records-off): An action can sign several records off at once, after a checklist.
 - [Views per role](/reference/ui-config/#actions-and-views-per-role): Each role can get its own view of a resource, with other columns, filters, layout and actions.
 - [Named actions](/reference/layouts/#named-actions): An action is declared once in a view and used as a button on lists, record pages and composed pages.
+- [Link actions as links](/reference/layouts/#named-actions): A link action is a real link wherever it shows, on the record page, in a row menu and as an `<Action>` block, so the browser can preview it, copy it or open it in a new tab.
 - [Links to a resource the record names](/reference/layouts/#links-to-a-resource-the-record-names): A link action goes to the list or a record of the resource a field of the record names, and shows once the app serves it.
+- [Inputs without a label](/reference/dialogs/#inputs): A dialog's or a page form's input can show no label, and no lone required mark, where its own content names it, such as a checklist whose boxes say what each covers.
+- [Buttons held until answered](/reference/dialogs/#inputs): A dialog can hold its buttons until every input it shows is answered, such as Approve until each box of a sign-off is ticked.
+- [Held actions that look ready](/reference/blocks/#action): An Action held back only to explain why, such as a sign-off whose checklist is not written yet, can look as usual and show Cancel and its own button, disabled, in its dialog.
+- [Action dialogs that wait](/reference/blocks/#action): An Action's dialog can show an input with no label and hold its button until every input is answered, such as a sign-off's Approve.
+- [Action dialog wording](/reference/blocks/#action): An Action's dialog can name its own button apart from the one that opens it and open with focus on Cancel.
+- [A failure under its button](/reference/blocks/#action): An action can say why it failed right under its button instead of in a toast, and send the failure to error tracking.
+- [A line once it ran](/reference/blocks/#action): An action can say beside its button what goes on now that it ran, such as sample data being added, instead of a toast.
+- [Asking from its button](/reference/blocks/#action): An action can ask its question in a small panel dropped from its button, with its own words for the button that keeps things as they are, such as Keep plan.
+- [A step that ends the flow in your words](/reference/dialogs/#a-call-that-ends-the-flow-in-the-apps-words): When a later step fails after a record was made, such as connecting its repository, the flow says so in the app's words with a link to what was made.
+- [Refusals before the button](/reference/blocks/#action): An Action can say why its run failed on its button's left, in the button's line, in place of a toast.
+- [Confirming it's you beside the button](/reference/blocks/#action): An action that asks from its button asks for a recent strong sign-in there too, beside the button, instead of in a dialog over the page.
+- [A refusal in place of its part](/reference/blocks/#actiongroup): A part's action can fail in its place, its refusal in one red line where the part's text and buttons were, such as Try again.
+- [Failures reported with their own tags](/reference/dialogs/#flows): A flow can send its failure to the app's error tracking with tags of its own, such as which button it came from.
+- [Only the failures worth reporting](/reference/dialogs/#flows): A flow's report can leave out refusals that are no fault, such as a signed-out person or an ended trial, and say what the failure was about, such as the app it opened.
+- [A dialog with Close alone when there is nothing to choose](/reference/dialogs/#dialogs): A dialog's button can depend on what it read, so a sentence can take the form's place with Close alone.
+- [A go step that loads in full](/reference/dialogs/#flows): A flow can end by loading another page of the app in full, such as a dashboard after switching the organization.
+- [A flow that loads the page in full](/reference/dialogs/#flows): A flow can end by loading the page in full once its last call answered, for a page whose own code keeps what the call changed.
+- [Steps that end with Done](/reference/dialogs/#dialogs): A flow's last dialog that only shows something can name its one button, such as Done.
+- [Inputs that shape what is typed](/reference/dialogs/#inputs): A dialog's or a page form's input can turn what is typed into small letters as it is typed, take a pattern it must match, and refuse an answer left as it started.
+- [Quiet flows with busy words](/reference/dialogs/#flows): A flow can end without the done toast, and its dialog's button can say what it does while its calls run, such as Saving….
+- [Flows that write the address](/reference/dialogs/#flows): A flow can end by going to an address in place of the page, such as the page's own address with what a call answered, so a reload keeps following it.
+- [Actions as one part](/reference/blocks/#actiongroup): A page's actions can share one line for what they answer, above or below them, and hold each other while one runs, or from the first answer on.
+- [Action labels from the row](/reference/blocks/#action): An action's label can name the row it acts on, such as Approve route 10.0.0.0/24.
+- [Full-size actions](/reference/blocks/#action): An action's button can be drawn full size, such as a page's main action.
+- [Actions held with no spinner](/reference/blocks/#action): An action's button can be only held while it runs, with no spinner.
+- [Quiet action groups](/reference/blocks/#actiongroup): A group of actions says nothing when a quiet flow succeeds, and its line can take the app's own look.
+- [Action lines from the answer](/reference/blocks/#action): An action's success line can say what its call answered, and pick one of several lines by it.
+- [Inputs named for screen readers alone](/reference/dialogs/#inputs): An input can show no label yet still be named to a screen reader.
+- [Choice cards of several lines](/reference/dialogs/#inputs): A choice card can hold lines under its description, and ring the one chosen.
+- [Boxes to tick as cards](/reference/dialogs/#inputs): A box to tick can be a bordered card whose help sits beside it and ticks it too.
+- [A dialog its tiles answer](/reference/dialogs/#dialogs): A dialog can be answered by the buttons of its tiles alone, a tile's button held by a condition, and a refusal shown in the tile pressed.
+- [Fixed text after an input](/reference/dialogs/#inputs): An input can show fixed text after what is typed, such as the domain an address sits under.
+- [Bodies that leave a key out](/reference/blocks/#form): A form can leave a key out of what it sends for one answer, such as adding yourself or someone else.
+- [Dialogs that stay open, and their other buttons](/reference/dialogs/#more-buttons): A dialog can stay open to say how its calls went, a select can say why it offers nothing, and a dialog's other button can sit at its start, say it is busy and show its answer or refusal under the inputs.
+- [One refusal line for a part](/reference/blocks/#actiongroup): A part's form and its actions can say their refusals in one line at its foot.
+- [Password fields and a held Cancel](/reference/dialogs/#inputs): A dialog can ask for a password in the browser's own password field, which a screen reader announces and a password manager may save, hold Cancel while it saves, and a button beside its own can show a call that answered yet refused as its red line.
+- [Searches from a few characters, and a fewest length](/reference/dialogs/#choices-from-a-function): A dialog's search of a function's choices can wait for a few typed characters and take the app's own name and hint, a pick left out can say so in the app's words, and an answer can take a fewest length, refused in the browser's own words.
+- [A dialog's Close and its first focus](/reference/dialogs/#dialogs): A dialog can have a Close × in its header and open with focus on it, and an action can stay pressable while it runs, such as Try again.
+- [Checks in the browser's words](/reference/dialogs/#inputs): A dialog's input can be refused in the browser's own words, a number can be the browser's spin button, a test button can send before the inputs are right, and Esc still closes a dialog that holds its Cancel while it saves.
+- [Step-up in the app's words](/reference/dialogs/#step-up): A flow's and a reveal's confirm-it's-you can use the app's own words, two code refusals apart, and the flow's button gives way while it asks.
+- [Rules checked as you type](/reference/dialogs/#inputs): An input can check several rules, each with its own words, on its answer trimmed and lowercased, and say the first that fails in place of its help as it is typed.
+- [A person picked as you type](/reference/dialogs/#choices-from-a-function): A dialog's searched choice can be one combobox that lists the people as they are typed, each with their details under them, and a dialog can wait to open until its reads answered.
+- [Questions asked in place](/reference/blocks/#action): An action can ask its question in the part, in place of its button, rather than in a dialog over the page.

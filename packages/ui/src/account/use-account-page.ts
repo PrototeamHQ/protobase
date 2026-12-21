@@ -9,14 +9,15 @@ import { linkableProviders } from './blocks/connected-accounts-block'
  * account blocks that have nothing to show here and the tabs they leave empty; `undefined` when `/meta` has none.
  */
 export const useAccountPage = () => {
-  const { account } = useAdminMeta()
+  const { account, analytics } = useAdminMeta()
+  const consentPage = Boolean(analytics?.consentUrl)
   const auth = useAuth()
   const { mcp, personalAccessTokens, accountDeletion } = auth
   const linkable = linkableProviders(auth).length > 0
   const mailboxes = auth.personalMail.length > 0
   return useMemo(() => {
     if (!account) return undefined
-    const hidden = new Set([...(mcp ? [] : ['ConnectedApps']), ...(personalAccessTokens ? [] : ['PersonalAccessTokens']), ...(linkable ? [] : ['ConnectedAccounts']), ...(mailboxes ? [] : ['PersonalMail']), ...(accountDeletion ? [] : ['DeleteAccount'])])
+    const hidden = new Set([...(mcp ? [] : ['ConnectedApps']), ...(personalAccessTokens ? [] : ['PersonalAccessTokens']), ...(linkable ? [] : ['ConnectedAccounts']), ...(mailboxes ? [] : ['PersonalMail']), ...(accountDeletion ? [] : ['DeleteAccount']), ...(consentPage ? [] : ['AnalyticsConsent'])])
     return { ...account, tree: shownAccountTree(account.tree, hidden) }
-  }, [account, mcp, personalAccessTokens, linkable, mailboxes, accountDeletion])
+  }, [account, mcp, personalAccessTokens, linkable, mailboxes, accountDeletion, consentPage])
 }

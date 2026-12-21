@@ -5,6 +5,8 @@ import { text } from './messages'
 
 export type RailAction = {
   name: string
+  /** The name the view declares the action by, for a part that places it by name, such as a focus page's `FocusActions`. */
+  declared?: string
   description?: string
   icon: LucideIcon
   onRun?: () => void

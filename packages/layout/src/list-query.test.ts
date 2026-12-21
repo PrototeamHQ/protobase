@@ -16,13 +16,13 @@ describe('list queries', () => {
     expect(filterText({})).toBeUndefined()
   })
 
-  it('ties a ReferenceManyField to the record’s value, keeping an OR in its filter inside it', () => {
+  it('ties a RelatedList to the record’s value, keeping an OR in its filter inside it', () => {
     expect(referenceManyFilter('task_id', 7, undefined)).toBe('task_id = 7')
     expect(referenceManyFilter('task_id', 7, "status = 'open' OR done = true")).toBe("(task_id = 7) AND (status = 'open' OR done = true)")
     expect(referenceManyFilter('task_id', null, undefined)).toBeUndefined()
   })
 
-  it('reads a ReferenceArrayField’s keys with in(), and nothing for an empty list', () => {
+  it('reads a LinkedRecords’s keys with in(), and nothing for an empty list', () => {
     expect(referenceArrayFilter('id', [3, 'a'], { active: true })).toBe('(in(id, 3, "a")) AND (active = true)')
     expect(referenceArrayFilter('id', [], undefined)).toBeUndefined()
     expect(referenceArrayFilter('id', 'not a list', undefined)).toBeUndefined()

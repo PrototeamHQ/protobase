@@ -1,6 +1,6 @@
-import { formChoices, type ChoiceInputProps, type InputProps } from '../form-inputs'
+import { formChoices, type ChecklistProps, type ChoiceInputProps, type InputProps } from '../form-inputs'
 import { headed, titleOf } from './headed'
-import { escapeMarkdown, labelled, valueText } from './markdown'
+import { blocks, escapeMarkdown, labelled, list, valueText } from './markdown'
 import type { TextForm } from './text-form'
 
 // A dialog reads as its title over what it asks: each input as its label and its default, a choice's by its name.
@@ -20,4 +20,12 @@ const asked: TextForm = ({ node }) => {
   return labelled(typeof input.label === 'string' ? escapeMarkdown(input.label) : input.name, shownDefault(input))
 }
 
-export const dialogForms: Record<string, TextForm> = { Dialog, Input: asked, Select: asked, Segmented: asked, Errors: () => '' }
+// A checklist as its label over its boxes, each ticked as its default ticks it; one slot of choices reads as none
+const Checklist: TextForm = ({ node }) => {
+  const { label, name, choices, defaultValue } = node.props as unknown as ChecklistProps
+  const ticked = new Set(Array.isArray(defaultValue) ? defaultValue.map(String) : [])
+  const boxes = formChoices(choices).map((choice) => `[${ticked.has(String(choice.id)) ? 'x' : ' '}] ${escapeMarkdown(choice.name)}`)
+  return blocks([escapeMarkdown(typeof label === 'string' ? label : name), list(boxes)])
+}
+
+export const dialogForms: Record<string, TextForm> = { Dialog, Input: asked, Select: asked, Segmented: asked, TypedConfirm: asked, RecordInput: asked, Confirm: ({ node }) => `**${typeof node.props.label === 'string' ? escapeMarkdown(node.props.label) : ''}**`, ItemsInput: ({ node, children }) => blocks([labelled(typeof node.props.label === 'string' ? escapeMarkdown(node.props.label) : '', ''), ...children]), Checklist, Errors: () => '', ChoiceButton: ({ node }) => `**${typeof node.props.label === 'string' ? escapeMarkdown(node.props.label) : ''}**`, FunctionCall: ({ node, children }) => blocks([`**${typeof node.props.label === 'string' ? escapeMarkdown(node.props.label) : ''}**`, ...children]) }

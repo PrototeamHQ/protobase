@@ -441,6 +441,41 @@
             ]
           }
         ]
+      },
+      "createPage": {
+        "type": "CreatePage",
+        "props": {},
+        "children": [
+          {
+            "type": "Section",
+            "props": {
+              "title": "Table"
+            },
+            "children": [
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "plural_label"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "singular_label"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "name"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -620,6 +655,77 @@
             ]
           }
         ]
+      },
+      "createPage": {
+        "type": "CreatePage",
+        "props": {},
+        "children": [
+          {
+            "type": "Section",
+            "props": {
+              "title": "Field"
+            },
+            "children": [
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "table_id"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "label"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "name"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "type"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "position"
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Section",
+            "props": {
+              "title": "Decimal number"
+            },
+            "children": [
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "precision"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "scale"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -720,6 +826,34 @@
                     "children": []
                   }
                 ]
+              }
+            ]
+          }
+        ]
+      },
+      "createPage": {
+        "type": "CreatePage",
+        "props": {},
+        "children": [
+          {
+            "type": "Section",
+            "props": {
+              "title": "Details"
+            },
+            "children": [
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "title"
+                },
+                "children": []
+              },
+              {
+                "type": "FieldInput",
+                "props": {
+                  "source": "body"
+                },
+                "children": []
               }
             ]
           }

@@ -224,13 +224,15 @@ Everyone signed in has an account page at `/-/account`, which "Account" in the u
 
 | Tab | Address | Blocks |
 | --- | --- | --- |
-| Profile | `/-/account` | `Profile`, `PersonalMail`, `Connections`, `DeleteAccount` |
+| Profile | `/-/account` | `Profile`, `PersonalMail`, `Connections`, `AnalyticsConsent`, `DeleteAccount` |
 | Sign-in & security | `/-/account/security` | `Password`, `Passkeys`, `TwoFactor`, `ConnectedAccounts` |
 | Devices | `/-/account/devices` | `Devices` |
 | Connected apps | `/-/account/apps` | `ConnectedApps` |
 | Access tokens | `/-/account/tokens` | `PersonalAccessTokens` |
 
-A tab whose blocks all leave themselves out is not offered, such as Connected apps in an app without [MCP](#oauth-for-mcp-clients) and Access tokens in an app without [personal access tokens](/reference/personal-access-tokens/). `DeleteAccount` leaves itself out when the app turns [account deletion](#deleting-the-account) off, `PersonalMail` in an app without [personal mail](/reference/email/#from-someones-own-mailbox), and `Connections` when no workflow plugin declares a [connection](/reference/workflows/#connecting-an-account).
+A tab whose blocks all leave themselves out is not offered, such as Connected apps in an app without [MCP](#oauth-for-mcp-clients) and Access tokens in an app without [personal access tokens](/reference/personal-access-tokens/). `DeleteAccount` leaves itself out when the app turns [account deletion](#deleting-the-account) off, `PersonalMail` in an app without [personal mail](/reference/email/#from-someones-own-mailbox), `Connections` when no workflow plugin declares a [connection](/reference/workflows/#connecting-an-account), and `AnalyticsConsent` without a [consent page](#session-recording).
+
+A link names it and its tabs as any page's, by its address: `<Link to={{ kind: 'page', page: 'account', tab: 'security' }}>`, in a page, a dialog, an action or a flow's `go`, opens `/-/account/security` in the app, the app's own account page or the standard one. An `href` of `/-/account/...` stops the server at startup and names that address to give instead.
 
 To change it, export a page named `account` of your own: it replaces the standard one at `/-/account`, and is neither at `/account` nor in the sidebar. `accountTabs` holds the standard tabs by name (`profile`, `security`, `devices`, `apps`, `tokens`), so the page lists the ones it keeps beside its own:
 
@@ -328,6 +330,61 @@ It is Better Auth's own deletion, `POST /api/auth/delete-user` with `{ password 
 - The last active admin cannot delete themselves (`400 LAST_ADMIN`), nor can an account in `PROTOBASE_LOCKED_ACCOUNTS` (`403 ACCOUNT_LOCKED`); nothing is deleted then.
 - A [staff session](#staff-sign-in) cannot delete the account (`STAFF_CANNOT_CHANGE_SIGN_IN`).
 - With `accountDeletion: false` the endpoint answers `404` and the page offers nothing. Better Auth's emailed confirmation link (`/delete-user/callback`) is always off.
+
+## Session recording
+
+`analytics` records the sessions of the people whose latest consent choice accepts analytics in a [PostHog](https://posthog.com) project, in the web app and the mobile app, so you see how they use the app:
+
+```ts
+auth: {
+  analytics: {
+    posthog: { key: 'phc_...', host: 'https://eu.i.posthog.com' },
+    consentUrl: 'https://example.com/privacy/consent',
+  },
+}
+```
+
+`posthog.key` is the project's public token and `posthog.host` where its events go, both from the project's settings. `consentUrl` is your page where people manage their consent. An empty key or an address that is no `http(s)` URL stops the server at startup. `/api/meta` names the project and the consent page to someone signed in.
+
+A platform that runs apps turns it on without their config, with variables the app's own `analytics` overrides part by part: `PROTOBASE_POSTHOG_KEY` and `PROTOBASE_POSTHOG_HOST`, together, `PROTOBASE_CONSENT_URL`, and, for a [consent provider](#a-consent-provider), `PROTOBASE_CONSENT_PROVIDER_URL`, `PROTOBASE_CONSENT_PROVIDER_KEY` and `PROTOBASE_CONSENT_PROVIDER_TOKEN`, together. One of a pair or trio set without the others stops the server at startup.
+
+- The recorder loads, as a part of the app's code of its own, only for someone signed in as themselves whose latest choice accepts analytics, which the app reads as each page of it opens, and runs no script from elsewhere. A visitor, [staff](#staff-sign-in) signed in as someone, and a person without such a choice load nothing, and a choice that cannot be read records nothing.
+- It stops when they sign out, and on the next page once their latest choice no longer accepts it.
+- Every event and recording carries `consent_record`, the id of the consent record it rests on, so each traces back to the choice that allowed it. The shell identifies nobody to PostHog.
+- Password inputs and the values of [sensitive fields](/reference/api/#sensitive-fields-and-audit) never go into a recording: a sensitive field shows as a blank box of its size. The PostHog project's own masking settings apply to everything else.
+- With `consentUrl`, the account page's Profile tab has "Manage analytics consent", a link to that page, where people change their mind. Without it the account page shows nothing about analytics.
+
+### Consent records
+
+Protobase never asks for consent itself: your cookie banner does, and the app keeps what people chose, as proof. An app with `analytics` and no [consent provider](#a-consent-provider) keeps its own consent records, and so does one with `consentRecords: true`, such as a site that serves other apps as their provider:
+
+```ts
+auth: { consentRecords: true }
+```
+
+`protobase migration` adds them as the table `consent.records`, where each choice is a new row, never changed or removed: the browser's consent id, the user once known, how they chose (`all`, `necessary` or `custom`), the purposes accepted and rejected, the notice's revision, when they chose, when the app recorded it and where it came from. The database refuses every update, delete and truncate on it, the app's owner included, and the API has no way to change or remove one, so an admin cannot quietly take back proof. The same happens with `PROTOBASE_POSTHOG_KEY` set without a provider where the migration is written.
+
+| Endpoint | |
+| --- | --- |
+| `POST /api/consent` | Appends a choice as [cookieconsent](https://cookieconsent.orestbida.com/)'s `getCookie()` gives it: `{ consentId, acceptType, acceptedCategories, rejectedCategories, revision, consentTimestamp, lastConsentTimestamp }`. A visitor's goes under its consent id alone, someone signed in as themselves under their user too. 20 a minute per address. |
+| `GET /api/consent` | The caller's latest choice, `{ consent: { id, analytics, recordedAt } }`, or `{ consent: null }`. With the banner's `cc_cookie` in the request, the browser's choice from before sign-in is linked to them first, when it is newer than their own: it is recorded again under their user, citing the record it came from. |
+| `POST /api/consent/link` | Links a browser's choices from before sign-in to the person signed in, by `{ consentId }`, where the banner's cookie is not the app's. |
+
+Only someone signed in as themselves records or reads their own; staff signed in as them get `403 own-sign-in-only`. `client.consent` of `@protobase/client` has `own`, `record` and `link`.
+
+A choice your deployment got elsewhere, such as an import or a support ticket, goes in with `recordUserConsent` from `@protobase/server` or [`protobase users consent`](/reference/cli/#users), as a choice of its own:
+
+```ts
+await recordUserConsent(auth, db, { email: 'ann@example.com', given: true, source: 'support ticket 812' })
+```
+
+### A consent provider
+
+An app that keeps no consent records of its own reads each person's choice from a provider, another Protobase app with consent records, such as a platform's central app: `consentProvider: { url, publicKey, token }` in `analytics`, or the three variables. `url` is the provider's consent endpoint, such as `https://central.example.com/api/consent`, `publicKey` the Ed25519 public key its answers verify with, as SPKI PEM, and `token` a token of a reader role of the provider, which the app asks it with.
+
+The app asks the provider server to server, `POST <url>/token` with `{ email }`, once per session while its answer holds: a token, signed by the provider and holding the person's latest choice, which lasts ten minutes, so a withdrawal reaches every app within them. The app keeps it with the session alone, never in a table. A provider that refuses, or an answer that does not verify, records nothing.
+
+A provider signs with its Ed25519 private key, PKCS #8 PEM, from `consentRecords: { signingKey }` or `PROTOBASE_CONSENT_SIGNING_KEY`, and answers only a caller holding one of `consentRecords.readers`, `admin` by default.
 
 ## Leaked passwords
 

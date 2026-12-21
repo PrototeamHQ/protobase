@@ -1,9 +1,28 @@
-import { Fragment, useMemo, type ComponentType } from 'react'
-import { fillProps, formatMessage, inlineFieldTypes, isInlineChild, isLayoutNode, pointerOf, scopeValue, type LayoutChild, type LayoutNode, type LayoutValue, type ReaderTexts } from '@protobase/layout'
+import { Fragment, useMemo, type ComponentType, type ReactNode } from 'react'
+import { fillProps, withShownLines, formatMessage, inlineFieldTypes, isFrameNode, isInlineChild, isLayoutNode, pointerOf, scopeValue, type LayoutChild, type LayoutNode, type LayoutValue, type ReaderTexts } from '@protobase/layout'
 import { fillText, unmarkFieldRefs, valueText } from '@protobase/schema/internal'
 import { ActionBlock } from './blocks/action'
 import type { BlockProps } from './blocks/block-props'
+import { CallBlock } from './blocks/call'
 import { CardBlock } from './blocks/card'
+import { FocusActionsBlock } from './blocks/focus/focus-actions'
+import { FocusNoticeBlock } from './blocks/focus/focus-notice'
+import { FocusPageBlock } from './blocks/focus/focus-page'
+import { FocusPanelBlock } from './blocks/focus/focus-panel'
+import { FocusSlotBlock } from './blocks/focus/focus-slot'
+import { InPlaceFormBlock } from './blocks/in-place-form'
+import { SearchPickerBlock } from './blocks/search-picker'
+import { ShownFileBlock } from './blocks/shown-file/shown-file'
+import { BannerBlock } from './blocks/banner'
+import { CodeBlockBlock, CopyButtonBlock } from './blocks/copy-blocks'
+import { MenuBlock, MenuDividerBlock } from './blocks/menu'
+import { ActionGroupBlock } from './blocks/action-group'
+import { ProgressStepsBlock } from './blocks/progress-steps'
+import { DataColumnBlock, DataTableBlock } from './blocks/data-table'
+import { LogStreamBlock } from './blocks/log-stream'
+import { RefreshBlock } from './blocks/refresh'
+import { RevealBlock } from './blocks/reveal'
+import { StepUpBlock } from './blocks/step-up'
 import { CardRowBlock } from './blocks/card-row'
 import { ChartBlock } from './blocks/chart'
 import { TimelineBlock } from './blocks/timeline/timeline'
@@ -19,6 +38,9 @@ import { LinkBlock } from './blocks/link'
 import { ModalFormBlock } from './blocks/modal-form'
 import { PageBlock } from './blocks/page-block'
 import { ProgressBlock } from './blocks/progress'
+import { cardBlocks, cardBlocksWithClasses } from '../displays/card-blocks'
+import { listPageBlocks, listPageBlocksWithClasses } from '../list-page-blocks'
+import { recordPageBlocks, recordPageBlocksWithClasses } from '../record-page-blocks'
 import { RecordCardBlock } from './blocks/record-card'
 import { RecordCardsBlock } from './blocks/record-cards'
 import { RecordRowBlock } from './blocks/record-row'
@@ -30,12 +52,12 @@ import { TableBlock } from './blocks/table'
 import { TabBlock, TabsBlock } from './blocks/tabs'
 import { ThreadBlock } from './blocks/thread'
 import { BoxBlock, ColumnBlock, RowBlock, TextBlock } from './blocks/plain'
-import { ArrayFieldBlock } from './blocks/array-field'
-import { RecordsIteratorBlock } from './blocks/records-iterator'
+import { FieldItemsBlock } from './blocks/field-items'
+import { RecordRepeaterBlock } from './blocks/record-repeater'
 import { SelectInputBlock } from './blocks/select-input'
-import { ReferenceArrayFieldBlock } from './blocks/reference-array-field'
-import { ReferenceFieldBlock } from './blocks/reference-field'
-import { ReferenceManyFieldBlock } from './blocks/reference-many-field'
+import { LinkedRecordsBlock } from './blocks/linked-records'
+import { LinkedRecordBlock } from './blocks/linked-record'
+import { RelatedListBlock } from './blocks/related-list'
 import { UsersBlock } from '../../users/users-block'
 import { ConnectedAccountsBlock } from '../../account/blocks/connected-accounts-block'
 import { PersonalMailBlock } from '../../account/blocks/personal-mail-block'
@@ -43,12 +65,14 @@ import { ConnectedAppsBlock } from '../../account/blocks/connected-apps-block'
 import { PersonalAccessTokensBlock } from '../../account/blocks/personal-access-tokens-block'
 import { ConnectionsBlock } from '../../account/blocks/connections-block'
 import { DeleteAccountBlock } from '../../account/blocks/delete-account-block'
+import { AnalyticsConsentBlock } from '../../account/blocks/analytics-consent-block'
 import { DevicesBlock } from '../../account/blocks/devices-block'
 import { PasskeysBlock } from '../../account/blocks/passkeys-block'
 import { PasswordBlock } from '../../account/blocks/password-block'
 import { ProfileBlock } from '../../account/blocks/profile-block'
 import { TwoFactorBlock } from '../../account/blocks/two-factor-block'
 import { ComponentElement } from './component-reads'
+import { useFrameSlots } from '../frames/frame-slots'
 import { CustomBoundary } from './custom-boundary'
 import { CustomChosen } from './custom-chosen'
 import { CustomOrFallback } from './custom-or-fallback'
@@ -60,10 +84,24 @@ import { text } from './messages'
 import { useAppTexts, withPropTexts } from './app-texts'
 import { DialogBlock } from '../dialogs/dialog-block'
 import { ErrorsBlock } from '../dialogs/errors-block'
+import { TreeRendererScope, useHasTreeRenderer, type TreeRenderer } from './tree-renderer'
 import { useValueScope } from '../dialogs/form-scope'
 import { PageStateStores } from '../state/page-state'
 import { FunctionDataBlock } from '../dialogs/function-data-block'
-import { InputBlock, SegmentedBlock, SelectBlock } from '../dialogs/input-blocks'
+import { ConnectBlock } from '../create/blocks/connect-block'
+import { CreatePageBlock } from '../create/blocks/create-page-block'
+import { FieldInputBlock } from '../create/blocks/field-input-block'
+import { EditFieldBlock } from './blocks/edit-field'
+import { FileInputBlock } from '../create/blocks/file-input-block'
+import { CreateCountBlock } from '../create/blocks/create-count-block'
+import { CloseBlock, OpenBlock } from './blocks/open-blocks'
+import { AnswerAgainBlock, AnsweredBlock, FormBlock } from '../page-form/form-block'
+import { ChoiceButtonBlock } from '../dialogs/choice-button-block'
+import { FunctionCallBlock } from '../dialogs/function-call-block'
+import { SectionBlock } from '../create/blocks/section-block'
+import { StepBlock, StepsBlock } from '../create/blocks/steps-block'
+import { ItemsInputBlock } from '../dialogs/items-input-block'
+import { ChecklistBlock, ConfirmBlock, InputBlock, RecordInputBlock, SegmentedBlock, SelectBlock, TypedConfirmBlock } from '../dialogs/input-blocks'
 
 const blocks: Record<string, ComponentType<BlockProps>> = {
   Page: PageBlock,
@@ -73,6 +111,30 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   RecordCard: RecordCardBlock,
   Field: FieldBlock,
   Diff: DiffBlock,
+  FocusPage: FocusPageBlock,
+  FocusSlot: FocusSlotBlock,
+  FocusActions: FocusActionsBlock,
+  FocusNotice: FocusNoticeBlock,
+  FocusPanel: FocusPanelBlock,
+  SearchPicker: SearchPickerBlock,
+  ShownFile: ShownFileBlock,
+  InPlaceForm: InPlaceFormBlock,
+  Call: CallBlock,
+  CodeBlock: CodeBlockBlock,
+  CopyButton: CopyButtonBlock,
+  Menu: MenuBlock,
+  MenuDivider: MenuDividerBlock,
+  ActionGroup: ActionGroupBlock,
+  ProgressSteps: ProgressStepsBlock,
+  DataTable: DataTableBlock,
+  DataColumn: DataColumnBlock,
+  Banner: BannerBlock,
+  Refresh: RefreshBlock,
+  LogStream: LogStreamBlock,
+  Reveal: RevealBlock,
+  Open: OpenBlock,
+  Close: CloseBlock,
+  StepUp: StepUpBlock,
   Table: TableBlock,
   CardRow: CardRowBlock,
   RecordRow: RecordRowBlock,
@@ -105,15 +167,16 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   ConnectedApps: ConnectedAppsBlock,
   PersonalAccessTokens: PersonalAccessTokensBlock,
   DeleteAccount: DeleteAccountBlock,
+  AnalyticsConsent: AnalyticsConsentBlock,
   Box: BoxBlock,
   Row: RowBlock,
   Column: ColumnBlock,
   Text: TextBlock,
-  ReferenceManyField: ReferenceManyFieldBlock,
-  ReferenceArrayField: ReferenceArrayFieldBlock,
-  ArrayField: ArrayFieldBlock,
-  RecordsIterator: RecordsIteratorBlock,
-  ReferenceField: ReferenceFieldBlock,
+  RelatedList: RelatedListBlock,
+  LinkedRecords: LinkedRecordsBlock,
+  FieldItems: FieldItemsBlock,
+  RecordRepeater: RecordRepeaterBlock,
+  LinkedRecord: LinkedRecordBlock,
   SelectInput: SelectInputBlock,
   Details: DetailsBlock,
   Summary: SummaryBlock,
@@ -129,11 +192,35 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Input: InputBlock,
   Select: SelectBlock,
   Segmented: SegmentedBlock,
+  TypedConfirm: TypedConfirmBlock,
+  Checklist: ChecklistBlock,
+  RecordInput: RecordInputBlock,
+  Confirm: ConfirmBlock,
+  ItemsInput: ItemsInputBlock,
   Errors: ErrorsBlock,
+  ...cardBlocks,
+  ...listPageBlocks,
+  ...recordPageBlocks,
+  CreatePage: CreatePageBlock,
+  FieldInput: FieldInputBlock,
+  EditField: EditFieldBlock,
+  Section: SectionBlock,
+  Steps: StepsBlock,
+  Step: StepBlock,
+  FileInput: FileInputBlock,
+  CreateCount: CreateCountBlock,
+  Form: FormBlock,
+  Answered: AnsweredBlock,
+  AnswerAgain: AnswerAgainBlock,
+  FunctionCall: FunctionCallBlock,
+  ChoiceButton: ChoiceButtonBlock,
+  // What a create page shows once its records are made draws there, in place of the form, never inside it
+  Created: () => null,
+  Connect: ConnectBlock,
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors'])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'LinkedRecord', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', 'Section', 'Steps', 'FileInput', 'Connect', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses, 'FocusPage', 'FocusSlot', 'Call', 'CodeBlock', 'CopyButton', 'Menu', 'Banner', 'Refresh', 'LogStream', 'TypedConfirm', 'Checklist', 'Reveal', 'StepUp', 'ChoiceButton', 'EditField'])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }
@@ -150,7 +237,7 @@ const FilledText = ({ text }: { text: string }) => {
 const textChild = (text: string, key: number) => (text.includes('{{') ? <FilledText key={key} text={text} /> : <Fragment key={key}>{text}</Fragment>)
 
 /** Text and links as they run in one line. */
-const renderInline = (run: Placed[]) => run.map(({ child, at }, position) => (typeof child === 'string' ? textChild(child, position) : <RenderNode key={position} node={child} at={at} />))
+const renderInline = (run: Placed[]) => run.map(({ child, at }, position) => (typeof child === 'string' ? textChild(child, position) : <DrawNode key={position} node={child} at={at} />))
 
 /** Text, links and field components run together as one paragraph, like a sentence with a link in it; other elements stand alone. */
 const renderChildren = (children: Placed[]) => {
@@ -162,7 +249,7 @@ const renderChildren = (children: Placed[]) => {
   }
   return runs.map((run, index) => {
     const [first] = run
-    if (!isInlineChild(first!.child)) return <RenderNode key={index} node={first!.child as LayoutNode} at={first!.at} />
+    if (!isInlineChild(first!.child)) return <DrawNode key={index} node={first!.child as LayoutNode} at={first!.at} />
     return (
       <p key={index} className="leading-6">
         {renderInline(run)}
@@ -192,26 +279,25 @@ const transChildren = (node: LayoutNode, texts: ReaderTexts | undefined): Layout
   return Array.isArray(formatted) ? formatted.map((part) => (typeof part === 'string' || isLayoutNode(part) ? part : String(part))) : [formatted]
 }
 
-/**
- * One element of a composed page: a built-in block, or the project's component registered under its name. A block's
- * `{{path}}`s are filled from the records around it and the page's parameters before it draws. `at` is its place in
- * the page's tree, by which a block finds its planned read.
- */
-export const RenderNode = (props: { node: LayoutNode; at?: string }) => (
-  // The state the tree's conditions and slots read: its actions' runs, its reads, its dialogs and the theme
-  <PageStateStores>
-    <DrawNode {...props} />
-  </PageStateStores>
-)
+/** An element's children drawn where it stands, without the element itself, as a card draws its tree's root `Column`. */
+export const RenderChildren = ({ node, at }: { node: LayoutNode; at?: string }) => <>{renderChildren(placed(node.children, at, 'children'))}</>
 
+// One element as RenderNode draws it, inside the tree renderer RenderNode gives
 const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
   const { components } = useProjectUi()
+  const frames = useFrameSlots()
   const texts = useAppTexts()
   // In a dialog, `@form` and `@data` read its inputs and function reads; the state its own props name, such as
   // `@form.valid`, draws it again when that changes
   const scope = useValueScope(written.props)
-  const node = useMemo(() => withPropTexts(fillProps(written, scope), texts), [written, scope, texts])
+  // Its shown texts that are lines follow the scope's state, their state paths among those its props name
+  const node = useMemo(() => withPropTexts(withShownLines(fillProps(written, scope), scope), texts), [written, scope, texts])
   if (node.type === 'Trans' && !node.custom) return <>{renderInline(transChildren(node, texts).map((child) => ({ child })))}</>
+  if (isFrameNode(node)) {
+    const fallback = node.fallback && <>{renderChildren(placed(node.fallback, at, 'fallback'))}</>
+    const Frame = frames?.element
+    return Frame ? <Frame node={node} {...(at !== undefined && { at })} fallback={fallback} /> : fallback
+  }
   if (node.custom) {
     const Custom = components?.[node.type]
     // Field references reach the component as the names they reference; its children draw in the record its
@@ -245,5 +331,24 @@ const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
       {classed}
     </CustomBoundary>
   )
+}
 
+const treeRenderer: TreeRenderer = { node: DrawNode, children: RenderChildren }
+
+/** Gives what it holds the tree renderer, so the trees it draws, such as cards', draw. */
+export const TreeRendering = ({ children }: { children: ReactNode }) => (
+  <TreeRendererScope value={treeRenderer}>
+    {/* The state the tree's conditions and slots read: its actions' runs, its reads, its dialogs and the theme */}
+    <PageStateStores>{children}</PageStateStores>
+  </TreeRendererScope>
+)
+
+/**
+ * One element of a composed page: a built-in block, a frame element, or the project's component registered under its name. A block's
+ * `{{path}}`s are filled from the records around it and the page's parameters before it draws. `at` is its place in
+ * the page's tree, by which a block finds its planned read.
+ */
+export const RenderNode = (props: { node: LayoutNode; at?: string }) => {
+  const drawn = <DrawNode {...props} />
+  return useHasTreeRenderer() ? drawn : <TreeRendering>{drawn}</TreeRendering>
 }

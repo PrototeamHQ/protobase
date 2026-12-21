@@ -4,11 +4,13 @@ import { isInlineChild } from '../inline-fields'
 import { pageParamValues } from '../page-params'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { fillProps, scopeValue } from '../scope-values'
+import { withShownLines } from '../shown-lines'
 import { formatMessage, formatText, isTrans } from '../translations'
 import { selectOf } from '../select-blocks'
 import { childScope, pageScope, propScope, walkTree } from '../walk'
 import { textForms } from './forms'
 import { itemRecord, listOf, referencedRecord } from './list-records'
+import { recordValue } from './record-value'
 import { blocks, escapeMarkdown } from './markdown'
 import { childrenText, type TextForm, type TextOptions } from './text-form'
 
@@ -52,19 +54,50 @@ const partsOf = (children: Placed[], options: TextOptions, oneLine: boolean, lis
   return parts
 }
 
-// A RecordsIterator reads as its children once per record of the list around it, each in that record; while the text
+// A RecordRepeater reads as its children once per record of the list around it, each in that record; while the text
 // does not have the list, once without a record, as a field reads as its label alone
 const iterate = (children: Placed[], options: TextOptions, list: unknown[] | undefined) => {
   if (list === undefined) return blocks(partsOf(children, { ...options, record: undefined, fields: undefined }, false))
   return blocks(list.map((item) => blocks(partsOf(children, { ...options, record: itemRecord(item), fields: undefined }, false))))
 }
 
+// A DataTable reads as a Markdown table: its columns' labels, then a row for each record of the list around it, each
+// cell its column's children in that record on one line; while the text does not have the list, one row without a record
+const dataTable = (node: LayoutNode, at: string, options: TextOptions, list: unknown[] | undefined) => {
+  const columns = placed(node.children, at, 'children').flatMap(({ child, at: column }) => (isLayoutNode(child) && !child.custom && child.type === 'DataColumn' ? [{ node: propTexts(child, options), at: column }] : []))
+  if (columns.length === 0) return ''
+  const cell = (text: string) => text.replace(/\s*\n+\s*/g, ' ').replace(/\|/g, '\\|')
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`
+  const rows = (list ?? [undefined]).map((item) => {
+    const inRow = { ...options, record: item === undefined ? undefined : itemRecord(item), fields: undefined }
+    return line(columns.map((column) => cell(partsOf(placed(column.node.children, column.at, 'children'), inRow, true).join(' '))))
+  })
+  return [line(columns.map((column) => cell(escapeMarkdown(String(column.node.props.label))))), line(columns.map(() => '---')), ...rows].join('\n')
+}
+
+// A ShownFile reads as each record of the list around it: its file's name, with its detail, over its children in it,
+// since a text shows every file at once; while the text does not have the list, its children once without a record
+const shownFiles = (node: LayoutNode, children: Placed[], options: TextOptions, list: unknown[] | undefined) => {
+  if (list === undefined) return blocks(partsOf(children, { ...options, record: undefined, fields: undefined }, false))
+  const { source, detail } = node.props
+  return blocks(
+    list.map((item) => {
+      const record = itemRecord(item)
+      const file = record?.[String(source)]
+      const name = typeof file === 'object' && file !== null && 'name' in file ? String(file.name) : ''
+      const shown = typeof detail === 'string' && record ? valueText(recordValue(record, detail)) : ''
+      const line = shown === '' ? name : `${name}: ${shown}`
+      return blocks([escapeMarkdown(line), ...partsOf(children, { ...options, record, fields: undefined }, false)])
+    }),
+  )
+}
+
 // A CardRow's records, when the caller read them: its children read once per record, a part each
 const cardsOf = (node: LayoutNode, options: TextOptions, at: string) => (!node.custom && node.type === 'CardRow' ? options.records?.(node, options.record, at) : undefined)
 
-// The record the children of a ReferenceField, a RecordCard or a block's `select` read, when the caller read it; none otherwise
+// The record the children of a LinkedRecord, a RecordCard or a block's `select` read, when the caller read it; none otherwise
 const childOptions = (node: LayoutNode, options: TextOptions, at: string): TextOptions => {
-  if (selectOf(node) || (!node.custom && (node.type === 'ReferenceField' || node.type === 'RecordCard'))) {
+  if (selectOf(node) || (!node.custom && (node.type === 'LinkedRecord' || node.type === 'RecordCard'))) {
     const record = referencedRecord(node, options, at)
     return { ...options, record, fields: undefined }
   }
@@ -81,7 +114,9 @@ const propTexts = (node: LayoutNode, options: TextOptions): LayoutNode =>
 
 const render = (unfilled: LayoutNode, options: TextOptions, around: unknown[] | undefined, at: string): string => {
   // Its `{{path}}`s read the record around the tree, the only one the text has, and the page's parameters; others read as empty
-  const node = propTexts(fillProps(unfilled, { stack: options.record ? [{ record: options.record }] : [], ...(options.params && { params: options.params }) }), options)
+  const scope = { stack: options.record ? [{ record: options.record }] : [], ...(options.params && { params: options.params }) }
+  // A text that follows state reads as the line that holds on what the text has, the first without a condition otherwise
+  const node = propTexts(withShownLines(fillProps(unfilled, scope), scope), options)
   // A <Trans> reads as its message in the reader's language, each tag as its element with the tag's text in it
   if (!node.custom && node.type === 'Trans') {
     const components = isObject(node.props.components) ? node.props.components : {}
@@ -94,7 +129,11 @@ const render = (unfilled: LayoutNode, options: TextOptions, around: unknown[] | 
     const formatted = formatMessage(options.texts, String(node.props.i18nKey), isObject(node.props.values) ? node.props.values : {}, tags)
     return (Array.isArray(formatted) ? formatted : [formatted]).map(plain).join('')
   }
-  if (!node.custom && node.type === 'RecordsIterator') return iterate(placed(node.children, at, 'children'), options, around).trim()
+  if (!node.custom && node.type === 'RecordRepeater') return iterate(placed(node.children, at, 'children'), options, around).trim()
+  if (!node.custom && node.type === 'DataTable') return dataTable(node, at, options, around)
+  // A DataTable's column reads in its table; alone, as a RecordRepeater does
+  if (!node.custom && node.type === 'DataColumn') return iterate(placed(node.children, at, 'children'), options, around).trim()
+  if (!node.custom && node.type === 'ShownFile') return shownFiles(node, placed(node.children, at, 'children'), options, around).trim()
   // A list context puts its list around its children; other elements pass on the one around them
   const listed = listOf(node, options, at)
   const list = listed ?? (childScope(node, pageScope).stack.length > 0 ? undefined : around)

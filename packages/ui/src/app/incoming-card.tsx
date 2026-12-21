@@ -26,7 +26,8 @@ export const IncomingCard = ({ model, recordKey, layout }: IncomingCardProps) =>
             <LinkRow
               to={incomingAddress(relation, recordKey)}
               label={relation.label}
-              trailing={count === undefined ? <Skeleton className="h-4 w-6" /> : `${formatInt(count.count)}${count.exact ? '' : '+'}`}
+              // A count that could not be read shows none; the link still leads to the records
+              {...(count !== 'failed' && { trailing: count === undefined ? <Skeleton className="h-4 w-6" /> : `${formatInt(count.count)}${count.exact ? '' : '+'}` })}
             />
           </li>
         ))}

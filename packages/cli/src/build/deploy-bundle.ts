@@ -22,6 +22,7 @@ import type { Extension } from '../project/extensions'
 import { protobaseFolder } from '../project/protobase-folder'
 import { pinnedNative } from '../mobile/pinned-packages'
 import { writeBundleRelease } from './bundle-release'
+import { buildFrames } from '../frames/build-frames'
 
 export type DeployBundleInput = {
   projectDir: string
@@ -92,6 +93,7 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const plugins = await buildBundlePlugins({ projectDir, publicDir, extensions, styles: pagesCarryClasses(pages) || viewsCarryClasses(views), ignore: [outDir, path.join(projectDir, protobaseFolder)], sourceMaps })
   for (const warning of await buildTheme({ projectDir, outFile: path.join(publicDir, bundleLayout.theme) })) onWarning?.(warning)
   const icons = await buildIcons({ projectDir, publicDir })
+  const frames = await buildFrames({ projectDir, publicDir, used: { pages, views }, ignore: [outDir, path.join(projectDir, protobaseFolder)] })
   const builtAt = Date.now()
   if (mobileSection?.appId && signingKey) await writeBundleRelease({ publicDir, spa: bundleLayout.spa, appId: mobileSection.appId, mobile: mobileSection, native: pinnedNative, builtAt, signingKey })
   const manifest: BundleManifest = {
@@ -110,6 +112,7 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
     ...(realtimePart && { realtime: realtimePart }),
     changes: bundleChanges(models),
     access,
+    ...(Object.keys(frames).length > 0 && { frames }),
   }
   await writeFile(path.join(outDir, manifestFile), `${JSON.stringify(manifest, null, 2)}\n`)
   return manifest

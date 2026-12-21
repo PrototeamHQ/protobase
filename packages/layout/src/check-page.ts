@@ -1,10 +1,14 @@
+import { fieldControlProblem } from './create-page'
 import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel } from '@protobase/schema'
-import { addressErrors, fieldRefsIn, rowButtonErrors } from '@protobase/schema/internal'
+import { addressErrors, fieldRefsIn, goError, rowButtonErrors } from '@protobase/schema/internal'
+import { pageFormProblems } from './page-form-check'
 import { chartProblems } from './check-chart'
+import { focusCheckProblems } from './check-focus'
 import { timelineProblems } from './check-timeline'
 import { graphProblems } from './check-graph'
 import { compileReadPlan } from './compile-read-plan'
 import { readsOf } from './plan-block'
+import { declaredParams } from './declared-params'
 import type { BlockReads } from './block-specs'
 import { conditionFindings } from './check-condition'
 import { listModelProblems } from './check-list-models'
@@ -23,19 +27,29 @@ import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { cardBlockFields } from './card-blocks'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
-import { treeScope } from './form-inputs'
-import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
+import { functionChoicesOf, secretInputNames, treeScope } from './form-inputs'
+import { functionItemsOf } from './items-input'
+import { frameTreeProblems } from './check-frame'
+import { isFrameNode } from './frame-node'
+import { revealProblems } from './check-reveal'
+import { actsOnList, childScope, innermost, label, walkTree, type Scope } from './walk'
+import { shownFileProblems } from './shown-file'
+import { actionBlockProblems } from './check-action-block'
 
 export type PageCheckInput = {
   models: Record<string, ResourceModel>
   /** The named actions of a resource, from all of its views. */
   actions: (resource: string) => ReadonlySet<string>
+  /** The names of the inputs of a resource's action, which an `Action` block may word; its wording goes unchecked without them. */
+  actionInputs?: (resource: string, action: string) => ReadonlySet<string>
   /** The composed pages' names, which links may go to; `checkPages` fills them in. */
   pages?: ReadonlySet<string>
   /** The resources whose view opens a create page, which a create link may give values of any name. */
   createPages?: ReadonlySet<string>
   /** The app's API functions, which an `Image` draws; its function goes unchecked without them. */
   functions?: ReadonlySet<string>
+  /** The computed reveals of a resource (`.reveals()`), which a `Reveal` shows; a name that is no field goes unchecked without them. */
+  reveals?: (resource: string) => ReadonlySet<string>
   /** Whether a name a nearer record shadows fails the check, as `protobase build --strict` makes it, instead of warning. */
   strict?: boolean
   /** Whether a `Link` may lead anywhere, as in a source's dialog, whose links out of the source the app draws as such. */
@@ -70,9 +84,9 @@ export const linkPlaceholderError = (models: Record<string, ResourceModel>, scop
   return resolved.ok ? undefined : resolved.message
 }
 
-/** The page parameters the page's `SelectInput`s declare, which `@params.<name>` reads. */
+/** The page parameters the page's `SelectInput`s declare, and those its `Page` reads from the address, which `@params.<name>` reads. */
 export const pageParams = (tree: LayoutNode) => {
-  const params = new Set<string>()
+  const params = new Set<string>(declaredParams(tree))
   walkTree(tree, (node) => {
     if (!node.custom && node.type === 'SelectInput' && typeof node.props.source === 'string') params.add(node.props.source)
   })
@@ -82,7 +96,7 @@ export const pageParams = (tree: LayoutNode) => {
 type NodeInput = PageCheckInput & { params: ReadonlySet<string>; inputs: ReadonlyMap<string, SelectInputProps>; chosen: ReadonlySet<string>; warn: (warning: string) => void }
 
 const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[] => {
-  const { models, actions, pages, createPages, functions, anyLinks, params, inputs, chosen, warn } = input
+  const { models, actions, pages, createPages, functions, reveals, anyLinks, params, inputs, chosen, warn } = input
   const problems: string[] = []
   const resource = elementResource(node, scope)
   const own = text(node.props.resource)
@@ -118,7 +132,11 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
   cardBlockFields(node).forEach(path)
   switch (node.type) {
     case 'Field':
+    case 'CodeBlock':
       path(String(node.props.source))
+      break
+    case 'CopyButton':
+      if (text(node.props.source) !== undefined) path(String(node.props.source))
       break
     case 'Diff': {
       path(String(node.props.source))
@@ -142,6 +160,14 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'Progress':
       for (const name of [node.props.value, node.props.max]) if (typeof name === 'string') path(name)
       break
+    // Where a list's rules go reads each line's record, as its children do
+    case 'CardRow':
+      if (typeof node.props.rules === 'string') {
+        const found = conditionFindings(node.props.rules, { models, scope: childScope(node, scope), params })
+        problems.push(...found.problems.map((problem) => `rules: ${problem}`))
+      }
+      if (node.props.rules !== undefined && node.props.layout !== 'list') problems.push('rules: only a list parts its lines by rules; give it layout="list"')
+      break
     case 'Table':
       for (const column of ((node.props.columns as TableColumn[] | undefined) ?? []).map(columnName)) {
         if (model && !Object.hasOwn(model.fields, column)) problems.push(`unknown column "${column}" on ${model.name}`)
@@ -162,6 +188,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       }
       break
     case 'ModalForm':
+    case 'InPlaceForm':
       if (!model) break
       for (const name of node.props.fields as string[]) {
         const field = Object.hasOwn(model.fields, name) ? model.fields[name] : undefined
@@ -186,22 +213,125 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (resource !== undefined && !actions(resource).has(String(node.props.name))) {
         problems.push(`no action "${node.props.name}" on ${resource}; declare it with view('${resource}').actions(...)`)
       }
+      problems.push(...actionBlockProblems(node, scope, resource, input))
       break
-    case 'Image':
-    case 'FunctionData':
+    case 'ShownFile':
+      problems.push(...shownFileProblems(node, scope, models))
+      break
+    case 'Form':
+      problems.push(...pageFormProblems(node, scope, { models, ...(functions && { functions }) }))
+      break
+    case 'FocusActions':
+    case 'SearchPicker':
+      problems.push(...focusCheckProblems(node, scope, { models, actions, ...(pages && { pages }), ...(createPages && { createPages }) }))
+      break
+    case 'Reveal':
+      if (model) problems.push(...revealProblems(node, model, reveals))
+      break
+    case 'FileInput': {
+      const send = node.props.send as { function?: unknown; failed?: { to?: AppAddress } } | undefined
+      if (functions && send && typeof send.function === 'string' && !functions.has(send.function)) problems.push(`send: no function "${send.function}"; add functions/${send.function}.ts`)
+      // The link it ends on leads where the app has, its slots reading the call's answer, unchecked as a form's go is
+      if (send?.failed?.to && !anyLinks) problems.push(...addressErrors(send.failed.to, { models, pages, placeholderError: () => undefined, createPages }).map((error) => `send: failed: to: ${error}`))
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
-    case 'Link':
-      if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
+    }
+    case 'Image':
+    case 'FunctionData':
+    case 'Connect':
+    case 'Call':
+    case 'LogStream':
+      if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
+    case 'CreatePage': {
+      if (functions && node.props.defaults !== undefined && !functions.has(String(node.props.defaults))) problems.push(`defaults: no function "${node.props.defaults}"; add functions/${node.props.defaults}.ts`)
+      if (functions && node.props.call !== undefined && !functions.has(String(node.props.call))) problems.push(`call: no function "${node.props.call}"; add functions/${node.props.call}.ts`)
+      if (functions && node.props.validate !== undefined && !functions.has(String(node.props.validate))) problems.push(`validate: no function "${node.props.validate}"; add functions/${node.props.validate}.ts`)
+      const gone = node.props.go === undefined ? undefined : goError(node.props.go, node.props.newTab)
+      if (gone) problems.push(`go: ${gone}`)
+      if (node.props.call === undefined && (node.props.go !== undefined || node.props.answer !== undefined)) problems.push('answer and go follow a call: name the function it posts to with call')
+      break
+    }
+    // It edits a field of the record around it, the nearest one: its own, of no relation, that the record can change
+    case 'EditField': {
+      const around = innermost(scope)?.resource ?? scope.root
+      const name = String(node.props.source)
+      const field = around === undefined ? undefined : models[around]?.fields[name]
+      if (around === undefined) problems.push('sits in no record: put it in a record around it, such as a RecordCard, a RecordRepeater or a ShownFile, or on a record page')
+      else if (!field) problems.push(`"${name}" is no field of ${around}, the record around it`)
+      else if (field.readOnly) problems.push(`"${name}" is read-only on ${around}, so it cannot be edited in place`)
+      const control = fieldControlProblem(node.props.control, field?.type)
+      if (control) problems.push(control)
+      break
+    }
+    // A create page's are checked against the resource it creates; a record page's show and edit the page's own record
+    case 'FieldInput': {
+      if (scope.root === undefined) break
+      for (const prop of ['required', 'clears', 'disabled', 'regenerate']) if (node.props[prop] !== undefined) problems.push(`${prop}: a record page's FieldInput keeps the field's own rules; ${prop} sits on a create page's`)
+      path(String(node.props.source))
+      const control = fieldControlProblem(node.props.control, models[scope.root]?.fields[String(node.props.source)]?.type)
+      if (control) problems.push(control)
+      break
+    }
+    case 'Select':
+    case 'Checklist': {
+      const from = functionChoicesOf(node)
+      if (functions && from !== undefined && !functions.has(from.function)) problems.push(`choices: no function "${from.function}"; add functions/${from.function}.ts`)
+      // A checklist's boxes are all there to tick, page by page, not found by a search
+      if (node.type === 'Checklist' && from?.search !== undefined) problems.push("choices: a checklist's function answers its boxes in pages, with no search")
+      if (node.type === 'Checklist' && from !== undefined && node.props.all === true) problems.push('all: a checklist whose boxes come in pages cannot ask for every box')
+      break
+    }
+    case 'ItemsInput': {
+      const from = functionItemsOf(node)
+      if (functions && from !== undefined && !functions.has(from.function)) problems.push(`items: no function "${from.function}"; add functions/${from.function}.ts`)
+      // Whether an item is blocked reads the item, as its children do
+      if (typeof node.props.blocked === 'string') {
+        const found = conditionFindings(node.props.blocked, { models, scope: childScope(node, scope), params })
+        problems.push(...found.problems.map((problem) => `blocked: ${problem}`))
+      }
+      if (secretInputNames({ ...node, type: 'Form' }).length > 0) problems.push("an item's inputs go with its value into the form's body; a secret input sits outside the ItemsInput")
+      break
+    }
+    case 'RecordInput': {
+      // An unknown resource is named as every block's is
+      const target = models[String(node.props.resource)]
+      if (target && target.primaryKey.length !== 1) problems.push(`resource: "${target.name}" has a key of several fields, which a picker cannot name`)
+      break
+    }
+    case 'FunctionCall': {
+      if (functions && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
+      // What it waits for, empties and forgets its answer on are inputs of its form
+      const again = node.props.again as { clears?: string[] } | undefined
+      for (const prop of ['needs', 'clears', 'resetOn', 'again.clears']) {
+        const listed = prop === 'again.clears' ? again?.clears : node.props[prop]
+        const named = Array.isArray(listed) ? (listed as unknown[]).map(String) : []
+        problems.push(...named.filter((input) => !scope.form?.inputs.has(input)).map((input) => `${prop}: "${input}" names no input of the form`))
+      }
+      break
+    }
+    case 'Link': {
+      if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
+      const via = node.props.via as { function?: unknown } | undefined
+      if (functions && via && typeof via.function === 'string' && !functions.has(via.function)) problems.push(`via: no function "${via.function}"; add functions/${via.function}.ts`)
+      break
+    }
     case 'Show':
     case 'Match':
       condition(String(node.props.when))
       break
-    case 'ReferenceManyField':
-    case 'ReferenceArrayField':
-    case 'ArrayField':
-    case 'ReferenceField':
+    case 'Box':
+      if (typeof node.props.current === 'string') condition(node.props.current, 'current: ')
+      break
+    case 'Refresh':
+      if (node.props.when !== undefined) condition(String(node.props.when))
+      if (node.props.until !== undefined) condition(String(node.props.until), 'until: ')
+      if (node.props.ranOut !== undefined && node.props.times === undefined) problems.push('"ranOut" shows once its "times" ran out; give it "times"')
+      break
+    case 'RelatedList':
+    case 'LinkedRecords':
+    case 'FieldItems':
+    case 'LinkedRecord':
       problems.push(...listModelProblems(node, scope, { models, params }))
       break
   }
@@ -209,11 +339,11 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
 }
 
 // The props a custom component's reads name: each resource a resource, and each field one of its fields
-// A read's shape is known before any record is read, so its resource, sort, limit and field props hold no `{{path}}`
+// A read's shape is known before any record is read, so its resource, sort, limit, all and field props hold no `{{path}}`
 const slotProblems = (node: LayoutNode, reads: BlockReads): string[] => {
   const fields = reads.fields === undefined ? [] : Array.isArray(reads.fields) ? reads.fields : [reads.fields]
-  const shape = [reads.resource, reads.sort, reads.limit, ...fields].filter((prop): prop is string => prop !== undefined)
-  return shape.flatMap((prop) => (JSON.stringify(node.props[prop] ?? null).includes('{{') ? [`"${prop}" holds a {{path}}; a read's resource, sort, limit and fields are fixed in the layout, and only its filter takes one`] : []))
+  const shape = [reads.resource, reads.sort, reads.limit, reads.all, ...fields].filter((prop): prop is string => prop !== undefined)
+  return shape.flatMap((prop) => (JSON.stringify(node.props[prop] ?? null).includes('{{') ? [`"${prop}" holds a {{path}}; a read's resource, sort, limit, all and fields are fixed in the layout, and only its filter takes one`] : []))
 }
 
 const customReadProblems = (node: LayoutNode, models: Record<string, ResourceModel>): string[] =>
@@ -233,9 +363,14 @@ const customReadProblems = (node: LayoutNode, models: Record<string, ResourceMod
   })
 
 // A custom component's `resource` names a resource, and its field references fields of that or the record around it.
-const customProblems = (node: LayoutNode, scope: Scope, { models }: PageCheckInput): string[] => {
+const customProblems = (node: LayoutNode, scope: Scope, input: PageCheckInput): string[] => {
+  const { models } = input
   const declared = customReadProblems(node, models)
   if (declared.length > 0) return declared
+  if (isFrameNode(node)) {
+    const problems = frameTreeProblems(node, scope, input)
+    if (problems.length > 0) return problems
+  }
   const own = text(node.props.resource)
   if (own !== undefined && !models[own]) return [`unknown resource "${own}"`]
   const resource = elementResource(node, scope)
@@ -252,13 +387,13 @@ export type Findings = { problems: string[]; warnings: string[] }
  * Everything a tree names that the models do not have, and what keeps its reads from being planned, inside the page's
  * own record of resource `root` on a record page; and the warnings of bare names a nearer record shadows.
  */
-export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: string }): Findings => {
+export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: string; data?: readonly string[]; item?: boolean }): Findings => {
   const problems: string[] = []
   const warnings: string[] = []
   const params = pageParams(tree)
   const inputs = pageInputs(tree)
   const chosen = chosenParams(tree)
-  const scope = treeScope(tree, input.root)
+  const scope = treeScope(tree, input.root, input.data, input.item)
   walkTree(tree, (node, { path, scope }) => {
     const warn = (warning: string) => warnings.push(`${path}: ${warning}`)
     const found = node.custom ? customProblems(node, scope, input) : nodeProblems(node, scope, { ...input, params, inputs, chosen, warn })
@@ -269,7 +404,7 @@ export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: 
   }, { path: label(tree), scope })
   // The plan reads a tree the checks above accept
   if (problems.length === 0) {
-    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }) })
+    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }), ...(input.data && { data: input.data }) })
     problems.push(...planned.problems)
     warnings.push(...planned.warnings)
   }

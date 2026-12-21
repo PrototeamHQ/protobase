@@ -84,3 +84,52 @@ describe('whether a form shows a field as a value', () => {
     expect(showsValue({ ...base, name: 'photo', type: 'file' }, undefined, true, false)).toBe(false)
   })
 })
+
+describe('an enum on a form', () => {
+  const os: FieldModel = { ...base, name: 'os_type', type: 'enum', enumValues: ['linux', 'windows11'], readOnly: false }
+  const edited = (hints?: FieldViewModel) => renderToStaticMarkup(<FieldEditor field={os} hints={hints} value="linux" stored={undefined} onChange={() => {}} />)
+
+  it('offers values that say what they mean as cards, each with its line', () => {
+    const html = edited({ valueLabels: { windows11: 'Windows 11' }, valueDescriptions: { windows11: 'UEFI with Secure Boot and a TPM 2.0' } })
+    expect(html).toContain('role="radiogroup"')
+    expect(html).toContain('>Windows 11</span>')
+    expect(html).toContain('UEFI with Secure Boot and a TPM 2.0')
+    expect(html).not.toContain('<select')
+  })
+
+  it('offers values without descriptions in a select', () => {
+    expect(edited()).toContain('<select')
+  })
+})
+
+describe('a field offered side by side', () => {
+  const firmware: FieldModel = { ...base, name: 'firmware', type: 'enum', enumValues: ['uefi', 'bios'], readOnly: false }
+  const start: FieldModel = { ...base, name: 'start', type: 'boolean', readOnly: false }
+  const edited = (field: FieldModel, value: unknown, hints?: FieldViewModel) => renderToStaticMarkup(<FieldEditor field={field} hints={hints} value={value} stored={undefined} control="segmented" onChange={() => {}} />)
+
+  it("offers an enum's values in one row, in their labels, the chosen one pressed", () => {
+    const html = edited(firmware, 'bios', { valueLabels: { uefi: 'UEFI', bios: 'BIOS' } })
+    expect(html).toContain('role="group"')
+    expect(html).toMatch(/aria-pressed="true"[^>]*>BIOS/)
+    expect(html).not.toContain('<select')
+  })
+
+  it('offers a boolean as Yes and No', () => {
+    const html = edited(start, false)
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Yes/)
+    expect(html).toMatch(/aria-pressed="true"[^>]*>No/)
+    expect(html).not.toContain('role="switch"')
+  })
+})
+
+describe('a text typed plain', () => {
+  it('is a monospace box showing the value, a sensitive one too, kept out of recordings and never offered to save', () => {
+    const password: FieldModel = { ...base, name: 'password', type: 'text', readOnly: false, sensitive: true }
+    const html = renderToStaticMarkup(<FieldEditor field={password} value="k3f9tq8wzx2p" stored={undefined} plain onChange={() => {}} />)
+    expect(html).toContain('value="k3f9tq8wzx2p"')
+    expect(html).toContain('font-mono')
+    expect(html).toContain('autoComplete="off"')
+    expect(html).not.toContain('type="password"')
+    expect(html).toContain('data-sensitive')
+  })
+})

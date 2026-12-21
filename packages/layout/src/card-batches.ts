@@ -62,10 +62,10 @@ const childFields = (node: LayoutNode, model: ResourceModel, by: string) => [...
 const batchOf = (node: LayoutNode, block: string, models: Readonly<Record<string, ResourceModel>>): PageBatch | undefined => {
   if (node.custom) return
   const { props } = node
-  if (node.type === 'ReferenceManyField' || node.type === 'ReferenceArrayField') {
+  if (node.type === 'RelatedList' || node.type === 'LinkedRecords') {
     const model = models[String(props.reference)]
     if (!model) return
-    const many = node.type === 'ReferenceManyField'
+    const many = node.type === 'RelatedList'
     const by = many ? String(props.target) : model.primaryKey[0]!
     const source = ownName(text(props.source) ?? (many ? defaultSource : '')) ?? ''
     const filter = filterText(props.filter)

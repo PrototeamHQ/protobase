@@ -1,10 +1,11 @@
-import { dialogProblems, expandTrees, structureProblems, treeRegistry, type DialogModel, type DocumentModel, type LayoutNode, type PageModel, type TreeRegistry } from '@protobase/layout'
+import { dialogProblems, expandTrees, structureProblems, treeRegistry, type DialogModel, type DocumentModel, type LayoutNode, type PageModel, type ShellModel, type TreeRegistry } from '@protobase/layout'
 import type { BlockElementModel, LayoutItemModel, ListModel, ResourceModel, ViewModel } from '@protobase/schema'
 
 // The app's named trees (`tree()`) are gathered from every tree of the config as the server starts and expanded in
 // place, before any check, read plan or pruning sees the config, so /meta serves built-in blocks only. A use is checked
 // where it sits: a dialog in the record of each resource that opens it, a record page's blocks and a sidebar row in
-// their view's record, a list page in the page, a record page in its record, a document in its resource's.
+// their view's record, as does its focus tree, a list page in the page, a record page and a card in its record, a
+// create page in its form, a document in its resource's.
 
 export type ConfigTrees = {
   pages: PageModel[]
@@ -12,6 +13,7 @@ export type ConfigTrees = {
   dialogs: DialogModel[]
   views: ViewModel[]
   documents: DocumentModel[]
+  shell: ShellModel
 }
 
 // Each block tree of a view's record page, tabs, groups and a custom item's fallback included
@@ -44,8 +46,11 @@ const withCardTrees = (list: ListModel, expand: (tree: BlockElementModel) => Blo
 const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...[...config.pages, config.account].map((page) => page.tree),
   ...config.dialogs.map((dialog) => dialog.tree),
-  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...cardTrees(view)] as LayoutNode[]),
+  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : []), ...(view.record && 'tree' in view.record ? [view.record.tree] : []), ...cardTrees(view)] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
+  ...config.shell.topBar,
+  ...(config.shell.topBarEnd ?? []),
+  ...config.shell.banner,
 ]
 
 /**
@@ -68,7 +73,8 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
   }
   const page = (entry: PageModel) => {
     const at = `Page "${entry.name}"`
-    return { ...entry, tree: structure(at, entry.tree, expand(at, entry.tree), (tree) => structureProblems(tree)) }
+    const pageActions = new Set((entry.actions ?? []).map((action) => action.name))
+    return { ...entry, tree: structure(at, entry.tree, expand(at, entry.tree), (tree) => structureProblems(tree, undefined, { pageActions })) }
   }
   // A dialog is one tree, checked in each record that opens it
   const dialog = (entry: DialogModel) => {
@@ -77,24 +83,36 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     const at = `Dialog "${entry.name}"${first === undefined ? '' : ` on ${first}`}`
     return { ...entry, tree: structure(at, entry.tree, expand(at, entry.tree, first), dialogProblems) }
   }
+  // A create page holds no record yet, so its uses sit in its form alone
   const view = (entry: ViewModel): ViewModel => {
     const row = entry.nav?.recent?.row
     const layout = withTrees(entry.layout, (tree) => expand(`View "${entry.resource}" blocks`, tree, entry.resource))
     // A list page holds no record of its own, so its named trees sit in the page
     const listPage = entry.listPage && { listPage: expand(`View "${entry.resource}" listPage`, entry.listPage) }
     const recordPage = entry.recordPage && { recordPage: expand(`View "${entry.resource}" recordPage`, entry.recordPage, entry.resource) }
+    const createPage = entry.createPage && { createPage: expand(`View "${entry.resource}" createPage`, entry.createPage) }
     // A card's tree draws in the card's record
     const card = (tree: BlockElementModel) => expand(`View "${entry.resource}" card`, tree, entry.resource)
     const lists = { ...(entry.list && { list: withCardTrees(entry.list, card) }), ...(entry.lists && { lists: entry.lists.map((named) => (named.list ? { ...named, list: withCardTrees(named.list, card) } : named)) }) }
-    if (!row) return { ...entry, layout, ...listPage, ...recordPage, ...lists }
-    return { ...entry, layout, ...listPage, ...recordPage, ...lists, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
+    const record = entry.record && 'tree' in entry.record ? { ...entry.record, tree: expand(`View "${entry.resource}" focus tree`, entry.record.tree, entry.resource) } : entry.record
+    const expanded = { ...entry, layout, ...listPage, ...recordPage, ...createPage, ...lists, ...(record && { record }) }
+    if (!row) return expanded
+    return { ...expanded, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
   }
+  // The shell's trees place its own actions by name, as a page's place its own
+  const shellActions = new Set(config.shell.actions.map((action) => action.name))
   const expanded: ConfigTrees = {
     pages: config.pages.map(page),
     account: page(config.account),
     dialogs: config.dialogs.map(dialog),
     views: config.views.map(view),
     documents: config.documents.map((entry) => ({ ...entry, tree: expand(`Document "${entry.name}"`, entry.tree, entry.resource) })),
+    shell: {
+      ...config.shell,
+      topBar: config.shell.topBar.map((tree) => structure('Shell topBar', tree, expand('Shell topBar', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
+      topBarEnd: (config.shell.topBarEnd ?? []).map((tree) => structure('Shell topBarEnd', tree, expand('Shell topBarEnd', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
+      banner: config.shell.banner.map((tree) => structure('Shell banner', tree, expand('Shell banner', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
+    },
   }
   if (problems.length > 0) throw new Error(`The named trees do not fit where they are used:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   return expanded

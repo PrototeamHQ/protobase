@@ -1,6 +1,6 @@
-import { conditionProblems } from '@protobase/layout'
+import { conditionProblems, parseCondition } from '@protobase/layout'
 import { isRecordCondition, type ActionInputModel, type ActionRun, type CardPhotosModel, type GalleryModel, type ResourceModel, type ViewModel } from '@protobase/schema'
-import { actionInputErrors, addressErrors, builtInFieldTypes, addressPlaceholders, boardErrors, datesErrors, chartFields, displayFields, fieldRefsIn, hrefField, hrefPlaceholders, layoutItems, linkActionError, promptError, promptFields, textPlaceholders, updateSetErrors, viewOfList, withLookups } from '@protobase/schema/internal'
+import { actionInputErrors, addressErrors, builtInFieldTypes, addressPlaceholders, boardErrors, createValueFields, datesErrors, chartFields, displayFields, fieldRefsIn, hrefField, hrefPlaceholders, layoutItems, linkActionError, promptError, promptFields, textPlaceholders, updateSetErrors, viewOfList, withLookups } from '@protobase/schema/internal'
 import type { Registry } from './registry'
 import { cardFavoriteErrors, favoriteOwnerErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
@@ -15,6 +15,11 @@ import { relatedActionErrors, relatedButtonErrors, relatedSectionErrors } from '
 import { relatedColumnErrors } from './view-related-column'
 import { editableErrors } from './view-editable'
 import { actionWhenErrors, actionWhenFields } from './view-action-when'
+import { createActionErrors } from './view-create-action'
+import { updateNowErrors } from './view-update-now'
+import { iconFormatErrors } from './view-icon-format'
+import { relationChoicesErrors } from './view-relation-choices'
+import { fileSiblingsErrors } from './view-file-siblings'
 
 // The fields a link action takes from the record.
 const linkFields = (run: ActionRun | undefined) => (run?.kind !== 'link' ? [] : 'to' in run ? addressPlaceholders(run.to) : hrefPlaceholders(run.href))
@@ -22,6 +27,7 @@ const linkFields = (run: ActionRun | undefined) => (run?.kind !== 'link' ? [] : 
 // The fields an action sets or reads.
 const actionFields = (run: ActionRun | undefined) => {
   if (run?.kind === 'update') return Object.keys(run.values)
+  if (run?.kind === 'create') return createValueFields(run.values)
   if (run?.kind === 'ai') return [run.writes, ...promptFields(run.prompt ?? '')]
   return linkFields(run)
 }
@@ -40,7 +46,7 @@ const sensitiveErrors = (view: ViewModel, model: ResourceModel) => {
     ['a map', layoutItems(view.layout).flatMap((item) => (item.kind === 'map' ? [item.latitude, item.longitude] : []))],
     ['a gallery', layoutItems(view.layout).flatMap((item) => (item.kind === 'gallery' && item.image !== undefined ? [item.image] : []))],
     ['the recent records', view.nav?.recent?.status === undefined ? [] : [view.nav.recent.status]],
-    ['an action', view.actions.flatMap((action) => [...actionFields(action.run), ...actionWhenFields(action.when), ...(action.inputs ?? []).flatMap((input) => input.from ?? [])])],
+    ['an action', view.actions.flatMap((action) => [...actionFields(action.run), ...actionWhenFields(action.when), ...actionWhenFields(action.confirmWhen), ...(action.inputs ?? []).flatMap((input) => input.from ?? [])])],
   ]
   return uses.flatMap(([place, names]) => [...new Set(names.filter(sensitive))].map((name) => `sensitive field "${name}" cannot be in ${place}`))
 }
@@ -52,6 +58,15 @@ const valueLabelErrors = (view: ViewModel, model: ResourceModel) =>
     const field = model.fields[name]
     if (field?.type !== 'enum') return [`value labels of "${name}" need an enum field`]
     return Object.keys(hints.valueLabels).filter((value) => !field.enumValues?.includes(value)).map((value) => `value label "${value}" is not a value of "${name}"`)
+  })
+
+// Value descriptions say what an enum's values mean where a form offers them, and name only its values, as value labels do.
+const valueDescriptionErrors = (view: ViewModel, model: ResourceModel) =>
+  Object.entries(view.fields).flatMap(([name, hints]) => {
+    if (!hints.valueDescriptions) return []
+    const field = model.fields[name]
+    if (field?.type !== 'enum') return [`value descriptions of "${name}" need an enum field`]
+    return Object.keys(hints.valueDescriptions).filter((value) => !field.enumValues?.includes(value)).map((value) => `value description "${value}" is not a value of "${name}"`)
   })
 
 // Value colours fill an enum's badges and name only its values, as value labels do.
@@ -72,14 +87,18 @@ const waitingValueErrors = (view: ViewModel, model: ResourceModel) =>
     return hints.waitingValues.filter((value) => !field.enumValues?.includes(value)).map((value) => `waiting value "${value}" is not a value of "${name}"`)
   })
 
-// A currency names what a decimal amount is in, and a sign shows on a whole number, such as a stock change.
+// A currency names what a decimal amount is in, and a sign or a size in bytes shows on a whole number, such as a stock change.
 const numberHintErrors = (view: ViewModel, model: ResourceModel) =>
   Object.entries(view.fields).flatMap(([name, hints]) => {
     const field = model.fields[name]
     if (!field) return []
     const currency = hints.currency !== undefined && field.type !== 'decimal' ? [`currency of "${name}" needs a decimal field, not ${field.type}`] : []
-    const signed = hints.format === 'signed' && field.type !== 'integer' && field.type !== 'bigint' ? [`format('signed') of "${name}" needs an integer field, not ${field.type}`] : []
-    return [...currency, ...signed]
+    const whole = (hints.format === 'signed' || hints.format === 'bytes' || hints.format === 'decimal-bytes') && field.type !== 'integer' && field.type !== 'bigint' ? [`format('${hints.format}') of "${name}" needs an integer field, not ${field.type}`] : []
+    // A span of time is a count of milliseconds, whole or not
+    const duration = (hints.format === 'duration' || hints.format === 'seconds') && !['integer', 'bigint', 'decimal'].includes(field.type) ? [`format('${hints.format}') of "${name}" needs a number field of milliseconds, not ${field.type}`] : []
+    // Words in place of a badge are an enum's
+    const words = hints.format === 'text' && field.type !== 'enum' ? [`format('text') of "${name}" shows an enum in words, and "${name}" is ${field.type}`] : []
+    return [...currency, ...whole, ...duration, ...words]
   })
 
 // Only text runs over several lines, holds markdown or HTML or is an address to write, call or open, so a box that
@@ -131,7 +150,17 @@ const linkErrors = (view: ViewModel, model: ResourceModel, models: Record<string
 const opensErrors = (view: ViewModel, model: ResourceModel, models: Record<string, ResourceModel>, pages: ReadonlySet<string>, createPages: ReadonlySet<string>) => {
   const choices = view.recordOpens ?? []
   const where = (index: number) => (choices.length > 1 ? `recordOpens choice ${index + 1}` : 'recordOpens')
-  return choices.flatMap((to, index) => addressErrors(to, { models, pages, source: model, createPages }).map((error) => `${where(index)}: ${error}`))
+  const when = view.recordOpensWhen
+  // Its condition reads the record's own fields, which a link to the record knows, such as a search result's
+  const whenErrors = when === undefined ? [] : [...conditionProblems(when, view.resource, models), ...ownFieldErrors(when, model)].map((error) => `recordOpens when: ${error}`)
+  return [...whenErrors, ...choices.flatMap((to, index) => addressErrors(to, { models, pages, source: model, createPages }).map((error) => `${where(index)}: ${error}`))]
+}
+
+// The names a condition reads that are no field of the record itself, such as a relation's field, a count or the reader
+const ownFieldErrors = (when: string, model: ResourceModel) => {
+  const parsed = parseCondition(when)
+  if (!parsed.ok) return []
+  return parsed.paths.filter((path) => !Object.hasOwn(model.fields, path)).map((path) => `"${path}" is no field of ${model.name} itself; it reads only the record's own fields`)
 }
 
 // An AI action writes, through the API, a text or enum field of the record, from a prompt that reads fields it has.
@@ -154,6 +183,7 @@ const aiActionErrors = (view: ViewModel, model: ResourceModel) =>
 const checklistFromError = (input: ActionInputModel, model: ResourceModel) => {
   if (input.from === undefined) return []
   const field = model.fields[input.from]
+  if (input.kind === 'text') return field ? [] : [`input "${input.name}" starts from field "${input.from}", which ${model.name} does not have`]
   if (!field) return [`input "${input.name}" takes its boxes from field "${input.from}", which ${model.name} does not have`]
   return field.type === 'json' ? [] : [`input "${input.name}" takes its boxes from field "${input.from}", which is no JSON field`]
 }
@@ -166,7 +196,7 @@ const inputErrors = (view: ViewModel, model: ResourceModel, models: Record<strin
     if (!inputs) return update.map((error) => `action "${name}": ${error}`)
     const errors = [
       ...update,
-      ...(run && run.kind !== 'update' ? [`inputs need a handler, and a${run.kind === 'ai' ? 'n' : ''} ${run.kind} action has none`] : []),
+      ...(run && run.kind !== 'update' && run.kind !== 'create' ? [`inputs need a handler, and a${run.kind === 'ai' ? 'n' : ''} ${run.kind} action has none`] : []),
       ...actionInputErrors(inputs),
       ...inputs.flatMap((input) => (input.resource !== undefined && !models[input.resource] ? [`input "${input.name}" picks from resource "${input.resource}", which the app does not have`] : [])),
       ...inputs.flatMap((input) => checklistFromError(input, model)),
@@ -229,14 +259,20 @@ const galleryErrors = (item: GalleryModel, resource: string, model: ResourceMode
   ]
 }
 
-// A record condition on a section, related table or sidebar names fields the record has and resources the app has.
+// A record condition on a section, related table, sidebar or tab names fields the record has and resources the app has.
 const conditionErrors = (view: ViewModel, models: Record<string, ResourceModel>) =>
-  layoutItems(view.layout).flatMap((item) => {
-    if (item.kind !== 'section' && item.kind !== 'sidebar' && item.kind !== 'related') return []
+  [...layoutItems(view.layout), ...view.layout.filter((item) => item.kind === 'tab')].flatMap((item) => {
+    if (item.kind !== 'section' && item.kind !== 'sidebar' && item.kind !== 'related' && item.kind !== 'tab') return []
     if (!isRecordCondition(item.when)) return []
     const place = item.kind === 'sidebar' ? 'sidebar' : `${item.kind} "${item.title}"`
     return conditionProblems(item.when, view.resource, models).map((error) => `${place}: ${error}`)
   })
+
+// Each tab opens at an address of its own: two that a parameter and value, or a title, open alike would be one
+const tabAddressErrors = (view: ViewModel) => {
+  const addresses = view.layout.flatMap((item) => (item.kind === 'tab' ? [{ title: item.title, at: item.param === undefined ? `tab=${item.title}` : `${item.param}=${item.value ?? item.title}` }] : []))
+  return addresses.flatMap(({ title, at }, index) => (addresses.findIndex((other) => other.at === at) < index ? [`tab "${title}" opens at ?${at}, as another tab does`] : []))
+}
 
 // The list of the records a relation points at asks for them by their key, so it must be a single column.
 const listOfErrors = (model: ResourceModel, name: string, models: Record<string, ResourceModel>) => {
@@ -302,7 +338,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {

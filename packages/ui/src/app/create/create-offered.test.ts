@@ -19,4 +19,9 @@ describe('createOffered', () => {
     expect(createOffered(paged, { 'new-app': {} }, refused)).toBe(true)
     expect(createOffered(paged, {}, allowed)).toBe(false)
   })
+
+  it('offers a create form that posts to a function to whoever /meta gives it, whatever the resource\'s access', () => {
+    const calling = { ...plain, createPage: { type: 'CreatePage', props: { call: 'set_up_app' }, children: [] } }
+    expect(createOffered(calling, {}, refused)).toBe(true)
+  })
 })

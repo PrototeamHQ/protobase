@@ -1,3 +1,5 @@
+import { bytesText, byteUnitsOf } from './bytes-format'
+import { timeSpanText } from './duration-format'
 import type { BooleanFieldProps, DateFieldProps, NumberFieldProps } from './inline-fields'
 
 // How the field components turn a value into text, as react-admin's do (packages/ra-ui-materialui/src/field), shared
@@ -13,8 +15,13 @@ export const isEmptyFieldValue = (type: string, value: unknown) => {
 /** A value as `TextField` shows it: text as it is, anything else as its string; an object as JSON. */
 export const textFieldText = (value: unknown) => (typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value))
 
-/** A number as `NumberField` shows it, a numeric string read as its number first. */
-export const numberFieldText = (value: unknown, { locales, options }: Pick<NumberFieldProps, 'locales' | 'options'>, locale?: string) => {
+/** A number as `NumberField` shows it, a numeric string read as its number first; with `format`, as that format writes it. */
+export const numberFieldText = (value: unknown, { locales, options, format }: Pick<NumberFieldProps, 'locales' | 'options' | 'format'>, locale?: string) => {
+  const shownIn = Array.isArray(locales) ? locales[0] : (locales ?? locale)
+  const units = byteUnitsOf(format)
+  if (units) return bytesText(value, shownIn, units)
+  const span = timeSpanText(format, value, shownIn)
+  if (span !== undefined) return span
   const number = typeof value === 'string' && value !== '' && !Number.isNaN(Number(value)) ? Number(value) : value
   return typeof number === 'number' ? number.toLocaleString(locales ?? locale, options) : String(number)
 }
@@ -24,8 +31,8 @@ export type DateTextInput = {
   locale?: string
   /** Now, in milliseconds, which `format="relative"` counts from. */
   now: number
-  /** How long ago a moment was, in seconds (negative for one to come), as the client words it. */
-  relative: (seconds: number) => string
+  /** How long ago a moment was, in seconds (negative for one to come), as the client words it; `short` in its narrow words, such as "12 min ago". */
+  relative: (seconds: number, style?: 'short') => string
 }
 
 /** The options a date is written in when none are given: a date-only value's in UTC, so no time zone moves its day. */
@@ -37,6 +44,7 @@ export const dateFieldText = (value: unknown, props: Pick<DateFieldProps, 'showD
   // An unparseable value, such as `'soon'`, gives an invalid date, which no formatter takes
   if (!date || Number.isNaN(date.getTime())) return ''
   if (props.format === 'relative') return input.relative(Math.round((input.now - date.getTime()) / 1000))
+  if (props.format === 'relative-short') return input.relative(Math.round((input.now - date.getTime()) / 1000), 'short')
   const { showDate = true, showTime = false, options } = props
   const locales = props.locales ?? input.locale
   if (showDate && showTime) return date.toLocaleString(locales, options)
@@ -52,14 +60,16 @@ export const booleanFieldText = (value: boolean, props: Pick<BooleanFieldProps, 
 const safeSchemes = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 
 /**
- * The address `UrlField` links to: one with an `http:`, `https:`, `mailto:` or `tel:` scheme, or a path on the app's
- * own origin; `undefined` for any other, which then shows as text.
+ * The address `UrlField` and a `Link`'s `href` link to: one with an `http:`, `https:`, `mailto:` or `tel:` scheme, one
+ * of the app's declared `schemes` (`cursor`), or a path on the app's own origin; `undefined` for any other, which then
+ * shows as text.
  */
-export const safeFieldUrl = (value: string): string | undefined => {
+export const safeFieldUrl = (value: string, schemes: readonly string[] = []): string | undefined => {
   // Browsers drop leading control characters and spaces, and tabs and newlines anywhere, before reading the scheme
   // eslint-disable-next-line no-control-regex
   const read = value.replace(/^[\u0000- ]+/, '').replace(/[\t\n\r]/g, '')
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(read)?.[1]
   if (scheme === undefined) return read.startsWith('/') || !read.includes(':') ? value : undefined
-  return safeSchemes.has(`${scheme.toLowerCase()}:`) ? value : undefined
+  const lower = scheme.toLowerCase()
+  return safeSchemes.has(`${lower}:`) || schemes.includes(lower) ? value : undefined
 }

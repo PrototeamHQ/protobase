@@ -9,7 +9,7 @@ export type { DiffNotes } from './diff-notes'
  * and new side by side on wider screens. Text that is no patch shows as it is.
  */
 export type DiffProps = InlineFieldProps & {
-  /** Inside a list of records, such as a `ReferenceManyField` of review comments: each record a note drawn under the line it names. */
+  /** Inside a list of records, such as a `RelatedList` of review comments: each record a note drawn under the line it names. */
   notes?: DiffNotes
 }
 

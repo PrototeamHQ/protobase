@@ -62,7 +62,7 @@ A key of a namespace is written `<ns>:<key>`, `invoices:send.title`, or as `send
 
 ### Labels
 
-A view's labels take their key from where they sit, under `resources.<resource>` of the default namespace: `names.singular` and `names.plural`, `help`, `fields.<field>.label`, `.help` and `.values.<value>`, `layout.<index>.title`, `.help` and `.empty` (a tab's items under `layout.<index>.items.<index>`), and `actions.<action>.label` and `.confirm`; a resource's [checks](/reference/data-config/#checks-the-database-makes) take `checks.<name>.label`, whose values the app fills from the record. A label the translations leave out shows as the view writes it.
+A view's labels take their key from where they sit, under `resources.<resource>` of the default namespace: `names.singular` and `names.plural`, `help`, `fields.<field>.label`, `.help`, `.iconLabel` and `.values.<value>`, `layout.<index>.title`, `.help` and `.empty` (a tab's items under `layout.<index>.items.<index>`), and `actions.<action>.label` and `.confirm`; a resource's [checks](/reference/data-config/#checks-the-database-makes) take `checks.<name>.label`, whose values the app fills from the record. A label the translations leave out shows as the view writes it.
 
 ```json title="locales/nl/translation.json"
 {

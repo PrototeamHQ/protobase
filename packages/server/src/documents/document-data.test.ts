@@ -22,7 +22,7 @@ const fakeRecords = () => {
 }
 
 const invoice = { id: 7, number: 'INV-7', clientId: 3 }
-const linesList = node('ReferenceManyField', { reference: 'invoice_lines', target: 'invoiceId', sort: ['id'] }, node('RecordsIterator', {}, node('TextField', { source: 'description' })))
+const linesList = node('RelatedList', { reference: 'invoice_lines', target: 'invoiceId', sort: ['id'] }, node('RecordRepeater', {}, node('TextField', { source: 'description' })))
 const tree = node('Document', { resource: 'invoices' }, linesList)
 
 describe('documentData', () => {
@@ -84,7 +84,7 @@ describe('documentData', () => {
       const size = Math.min(10, Number(params.page_size ?? 10))
       return { items: clientInvoices.slice(start, start + size), next_page_token: start + size < clientInvoices.length ? String(start + size) : '' } as never
     }
-    const others = node('ReferenceField', { source: 'clientId', reference: 'clients' }, node('ReferenceManyField', { reference: 'invoices', target: 'clientId', perPage: 5 }, node('RecordsIterator', {}, node('TextField', { source: 'number' }))))
+    const others = node('LinkedRecord', { source: 'clientId', reference: 'clients' }, node('RelatedList', { reference: 'invoices', target: 'clientId', perPage: 5 }, node('RecordRepeater', {}, node('TextField', { source: 'number' }))))
     const plan = documentPlan(node('Document', { resource: 'invoices' }, others), models, 'invoices')
     const data = await documentData({ records: { list, aggregate: async () => ({ groups: [] }) as never, get: async () => Promise.reject(new Error('not read on its own')) }, models, plan, resource: 'invoices', record: invoice })
     const client = data.rows('/children/0', data.scope)[0]!

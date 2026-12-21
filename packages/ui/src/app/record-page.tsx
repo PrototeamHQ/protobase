@@ -1,24 +1,26 @@
 import { Check } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Fragment, useEffect, type ReactElement } from 'react'
+import { Fragment, useEffect, useId, useMemo, useState, type ReactElement } from 'react'
 import { isApiError } from '@protobase/client'
+import { defaultRecordPage, type LayoutNode } from '@protobase/layout'
 import { type LayoutItemModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { usePauseFocusRefresh } from '../data/focus-refresh'
 import { keys } from '../data/query-keys'
 import { useOpenedRecord, type LiveRecord } from '../data/use-record'
 import { displayValue, valueTitle } from '../live/display-value'
-import { fromDraft, isRequiredOnEdit, toDraft } from '../live/field-values'
+import { fromDraft, isEditable, isRequiredOnEdit, toDraft } from '../live/field-values'
 import { auditField } from '../live/audit-fields'
 import { humanize } from '../live/naming'
 import { useRecordTitle } from './titles/record-titles'
 import { Button, buttonClass } from '../primitives/button'
 import { Skeleton } from '../primitives/skeleton'
 import { cn } from '../lib/cn'
-import { Field, GroupSection, KeyFacts, MetadataCard, RecordHeader, RecordTabs, Section, SpecTable } from '../record-view'
+import { Field, GroupSection, KeyFacts, MetadataCard, RecordHeader, RecordTabs, recordTabId, Section, SpecTable } from '../record-view'
 import { ErrorBanner } from './error-banner'
 import { CustomSection } from './custom-section'
 import { ConversationPage } from './conversation-page/conversation-page'
 import { FullAreaRecord } from './full-area-record'
+import { FrameRecordPage } from './frames/frame-record-page'
 import { RecordFocusPage } from './focus/record-focus-page'
 import { openedAddress } from './opened-address'
 import { RecordOpens } from './record-opens'
@@ -26,10 +28,10 @@ import { MapSection } from './map/map-section'
 import { RecordChartSection } from './record-chart/record-chart-section'
 import { RecordTrendSection } from './record-trend/record-trend-section'
 import { RecordActions } from './pages/record-actions'
-import type { LayoutRecord } from './pages/record-scope'
+import { RootRecordScope, type LayoutRecord } from './pages/record-scope'
 import { FieldEditor, showsValue } from './field-editor'
 import { groupOpen, toggledOpen } from './group-open'
-import { attentionTab, shownTab, splitTabs } from './record-tabs'
+import { attentionTab, goneTab, shownTab, splitTabs, tabAt, type TabAt } from './record-tabs'
 import { isWideField, shownWidget } from './field-types/shown-widget'
 import { WidgetPart } from './field-types/widget-part'
 import { useProjectUi } from './pages/project-ui'
@@ -59,6 +61,8 @@ import { useFocusFirstInvalid } from './use-focus-first-invalid'
 import { useRelatedRecords } from './use-related-records'
 import { IncomingCard } from './incoming-card'
 import { isChosen, keyValue } from './create/create-values'
+import { RecordFormProvider, type FieldShown, type RecordForm } from './create/record-form'
+import { isAnswer } from './state/form-state-store'
 import { RelatedSection } from './related-section'
 import { relatedValue } from './related-value'
 import { GroupCount } from './group-count'
@@ -77,28 +81,18 @@ import { jsonSummary } from '../live/json-summary'
 import { contactFormat } from '../live/contact-links'
 import { text as appText } from './messages'
 import { text } from './record-messages'
+import { layoutFor } from './record-layout'
+import { useRecordPageReads } from './record-reads/use-record-page-reads'
+import { mainReads } from './record-page-blocks/main-reads'
+import { ChangeHostProvider } from './change-rules/change-host'
+import { RecordPageScope, type RecordPageValue } from './record-page-blocks/record-page-context'
+import { RenderNode } from './pages/render-node'
 import { RecordSkeleton } from './record-skeleton'
 import { ComposerSection, RecordLines } from './record-sections'
 import { FileViewerPage, viewedField } from './file-viewers/file-viewer-page'
 import { DocumentPage } from './file-viewers/document-page'
 import { viewedDocument } from './file-viewers/viewed-document'
 import { PageStateStores } from './state/page-state'
-
-const hidden = (model: ResourceModel, name: string) => name === model.tenant || model.primaryKey.includes(name)
-
-/**
- * The view's layout, or one section with the editable fields when the view has none, then History when the resource
- * keeps it and Comments when it takes them. The read view, which is all a user who may only read the resource gets,
- * shows every field: the record rather than what can be changed.
- */
-const layoutFor = (model: ResourceModel, view: ViewModel | undefined, read: boolean): LayoutItemModel[] => {
-  if (view && view.layout.length > 0) return view.layout
-  // A write-only field is edited only where the view's layout names it
-  const shown = Object.values(model.fields).filter((field) => !hidden(model, field.name) && !field.writeOnly)
-  const editable = shown.filter((field) => !field.readOnly)
-  const fields = (editable.length > 0 && !read ? editable : shown).map((field) => field.name)
-  return [{ kind: 'section', title: text('details'), fields }, ...(model.history ? [{ kind: 'history' as const, title: text('history') }] : []), ...(model.comments ? [{ kind: 'comments' as const, title: text('comments') }] : [])]
-}
 
 /**
  * A record's page. The state its blocks read, `@action`, `@read` and `@dialog`, is held around the whole page, so the
@@ -116,6 +110,11 @@ const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKe
   const ui = useProjectUi()
   const model = resources[resource]
   const record = useOpenedRecord(resource, recordKey)
+  // The standard page's related sections, history and comments read in one wave with the record, unless the address
+  // opens a file or a document, or the view's record page is another
+  const at = address?.kind === 'record' ? address : undefined
+  const standardPage = at?.file === undefined && at?.document === undefined && (at?.standard === true || (views[resource]?.record === undefined && views[resource]?.recordOpens === undefined))
+  useRecordPageReads(standardPage ? model : undefined, { recordKey, ...(at?.tab !== undefined && { tab: at.tab }), ...(at?.params && { params: at.params }), ...(at?.open && { open: at.open }) })
   if (!model) return <Notice title={appText('notFound')}>{appText('noResource', { name: resource })}</Notice>
   if (record.isPending) return <RecordSkeleton />
   if (record.error) return <div className="p-8">{isApiError(record.error) && record.error.status === 404 ? <RecordNotFound model={model} recordKey={recordKey} /> : <ErrorBanner title={text('couldNotLoad')} error={record.error} />}</div>
@@ -124,7 +123,7 @@ const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKe
   const standard = <LoadedRecord key={record.isPlaceholderData ? 'preview' : 'loaded'} model={model} recordKey={recordKey} stored={record.data} preview={record.isPlaceholderData} />
   // A file the address opens shows in the viewer for its type, once the whole record has its link
   const loaded = address?.kind === 'record' && !record.isPlaceholderData ? address : undefined
-  const opened = loaded?.file === undefined ? undefined : viewedField(ui, model, record.data.record, loaded.file)
+  const opened = loaded?.file === undefined ? undefined : viewedField(ui, model, record.data.record, loaded.file, views[resource]?.fields[loaded.file])
   const document = loaded?.document === undefined ? undefined : viewedDocument(ui, documents?.[resource] ?? [], record.data.record, loaded.document)
   // Back leads to the page whose file links open viewers: the standard page, also on a view whose record page is another
   const ownPage = views[resource]?.recordOpens !== undefined || views[resource]?.record !== undefined
@@ -135,7 +134,7 @@ const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKe
   const opens = views[resource]?.recordOpens
   if (opens && !standardAsked) {
     if (record.isPlaceholderData) return <RecordSkeleton />
-    const to = openedAddress(opens, record.data.record)
+    const to = openedAddress(opens, record.data.record, views[resource]?.recordOpensWhen)
     if (to) return <RecordOpens to={to} />
   }
   const page = views[resource]?.record
@@ -144,6 +143,7 @@ const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKe
   if (record.isPlaceholderData) return <RecordSkeleton />
   const { record: fields, etag, permissions } = record.data
   if ('conversation' in page) return <ConversationPage key={recordKey} page={page.conversation} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
+  if ('frame' in page) return <FrameRecordPage key={recordKey} page={page} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
   if ('surface' in page || page.focus) return <RecordFocusPage model={model} recordKey={recordKey} stored={record.data} page={page} standard={standard} />
   return <FullAreaRecord component={page.component} scope={{ model, record: fields, key: recordKey, etag, permissions }} standard={standard} />
 }
@@ -165,8 +165,12 @@ type LoadedRecordProps = {
   preview: boolean
 }
 
-const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) => {
+// The record page's state, and the parts of the page its blocks place: what `LoadedRecord` holds for its tree
+const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordProps): RecordPageValue => {
   const meta = useAdminMeta()
+  // What the sites its blocks connect answered, by name, for as long as the page is open
+  const [answers, setAnswers] = useState<Readonly<Record<string, unknown>>>({})
+  const tabPanel = useId()
   const { address, go } = useAppAddress()
   const view = meta.views[model.name]
   const title = useRecordTitle()(model, view, stored.record, recordKey)
@@ -198,11 +202,12 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
   usePauseFocusRefresh(editor.dirty)
   const openGroups = address?.kind === 'record' ? address.open : undefined
   const atEdit = address?.kind === 'record' && address.edit === true
-  const addressedTab = address?.kind === 'record' ? address.tab : undefined
+  // The tab the address opens, by its title or a parameter the view names for it, with the page's other parameters
+  const addressedTab: TabAt = address?.kind === 'record' ? { ...(address.tab && { tab: address.tab }), ...(address.params && { params: address.params }) } : {}
   // The standard page of a view whose record page is the app's own component stays the standard page as it changes
   const standard = address?.kind === 'record' && address.standard === true
-  const recordAt = (open: readonly string[] = [], edit = false, tab?: string) =>
-    ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...(tab && { tab }), ...(standard && { standard }) })
+  const recordAt = (open: readonly string[] = [], edit = false, at: TabAt = {}) =>
+    ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...at, ...(standard && { standard }) })
   // Edit, Cancel and the save keep the groups the person opened and the tab they are on
   const readAddress = recordAt(openGroups, false, addressedTab)
   const editAddress = recordAt(openGroups, true, addressedTab)
@@ -237,16 +242,21 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
   }
   const { fields: fieldTypes } = useProjectUi()
   // The items and fields meant only for the form, or only for reading the record, show only there
-  const scope: LayoutRecord = { model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }
-  const layout = useShownLayout(layoutFor(model, view, shown === 'read'), scope, editing, preview)
+  const scope = useMemo((): LayoutRecord => ({ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }), [model, stored, recordKey])
+  const declared = layoutFor(model, view, shown === 'read')
+  const layout = useShownLayout(declared, scope, editing, preview)
+  const reads = useMemo(() => mainReads(layout), [layout])
   const { before, tabs, after } = splitTabs(layout)
   const tab = shownTab(tabs, addressedTab)
+  // A tab the address names that is no longer there, such as a deleted branch or one whose condition fails, is said
+  // over the first tab, in the words of the tabs the view declares
+  const gone = goneTab(splitTabs(declared).tabs, tabs, addressedTab)
   const needsAttention = (name: string) => editing && (editor.errors[name] !== undefined || editor.conflicts[name] !== undefined)
   // A turned-down save moves to the first tab that holds a field to put right, where the form then focuses it
   useEffect(() => {
     if (editor.rejections === 0) return
     const target = attentionTab(tabs, tab, needsAttention)
-    if (target) go(recordAt(openGroups, atEdit, target === tabs[0] ? undefined : target.title), { replace: true })
+    if (target) go(recordAt(openGroups, atEdit, tabAt(tabs, target, addressedTab)), { replace: true })
   }, [editor.rejections])
   const sidebarFields = layout.flatMap((item) => (item.kind === 'sidebar' ? item.fields : []))
   const updatedAt = auditField(model, 'updated')
@@ -262,13 +272,13 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
     </ValueBadge>
   )
 
-  const fieldView = (name: string) => {
+  const fieldView = (name: string, own: FieldShown = {}) => {
     const field = model.fields[name]
     const access = fieldAccess(stored.permissions, name)
     if (!field || access === 'hidden') return null
     const conflict = editor.conflicts[name]
     const target = pickTarget(name)
-    const label = hint(name)?.label ?? humanize(name)
+    const label = own.label ?? hint(name)?.label ?? humanize(name)
     const problem = editor.errors[name]
     const locked = shown !== 'form' || access === 'read'
     return (
@@ -278,7 +288,7 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
         name={name}
         label={label}
         required={shown === 'form' && access !== 'read' && isRequiredOnEdit(field)}
-        help={fieldHelp(hint(name), view, editing)}
+        help={own.help ?? fieldHelp(hint(name), view, editing)}
         error={problem && fieldMessage(field, label, problem)}
         wide={isWideField(fieldTypes, field, hint(name))}
         readOnly={showsValue(field, hint(name), locked, Boolean(target))}
@@ -296,13 +306,14 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
             stored={stored.record[name]}
             relationLabel={chosen.labels[name]}
             relationTo={chosen.addresses[name]}
-            relationPicker={target && { target, view: meta.views[target.name] }}
+            relationPicker={target && { target, view: meta.views[target.name], form: editor.value }}
             locked={locked}
             invalid={Boolean(editor.errors[name])}
             reveal={field.sensitive && !field.writeOnly ? () => client.reveal(model.name, recordKey, name) : undefined}
             resource={model.name}
             record={stored.record}
             linkText={hint(name)?.format === 'url' ? linkTextOf(model, view, name, stored.record, related.labels) : undefined}
+            {...(own.control && { control: own.control })}
             onChange={(next) => pick(name, next)}
           />
         ) : (
@@ -350,6 +361,35 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
 
   const save = async () => {
     if ((await editor.save()) && leavesForm) go(readAddress, { replace: true })
+  }
+
+  // The record's form, which a `FieldInput` in the page's blocks draws a field of: its value, and its editor while the
+  // record is edited. A connected site's answer is `@data.<name>` for the blocks; a file's and a site's answers fill
+  // only a create page's form, which alone takes a FileInput.
+  const notOnRecordPage = () => {
+    throw new Error('A record page takes no FileInput, and a site it connects fills no field: only a create page does')
+  }
+  const recordForm: RecordForm = {
+    // The record with what is typed into it: the relations chosen, and each field the form edits as the value it stands for
+    values: { ...drafted, ...Object.fromEntries(Object.values(model.fields).flatMap((field) => (isEditable(field, hint(field.name)) ? [[field.name, fromDraft(field, editor.value(field.name))]] : []))) },
+    data: answers,
+    refused: new Set(Object.keys(editor.errors)),
+    input: fieldView,
+    answered: (name, answer) => setAnswers((current) => ({ ...current, [name]: answer })),
+    fill: notOnRecordPage,
+  }
+  // What `@form.<state>` reads while the record is edited: a field the server refused, a change not saved, its save
+  const editable = Object.values(model.fields).filter((field) => isEditable(field, hint(field.name)))
+  recordForm.state = {
+    filled: true,
+    answered: editable.every((field) => isAnswer(recordForm.values[field.name])),
+    valid: Object.keys(editor.errors).length === 0,
+    dirty: editor.dirty,
+    sending: editor.saving,
+    failed: Object.keys(editor.errors).length > 0,
+    sent: editor.phase === 'saved',
+    errors: Object.fromEntries(Object.entries(editor.errors).map(([name, error]) => [name, typeof error === 'string' ? error : String((error as { message?: unknown }).message ?? '')])),
+    has: Object.fromEntries(editable.map((field) => [field.name, isAnswer(recordForm.values[field.name])])),
   }
 
   // Edit and Delete are actions like the view's own, in the rail; Save leads the sidebar, above them
@@ -413,11 +453,12 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
     return [
       <Section key={item.title} title={item.title} help={helpShown(item.helpWhen, view, editing) ? item.help : undefined}>
         {facts ? (
-          <KeyFacts facts={fields.map((name) => ({ label: readRow(name).label, value: readRow(name).value, icon: namedIcon(hint(name)?.icon) }))} />
+          // A boolean the view shows as an icon draws that icon in its value, so not again above it
+          <KeyFacts facts={fields.map((name) => ({ label: readRow(name).label, value: readRow(name).value, icon: hint(name)?.format === 'icon' ? undefined : namedIcon(hint(name)?.icon) }))} />
         ) : shown === 'read' ? (
           <SpecTable rows={fields.map(readRow)} />
         ) : (
-          <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">{fields.map(fieldView)}</div>
+          <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">{fields.map((name) => fieldView(name))}</div>
         )}
       </Section>,
     ]
@@ -430,77 +471,107 @@ const LoadedRecord = ({ model, recordKey, stored, preview }: LoadedRecordProps) 
     return <CustomSection key={`custom:${index}`} item={item} scope={scope} fallback={item.fallback && <>{fallbackEntries(item).map(([entry, at]) => sidebarCard(entry, at))}</>} />
   }
 
-  return (
-    // The preview looks as the loaded form will, but takes no input: typing there would be lost when the record loads
-    <div ref={fieldsRef} className="flex flex-1 flex-col" inert={preview}>
-      {remove.dialogs}
-      <div className="flex-1">
-        <div className={cn(view?.recordWidth !== 'full' && 'mx-auto max-w-[1100px]', 'px-4 pb-8 pt-6 md:px-10 md:py-8')}>
-          <RecordHeader title={title} badge={badge} />
-          {editor.message && <div className="mt-4"><ErrorBanner title={text('notSaved')} error={new Error(editor.message)} /></div>}
-          {editor.linesConflict && (
-            <div className="mt-4">
-              <ErrorBanner title={text('linesChanged')} error={new Error(text('linesReloaded'))} />
-            </div>
-          )}
-          {shown !== 'form' && offersEdit && editor.dirty && (
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border bg-surface px-3 py-2" role="status">
-              <span>{text('unsavedKept')}</span>
-              <span className="flex gap-2">
-                <AppLink to={editAddress} className={buttonClass({ size: 'sm' })}>{text('continueEditing')}</AppLink>
-                <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
-              </span>
-            </div>
-          )}
-          {shown === 'form' && editor.restored && (
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border bg-surface px-3 py-2" role="status">
-              <span>{text('unsavedRestored')}</span>
-              <span className="flex gap-2">
-                <Button size="sm" onClick={editor.dismissRestored}>{text('keep')}</Button>
-                <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
-              </span>
-            </div>
-          )}
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_300px] md:gap-12">
-            <div className="divide-y divide-border">
-              {before.flatMap(mainItem)}
-              {tab && (
-                <RecordTabs tabs={tabs.map((each, index) => ({ title: each.title, to: recordAt(openGroups, atEdit, index === 0 ? undefined : each.title), current: each === tab }))} />
-              )}
-              {tab && (
-                <div key={`tab:${tab.title}`} className="divide-y divide-border">
-                  {tab.items.flatMap(mainItem)}
-                </div>
-              )}
-              {after.flatMap(mainItem)}
-            </div>
-            {/* Beside the main column the sidebar stays in view below the top bar, and scrolls on its own when taller than the window */}
-            <aside className="space-y-4 md:sticky md:top-[var(--pb-sticky-top,0px)] md:max-h-[calc(100dvh-var(--pb-sticky-top,0px)-var(--pb-sticky-bottom,0px))] md:self-start md:overflow-y-auto md:pb-4 md:pt-8">
-              {formControls && <div className="hidden flex-col items-center gap-2 md:flex">{formControls}</div>}
-              {!preview && <RecordActions model={model} stored={stored} recordKey={recordKey} edit={offersEdit ? editAddress : undefined} onDelete={startDelete} />}
-              {firstSidebar === -1 && summary}
-              {layout.map((item, index) => {
-                if ((item.kind === 'custom' || item.kind === 'map') && item.sidebar && !preview) return sidebarCard(item, index)
-                return index === firstSidebar ? <Fragment key="summary">{summary}</Fragment> : null
-              })}
-              {/* The record's timestamps, but for those the Summary shows already */}
-              <MetadataCard
-                title={text('details')}
-                rows={[auditField(model, 'created'), updatedAt].flatMap((name) => {
-                  const field = name ? model.fields[name] : undefined
-                  if (!name || !field || !visible(name) || sidebarFields.includes(name)) return []
-                  return [{ label: hint(name)?.label ?? humanize(name), value: known(name) ? <span title={valueTitle(field, stored.record[name], undefined, hint(name))}>{displayValue(field, stored.record[name], hint(name))}</span> : <Skeleton className="h-4 w-24" /> }]
-                })}
-              />
-              {!preview && <IncomingCard model={model} recordKey={recordKey} layout={layout} />}
-            </aside>
+  const timestamps = (
+    // The record's timestamps, but for those the Summary shows already
+    <MetadataCard
+      title={text('details')}
+      rows={[auditField(model, 'created'), updatedAt].flatMap((name) => {
+        const field = name ? model.fields[name] : undefined
+        if (!name || !field || !visible(name) || sidebarFields.includes(name)) return []
+        return [{ label: hint(name)?.label ?? humanize(name), value: known(name) ? <span title={valueTitle(field, stored.record[name], undefined, hint(name))}>{displayValue(field, stored.record[name], hint(name))}</span> : <Skeleton className="h-4 w-24" /> }]
+      })}
+    />
+  )
+
+  return {
+    fieldsRef,
+    preview,
+    dialogs: remove.dialogs,
+    width: view?.recordWidth,
+    formControls,
+    title: <RecordHeader title={title} badge={badge} />,
+    notices: (
+      <>
+        {editor.message && <div className="mt-4"><ErrorBanner title={text('notSaved')} error={new Error(editor.message)} /></div>}
+        {editor.linesConflict && (
+          <div className="mt-4">
+            <ErrorBanner title={text('linesChanged')} error={new Error(text('linesReloaded'))} />
           </div>
-        </div>
-      </div>
-      {/* On a mobile screen the form's controls stay in view below the record, above the shell's bottom bar */}
-      {formControls && (
-        <div className="sticky bottom-[var(--pb-sticky-bottom,0px)] z-20 flex shrink-0 items-center gap-2 border-t bg-background p-3 md:hidden">{formControls}</div>
-      )}
-    </div>
+        )}
+        {shown !== 'form' && offersEdit && editor.dirty && (
+          <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border bg-surface px-3 py-2" role="status">
+            <span>{text('unsavedKept')}</span>
+            <span className="flex gap-2">
+              <AppLink to={editAddress} className={buttonClass({ size: 'sm' })}>{text('continueEditing')}</AppLink>
+              <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
+            </span>
+          </div>
+        )}
+        {shown === 'form' && editor.restored && (
+          <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border bg-surface px-3 py-2" role="status">
+            <span>{text('unsavedRestored')}</span>
+            <span className="flex gap-2">
+              <Button size="sm" onClick={editor.dismissRestored}>{text('keep')}</Button>
+              <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
+            </span>
+          </div>
+        )}
+      </>
+    ),
+    main: (
+      <>
+        {before.flatMap(mainItem)}
+        {tab && gone !== undefined && (
+          <p role="status" className="rounded-md border bg-surface px-3 py-2 text-body">
+            {gone}
+          </p>
+        )}
+        {tab && (
+          <RecordTabs {...(view?.tabStrip && { strip: view.tabStrip })} panel={tabPanel} tabs={tabs.map((each) => ({ title: each.title, to: recordAt(openGroups, atEdit, tabAt(tabs, each, addressedTab)), current: each === tab }))} />
+        )}
+        {tab && (
+          <div key={`tab:${tab.title}`} id={tabPanel} role="tabpanel" aria-labelledby={recordTabId(tabPanel, tabs.indexOf(tab))} className="divide-y divide-border">
+            {tab.items.flatMap(mainItem)}
+          </div>
+        )}
+        {after.flatMap(mainItem)}
+      </>
+    ),
+    actions: !preview && <RecordActions model={model} stored={stored} recordKey={recordKey} edit={offersEdit ? editAddress : undefined} onDelete={startDelete} />,
+    summary: (
+      <>
+        {firstSidebar === -1 && summary}
+        {layout.map((item, index) => {
+          if ((item.kind === 'custom' || item.kind === 'map') && item.sidebar && !preview) return sidebarCard(item, index)
+          return index === firstSidebar ? <Fragment key="summary">{summary}</Fragment> : null
+        })}
+      </>
+    ),
+    timestamps,
+    incoming: !preview && <IncomingCard model={model} recordKey={recordKey} layout={layout} />,
+    form: recordForm,
+    // A change rule's dialog sets the new value and its fields in the form, which Save sends; its calls run on no form's save
+    changes: { model, record: recordForm.values, write: (drafts) => Object.entries(drafts).forEach(([name, value]) => pick(name, value)) },
+    scope,
+    mainReads: reads,
+  }
+}
+
+/** The standard record page: its tree, as /meta serves it on the view, drawn around the record's state. */
+const LoadedRecord = (props: LoadedRecordProps) => {
+  const view = useAdminMeta().views[props.model.name]
+  const tree = useMemo(() => (view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), [view?.recordPage])
+  const state = useRecordPageState(props)
+  return (
+    <RecordFormProvider value={state.form}>
+      <RecordPageScope value={state}>
+        <RootRecordScope value={state.scope}>
+          <ChangeHostProvider value={state.changes}>
+            <RenderNode node={tree} />
+          </ChangeHostProvider>
+        </RootRecordScope>
+      </RecordPageScope>
+    </RecordFormProvider>
   )
 }
+

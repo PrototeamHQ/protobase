@@ -11,6 +11,7 @@ import { AppLink, useAppAddress } from '../use-app-address'
 import { text } from '../record-messages'
 import { actionLink } from './action-link'
 import { ActionPrompt, asksFirst, isDanger } from './action-prompt'
+import type { FlowAnswers } from '../dialogs/flow-steps'
 import { useActionRunner } from './use-run-action'
 
 type RecordActionsProps = { model: ResourceModel; stored: LiveRecord; recordKey: string; edit?: AppAddress; onDelete?: () => void }
@@ -27,17 +28,26 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
   const scope = { model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }
   const runner = useActionRunner(model.name, scope, (action) => action.run?.kind === 'delete' && go({ kind: 'list', resource: model.name }, { replace: true }))
   const [asking, setAsking] = useState<ActionModel>()
+  // What a flow's calls before its dialog answered, which its later steps read
+  const [led, setLed] = useState<FlowAnswers>()
+  // A flow's leading calls run first; it opens its dialog only once they succeeded, going on from what they answered
+  const ask = (action: ActionModel, answers: FlowAnswers | undefined) => {
+    if (!answers) return
+    setLed(answers)
+    setAsking(action)
+  }
   const named = runner.actions.map((action): RailAction => {
     const blocked = runner.blocked(action)
     // A link that can be followed is a link, looking as the rail's buttons do; a disabled one stays a disabled button
-    const link = action.run?.kind === 'link' && !blocked ? actionLink(action.run, stored.record, app) : undefined
+    const link = action.run?.kind === 'link' && !blocked ? actionLink(action.run, stored.record, app, action.reload === true) : undefined
     return {
       name: action.label,
+      declared: action.name,
       icon: actionIcon(action.icon),
       blocked,
       running: runner.running === action.name,
       ...(isDanger(action) && { tone: 'danger' as const }),
-      onRun: () => (asksFirst(action) ? void runner.lead(action).then((opens) => opens && setAsking(action)) : void runner.run(action)),
+      onRun: () => (asksFirst(action) ? void runner.lead(action).then((answers) => ask(action, answers)) : void runner.run(action)),
       ...(link && { render: ({ className, children, role }) => <RouteLink to={link} role={role} className={className}>{children}</RouteLink> }),
     }
   })
@@ -53,7 +63,9 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
       label={asking.label}
       danger={isDanger(asking)}
       records={[stored.record]}
+      draftKey={`${model.name}:${JSON.stringify(recordKey)}:${asking.name}`}
       scope={scope}
+      {...(led && { led })}
       onCancel={() => setAsking(undefined)}
       onConfirm={() => {
         setAsking(undefined)

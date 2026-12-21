@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { Diff, Page, RecordCard, ReferenceManyField, page } from '@protobase/layout'
+import { Diff, Page, RecordCard, RelatedList, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
@@ -76,7 +76,7 @@ const review = page(
       resource: 'changes',
       recordKey: '1',
       title: 'Proposed change',
-      children: ReferenceManyField({ reference: 'comments', target: 'change_id', children: Diff({ source: 'patch', notes: { path: 'file', line: 'at_line', side: 'side', author: 'author', text: 'body' } }) }),
+      children: RelatedList({ reference: 'comments', target: 'change_id', children: Diff({ source: 'patch', notes: { path: 'file', line: 'at_line', side: 'side', author: 'author', text: 'body' } }) }),
     }),
   }),
 )

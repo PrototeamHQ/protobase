@@ -22,7 +22,7 @@ export type TreeProps<D extends Record<string, TreePropDeclaration>> = { [K in E
 }
 
 export type TreeOptions<D extends Record<string, TreePropDeclaration>> = {
-  /** The context it must sit in: `record`, `list`, `form` (a dialog's) or `page`, anywhere, the default. */
+  /** The context it must sit in: `record`, `list`, `form` (a dialog's or a create page's) or `page`, anywhere, the default. */
   needs?: TreeNeeds
   /** Fields the record around it must have, which its body reads where the checks cannot see, such as in a prop's condition. */
   fields?: string[]

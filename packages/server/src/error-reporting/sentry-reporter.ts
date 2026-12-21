@@ -28,11 +28,12 @@ const runtime = () => {
  * A reporter on Sentry's runtime-neutral client: errors only, with no performance tracing and no instrumentation of
  * the process, every event without its secrets (see `redactSecrets`).
  */
-export const sentryReporter = ({ dsn, environment }: ErrorReportingSettings): ErrorReporter => {
+export const sentryReporter = ({ dsn, environment, release, tags }: ErrorReportingSettings): ErrorReporter => {
   const stackParser = createStackParser(nodeStackLineParser())
   const client = new ServerRuntimeClient({
     dsn,
     ...(environment && { environment }),
+    ...(release && { release }),
     platform: 'node',
     runtime: runtime(),
     traceLifecycle: 'static',
@@ -52,6 +53,7 @@ export const sentryReporter = ({ dsn, environment }: ErrorReportingSettings): Er
         sent.add(error)
       }
       const scope = new Scope()
+      if (tags) scope.setTags(tags)
       if (request) scope.setSDKProcessingMetadata({ normalizedRequest: winterCGRequestToRequestData(request) })
       const hint = { mechanism: { type: 'protobase', handled: false } }
       client.captureEvent({ ...eventFromUnknownInput(client, stackParser, error, hint), level: 'error' }, hint, scope)

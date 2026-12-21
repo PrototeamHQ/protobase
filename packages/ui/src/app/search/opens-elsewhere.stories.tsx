@@ -76,3 +76,39 @@ export const StandardPageStays: StoryObj = {
     await at('/repairs/5?standard=true')
   },
 }
+
+// A paid repair is read on its customer's page, with the repair named in a parameter of that page; an unpaid one keeps its own
+const opensWhenPaid = repairsView.recordOpens([{ kind: 'record', resource: 'customers', key: '{{customer_id}}', params: { repair: '{{number}}' } }], { when: 'paid = true' })
+const paid = repairRows.find((row) => row.paid)!
+const unpaid = repairRows.find((row) => !row.paid)!
+
+const PaidShop = ({ at: start }: { at: string }) => {
+  const [api] = useState(() => {
+    window.history.replaceState(null, '', start)
+    return fakeApi({ resources: [customers.toModel(), repairs.toModel()], views: [customersView.toModel(), opensWhenPaid.toModel()], rows: { customers: customerRows, repairs: repairRows } })
+  })
+  return (
+    <div className="h-screen">
+      <App client={api.client} auth={session} />
+    </div>
+  )
+}
+
+export const OpensWhenItsConditionHolds: StoryObj = {
+  name: "A record's page opens elsewhere, at a parameter of that page, while a condition holds",
+  tags: ['play', '!dev'],
+  render: () => <PaidShop at={`/repairs/${paid.id}`} />,
+  play: async () => {
+    await at(`/customers/${paid.customer_id}?repair=${paid.number}`)
+  },
+}
+
+export const StaysWhenItsConditionFails: StoryObj = {
+  name: "A record its condition fails for keeps its own page",
+  tags: ['play', '!dev'],
+  render: () => <PaidShop at={`/repairs/${unpaid.id}`} />,
+  play: async ({ canvasElement }) => {
+    expect(await within(canvasElement).findByRole('heading', { level: 1, name: unpaid.number })).toBeVisible()
+    await at(`/repairs/${unpaid.id}`)
+  },
+}

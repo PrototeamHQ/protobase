@@ -23,4 +23,11 @@ describe('openedAddress', () => {
     expect(openedAddress([channel, direct], { channel_id: null })).toBeUndefined()
     expect(openedAddress([], { id: 1 })).toBeUndefined()
   })
+
+  it("opens elsewhere only when the view's condition holds of the record, at the tab its parameters name", () => {
+    const parent = { kind: 'record', resource: 'apps', key: '{{parent_id}}', params: { branch: '{{branch}}' } } as const
+    expect(openedAddress([parent], { id: 'b1', parent_id: 'a1', branch: 'development' }, 'parent_id:*')).toEqual({ kind: 'record', resource: 'apps', key: 'a1', params: { branch: 'development' } })
+    expect(openedAddress([parent], { id: 'a1', parent_id: null, branch: 'production' }, 'parent_id:*')).toBeUndefined()
+    expect(openedAddress([parent], { id: 'b2', parent_id: 'a1', branch: 'staging' }, "branch = 'development'")).toBeUndefined()
+  })
 })

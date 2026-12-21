@@ -77,7 +77,12 @@ export const Step1Checks: StoryObj = {
     expect(await plan.findByText('€72.00')).toBeVisible()
     expect(await plan.findByRole('progressbar', { name: 'Seats' })).toHaveAttribute('aria-valuemax', '10')
     expect(plan.getByText('9 / 10')).toBeVisible()
-    expect(plan.getByRole('button', { name: 'Upgrade' })).toBeEnabled()
+    // A link action is a real link, here a mailto: to sales, drawn as the button beside it is
+    const upgrade = plan.getByRole('link', { name: 'Upgrade' })
+    expect(upgrade.getAttribute('href')).toMatch(/^mailto:sales@example\.com\?subject=Upgrade%20from%20plan%20/)
+    const cancel = plan.getByRole('button', { name: 'Cancel plan' })
+    expect(upgrade.getBoundingClientRect().height).toBe(cancel.getBoundingClientRect().height)
+    expect(getComputedStyle(upgrade).borderRadius).toBe(getComputedStyle(cancel).borderRadius)
     await userEvent.click(plan.getByRole('button', { name: 'Cancel plan' }))
     const confirm = await within(document.body).findByRole('dialog', { name: 'Cancel plan?' })
     expect(within(confirm).getByText('Your plan stays active until the end of the period.')).toBeVisible()

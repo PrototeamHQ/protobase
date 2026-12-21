@@ -21,10 +21,10 @@ import { sampleSlots } from './filter-slots'
 // lookups, which that one read selects: nothing it draws reads anything of its own.
 
 /** The list blocks a card may hold, each read once for its page of cards. */
-const cardListBlocks: ReadonlySet<string> = new Set(['ReferenceManyField', 'ReferenceArrayField'])
+const cardListBlocks: ReadonlySet<string> = new Set(['RelatedList', 'LinkedRecords'])
 
 /** The blocks a card's tree may hold. */
-export const cardBlocks: ReadonlySet<string> = new Set(['Field', ...inlineFieldTypes, 'Row', 'Column', 'Box', 'Text', 'Show', 'Switch', 'Match', 'Progress', 'Image', 'Link', 'Action', ...cardBlockTypes, ...cardListBlocks, 'RecordsIterator', 'Stat'])
+export const cardBlocks: ReadonlySet<string> = new Set(['Field', ...inlineFieldTypes, 'Row', 'Column', 'Box', 'Text', 'Show', 'Switch', 'Match', 'Progress', 'Image', 'Link', 'Action', ...cardBlockTypes, ...cardListBlocks, 'RecordRepeater', 'Stat'])
 
 // What a page of cards reads once for all its cards, each its own rows of it (see `pageBatches`)
 const listProblems = (node: LayoutNode, nested: boolean): string[] => {

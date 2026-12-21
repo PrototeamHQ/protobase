@@ -27,6 +27,11 @@ describe('action conditions and variants', () => {
     expect(a.action('archive', { label: 'Archive', mailbox: false })).toEqual({ name: 'archive', label: 'Archive', bulk: false })
   })
 
+  it('keeps where its question is asked, which needs the question', () => {
+    expect(a.update('approve', { label: 'Approve', confirm: 'Start it?', confirmWhen: 'starts', set: { verdict: 'approved' } })).toMatchObject({ confirm: 'Start it?', confirmWhen: 'starts' })
+    expect(() => a.update('approve', { label: 'Approve', confirmWhen: 'starts', set: { verdict: 'approved' } })).toThrow('Action "approve": "confirmWhen" needs the "confirm" it asks')
+  })
+
   it('leaves out an explicit hide, the default', () => {
     expect(a.remove('drop', { label: 'Drop', when: "status = 'stopped'", otherwise: 'hide' })).toEqual({ name: 'drop', label: 'Drop', bulk: false, when: "status = 'stopped'", run: { kind: 'delete' } })
   })
@@ -36,5 +41,35 @@ describe('action conditions and variants', () => {
     expect(() => a.action('x', { label: 'X', when: ' ' })).toThrow('Action "x": "when" is empty')
     expect(() => a.action('x', { label: 'X', when: 'done', otherwise: 'disable' })).toThrow('Action "x": a button disabled by "when" needs a "reason"')
     expect(() => a.action('x', { label: 'X', when: 'done', reason: 'Not done' })).toThrow(`Action "x": "reason" shows only with otherwise: 'disable'`)
+  })
+})
+
+describe('create actions', () => {
+  it('keeps the resource, the values and the inputs', () => {
+    const start = a.create('start', {
+      label: 'Start',
+      resource: 'operations',
+      values: { kind: 'vm.start', vm_id: '{{id}}', note: '{{@form.note}}' },
+      inputs: (i) => [i.text('note', { label: 'Note' })],
+      bulk: true,
+    })
+    expect(start).toEqual({
+      name: 'start',
+      label: 'Start',
+      bulk: true,
+      inputs: [{ name: 'note', kind: 'text', label: 'Note', required: true }],
+      run: { kind: 'create', resource: 'operations', values: { kind: 'vm.start', vm_id: '{{id}}', note: '{{@form.note}}' } },
+    })
+  })
+
+  it('refuses a create with no resource or a value from an input it does not ask for', () => {
+    expect(() => a.create('x', { label: 'X', resource: '', values: {} })).toThrow('Action "x": it names no resource')
+    expect(() => a.create('x', { label: 'X', resource: 'operations', values: { note: '{{@form.note}}' } })).toThrow('Action "x": "{{@form.note}}" names input "note", which it does not ask for')
+  })
+
+  it('goes to the record it made with open, which does not run in bulk', () => {
+    expect(a.create('refresh', { label: 'Refresh', resource: 'operations', values: { kind: 'host.refresh' }, open: true }).run).toEqual({ kind: 'create', resource: 'operations', values: { kind: 'host.refresh' }, open: true })
+    expect(a.create('refresh', { label: 'Refresh', resource: 'operations', values: {}, open: false }).run).toEqual({ kind: 'create', resource: 'operations', values: {} })
+    expect(() => a.create('x', { label: 'X', resource: 'operations', values: {}, open: true, bulk: true })).toThrow('Action "x": "open" goes to the one record it made, so it does not run in bulk')
   })
 })

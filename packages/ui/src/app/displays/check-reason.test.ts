@@ -19,6 +19,11 @@ describe('checkReason', () => {
     expect(checkReason(error, [tasks], record, 'en')).toBe('Call the supplier waits for a day, so it stays parked.')
   })
 
+  it('gives the label of a declared check about one field too', () => {
+    const error = refused([{ field: 'title', code: 'tasks_parked_by_hand', message: '{title} waits for a day, so it stays parked.' }])
+    expect(checkReason(error, [tasks], record, 'en')).toBe('Call the supplier waits for a day, so it stays parked.')
+  })
+
   it('gives the generic refusal for a check no resource declares, never the message the answer carries', () => {
     const error = refused([{ field: '_record', code: 'tasks_lane', message: 'Lane rule' }])
     expect(checkReason(error, [tasks], record, 'en')).toBe('The database refused this change.')

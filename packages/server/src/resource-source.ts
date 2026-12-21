@@ -1,7 +1,7 @@
 import { isMailTemplate } from './mail/template/define-template'
 import type { z } from 'zod'
-import { isDialogDefinition, isDocumentDefinition, isLocaleFiles, isPageDefinition, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type DocumentDefinition, type PageDefinition } from '@protobase/layout'
-import type { AccessSource, BottomBarSource, ComputedReveal, Effect, EventMatch, FileProcessor, Preparer, UserMenuSource, ViewModel } from '@protobase/schema'
+import { isDialogDefinition, isDocumentDefinition, isLocaleFiles, isPageDefinition, isShellSource, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type DocumentDefinition, type PageDefinition } from '@protobase/layout'
+import type { AccessSource, BottomBarSource, ComputedReveal, Effect, ReaderDefinition, EventMatch, FileProcessor, Preparer, UserMenuSource, ViewModel } from '@protobase/schema'
 import { isSubscription } from './webhooks/subscription'
 
 type FieldSource = { schema: z.ZodType; meta: { readOnly: boolean; nullable: boolean; file?: { derive?: Record<string, FileProcessor> } } }
@@ -9,7 +9,7 @@ type FieldSource = { schema: z.ZodType; meta: { readOnly: boolean; nullable: boo
 /** What the server needs from a resource builder; every `resource(...)` chain satisfies it. */
 export type ResourceSource = AccessSource & {
   readonly state: { fields?: Record<string, FieldSource | null> }
-  readonly validators: readonly ((record: any) => Array<{ field: string; message: string }> | undefined)[]
+  readonly validators: readonly ((record: any) => Array<{ field: string; path?: readonly (string | number)[]; message: string }> | undefined)[]
   /** What rewrites a create's or update's values before they are written (`.prepare()`), in order. */
   readonly preparers?: readonly Preparer<any>[]
   recordSchema(): z.ZodType
@@ -19,12 +19,14 @@ export type ResourceSource = AccessSource & {
   eventMatches?(): Record<string, EventMatch<any>>
   /** Its effects, its fields' and its own, by name. */
   effectDefinitions?(): Record<string, Effect>
+  /** Its reader fields' code, by name. */
+  readerDefinitions?(): Record<string, ReaderDefinition>
 }
 
 /**
  * Splits a config module (`import * as config from './config'`) into its resources, views, pages, dialogs, documents, subscriptions,
  * its texts (an exported `translations()` and the convention's `locales/`, as one) and, when it exports one
- * `userMenu(...)`, the user menu, and its `bottomBar(...)` exports in order.
+ * `userMenu(...)`, the user menu, its `bottomBar(...)` exports in order, and when it exports one `shell(...)`, the shell.
  */
 export const configExports = (module: Record<string, unknown>) => {
   const values = Object.values(module)
@@ -41,7 +43,9 @@ export const configExports = (module: Record<string, unknown>) => {
   for (const template of templates) named.set(template.name, (named.get(template.name) ?? 0) + 1)
   const twice = [...named].filter(([, count]) => count > 1).map(([name]) => name)
   if (twice.length > 0) throw new Error(`The config module exports two email templates named ${twice.map((name) => `"${name}"`).join(', ')}; give each its own name`)
-  const others = values.filter((value) => !isPageDefinition(value) && !isDialogDefinition(value) && !isDocumentDefinition(value) && !isSubscription(value) && !isTranslations(value) && !isLocaleFiles(value) && !isMailTemplate(value)) as Array<{ toModel?: unknown; recordSchema?: unknown; toUserMenuModel?: unknown; toBottomBarModel?: unknown }>
+  const shells = [...new Set(values.filter(isShellSource))]
+  if (shells.length > 1) throw new Error(`The config module exports ${shells.length} shells; export one shell(...)`)
+  const others = values.filter((value) => !isPageDefinition(value) && !isDialogDefinition(value) && !isDocumentDefinition(value) && !isSubscription(value) && !isTranslations(value) && !isLocaleFiles(value) && !isMailTemplate(value) && !isShellSource(value)) as Array<{ toModel?: unknown; recordSchema?: unknown; toUserMenuModel?: unknown; toBottomBarModel?: unknown }>
   const buildable = others.filter((value) => typeof value?.toModel === 'function')
   const menus = others.filter((value) => typeof value?.toUserMenuModel === 'function') as unknown as UserMenuSource[]
   const bottomBars = [...new Set(others.filter((value) => typeof value?.toBottomBarModel === 'function'))] as unknown as BottomBarSource[]
@@ -55,6 +59,7 @@ export const configExports = (module: Record<string, unknown>) => {
     subscriptions,
     bottomBars,
     ...(menus[0] && { userMenu: menus[0] }),
+    ...(shells[0] && { shell: shells[0] }),
     ...(translations && { translations }),
     templates,
   }

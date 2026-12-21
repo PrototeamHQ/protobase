@@ -6,6 +6,9 @@ import { InResource, ResourceOriginContext } from '../in-resource'
 import { ToastProvider } from '../../../toasts/toast-provider'
 import { PageParamsProvider } from '../page-params'
 import { RenderNode } from '../render-node'
+import { filledHref } from './link'
+import { MetaContext } from '../../../data/meta-context'
+import type { MetaData } from '../../../data/meta-data'
 
 const node = (type: string, props: LayoutNode['props'] = {}, children: LayoutChild[] = []): LayoutNode => ({ type, props, children })
 const html = (element: LayoutNode) => renderToStaticMarkup(<RenderNode node={element} />)
@@ -28,6 +31,47 @@ describe('LinkBlock', () => {
   it('shows text and spans in order inside the link, in no paragraph', () => {
     const link = node('Link', { href: 'mailto:a@example.com' }, ['Mail ', node('Text', { as: 'span', className: 'font-semibold' }, ['Sam'])])
     expect(html(link)).toBe(`<a href="mailto:a@example.com" ${look}>Mail <span class="font-semibold">Sam</span></a>`)
+  })
+
+  it('takes a tooltip, as a Text does, filled from the page parameters', () => {
+    expect(html(node('Link', { href: 'mailto:a@example.com', title: 'Writes to Sam' }, ['Mail']))).toBe(`<a href="mailto:a@example.com" class="font-medium text-primary-text hover:underline" title="Writes to Sam">Mail</a>`)
+    const tree = SelectInput({ source: 'window', choices: [{ id: '7d', name: 'Last 7 days' }, { id: '30d', name: 'Last 30 days' }] })
+    const markup = renderToStaticMarkup(
+      <Router initialUrl="/claims?window=30d">
+        <PageParamsProvider page="claims" tree={tree} given={{ window: '30d' }}>
+          <RenderNode node={node('Text', { title: 'The last {{@params.window}}' }, ['Claims'])} />
+        </PageParamsProvider>
+      </Router>,
+    )
+    expect(markup).toBe('<p title="The last 30d">Claims</p>')
+  })
+
+  it('loads a path the server serves outside the app in this tab, and opens a web address in a new one', () => {
+    expect(html(node('Link', { href: '/start' }, ['Finish signing up']))).toBe(`<a href="/start" ${look}>Finish signing up</a>`)
+    expect(html(node('Link', { href: 'https://example.com' }, ['Site']))).toBe(`<a href="https://example.com" ${look} target="_blank" rel="noreferrer">Site</a>`)
+  })
+
+  it("shows as text an href a record filled with a scheme that could run code, or that the app does not declare", () => {
+    expect(html(node('Link', { href: 'javascript:alert(1)' }, ['Open']))).toBe('<span>Open</span>')
+    expect(html(node('Link', { href: 'cursor://install' }, ['Cursor']))).toBe('<span>Cursor</span>')
+  })
+
+  it("fills its href from what is around it: a lone slot is the URL it holds, another's value is encoded into it", () => {
+    const values: Record<string, unknown> = { '@data.workspace.slug': 'veld huis', install_url: 'https://editor.example/install?a=1' }
+    const lookup = (path: string) => values[path]
+    expect(filledHref('https://chat.example/new?workspace={{@data.workspace.slug}}', lookup)).toBe('https://chat.example/new?workspace=veld%20huis')
+    expect(filledHref('{{install_url}}', lookup)).toBe('https://editor.example/install?a=1')
+    expect(filledHref('{{missing}}', lookup)).toBe('')
+    expect(filledHref('https://example.com', lookup)).toBe('https://example.com')
+  })
+
+  it('opens a scheme the app declares', () => {
+    const markup = renderToStaticMarkup(
+      <MetaContext.Provider value={{ linkSchemes: ['cursor'] } as unknown as MetaData}>
+        <RenderNode node={node('Link', { href: 'cursor://install' }, ['Cursor'])} />
+      </MetaContext.Provider>,
+    )
+    expect(markup).toBe(`<a href="cursor://install" ${look}>Cursor</a>`)
   })
 
   it('runs inline in the one paragraph of a Text', () => {

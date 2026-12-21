@@ -6,6 +6,7 @@ import { effectsModule } from '../effects/effects-module'
 import { changesModule } from '../changes/changes-module'
 import { streamModule } from '../changes/stream/stream-module'
 import { commentsModule } from '../comments/comments-module'
+import { consentModule } from '../consent/consent-module'
 import { historyModule } from '../history/history-module'
 import { jobsModule } from '../jobs/jobs-module'
 import { limitsModule } from '../limits/limits-module'
@@ -68,6 +69,7 @@ export const schemaModules = {
   query: queryModule,
   limits: limitsModule,
   assistant: assistantModule,
+  consent: consentModule,
   function_privileges: functionPrivilegesModule,
 } satisfies Record<string, SchemaModule>
 

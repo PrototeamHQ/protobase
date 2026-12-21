@@ -17,11 +17,12 @@ const ownPropTexts = (node: LayoutNode, texts: ReaderTexts | undefined): LayoutN
 
 /**
  * The element with each `<Trans>` in its props as its text, so a block draws its `title` or `empty` as any text; a
- * `Tabs`' tabs' labels too, which it reads to draw its tab bar before each `Tab` draws.
+ * `Tabs`' tabs' labels too, which it reads to draw its tab bar before each `Tab` draws, and a `DataTable`'s columns'
+ * labels, which it draws over its rows.
  */
 export const withPropTexts = (node: LayoutNode, texts: ReaderTexts | undefined): LayoutNode => {
   const own = ownPropTexts(node, texts)
-  if (node.custom || node.type !== 'Tabs') return own
+  if (node.custom || (node.type !== 'Tabs' && node.type !== 'DataTable')) return own
   const children = own.children.map((child) => (typeof child === 'string' ? child : ownPropTexts(child, texts)))
   return children.some((child, index) => child !== own.children[index]) ? { ...own, children } : own
 }

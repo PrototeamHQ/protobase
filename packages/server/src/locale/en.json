@@ -44,6 +44,7 @@
     "invalidValue": "{label} takes text or a number",
     "invalidEmail": "Enter one email address, such as name@example.com",
     "invalidNumber": "Enter a number",
+    "invalidDate": "Enter a date as YYYY-MM-DD",
     "invalidChoice": "{label} takes one of its choices",
     "tickEvery": "Tick every box of {label}",
     "wholeNumber": "{label} takes a whole number",
@@ -52,6 +53,7 @@
     "noSuchDialog": "{name} is no dialog of this action",
     "answerDefault": "Answer {label}: its default comes from the record or a read",
     "refusedAnswers": "Some answers are refused",
+    "goRefused": "The flow would go to a place that is no https: or mailto: URL or path of the app, so it does not go",
     "choices": "Choices: {choices}.",
     "choicesLater": "Its choices come from a read of the answers before it; run_action checks the answer against them.",
     "readDefault": "Its default, {value}, comes from the record or a read: pass it, or another value.",
@@ -113,6 +115,10 @@
   },
   "personal-mail": {
     "MAIL_SENDER_IN_USE": "{address} is still the From address of records in this app. Give them another From address first."
+  },
+  "create-page": {
+    "details": "Details",
+    "otherFields": "Other fields"
   },
   "assistant/page-text": {
     "details": "Details",

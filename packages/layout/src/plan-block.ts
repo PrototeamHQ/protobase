@@ -1,5 +1,5 @@
-import { where, type FilterExpr, type ResourceModel } from '@protobase/schema'
-import { templatePlaceholders } from '@protobase/schema/internal'
+import { where, type AppAddress, type FilterExpr, type ResourceModel } from '@protobase/schema'
+import { addressPlaceholders, templatePlaceholders } from '@protobase/schema/internal'
 import { blockSpecs, type BlockReads } from './block-specs'
 import { threadSort } from './check-time'
 import { threadFields } from './check-conversation'
@@ -29,13 +29,15 @@ const pageSizeOf = (node: LayoutNode, reads: BlockReads): number | undefined => 
   const { limit, perPage } = node.props
   switch (node.type) {
     case 'RecordCard':
-    case 'ReferenceField':
+    case 'LinkedRecord':
       return 1
     case 'CardRow':
       return number(limit) ?? 12
     case 'Table':
     case 'RecordCards':
       return number(limit) ?? 10
+    case 'SearchPicker':
+      return number(limit) ?? 50
     case 'Thread':
       return number(limit) ?? 50
     // A timeline's own read pages through its records; the plan's is one page of them, as its text form shows
@@ -44,9 +46,9 @@ const pageSizeOf = (node: LayoutNode, reads: BlockReads): number | undefined => 
     // A graph draws all of its nodes and edges at once
     case 'Graph':
       return maxPerPage
-    case 'ReferenceManyField':
+    case 'RelatedList':
       return number(perPage) ?? defaultPerPage
-    case 'ReferenceArrayField':
+    case 'LinkedRecords':
       return number(perPage) ?? maxPerPage
     default: {
       // A custom component's limit is only the prop its reads name, as where it reads by itself; it draws what its read
@@ -61,8 +63,8 @@ const keyOf = (model: ResourceModel) => model.primaryKey[0]!
 
 // The equality a reference block implies with the record around it
 const impliedSplits = (node: LayoutNode, model: ResourceModel): ImpliedSplit[] => {
-  if (node.type === 'ReferenceManyField') return [{ field: String(node.props.target), path: text(node.props.source) ?? defaultSource }]
-  if (node.type === 'ReferenceArrayField' || node.type === 'ReferenceField') return [{ field: keyOf(model), path: String(node.props.source) }]
+  if (node.type === 'RelatedList') return [{ field: String(node.props.target), path: text(node.props.source) ?? defaultSource }]
+  if (node.type === 'LinkedRecords' || node.type === 'LinkedRecord') return [{ field: keyOf(model), path: String(node.props.source) }]
   return []
 }
 
@@ -72,7 +74,7 @@ const ownSort = (node: LayoutNode, reads: BlockReads, model: ResourceModel) => {
   if (node.type === 'Thread') return threadSort(String(node.props.time))
   if (node.type === 'Timeline') return timelineReadSort(node)
   const given = sortText(reads.sort === undefined ? undefined : (node.props[reads.sort] as LayoutValue | undefined))
-  if (given !== undefined || !['ReferenceManyField', 'ReferenceArrayField'].includes(node.type)) return given
+  if (given !== undefined || !['RelatedList', 'LinkedRecords'].includes(node.type)) return given
   return defaultSort(keyOf(model))
 }
 
@@ -105,10 +107,13 @@ const ownFields = (node: LayoutNode, reads: BlockReads, model: ResourceModel): S
       return names(timelineFields(node))
     case 'Graph':
       return names([...namedFields(node, reads.fields ?? []), ...(reads.resource === 'edges' ? edgeConditionFields(node) : [])])
+    // Each record's name and detail, and the fields its link reads
+    case 'SearchPicker':
+      return names([text(node.props.label), text(node.props.detail), ...(node.props.to ? addressPlaceholders(node.props.to as AppAddress) : [])].filter((name): name is string => name !== undefined))
     case 'RecordRow':
       return undefined
     // Without children, it draws the record's title
-    case 'ReferenceField':
+    case 'LinkedRecord':
       return node.children.length > 0 ? names([]) : undefined
     default: {
       if (node.custom && reads.fields !== undefined) return names(namedFields(node, reads.fields))
@@ -153,7 +158,7 @@ type Shape = Pick<Draft, 'kind' | 'pageSize' | 'limitPer' | 'groupBy'>
 const completeShape = (node: LayoutNode, { parent, field }: SplitFilter): Shape => {
   const many = parent !== undefined && parent.pageSize !== 1
   if (node.type === 'Stat') return many ? { kind: 'aggregate', groupBy: [field!] } : { kind: 'count' }
-  const single = node.type === 'RecordCard' || node.type === 'ReferenceField'
+  const single = node.type === 'RecordCard' || node.type === 'LinkedRecord'
   return single && !many ? { kind: 'list', pageSize: 1 } : { kind: 'list' }
 }
 
@@ -170,13 +175,13 @@ const shapeOf = (node: LayoutNode, n: number | undefined, split: SplitFilter, co
   if (!many) return counts ? { kind: 'count' } : { kind: 'list', ...(n !== undefined && { pageSize: n }) }
   const parents = rowsOf(parent)
   if (counts) return { kind: 'aggregate', groupBy: [field!], pageSize: Math.min(maxPerPage, parents) }
-  if (node.type === 'ReferenceField') return { kind: 'list', pageSize: Math.min(maxPerPage, parents) }
+  if (node.type === 'LinkedRecord') return { kind: 'list', pageSize: Math.min(maxPerPage, parents) }
   if (n === undefined) {
     context.problems.push(`${label(node)}: inside a repeated record it needs a limit, so each record's page can be read at once`)
     return { kind: 'list' }
   }
   // Each record's JSON list may hold several keys, so a list reads the API's largest page, and still may not hold all
-  if (node.type !== 'ReferenceArrayField' && listed(split, context)) {
+  if (node.type !== 'LinkedRecords' && listed(split, context)) {
     context.warnings.push(`${label(node)}: the JSON lists of keys of the ${parents} records around it may hold more than the ${maxPerPage} records one read holds at ${n} each, so some may show fewer; lower its limit or the one around it`)
     return { kind: 'list', pageSize: maxPerPage, limitPer: { field: field!, count: n } }
   }
@@ -184,7 +189,7 @@ const shapeOf = (node: LayoutNode, n: number | undefined, split: SplitFilter, co
   if (parents * n > maxPerPage) context.warnings.push(`${label(node)}: ${parents} records around it × ${n} each is more than the ${maxPerPage} records one read holds, so some may show fewer; lower its limit or the one around it`)
   const total = Math.min(maxPerPage, parents * n)
   // A list of keys can point at the same record from several records, so it is not one page per record
-  if (node.type === 'ReferenceArrayField') return { kind: 'list', pageSize: total }
+  if (node.type === 'LinkedRecords') return { kind: 'list', pageSize: total }
   return { kind: 'list', pageSize: total, limitPer: { field: field!, count: n } }
 }
 
@@ -235,6 +240,15 @@ const callsOf = (node: LayoutNode, block: string, scope: Scope, rows: Rows, cont
   return [{ block, part: 'calls', ...shape, resource: model.name, ...(split.filter && { filter: split.filter }), ...splitOf(split), orderBy: threadSort(calls.time!), fields: new Set([keyOf(model), ...named]), etag: false }]
 }
 
+// A read whose `all` prop is true holds every page of what it finds; inside the records of another, each of them would
+// need every page of its own, which one read cannot give
+const everyPage = (node: LayoutNode, reads: BlockReads, split: SplitFilter, context: PlanContext): true | undefined => {
+  if (reads.all === undefined || node.props[reads.all] !== true) return
+  if (split.parent === undefined) return true
+  context.problems.push(`${label(node)}: its read "${reads.resource}" reads every page, which a read inside the records of another cannot`)
+  return
+}
+
 // One read of a block, named `part` among a component's several, with the row its `select` chose
 const readDrafts = (node: LayoutNode, block: string, { reads, part }: { reads: BlockReads; part?: string }, scope: Scope, rows: Rows, context: PlanContext): Omit<BlockDrafts, 'extra'> & { total?: Draft } => {
   const resource = text(node.props[reads.resource])
@@ -242,6 +256,7 @@ const readDrafts = (node: LayoutNode, block: string, { reads, part }: { reads: B
   if (!model) return {}
   const split = splitFilter(model, sourceFilter(node, reads, model), impliedSplits(node, model), scope, rows, context)
   const shape = shapeOf(node, pageSizeOf(node, reads), split, context)
+  const all = everyPage(node, reads, split, context)
   const orderBy = shape.kind === 'count' ? undefined : ownSort(node, reads, model)
   const own: Draft = {
     block,
@@ -250,6 +265,7 @@ const readDrafts = (node: LayoutNode, block: string, { reads, part }: { reads: B
     resource: model.name,
     ...(split.filter && { filter: split.filter }),
     ...splitOf(split),
+    ...(all && shape.kind === 'list' && { all }),
     ...(orderBy !== undefined && { orderBy }),
     fields: shape.kind === 'list' ? ownFields(node, reads, model) : shape.kind === 'count' ? new Set([keyOf(model)]) : undefined,
     etag: changesOwn(node),

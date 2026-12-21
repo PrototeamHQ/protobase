@@ -37,6 +37,12 @@ describe('action conditions', () => {
     expect(errors[3]).toMatch(/^action "d": "when" is not a valid condition: /)
   })
 
+  it('takes a boolean field named alone and refuses another field named alone', () => {
+    const flagged = resource('vms').table('vms').fields({ id: f.integer(), locked: f.boolean(), name: f.text() }).primaryKey((r) => r.id)
+    const model = view<typeof flagged>('vms').actions((a) => [a.action('unlock', { label: 'Unlock', when: 'locked' }), a.action('lock', { label: 'Lock', when: 'NOT locked' }), a.action('rename', { label: 'Rename', when: 'name' })]).toModel()
+    expect(actionWhenErrors(model, flagged.toModel())).toEqual([`action "rename": "when" names "name" alone, which tests that it is true, but it is no boolean field: compare it, as name = '...', or test that it is set, as name:*`])
+  })
+
   it('checks the options of a view written as data', () => {
     const model = { ...view<typeof vms>('vms').toModel(), actions: [{ name: 'x', label: 'X', bulk: false, when: "status = 'running'", otherwise: 'disable' as const }] }
     expect(actionWhenErrors(model, vms.toModel())).toEqual(['action "x": a button disabled by "when" needs a "reason"'])

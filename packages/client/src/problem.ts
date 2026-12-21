@@ -4,6 +4,10 @@ export type ProblemError = {
   hint?: string
   span?: { start: number; end: number }
   field?: string
+  /** Where inside the field's JSON value it is, as keys and indexes, such as `['name']`. */
+  path?: (string | number)[]
+  /** For an action's write, the input whose answer filled the value it is about, which its dialog shows it under. */
+  input?: string
   /** For an invalid field value, the limit it broke, such as `{ max: 200 }` or a decimal's `{ precision, scale }`. */
   params?: Record<string, unknown>
   parameter?: string
@@ -88,12 +92,30 @@ export const isApiError = (error: unknown): error is ApiError => error instanceo
 const isProblem = (body: unknown): body is ProblemDetails =>
   typeof body === 'object' && body !== null && 'type' in body && 'status' in body
 
-/** Turns a failed response into a typed error; bodies that are not problem+json become a generic problem. */
+// A function's plain `422` answer `{ errors: { <field>: '<message>' } }`, such as a flow's call refusing an input
+const inputMessages = (status: number, body: unknown) => {
+  if (status !== 422 || typeof body !== 'object' || body === null || !('errors' in body)) return
+  const { errors } = body
+  if (typeof errors !== 'object' || errors === null || Array.isArray(errors)) return
+  const entries = Object.entries(errors)
+  return entries.length > 0 && entries.every(([, message]) => typeof message === 'string') ? (entries as Array<[string, string]>) : undefined
+}
+
+// A body that is no problem, as a function may answer: its input messages, each about the field it names, or a generic problem
+const plainProblem = (response: Response, body: unknown): ProblemDetails => {
+  const title = response.statusText || 'Request failed'
+  const messages = inputMessages(response.status, body)
+  if (!messages) return { type: 'urn:protobase:problem:unknown', title, status: response.status }
+  return { type: 'urn:protobase:problem:invalid-input', title, status: response.status, detail: messages.map(([, message]) => message).join('; '), errors: messages.map(([field, message]) => ({ field, message })) }
+}
+
+/**
+ * Turns a failed response into a typed error. A body that is not problem+json becomes a generic problem, but a `422`
+ * whose JSON body is `{ errors: { <field>: '<message>' } }` becomes an `invalid-input` problem listing each message by its field.
+ */
 export const readProblem = async (response: Response) => {
   const isJson = response.headers.get('content-type')?.includes('json') ?? false
   const body: unknown = isJson ? await response.json() : undefined
-  const problem = isProblem(body)
-    ? body
-    : { type: 'urn:protobase:problem:unknown', title: response.statusText || 'Request failed', status: response.status }
+  const problem = isProblem(body) ? body : plainProblem(response, body)
   return problem.status === 412 ? new PreconditionFailedError(problem) : new ApiError(problem)
 }

@@ -11,7 +11,8 @@ const isoTime = (text: string) => new Date(text.replace(' ', 'T').replace(/([+-]
  * A column's text from the change stream as the API answers the field: an integer as a number, a bigint as text, a
  * boolean, a JSON value parsed, a timestamp in ISO 8601, a relation as the key of the record it points at (`models`),
  * anything else as its text; undefined for a field whose value the stream cannot give as the API does, such as a file,
- * whose URL is made per request, a decimal, or a relation to a resource the page does not know.
+ * whose URL is made per request, a decimal, a lookup or reader field, which has no column of the row, or a relation to
+ * a resource the page does not know.
  */
 export const apiValue = (models: Record<string, ResourceModel>, field: FieldModel, text: unknown): { value: unknown } | undefined => {
   if (text === null || text === undefined) return { value: null }
@@ -25,7 +26,7 @@ export const apiValue = (models: Record<string, ResourceModel>, field: FieldMode
     const key = target?.primaryKey.length === 1 ? target.fields[target.primaryKey[0]!] : undefined
     return key && key.type !== 'relation' ? apiValue(models, key, text) : undefined
   }
-  if (field.type === 'file' || field.type === 'decimal' || field.lookup) return
+  if (field.type === 'file' || field.type === 'decimal' || field.lookup || field.reader) return
   return { value: text }
 }
 

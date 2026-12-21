@@ -57,6 +57,17 @@ describe('run_action', () => {
     expect(await run({ action: 'refresh' }, setup)).toEqual({ ran: [{ call: 'refresh', answer: null }] })
   })
 
+  it('returns where a flow goes, from the answer of a named call before it, and refuses a place that is no https: or mailto: URL or path of the app', async () => {
+    const going = actionContext({ 'portal-link': { ok: true, value: { url: 'https://portal.example/s/abc' } } })
+    expect(await run({ action: 'portal' }, going)).toEqual({ ran: [{ call: 'portal-link', answer: { url: 'https://portal.example/s/abc' } }], go: 'https://portal.example/s/abc', new_tab: true })
+    const mailing = actionContext({ 'portal-link': { ok: true, value: { url: 'mailto:ann@shop.example?subject=Portal' } } })
+    expect(await run({ action: 'portal' }, mailing)).toMatchObject({ go: 'mailto:ann@shop.example?subject=Portal' })
+    for (const url of ['javascript:alert(1)', 'tel:+3112345678']) {
+      const refused = actionContext({ 'portal-link': { ok: true, value: { url } } })
+      expect(await run({ action: 'portal' }, refused)).toMatchObject({ error: 'go-refused', ran: [{ call: 'portal-link' }] })
+    }
+  })
+
   it('stops a flow at a later dialog that refuses its answers, saying which calls ran', async () => {
     const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } }, reserve: { ok: true, value: null } })
     expect(await run({ action: 'transfer', inputs: { pick_owner: { owner: 'ann' }, confirm_owner: { owner: 'cy' } } }, setup)).toEqual({
@@ -76,6 +87,14 @@ describe('run_action', () => {
     const setup = actionContext({}, { id: 7, number: 'F-7', status: 'open' })
     expect(await run({ action: 'pay', inputs: { note: 'By card' } }, setup)).toEqual({ ran: 'pay', etag: '"v2"' })
     expect(setup.records.update).toHaveBeenCalledWith('invoices', 7, { status: 'paid', summary: 'By card' }, { etag: '"v1"' })
+  })
+
+  it('creates the record of a create action with its checked answers, as the server runs it, after the user approves', async () => {
+    const setup = actionContext()
+    expect(await run({ action: 'credit', inputs: {} }, setup)).toEqual({ error: 'invalid-input', message: 'Some answers are refused; nothing ran.', errors: [{ input: 'reason', label: 'Reason', message: expect.any(String) }] })
+    expect(await run({ action: 'credit', inputs: { reason: 'Damaged' } }, setup)).toEqual({ ran: 'credit', created: 'credit_notes', record: { id: 9 } })
+    expect(setup.actions.create).toHaveBeenCalledExactlyOnceWith('invoices', 7, 'credit', { reason: 'Damaged' })
+    expect(setup.context.approve).toHaveBeenCalledWith(expect.objectContaining({ fields: [{ label: 'Reason', value: 'Damaged' }] }))
   })
 
   it("asks before a danger with its question and that it cannot be undone, and deletes nothing when declined", async () => {

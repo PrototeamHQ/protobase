@@ -1,4 +1,4 @@
-import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel, type RowButtonModel } from '@protobase/schema'
+import { checkOrderBy, parseOrderBy, type AppAddress, type ReaderValues, type ResourceModel, type RowButtonModel } from '@protobase/schema'
 import { addressErrors, followableRowButton, pruneByShape, shapes } from '@protobase/schema/internal'
 import { chartFields } from './check-chart'
 import { timelineFields } from './check-timeline'
@@ -6,6 +6,7 @@ import { edgeConditionFields, edgeConditions } from './graph-edges'
 import { compileReadPlan } from './compile-read-plan'
 import { threadFields } from './check-conversation'
 import { scopedConditionReadable } from './check-condition'
+import { readerOnlyHolds } from './reader-show'
 import { listModelProblems } from './check-list-models'
 import { pathFindings } from './check-paths'
 import { pruneToolCalls, type ToolCallSource } from './check-tool-calls'
@@ -21,9 +22,13 @@ import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
 import { pruneDiffNotes } from './diff-notes'
-import { treeScope } from './form-inputs'
+import { isFrameNode } from './frame-node'
+import { pruneFrame } from './prune-frame'
+import { functionChoicesOf, treeScope } from './form-inputs'
+import { functionItemsOf } from './items-input'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
+import { pruneShownFile } from './shown-file'
 
 export type CallerAccess = {
   /** The resources the caller can do anything with, as restricted models: hidden fields absent, `readOnly` unless writable. */
@@ -37,6 +42,10 @@ export type CallerAccess = {
   functions?: (name: string) => boolean
   /** Whether every `Link` is kept, as in a source's dialog, whose links out of the source the app draws as such. */
   anyLinks?: boolean
+  /** What the session says of the caller: a `Show` whose condition reads only that, and fails for them, is left out with what it holds unless it has a fallback. */
+  reader?: ReaderValues
+  /** The page's own actions the caller gets, which an `Action` on no record places. */
+  pageActions?: ReadonlySet<string>
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
@@ -84,6 +93,10 @@ const pruneCustom = (node: LayoutNode, scope: Scope, { models }: CallerAccess): 
 }
 
 const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: ReadonlySet<string>, chosen: ReadonlySet<string>): LayoutNode | null => {
+  if (isFrameNode(node)) {
+    const kept = pruneFrame(node, access.models)
+    return kept && pruneCustom(kept, scope, access)
+  }
   if (node.custom) return pruneCustom(node, scope, access)
   const { models } = access
   const own = text(node.props.resource)
@@ -111,13 +124,22 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   if (cardBlockFields(node).length > 0) return cardBlockFields(node).every(readable) ? node : null
   switch (node.type) {
     // A list or record the caller cannot read by its target, source, filter or sort is left out, with what it holds
-    case 'ReferenceManyField':
-    case 'ReferenceArrayField':
-    case 'ArrayField':
-    case 'ReferenceField':
+    case 'RelatedList':
+    case 'LinkedRecords':
+    case 'FieldItems':
+    case 'LinkedRecord':
       return listModelProblems(node, scope, { models, params }).length > 0 ? null : node
     case 'Field':
+    case 'CodeBlock':
       return readable(String(node.props.source)) ? node : null
+    case 'CopyButton':
+      return text(node.props.source) === undefined || readable(String(node.props.source)) ? node : null
+    // A menu whose every item is left out has nothing to open
+    case 'Menu':
+      return node.children.some((child) => typeof child !== 'string') ? node : null
+    // A field the caller cannot read is left out; a computed reveal's own read rule answers on its press
+    case 'Reveal':
+      return node.props.field === undefined || (model !== undefined && Object.hasOwn(model.fields, String(node.props.field))) ? node : null
     // Its notes go when the caller cannot read every field they name, and the patch stays
     case 'Diff':
       return readable(String(node.props.source)) ? pruneDiffNotes(node, scope.list?.resource === undefined ? undefined : models[scope.list.resource]) : null
@@ -168,9 +190,10 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       }
       return { ...node, props }
     }
-    case 'ModalForm': {
+    case 'ModalForm':
+    case 'InPlaceForm': {
       if (!model || resource === undefined) return null
-      const allowed = node.props.mode === 'create' ? access.permissions[resource]?.create : access.permissions[resource]?.update
+      const allowed = node.type === 'InPlaceForm' || node.props.mode === 'create' ? access.permissions[resource]?.create : access.permissions[resource]?.update
       if (!allowed) return null
       if (!Object.keys((node.props.values as Record<string, unknown> | undefined) ?? {}).every((name) => writable(model, name))) return null
       const fields = (node.props.fields as string[]).filter((name) => writable(model, name))
@@ -183,24 +206,110 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return fields.length > 0 ? { ...node, props: { ...node.props, fields } } : null
     }
     case 'Action':
+      if (resource === undefined && node.props.resource === undefined) return access.pageActions?.has(String(node.props.name)) ? node : null
       return resource !== undefined && model && access.actions(resource).has(String(node.props.name)) ? node : null
+    // The bar names only the actions the caller may use; the others are not theirs to see
+    case 'FocusActions': {
+      const names = scope.root === undefined ? [] : (node.props.names as string[]).filter((name) => access.actions(scope.root!).has(name))
+      return names.length > 0 ? { ...node, props: { ...node.props, names } } : null
+    }
+    // It shows a record of the list around it
+    case 'ShownFile':
+      return pruneShownFile(node, scope.list?.resource === undefined ? undefined : models[scope.list.resource])
+    // A picker shows names the caller may read and links where they may go; a detail they cannot read goes
+    case 'SearchPicker': {
+      if (!model || !Object.hasOwn(model.fields, String(node.props.label))) return null
+      if (node.props.to !== undefined && addressErrors(node.props.to as AppAddress, { models, source: model, createPages: access.createPages }).length > 0) return null
+      const { detail, ...props } = node.props
+      return typeof detail === 'string' && !Object.hasOwn(model.fields, detail) ? { ...node, props } : node
+    }
     // A fixed picture is anyone's; a function's only for who may call it.
     case 'Image':
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
-    // A function read only for who may call it, with what draws its answer
+    // A function read only for who may call it, with what draws its answer, a call only for who may join it, and a log
+    // for who may call its function
+    case 'FileInput': {
+      const send = node.props.send as { function?: unknown } | undefined
+      return access.functions?.(String(node.props.function)) && (send === undefined || access.functions(String(send.function))) ? node : null
+    }
     case 'FunctionData':
+    case 'FunctionCall':
+    case 'Connect':
+    case 'Call':
+    case 'LogStream':
       return access.functions?.(String(node.props.function)) ? node : null
-    case 'Link':
-      return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
+    // A form only for who may call its function, or create the records it makes
+    case 'Form': {
+      const allowed = node.props.call !== undefined ? access.functions?.(String(node.props.call)) : access.permissions[String(node.props.create)]?.create
+      if (!allowed) return null
+      // Without the function that works out its records, the form has nothing to send
+      if (node.props.bodiesFrom !== undefined && !access.functions?.(String(node.props.bodiesFrom))) return null
+      // Checks the caller may not call leave the form to the server's own when it is sent
+      if (node.props.validate === undefined || access.functions?.(String(node.props.validate))) return node
+      const { validate: _validate, ...props } = node.props
+      return { ...node, props }
+    }
+    // Defaults the caller may not read leave the fields as the record's own defaults have them
+    case 'CreatePage': {
+      // A form that posts to a function the caller may not call has nothing to send
+      if (node.props.call !== undefined && !access.functions?.(String(node.props.call))) return null
+      // Checks the caller may not call leave the form to the server's own on Create
+      const unchecked = node.props.validate !== undefined && !access.functions?.(String(node.props.validate))
+      const undefaulted = node.props.defaults !== undefined && !access.functions?.(String(node.props.defaults))
+      if (!unchecked && !undefaulted) return node
+      const { defaults: _defaults, defaultsQuery: _query, defaultsSeed: _seed, validate: _validate, ...props } = node.props
+      const kept = { defaults: node.props.defaults, ...(node.props.defaultsQuery !== undefined && { defaultsQuery: node.props.defaultsQuery }), ...(node.props.defaultsSeed !== undefined && { defaultsSeed: node.props.defaultsSeed }) }
+      return { ...node, props: { ...props, ...(!undefaulted && node.props.defaults !== undefined && kept), ...(!unchecked && node.props.validate !== undefined && { validate: node.props.validate }) } }
+    }
+    // It shows its field, which the caller must read; whether they may write it the record's permissions say where it draws
+    case 'EditField':
+      return readable(String(node.props.source)) ? node : null
+    // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
+    case 'FieldInput':
+      return scope.root === undefined || readable(String(node.props.source)) ? node : null
+    // Items a function answers only for who may call it
+    case 'ItemsInput': {
+      const called = functionItemsOf(node)?.function
+      return called === undefined || access.functions?.(called) ? node : null
+    }
+    // Records to pick only for who may read them
+    case 'RecordInput':
+      return Object.hasOwn(access.models, String(node.props.resource)) ? node : null
+    // Choices a function answers only for who may call it
+    case 'Select':
+    case 'Checklist': {
+      const called = functionChoicesOf(node)?.function
+      return called === undefined || access.functions?.(called) ? node : null
+    }
+    case 'Link': {
+      const follows = node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0
+      if (!follows) return null
+      // A call the caller may not make is left out, and the link goes where it leads by itself
+      const via = node.props.via as { function?: unknown } | undefined
+      if (via && !access.functions?.(String(via.function))) {
+        const { via: _, ...props } = node.props
+        return { ...node, props }
+      }
+      return node
+    }
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in
     case 'Show':
-      return conditionFits(node.props.when) ? node : null
+      if (!conditionFits(node.props.when)) return null
+      return node.props.fallback === undefined && readerOnlyHolds(String(node.props.when), access.reader) === false ? null : node
+    // As a Show: a condition the caller cannot read leaves out what it would read again
+    case 'Refresh':
+      return [node.props.when, node.props.until].every((condition) => condition === undefined || conditionFits(condition)) ? node : null
     case 'Switch':
       return node.children.every((child) => typeof child === 'string' || conditionFits(child.props.when)) ? node : null
     // A tab whose every element is left out has nothing to show, and tabs without one are left out too.
     case 'Tab':
     case 'Tabs':
       return node.children.length > 0 ? node : null
+    // A form's section or step left with no element would be a lone heading, and steps without one are left out too
+    case 'Section':
+    case 'Step':
+    case 'Steps':
+      return node.children.some((child) => typeof child !== 'string') ? node : null
     default:
       return node
   }
@@ -223,12 +332,12 @@ export const prunePage = (page: PageModel, roles: readonly string[], access: Cal
  * A tree as one caller may see it, as `prunePage` leaves it, inside the page's own record of resource `root` on a
  * record page, with the read plan of what is left; `undefined` when nothing is.
  */
-export const pruneTree = (tree: LayoutNode, access: CallerAccess, root?: string): { tree: LayoutNode; reads: ReadPlan } | undefined => {
+export const pruneTree = (tree: LayoutNode, access: CallerAccess, root?: string, data?: readonly string[], item = false): { tree: LayoutNode; reads: ReadPlan } | undefined => {
   const params = pageParams(tree)
   const chosen = chosenParams(tree)
-  const scope = treeScope(tree, root)
+  const scope = treeScope(tree, root, data, item)
   const kept = mapTree(tree, (node, { scope }) => prune(node, scope, access, params, chosen), { path: label(tree), scope })
   // Planned from what is left, so no read names a resource, field or block the caller cannot use; the page check
   // already reported what keeps the whole page from being planned
-  return kept ? { tree: kept, reads: compileReadPlan(kept, { models: access.models, ...(root !== undefined && { root }) }).plan } : undefined
+  return kept ? { tree: kept, reads: compileReadPlan(kept, { models: access.models, ...(root !== undefined && { root }), ...(data && { data }), ...(item && { item }) }).plan } : undefined
 }

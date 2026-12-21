@@ -1,5 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { ArrayField, Button, Divider, RecordsIterator, Show, Table, Text, Trans, translations } from '@protobase/layout'
+import { FieldItems, Button, Divider, RecordRepeater, Show, Table, Text, Trans, translations } from '@protobase/layout'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { defineTemplate, TemplateDataError } from './define-template'
@@ -82,11 +82,11 @@ describe('an email template', () => {
       name: 'digest',
       subject: ({ data }) => `Your digest, ${data.name}`,
       body: () => (
-        <ArrayField source="items">
-          <RecordsIterator>
+        <FieldItems source="items">
+          <RecordRepeater>
             <Text>{'{{title}} for {{@root.name}}'}</Text>
-          </RecordsIterator>
-        </ArrayField>
+          </RecordRepeater>
+        </FieldItems>
       ),
     })
     expect(digest.dataSchema).toEqual({

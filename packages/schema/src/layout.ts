@@ -1,8 +1,20 @@
 import { fallbackItemName, fitsFallback } from './custom-fallback'
 import { markFieldRefs } from './field-ref'
-import type { BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
+import { tabAddressProblem } from './tab-address'
+import { actions as viewActions } from './view-actions'
+import type { ActionModel, BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
 import type { Ref } from './refs'
 import { customComponent, type ComponentRef, type ViewProps } from './view-displays'
+
+/** The actions a record page's block tree may have of its own: links, and flows of dialogs, calls and a go step. */
+export type BlockActions = {
+  /** A link to an address in the app or a page outside it, as a view's `a.link`. */
+  link: typeof viewActions.link
+  /** A flow of dialogs, API calls and a go step, as a view's `a.flow`. */
+  flow: typeof viewActions.flow
+}
+
+const blockActions: BlockActions = { link: viewActions.link, flow: viewActions.flow }
 
 /**
  * The items of a record page, for a view's `.layout((r) => [...])`, exported as `l`. See
@@ -88,10 +100,12 @@ export const layout = {
    * address names another; items before and after them show on every tab. Throws on a sidebar item or another tab. See
    * [Tabs](docs/website/src/content/docs/reference/ui-config.mdx#tabs).
    */
-  tab: (title: string, items: LayoutItemModel[]): LayoutItemModel => {
+  tab: (title: string, items: LayoutItemModel[], o: { when?: RecordWhen; param?: string; value?: string; gone?: string } = {}): LayoutItemModel => {
     const wrong = items.find((item) => item.kind === 'sidebar' || item.kind === 'tab' || ((item.kind === 'custom' || item.kind === 'map') && item.sidebar))
     if (wrong) throw new Error(`l.tab "${title}" holds main-column items, not ${wrong.kind === 'sidebar' || wrong.kind === 'tab' ? wrong.kind : `a sidebar ${wrong.kind}`}`)
-    return { kind: 'tab', title, items: items as TabItemModel[] }
+    const problem = tabAddressProblem(o)
+    if (problem) throw new Error(`l.tab "${title}": ${problem}`)
+    return { kind: 'tab', title, items: items as TabItemModel[], ...(o.when !== undefined && { when: o.when }), ...(o.param !== undefined && { param: o.param }), ...(o.value !== undefined && { value: o.value }), ...(o.gone !== undefined && { gone: o.gone }) }
   },
   /** A table of the records of another resource that point at this one, directly or through a join table. */
   related: (title: string, o: Omit<RelatedModel, 'kind' | 'title'>): LayoutItemModel => ({ kind: 'related', title, ...structuredClone(o) }),
@@ -199,9 +213,10 @@ export const layout = {
    * and plans its reads as a page's. Its root is any element but a `Page`; it sets no page parameters or tabs of its own.
    * See [Record pages](docs/website/src/content/docs/reference/layouts.md#record-pages).
    */
-  blocks: (tree: BlockElementModel, o: { when?: ShowWhen } = {}): LayoutItemModel => {
+  blocks: (tree: BlockElementModel, o: { when?: ShowWhen; actions?: ActionModel[] | ((a: BlockActions) => ActionModel[]) } = {}): LayoutItemModel => {
     if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error('l.blocks takes one layout element, such as <Thread ... />')
-    return { kind: 'blocks', tree: structuredClone(tree), ...(o.when !== undefined && { when: o.when }) } satisfies BlocksSectionModel
+    const own = typeof o.actions === 'function' ? o.actions(blockActions) : o.actions
+    return { kind: 'blocks', tree: structuredClone(tree), ...(o.when !== undefined && { when: o.when }), ...(own && own.length > 0 && { actions: structuredClone(own) }) } satisfies BlocksSectionModel
   },
   /**
    * A component of the project, registered in `protobase.ui.tsx` under its name, drawn where it is listed: in the main

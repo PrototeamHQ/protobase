@@ -10,6 +10,7 @@ import { planQueries } from './plan-queries'
 import type { Planned } from './planned'
 import { useProjectUi } from './project-ui'
 import { samePlanned } from './same-planned'
+import { batchedPlanned, useBatched } from './batched-reads'
 import { rootRecordOf, useScopeStack, valueScopeOf } from './record-scope'
 
 // A page starts every read of its plan as it opens, each an ordinary request of its own, all at once: whatever a
@@ -57,15 +58,18 @@ const plannedAt = (running: ReadonlyMap<string, Running>, stack: ReturnType<type
 export const usePlanned = (at: string | undefined): Planned | undefined => usePlannedReads([at])[0]
 
 /**
- * The planned reads `ids` names, by `planReadId`, each as `usePlanned` gives it: the same as the render before while
+ * The planned reads `ids` names, by `planReadId`, each as `usePlanned` gives it, or in a tree drawn per record of a
+ * page, such as a card's, its page's batched read (see `BatchedReads`): the same as the render before while
  * it holds the same rows, so what a block draws from them is drawn again only once they change.
  */
 export const usePlannedReads = (ids: ReadonlyArray<string | undefined>): Array<Planned | undefined> => {
   const running = useContext(PlanReadsContext)
+  const batched = useBatched()
   const stack = useScopeStack()
   const params = usePageParamValues()
   const before = useRef<Array<Planned | undefined>>([])
-  const now = ids.map((id, index) => samePlanned(before.current[index], plannedAt(running, stack, params, id)))
+  // In a tree drawn per record of a page, such as a card's, a block draws its page's batched read alone
+  const now = ids.map((id, index) => samePlanned(before.current[index], (batched && batchedPlanned(batched, id)) ?? (batched?.only ? undefined : plannedAt(running, stack, params, id))))
   before.current = now
   return now
 }

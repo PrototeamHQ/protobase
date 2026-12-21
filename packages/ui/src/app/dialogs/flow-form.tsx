@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { isAnswer, useFormStateStore, type FormState } from '../state/form-state-store'
 import { StateStoresProvider } from '../state/state-stores'
-import { formInputTypes, walkTree, type LayoutNode } from '@protobase/layout'
+import { formInputTypes, secretInputNames, walkOwnForm, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
+import { useRecordForm } from '../create/record-form'
+import { useReadData } from '../pages/read-data'
 
 // A dialog's form: what each of its inputs holds, what its function reads answered, and the errors it shows. Each input
 // of the tree holds a value from the start, its `defaultValue` until it is changed, and keeps it while a `Show` hides
@@ -14,13 +16,19 @@ type Registered = InputRule & { fallback: unknown; drawn: boolean }
 type FlowForm = {
   /** Each drawn input's value: what was chosen in it, else its default. */
   values: Readonly<Record<string, unknown>>
+  /** The values `@form` reads where a block draws: all but the secret inputs', which only the button's calls get. */
+  shown: Readonly<Record<string, unknown>>
   /** Each function read's answer, by its name. */
   data: Readonly<Record<string, unknown>>
   /** The errors under each drawn input, and those no drawn input claims. */
   errors: { byInput: Record<string, FormError[]>; rest: FormError[] }
   /** Whether an `<Errors />` shows the rest; the form shows them first otherwise. */
   errorsPlaced: boolean
+  /** The title over the errors no input claims, such as a page form's `errorTitle`. */
+  errorTitle?: string
   choose: (name: string, value: unknown) => void
+  /** Takes back what was chosen in an input, which then holds its `defaultValue` again, as a change of it. */
+  clear: (name: string) => void
   register: (name: string, input: Omit<Registered, 'drawn'>) => () => void
   placeErrors: () => () => void
   answered: (name: string, answer: unknown) => void
@@ -33,16 +41,42 @@ type FlowForm = {
 // gets it once it draws
 const treeInputs = (tree: LayoutNode) => {
   const inputs = new Map<string, Registered>()
-  walkTree(tree, (node) => {
+  walkOwnForm(tree, (node) => {
     if (node.custom || !formInputTypes.has(node.type)) return
     const { name, label, required, type, defaultValue } = node.props
     const fixed = defaultValue !== undefined && !String(defaultValue).includes('{{')
-    inputs.set(String(name), { label: typeof label === 'string' ? label : String(name), required: required === true, ...(type === 'email' || type === 'number' ? { type } : {}), fallback: fixed ? defaultValue : undefined, drawn: false })
+    inputs.set(String(name), { label: typeof label === 'string' ? label : label === false ? '' : String(name), required: required === true, ...(type === 'email' || type === 'number' || type === 'date' ? { type } : {}), fallback: fixed ? defaultValue : undefined, drawn: false })
   })
   return inputs
 }
 
+/** The names of the calls (`FunctionCall`s) whose answer a change of each input forgets, by the input. */
+export const callResets = (tree: LayoutNode) => {
+  const resets = new Map<string, string[]>()
+  walkTree(tree, (node) => {
+    if (node.custom || node.type !== 'FunctionCall' || typeof node.props.name !== 'string' || !Array.isArray(node.props.resetOn)) return
+    for (const input of node.props.resetOn.map(String)) resets.set(input, [...(resets.get(input) ?? []), node.props.name])
+  })
+  return resets
+}
+
+/** `values` without those of the inputs named in `secrets`. */
+export const withoutSecrets = (values: Readonly<Record<string, unknown>>, secrets: ReadonlySet<string>) =>
+  secrets.size === 0 ? values : Object.fromEntries(Object.entries(values).filter(([name]) => !secrets.has(name)))
+
 const FlowFormContext = createContext<FlowForm | undefined>(undefined)
+
+/** An item of an `ItemsInput`, whose inputs go by its prefix in the form, `<name>.<index>.`, and are what `@form` reads inside it. */
+const ItemFormContext = createContext<{ prefix: string } | undefined>(undefined)
+
+export const ItemFormProvider = ItemFormContext.Provider
+
+/** The values of one item's inputs, by their own names, from the form's values under its prefix. */
+export const itemValues = (values: Readonly<Record<string, unknown>>, prefix: string) =>
+  Object.fromEntries(Object.entries(values).flatMap(([name, value]) => (name.startsWith(prefix) && !name.slice(prefix.length).includes('.') ? [[name.slice(prefix.length), value]] : [])))
+
+/** The prefix of the item a block sits in, `''` outside any. */
+export const useItemPrefix = () => useContext(ItemFormContext)?.prefix ?? ''
 
 /** The dialog's form around a block, or `undefined` outside a dialog. */
 export const useFlowForm = () => useContext(FlowFormContext)
@@ -58,8 +92,16 @@ export type FlowFormHandle = {
   blocked: boolean
   /** Whether a function read is still reading, which holds the button too, so no answer goes out with an older read's. */
   busy: boolean
+  /** Whether every drawn input is answered as its checks want, so a form that waits for its answers lets its button go. */
+  complete: boolean
   check: () => boolean
   fail: (errors: FormError[]) => void
+  /** Keeps an answer under its name, which `@data.<name>` reads, such as what a page's form was answered. */
+  answer: (name: string, answer: unknown) => void
+  /** Shows a read's problems under the inputs they name, such as what a page form's checks found; none clears them. */
+  readFailed: (name: string, errors: FormError[]) => void
+  /** The inputs that draw now, which a `Show` that hides one leaves out. */
+  drawn: ReadonlySet<string>
   /** Says how its send goes, which `@form.sending`, `@form.failed` and `@form.sent` read; a change of an answer clears what it said. */
   report: (state: SendState) => void
 }
@@ -69,10 +111,12 @@ export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
 
 // Two answers are the same when both are empty, such as a cleared text and none at all, or when they hold the same
 const sameAnswer = (one: unknown, other: unknown) => (!isAnswer(one) && !isAnswer(other)) || JSON.stringify(one) === JSON.stringify(other)
-
-/** The form of one dialog; `children` gets its handle, for the dialog's button. */
-export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; children: (handle: FlowFormHandle) => ReactNode }) => {
-  const [chosen, setChosen] = useState<Record<string, unknown>>({})
+/**
+ * The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it
+ * opened, by input. With `keepRefusal`, a call's refusal stays while answers change, until the next send.
+ */
+export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; errorTitle?: string; keepRefusal?: boolean; children: (handle: FlowFormHandle) => ReactNode }) => {
+  const [chosen, setChosen] = useState<Record<string, unknown>>(() => ({ ...given }))
   const [inputs, setInputs] = useState<ReadonlyMap<string, Registered>>(() => treeInputs(tree))
   const [data, setData] = useState<Record<string, unknown>>({})
   const [sources, setSources] = useState<ErrorSources>({ checks: [], reads: {}, call: [] })
@@ -81,16 +125,40 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   const [send, setSend] = useState<SendState>('idle')
 
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
+  const secrets = useMemo(() => new Set(secretInputNames(tree)), [tree])
+  const shown = useMemo(() => withoutSecrets(values, secrets), [values, secrets])
   const drawn = new Map([...inputs].filter(([, input]) => input.drawn))
   const all = openErrors(sources, new Set(drawn.keys()))
   const errors = placedErrors(all, new Set(drawn.keys()))
 
-  // A change clears its input's check and the last call's errors, which were about the answers before it
-  const choose = useCallback((name: string, value: unknown) => {
-    setChosen((current) => ({ ...current, [name]: value }))
-    setSend((current) => (current === 'sending' ? current : 'idle'))
-    setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: [] }))
-  }, [])
+  // The calls whose answer a change of each input forgets (`resetOn`), whether or not they draw now
+  const resets = useMemo(() => callResets(tree), [tree])
+  // A change clears its input's check and the last call's errors, which were about the answers before it, and forgets
+  // the answers of the calls it resets, with their problems
+  const changed = useCallback(
+    (name: string) => {
+      // A refusal kept until the next send stays, and so does that it failed
+      if (!keepRefusal) setSend((current) => (current === 'sending' ? current : 'idle'))
+      const forgotten = resets.get(name) ?? []
+      setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: keepRefusal ? current.call : [], reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => !forgotten.some((call) => read === `call:${call}`))) }))
+      if (forgotten.length > 0) setData((current) => (forgotten.some((call) => current[call] !== undefined) ? { ...current, ...Object.fromEntries(forgotten.map((call) => [call, undefined])) } : current))
+    },
+    [resets, keepRefusal],
+  )
+  const choose = useCallback(
+    (name: string, value: unknown) => {
+      setChosen((current) => ({ ...current, [name]: value }))
+      changed(name)
+    },
+    [changed],
+  )
+  const clear = useCallback(
+    (name: string) => {
+      setChosen(({ [name]: _, ...rest }) => rest)
+      changed(name)
+    },
+    [changed],
+  )
   // A hidden input keeps the value it last drew with
   const register = useCallback((name: string, input: Omit<Registered, 'drawn'>) => {
     setInputs((current) => new Map(current).set(name, { ...input, drawn: true }))
@@ -120,31 +188,41 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   const formState: FormState = {
     filled: !refused.some((error) => error.code === 'required'),
     answered: [...drawn.keys()].every((name) => isAnswer(values[name])),
+    has: Object.fromEntries([...drawn.keys()].map((name) => [name, isAnswer(values[name])])),
+    // Each input on its own: no check of its own refuses it, and nothing said of it is open
+    ok: Object.fromEntries([...drawn.keys()].map((name) => [name, !refused.some((error) => error.field === name) && (errors.byInput[name] ?? []).length === 0])),
     valid: refused.length === 0 && !holdsButton(sources, new Set(drawn.keys())) && busyReads.size === 0,
-    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && !sameAnswer(chosen[name], inputs.get(name)?.fallback)),
+    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && !sameAnswer(chosen[name], given && Object.hasOwn(given, name) ? given[name] : inputs.get(name)?.fallback)),
     sending: send === 'sending',
     failed: send === 'failed',
     sent: send === 'sent',
     ...(errors.rest[0] && { error: errors.rest[0].message }),
     errors: Object.fromEntries(Object.entries(errors.byInput).flatMap(([name, list]) => (list[0] ? [[name, list[0].message]] : []))),
-    has: Object.fromEntries([...drawn.keys()].map((name) => [name, isAnswer(values[name])])),
   }
   // `@form.<state>` reads this store, so a block that reads one draws again when that one changes, not on every key
   const stores = useFormStateStore(formState)
 
-  const form: FlowForm = { values, data, errors, errorsPlaced: containers > 0, choose, register, placeErrors, answered, readFailed, reading }
+  const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, clear, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
     data,
     blocked: holdsButton(sources, new Set(drawn.keys())),
     busy: busyReads.size > 0,
+    complete: refused.length === 0,
     check: () => {
       const refused = validationErrors(drawn, values)
       setSources((current) => ({ ...current, checks: refused }))
       return refused.length === 0
     },
     fail: (failed) => setSources((current) => ({ ...current, call: failed })),
-    report: setSend,
+    answer: answered,
+    readFailed,
+    drawn: new Set(drawn.keys()),
+    report: (state) => {
+      // A new send clears a refusal kept from the one before
+      if (keepRefusal && state === 'sending') setSources((current) => ({ ...current, call: [] }))
+      setSend(state)
+    },
   }
   return (
     <FlowFormContext.Provider value={form}>
@@ -157,17 +235,54 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
  * An input of the form while it draws: its value, a way to choose another and its errors. `fallback` is its form value
  * until it is changed, its `defaultValue` filled where it draws.
  */
-export const useFormInput = (name: string, input: Omit<Registered, 'drawn'>) => {
+export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
   const form = useFlowForm()
+  // An item's input goes by its item's prefix in the form, so each item's are its own
+  const name = `${useContext(ItemFormContext)?.prefix ?? ''}${own}`
   if (!form) throw new Error(`The input "${name}" draws only in a dialog`)
   const { register } = form
-  const { fallback, label, required, type } = input
-  useLayoutEffect(() => register(name, { fallback, label, required, ...(type && { type }) }), [register, name, fallback, label, required, type])
+  const { fallback, label, required, type, matches, every, pattern, patternText, minLength, minLengthText, requiredText, emailText, patterns, checkAs } = input
+  const rules = patterns === undefined ? undefined : JSON.stringify(patterns)
+  const unchanged = Object.hasOwn(input, 'unchanged') ? { unchanged: input.unchanged } : undefined
+  // The ids a checklist must hold, by their text, so a new list of the same ones registers nothing new
+  const all = every === undefined ? undefined : JSON.stringify(every)
+  const starting = unchanged === undefined ? undefined : JSON.stringify(unchanged.unchanged ?? null)
+  useLayoutEffect(
+    () =>
+      register(name, {
+        fallback,
+        label,
+        required,
+        ...(type && { type }),
+        ...(matches !== undefined && { matches }),
+        ...(all !== undefined && { every: JSON.parse(all) as Array<string | number> }),
+        ...(pattern !== undefined && { pattern }),
+        ...(patternText !== undefined && { patternText }),
+        ...(minLength !== undefined && { minLength }),
+        ...(minLengthText !== undefined && { minLengthText }),
+        ...(requiredText !== undefined && { requiredText }),
+        ...(emailText !== undefined && { emailText }),
+        ...(rules !== undefined && { patterns: JSON.parse(rules) as Array<{ match: string; text: string }> }),
+        ...(checkAs !== undefined && { checkAs }),
+        ...(starting !== undefined && { unchanged: JSON.parse(starting) as unknown }),
+      }),
+    [register, name, fallback, label, required, type, matches, all, pattern, patternText, minLength, minLengthText, requiredText, emailText, rules, checkAs, starting],
+  )
   return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [] }
 }
 
-/** The form's values and reads' answers, which `@form` and `@data` read where a block draws; none outside a dialog. */
+/**
+ * The form's values and reads' answers, which `@form` and `@data` read where a block draws: a dialog's, but its secret
+ * inputs', else those of the record a create page makes or a record page edits, with the answers of the function reads
+ * around it, the shell's or a page's, as `@data`; none elsewhere.
+ */
 export const useFormScope = () => {
-  const form = useFlowForm()
-  return useMemo(() => (form ? { form: form.values, data: form.data } : {}), [form?.values, form?.data])
+  const flow = useFlowForm()
+  const record = useRecordForm()
+  // `@data.<name>` reads the function reads around it too, the shell's or a page's, which the form's own of one name hide
+  const around = useReadData()
+  const item = useContext(ItemFormContext)
+  const shown = useMemo(() => (flow && item ? { ...flow.shown, ...itemValues(flow.values, item.prefix) } : flow?.shown), [flow?.shown, flow?.values, item?.prefix])
+  const form = flow ? { values: shown, data: flow.data } : record
+  return useMemo(() => (form || around ? { ...(form?.values && { form: form.values }), data: { ...around, ...form?.data } } : {}), [form?.values, form?.data, around])
 }

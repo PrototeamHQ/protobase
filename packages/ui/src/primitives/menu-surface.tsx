@@ -21,6 +21,8 @@ export type MenuSurfaceProps = {
   menu: ReactElement<{ className?: string; style?: object }>
   /** On a desktop, drawn where it stands, for a menu positioned against its own wrapper rather than the viewport. */
   inPlaceOnDesktop?: boolean
+  /** Beside its button on a phone too, in place of the sheet, such as a short menu of two links. */
+  besideOnPhone?: boolean
 }
 
 /**
@@ -28,9 +30,10 @@ export type MenuSurfaceProps = {
  * that rises from the bottom, with its drag handle and the menu's own items alone, as on a desktop beside its button. Either way it is drawn at the document's root, with the
  * page's colours, whatever it opens from, such as a brand-coloured bar.
  */
-export const MenuSurface = ({ open, title, onClose, menu, inPlaceOnDesktop }: MenuSurfaceProps) => {
+export const MenuSurface = ({ open, title, onClose, menu, inPlaceOnDesktop, besideOnPhone }: MenuSurfaceProps) => {
   const desktop = useIsDesktop()
   if (!open) return null
+  if (!desktop && besideOnPhone) return createPortal(menu, document.body)
   if (desktop) return inPlaceOnDesktop ? menu : createPortal(menu, document.body)
   return (
     <Sheet title={title} open onClose={onClose} inset="none" header="handle">

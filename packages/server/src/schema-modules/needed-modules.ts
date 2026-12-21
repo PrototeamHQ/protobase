@@ -53,6 +53,8 @@ export type ModuleApp = {
   functions?: boolean
   /** Whether the app serves the Supabase-compatible API (`supabaseApi`), whose roles may call only the functions granted to them by name. */
   supabaseApi?: boolean
+  /** Whether the app keeps people's consent choices in its own records (`consentRecordsSettings`). */
+  consentRecords?: boolean
 }
 
 /**
@@ -104,6 +106,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.readOnlyQueries && { query: queryInput(app.models, app.authStore) }),
     ...(limits && { limits: noInput }),
     ...(app.assistant && { assistant: noInput }),
+    ...(app.consentRecords && { consent: noInput }),
     ...(app.supabaseApi && { function_privileges: noInput }),
   }
 }

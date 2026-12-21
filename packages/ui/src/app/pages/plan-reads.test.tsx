@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { createClient } from '@protobase/client'
-import { CardRow, compileReadPlan, Field, Match, Page, RecordCard, RecordsIterator, ReferenceManyField, Show, Stat, Switch, type LayoutNode } from '@protobase/layout'
+import { CardRow, compileReadPlan, Field, Match, Page, RecordCard, RecordRepeater, RelatedList, Show, Stat, Switch, type LayoutNode } from '@protobase/layout'
 import { f, resource } from '@protobase/schema'
 import { ApiProvider } from '../../data/api-provider'
 import { MetaContext } from '../../data/meta-context'
@@ -20,8 +20,8 @@ const models = { tasks, task_claims: taskClaims, claim_steps: claimSteps }
 const meta = { resources: models, views: {} } as unknown as MetaData
 
 // Open tasks in a row of cards, each with its claims, and the claims' steps under each claim
-const steps = ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps', children: RecordsIterator({ children: Field({ source: 'name', label: false }) }) })
-const claims = ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, empty: 'No claims', children: RecordsIterator({ children: [Field({ source: 'status', label: false }), steps] }) })
+const steps = RelatedList({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps', children: RecordRepeater({ children: Field({ source: 'name', label: false }) }) })
+const claims = RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, empty: 'No claims', children: RecordRepeater({ children: [Field({ source: 'status', label: false }), steps] }) })
 const twoLevels = Page({ title: 'Tasks', children: CardRow({ resource: 'tasks', filter: "status = 'open'", limit: 10, children: [Field({ source: 'title', label: false }), claims] }) })
 
 const planOf = (tree: LayoutNode) => compileReadPlan(tree, { models }).plan

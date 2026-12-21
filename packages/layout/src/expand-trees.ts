@@ -58,8 +58,8 @@ const hasRecord = (scope: Scope) => scope.stack.length > 0 || scope.root !== und
 const useProblems = (model: NamedTreeModel, values: TreeValues, scope: Scope, models: Record<string, ResourceModel>): string[] => {
   const problems = valueProblems(model, values)
   if (model.needs === 'record' && !hasRecord(scope)) problems.push(`${model.name} needs a record around it`)
-  if (model.needs === 'list' && !scope.list) problems.push(`${model.name} needs a list around it, such as a ReferenceManyField's`)
-  if (model.needs === 'form' && !scope.form) problems.push(`${model.name} needs a dialog's form around it`)
+  if (model.needs === 'list' && !scope.list) problems.push(`${model.name} needs a list around it, such as a RelatedList's`)
+  if (model.needs === 'form' && !scope.form) problems.push(`${model.name} needs a form around it, a dialog's or a create page's`)
   const resource = recordResource(scope)
   const fieldProps = Object.entries(model.props).flatMap(([name, { kind }]) => (kind === 'field' && typeof values[name] === 'string' ? [values[name]] : []))
   for (const field of [...model.fields, ...fieldProps]) {

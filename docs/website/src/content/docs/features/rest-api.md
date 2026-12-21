@@ -6,6 +6,7 @@ description: The API every resource gets, with filters, writes, errors and the t
 - [Generated REST API](/reference/api/#routes): List, get, create, update and delete endpoints for every resource, following the AIP API design guidelines.
 - [OpenAPI and reference](/reference/api/#meta-and-openapi-per-caller): An OpenAPI 3.1 document and an API reference page, each showing only what the caller may see and do.
 - [Filters](/reference/api/#filters): AIP-160 filters and ordering, with word search across a resource's search fields, lists of values and relative dates.
+- [Filtering by the person reading](/reference/api/#filtering-by-the-person-reading): A filter compares a field with the caller's own key, organization or roles, `assignee_id = @user.id`, filled in from their session by the server, so one link lists each reader's own records.
 - [Lists under a record](/reference/api/#lists-under-a-record): `/objectives/40/tasks` lists what belongs to one record, by a relation or a declared link, after reading that record as the caller would.
 - [Filtering through related records](/reference/api/#filtering-through-related-records): A list asks for the records that belong to another with a subfilter, such as an objective's tasks, in one read under the caller's access, instead of sending a list of keys. The filter can keep to one page of those records, with their sort, limit and page token, and follow a JSON list of keys they hold.
 - [First rows per value](/reference/api/#first-rows-per-value): A list can return the first n records per value of a field, such as the latest three comments of each task, in one read.
@@ -25,7 +26,9 @@ description: The API every resource gets, with filters, writes, errors and the t
 - [Errors](/reference/api/#errors): Every error is a problem document with a stable type and per-field details.
 - [Audit events](/reference/api/#audit-events): Reveals of sensitive values and organization changes are published as audit events.
 - [Error reporting](/reference/api/#error-reporting): Server and admin app errors go to a Sentry-compatible error tracker when a DSN is set.
+- [Error releases and tags](/reference/api/#error-reporting): Every error, the server's and the browser's, names the release deployed and carries the app's tags, such as which app of a shared project it came from, set in the config or the environment with no code of the app's.
 - [Browser error reports that keep secrets out](/reference/api/#error-reporting): The admin app's error reports leave out the queries of the URLs they name, cookies, bodies and credentials written in any text, and a failed call names its method and path with the stack of the code that made it.
+- [Browser errors in a project of their own](/reference/api/#error-reporting): The admin app's errors can go to another project than the server's, with tags of their own, such as the page they came from.
 - [JWT authentication](/reference/api/#authentication): The API accepts tokens from another identity provider, or a check of your own.
 - [CORS](/reference/api/#cors): Websites on other origins can call the API once their origins are listed.
 - [Typed client](/reference/client/): A typed fetch client and React hooks for the API.

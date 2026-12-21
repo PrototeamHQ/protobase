@@ -27,14 +27,22 @@ export type TextFormat = 'country' | 'currencySign'
 
 /** The value as text, or with `format` the name or sign a code stands for. https://marmelab.com/react-admin/TextField.html */
 export type TextFieldProps = InlineFieldProps & { format?: TextFormat; locales?: string | string[] }
-/** A number in the reader's locale, or `locales`, formatted by `Intl.NumberFormat` with `options`. https://marmelab.com/react-admin/NumberField.html */
-export type NumberFieldProps = InlineFieldProps & { locales?: string | string[]; options?: IntlOptions }
+/**
+ * A number in the reader's locale, or `locales`, formatted by `Intl.NumberFormat` with `options`. With `format`, which
+ * react-admin does not have, as a view's field format writes it instead: `duration` and `seconds` a number of
+ * milliseconds, such as `2 min 5 s` or `125.0 s`, `bytes` and `decimal-bytes` a count of bytes, such as `1.5 GiB` or
+ * `1.5 GB`. https://marmelab.com/react-admin/NumberField.html
+ */
+export type NumberFieldProps = InlineFieldProps & { locales?: string | string[]; options?: IntlOptions; format?: NumberFormat }
+
+/** What a `NumberField`'s `format` writes its number as. */
+export type NumberFormat = 'duration' | 'seconds' | 'bytes' | 'decimal-bytes'
 /**
  * A date, a time or both in the reader's locale, or `locales`, formatted by `Intl.DateTimeFormat` with `options`.
  * `format="relative"`, which react-admin does not have, shows how long ago or ahead it is, such as "3 hours ago".
  * https://marmelab.com/react-admin/DateField.html
  */
-export type DateFieldProps = InlineFieldProps & { showDate?: boolean; showTime?: boolean; locales?: string | string[]; options?: IntlOptions; format?: 'relative' }
+export type DateFieldProps = InlineFieldProps & { showDate?: boolean; showTime?: boolean; locales?: string | string[]; options?: IntlOptions; format?: 'relative' | 'relative-short' }
 /**
  * A period from the date `source` reads to the date `to` reads, each formatted as a `DateField` formats it with
  * `locales` and `options`, joined by `separator` (default " – "). A period of one day shows that day once; with
@@ -45,7 +53,8 @@ export type DateRangeFieldProps = InlineFieldProps & { to: string; locales?: str
 /** A mark for true and for false, with `valueLabelTrue` and `valueLabelFalse` as its words. https://marmelab.com/react-admin/BooleanField.html */
 export type BooleanFieldProps = InlineFieldProps & { valueLabelTrue?: string; valueLabelFalse?: string }
 /** A link to the address the value holds, showing `content` or the address. https://marmelab.com/react-admin/UrlField.html */
-export type UrlFieldProps = InlineFieldProps & { content?: string }
+/** `sameTab` opens a web address in this tab, as the app's own pages open, instead of a new one. */
+export type UrlFieldProps = InlineFieldProps & { content?: string; sameTab?: boolean }
 /** The value as a chip. https://marmelab.com/react-admin/ChipField.html */
 export type ChipFieldProps = InlineFieldProps
 
