@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { AuthError, createStaticSession, type AuthSession } from '@protobase/client'
 import { App } from '../app/app'
 import type { StartCache } from '../data/start-cache/start-cache'
@@ -74,6 +74,41 @@ export const SignedIn: StoryObj = {
   play: async ({ canvasElement }) => {
     expect(await within(canvasElement).findByRole('heading', { name: 'Invoices', level: 1 })).toBeVisible()
     expect(unused).not.toHaveBeenCalled()
+  },
+}
+
+const notTraded = fn(async () => 'https://platform.example/')
+
+/** Signed in, the code is forgotten: signing out later in the same tab trades nothing and shows the sign-in page. */
+export const SignedInThenSignsOut: StoryObj = {
+  render: () => <RedeemApp signedIn traded={notTraded} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('heading', { name: 'Invoices', level: 1 })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Profile menu' }))
+    await userEvent.click(await within(document.body).findByRole('menuitem', { name: 'Sign out' }))
+    await userEvent.click(within(await within(document.body).findByRole('dialog', { name: 'Sign out?' })).getByRole('button', { name: 'Sign out' }))
+    expect(await canvas.findByLabelText('Email')).toBeVisible()
+    expect(canvas.queryByText('Signing you in…')).toBeNull()
+    expect(notTraded).not.toHaveBeenCalled()
+  },
+}
+
+const unanswered = fn(async (): Promise<string> => {
+  throw new TypeError('Failed to fetch')
+})
+
+/** A trade that gets no answer says so above the sign-in page, rather than signing in for good. */
+export const NoAnswer: StoryObj = {
+  render: () => <RedeemApp signedIn={false} traded={unanswered} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('alert')).toHaveTextContent('This link could not be used: the app did not answer.')
+    await waitFor(() => expect(canvas.queryByText('Signing you in…')).toBeNull())
+    expect(await canvas.findByLabelText('Email')).toBeVisible()
+    expect(unanswered).toHaveBeenCalledTimes(1)
   },
 }
 

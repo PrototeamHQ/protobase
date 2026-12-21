@@ -2079,7 +2079,8 @@
     "emailCodeInstead": "Email me a code instead",
     "useBackupCode": "Use a backup code",
     "admin": "Admin",
-    "redeemRefused": "This link could not be used."
+    "redeemRefused": "This link could not be used.",
+    "redeemNoAnswer": "This link could not be used: the app did not answer. Open it again to try once more."
   },
   "auth/errors": {
     "tooManyRequests": "Too many attempts. Wait a minute and try again.",

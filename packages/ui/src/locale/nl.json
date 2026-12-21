@@ -2079,7 +2079,8 @@
     "emailCodeInstead": "Mail me liever een code",
     "useBackupCode": "Een back-upcode gebruiken",
     "admin": "Beheerder",
-    "redeemRefused": "Deze link kon niet worden gebruikt."
+    "redeemRefused": "Deze link kon niet worden gebruikt.",
+    "redeemNoAnswer": "Deze link kon niet worden gebruikt: de app antwoordde niet. Open hem opnieuw om het nog eens te proberen."
   },
   "auth/errors": {
     "tooManyRequests": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
