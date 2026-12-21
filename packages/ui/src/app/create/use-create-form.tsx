@@ -273,9 +273,17 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     }
     // So is how many, out of range, and what the form's checks find wrong with the answers as they are now
     if (countProblem) return false
-    if (checkedText !== undefined && Object.keys(checkProblems(await queryClient.fetchQuery(checkQuery(checkedText)))).length > 0) {
-      setRejections((count) => count + 1)
-      return false
+    if (checkedText !== undefined) {
+      const checked = await queryClient.fetchQuery(checkQuery(checkedText)).then(
+        (answer) => ({ answer }),
+        (error: unknown) => ({ error }),
+      )
+      // A check that failed says why as a failed create does, and sends nothing
+      if ('error' in checked) return feedback.run(() => Promise.reject(checked.error))
+      if (Object.keys(checkProblems(checked.answer)).length > 0) {
+        setRejections((count) => count + 1)
+        return false
+      }
     }
     return feedback.run(async () => {
       const bodies = numberedBodies({ ...emptiedBody(model, createBody(model, meta.resources, current), emptied), ...sent, ...extra }, counted ? count : 1, counted?.numbered ?? [])

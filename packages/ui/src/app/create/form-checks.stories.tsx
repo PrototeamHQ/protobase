@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type InvokeOptions } from '@protobase/client'
+import { ApiError, createStaticSession, type InvokeOptions } from '@protobase/client'
 import { CreateCount, CreatePage, FieldInput, Section } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
@@ -33,10 +33,11 @@ const checkMachine = (body: Record<string, unknown>) => ({
   },
 })
 
-const Lab = ({ onSaved }: { onSaved?: (row: Record<string, unknown>) => void }) => {
+const Lab = ({ onSaved, failing = false }: { onSaved?: (row: Record<string, unknown>) => void; failing?: boolean }) => {
   const [api] = useState(() => {
     const base = fakeApi({ resources: [machines.toModel()], views: [machinesView.toModel()], rows: { machines: [] }, ...(onSaved && { afterWrite: (_resource: string, row: Record<string, unknown>) => onSaved(row) }) })
     const invoke = async (name: string, options?: InvokeOptions) => {
+      if (name === 'check_machine' && failing) throw new ApiError({ type: 'about:blank', title: 'Service Unavailable', status: 503, detail: 'The checks are down for maintenance' })
       if (name === 'check_machine') return checkMachine((options?.body ?? {}) as Record<string, unknown>)
       throw new Error(`No function ${name}`)
     }
@@ -86,3 +87,18 @@ export const CheckedChecks: StoryObj = {
 }
 
 export const OnAPhone: StoryObj = { ...CheckedChecks, name: 'On a phone', tags: ['play', 'phone'] }
+
+/** A check that fails says why as a failed create does, and Create sends nothing. */
+export const CheckFailsChecks: StoryObj = {
+  name: 'A check that fails says why (checks)',
+  tags: ['play', '!dev'],
+  render: () => <Lab failing onSaved={(row) => saved.push(row)} />,
+  play: async ({ canvasElement }) => {
+    saved = []
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: /Name/ }), 'web')
+    await userEvent.click(canvas.getByRole('button', { name: /^Create/ }))
+    expect(await within(canvasElement.ownerDocument.body).findByText('The checks are down for maintenance')).toBeVisible()
+    expect(saved).toEqual([])
+  },
+}
