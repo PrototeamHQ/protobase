@@ -70,10 +70,11 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
   return problems
 }
 
-// Two of its own inputs of one name that can draw together ask for one answer twice, as a dialog refuses
+// Two of its own inputs of one name that can draw together ask for one answer twice, as a dialog refuses; `ChoiceButton`s
+// are each a choice of the one answer
 const togetherProblems = (node: LayoutNode) => {
   const own = new Set<LayoutNode>()
   walkOwnForm(node, (child) => void own.add(child))
-  const together = askedTogether(node, (child) => (own.has(child) && formInputTypes.has(child.type) && typeof child.props.name === 'string' ? child.props.name : undefined))
+  const together = askedTogether(node, (child) => (own.has(child) && formInputTypes.has(child.type) && child.type !== 'ChoiceButton' && typeof child.props.name === 'string' ? child.props.name : undefined))
   return together.map((name) => `two inputs are named "${name}" where both can show; @form.${name} reads one, so ask for it once, or in different branches of a <Show> or <Switch>`)
 }

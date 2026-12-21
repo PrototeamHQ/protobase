@@ -82,10 +82,11 @@ export const dialogProblems = (tree: LayoutNode): string[] => {
   const problems = structureProblems(tree, treeScope(tree, ''), { dialog: true })
   const { data } = formNames(tree)
   // One input in each branch of a Show or Switch asks for one answer, as only one of them draws; two that can draw
-  // together are refused. A list's item inputs are each item's own, so they are not the dialog's
+  // together are refused, but `ChoiceButton`s, each a choice of the one answer. A list's item inputs are each item's
+  // own, so they are not the dialog's
   const own = new Set<LayoutNode>()
   walkOwnForm(tree, (node) => void own.add(node))
-  const together = askedTogether(tree, (node) => (own.has(node) && formInputTypes.has(node.type) && typeof node.props.name === 'string' ? node.props.name : undefined))
+  const together = askedTogether(tree, (node) => (own.has(node) && formInputTypes.has(node.type) && node.type !== 'ChoiceButton' && typeof node.props.name === 'string' ? node.props.name : undefined))
   return [
     ...problems,
     ...secretReadProblems(tree, "the calls of the dialog's button"),

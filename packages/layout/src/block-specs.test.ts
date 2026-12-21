@@ -17,8 +17,15 @@ describe("an action's own failure", () => {
   })
 })
 
+describe('a ChoiceButton', () => {
+  it('answers with text, a number, true or false', () => {
+    for (const value of ['plan-pro', 7, true, false]) expect(propProblems(blockSpecs.ChoiceButton!, { name: 'plan', value, label: 'Choose' }, 0)).toEqual([])
+    expect(propProblems(blockSpecs.ChoiceButton!, { name: 'plan', value: null, label: 'Choose' }, 0)[0]).toMatch(/"value"/)
+  })
+})
+
 describe('an action that asks in a popover', () => {
-  it('takes popover or inline and its keep label, and nothing else', () => {
+  it('takes popover and its keep label, and nothing else', () => {
     expect(propProblems(blockSpecs.Action!, { name: 'cancel_plan', ask: 'popover', keep: 'Keep plan' }, 0)).toEqual([])
     expect(propProblems(blockSpecs.Action!, { name: 'cancel_plan', ask: 'modal' }, 0)[0]).toMatch(/"ask"/)
   })
