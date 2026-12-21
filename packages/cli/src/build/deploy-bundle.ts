@@ -14,7 +14,7 @@ import { shellForBuild, shellManifestFile } from './shell'
 import { buildTheme } from './theme'
 import { buildIcons } from './app-icons'
 import { checkPageScopes } from './page-scope-check'
-import { checkViews } from './view-check'
+import { checkViews, extensionTrees } from './view-check'
 import type { Extension } from '../project/extensions'
 import { protobaseFolder } from '../project/protobase-folder'
 import { pinnedNative } from '../mobile/pinned-packages'
@@ -84,7 +84,8 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   for (const warning of await buildTheme({ projectDir, outFile: path.join(publicDir, bundleLayout.theme) })) onWarning?.(warning)
   const icons = await buildIcons({ projectDir, publicDir })
   // Every frame the config uses, a dialog's and the shell's too, as the server counts them
-  const frames = await buildFrames({ projectDir, publicDir, used: { pages, views, dialogs, shell: shellTrees }, ignore: [outDir, path.join(projectDir, protobaseFolder)] })
+  const extended = await Promise.all(extensions.map((extension) => extensionTrees(extension.dir)))
+  const frames = await buildFrames({ projectDir, publicDir, used: { pages, views, dialogs, shell: shellTrees, extended }, ignore: [outDir, path.join(projectDir, protobaseFolder)], extensions: extensions.map((extension) => extension.dir) })
   const builtAt = Date.now()
   if (mobileSection?.appId && signingKey) await writeBundleRelease({ publicDir, spa: bundleLayout.spa, appId: mobileSection.appId, mobile: mobileSection, native: pinnedNative, builtAt, signingKey })
   const manifest: BundleManifest = {

@@ -18,3 +18,14 @@ export const checkViews = async (projectDir: string): Promise<{ pages: PageModel
   checkViewQueries(models, views)
   return { pages, views, models, dialogs, ...(shell && { shell }) }
 }
+
+/**
+ * The pages, views, dialogs and shell of an extension's config folder (`--extend`), which the server counts with the
+ * project's, such as for the frames they draw; none when it has no config/index.ts.
+ */
+export const extensionTrees = async (dir: string) => {
+  const configDir = path.join(dir, 'config')
+  if (!existsSync(path.join(configDir, 'index.ts'))) return {}
+  const { views, pages, dialogs, shell } = await loadDataConfig(configDir, dir)
+  return { pages, views, dialogs, ...(shell && { shell }) }
+}

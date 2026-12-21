@@ -35,6 +35,16 @@ describe('buildFrames', () => {
     expect(page).toContain('<style>body{color:red}')
   }, 30_000)
 
+  it("builds a frame an extension's folder declares and its config draws", async () => {
+    const extension = path.join(projectDir, 'platform')
+    await mkdir(path.join(extension, 'config/badge'), { recursive: true })
+    await writeFile(path.join(extension, 'config/badge/page.ts'), `import { frame } from '@protobase/layout'\nexport const Badge = frame('Badge', { bundle: './main.ts' })\n`)
+    await writeFile(path.join(extension, 'config/badge/main.ts'), `document.body.textContent = 'badge'\n`)
+    const Badge = frame('Badge', { bundle: './main.ts' })
+    const built = await buildFrames({ projectDir, publicDir: path.join(projectDir, 'dist/public'), used: { extended: [{ pages: [{ tree: Badge({}) }] }] }, ignore: [path.join(projectDir, 'dist'), extension], extensions: [extension] })
+    expect(Object.keys(built)).toEqual(['Badge'])
+  }, 30_000)
+
   it('builds nothing for a config that draws no frame', async () => {
     expect(await buildFrames({ projectDir, publicDir: path.join(projectDir, 'dist/public'), used: { pages: [] } })).toEqual({})
   })
