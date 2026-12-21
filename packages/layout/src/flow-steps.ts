@@ -63,6 +63,8 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
   // The secret inputs of the last dialog, which its button's calls read, and those of the dialogs before, which nothing reads
   let secrets: string[] = []
   const spent = new Set<string>()
+  // The dialogs of the steps before, which a dialog's `backTo` names one of
+  const before = new Set<string>()
   for (const step of steps) {
     const found = 'dialog' in step ? dialogs.find((dialog) => dialog.name === step.dialog) : undefined
     for (const name of found ? formNames(found.tree).data : []) reads.add(name)
@@ -81,6 +83,10 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
       if (!found) return [`${at}: no dialog "${step.dialog}"; export dialog('${step.dialog}', <Dialog>...</Dialog>) from config/index.ts`]
       const condition = whenErrors(step.when).map((error) => `${at}: ${error}`)
       if (condition.length > 0) return condition
+      const backTo = found.tree.props.backTo
+      const back = typeof backTo !== 'string' ? [] : found.tree.props.back === undefined ? [`${at}: dialog "${step.dialog}" has backTo but no back, the button's words that go back`] : before.has(backTo) ? [] : [`${at}: dialog "${step.dialog}" goes back to "${backTo}", which is no dialog of a step before it in this flow`]
+      before.add(step.dialog)
+      if (back.length > 0) return back
       const names = formNames(found.tree)
       for (const name of secrets) spent.add(name)
       secrets = secretInputNames(found.tree)

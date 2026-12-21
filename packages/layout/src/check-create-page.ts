@@ -47,7 +47,19 @@ export const createPageProblems = (tree: LayoutNode): string[] => {
     ...counts.filter((name) => inputs.includes(name)).map((name) => `<CreateCount name="${name}"> takes the name of a <FieldInput>'s field; @form.${name} reads one`),
     ...keptNameProblems(tree, [...inputs, ...counts]),
     ...createdProblems(tree),
+    ...pageFormFileProblems(tree),
   ]
+}
+
+// A FileInput's props for a page's Form alone, which a create page draws no differently with
+const pageFormFileProps = ['failure', 'keepsPreview', 'readingText']
+const pageFormFileProblems = (tree: LayoutNode) => {
+  const problems: string[] = []
+  walkTree(tree, (node, { path }) => {
+    if (node.custom || node.type !== 'FileInput') return
+    for (const name of pageFormFileProps) if (node.props[name] !== undefined) problems.push(`${path}: ${name} is for a <FileInput> in a page's <Form>, which a create page does not draw by; leave it out`)
+  }, { path: label(tree), scope: treeScope(tree) })
+  return problems
 }
 
 // What the page shows once its records are made is one part of the form, directly in its root, which it replaces

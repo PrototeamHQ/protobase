@@ -369,4 +369,11 @@ describe('named trees in a create form', () => {
     expect(createPageProblems(expanded.tree)).toEqual([])
     expect(createPageFindings(expanded.tree, view, input).problems).toEqual([])
   })
+
+  it("refuses a FileInput's props for a page's Form, which a create page does not draw by", () => {
+    const page = (props: Record<string, unknown>) => CreatePage({ children: FileInput({ name: 'sheet', function: 'read-sheet', label: 'Sheet', ...props }) })
+    expect(createPageProblems(page({}))).toEqual([])
+    expect(createPageProblems(page({ failure: 'line', keepsPreview: false, readingText: 'Reading the sheet' }))).toEqual(['failure', 'keepsPreview', 'readingText'].map((name) => `<CreatePage> › <FileInput name="sheet">: ${name} is for a <FileInput> in a page's <Form>, which a create page does not draw by; leave it out`))
+  })
 })
+
