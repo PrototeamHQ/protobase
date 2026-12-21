@@ -1718,7 +1718,8 @@
   },
   "app/list-edit": {
     "changedBySomeoneElse": "Changed by someone else",
-    "couldNotSave": "Could not save"
+    "couldNotSave": "Could not save",
+    "noAnswer": "The server did not answer, so nothing was saved; try again."
   },
   "app/map": {
     "mapLayer": "Map layer",

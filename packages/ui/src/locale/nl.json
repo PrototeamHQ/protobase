@@ -1718,7 +1718,8 @@
   },
   "app/list-edit": {
     "changedBySomeoneElse": "Gewijzigd door iemand anders",
-    "couldNotSave": "Kon niet bewaren"
+    "couldNotSave": "Kon niet bewaren",
+    "noAnswer": "De server antwoordde niet, dus er is niets opgeslagen; probeer het opnieuw."
   },
   "app/map": {
     "mapLayer": "Kaartlaag",

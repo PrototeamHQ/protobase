@@ -18,6 +18,7 @@ import { useActionRan } from '../action-ran'
 import { useLayoutRecord } from '../record-scope'
 import { useRefreshPage, useRefreshResource } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
+import { etagToSend, queueSave, useRecordSaves } from './record-saves'
 
 /**
  * An `EditField` block: a field of the record around it, edited in place by its field type's editor and saved with that
@@ -40,9 +41,10 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
   const [kept, setSaved] = useState<{ of: string; from?: string; values: Record<string, unknown>; etag?: string }>({ of: '', values: {} })
   // What is typed and not saved yet, of which record
   const [draft, setDraft] = useState<{ of: string; value: unknown }>()
-  // The saves one after another, and the ETag the last one gave, which the next one sends
-  const queue = useRef<Promise<unknown>>(Promise.resolve())
-  const lastEtag = useRef<{ of: string; etag?: string }>(undefined)
+  // The record's saves, shared with every EditField of it, and the version the page shows now, which a queued save reads
+  const savesOf = useRecordSaves()
+  const shownEtag = useRef<string | undefined>(undefined)
+  shownEtag.current = scope?.etag
   const box = useRef<HTMLDivElement>(null)
   // The server refuses one outside a record as it starts
   if (!scope) return null
@@ -61,30 +63,38 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
   const writable = scope.permissions?.update !== false && isEditable(field, hints)
 
   // One write of the values, patch values by field; resolves to the record as saved, or to nothing when refused
+  const saves = savesOf(model.name, of)
   const save = async (values: Record<string, unknown>) => {
     setSaved({ of, ...(from && { from }), values: { ...saved.values, ...values }, ...(saved.etag && { etag: saved.etag }) })
-    const etag = lastEtag.current?.of === of ? lastEtag.current.etag : undefined
+    const etag = etagToSend(saves, shownEtag.current)
     try {
-      const stored = await client.update(model.name, recordKey(model, scope.record), values, etag ?? saved.etag ?? scope.etag ?? '*')
-      lastEtag.current = { of, ...(stored.etag && { etag: stored.etag }) }
+      const stored = await client.update(model.name, recordKey(model, scope.record), values, etag)
+      saves.saved = stored.etag ? { over: etag, etag: stored.etag } : undefined
       setSaved({ of, ...(from && { from }), values: Object.fromEntries(Object.keys(values).map((name) => [name, stored.record[name]])), ...(stored.etag && { etag: stored.etag }) })
       // The same write may change the page's own record, such as a go its last verdict decides, so the page reads again too
       void Promise.all([refresh(model.name), refreshPage()])
       heard?.({ name: `edit_${source}`, label: shownLabel, bulk: false, run: { kind: 'update', values } } satisfies ActionModel, scope)
       return stored.record as Record<string, unknown>
     } catch (error) {
+      // A request that got no answer, such as one sent while the device was offline, saved nothing
+      if (error instanceof TypeError) {
+        setSaved({ of, values: {} })
+        toast.show({ state: 'error', title: text('couldNotSave'), description: text('noAnswer') })
+        return
+      }
       if (!isApiError(error)) throw error
       setSaved({ of, values: {} })
+      // Changed by someone else: the page reads the record again, and the next save goes on from what it reads
+      if (error.status === 412) {
+        saves.saved = undefined
+        void refresh(model.name)
+      }
       toast.show({ state: 'error', title: text(error.status === 412 ? 'changedBySomeoneElse' : 'couldNotSave'), description: error.errors.find((entry) => entry.field === source)?.message ?? error.message })
       return
     }
   }
-  // A save waits for the one before it, so each sends the ETag that one gave
-  const queued = (values: Record<string, unknown>) => {
-    const next = queue.current.then(() => save(values))
-    queue.current = next
-    return next
-  }
+  // A save waits for the record's saves before it, so each sends the ETag the one before it gave
+  const queued = (values: Record<string, unknown>) => queueSave(saves, () => save(values))
   const instant = !hints?.widget && (field.type === 'boolean' || field.type === 'enum')
   const shownDraft = draft?.of === of ? draft.value : toFieldDraft(field, record[source])
   const commit = (value: unknown) => {
