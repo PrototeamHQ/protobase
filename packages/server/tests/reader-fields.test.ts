@@ -39,7 +39,7 @@ let app: ReturnType<typeof createAdmin>
 beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
-    create table tasks (id integer primary key, title text not null, owner_id text not null);
+    create table tasks (id integer primary key, title text not null, owner_id text not null default 'u1');
     create table favorites (user_id text not null, task_id integer not null references tasks, primary key (user_id, task_id));
     create table conversations (id integer primary key, member_ids jsonb not null);
     insert into tasks values (1, 'Plan', 'u1'), (2, 'Build', 'u2'), (3, 'Ship', 'u1');
@@ -96,6 +96,17 @@ describe('a reader field', () => {
     expect(answer.status, await answer.clone().text()).toBe(200)
     expect(((await answer.json()) as { results: Array<{ record: Record<string, unknown> }> }).results.map(({ record }) => [record.title, record.is_favorite])).toEqual([['Plan it', false], ['Ship it', true]])
     expect(favoriteReads).toBe(1)
+  })
+
+  it("points a later operation of a batch at no field the caller may not read", async () => {
+    const ops = [
+      // The owner comes from the column's default, which a member may not read
+      { op: 'create', resource: 'tasks', ref: 'a', data: { id: 9, title: 'Mine' } },
+      { op: 'create', resource: 'tasks', data: { id: 10, title: { $ref: 'a', field: 'owner_id' } } },
+    ]
+    const answer = await app.request('/api/v1:batchWrite', { method: 'POST', headers: as('u1'), body: JSON.stringify({ ops }) })
+    expect(answer.status).toBe(400)
+    expect(((await answer.json()) as { detail: string }).detail).toBe('"a" has no readable field "owner_id" to point at')
   })
 
   it('is no filter or sort key', async () => {

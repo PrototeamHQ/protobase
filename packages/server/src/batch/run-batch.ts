@@ -9,6 +9,7 @@ import { scheduleRemovedFiles } from '../files/attach'
 import type { ScheduledDelete } from '../files/cleanup-schedule'
 import { writeTransaction } from '../transactions'
 import type { Row, Session } from '../types'
+import { pickFields } from '../rows'
 import { keyOf, lookedUp, presentedAll } from '../write-shared'
 import { checkBeforeWrite, writeIn } from '../write-pipeline'
 import { resolveData, resolveKey, type Created } from './refs'
@@ -101,7 +102,8 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
         const access = await accessFor(entry)
         if (operation.op === 'create') {
           const written = await writeIn(trx, deps, access, { operation: 'create', body: resolveData(created, operation.data) }, removed, lookedUp)
-          if (operation.ref) created.set(operation.ref, { entry, key: keyOf(access, written.record), record: written.record })
+          // A later operation points only at fields the caller reads: the record as stored holds every column
+          if (operation.ref) created.set(operation.ref, { entry, key: keyOf(access, written.record), record: pickFields(written.record, Object.keys(access.model.fields)) })
           const result = { op: 'create' as const, resource: entry.name, ...(operation.ref && { ref: operation.ref }), ...written }
           results.push(result)
           later.push({ access, result })

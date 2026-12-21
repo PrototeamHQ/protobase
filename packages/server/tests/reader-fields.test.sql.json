@@ -1,7 +1,7 @@
 {
   "(hooks)": {
     "(hooks)#0": [
-      {"sql":"\n    create table tasks (id integer primary key, title text not null, owner_id text not null);\n    create table favorites (user_id text not null, task_id integer not null references tasks, primary key (user_id, task_id));\n    create table conversations (id integer primary key, member_ids jsonb not null);\n    insert into tasks values (1, 'Plan', 'u1'), (2, 'Build', 'u2'), (3, 'Ship', 'u1');\n    insert into favorites values ('u1', 2), ('u1', 3), ('u2', 1);\n    insert into conversations values (1, '[\"u1\", \"u2\"]');\n  ","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}]}
+      {"sql":"\n    create table tasks (id integer primary key, title text not null, owner_id text not null default 'u1');\n    create table favorites (user_id text not null, task_id integer not null references tasks, primary key (user_id, task_id));\n    create table conversations (id integer primary key, member_ids jsonb not null);\n    insert into tasks values (1, 'Plan', 'u1'), (2, 'Build', 'u2'), (3, 'Ship', 'u1');\n    insert into favorites values ('u1', 2), ('u1', 3), ('u2', 1);\n    insert into conversations values (1, '[\"u1\", \"u2\"]');\n  ","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}]}
     ]
   },
   "a reader field > is worked out for each caller once per page, and only when the read asks for it": {
@@ -81,6 +81,14 @@
       {"sql":"update \"tasks\" as t set \"title\" = $1 where \"id\" = $2 returning \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\"","params":["Ship it","3"],"result":{"command":"UPDATE","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["3","Ship it","u1"]]}},
       {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2, $3)","params":["u1","1","3"],"result":{"command":"SELECT","rowCount":1,"columns":[["task_id",23]],"rows":[["3"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "a reader field > points a later operation of a batch at no field the caller may not read": {
+    "(hooks)#0": [
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"u1\",\"roles\":[\"member\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
+      {"sql":"insert into \"tasks\" (\"id\", \"title\") values ($1, $2) returning \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\"","params":["9","Mine"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["9","Mine","u1"]]}},
+      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
   "a reader field > is not there for a caller who cannot read a field it reads": {
