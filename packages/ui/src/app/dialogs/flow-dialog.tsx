@@ -1,7 +1,6 @@
 import { useHolds } from '../state/state-reads'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FormButton } from '../state/form-button'
-import { InlineAsk } from '../pages/inline-ask'
 import { useStateValues } from '../state/use-state-values'
 import type { DialogProps } from '@protobase/layout'
 import { fillProps, lineOf, scopeValue, secretInputNames, walkTree, type LayoutNode, type ReadPlan } from '@protobase/layout'
@@ -85,7 +84,6 @@ const OpenSurface = ({ anchor, title, description, onClose, actions, closeButton
   const desktop = useIsDesktop()
   // Open over the page, which `@dialog.open` reads
   useDialogOpen()
-  if (anchor?.inline) return <InlineAsk title={title} {...(description !== undefined && { description })} onClose={onClose} actions={actions}>{children}</InlineAsk>
   if (anchor?.element && desktop) return <AnchoredAsk anchor={anchor.element} title={title} {...(description !== undefined && { description })} onClose={onClose} actions={actions}>{children}</AnchoredAsk>
   return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions} {...(closeButton && { closeButton })} {...(keepFocus && { keepFocus })}>{children}</ResponsiveDialog>
 }

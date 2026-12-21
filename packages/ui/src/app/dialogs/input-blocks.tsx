@@ -197,7 +197,7 @@ const choiceOf = (choices: FormChoice[], value: string) => choices.find((choice)
 
 // A card's pictures, each named by its choice and its place, so a reader of the screen hears which one is in view
 const ChoicePictures = ({ name, images }: { name: string; images: readonly string[] }) => (
-  <Carousel label={name} images={images.map((src, at) => ({ src, alt: images.length === 1 ? name : `${name}, ${at + 1} of ${images.length}` }))} className="aspect-video rounded-md border bg-surface" />
+  <Carousel label={name} images={images.map((src, at) => ({ src, alt: images.length === 1 ? name : text('pictureOf', { name, number: at + 1, count: images.length }) }))} className="aspect-video rounded-md border bg-surface" />
 )
 
 /**

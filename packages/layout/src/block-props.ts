@@ -436,10 +436,9 @@ export type ActionProps = {
   ran?: TextLines
   /**
    * `popover` asks its flow's dialogs in a small panel dropped from its button on a wide screen, over the page, instead
-   * of a modal, such as a "Cancel plan?" with Cancel plan and Keep plan; a phone keeps its sheet. `inline` asks in its
-   * place, as part of the page, in place of its button, such as "Unlink shop-api? The repository stays on GitHub.".
+   * of a modal, such as a "Cancel plan?" with Cancel plan and Keep plan; a phone keeps its sheet.
    */
-  ask?: 'popover' | 'inline'
+  ask?: 'popover'
   /** The label of the button that closes what it asks and keeps things as they are, such as "Keep plan"; Cancel by default. */
   keep?: string
   /** `md` draws its button full size, such as a page's main action or a plan tile's; small by default. */

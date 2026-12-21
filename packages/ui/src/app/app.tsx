@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AssistantClient, AuthSession, Client, RuntimeClient } from '@protobase/client'
 import { accountMenuItems, accountPath, readAccountPath, signInPolicyPath } from '../account/account-pages'
 import { useAccountPage } from '../account/use-account-page'
-import { connectRoute } from '@protobase/schema'
+import { connectRoute, isOwnPagePath } from '@protobase/schema'
 import { AppShell, type SidebarMode } from '../app-shell'
 import { ApiProvider } from '../data/api-provider'
 import { createQueryPersistence } from '../data/start-cache/query-persistence'
@@ -194,7 +194,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const model = resource ? meta.resources[resource] : undefined
   // Signing in may come back to a path the server serves outside the app's routes: the root, the app's own pages under
   // `/-/`, its pages and its resources are the app's; any other path it loads in full
-  const held = path === '/' || path.startsWith('/-/') || (address !== undefined && (address.kind === 'page' ? page !== undefined : model !== undefined))
+  const held = path === '/' || isOwnPagePath(path) || (address !== undefined && (address.kind === 'page' ? page !== undefined : model !== undefined))
   const leaving = useLeaveForServerPath(held)
   const record = useOpenedRecord(shown?.resource ?? '', shown?.key ?? '', Boolean(model && shown))
   const titleOf = useRecordTitle()

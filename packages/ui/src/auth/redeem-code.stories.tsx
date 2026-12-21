@@ -58,7 +58,7 @@ export const Refused: StoryObj = {
   render: () => <RedeemApp signedIn={false} traded={refused} />,
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
-    expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('This link could not be used: The link could not be used')
+    expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('This link could not be used.')
     expect(refused).toHaveBeenCalledTimes(1)
     expect(refused).toHaveBeenCalledWith('/api/functions/redeem', 'one-time', '/invoices')
     expect(await within(canvasElement).findByLabelText('Email')).toBeVisible()

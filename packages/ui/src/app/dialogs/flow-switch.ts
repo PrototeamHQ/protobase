@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useOptionalAuth } from '../../auth/auth-provider'
+import { text } from './messages'
 
 /**
  * A flow's switch step: the session works in the organization `id` from now on, as the organization switcher makes it,
@@ -12,8 +13,8 @@ export const useSwitchOrganization = () => {
   const queryClient = useQueryClient()
   return useCallback(
     async (id: unknown) => {
-      if (!auth) throw new Error('Only the app\'s own sign-in switches the organization a person works in')
-      if (typeof id !== 'string' && typeof id !== 'number') throw new Error('The flow names no organization to switch to')
+      if (!auth) throw new Error(text('noOrganizationSwitch'))
+      if (typeof id !== 'string' && typeof id !== 'number') throw new Error(text('noOrganizationNamed'))
       await auth.session.organizations.switchTo(String(id))
       await queryClient.invalidateQueries()
     },

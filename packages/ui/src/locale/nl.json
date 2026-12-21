@@ -910,7 +910,10 @@
     "no": "Nee",
     "inputPattern": "Vul het in zoals aangegeven",
     "inputTooShort": "Gebruik ten minste {count} tekens",
-    "inputUnchanged": "Wijzig het eerst"
+    "inputUnchanged": "Wijzig het eerst",
+    "pictureOf": "{name}, {number} van {count}",
+    "noOrganizationSwitch": "Alleen de eigen aanmelding van de app wisselt de organisatie waarin iemand werkt.",
+    "noOrganizationNamed": "De flow noemt geen organisatie om naar te wisselen."
   },
   "app/displays": {
     "table": "Tabel",
@@ -1552,7 +1555,8 @@
     "notMoved": "Op zijn plaats gelaten",
     "notSaved": "{title} is niet verplaatst",
     "orderChangedThere": "De volgorde is veranderd waar je hem neerzette. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde: verplaats hem opnieuw als je hem daar nog wilt hebben.",
-    "orderChangedSince": "De volgorde is intussen veranderd. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde."
+    "orderChangedSince": "De volgorde is intussen veranderd. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde.",
+    "ruleAnsweredNowhere": "Deze plek kon niet worden gecontroleerd. Probeer het later opnieuw."
   },
   "app/history": {
     "create": "maakte dit",
@@ -2020,7 +2024,6 @@
     "setPassword": "Nieuw wachtwoord instellen",
     "signingInWith": "Inloggen met {name}",
     "redeeming": "Je wordt ingelogd…",
-    "redeemFailed": "Deze link kon niet worden gebruikt: {message}",
     "redeemNowhere": "Deze link kon niet worden gebruikt: de app gaf geen adres terug waar hij heen mag.",
     "takingYouTo": "Je gaat naar {name}…",
     "providerNotOffered": "Inloggen met {name} kan hier niet. Log op een andere manier in.",
@@ -2072,7 +2075,8 @@
     "useAuthenticator": "De authenticator-app gebruiken",
     "emailCodeInstead": "Mail me liever een code",
     "useBackupCode": "Een back-upcode gebruiken",
-    "admin": "Beheerder"
+    "admin": "Beheerder",
+    "redeemRefused": "Deze link kon niet worden gebruikt."
   },
   "auth/errors": {
     "tooManyRequests": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",

@@ -2,8 +2,6 @@ import type { ActionModel } from '@protobase/schema'
 import { LineText } from '../state/state-reads'
 import { Button } from '../../primitives/button'
 import { Dialog } from '../../primitives/dialog'
-import { useAskAnchor } from './ask-anchor'
-import { InlineAsk } from './inline-ask'
 import { useActionMailbox } from '../../mailbox/use-action-mailbox'
 import { useDialogOpen } from '../state/page-state'
 import { text } from './messages'
@@ -14,10 +12,8 @@ export const ConfirmAction = ({ action, label, title = `${label}?`, wording, dan
   // Open over the page, which `@dialog.open` reads
   useDialogOpen()
   const mailbox = useActionMailbox(action, undefined)
-  // One that asks in its place asks there, as part of the page
-  const Surface = useAskAnchor()?.inline ? InlineAsk : Dialog
   return (
-    <Surface
+    <Dialog
       title={title}
       description={introOf(action, wording)}
       onClose={onCancel}
@@ -31,6 +27,6 @@ export const ConfirmAction = ({ action, label, title = `${label}?`, wording, dan
       }
     >
       {mailbox.notice}
-    </Surface>
+    </Dialog>
   )
 }

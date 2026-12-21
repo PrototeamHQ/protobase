@@ -1,6 +1,7 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import type { Client } from '@protobase/client'
 import type { KeyValue } from '@protobase/schema'
+import { text } from './messages'
 
 /** A record dropped while re-ranking: the records as the API gives them, in the order the drop leaves them, and its place among them, 0 the first. */
 export type Drop = { record: Record<string, unknown>; order: Record<string, unknown>[]; index: number }
@@ -34,6 +35,6 @@ export type RuleQuestion = { key: KeyValue | readonly KeyValue[]; keys: Array<Ke
 export const ruledPlace = async (client: Client, rule: string, question: RuleQuestion): Promise<{ index: number; reason?: string }> => {
   const answer = await client.invoke<{ index?: unknown; reason?: unknown }>(rule, { method: 'POST', body: question })
   const { index, reason } = answer ?? {}
-  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= question.keys.length) throw new Error(`The drop rule ${rule} answered no place in the list: it answers { index, reason? }`)
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= question.keys.length) throw new Error(text('ruleAnsweredNowhere'))
   return { index, ...(typeof reason === 'string' && { reason }) }
 }

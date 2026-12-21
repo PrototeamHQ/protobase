@@ -47,7 +47,7 @@ export const RedeemCode = ({ children }: { children: ReactNode }) => {
       },
       (error: unknown) => {
         if (!(error instanceof AuthError)) throw error
-        setRedeeming({ state: 'failed', message: text('redeemFailed', { message: error.message }) })
+        setRedeeming({ state: 'failed', message: text('redeemRefused') })
       },
     )
   }, [pending, signedOut, basePath, redeem])

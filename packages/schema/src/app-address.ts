@@ -125,11 +125,17 @@ export const recordWords: ReadonlySet<string> = new Set(Object.values(addressWor
 /** The page that holds the signed-in person's own account, which every app has, its own or the standard one. */
 export const accountPageName = 'account'
 
+/** The first segment of the app's own pages, such as its sign-in and account pages: no page or resource is named it. */
+export const ownPagesSegment = '-'
+
+/** Whether `path`, below the base path, is one of the app's own pages, under `/-/`. */
+export const isOwnPagePath = (path: string) => path === `/${ownPagesSegment}` || path.startsWith(`/${ownPagesSegment}/`)
+
 /**
  * Where the account page sits, under `/-/` beside the app's own pages: a page name starts with a letter, and a resource
  * would need a table named `-`. Its tabs sit below it, `/-/account/preferences`.
  */
-export const accountPath = '/-/account'
+export const accountPath = `/${ownPagesSegment}/account`
 
 /** The path of `address` below `basePath` (such as `/admin`), every name and key encoded the one way the app reads them. */
 export const appPath = (address: AppAddress, basePath = ''): string => {
@@ -179,7 +185,7 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
   const [first, second, third] = segments as [string, string | undefined, string | undefined]
   // Only a create form takes a third segment: the step of its page's `<Steps>`
   if (third !== undefined && (second !== addressWords.create || pages.has(first))) return undefined
-  if (first === '-') return undefined
+  if (first === ownPagesSegment) return undefined
   if (pages.has(first)) {
     // A page's query is its parameters alone, whatever their names, as its own SelectInputs name them
     const params = Object.fromEntries([...url.searchParams].filter(([, value]) => value !== ''))

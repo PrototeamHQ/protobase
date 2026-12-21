@@ -4,7 +4,7 @@ import { createContext, useContext, type RefObject } from 'react'
 // label of the button that keeps things as they are
 
 /** `element` only for one that asks in a popover; `keep` names its button that keeps things as they are, in either. */
-export type AskAnchor = { element?: RefObject<HTMLElement | null>; keep?: string; /** Asks in the button's place, as part of the page. */ inline?: boolean }
+export type AskAnchor = { element?: RefObject<HTMLElement | null>; keep?: string }
 
 const AskAnchorContext = createContext<AskAnchor | undefined>(undefined)
 
