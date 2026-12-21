@@ -35,6 +35,7 @@ import { revealProblems } from './check-reveal'
 import { actsOnList, childScope, innermost, label, walkTree, type Scope } from './walk'
 import { shownFileProblems } from './shown-file'
 import { actionBlockProblems } from './check-action-block'
+import type { ActionReads } from './check-action-paths'
 
 export type PageCheckInput = {
   models: Record<string, ResourceModel>
@@ -42,6 +43,8 @@ export type PageCheckInput = {
   actions: (resource: string) => ReadonlySet<string>
   /** The names of the inputs of a resource's action, which an `Action` block may word; its wording goes unchecked without them. */
   actionInputs?: (resource: string, action: string) => ReadonlySet<string>
+  /** What a resource's action asks and answers in its dialogs and calls, which its `Action` block reads; unchecked without. */
+  actionReads?: (resource: string, action: string) => ActionReads
   /** The composed pages' names, which links may go to; `checkPages` fills them in. */
   pages?: ReadonlySet<string>
   /** The resources whose view opens a create page, which a create link may give values of any name. */
@@ -102,7 +105,8 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
   const own = text(node.props.resource)
   if (own !== undefined && !models[own]) return [`unknown resource "${own}"`]
   const model = resource === undefined ? undefined : models[resource]
-  const placed = pathFindings(node, scope, { models, params, chosen })
+  const reads = node.type === 'Action' && resource !== undefined && actions(resource).has(String(node.props.name)) ? input.actionReads?.(resource, String(node.props.name)) : undefined
+  const placed = pathFindings(node, scope, { models, params, chosen, ...(reads && { reads }) })
   problems.push(...placed.problems)
   placed.warnings.forEach(warn)
   // A field a block shows is found through the records around it, as a bare name in Mustache is

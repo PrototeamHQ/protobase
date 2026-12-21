@@ -1,7 +1,7 @@
 import { Kysely, DummyDriver, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
 import { describe, expect, it } from 'vitest'
-import { CreateCount, CreatePage, Created, FieldInput, Image, Link, Page, RecordCard, Text, page } from '@protobase/layout'
-import { f, resource, view, type BlockElementModel } from '@protobase/schema'
+import { Action, CreateCount, CreatePage, Created, Dialog, FieldInput, Image, Input, dialog, Link, Page, RecordCard, Text, page } from '@protobase/layout'
+import { f, l, resource, view, type BlockElementModel } from '@protobase/schema'
 import { as, testAuthenticator } from '../../../test-support/server'
 import { createAdmin } from './create-admin'
 
@@ -30,6 +30,28 @@ describe('the trees /meta serves', () => {
     // A link whose address names a field the caller may not read is left out, as a text naming one is
     expect(viewer).not.toContain('Notes')
     expect(await servedPage('admin')).toContain('{{memo}}')
+  })
+
+  it("lead to no page the caller's roles do not give them", async () => {
+    const admins = page('console', Page({ title: 'Console', children: Text({ children: 'x' }) }), { roles: ['admin'] })
+    const views = [view<typeof invoices>('invoices').actions((a) => [a.link('console', { label: 'Console', to: { kind: 'page', page: 'console' } }), a.link('latest', { label: 'Latest', to: { kind: 'page', page: 'latest' } })])]
+    const app = createAdmin({ resources: [invoices], views, pages: [latest, admins], db, authenticate: testAuthenticator })
+    const names = async (role: string) => (await (await app.request('/api/meta', { headers: as(1, role) })).json()).views.find((entry: { resource: string }) => entry.resource === 'invoices').actions.map((action: { name: string }) => action.name)
+    expect(await names('viewer')).toEqual(['latest'])
+    expect(await names('admin')).toEqual(['console', 'latest'])
+  })
+
+  it("refuse at startup an Action that names no input or call of its action", () => {
+    const start = (submitDisabled: string) => () =>
+      createAdmin({
+        resources: [invoices],
+        views: [view<typeof invoices>('invoices').actions((a) => [a.flow('lock', { label: 'Lock', steps: [{ dialog: 'ask' }] })]).layout((r) => [l.section('Invoice', [r.number]), l.blocks(Action({ name: 'lock', submitDisabled }) as unknown as BlockElementModel)])],
+        dialogs: [dialog('ask', Dialog({ title: 'Ask', children: Input({ name: 'reason', label: 'Reason' }) }))],
+        db,
+        authenticate: testAuthenticator,
+      })
+    expect(start("@form.nope = 'x'")).toThrow('action "lock" asks no input "nope"')
+    expect(start("@form.reason = 'x'")).not.toThrow()
   })
 
   it("name on a create page no answer of a field the caller may not give or read", async () => {

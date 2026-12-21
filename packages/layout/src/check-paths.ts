@@ -2,7 +2,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { embeddedFilterFields, templatePlaceholders, wholePlaceholder } from '@protobase/schema/internal'
 import { parseCondition } from './condition'
 import { scopeComparisonProblems } from './condition-reader'
-import { actionPathProblems } from './check-action-paths'
+import { actionPathProblems, type ActionReads } from './check-action-paths'
 import { equalitySlots } from './filter-slots'
 import { intlProps } from './inline-fields'
 import { defaultSource } from './list-blocks'
@@ -22,6 +22,8 @@ export type PathCheckInput = {
   params: ReadonlySet<string>
   /** Those of them whose `SelectInput` gives choices, the only ones a read may take: any other value is the address's text. */
   chosen: ReadonlySet<string>
+  /** What an `Action`'s own dialogs and calls give, where they are known; the names it reads of them go unchecked without. */
+  reads?: ActionReads
 }
 
 export type PathFindings = { problems: string[]; warnings: string[] }
@@ -56,7 +58,7 @@ const isAddressValue = (resolved: Resolved, models: PathCheckInput['models']) =>
   (resolved.kind === 'field' && resolved.context.at === 'root' && resolved.names.length === 1 && Boolean(models[resolved.context.resource]?.primaryKey.includes(resolved.names[0]!)))
 
 /** Problems and warnings of the placeholders in an element's props, where it sits in `scope`. */
-export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, chosen }: PathCheckInput): PathFindings => {
+export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, chosen, reads }: PathCheckInput): PathFindings => {
   const problems: string[] = []
   const warnings: string[] = []
   if (node.custom) return { problems, warnings }
@@ -111,7 +113,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (!parsed.ok) return problems.push(`${prop}: not a valid condition: ${parsed.message}`)
     const compared = scopeComparisonProblems(parsed.ast, (name) => {
       const resolved = resolveScopePath(name, { models, scope: inner, params, mode: 'stored' })
-      return resolved.ok && resolved.kind === 'field'
+      return resolved.ok && (resolved.kind === 'field' || resolved.kind === 'item')
     })
     for (const problem of compared.problems) problems.push(`${prop}: ${problem}`)
     for (const path of parsed.paths) if (!compared.named.has(path) && !checkedElsewhere(path)) resolveIn(prop, path)
@@ -127,7 +129,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   // Text given as lines, each with the condition under which it shows
   for (const prop of drawn) lines(prop, node.props[prop])
-  if (node.type === 'Action') problems.push(...actionPathProblems(node, { models, scope, params }))
+  if (node.type === 'Action') problems.push(...actionPathProblems(node, { models, scope, params, ...(reads && { reads }) }))
   // The steps a ProgressSteps draws are a field of the record around it
   if (node.type === 'ProgressSteps' && typeof node.props.source === 'string') resolve('source', node.props.source)
   if ((node.type === 'Input' || node.type === 'ChoiceButton') && typeof node.props.disabled === 'string') condition('disabled', node.props.disabled)

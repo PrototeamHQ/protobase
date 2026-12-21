@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
-import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations } from '@protobase/layout'
+import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations, actionReads } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
 import { consentPath, guestCallsPath, socketTicketsPath, strongSignInPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
@@ -427,6 +427,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     actions: (resource: string) => new Set(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.map((action) => action.name))),
     actionInputs: (resource: string, name: string) =>
       new Set(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.filter((action) => action.name === name).flatMap((action) => (action.inputs ?? []).map((input) => input.name)))),
+    actionReads: (resource: string, name: string) => actionReads(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.filter((action) => action.name === name)), dialogModels),
     createPages: new Set(viewModels.filter((view) => view.create).map((view) => view.resource)),
     functions: new Set(Object.keys(apiFunctions)),
     reveals: (resource: string) => new Set(Object.keys(registry.entries.find((entry) => entry.name === resource)?.source.computedReveals ?? {})),
