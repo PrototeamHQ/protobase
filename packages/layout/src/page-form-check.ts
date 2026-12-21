@@ -3,6 +3,9 @@ import { goError } from '@protobase/schema/internal'
 import { parseCondition } from './condition'
 import { formAnswerName } from './page-form'
 import { secretReadProblems } from './form-secrets'
+import { askedTogether } from './form-branches'
+import { formInputTypes } from './form-input-types'
+import { walkOwnForm } from './items-input'
 import type { LayoutNode } from './node'
 import { childScope, type Scope } from './walk'
 
@@ -63,5 +66,14 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
   }
   problems.push(...secretReadProblems(node, "the form's body and a <FunctionCall>'s body"))
   if (own?.inputs.has(formAnswerName(node))) problems.push(`its answer "${formAnswerName(node)}" takes the name of an input; name it apart with answer`)
+  problems.push(...togetherProblems(node))
   return problems
+}
+
+// Two of its own inputs of one name that can draw together ask for one answer twice, as a dialog refuses
+const togetherProblems = (node: LayoutNode) => {
+  const own = new Set<LayoutNode>()
+  walkOwnForm(node, (child) => void own.add(child))
+  const together = askedTogether(node, (child) => (own.has(child) && formInputTypes.has(child.type) && typeof child.props.name === 'string' ? child.props.name : undefined))
+  return together.map((name) => `two inputs are named "${name}" where both can show; @form.${name} reads one, so ask for it once, or in different branches of a <Show> or <Switch>`)
 }
