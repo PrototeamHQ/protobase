@@ -1,6 +1,6 @@
 import { fieldControlProblem } from './create-page'
 import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel } from '@protobase/schema'
-import { addressErrors, fieldRefsIn, goError, rowButtonErrors } from '@protobase/schema/internal'
+import { addressErrors, fieldRefsIn, goError, rowButtonErrors, templatePlaceholders } from '@protobase/schema/internal'
 import { pageFormProblems } from './page-form-check'
 import { chartProblems } from './check-chart'
 import { focusCheckProblems } from './check-focus'
@@ -112,8 +112,14 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     if (!resolved.ok) problems.push(resolved.message)
     else if (resolved.kind === 'field' && resolved.shadows) warn(resolved.shadows)
   }
-  const condition = (when: string, prefix = '') => {
-    const found = conditionFindings(when, { models, scope, params })
+  // A condition a block draws by is read as it is written, so a value of the scope is named by its path, not a slot
+  const drawnBy = (prop: string, when: unknown, at = scope) => {
+    if (typeof when !== 'string') return
+    if (templatePlaceholders(when).length > 0) problems.push(`${prop}: takes no {{…}}; name the path itself, as id = @root.plan`)
+    else condition(when, `${prop}: `, at)
+  }
+  const condition = (when: string, prefix = '', at = scope) => {
+    const found = conditionFindings(when, { models, scope: at, params })
     problems.push(...found.problems.map((problem) => `${prefix}${problem}`))
     found.warnings.forEach((warning) => warn(`${prefix}${warning}`))
   }
@@ -159,13 +165,11 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       break
     case 'Progress':
       for (const name of [node.props.value, node.props.max]) if (typeof name === 'string') path(name)
+      drawnBy('failed', node.props.failed)
       break
     // Where a list's rules go reads each line's record, as its children do
     case 'CardRow':
-      if (typeof node.props.rules === 'string') {
-        const found = conditionFindings(node.props.rules, { models, scope: childScope(node, scope), params })
-        problems.push(...found.problems.map((problem) => `rules: ${problem}`))
-      }
+      drawnBy('rules', node.props.rules, childScope(node, scope))
       if (node.props.rules !== undefined && node.props.layout !== 'list') problems.push('rules: only a list parts its lines by rules; give it layout="list"')
       break
     case 'Table':
@@ -321,10 +325,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       condition(String(node.props.when))
       break
     case 'Box':
-      if (typeof node.props.current === 'string') condition(node.props.current, 'current: ')
-      break
-    case 'Progress':
-      if (typeof node.props.failed === 'string') condition(node.props.failed, 'failed: ')
+      drawnBy('current', node.props.current)
       break
     case 'Refresh':
       if (node.props.when !== undefined) condition(String(node.props.when))

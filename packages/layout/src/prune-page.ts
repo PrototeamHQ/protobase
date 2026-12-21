@@ -119,7 +119,13 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   // text and its fallback's text alike
   if (pathFindings(node, scope, { models, params, chosen }).problems.length > 0) return null
   // A Match keeps its place, empty, as its own text goes: left out, a later one would stand in for it, the wrong branch
-  if (textChildFindings(node, scope, { models, params }).problems.length > 0) return node.type === 'Match' && !node.custom ? { ...node, children: [] } : null
+  const textFits = (element: LayoutNode) => textChildFindings(element, scope, { models, params }).problems.length === 0
+  if (!textFits(node)) {
+    if (node.type === 'Match') return { ...node, children: [] }
+    // A Show keeps its condition and its fallback, which still draws where the condition does not hold
+    const emptied = { ...node, children: [] }
+    return node.type === 'Show' && node.props.fallback !== undefined && textFits(emptied) ? prune(emptied, scope, access, params, chosen) : null
+  }
   const readable = (name: string) => (innermost(scope) !== undefined || scope.root !== undefined) && resolveScopePath(name, { models, scope, params, mode: 'relations' }).ok
   const conditionFits = (when: unknown) => typeof when === 'string' && scopedConditionReadable(when, { models, scope, params })
 
@@ -195,7 +201,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       // A tree whose parent the caller cannot read is a flat table
       const tree = treeFieldNames({ props: { parent, parentKey } }).every((name) => Object.hasOwn(model.fields, name)) ? { ...(parent !== undefined && { parent }), ...(parentKey !== undefined && { parentKey }) } : {}
       // The button was checked when the config loaded, so it is a row button's shape
-      const followable = button === undefined ? undefined : followableRowButton(button as RowButtonModel, model, { models, createPages: access.createPages })
+      const followable = button === undefined ? undefined : followableRowButton(button as RowButtonModel, model, { models, createPages: access.createPages, ...(access.pages && { pages: access.pages }) })
       return { ...node, props: { ...props, ...tree, ...(visible.length > 0 && { columns: visible as LayoutValue }), ...(followable !== undefined && { button: followable as LayoutValue }) } }
     }
     case 'RecordCards': {
@@ -246,7 +252,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A picker shows names the caller may read and links where they may go; a detail they cannot read goes
     case 'SearchPicker': {
       if (!model || !Object.hasOwn(model.fields, String(node.props.label))) return null
-      if (node.props.to !== undefined && addressErrors(node.props.to as AppAddress, { models, source: model, createPages: access.createPages }).length > 0) return null
+      if (node.props.to !== undefined && addressErrors(node.props.to as AppAddress, { models, source: model, createPages: access.createPages, ...(access.pages && { pages: access.pages }) }).length > 0) return null
       const { detail, ...props } = node.props
       return typeof detail === 'string' && !Object.hasOwn(model.fields, detail) ? { ...node, props } : node
     }
