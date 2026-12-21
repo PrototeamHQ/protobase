@@ -2024,6 +2024,7 @@
     "signingInWith": "Inloggen met {name}",
     "redeeming": "Je wordt ingelogd…",
     "redeemFailed": "Deze link kon niet worden gebruikt: {message}",
+    "redeemNowhere": "Deze link kon niet worden gebruikt: de app gaf geen adres terug waar hij heen mag.",
     "takingYouTo": "Je gaat naar {name}…",
     "providerNotOffered": "Inloggen met {name} kan hier niet. Log op een andere manier in.",
     "turnOnTwoFactor": "Tweestapsverificatie aanzetten",

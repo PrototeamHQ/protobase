@@ -2024,6 +2024,7 @@
     "signingInWith": "Signing in with {name}",
     "redeeming": "Signing you in…",
     "redeemFailed": "This link could not be used: {message}",
+    "redeemNowhere": "This link could not be used: the app answered with no address it may go to.",
     "takingYouTo": "Taking you to {name}…",
     "providerNotOffered": "Signing in with {name} is not offered here. Sign in another way.",
     "turnOnTwoFactor": "Turn on two-factor authentication",

@@ -16,6 +16,9 @@ export const RedeemCode = ({ children }: { children: ReactNode }) => {
   const { state, signInOptions, redeem } = useAuth()
   const { path, params, basePath, navigate } = useRouter()
   const [redeeming, setRedeeming] = useState<Redeeming>({ state: 'idle' })
+  // The code once taken out of the address, kept until the sign-in check says no one is signed in, so a session the start
+  // cache still shows, which the check then finds ended, does not lose it
+  const [pending, setPending] = useState<{ path: string; code: string; at: string }>()
   const sent = useRef(false)
   const found = (signInOptions.redeem ?? []).find((entry) => params.has(entry.param))
   const settled = state.kind !== 'loading'
@@ -28,34 +31,40 @@ export const RedeemCode = ({ children }: { children: ReactNode }) => {
     kept.delete(found.param)
     const at = kept.size > 0 ? `${path}?${kept}` : path
     navigate(at, { replace: true })
-    if (!signedOut || sent.current || code === '') return
+    if (code !== '') setPending({ path: found.path, code, at })
+  }, [found, settled, params, path, navigate])
+
+  useEffect(() => {
+    if (!pending || !signedOut || sent.current) return
     sent.current = true
     setRedeeming({ state: 'sending' })
-    void redeem(found.path, code, `${basePath}${at}`).then(
+    void redeem(pending.path, pending.code, `${basePath}${pending.at}`).then(
       (url) => {
         const target = goTarget(url)
-        if (!target) throw new Error(`The app answered "${url}" for a sign-in link, which is neither an https: URL nor a path of the app`)
+        // An answer that is no https: URL nor a path of the app goes nowhere, and says so
+        if (!target) return setRedeeming({ state: 'failed', message: text('redeemNowhere') })
         window.location.replace('url' in target ? target.url : target.path)
       },
       (error: unknown) => {
         if (!(error instanceof AuthError)) throw error
-        setRedeeming({ state: 'failed', message: error.message })
+        setRedeeming({ state: 'failed', message: text('redeemFailed', { message: error.message }) })
       },
     )
-  }, [found, settled, signedOut, params, path, basePath, navigate, redeem])
+  }, [pending, signedOut, basePath, redeem])
 
-  if (redeeming.state === 'sending' || (found && signedOut)) {
+  if (redeeming.state === 'sending' || ((found || pending) && signedOut && redeeming.state === 'idle')) {
     return (
       <p role="status" className="p-6 text-center text-body text-muted-foreground">
         {text('redeeming')}
       </p>
     )
   }
-  if (redeeming.state === 'failed') {
+  // What went wrong shows on the sign-in page only, not over the app once the person signed in another way
+  if (redeeming.state === 'failed' && signedOut) {
     return (
       <>
         <p role="alert" className="px-4 pt-6 text-center text-body font-medium text-danger-text">
-          {text('redeemFailed', { message: redeeming.message })}
+          {redeeming.message}
         </p>
         {children}
       </>

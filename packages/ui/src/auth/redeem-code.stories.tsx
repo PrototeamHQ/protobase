@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { expect, fn, within } from 'storybook/test'
 import { AuthError, createStaticSession, type AuthSession } from '@protobase/client'
 import { App } from '../app/app'
+import type { StartCache } from '../data/start-cache/start-cache'
 import { fakeApi } from '../app/testing/fake-api'
 import { salesResources, salesRows, salesViews } from '../app/pages/guide/sales-domain'
 
@@ -23,12 +24,24 @@ const sessionFor = (signedIn: boolean, traded: (path: string, code: string, at: 
   }
 }
 
-const RedeemApp = ({ signedIn, traded }: { signedIn: boolean; traded: (path: string, code: string, at: string) => Promise<string> }) => {
+// What a browser kept of a session the server has since ended: the start cache still shows the person signed in
+const endedSession = async (): Promise<StartCache> => {
+  const status = await createStaticSession('story-token', user).status()
+  return {
+    session: () => ({ user, status }) as never,
+    queries: () => undefined,
+    saveSession: async () => {},
+    saveQueries: async () => {},
+    clear: async () => {},
+  }
+}
+
+const RedeemApp = ({ signedIn, traded, startCache }: { signedIn: boolean; traded: (path: string, code: string, at: string) => Promise<string>; startCache?: StartCache }) => {
   const [client] = useState(() => fakeApi({ resources: salesResources, views: salesViews, rows: salesRows }).client)
   const [auth] = useState(() => sessionFor(signedIn, traded))
   return (
     <div className="h-screen">
-      <App client={client} auth={auth} initialUrl="/invoices?access=one-time" workspace="Veldhuis Supply" />
+      <App client={client} auth={auth} initialUrl="/invoices?access=one-time" workspace="Veldhuis Supply" {...(startCache && { startCache })} />
     </div>
   )
 }
@@ -63,3 +76,20 @@ export const SignedIn: StoryObj = {
     expect(unused).not.toHaveBeenCalled()
   },
 }
+
+const traded = fn(async () => {
+  throw new AuthError('The link could not be used', 410)
+})
+
+/** The start cache shows a session the check then finds ended: the code, out of the address by then, is still traded. */
+export const EndedSession: StoryObj = {
+  loaders: [async () => ({ startCache: await endedSession() })],
+  render: (_args, { loaded }) => <RedeemApp signedIn={false} traded={traded} startCache={loaded.startCache as StartCache} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('This link could not be used')
+    expect(traded).toHaveBeenCalledTimes(1)
+    expect(traded).toHaveBeenCalledWith('/api/functions/redeem', 'one-time', '/invoices')
+  },
+}
+
