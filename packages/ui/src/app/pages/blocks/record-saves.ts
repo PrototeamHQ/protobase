@@ -41,12 +41,13 @@ export const keepSaved = (saves: RecordSaves, { shown, sent, given }: { shown: s
   saves.saved = given === undefined ? undefined : { over: new Set([...before, shown, sent]), etag: given }
 }
 
-/** Runs `save` after the record's saves before it; a save that fails leaves the next ones to run. */
+/** Runs `save` after the record's saves before it; a save that fails leaves the next ones to run, and its error is the caller's, or the page's when nobody takes it. */
 export const queueSave = <T>(saves: RecordSaves, save: () => Promise<T>) => {
   const next = saves.chain.then(save)
   saves.chain = next.then(
     () => undefined,
     () => undefined,
   )
-  return next
+  // A promise of its own, as `next` counts as handled by the chain
+  return next.then((saved) => saved)
 }

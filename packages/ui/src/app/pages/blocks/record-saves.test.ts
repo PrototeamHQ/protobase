@@ -47,4 +47,17 @@ describe("a record's saves", () => {
     expect(await next).toBe('saved')
     expect(ran).toEqual(['first', 'second'])
   })
+
+  it('leaves an error nobody takes to the page, as a failure of the app must show somewhere', async () => {
+    const unhandled: unknown[] = []
+    const heard = (reason: unknown) => void unhandled.push(reason)
+    process.on('unhandledRejection', heard)
+    const saves: RecordSaves = { chain: Promise.resolve() }
+    const error = new TypeError('x is undefined')
+    void queueSave(saves, () => Promise.reject(error))
+    expect(await queueSave(saves, async () => 'saved')).toBe('saved')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    process.off('unhandledRejection', heard)
+    expect(unhandled).toEqual([error])
+  })
 })
