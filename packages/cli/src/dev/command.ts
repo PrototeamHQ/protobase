@@ -58,8 +58,9 @@ const exitWhenSettled = () => void setImmediate(() => process.exit())
 /** `protobase dev`, and with a device `ios dev`, `android dev`, `dev --ios` and `dev --android`. */
 export const runDevCommand = async (opts: DevServerOpts, device?: DevDevice) => {
   const [{ resolveExtensions }, { writeProjectTypes }, { devPort }] = await Promise.all([import('../project/extensions'), import('../project/project-types'), import('./dev-port')])
-  // An extension is config the API merges; against another API, which loads none, it would do nothing
-  if (opts.api && opts.extend.length > 0) throw new Error('--extend merges an extension\'s protobase.config.ts into the API, and dev --api runs no API; leave out one of them')
+  // An extension is config the API merges; against another API, which loads none, it would do nothing on the web. A
+  // native app still takes its mobile section, notifications and sign-in from it
+  if (opts.api && opts.extend.length > 0 && !device) throw new Error('--extend merges an extension\'s protobase.config.ts into the API, and dev --api runs no API; leave out one of them')
   const projectDir = process.cwd()
   await writeProjectTypes(projectDir)
   const extensions = resolveExtensions(opts.extend)
