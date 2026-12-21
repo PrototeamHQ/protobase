@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type InvokeOptions } from '@protobase/client'
-import { CodeBlock, CreateCount, CreatePage, Created, DateField, FieldInput, Section, Show, Text } from '@protobase/layout'
+import { CodeBlock, CreateCount, CreatePage, Created, DateField, FieldInput, Open, Section, Show, Text } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -43,7 +43,16 @@ const hostsView = view<typeof hosts>('hosts').createPage(
     submit: 'Show install command',
     children: [
       Section({ title: 'The host', columns: 1, children: FieldInput({ source: 'name' }) }),
-      Created({ title: 'Install command', children: [CodeBlock({ source: 'command' }), Show({ when: 'expires_at:*', children: Text({ children: ['Runs once, until ', DateField({ source: 'expires_at', showTime: true })] }) })] }),
+      Created({
+        title: 'Install command',
+        children: [
+          CodeBlock({ source: 'command' }),
+          Show({ when: 'expires_at:*', children: Text({ children: ['Runs once, until ', DateField({ source: 'expires_at', showTime: true })] }) }),
+          // Its parts share the page's state: the Open and the Show beside it meet
+          Show({ when: 'NOT @open.how', children: Open({ name: 'how', label: 'How it joins' }) }),
+          Show({ when: '@open.how', children: Text({ children: 'The command joins the host to the manager once, then the token expires.' }) }),
+        ],
+      }),
     ],
   }),
 )
@@ -114,6 +123,8 @@ export const AnswerAsFieldsChecks: StoryObj = {
     expect(canvas.getByText(/sh -s rack-3 t0k3n/)).toBeVisible()
     expect(canvas.getByText(/Runs once, until/)).toBeVisible()
     expect(canvasElement.querySelector('time')).not.toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'How it joins' }))
+    expect(await canvas.findByText(/joins the host to the manager once/)).toBeVisible()
   },
 }
 

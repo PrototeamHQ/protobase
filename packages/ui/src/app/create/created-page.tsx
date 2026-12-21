@@ -7,6 +7,7 @@ import { buttonClass } from '../../primitives/button'
 import { propsOf } from '../pages/blocks/block-props'
 import { RecordScope } from '../pages/record-scope'
 import { RenderNode } from '../pages/render-node'
+import { PageStateStores } from '../state/page-state'
 import { useStackConditions } from '../pages/use-conditions'
 import { AppLink, useAppAddress } from '../use-app-address'
 import { RecordFormProvider, type RecordForm } from './record-form'
@@ -74,7 +75,10 @@ const Shown = ({ node, model, view, noun, collection, made, values, answer, open
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
-      <RecordScope value={{ item: answer ?? first?.record ?? {} }}>{node.children.map((child, index) => (typeof child === 'string' ? child : <RenderNode key={index} node={child} />))}</RecordScope>
+      {/* Its parts share one page's state, so an `Open` and a sibling `Show` of `@open` meet */}
+      <PageStateStores>
+        <RecordScope value={{ item: answer ?? first?.record ?? {} }}>{node.children.map((child, index) => (typeof child === 'string' ? child : <RenderNode key={index} node={child} />))}</RecordScope>
+      </PageStateStores>
       {made.length > 0 && button !== undefined && opens && (
         <div>
           <AppLink to={opens} className={cn(buttonClass({ variant: 'primary' }), 'max-sm:min-h-11')}>
