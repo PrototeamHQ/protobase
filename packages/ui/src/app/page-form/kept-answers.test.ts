@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Checklist, Form, Input, Select } from '@protobase/layout'
+import { Checklist, Confirm, Form, Input, RecordInput, Select } from '@protobase/layout'
 import { givenAnswers, keptChange } from './kept-answers'
 
 const form = Form({
@@ -17,6 +17,23 @@ const form = Form({
 describe('givenAnswers', () => {
   it('starts the inputs from the address, a checklist from its ids split by commas, never a secret', () => {
     expect(givenAnswers(form, { name: 'pool', host_ids: '1,2', password: 'hunter2', other: 'x' })).toEqual({ name: 'pool', host_ids: ['1', '2'] })
+  })
+
+  it("gives each back in its input's type, a box's tick and a record's key, and never a press a link would make", () => {
+    const typed = Form({
+      submit: 'Add',
+      call: 'add',
+      keepAnswers: true,
+      children: [
+        Input({ name: 'myself', label: 'Add yourself', type: 'checkbox' }),
+        RecordInput({ name: 'host', label: 'Host', resource: 'hosts' }),
+        RecordInput({ name: 'disks', label: 'Disks', resource: 'disks', multiple: true }),
+        Confirm({ name: 'key_ok', label: 'I saved the key' }),
+      ],
+    })
+    const numeric = (resource: string) => resource === 'hosts' || resource === 'disks'
+    expect(givenAnswers(typed, { myself: 'true', host: '42', disks: '1,2', key_ok: 'x' }, numeric)).toEqual({ myself: true, host: 42, disks: [1, 2] })
+    expect(givenAnswers(typed, { myself: 'false', host: 'abc' }, () => false)).toEqual({ myself: false, host: 'abc' })
   })
 })
 

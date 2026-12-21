@@ -75,7 +75,13 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   // Back from another site the form left for, such as a code host's install page, it starts from the answers it kept
   const { path: pagePath } = useRouter()
   const [given] = useState(() => {
-    const kept = keeps ? givenAnswers(node, route.given) : undefined
+    // A record's key comes back as its resource's key field holds it
+    const numericKey = (resource: string) => {
+      const model = resources[resource]
+      const type = model && model.fields[model.primaryKey[0] ?? '']?.type
+      return type === 'integer' || type === 'bigint'
+    }
+    const kept = keeps ? givenAnswers(node, route.given, numericKey) : undefined
     const stashed = takeStashedAnswers(pagePath)
     return stashed ? { ...kept, ...stashed } : kept
   })
