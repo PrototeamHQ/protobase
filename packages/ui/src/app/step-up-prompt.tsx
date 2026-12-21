@@ -32,7 +32,7 @@ export const StepUpPrompt = ({ children }: { children: ReactNode }) => {
   const desktop = useIsDesktop()
   const ask = useCallback<Ask>((minutes, label, wording, anchor) => new Promise((resolve) => setAsking({ minutes, label, ...(wording && { wording }), ...(anchor && { anchor }), answer: resolve })), [])
   // The app's words, in place of Protobase's
-  const said = { ...(asking?.wording?.title !== undefined && { title: asking.wording.title }), ...(asking?.wording?.why !== undefined && { why: asking.wording.why }), ...(asking?.wording?.words && { words: asking.wording.words }) }
+  const said = { ...(asking?.wording?.title !== undefined && { title: asking.wording.title }), ...(asking?.wording?.why !== undefined && { why: asking.wording.why }), ...(asking?.wording?.words && { words: asking.wording.words }), ...(asking?.wording?.look && { look: asking.wording.look }), ...(asking?.wording?.resend && { resend: asking.wording.resend }), ...(asking?.wording?.byEmail === false && { byEmail: false as const }) }
   const end = (confirmed: boolean) => {
     asking?.answer(confirmed)
     setAsking(undefined)

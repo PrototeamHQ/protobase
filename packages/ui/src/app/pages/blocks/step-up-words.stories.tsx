@@ -33,7 +33,7 @@ const apps = resource('apps')
 const models = { apps: apps.toModel() }
 
 const words = { authenticatorCode: 'Authenticator code', authenticatorRefused: 'That code did not work. Enter the current one.' }
-const tree = Reveal({ field: 'secret_key', label: 'Show', hide: 'Hide', copy: { label: 'Copy', copied: 'Copied' }, stepUp: { title: "Confirm it's you: this is good for 15 minutes.", words } }) as LayoutNode
+const tree = Reveal({ field: 'secret_key', label: 'Show', masked: 'sb_secret_••••', hide: 'Hide', copy: { label: 'Copy', copied: 'Copied' }, stepUp: { title: "Confirm it's you: this is good for 15 minutes.", words, look: 'line' } }) as LayoutNode
 
 const appsView = view<typeof apps>('apps')
   .names({ singular: 'App', plural: 'Apps' })
@@ -71,8 +71,13 @@ export const RevealWords: StoryObj = {
   play: async ({ canvasElement }) => {
     confirmed = false
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show' }))
-    const step = await canvas.findByRole('region', { name: "Confirm it's you: this is good for 15 minutes." })
+    // The app's masked text is read out, not hidden
+    expect(await canvas.findByText('sb_secret_••••')).not.toHaveAttribute('aria-hidden')
+    await userEvent.click(canvas.getByRole('button', { name: 'Show' }))
+    // One plain line, no box of its own
+    await canvas.findByText("Confirm it's you: this is good for 15 minutes.")
+    expect(canvas.queryByRole('region', { name: "Confirm it's you: this is good for 15 minutes." })).toBeNull()
+    const step = canvas.getByText("Confirm it's you: this is good for 15 minutes.").parentElement!
     await userEvent.type(within(step).getByLabelText('Authenticator code'), '000000')
     expect(await canvas.findByText('That code did not work. Enter the current one.')).toBeVisible()
     await userEvent.clear(within(step).getByLabelText('Authenticator code'))

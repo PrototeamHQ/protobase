@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { emailCodeMinutes } from '@protobase/schema/internal'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { Button } from '../primitives/button'
 import { Input } from '../primitives/input'
@@ -22,7 +22,14 @@ export type ConfirmSignInProps = {
   why?: string
   /** The app's own words for what it asks with and its refusals, each in place of Protobase's (see `StepUpWords`). */
   words?: StepUpWords
-}
+} & StepUpLook
+
+/**
+ * How the confirmation is drawn: `look` `line` as one plain line, its title alone, rather than a named box with a why line;
+ * `resend` `first` puts Send another right after "code sent", before the code; `byEmail` `false` offers no emailed
+ * confirmation code, so an account without a passkey or an authenticator is asked nothing.
+ */
+export type StepUpLook = { look?: 'line'; resend?: 'first'; byEmail?: false }
 
 /**
  * Asks the person to confirm it's them, after the server refused something that needs a recent strong sign-in
@@ -31,7 +38,7 @@ export type ConfirmSignInProps = {
  * with an emailed second step confirms with that code, and one with neither a passkey nor a second step with a
  * confirmation code emailed on request, or with its password when `withPassword` asks for it.
  */
-export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {} }: ConfirmSignInProps) => {
+export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {}, look, resend, byEmail: emailing0 }: ConfirmSignInProps) => {
   // The app's word where it gives one, `{minutes}` filled in, else Protobase's
   const say = (key: Exclude<keyof StepUpWords, 'passkeyRefused' | 'codeRefused' | 'authenticatorRefused' | 'emailedRefused' | 'emailing'>, values?: { minutes: number }) => words[key]?.replaceAll('{minutes}', String(values?.minutes ?? '')) ?? text(key, values)
   const auth = useOptionalAuth()
@@ -45,7 +52,8 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   const account = methods.data?.account
   // An account whose second step is an emailed code confirms with that; one with neither a passkey nor a second step
   // with a confirmation code emailed on request.
-  const byEmail = !account ? undefined : account.twoFactor && !account.authenticatorApp ? 'second-step' : methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
+  // An emailed confirmation code only where the app does not leave it out; an emailed second step is the account's own
+  const byEmail = !account ? undefined : account.twoFactor && !account.authenticatorApp ? 'second-step' : emailing0 !== false && methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
   const byPassword = withPassword && account !== undefined && account.password && account.passkeys === 0 && !account.twoFactor
   const passwordCheck = useMutation({ mutationFn: (entered: string) => auth!.session.account.confirmWithPassword(entered), onSuccess: onConfirmed })
   const emailCode = useMutation({
@@ -71,9 +79,9 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   const emailing = words.emailing === undefined ? {} : { busyLabel: words.emailing }
 
   return (
-    <section aria-label={title ?? text('confirmTitle')} className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
-      <p className="font-medium">{title ?? text('confirmTitle')}</p>
-      <p className="text-muted-foreground">{why ?? text(purpose === 'change' ? 'confirmWhyChange' : purpose === 'following' ? 'confirmWhyFollowing' : 'confirmWhy', { minutes })}</p>
+    <Frame line={look === 'line'} title={title ?? text('confirmTitle')}>
+      {look === 'line' ? <p>{title ?? text('confirmTitle')}</p> : <p className="font-medium">{title ?? text('confirmTitle')}</p>}
+      {look !== 'line' && <p className="text-muted-foreground">{why ?? text(purpose === 'change' ? 'confirmWhyChange' : purpose === 'following' ? 'confirmWhyFollowing' : 'confirmWhy', { minutes })}</p>}
       {account && account.passkeys > 0 && (
         <Button variant="primary" size="sm" className="self-start" loading={passkey.isPending} onClick={() => passkey.mutate()}>
           {say('usePasskey')}
@@ -126,7 +134,17 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
             emailCode.mutate(emailed.trim())
           }}
         >
-          <p className="text-muted-foreground">{say('codeSent', { minutes: emailCodeMinutes })}</p>
+          <p className="text-muted-foreground">
+            {say('codeSent', { minutes: emailCodeMinutes })}
+            {resend === 'first' && (
+              <>
+                {' '}
+                <Button size="sm" variant="ghost" loading={sendCode.isPending} {...emailing} onClick={() => sendCode.mutate()}>
+                  {say('emailNewCode')}
+                </Button>
+              </>
+            )}
+          </p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1.5">
               {say('emailedCode')}
@@ -135,9 +153,11 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
             <Button type="submit" size="sm" loading={emailCode.isPending}>
               {say('confirm')}
             </Button>
-            <Button size="sm" variant="ghost" loading={sendCode.isPending} {...emailing} onClick={() => sendCode.mutate()}>
-              {say('emailNewCode')}
-            </Button>
+            {resend !== 'first' && (
+              <Button size="sm" variant="ghost" loading={sendCode.isPending} {...emailing} onClick={() => sendCode.mutate()}>
+                {say('emailNewCode')}
+              </Button>
+            )}
           </div>
         </form>
       )}
@@ -147,6 +167,10 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
           {refusal ?? error.message}
         </p>
       )}
-    </section>
+    </Frame>
   )
 }
+
+// A named box of its own, or with `line` a plain run of lines in the place it is asked
+const Frame = ({ line, title, children }: { line: boolean; title: string; children: ReactNode }) =>
+  line ? <div className="mt-2 flex flex-col gap-2">{children}</div> : <section aria-label={title} className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-surface p-3">{children}</section>
