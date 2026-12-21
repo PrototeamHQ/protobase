@@ -59,7 +59,7 @@ export const Checks: StoryObj = {
     await waitFor(() => expect(canvas.getByText('Installed as 42')).toBeVisible())
     expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Shop')
     // Taken back once: a reload starts afresh
-    expect(sessionStorage.getItem('protobase:form-answers:/new-app')).toBeNull()
+    expect(sessionStorage.getItem('protobase:form-answers:/new-app#/children/0')).toBeNull()
     // The mark and what the site added after it leave the address, the page's own parameter stays
     await waitFor(() => expect(window.location.search).toBe('?plan=team'))
     window.history.replaceState(null, '', '/')
