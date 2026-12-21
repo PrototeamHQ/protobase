@@ -77,7 +77,7 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 | `readFile(name)` | In a [file's viewer](#a-field-or-a-file): the content of one of its siblings, by name, as a Blob. |
 | `form`, `setValue`, `setValidity` | In a [field's editor](#a-field-or-a-file): the value, whether it is read-only, refused or changed, and setting it and saying whether it can be saved. |
 
-It reports its page's height to the app by itself. The protocol is version 1: the app answers the frame's first `ready` with `init` and a MessagePort, and both talk only over that port; each side drops a message whose version or kind it does not know.
+It reports its page's height to the app by itself, a popover appended to the body included. A menu placed against the page from inside another element, with `position: absolute` and no positioned element around it, counts only in a page whose style says `body { position: relative }`. The protocol is version 1: the app answers the frame's first `ready` with `init` and a MessagePort, and both talk only over that port; each side drops a message whose version or kind it does not know.
 
 
 ## The app's components
