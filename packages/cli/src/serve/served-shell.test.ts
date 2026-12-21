@@ -23,9 +23,9 @@ describe('servedShell', () => {
 })
 
 describe('ownShellDir', () => {
-  it('is PROTOBASE_SHELL, else the installed shell, and none for an app with a mobile section, served as its release.json lists it', () => {
-    expect(ownShellDir(undefined, { PROTOBASE_SHELL: 'shell' }, '/installed')).toBe(path.resolve('shell'))
-    expect(ownShellDir(undefined, {}, '/installed')).toBe('/installed')
-    expect(ownShellDir({ appId: 'com.example.shop', plugins: {} }, { PROTOBASE_SHELL: 'shell' }, '/installed')).toBeUndefined()
+  it('is PROTOBASE_SHELL, else the installed shell, else none', () => {
+    expect(ownShellDir({ PROTOBASE_SHELL: 'shell' }, '/installed')).toBe(path.resolve('shell'))
+    expect(ownShellDir({}, '/installed')).toBe('/installed')
+    expect(ownShellDir({}, undefined)).toBeUndefined()
   })
 })

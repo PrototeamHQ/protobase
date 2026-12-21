@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { servedShell } from './served-shell'
 import { frameHeaders, sandboxHeaders, serveStaticSite, type StaticSite } from './static-site'
 
 const page = (pathname: string, init: RequestInit = {}) => new Request(`http://local${pathname}`, init)
@@ -106,12 +107,13 @@ describe('serveStaticSite', () => {
     expect((await serveStaticSite(withShell, page('/assets/index-fff999.js'))).headers.get('cache-control')).toContain('immutable')
     // The bundle's copy is not served beside the shell's.
     expect((await serveStaticSite(withShell, page('/assets/index-abc123.js'))).status).toBe(404)
-    expect(await (await serveStaticSite(withShell, page('/release.json'))).text()).toBe('{"files":[]}')
+    // Nor is the release the bundle was built with, which names that copy
+    for (const request of [page('/release.json'), navigation('/release.json')]) expect((await serveStaticSite(withShell, request)).status).toBe(404)
     for (const request of [page('/'), navigation('/-/connect')]) {
       expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
     // A file of the bundle beside the shell is none of the shell's, so it runs nothing
-    expect((await serveStaticSite(withShell, page('/release.json'))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
+    expect((await serveStaticSite(withShell, page('/own.html'))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
   })
 
   it("with a shell of its own, takes nothing the bundle's manifest says for the shell's", async () => {
@@ -142,6 +144,26 @@ describe('serveStaticSite', () => {
     // Without it the page names none; the bundle's copy of the shell never does
     expect(await (await serveStaticSite({ ...withClient, internalClient: undefined }, page('/'))).text()).not.toContain('protobase-internal-client')
     expect(await (await serveStaticSite({ ...site, internalClient }, page('/'))).text()).not.toContain('protobase-internal-client')
+  })
+
+  it("answers the release its own shell carries, and every file it names, byte for byte, the page the platform's code is named in apart", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'protobase-released-shell-'))
+    const files = { 'index.html': '<!doctype html><html><head></head></html>', 'assets/app-1.js': 'app', 'protobase.shell.json': JSON.stringify({ protobase: '0.13.0', paths: ['/index.html', '/assets'] }) }
+    await mkdir(path.join(dir, 'assets'))
+    for (const [href, text] of Object.entries(files)) await writeFile(path.join(dir, href), text)
+    const payload = Buffer.from(JSON.stringify({ manifest: Object.keys(files).map((href) => ({ href, checksum: '', sizeInBytes: 0 })) })).toString('hex')
+    const statement = JSON.stringify({ payload, signature: '00' })
+    await writeFile(path.join(dir, 'release.json'), statement)
+    const { shell } = await servedShell(dir)
+    const released = { ...site, shell: shell!, internalClient: { path: '/-/internal-client.0123456789ab.js', body: 'export default {}' } }
+    for (const [href, text] of Object.entries({ ...files, 'release.json': statement })) expect({ href, text: await (await serveStaticSite(released, page(`/${href}`))).text() }).toEqual({ href, text })
+    expect((await serveStaticSite(released, page('/release.json'))).headers.get('cache-control')).toBe('no-cache')
+    // What the updater downloads is the file, whatever it says it accepts
+    expect(await (await serveStaticSite(released, navigation('/index.html'))).text()).toBe(files['index.html'])
+    for (const request of [page('/'), navigation('/orders/42')]) expect(await (await serveStaticSite(released, request)).text()).toContain('protobase-internal-client')
+    // The bundle's own files beside the shell are still served
+    expect(await (await serveStaticSite(released, page('/own.html'))).text()).toContain('mine')
+    await rm(dir, { recursive: true, force: true })
   })
 
   it('refuses methods other than GET and HEAD', async () => {

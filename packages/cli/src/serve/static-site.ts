@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { getMimeType } from 'hono/utils/mime'
+import { releaseStatementFile } from '@protobase/schema/internal'
 import { faviconIcoFile, faviconIcoPath } from '../build/favicon-ico'
 import { framesFolder } from '../frames/frames-folder'
 import { withInternalClient, type InternalClientModule } from './host-internal-client'
@@ -11,8 +12,8 @@ export type StaticSite = {
   // The page a navigation to a path that is no file gets, relative to publicDir.
   spa: string
   // A shell of the server's own (absolute `dir`): it answers its `paths`, the root and navigations instead of the copy
-  // in publicDir.
-  shell?: { dir: string; paths: string[] }
+  // in publicDir, and the paths of the mobile app's `release` the folder carries, byte for byte as they are there
+  shell?: { dir: string; paths: string[]; release?: string[] }
   // Without a shell of its own, the URL paths of the copy of the shell in publicDir, the manifest's `shell.paths`
   copied?: string[]
   // The hosting platform's own client code for the app, which the page of a shell of the server's own names
@@ -109,8 +110,8 @@ const isNavigation = (request: Request) => (request.headers.get('accept') ?? '')
 
 const isUnder = (paths: readonly string[], pathname: string) => paths.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
 
-/** The folder the site serves the URL path `pathname` from: its own shell's, for the shell's paths and the root, else publicDir. */
-export const siteRoot = ({ publicDir, shell }: StaticSite, pathname: string) => (shell && (pathname === '/' || isUnder(shell.paths, pathname)) ? shell.dir : publicDir)
+/** The folder the site serves the URL path `pathname` from: its own shell's, for the root, the shell's paths and the release's it carries, else publicDir. */
+export const siteRoot = ({ publicDir, shell }: StaticSite, pathname: string) => (shell && (pathname === '/' || isUnder(shell.paths, pathname) || shell.release?.includes(pathname)) ? shell.dir : publicDir)
 
 // The page of a shell of the server's own, naming the platform's client code when the server has some for the app
 const shellPage = async (site: StaticSite, shellDir: string) => {
@@ -134,11 +135,15 @@ export const serveStaticSite = async (site: StaticSite, request: Request) => {
   const pathname = sitePath(new URL(request.url).pathname)
   if (pathname === undefined) return new Response('Not Found', { status: 404 })
   if (shell && internalClient && pathname === internalClient.path) return internalClientResponse(internalClient)
+  // The release the bundle was built with names the bundle's copy of the shell, which this site does not serve
+  if (shell && !shell.release && pathname === `/${releaseStatementFile}`) return new Response('Not Found', { status: 404 })
   const icon = pathname === faviconIcoPath ? faviconIcoFile(publicDir) : undefined
   if (icon) return fileResponse(publicDir, icon, false)
   const root = siteRoot(site, pathname)
   const file = await fileFor(root, pathname)
-  if (shell && file === path.join(shell.dir, shellPageFile)) return shellPage(site, shell.dir)
+  // The page as a file of the release stays as signed; the one the root and navigations get names the platform's code
+  const released = shell?.release?.includes(pathname) === true
+  if (shell && !released && file === path.join(shell.dir, shellPageFile)) return shellPage(site, shell.dir)
   if (file) return fileResponse(root, file, isShellFile(site, root, pathname))
   if (!isNavigation(request)) return new Response('Not Found', { status: 404 })
   return shell ? shellPage(site, shell.dir) : fileResponse(publicDir, path.join(publicDir, spa), true)
