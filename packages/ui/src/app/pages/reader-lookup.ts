@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { isReaderPath, readerConditionValues } from '@protobase/layout'
-import { useAdminMeta } from '../meta-gate'
+import { MetaContext } from '../../data/meta-context'
 
 /**
  * What a condition's reader paths read, `@user.<name>` and `@session.<name>`, as `/meta` says them of the person
@@ -8,7 +8,8 @@ import { useAdminMeta } from '../meta-gate'
  * Any other path is `otherwise`'s.
  */
 export const useReaderLookup = () => {
-  const { reader } = useAdminMeta()
+  // Outside the app, such as a block drawn alone, nobody reads: the reader paths read as for a visitor
+  const reader = useContext(MetaContext)?.reader
   const values = useMemo(() => readerConditionValues(reader), [reader])
   return (path: string, otherwise: (path: string) => unknown) => (isReaderPath(path) ? values[path] : otherwise(path))
 }
