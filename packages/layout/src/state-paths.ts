@@ -95,7 +95,8 @@ export const stateNameProblems = (tree: Named, { actions = true }: { actions?: b
   const used: Array<{ variable: 'action' | 'read' | 'reveal' | 'open'; name: string }> = []
   const visit = (node: Named) => {
     if (!node.custom && node.type === 'Action' && typeof node.props.name === 'string') held.action.add(node.props.name)
-    if (!node.custom && node.type === 'FunctionData' && typeof node.props.name === 'string') held.read.add(node.props.name)
+    // A Connect reads its site's address as a FunctionData reads its function: @read.<name> says how that went
+    if (!node.custom && (node.type === 'FunctionData' || node.type === 'Connect') && typeof node.props.name === 'string') held.read.add(node.props.name)
     if (!node.custom && node.type === 'Reveal') held.reveal.add(String(node.props.field ?? node.props.reveal))
     if (!node.custom && node.type === 'Open' && typeof node.props.name === 'string') held.open.add(node.props.name)
     // A Close, and a form that closes one once sent, name the Open they close

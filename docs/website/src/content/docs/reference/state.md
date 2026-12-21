@@ -79,6 +79,7 @@ The server checks every `@` name as it starts, against the app's own inputs, act
 | `@form.errors.<input>` | The problem shown under that input, as text. |
 | `@data.<name>` | What a named read, or one of a flow's named calls, answered. |
 | `@read.<name>.loading` | The page's `FunctionData name="<name>"` reads for the first time. |
+| `@read.<name>` of a `Connect` | How its connecting goes: `loading` while it asks for the site's address, `failed` and `error` once it was refused, such as `NOT @read.repo.failed` around notes its refusal takes the place of. |
 | `@read.<name>.refreshing` | It reads again, showing what it read before meanwhile. |
 | `@read.<name>.failed`, `@read.<name>.error` | Its last read failed, and the refusal's words. |
 | `@read.<name>.value.<path>` | What it answered, such as `@read.devices.value.rows`. |
