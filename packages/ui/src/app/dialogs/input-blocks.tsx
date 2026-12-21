@@ -47,7 +47,9 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const rule = { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'password' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback }
   const input = useFormInput(props.name, rule)
   // A live input says its first problem as it is typed, in place of its help, an empty answer's too
-  const live = 'live' in props && props.live === true ? validationErrors(new Map([[props.name, rule]]), { [props.name]: input.value })[0]?.message : undefined
+  // A refusal the form keeps comes first, and an answer left as it started keeps the help, as it says nothing wrong
+  const first = 'live' in props && props.live === true && input.errors.length === 0 ? validationErrors(new Map([[props.name, rule]]), { [props.name]: input.value })[0] : undefined
+  const live = first && first.code !== 'unchanged' ? first.message : undefined
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   // Its help, or the first of its help's lines that holds, such as one once it holds a value
   const help = live ?? (Array.isArray(props.help) ? lineOf(props.help, (path) => scopeValue(scope, path)) : filledText(scope, props.help))

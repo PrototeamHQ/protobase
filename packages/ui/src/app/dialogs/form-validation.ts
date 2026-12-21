@@ -60,6 +60,8 @@ export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: 
     const unmatched = rule.patterns?.find((each) => !new RegExp(each.match, 'u').test(checked))
     if (unmatched) return [{ field, code: 'invalid-pattern', params, message: unmatched.text }]
     if (rule.pattern !== undefined && !new RegExp(rule.pattern, 'u').test(String(value))) return [{ field, code: 'invalid-pattern', params, message: rule.patternText ?? text('inputPattern') }]
-    if (Object.hasOwn(rule, 'unchanged') && String(value) === String(rule.unchanged ?? '')) return [{ field, code: 'unchanged', params, message: text('inputUnchanged') }]
+    // Unchanged as the answer is checked, so the current address typed in capitals or with spaces is unchanged too
+    const as = (each: unknown) => (rule.checkAs === 'trimmed-lowercase' ? String(each ?? '').trim().toLowerCase() : String(each ?? ''))
+    if (Object.hasOwn(rule, 'unchanged') && as(value) === as(rule.unchanged)) return [{ field, code: 'unchanged', params, message: text('inputUnchanged') }]
     return []
   })

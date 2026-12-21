@@ -68,5 +68,8 @@ describe('the checks of several patterns', () => {
     expect(said('  My-Shop ')).toEqual([])
     expect(said('my shop')).toEqual(['Use lowercase letters, digits and hyphens'])
     expect(said('my--shop')).toEqual(['Use one hyphen at a time'])
+    // The current address typed in capitals or with spaces is unchanged
+    const kept = { ...address, unchanged: 'shop' }
+    expect(validationErrors(new Map([['address', kept]]), { address: ' SHOP ' }).map((error) => error.code)).toEqual(['unchanged'])
   })
 })

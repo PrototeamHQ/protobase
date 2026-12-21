@@ -114,7 +114,7 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
     if (isFormState(name)) {
       const problem = statePathProblem('form', path.names, text)
       if (problem) return { ok: false, message: problem }
-      if ((name === 'errors' || name === 'has') && !scope.form.inputs.has(more[0]!)) return { ok: false, message: `"${text}": no input of the form is named "${more[0]}"${suggestion(more[0]!, [...scope.form.inputs])}` }
+      if ((name === 'errors' || name === 'has' || name === 'ok') && !scope.form.inputs.has(more[0]!)) return { ok: false, message: `"${text}": no input of the form is named "${more[0]}"${suggestion(more[0]!, [...scope.form.inputs])}` }
       return { ok: true, kind: 'data', variable: 'form', names: path.names }
     }
     if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @form takes one input's name, such as @form.from, or one of ${formStates.join(', ')}` }

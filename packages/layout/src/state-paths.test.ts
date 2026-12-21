@@ -88,4 +88,9 @@ describe('state paths', () => {
     const tree = { type: 'Page', props: {}, children: [{ type: 'Text', props: { lines: [{ text: 'Mail help@read.example.com', when: '@read.hosts.loading = true' }] }, children: [] }] }
     expect(stateNameProblems(tree)).toEqual(['"@read.hosts": no <FunctionData name="hosts"> on the page reads it'])
   })
+
+  it("reads whether one input passes its own checks, and refuses one the form does not have", () => {
+    expect(problems([Input({ name: 'host', label: 'Host' }), Show({ when: '@form.ok.host = true', children: Text({ children: 'x' }) })])).toEqual([])
+    expect(problems([Input({ name: 'host', label: 'Host' }), Show({ when: '@form.ok.hots = true', children: Text({ children: 'x' }) })]).join('\n')).toMatch(/no input of the form is named "hots"/)
+  })
 })

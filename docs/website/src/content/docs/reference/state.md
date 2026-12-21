@@ -69,6 +69,7 @@ The server checks every `@` name as it starts, against the app's own inputs, act
 | `@form.filled` | Every required input it shows holds an answer. |
 | `@form.answered` | Every input it shows holds an answer, required or not, with no required mark on any. |
 | `@form.has.<input>` | That input holds an answer: a [secret](/reference/dialogs/#secrets)'s too, never what it holds. |
+| `@form.ok.<input>` | That input passes its own checks, such as Save held while the host is blank, with a sender address left to the browser's check. |
 | `@form.valid` | Every input it shows passes its checks, and no read or `validate` problem is open. |
 | `@form.dirty` | An answer differs from the one it started with. |
 | `@form.sending` | Its calls run. |
