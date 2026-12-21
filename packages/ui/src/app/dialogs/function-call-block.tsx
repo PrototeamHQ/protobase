@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { scopeValue, type FunctionCallProps } from '@protobase/layout'
-import { flowBody } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
 import { Button } from '../../primitives/button'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
@@ -10,8 +9,7 @@ import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useFlowForm } from './flow-form'
 import { failureErrors } from './form-errors'
 import { text } from './messages'
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+import { sentBody } from '../page-form/sent-body'
 
 const isEmpty = (value: unknown) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0)
 
@@ -38,7 +36,8 @@ export const FunctionCallBlock = ({ node, children, className }: BlockProps) => 
     setBusy(true)
     form.readFailed(read, [])
     const scope = { ...valueScopeOf(stack), params, form: form.values, data: form.data }
-    const sent = flowBody(isObject(body) ? body : { ...form.values }, (path) => scopeValue(scope, path))
+    // Its body as written is a template; without one, the answers go as they were given
+    const sent = sentBody(body, form.values, (path) => scopeValue(scope, path))
     await client.invoke<unknown>(String(called), { method: 'POST', body: sent }).then(
       (answered) => {
         form.answered(name, answered)

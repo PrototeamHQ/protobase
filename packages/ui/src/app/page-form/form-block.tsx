@@ -21,6 +21,7 @@ import { holdsOn } from '../dialogs/flow-steps'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { usePageParamValues, usePageParamsIfAny } from '../pages/page-params'
 import { givenAnswers, KeepAnswers } from './kept-answers'
+import { sentBody } from './sent-body'
 import { FormChecks } from './form-checks'
 import { withoutSecrets } from '../dialogs/flow-form'
 import { useNavigationGuard, useRouter } from '../router'
@@ -118,10 +119,11 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     // A form that clears what it hides sends only the inputs that show
     const form = clearHidden === true ? { ...handle, values: Object.fromEntries(Object.entries(handle.values).filter(([input]) => handle.drawn.has(input))) } : handle
     const scope = (formValues: Record<string, unknown>, data: Record<string, unknown>) => ({ ...valueScopeOf(stack), params, form: formValues, data })
-    // Its body as written, without each key whose leaveOut condition holds on the answers
+    // Its body as written, filled from the answers and the page, or without one the answers as they were given, never
+    // read as a template; either without each key whose leaveOut condition holds on the answers
     const filled = (formValues: Record<string, unknown>) => {
       const lookup = (path: string) => scopeValue(scope(formValues, form.data), path)
-      const sent = flowBody(isObject(body) ? body : formValues, lookup)
+      const sent = sentBody(body, formValues, lookup)
       if (!leaveOut) return sent
       return Object.fromEntries(Object.entries(sent).filter(([key]) => leaveOut[key] === undefined || !holdsOn(leaveOut[key], lookup)))
     }
