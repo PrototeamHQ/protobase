@@ -27,6 +27,13 @@ describe('.reader()', () => {
     expect(reader('leak', f.text(), (r) => [r.secret])).toThrow('reader field "leak" reads "secret", which is sensitive, so no read carries it')
     expect(reader('owner', f.relation('users'), (r) => [r.owner_id])).toThrow('reader field "owner" is a relation field, which a reader field cannot be (not implemented)')
     expect(reader('sorted', f.text().sortable(), (r) => [r.owner_id])).toThrow('reader field "sorted" is filterable or sortable')
+    expect(reader('masked', f.text().sensitive(), (r) => [r.owner_id])).toThrow('reader field "masked" is sensitive, which a reader field cannot be')
+  })
+
+  it("carries a reader field's own read rule with the fields' rules, so the caller's access asks it", () => {
+    const leadOnly = () => false
+    const ruled = tasks.reader('margin', { field: f.text().access({ read: leadOnly }), reads: (r) => [r.owner_id], compute: isMine })
+    expect(ruled.fieldAccess().margin).toEqual({ read: leadOnly })
   })
 
   it('is readable by a caller who reads it and every field it reads', () => {

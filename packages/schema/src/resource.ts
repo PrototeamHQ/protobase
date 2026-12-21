@@ -490,10 +490,11 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
     return new ResourceBuilder<F, K, N>(this.state, this.validators, this.accessRules, { ...this.computedReveals, ...reveals }, this.preparers)
   }
 
-  /** Role-based rules per field, for fields that declared `.access(...)`. */
+  /** Role-based rules per field, for fields that declared `.access(...)`, its reader fields' included. */
   fieldAccess() {
+    const readers = Object.entries(this.state.readers ?? {}).map(([key, { field }]) => [key, field] as const)
     return Object.fromEntries(
-      Object.entries(this.state.fields ?? {}).flatMap(([key, field]) => (field?.meta.access ? [[key, field.meta.access]] : [])),
+      [...Object.entries(this.state.fields ?? {}), ...readers].flatMap(([key, field]) => (field?.meta.access ? [[key, field.meta.access]] : [])),
     ) as Record<string, FieldAccess>
   }
 

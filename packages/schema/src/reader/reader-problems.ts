@@ -10,6 +10,8 @@ const fieldProblems = (model: ResourceModel, field: FieldModel) => {
     ...(Object.hasOwn(own, field.name) ? ['has the name of a field of the resource'] : []),
     ...(reads.length === 0 ? ['reads no field'] : []),
     ...reads.filter((name) => own[name]?.sensitive).map((name) => `reads "${name}", which is sensitive, so no read carries it`),
+    // Reads never carry a sensitive field, and a reader field is only ever read
+    ...(field.sensitive ? ['is sensitive, which a reader field cannot be: give it a read rule with .access({ read }) instead'] : []),
     ...(unsupportedTypes.includes(field.type) ? [`is a ${field.type} field, which a reader field cannot be (not implemented)`] : []),
     ...(field.filterable || field.sortable ? ['is filterable or sortable, which a reader field cannot be yet (not implemented)'] : []),
   ].map((problem) => `reader field "${field.name}" ${problem}`)
