@@ -234,6 +234,10 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
             loading={fromFunction?.pending === true && picker.text.trim().length >= (searched.searchFrom ?? 1)}
             failed={false}
             {...(searched.searchLabel !== undefined && { name: searched.searchLabel })}
+            // Its list opens once a search of enough characters answered, in the app's words for none
+            ready={picker.text.trim().length >= (searched.searchFrom ?? 1) && fromFunction?.pending !== true}
+            {...(typeof choice.none === 'string' && { noneText: filledText(scope, choice.none) ?? choice.none })}
+            {...(fromFunction?.error && { failure: fromFunction.error instanceof Error ? fromFunction.error.message : String(fromFunction.error) })}
             onChoose={(option) => {
               setPicked(option.label)
               input.choose(choiceOf(choices, option.key)?.id ?? option.key)

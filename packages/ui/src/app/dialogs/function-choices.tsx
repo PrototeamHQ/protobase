@@ -50,13 +50,16 @@ export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: 
   const name = `choices:${called}`
   const readFailed = form?.readFailed
   useLayoutEffect(() => {
-    if (choices !== undefined) readFailed?.(name, read.error ? failureErrors(read.error) : [])
-  }, [readFailed, name, read.error, choices])
+    // A box of the caller's own, such as a combobox's, says its refusal itself, under it
+    if (choices !== undefined && given === undefined) readFailed?.(name, read.error ? failureErrors(read.error) : [])
+  }, [readFailed, name, read.error, choices, given])
   if (choices === undefined) return
   return {
     choices: waits ? [] : formChoices(read.data),
     // Whether it has read its choices at all yet, so a sentence for none waits for the answer, and for enough typed
     pending: waits || read.isPending,
+    // Its read's refusal, which a box of the caller's own says under it
+    error: read.error ?? undefined,
     // The search box is no control of the field: its label names the choice it narrows
     search:
       search === undefined ? undefined : (
