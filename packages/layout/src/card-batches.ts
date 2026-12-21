@@ -49,7 +49,8 @@ export const countTie = (filter: string | undefined): { by: string; source: stri
     else rest.push(term)
   }
   const others = rest.length === 0 ? undefined : printFilter(rest.length === 1 ? rest[0]! : where.and(...rest))
-  if (ties.length !== 1 || others?.includes('__pb_slot_')) return
+  // The tie takes the one slot; any other slot is in the rest, which must hold none
+  if (ties.length !== 1 || slots.paths.size > 1) return
   return { ...ties[0]!, ...(others !== undefined && { filter: others }) }
 }
 

@@ -190,4 +190,12 @@ describe('treeRegistry', () => {
     expect(forwarded.problems).toEqual([])
     expect(JSON.stringify(forwarded.tree)).toContain('"Forwarded"')
   })
+
+  it('forwards a nested use of a tree through another tree, its own caller kept', () => {
+    const Inner = tree('Inner', { props: { children: 'elements' } }, ({ props }) => <Card title="Inner">{props.children}</Card>)
+    const Outer = tree('Outer', { props: { children: 'elements' } }, ({ props }) => <Inner>{props.children}</Inner>)
+    const nested = expand(<Page title="Home"><Outer><Outer>text</Outer></Outer></Page>)
+    expect(nested.problems).toEqual([])
+    expect(JSON.stringify(nested.tree)).toContain('"text"')
+  })
 })

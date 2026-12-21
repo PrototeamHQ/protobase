@@ -618,6 +618,8 @@ A view can write its list page, its record page and its cards as trees of blocks
 
 The server expands the [named trees](/reference/layouts/#named-trees) in each tree and checks it as it starts: a block that does not belong there, a field the resource does not have, a list in a card without its `perPage`, or a count in a card not tied to the card's record stops startup, naming the view and the block. <gap>A list page tree, the arrangement around a record page's items and a card tree cannot change how the app draws its pages and cards because serving them to the app is not implemented; `/meta` does not carry them, so no field they name reaches a caller.</gap>
 
+<gap>A named tree cannot stand for the record's items, in a `RecordMain` or as a `RecordMain` of its own, because the items are taken out as the view's layout when the config loads, before the server expands named trees; write the items in the `RecordMain` itself or in `.layout(...)`. A named tree can arrange what is around them, such as the title and the actions.</gap>
+
 ### Page width
 
 The record page sits in a centred column about 1100px wide. `.recordWidth('full')` makes it fill the content pane beside the sidebar instead, with the sidebar cards still on the right, for a record with wide sections or related tables, and makes its create form as wide; `'column'` is the default. On a phone both look the same.

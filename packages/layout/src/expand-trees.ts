@@ -95,7 +95,8 @@ const expandChild = (node: LayoutNode, at: Location, given: Expansion): LayoutCh
     return []
   }
   // The elements the caller gives are the caller's: a wrapper may hold a use of itself
-  for (const value of Object.values(values)) for (const item of [value].flat()) if (isLayoutNode(item)) state.origin.set(item, state.using)
+  // An element forwarded on from a caller further out keeps that caller's
+  for (const value of Object.values(values)) for (const item of [value].flat()) if (isLayoutNode(item) && !state.origin.has(item)) state.origin.set(item, state.using)
   const inner = { ...state, using: [...state.using, name] }
   return fillChildren(model.body, values).flatMap((child) => {
     if (typeof child === 'string') return [child]
