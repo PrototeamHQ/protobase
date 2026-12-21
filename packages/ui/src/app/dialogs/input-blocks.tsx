@@ -109,16 +109,30 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   // While one of its value's lines holds it shows and sends that value, greyed; what was typed comes back after
   const heldValue = value === undefined ? undefined : lineOf(value, (path) => scopeValue(scope, path))
   const holds = heldValue !== undefined || (disabled !== undefined && holdsOn(disabled, (path) => scopeValue(scope, path)))
+  // What was typed is kept as the hold starts, not as its value changes while it holds, which would keep a held value
   const typedBefore = useRef<unknown>(undefined)
-  const choose = input.choose
+  const holding = useRef(false)
+  const choose = useRef(input.choose)
+  choose.current = input.choose
   useEffect(() => {
-    if (heldValue === undefined) return
-    typedBefore.current = input.value
-    choose(heldValue)
-    return () => choose(typedBefore.current)
+    if (heldValue === undefined) {
+      if (holding.current) choose.current(typedBefore.current)
+      holding.current = false
+      return
+    }
+    if (!holding.current) typedBefore.current = input.value
+    holding.current = true
+    choose.current(heldValue)
     // Only a change of whether it holds, or of the value it holds, moves the value
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heldValue])
+  // Gone while it holds, it gives back what was typed
+  useEffect(
+    () => () => {
+      if (holding.current) choose.current(typedBefore.current)
+    },
+    [],
+  )
   // As a card, the box, its label and its help sit in one bordered label, so a press anywhere on it ticks the box
   if (type === 'checkbox' && look === 'card') {
     return (

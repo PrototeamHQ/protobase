@@ -72,7 +72,7 @@ export const AnotherHostChecks: StoryObj = {
     const name = await canvas.findByRole('textbox', { name: /Name/ })
     await userEvent.clear(name)
     await userEvent.type(name, 'db-renamed')
-    await userEvent.click(canvas.getByRole('radio', { name: 'Host B' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Host B' }))
     await waitFor(() => expect(canvas.getByText('dns')).toBeVisible())
     expect(canvas.queryByRole('textbox', { name: /Name/ })).toBeNull()
     await userEvent.click(canvas.getAllByRole('button', { name: 'Yes' })[1]!)
