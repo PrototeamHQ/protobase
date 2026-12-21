@@ -9,6 +9,7 @@ import { scopedConditionReadable } from './check-condition'
 import { readerOnlyHolds } from './reader-show'
 import { listModelProblems } from './check-list-models'
 import { pathFindings } from './check-paths'
+import { disableProblems, type ActionDisable } from './action-disable'
 import { pruneToolCalls, type ToolCallSource } from './check-tool-calls'
 import { elementResource, linkPlaceholderError, pageParams } from './check-page'
 import { chosenParams } from './page-params'
@@ -207,7 +208,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     }
     case 'Action':
       if (resource === undefined && node.props.resource === undefined) return access.pageActions?.has(String(node.props.name)) ? node : null
-      return resource !== undefined && model && access.actions(resource).has(String(node.props.name)) ? node : null
+      if (resource === undefined || !model || !access.actions(resource).has(String(node.props.name))) return null
+      // A disable the caller cannot evaluate, or whose offer is no action of theirs, leaves the button out rather than enabled
+      return Array.isArray(node.props.disable) && disableProblems(node.props.disable as unknown as ActionDisable[], { models, resource, actions: access.actions(resource) }).length > 0 ? null : node
     // The bar names only the actions the caller may use; the others are not theirs to see
     case 'FocusActions': {
       const names = scope.root === undefined ? [] : (node.props.names as string[]).filter((name) => access.actions(scope.root!).has(name))

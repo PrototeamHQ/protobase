@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fieldRef, type FieldRefValue, type RowButtonModel } from '@protobase/schema'
-import { Card, Chart, Composer, Image, Link, Page, RecordCard, RecordCards, Show, Tab, Table, Tabs, Thread } from './blocks'
+import { Action, Card, Chart, Composer, Image, Link, Page, RecordCard, RecordCards, Show, Tab, Table, Tabs, Thread } from './blocks'
 import { customElement as component } from './testing/custom-element'
 import { Text } from './elements'
 import { NumberField, TextField } from './inline-fields'
@@ -299,5 +299,26 @@ describe('placeholders', () => {
 
   it('leaves out an element whose slot reads a field the caller cannot read', () => {
     expect(types(prunePage(invoicesOf(`status = '{{status}}'`), [], access({ models: restricted({ subscriptions: ['status'] }) })))).not.toContain('Table')
+  })
+
+  // On a subscription's card, an Action whose disable reads its status, and a Card whose title, given as lines, names it
+  const onCard = (child: LayoutNode): PageModel => ({ name: 'p', title: 'P', tree: Page({ title: 'P', children: RecordCard({ resource: 'subscriptions', children: child }) }) })
+  const hidingStatus = access({ models: restricted({ subscriptions: ['status'] }) })
+
+  it('leaves out an Action whose disable the caller cannot read, rather than drawing it enabled', () => {
+    const cancel = Action({ name: 'cancel', disable: [{ when: "status = 'past_due'", reason: 'It is {{status}}' }] })
+    expect(types(prunePage(onCard(cancel), [], access()))).toContain('Action:cancel')
+    expect(types(prunePage(onCard(cancel), [], hidingStatus))).not.toContain('Action:cancel')
+  })
+
+  it('leaves out an Action that offers an action the caller does not have', () => {
+    const cancel = Action({ name: 'cancel', disable: [{ when: "status = 'past_due'", reason: 'Past due', offer: 'upgrade' }] })
+    expect(types(prunePage(onCard(cancel), [], access({ actions: (resource) => new Set(resource === 'subscriptions' ? ['cancel'] : []) })))).not.toContain('Action:cancel')
+  })
+
+  it('leaves out an element whose text, given as lines, names a field the caller cannot read', () => {
+    const card = Card({ title: [{ when: "status = 'active'", text: 'Active' }, { text: 'Now {{status}}' }], children: Text({ children: 'x' }) })
+    expect(types(prunePage(onCard(card), [], access()))).toContain('Card')
+    expect(types(prunePage(onCard(card), [], hidingStatus))).not.toContain('Card')
   })
 })
