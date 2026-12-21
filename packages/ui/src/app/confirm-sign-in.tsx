@@ -27,9 +27,11 @@ export type ConfirmSignInProps = {
 /**
  * How the confirmation is drawn: `look` `line` as one plain line, its title alone, rather than a named box with a why line;
  * `resend` `first` puts Send another right after "code sent", before the code; `byEmail` `false` offers no emailed
- * confirmation code, so an account without a passkey or an authenticator is asked nothing.
+ * confirmation code, so an account without a passkey or an authenticator is asked nothing, and `always` offers an account
+ * with two-step sign-in its emailed code even when it has an authenticator app; `rereadMs` reads the account's ways to
+ * confirm again that often.
  */
-export type StepUpLook = { look?: 'line'; resend?: 'first'; byEmail?: false }
+export type StepUpLook = { look?: 'line'; resend?: 'first'; byEmail?: false | 'always'; rereadMs?: number }
 
 /**
  * Asks the person to confirm it's them, after the server refused something that needs a recent strong sign-in
@@ -38,7 +40,7 @@ export type StepUpLook = { look?: 'line'; resend?: 'first'; byEmail?: false }
  * with an emailed second step confirms with that code, and one with neither a passkey nor a second step with a
  * confirmation code emailed on request, or with its password when `withPassword` asks for it.
  */
-export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {}, look, resend, byEmail: emailing0 }: ConfirmSignInProps) => {
+export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {}, look, resend, byEmail: emailing0, rereadMs }: ConfirmSignInProps) => {
   // The app's word where it gives one, `{minutes}` filled in, else Protobase's
   const say = (key: Exclude<keyof StepUpWords, 'passkeyRefused' | 'codeRefused' | 'authenticatorRefused' | 'emailedRefused' | 'emailing'>, values?: { minutes: number }) => words[key]?.replaceAll('{minutes}', String(values?.minutes ?? '')) ?? text(key, values)
   const auth = useOptionalAuth()
@@ -46,14 +48,14 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   const [password, setPassword] = useState('')
   const [emailed, setEmailed] = useState('')
   const [sent, setSent] = useState(false)
-  const methods = useQuery({ queryKey: ['account-sign-in-methods'], queryFn: () => auth!.session.account.signInMethods(), enabled: Boolean(auth) })
+  const methods = useQuery({ queryKey: ['account-sign-in-methods'], queryFn: () => auth!.session.account.signInMethods(), enabled: Boolean(auth), ...(rereadMs !== undefined && { refetchInterval: rereadMs }) })
   const passkey = useMutation({ mutationFn: () => auth!.signInWithPasskey(), onSuccess: onConfirmed })
   const authenticator = useMutation({ mutationFn: (entered: string) => auth!.verifyTwoFactor({ method: 'totp', code: entered }), onSuccess: onConfirmed })
   const account = methods.data?.account
   // An account whose second step is an emailed code confirms with that; one with neither a passkey nor a second step
   // with a confirmation code emailed on request.
   // An emailed confirmation code only where the app does not leave it out; an emailed second step is the account's own
-  const byEmail = !account ? undefined : account.twoFactor && !account.authenticatorApp ? 'second-step' : emailing0 !== false && methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
+  const byEmail = !account ? undefined : account.twoFactor && (!account.authenticatorApp || emailing0 === 'always') ? 'second-step' : emailing0 !== false && methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
   const byPassword = withPassword && account !== undefined && account.password && account.passkeys === 0 && !account.twoFactor
   const passwordCheck = useMutation({ mutationFn: (entered: string) => auth!.session.account.confirmWithPassword(entered), onSuccess: onConfirmed })
   const emailCode = useMutation({
