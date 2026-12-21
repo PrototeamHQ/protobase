@@ -1,17 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { etagToSend, queueSave, type RecordSaves } from './record-saves'
+import { etagToSend, keepSaved, queueSave, type RecordSaves } from './record-saves'
 
 describe("a record's saves", () => {
   it("send the last save's ETag while the page shows the version it went over or the one it gave", () => {
-    const saves: RecordSaves = { chain: Promise.resolve(), saved: { over: '"v1"', etag: '"v2"' } }
+    const saves: RecordSaves = { chain: Promise.resolve(), saved: { over: new Set(['"v1"']), etag: '"v2"' } }
     expect(etagToSend(saves, '"v1"')).toBe('"v2"')
     expect(etagToSend(saves, '"v2"')).toBe('"v2"')
   })
 
   it("send the page's ETag once it read a newer version, and once a refusal cleared the last", () => {
-    expect(etagToSend({ chain: Promise.resolve(), saved: { over: '"v1"', etag: '"v2"' } }, '"v9"')).toBe('"v9"')
+    expect(etagToSend({ chain: Promise.resolve(), saved: { over: new Set(['"v1"']), etag: '"v2"' } }, '"v9"')).toBe('"v9"')
     expect(etagToSend({ chain: Promise.resolve() }, '"v3"')).toBe('"v3"')
     expect(etagToSend({ chain: Promise.resolve() }, undefined)).toBe('*')
+  })
+
+  it('go on from one another while the page still shows the version from before the first', () => {
+    const saves: RecordSaves = { chain: Promise.resolve() }
+    keepSaved(saves, { shown: 'v0', sent: etagToSend(saves, 'v0'), given: 'v1' })
+    keepSaved(saves, { shown: 'v0', sent: etagToSend(saves, 'v0'), given: 'v2' })
+    expect(etagToSend(saves, 'v0')).toBe('v2')
+    expect(etagToSend(saves, 'v1')).toBe('v2')
+    expect(etagToSend(saves, 'v2')).toBe('v2')
+  })
+
+  it("forget the versions before someone else's once a save went over that one", () => {
+    const saves: RecordSaves = { chain: Promise.resolve() }
+    keepSaved(saves, { shown: 'v0', sent: 'v0', given: 'v1' })
+    expect(etagToSend(saves, 'theirs')).toBe('theirs')
+    keepSaved(saves, { shown: 'theirs', sent: 'theirs', given: 'v3' })
+    expect(etagToSend(saves, 'theirs')).toBe('v3')
+    expect(etagToSend(saves, 'v0')).toBe('v0')
   })
 
   it('run one after another, and a save that failed leaves the next ones to run', async () => {

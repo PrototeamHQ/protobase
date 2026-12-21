@@ -1719,7 +1719,7 @@
   "app/list-edit": {
     "changedBySomeoneElse": "Changed by someone else",
     "couldNotSave": "Could not save",
-    "noAnswer": "The server did not answer, so nothing was saved; try again."
+    "noAnswer": "The server did not answer, so it may or may not have saved: look before you try again."
   },
   "app/map": {
     "mapLayer": "Map layer",
@@ -1833,7 +1833,8 @@
     "lineNumber": "Line {place}",
     "lineField": "{label}, line {place}",
     "tooManyLines": "This record has more than {limit} lines, so they show here read-only.",
-    "noAnswer": "The server did not answer, so nothing was saved; try again."
+    "noAnswer": "The server did not answer, so nothing was saved; try again.",
+    "noAnswerToSave": "The server did not answer, so it may or may not have saved: look before you try again."
   },
   "app/record-chart": {
     "range": "Range",

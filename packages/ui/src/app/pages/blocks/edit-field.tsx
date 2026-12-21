@@ -13,12 +13,13 @@ import { ChangeHostProvider } from '../../change-rules/change-host'
 import { useFollowRule } from '../../change-rules/use-follow-rule'
 import { FieldEditor } from '../../field-editor'
 import { text } from '../../list-edit/messages'
+import { isLostAnswer } from '../../lost-answer'
 import { useAdminMeta } from '../../meta-gate'
 import { useActionRan } from '../action-ran'
 import { useLayoutRecord } from '../record-scope'
 import { useRefreshPage, useRefreshResource } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
-import { etagToSend, queueSave, useRecordSaves } from './record-saves'
+import { etagToSend, keepSaved, queueSave, useRecordSaves } from './record-saves'
 
 /**
  * An `EditField` block: a field of the record around it, edited in place by its field type's editor and saved with that
@@ -66,24 +67,26 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
   const saves = savesOf(model.name, of)
   const save = async (values: Record<string, unknown>) => {
     setSaved({ of, ...(from && { from }), values: { ...saved.values, ...values }, ...(saved.etag && { etag: saved.etag }) })
-    const etag = etagToSend(saves, shownEtag.current)
+    const shown = shownEtag.current
+    const etag = etagToSend(saves, shown)
     try {
       const stored = await client.update(model.name, recordKey(model, scope.record), values, etag)
-      saves.saved = stored.etag ? { over: etag, etag: stored.etag } : undefined
+      keepSaved(saves, { shown, sent: etag, given: stored.etag })
       setSaved({ of, ...(from && { from }), values: Object.fromEntries(Object.keys(values).map((name) => [name, stored.record[name]])), ...(stored.etag && { etag: stored.etag }) })
       // The same write may change the page's own record, such as a go its last verdict decides, so the page reads again too
       void Promise.all([refresh(model.name), refreshPage()])
       heard?.({ name: `edit_${source}`, label: shownLabel, bulk: false, run: { kind: 'update', values } } satisfies ActionModel, scope)
       return stored.record as Record<string, unknown>
     } catch (error) {
-      // A request that got no answer, such as one sent while the device was offline, saved nothing
-      if (error instanceof TypeError) {
-        setSaved({ of, values: {} })
+      setSaved({ of, values: {} })
+      // With no answer it may have saved or not: the page reads the record again, and the next save goes on from that
+      if (isLostAnswer(error)) {
+        saves.saved = undefined
+        void refresh(model.name)
         toast.show({ state: 'error', title: text('couldNotSave'), description: text('noAnswer') })
         return
       }
       if (!isApiError(error)) throw error
-      setSaved({ of, values: {} })
       // Changed by someone else: the page reads the record again, and the next save goes on from what it reads
       if (error.status === 412) {
         saves.saved = undefined

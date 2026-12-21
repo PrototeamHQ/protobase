@@ -1719,7 +1719,7 @@
   "app/list-edit": {
     "changedBySomeoneElse": "Gewijzigd door iemand anders",
     "couldNotSave": "Kon niet bewaren",
-    "noAnswer": "De server antwoordde niet, dus er is niets opgeslagen; probeer het opnieuw."
+    "noAnswer": "De server antwoordde niet, dus misschien is het wel opgeslagen: kijk voordat je het opnieuw probeert."
   },
   "app/map": {
     "mapLayer": "Kaartlaag",
@@ -1833,7 +1833,8 @@
     "lineNumber": "Regel {place}",
     "lineField": "{label}, regel {place}",
     "tooManyLines": "Dit record heeft meer dan {limit} regels, dus ze staan hier alleen ter inzage.",
-    "noAnswer": "De server antwoordde niet, dus er is niets opgeslagen; probeer het opnieuw."
+    "noAnswer": "De server antwoordde niet, dus er is niets opgeslagen; probeer het opnieuw.",
+    "noAnswerToSave": "De server antwoordde niet, dus misschien is het wel opgeslagen: kijk voordat je het opnieuw probeert."
   },
   "app/record-chart": {
     "range": "Periode",
