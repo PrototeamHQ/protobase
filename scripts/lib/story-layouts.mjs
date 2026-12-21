@@ -70,16 +70,14 @@ export const openStory = async (browser, storybookDir, shot) => {
 }
 
 /**
- * Opens each story of `shots` ({ name, story, viewport }) in the built Storybook in `storybookDir`, adds `css` after
- * the app's stylesheet as the app adds a plugin's, and gives its layout tree by name. With `screenshots`, a function
- * from a name to a file, it also saves a screenshot of each.
+ * Opens each story of `shots` ({ name, story, viewport }) in the built Storybook in `storybookDir` and gives its layout
+ * tree by name. With `screenshots`, a function from a name to a file, it also saves a screenshot of each.
  */
-export const storyLayouts = async ({ storybookDir, css, shots, screenshots }) => {
+export const storyLayouts = async ({ storybookDir, shots, screenshots }) => {
   const browser = await chromium.launch()
   const trees = {}
   for (const shot of shots) {
     const page = await openStory(browser, storybookDir, shot)
-    await page.addStyleTag({ content: css })
     trees[shot.name] = await settledTree(page)
     if (screenshots) await page.screenshot({ path: screenshots(shot.name) })
     await page.context().close()
