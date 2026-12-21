@@ -11,7 +11,8 @@ import { useReadData } from '../pages/read-data'
 // of the tree holds a value from the start, its `defaultValue` until it is changed, and keeps it while a `Show` hides
 // it; one that draws fills its default where it draws, and only a drawn input is checked and shows errors.
 
-type Registered = InputRule & { fallback: unknown; drawn: boolean; takesRefusal?: true }
+// `native`: the browser's own checks (`browserChecks`), which never hold a button: pressing it again checks again
+type Registered = InputRule & { fallback: unknown; drawn: boolean; takesRefusal?: true; native?: true }
 
 type FlowForm = {
   /** Each drawn input's value: what was chosen in it, else its default. */
@@ -209,7 +210,8 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
   const handle: FlowFormHandle = {
     values,
     data,
-    blocked: holdsButton(sources, new Set(drawn.keys())),
+    // A browser's own check holds nothing, so pressing again moves the focus to it and says it again, as the browser does
+    blocked: holdsButton({ ...sources, checks: sources.checks.filter((error) => error.field === undefined || !drawn.get(error.field)?.native) }, new Set(drawn.keys())),
     busy: busyReads.size > 0,
     complete: refused.length === 0,
     check: () => {
@@ -244,7 +246,7 @@ export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
   const name = `${useContext(ItemFormContext)?.prefix ?? ''}${own}`
   if (!form) throw new Error(`The input "${name}" draws only in a dialog`)
   const { register } = form
-  const { fallback, label, required, type, matches, every, pattern, patternText, minLength, minLengthText, requiredText, emailText, patterns, checkAs, takesRefusal } = input
+  const { fallback, label, required, type, matches, every, pattern, patternText, minLength, minLengthText, requiredText, emailText, patterns, checkAs, takesRefusal, native } = input
   const rules = patterns === undefined ? undefined : JSON.stringify(patterns)
   const unchanged = Object.hasOwn(input, 'unchanged') ? { unchanged: input.unchanged } : undefined
   // The ids a checklist must hold, by their text, so a new list of the same ones registers nothing new
@@ -269,8 +271,9 @@ export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
         ...(checkAs !== undefined && { checkAs }),
         ...(starting !== undefined && { unchanged: JSON.parse(starting) as unknown }),
         ...(takesRefusal && { takesRefusal }),
+        ...(native && { native }),
       }),
-    [register, name, fallback, label, required, type, matches, all, pattern, patternText, minLength, minLengthText, requiredText, emailText, rules, checkAs, starting, takesRefusal],
+    [register, name, fallback, label, required, type, matches, all, pattern, patternText, minLength, minLengthText, requiredText, emailText, rules, checkAs, starting, takesRefusal, native],
   )
   return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [], refused: form.errors.refused?.input === name ? form.errors.refused.errors : [] }
 }

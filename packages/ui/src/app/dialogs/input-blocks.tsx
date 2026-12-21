@@ -39,6 +39,8 @@ type Rules = { matches?: string; every?: Array<string | number>; pattern?: strin
 
 const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
   const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
+  // The browser's own checks say their words as an alert, as its bubble is read, and hold no button
+  const native = 'browserChecks' in props && props.browserChecks === true
   // The state its props name, such as `@form.myself` in its value's lines, draws it again when that changes
   const scope = useValueScope(props)
   const texts = useAppTexts()
@@ -46,7 +48,7 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   // A box to tick that names no default starts unticked, so the form sends false rather than nothing
   const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder) ?? (box ? false : undefined)
   const rule = { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'password' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback }
-  const input = useFormInput(props.name, { ...rule, ...('takesRefusal' in props && props.takesRefusal === true && { takesRefusal: true as const }) })
+  const input = useFormInput(props.name, { ...rule, ...('takesRefusal' in props && props.takesRefusal === true && { takesRefusal: true as const }), ...(native && { native: true as const }) })
   // A live input says its first problem as it is typed, in place of its help, an empty answer's too
   // A refusal the form keeps comes first, and an answer left as it started keeps the help, as it says nothing wrong
   // A refusal it takes comes first of all, in its help's place, and holds the live problem back, as it marks nothing invalid
@@ -56,7 +58,7 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   // Its help, or the first of its help's lines that holds, such as one once it holds a value
   const help = live ?? (Array.isArray(props.help) ? lineOf(props.help, (path) => scopeValue(scope, path)) : filledText(scope, props.help))
-  const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help, ...(refusal !== undefined && { refusal }), error, ...(props.label === false && { labelHidden: true }), ...(props.label !== false && props.labelHidden === true && { labelHidden: true, labelForReaders: true }) }
+  const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help, ...(refusal !== undefined && { refusal }), error, ...(native && { errorAlert: true }), ...(props.label === false && { labelHidden: true }), ...(props.label !== false && props.labelHidden === true && { labelHidden: true, labelForReaders: true }) }
   return { props, scope, input, field }
 }
 

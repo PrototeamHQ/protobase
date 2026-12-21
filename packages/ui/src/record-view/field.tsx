@@ -20,6 +20,8 @@ export type FieldProps = {
   refusal?: string
   example?: string
   error?: string
+  /** Says `error` as an alert when it shows, as a browser reads its own check's bubble. */
+  errorAlert?: boolean
   conflict?: FieldConflict
   /** Takes the whole row of a grid of two columns, as a text of several lines does. */
   wide?: boolean
@@ -36,7 +38,7 @@ export type FieldProps = {
  * A labelled form field. The `Input` or `Textarea` inside takes its label, its name, the help and error that describe
  * it and whether it is invalid or required from the field; another control uses `useFieldControl`.
  */
-export const Field = ({ name, label, required, help: given, refusal, example, error, conflict, wide, readOnly, labelHidden, labelForReaders, children }: FieldProps) => {
+export const Field = ({ name, label, required, help: given, refusal, example, error, errorAlert, conflict, wide, readOnly, labelHidden, labelForReaders, children }: FieldProps) => {
   const id = useId()
   const help = refusal ?? given
   // A compact form's fields: labels and values at 13px, help at 11px
@@ -73,7 +75,7 @@ export const Field = ({ name, label, required, help: given, refusal, example, er
         </p>
       )}
       {example && <p id={`${id}-example`} className="mt-0.5 text-xs text-faint-foreground">{text('example')} {example}</p>}
-      {error && <p id={`${id}-error`} className="mt-1.5 text-body font-medium text-danger-text">{error}</p>}
+      {error && <p id={`${id}-error`} {...(errorAlert && { role: 'alert' })} className="mt-1.5 text-body font-medium text-danger-text">{error}</p>}
       {conflict && (
         <div className="mt-2 flex items-center justify-between gap-3 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-body text-warning-text">
           <span>
