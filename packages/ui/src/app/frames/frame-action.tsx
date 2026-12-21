@@ -3,6 +3,7 @@ import { ActionPrompt, asksFirst, isDanger } from '../pages/action-prompt'
 import type { LayoutRecord } from '../pages/record-scope'
 import { useRunAction } from '../pages/use-run-action'
 import type { FrameActionOutcome } from './frame-requests'
+import type { FlowAnswers } from '../dialogs/flow-steps'
 
 /** An action a frame asked to run, on `on`, waiting for how it went. */
 export type PendingFrameAction = { name: string; on: LayoutRecord; done: (outcome: FrameActionOutcome) => void }
@@ -29,6 +30,8 @@ export const FrameAction = ({ pending }: { pending: PendingFrameAction }) => {
     ran.current = true
   })
   const [asking, setAsking] = useState(false)
+  // What the flow's leading calls answered, which its dialog goes on from, `@data.<name>` among them
+  const [led, setLed] = useState<FlowAnswers>()
   const started = useRef(false)
 
   useEffect(() => {
@@ -36,7 +39,11 @@ export const FrameAction = ({ pending }: { pending: PendingFrameAction }) => {
     started.current = true
     if (!action.action || action.blocked) return done({ ok: false, problem: action.blocked ?? `"${name}" is not an action here` })
     if (asksFirst(action.action)) {
-      void action.lead().then((opens) => (opens ? setAsking(true) : done({ ok: false, problem: `"${name}" did not run` })))
+      void action.lead().then((answers) => {
+        if (!answers) return done({ ok: false, problem: `"${name}" did not run` })
+        setLed(answers)
+        setAsking(true)
+      })
       return
     }
     // A link only moves the page, which its run does
@@ -55,6 +62,7 @@ export const FrameAction = ({ pending }: { pending: PendingFrameAction }) => {
       danger={isDanger(action.action)}
       records={[on.record]}
       scope={on}
+      {...(led && { led })}
       onCancel={() => finish(false)}
       onConfirm={() => {
         setAsking(false)
