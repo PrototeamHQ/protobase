@@ -113,6 +113,15 @@ describe('createPageProblems', () => {
 })
 
 describe('createPageFindings', () => {
+  it('names a slot of its defaults query that is no field the form asks for', () => {
+    const form = (
+      <CreatePage defaults="machine_defaults" defaultsQuery={{ os_type: '{{@form.os_tpye}}' }}>
+        <FieldInput source="os_type" />
+      </CreatePage>
+    )
+    expect(createPageFindings(form, view, input).problems.join('\n')).toMatch(/defaultsQuery: .*os_tpye/)
+  })
+
   it('names a field a new record cannot take, a function that is not there and a condition over no field of the form', () => {
     const form = (
       <CreatePage defaults="nope">

@@ -1,4 +1,5 @@
 import type { ResourceModel, ViewModel } from '@protobase/schema'
+import { templatePlaceholders } from '@protobase/schema/internal'
 import { treeFindings, type Findings, type PageCheckInput } from './check-page'
 import { structureProblems } from './check-structure'
 import { fieldControlProblem, isCreatePageTree } from './create-page'
@@ -7,7 +8,8 @@ import { defaultCreatePage } from './default-create-page'
 import { createFormNames, treeScope } from './form-inputs'
 import { askedTogether } from './form-branches'
 import { conditionFindings } from './check-condition'
-import type { LayoutNode } from './node'
+import type { LayoutNode, LayoutValue } from './node'
+import { resolveScopePath } from './scope-lookup'
 import { pruneTree, type CallerAccess } from './prune-page'
 import { label, mapTree, walkTree } from './walk'
 
@@ -62,6 +64,14 @@ const countProblems = (node: LayoutNode, path: string, model: ResourceModel, ask
   return problems
 }
 
+// Every text of a prop's value, inside its lists and objects too
+const strings = (value: LayoutValue | undefined): string[] => {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(strings)
+  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(strings)
+  return []
+}
+
 /**
  * Everything the create page of `view` names that its resource does not have: a `FieldInput` of a field a new record
  * cannot take, and what any tree names, functions and conditions over `@form` included.
@@ -93,6 +103,14 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
     // A field required only while a condition over the form holds, such as an installer only for Windows
     if (typeof node.props.required === 'string') problems.push(...conditionFindings(node.props.required, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: required: ${problem}`))
   }, { path: label(tree), scope: treeScope(tree) })
+  // The query the starting values are read with is filled from the form's answers
+  const formScope = treeScope(tree)
+  for (const text of strings(tree.props.defaultsQuery)) {
+    for (const path of templatePlaceholders(text)) {
+      const resolved = resolveScopePath(path, { models: input.models, scope: formScope, params: new Set(), mode: 'stored' })
+      if (!resolved.ok) problems.push(`${label(tree)}: defaultsQuery: ${resolved.message}`)
+    }
+  }
   const found = treeFindings(tree, input)
   return { problems: [...problems, ...found.problems], warnings: found.warnings }
 }

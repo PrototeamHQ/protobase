@@ -37,6 +37,28 @@ describe('a page form', () => {
     expect(problems(form)).toEqual([])
   })
 
+  it("names a slot of its body or a FunctionCall's that it does not have, and a read-only field a create sends", () => {
+    const misspelled = (
+      <Form submit="Invite" call="invite_user" body={{ email: '{{@form.emial}}' }}>
+        <Input name="email" label="Email" type="email" />
+      </Form>
+    )
+    expect(problems(misspelled).join('\n')).toMatch(/body: .*emial/)
+    const called = (
+      <Form submit="Set up" call="set_up_app">
+        <Input name="name" label="Name" />
+        <FunctionCall name="check" function="set_up_app" label="Check" body={{ app: '{{@form.nmae}}' }} />
+      </Form>
+    )
+    expect(problems(called).join('\n')).toMatch(/body: .*nmae/)
+    const readOnly = (
+      <Form submit="Add" create="operations" body={{ id: 5, name: '{{@form.name}}' }}>
+        <Input name="name" label="Name" />
+      </Form>
+    )
+    expect(problems(readOnly)).toContainEqual(expect.stringContaining('body: "id" is read-only on operations, which the API sets itself'))
+  })
+
   it('creates one record for each item an input holds, of fields the resource has', () => {
     const form = (
       <Form submit="Add" create="operations" each="host_ids" body={{ kind: 'storage.pool_add', host_id: '{{@form.host_ids}}' }}>

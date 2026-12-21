@@ -149,6 +149,11 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     }
     lines('submit', node.props.submit)
   }
+  // What a form sends is filled from its answers and what is around it: a Form's and a FunctionCall's body. An answer's
+  // own part, such as an item's `@form.vms.name`, is the item's to have, so only the input it names is checked.
+  if (node.type === 'Form' || node.type === 'FunctionCall') {
+    for (const text of strings(node.props.body)) for (const path of templatePlaceholders(text)) resolveIn('body', path.startsWith('@form.') ? path.split('.').slice(0, 2).join('.') : path)
+  }
   // A call's socket query is filled where it draws, from the records around it
   if (node.type === 'Call') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
   // A copy button's text is filled where it draws, from any path

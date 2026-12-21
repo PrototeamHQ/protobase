@@ -29,7 +29,11 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
   if (create !== undefined) {
     const target = models[String(create)]
     if (!target) problems.push(`create: unknown resource "${create}"`)
-    else if (isObject(body)) problems.push(...Object.keys(body).filter((field) => !Object.hasOwn(target.fields, field)).map((field) => `body: "${field}" is no field of ${target.name}`))
+    else if (isObject(body)) {
+      problems.push(...Object.keys(body).filter((field) => !Object.hasOwn(target.fields, field)).map((field) => `body: "${field}" is no field of ${target.name}`))
+      // The API sets a read-only field and the tenant itself, and refuses either in a create's body
+      problems.push(...Object.keys(body).filter((field) => target.fields[field]?.readOnly || field === target.tenant).map((field) => `body: "${field}" is ${field === target.tenant ? 'the tenant' : 'read-only'} on ${target.name}, which the API sets itself`))
+    }
     const from = node.props.bodiesFrom
     if (body === undefined && from === undefined) problems.push('create takes a body: the fields of the records it makes')
     if (body !== undefined && from !== undefined) problems.push('body and bodiesFrom both say what the records hold; keep one')
