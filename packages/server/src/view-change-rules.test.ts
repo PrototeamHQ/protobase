@@ -35,4 +35,8 @@ describe('checkChangeRules', () => {
     expect(() => checkChangeRules([withRule({ label: 'Open', then: [{ go: { kind: 'list', resource: 'nope' } }] })], check)).toThrow(/then: step 1: go: .*nope/)
     expect(() => checkChangeRules([withRule({ label: 'Open', then: [{ go: { kind: 'list', resource: 'gos' } }] })], check)).not.toThrow()
   })
+
+  it('refuses a condition that counts other records, which the change cannot read where the record is', () => {
+    expect(() => checkChangeRules([withRule({ label: 'Busy', when: 'gos.count > 0' })], check)).toThrow('counts "gos"')
+  })
 })

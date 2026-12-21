@@ -48,6 +48,12 @@ describe('disableProblems', () => {
     expect(disableProblems(disable, check)).toEqual([])
   })
 
+  it('refuses a count or a path through a relation, which the button cannot read where the record is', () => {
+    const on = { models, resource: 'subscriptions', actions: new Set<string>() }
+    expect(disableProblems([{ when: 'invoices.count > 0', reason: 'Has invoices' }], on).join('\n')).toContain('counts "invoices"')
+    expect(disableProblems([{ when: "plan.name = 'Pro'", reason: 'Pro' }], on).join('\n')).toContain('through a relation')
+  })
+
   it('names a condition, a reason slot or an offer the record does not have', () => {
     expect(disableProblems([{ when: 'nope = 1', reason: 'Ends in {{lst4}}.', offer: 'remove' }, { when: 'isDefault', reason: ' ' }], check)).toEqual([
       'disable[0]: unknown field "nope" on paymentMethods',

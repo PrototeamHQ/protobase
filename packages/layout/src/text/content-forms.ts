@@ -89,7 +89,7 @@ const Image: TextForm = ({ node }) => {
 // none. Where its block's `disable` holds it back, as the button shows, it reads as disabled with why
 const Action: TextForm = ({ node, options, around }) => {
   const label = textOf(String(node.props.label ?? node.props.name))
-  const reasons = disabledReasons(node.props.disable as ActionDisable[] | undefined, node.props.all === true, options.record, around)
+  const reasons = disabledReasons(node.props.disable as ActionDisable[] | undefined, node.props.all === true, options.record, around, options.reader)
   return reasons.length === 0 ? label : `${label} (disabled: ${escapeMarkdown(reasons.join(' '))})`
 }
 

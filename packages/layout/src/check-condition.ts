@@ -33,17 +33,20 @@ const countedBy = (models: Models, resource: string | undefined, path: string) =
  * one, a field path of `resource`, the record around it, that does not resolve. Without a record, it can only count
  * records and read `@user.<name>`.
  */
-export const conditionProblems = (when: string, resource: string | undefined, models: Models, checkedElsewhere: (path: string) => boolean = () => false): string[] => {
+export const conditionProblems = (when: string, resource: string | undefined, models: Models, checkedElsewhere: (path: string) => boolean = () => false, { own = false }: { own?: boolean } = {}): string[] => {
   const parsed = parseCondition(when)
   if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
   return parsed.paths.filter((name) => !isReaderPath(name) && !checkedElsewhere(name)).flatMap((name) => {
     // A view's condition reads records: state the app holds is the blocks', which read it where they draw
     if (isStatePath(name)) return [`"when" names "${name}", state the blocks of a page read; a view's condition reads its record`]
     const counted = countedBy(models, resource, name)
+    // One read where the button or the change draws reads the record's own fields alone, never a count of others
+    if (counted !== undefined && own) return [`"when" counts "${counted}", which is read where the record is: name its own fields only`]
     if (counted !== undefined) return models[counted] ? [] : [`"when" counts "${counted}", which is not a resource`]
     if (resource === undefined) return [`"when" names "${name}", but outside a record it can only count records, as "<resource>.count"`]
     const resolved = resolveFieldPath(models, resource, name)
     if (!resolved.ok) return [resolved.message]
+    if (own && resolved.steps.length > 1) return [`"when" reads "${name}" through a relation, which is read where the record is: name its own fields only`]
     const bare = parsed.bare.includes(name) ? bareFieldProblem(name, resolved.steps.at(-1)?.field) : undefined
     return bare ? [bare] : []
   })
@@ -62,7 +65,7 @@ export const rootedConditionProblems = (when: string, resource: string, root: st
   const parsed = parseCondition(when)
   const rooted = parsed.ok ? parsed.paths.filter(isRooted) : []
   return [
-    ...conditionProblems(when, resource, models, isRooted),
+    ...conditionProblems(when, resource, models, isRooted, { own: true }),
     ...rooted.flatMap((path) => {
       if (root === undefined) return [`"when" reads ${path}: name the record page's resource with root`]
       const resolved = resolveFieldPath(models, root, path.slice('@root.'.length))

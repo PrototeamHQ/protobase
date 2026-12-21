@@ -76,5 +76,5 @@ export const disableProblems = (disable: readonly ActionDisable[], { models, res
       const problem = head === '@form' ? `"${path}": an Action's disable reads no form; @form is its dialog's` : statePathProblem(head!.slice(1), names, path)
       return problem ? [`${place}: ${problem}`] : []
     })
-    return [...conditionProblems(entry.when, resource, models, isStatePath).map((problem) => `${place}: ${problem}`), ...state, ...reason, ...slots, ...offer]
+    return [...conditionProblems(entry.when, resource, models, isStatePath, { own: true }).map((problem) => `${place}: ${problem}`), ...state, ...reason, ...slots, ...offer]
   })
