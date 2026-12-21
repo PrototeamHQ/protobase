@@ -67,7 +67,7 @@ export const plannedRecord = (model: ResourceModel, planned: Planned): { isPendi
 })
 
 // The reads of records and of functions a page draws from, by the first part of their keys: not `/meta`, the session or texts
-const dataReads = new Set(['plan', 'function', 'list', 'page', 'first-page', 'first-record', 'record', 'record-preview', 'count', 'aggregate', 'series', 'histogram', 'map', 'facets', 'labels', 'related-label', 'title-row', 'picked-labels', 'path-value', 'image'])
+const dataReads = new Set(['plan', 'batches', 'function', 'list', 'page', 'first-page', 'first-record', 'record', 'record-preview', 'count', 'aggregate', 'series', 'histogram', 'map', 'facets', 'labels', 'related-label', 'title-row', 'picked-labels', 'path-value', 'image'])
 
 /**
  * Refetches every read of records and functions the page draws now, whatever it reads, after a flow ended: its

@@ -4,6 +4,7 @@ import { cardPageSize, type PageBatch } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { useClient } from '../data/api-provider'
 import { batchesKey, loadPageBatches, type Batched } from './page-batches'
+import { batchesQueryKey } from '../data/query-keys'
 
 type Row = Record<string, unknown>
 
@@ -26,9 +27,10 @@ export const useBatchesOf = <R extends Row>({ resources, views, model, batches, 
   const client = useClient()
   const pages = rows === undefined || batches.length === 0 ? [] : Array.from({ length: Math.ceil(rows.length / pageSize) }, (_, index) => rows.slice(index * pageSize, (index + 1) * pageSize))
   const signature = JSON.stringify(batches)
+  const read = batches.map((batch) => batch.resource)
   const queries = useQueries({
     queries: pages.map((page) => ({
-      queryKey: ['batches', model.name, signature, page.map((row) => model.primaryKey.map((name) => String(row[name])).join(','))],
+      queryKey: batchesQueryKey(model.name, read, signature, page.map((row) => model.primaryKey.map((name) => String(row[name])).join(','))),
       queryFn: () => loadPageBatches({ client, resources, views, batches, records: [...page] }),
     })),
   })

@@ -104,6 +104,15 @@ export const isLiveList = (key: readonly unknown[]) => {
   return key.length === mark + 2 && key[mark] === liveListMark && typeof key[mark + 1] === 'number'
 }
 
-/** Whether a query reads one of `resources`: one keyed by it, or a planned read that reads it through a `related()` term. */
+/**
+ * The key of the lists and counts batched inside one page of a list's records of `resource`: the resources they read
+ * beside the rows' own, so a change of any of them reads them again, what is batched, and the page's records by key.
+ */
+export const batchesQueryKey = (resource: string, read: readonly string[], signature: string, keys: readonly string[]) => ['batches', resource, [...new Set([resource, ...read])].sort(), signature, keys] as const
+
+/**
+ * Whether a query reads one of `resources`: one keyed by it, a planned read that reads it through a `related()` term,
+ * or the lists and counts batched inside a list's records.
+ */
 export const readsResource = (key: readonly unknown[], resources: ReadonlySet<string>) =>
-  resources.has(key[1] as string) || (key[0] === 'plan' && (key[2] as readonly string[]).some((resource) => resources.has(resource)))
+  resources.has(key[1] as string) || ((key[0] === 'plan' || key[0] === 'batches') && (key[2] as readonly string[]).some((resource) => resources.has(resource)))
