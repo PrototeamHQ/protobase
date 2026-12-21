@@ -16,6 +16,8 @@ export type FormState = {
   errors: Readonly<Record<string, string>>
   /** Whether each input holds an answer, a secret's too, never what it holds. */
   has: Readonly<Record<string, boolean>>
+  /** Whether each input passes its own checks, such as Save held while one field is blank, another left to the browser. */
+  ok?: Readonly<Record<string, boolean>>
 }
 
 /** Whether an answer is one: not empty, nor an empty list. */
@@ -25,7 +27,7 @@ const idleForm: FormState = { filled: true, answered: true, valid: true, dirty: 
 
 // The same state as `current` keeps its identity, so a reader of it, which compares by identity, draws nothing again
 const sameState = (current: FormState, next: FormState) =>
-  (Object.keys({ ...current, ...next }) as Array<keyof FormState>).every((key) => (key === 'errors' || key === 'has' ? JSON.stringify(current[key]) === JSON.stringify(next[key]) : current[key] === next[key]))
+  (Object.keys({ ...current, ...next }) as Array<keyof FormState>).every((key) => (key === 'errors' || key === 'has' || key === 'ok' ? JSON.stringify(current[key]) === JSON.stringify(next[key]) : current[key] === next[key]))
 
 /**
  * A form's store of its own state, `state` as it draws now: its readers, `@form.valid` and the like, draw again when
