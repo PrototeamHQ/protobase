@@ -1,3 +1,4 @@
-import { messages } from '../../locale/messages'
+import { plainMessages } from '../../locale/texts'
 
-export const text = messages('app/import')
+// Without React, as the file reader writes them in a worker and in a server process too
+export const text = plainMessages('app/import')
