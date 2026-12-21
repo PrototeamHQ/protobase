@@ -15,9 +15,9 @@ const holdsUntil = (at: string | null | undefined, minutes: number) => (at ? new
  * draws, again once they confirm, and asks again once that is too long ago, with no reload.
  */
 export const StepUpBlock = ({ node, children, className }: BlockProps) => {
-  const { minutes = 15, title, why, confirmed: confirmedText, place, words, look, resend, byEmail } = propsOf<StepUpProps>(node)
+  const { minutes = 15, title, why, confirmed: confirmedText, place, words, look, resend, byEmail, rereads } = propsOf<StepUpProps>(node)
   const client = useClient()
-  const strong = useQuery({ queryKey: ['strong-sign-in'], queryFn: () => client.strongSignInAt(), retry: false })
+  const strong = useQuery({ queryKey: ['strong-sign-in'], queryFn: () => client.strongSignInAt(), retry: false, ...(rereads !== undefined && { refetchInterval: rereads * 1000 }) })
   const until = holdsUntil(strong.data, minutes)
   const [now, setNow] = useState(() => Date.now())
   // Asks again the moment the confirmation runs out
@@ -39,7 +39,8 @@ export const StepUpBlock = ({ node, children, className }: BlockProps) => {
       {...(words !== undefined && { words })}
       {...(look && { look })}
       {...(resend && { resend })}
-      {...(byEmail === false && { byEmail: false as const })}
+      {...(byEmail !== undefined && { byEmail })}
+      {...(rereads !== undefined && { rereadMs: rereads * 1000 })}
       onConfirmed={() => {
         setNow(Date.now())
         void strong.refetch()
