@@ -461,7 +461,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   submitLines: [(value) => typeof value === 'string' || isTrans(value) || isCountedText(value) || (Array.isArray(value) && isTextLines(value)), "text, a <Trans i18nKey=\"...\" />, a text for one and for any other count, or lines of { when?, text }, such as [{ when: '@form.sending', text: 'Adding…' }, { text: 'Add' }]"],
   formFailure: oneOf(['line']),
   pageFormFailure: oneOf(['line', 'group']),
-  actionAsk: oneOf(['popover']),
+  actionAsk: oneOf(['popover', 'inline']),
   selectChoices: [
     (value) => checks.functionChoices[0](value) || (Array.isArray(value) && value.every((item) => isChoice(item, true) || typeof item === 'string')),
     "a list of choices, such as [{ id: 'sender', name: 'Own' }] or with pictures, such as [{ id: 'shop', name: 'Shop', images: ['/shots/shop.png'] }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",
