@@ -1,4 +1,5 @@
-import { Box, frameConflicts, frameSpecProblems, framesIn, isFrameNode, treeFindings, type LayoutNode } from '@protobase/layout'
+import { Box, frameConflicts, frameSpecProblems, framesIn, isFrameNode, resolveFieldPath, treeFindings, type LayoutNode } from '@protobase/layout'
+import { fieldRefsIn } from '@protobase/schema/internal'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { frameSlots } from './view-frame-slots'
 
@@ -7,6 +8,14 @@ const fallbackProblems = (node: LayoutNode, root: string | undefined, input: { m
   if (!node.fallback || node.fallback.length === 0) return []
   return treeFindings(Box({ children: node.fallback }), { ...input, ...(root !== undefined && { root }) }).problems.map((problem) => `fallback: ${problem}`)
 }
+
+// The fields a slot frame's own props reference (`fieldRef`), which are the view's resource's, as a page frame's are
+// its record's
+const refProblems = (node: LayoutNode, resource: string, models: Record<string, ResourceModel>) =>
+  fieldRefsIn(node.props).flatMap((path) => {
+    const resolved = resolveFieldPath(models, resource, path)
+    return resolved.ok ? [] : [resolved.message]
+  })
 
 /**
  * What is wrong with the frames of a view's slots: an element that is no frame of what its slot gives (a list, a
@@ -21,7 +30,7 @@ export const viewFrameErrors = (view: ViewModel, models: Record<string, Resource
     if ((node.frame.reads ?? []).length > 0) return [`${where}: <${element.type}> declares reads, which a frame of a ${needs} does not get; it draws what its slot gives it`]
     const field = name === undefined ? undefined : models[view.resource]?.fields[name]
     if (needs === 'file' && field && field.type !== 'file') return [`${where}: <${element.type}> opens a file, but the field is ${field.type}`]
-    const own = [...frameSpecProblems(node, view.resource, { models, actions, ...(functions && { functions }) }), ...fallbackProblems(node, root, { models, actions, ...(functions && { functions }) })]
+    const own = [...frameSpecProblems(node, view.resource, { models, actions, ...(functions && { functions }) }), ...refProblems(node, view.resource, models), ...fallbackProblems(node, root, { models, actions, ...(functions && { functions }) })]
     return own.map((problem) => `${where}: ${problem}`)
   })
 

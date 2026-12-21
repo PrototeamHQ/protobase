@@ -21,13 +21,35 @@ export const frameSlots = (view: ViewModel): FrameSlot[] => [
   }),
 ]
 
-const mapListFrames = (list: ListModel, map: (element: BlockElementModel) => BlockElementModel): ListModel =>
-  list.displays ? { ...list, displays: list.displays.map((display): ListDisplayModel => (display.kind === 'frame' ? { ...display, frame: map(display.frame) } : display)) } : list
+type FrameMap = (element: BlockElementModel, root?: string) => BlockElementModel | undefined
 
-/** The view with each frame of its slots given by `map`, which gets the record's resource it draws in, none for a list's. */
-export const mapFrameSlots = (view: ViewModel, map: (element: BlockElementModel, root?: string) => BlockElementModel): ViewModel => ({
+// A display whose frame `map` leaves out goes with it
+const mapListFrames = (list: ListModel, map: FrameMap): ListModel =>
+  list.displays
+    ? {
+        ...list,
+        displays: list.displays.flatMap((display): ListDisplayModel[] => {
+          if (display.kind !== 'frame') return [display]
+          const frame = map(display.frame)
+          return frame ? [{ ...display, frame }] : []
+        }),
+      }
+    : list
+
+/**
+ * The view with each frame of its slots given by `map`, which gets the record's resource it draws in, none for a
+ * list's. A frame `map` leaves out goes: a list display with it, and a field's, whose built-in editor draws instead.
+ */
+export const mapFrameSlots = (view: ViewModel, map: FrameMap): ViewModel => ({
   ...view,
   ...(view.list && { list: mapListFrames(view.list, (element) => map(element)) }),
   ...(view.lists && { lists: view.lists.map((named) => (named.list ? { ...named, list: mapListFrames(named.list, (element) => map(element)) } : named)) }),
-  fields: Object.fromEntries(Object.entries(view.fields).map(([name, hints]) => [name, hints.frame ? { ...hints, frame: map(hints.frame, view.resource) } : hints])),
+  fields: Object.fromEntries(
+    Object.entries(view.fields).map(([name, hints]) => {
+      if (!hints.frame) return [name, hints]
+      const frame = map(hints.frame, view.resource)
+      const { frame: _gone, ...rest } = hints
+      return [name, frame ? { ...hints, frame } : rest]
+    }),
+  ),
 })

@@ -1,7 +1,7 @@
 import { Kysely, DummyDriver, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { Text, frame, tree } from '@protobase/layout'
-import { f, resource, view } from '@protobase/schema'
+import { f, fieldRef, resource, view } from '@protobase/schema'
 import { as, testAuthenticator } from '../../../test-support/server'
 import { createAdmin } from './create-admin'
 
@@ -45,3 +45,23 @@ describe("a frame's fallback", () => {
     expect(() => createAdmin({ resources: [orders], views: [withNoteFrame], db, authenticate: testAuthenticator })).not.toThrow()
   })
 })
+
+describe("a slot frame's own props", () => {
+  const NoteBy = frame<{ value: unknown }>('NoteBy', { bundle: './note.tsx', needs: 'form' })
+  const viewWith = (field: string) => view<typeof orders>('orders').fields((r) => ({ note: r.note.frame(NoteBy({ value: fieldRef(field) })) }))
+  const meta = async (role: string, field: string) => {
+    const app = createAdmin({ resources: [orders], views: [viewWith(field)], db, authenticate: testAuthenticator, frames: { NoteBy: { src: '/frames/NoteBy.html' } } as never })
+    return (await (await app.request('/api/meta', { headers: as(1, role) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders').fields.note
+  }
+
+  it("go with the frame for a caller who may not read a field they reference, who gets the field's own editor", async () => {
+    expect((await meta('admin', 'margin')).frame).toBeDefined()
+    expect((await meta('viewer', 'margin')).frame).toBeUndefined()
+    expect(JSON.stringify(await meta('viewer', 'margin'))).not.toContain('margin')
+  })
+
+  it('stop startup on a field the resource does not have', () => {
+    expect(() => createAdmin({ resources: [orders], views: [viewWith('nope')], db, authenticate: testAuthenticator, frames: { NoteBy: { src: '/frames/NoteBy.html' } } as never })).toThrow('nope')
+  })
+})
+

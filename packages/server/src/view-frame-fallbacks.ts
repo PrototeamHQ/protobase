@@ -1,5 +1,6 @@
 import { Box, pruneTree, type CallerAccess, type LayoutNode } from '@protobase/layout'
 import type { BlockElementModel, ViewModel } from '@protobase/schema'
+import { fieldRefsIn } from '@protobase/schema/internal'
 import { withoutHiddenSlots, type SlotModels } from './hidden-slots'
 import { mapFrameSlots } from './view-frame-slots'
 
@@ -13,6 +14,13 @@ const prunedFallback = (element: BlockElementModel, access: CallerAccess, all: S
   return { ...rest, fallback: withoutHiddenSlots(kept, root ?? resource, { all, readable: access.models }).children as BlockElementModel['fallback'] }
 }
 
-/** A view's frames of its slots, a list display's and a field's, each with its fallback as one caller sees it. */
+// A frame whose own props reference a field the caller may not read, as a page's frame there would be, goes
+const refsReadable = (element: BlockElementModel, access: CallerAccess, resource: string) =>
+  fieldRefsIn(element.props).every((path) => Object.hasOwn(access.models[resource]?.fields ?? {}, path.split('.')[0]!))
+
+/**
+ * A view's frames of its slots, a list display's and a field's, each with its fallback as one caller sees it, and none
+ * whose own props name a field they may not read.
+ */
 export const withFrameFallbacks = (view: ViewModel, access: CallerAccess, all: SlotModels['all']): ViewModel =>
-  mapFrameSlots(view, (element, root) => prunedFallback(element, access, all, view.resource, root))
+  mapFrameSlots(view, (element, root) => (refsReadable(element, access, view.resource) ? prunedFallback(element, access, all, view.resource, root) : undefined))
