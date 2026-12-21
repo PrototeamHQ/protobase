@@ -36,13 +36,15 @@ const newApp = page(
 
 const Console = () => {
   const [client] = useState(() => {
+    // In the browser's own history, so the address it leaves can be checked
+    window.history.replaceState(null, '', '/new-app?plan=team&github=connected&installation_id=42')
     // What the page kept as it left for the install page: its answers, but no secret
     stashAnswers('/new-app', { name: 'Shop' })
     return fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [newApp.toModel()], rows: { notes: [] } }).client
   })
   return (
     <div className="h-screen">
-      <App client={client} auth={session} initialUrl="/new-app?github=connected&installation_id=42" />
+      <App client={client} auth={session} />
     </div>
   )
 }
@@ -58,5 +60,8 @@ export const Checks: StoryObj = {
     expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Shop')
     // Taken back once: a reload starts afresh
     expect(sessionStorage.getItem('protobase:form-answers:/new-app')).toBeNull()
+    // The mark and what the site added after it leave the address, the page's own parameter stays
+    await waitFor(() => expect(window.location.search).toBe('?plan=team'))
+    window.history.replaceState(null, '', '/')
   },
 }

@@ -76,7 +76,7 @@ const useHost = (): Host | undefined => {
  */
 export const ConnectBlock = ({ node, children, className }: BlockProps) => {
   const host = useHost()
-  const { leaveFor, params } = useRouter()
+  const { leaveFor, params, path, navigate } = useRouter()
   const { address } = useAppAddress()
   const { name, function: called, label, help, query = {}, connected: connectedWhen, connectedLabel, connectedHelp, rereads = false, failure } = propsOf<ConnectProps>(node)
   // Connected already, as the condition says, it draws its children at once under its own words
@@ -89,7 +89,15 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
   const returned = given[name] === connectedMark && window.name !== connectWindowName(name)
 
   useEffect(() => {
-    if (returned) host?.answered(name, given)
+    if (!returned) return
+    host?.answered(name, given)
+    // Taken once, the mark and what the site added after it leave the address, so a reload starts afresh; the page's
+    // own parameters, which came before the mark, stay. A create page keeps its values in the address as the form's.
+    if (address?.kind === 'create') return
+    const entries = [...params]
+    const kept = entries.slice(0, entries.findIndex(([key]) => key === name))
+    const query = new URLSearchParams(kept).toString()
+    navigate(query ? `${path}?${query}` : path, { replace: true, keepScroll: true })
   }, [])
   useEffect(() => {
     const listen = (event: MessageEvent) => {
