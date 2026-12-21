@@ -162,3 +162,44 @@ export const Deciding: StoryObj = {
     expect(await canvas.findByText('The go is decided.')).toBeVisible()
   },
 }
+
+// The go's own item, a line of text edited in place: what is typed saves once, as the focus leaves it
+const itemTree = FocusPage({ label: '{{item}}', children: FocusSlot({ zone: 'primary', children: EditField({ source: 'item', label: 'Item' }) }) })
+const itemView = view<typeof gos>('gos').names({ singular: 'Go', plural: 'Gos' }).title((r) => r.item).record({ focus: true, tree: itemTree })
+
+/** The writes of the go's item the fake server took. */
+let itemWrites = 0
+
+const ItemPage = () => {
+  const [api] = useState(() => {
+    const created = fakeApi({ resources: Object.values(models), views: [withPlan(itemView.toModel())], rows: { gos: [{ id: 1, item: 'Ship the billing page' }] } })
+    stored = created.rows
+    itemWrites = 0
+    const update: typeof created.client.update = (...args) => {
+      itemWrites += 1
+      return created.client.update(...args)
+    }
+    return { ...created, client: { ...created.client, update } }
+  })
+  return (
+    <div className="h-screen">
+      <App client={api.client} auth={session} initialUrl="/gos/1" workspace="Releases" />
+    </div>
+  )
+}
+
+export const TextChecks: StoryObj = {
+  name: 'A line of text edited in place saves once, as the focus leaves it, not on each key (checks)',
+  render: () => <ItemPage />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const box = await canvas.findByRole('textbox', { name: 'Item' })
+    await userEvent.clear(box)
+    await userEvent.type(box, 'Ship it')
+    expect(itemWrites).toBe(0)
+    await userEvent.tab()
+    await waitFor(() => expect(stored.gos!.find((row) => row.id === 1)!.item).toBe('Ship it'))
+    expect(itemWrites).toBe(1)
+  },
+}
