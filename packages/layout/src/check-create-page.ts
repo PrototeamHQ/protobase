@@ -114,8 +114,11 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
     // A field required only while a condition over the form holds, such as an installer only for Windows
     if (typeof node.props.required === 'string') problems.push(...conditionFindings(node.props.required, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: required: ${problem}`))
   }, { path: label(tree), scope: treeScope(tree) })
-  // The query the starting values are read with is filled from the form's answers
-  const formScope = treeScope(tree)
+  // The query the starting values are read with is filled from the form's answers: those of the default form's fields
+  // when the tree holds none of its own and draws that form
+  const written = treeScope(tree)
+  const defaultInputs = new Set(Object.entries(model.fields).flatMap(([name, field]) => (isCreatable(model, field, view.fields[name]) ? [name] : [])))
+  const formScope = drawsDefaultForm(tree) && written.form ? { ...written, form: { ...written.form, inputs: defaultInputs } } : written
   for (const text of strings(tree.props.defaultsQuery)) {
     for (const path of templatePlaceholders(text)) {
       const resolved = resolveScopePath(path, { models: input.models, scope: formScope, params: new Set(), mode: 'stored' })
