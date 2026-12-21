@@ -14,9 +14,9 @@ import { Form } from './page-form'
 const input = { models, actions: () => new Set<string>(), functions: new Set<string>() }
 
 // What the dialog's own build and its checks at startup find
-const problems = (children: Parameters<typeof Dialog>[0]['children']) => {
+const problems = (children: Parameters<typeof Dialog>[0]['children'], functions = input.functions) => {
   try {
-    return dialogFindings(dialog('test', Dialog({ title: 'Add', children })).toModel(), 'invoices', input).problems
+    return dialogFindings(dialog('test', Dialog({ title: 'Add', children })).toModel(), 'invoices', { ...input, functions }).problems
   } catch (error) {
     return [(error as Error).message]
   }
@@ -34,6 +34,7 @@ describe('state paths', () => {
   it('says what a state path cannot read', () => {
     expect(statePathProblem('read', ['devices', 'rows'], '@read.devices.rows')).toMatch(/"rows" is not one of loading, refreshing, failed, error, value/)
     expect(statePathProblem('action', ['merge'], '@action.merge')).toMatch(/takes an action's name and one of running/)
+    expect(statePathProblem('action', ['merge', 'ran'], '@action.merge.ran')).toBeUndefined()
     expect(statePathProblem('action', ['merge', 'answer', 'merge', 'merged'], '@action.merge.answer.merge.merged')).toBeUndefined()
     expect(statePathProblem('dialog', ['open'], '@dialog.open')).toBeUndefined()
     expect(statePathProblem('theme', ['light'], '@theme.light')).toMatch(/@theme.dark/)
@@ -92,6 +93,12 @@ describe('state paths', () => {
   it("reads whether one input passes its own checks, and refuses one the form does not have", () => {
     expect(problems([Input({ name: 'host', label: 'Host' }), Show({ when: '@form.ok.host = true', children: Text({ children: 'x' }) })])).toEqual([])
     expect(problems([Input({ name: 'host', label: 'Host' }), Show({ when: '@form.ok.hots = true', children: Text({ children: 'x' }) })]).join('\n')).toMatch(/no input of the form is named "hots"/)
+  })
+
+  it('name a read the dialog does not hold', () => {
+    const functions = new Set(['devices'])
+    expect(problems([FunctionData({ name: 'devices', function: 'devices' }), Show({ when: '@read.devices.loading = true', children: 'Reading…' })], functions)).toEqual([])
+    expect(problems([FunctionData({ name: 'devices', function: 'devices' }), Text({ children: '{{@read.device.loading}}' })], functions).join('\n')).toMatch(/"@read.device": no <FunctionData name="device"> on the page reads it/)
   })
 
   it('are found in what a block fills, known before it draws', () => {

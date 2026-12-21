@@ -25,16 +25,18 @@ const invoicesView: ViewModel = view<typeof invoices>('invoices')
 
 const permissions: Record<string, ResourcePermissions> = { invoices: { read: true, create: false, update: false, delete: false, conditional: [] } }
 
+// A type the app has no viewer of, so its page offers the file to download, or one it shows, a PNG
+const unviewed = { type: 'application/x-invoice', extension: 'inv' }
+const png = { type: 'image/png', extension: 'png' }
 
-const Invoice = ({ path, document }: { path: string; document: (resource: string, key: string, name: string) => Promise<Blob> }) => {
+const Invoice = ({ path, document, file = unviewed }: { path: string; document: (resource: string, key: string, name: string) => Promise<Blob>; file?: typeof unviewed }) => {
   const [api] = useState(() =>
     fakeApi({
       resources: [invoices.toModel()],
       views: [invoicesView],
       rows: { invoices: [{ id: 7, number: 'INV-7' }] },
       permissions,
-      // A type the app has no viewer of, so its page offers the file to download
-      documents: { invoices: [{ name: 'pdf', type: 'application/x-invoice', extension: 'inv', filename: '{{number}}.inv' }] },
+      documents: { invoices: [{ name: 'pdf', ...file, filename: `{{number}}.${file.extension}` }] },
       document,
     }),
   )
@@ -57,6 +59,20 @@ export const OpensInItsViewer: StoryObj = {
     expect(download.getAttribute('href')).toMatch(/^blob:/)
     await userEvent.click(canvas.getByRole('link', { name: 'Back to the record' }))
     expect(await canvas.findByRole('link', { name: 'Invoice PDF' })).toBeVisible()
+  },
+}
+
+// A one-pixel PNG
+const pixel = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='), (char) => char.charCodeAt(0))
+
+/** A document of a type the app shows opens in its viewer, here an image, with its download beside it. */
+export const ShowsInTheViewer: StoryObj = {
+  tags: ['play'],
+  render: () => <Invoice path="/invoices/7?document=pdf" file={png} document={async () => new Blob([pixel], { type: 'image/png' })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('img', { name: 'INV-7.png' })).toBeVisible()
+    expect((await canvas.findAllByRole('link', { name: 'Download' }))[0]).toHaveAttribute('download', 'INV-7.png')
   },
 }
 

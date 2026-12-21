@@ -63,7 +63,24 @@ describe('protobase build --extend', () => {
     expect(Object.keys(await projectResources(served))).toEqual(['things'])
     const { assistant } = await projectOptions(served)
     expect(assistant && assistant.tools?.map((entry) => entry.name)).toEqual(['protobase_test_show'])
-
   }, buildTimeout)
 
+  it("fails to build a served app whose assistant tool the extension defines too, naming both", async () => {
+    projectDir = await createProject({
+      'config/index.ts': things,
+      'assistant/tools.ts': toolsFile('protobase_test_show'),
+    })
+    extensionDir = await createExtension({ 'protobase.config.ts': extensionFiles['protobase.config.ts'], 'assistant/tools.ts': extensionFiles['assistant/tools.ts'] })
+    const outDir = path.join(projectDir, 'dist')
+    await buildDeployBundle({ projectDir, outDir, extensions: resolveExtensions([extensionDir]) })
+    await expect(projectOptions(await loadBundle(path.join(outDir, 'protobase.config.js')))).rejects.toThrow(
+      `The assistant tool "protobase_test_show" is defined twice, by ${path.basename(extensionDir)} and by config/index.ts; rename one of them`,
+    )
+  }, buildTimeout)
+
+  it('refuses a folder without a config', async () => {
+    extensionDir = await createExtension({ 'README.md': 'nothing here' })
+    expect(() => resolveExtensions([extensionDir])).toThrow(`--extend ${extensionDir}: ${await realpath(extensionDir)} has no protobase.config.ts`)
+    expect(() => resolveExtensions([path.join(extensionDir, 'missing')])).toThrow(`there is no folder ${path.join(extensionDir, 'missing')}`)
+  })
 })

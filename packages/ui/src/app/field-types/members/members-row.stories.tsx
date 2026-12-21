@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession } from '@protobase/client'
 import { Field } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
+import { fakeRelay } from '../../testing/fake-relay'
 
 const meta = { title: 'Plugins/Field types/Members in a sidebar row', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -46,7 +47,18 @@ const session: AuthSession = (() => {
   }
 })()
 
+// The app's presence, as the relay reads it: Bo online, Jan away, Sanne herself online
+const presence = resource('presence')
+  .table('presence')
+  .fields({ user_id: f.text().filterable(), status: f.enum(['online', 'away', 'offline']), at: f.timestamp() })
+  .primaryKey((r) => r.user_id)
+
 const rows = {
+  presence: [
+    { user_id: 'u-bo', status: 'online', at: '2026-12-02T09:00:00Z' },
+    { user_id: 'u-jan', status: 'away', at: '2026-12-02T09:00:00Z' },
+    { user_id: 'u-sanne', status: 'online', at: '2026-12-02T09:00:00Z' },
+  ],
   direct_messages: [
     { id: 1, member_ids: ['u-sanne', 'u-bo'], member_ids_names: 'Bo Jansen', created_at: '2026-12-02T09:00:00Z' },
     { id: 2, member_ids: ['u-sanne', 'u-bo', 'u-jan'], member_ids_names: 'Bo Jansen, Jan Smit', created_at: '2026-12-01T09:00:00Z' },
@@ -55,7 +67,9 @@ const rows = {
 
 
 const Workspace = () => {
-  const [api] = useState(() => fakeApi({ resources: [directMessages.toModel()], views: [directMessagesView.toModel()], rows }))
+  const [api] = useState(() =>
+    fakeApi({ resources: [directMessages.toModel(), presence.toModel()], views: [directMessagesView.toModel()], rows, relay: fakeRelay({ presence: { resource: 'presence', user: 'user_id', status: 'status', at: 'at' } }) }),
+  )
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl="/direct_messages" workspace="Acme" />
@@ -74,15 +88,19 @@ export const OnAPhone: StoryObj = {
   globals: { viewport: { value: 'phone360' } },
 }
 
-// Each row is one link, titled by the other people: Bo alone, or each person by name
+// Each row is one link, titled by the other people, which their presence describes: Bo's alone, or each person's by name
 const checkRows = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement)
-  await canvas.findByRole('link', { name: 'Bo Jansen' })
+  const bo = await canvas.findByRole('link', { name: 'Bo Jansen' })
+  await waitFor(() => expect(bo).toHaveAccessibleDescription('Online'))
   const group = canvas.getByRole('link', { name: 'Bo Jansen, Jan Smit' })
+  await waitFor(() => expect(group).toHaveAccessibleDescription('Bo Jansen, Online; Jan Smit, Away'))
+  expect(group.querySelector('[title]:not(a)')).toHaveAttribute('title', 'Bo Jansen, Online; Jan Smit, Away')
+  expect(group.querySelectorAll('[data-tone]')).toHaveLength(2)
   expect(group.querySelector('a')).toBeNull()
 }
 
-/** A row is titled by its other people, the reader left out. */
+/** A row shows its other people's presence after the title, the reader's own left out. */
 export const InTheSidebarChecks: StoryObj = {
   ...InTheSidebar,
   name: 'In the sidebar (checks)',
