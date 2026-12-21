@@ -31,7 +31,8 @@ const redactUrl = (url: string) => {
  */
 export const redactText = (text: string) =>
   text
-    .replace(/(\/\/[^\s/:@]+):[^\s/@]*@/g, `$1:${redacted}@`)
+    // The user part may be empty, as in `redis://:password@host`; neither part runs past a path, query or fragment
+    .replace(/(\/\/[^\s/?#:@]*):[^\s/?#@]*@/g, `$1:${redacted}@`)
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, `$1 ${redacted}`)
     .replace(secretParam, `$1${redacted}`)
 

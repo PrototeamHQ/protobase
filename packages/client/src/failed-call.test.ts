@@ -31,4 +31,11 @@ describe('a call that fails on the network', () => {
     const send = createTransport({ fetch: (async () => Promise.reject(aborted)) as typeof fetch })
     await expect(send({ method: 'GET', path: '/orders' })).rejects.toBe(aborted)
   })
+
+  it("leaves a response whose readers cannot be replaced as it is, such as a frozen one of the caller's fetch", async () => {
+    const frozen = Object.freeze(new Response('{"ok":true}'))
+    const response = await createTransport({ fetch: (async () => frozen) as typeof fetch })({ method: 'GET', path: '/orders' })
+    expect(response).toBe(frozen)
+    expect(await response.json()).toEqual({ ok: true })
+  })
 })

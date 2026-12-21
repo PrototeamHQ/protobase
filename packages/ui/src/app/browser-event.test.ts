@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { ErrorEvent } from '@sentry/browser'
-import { ApiError, FailedCall } from '@protobase/client'
+import { ApiError, FailedCall, createClient } from '@protobase/client'
 import { browserEvent } from './browser-event'
 
 const event = (more: Partial<ErrorEvent>): ErrorEvent => ({ type: undefined, ...more })
 
 describe("the admin app's error report", () => {
-  it('drops the query and fragment of every URL, an OAuth code and state included', () => {
+  it("drops the query and fragment of the request's URL and of a breadcrumb's url, from and to, an OAuth code and state included", () => {
     const sent = browserEvent(
       event({
         request: { url: 'https://app.example.com/-/sign-in/callback?code=abc&state=xyz#done' },
@@ -45,12 +45,21 @@ describe("the admin app's error report", () => {
   })
 
 
-  it("names a failed call by its method and path, and drops a report of a session that ended", () => {
-    const failed = new FailedCall('POST', '/api/v1/orders')
-    expect(browserEvent(event({ contexts: { os: { name: 'Linux' } } }), { originalException: failed })?.contexts).toEqual({ os: { name: 'Linux' }, call: { method: 'POST', path: '/api/v1/orders' } })
-    const ended = new ApiError({ type: 'urn:protobase:problem:unauthenticated', title: 'Unauthorized', status: 401 })
+  it('names a failed call by its method and path, never a query or fragment its path holds', () => {
+    const failed = new FailedCall('POST', '/api/v1/functions/export?code=abc#top')
+    expect(browserEvent(event({ contexts: { os: { name: 'Linux' } } }), { originalException: failed })?.contexts).toEqual({ os: { name: 'Linux' }, call: { method: 'POST', path: '/api/v1/functions/export' } })
+  })
+
+  it("drops the report of the refusal that ended the app's own session, and keeps another API's 401", async () => {
+    const unauthorized = (async () => new Response(JSON.stringify({ type: 'urn:protobase:problem:unauthenticated', title: 'Unauthorized', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })) as typeof fetch
+    const own = createClient({ fetch: unauthorized, token: async () => 'token', onUnauthenticated: () => {} })
+    const ended = await own.invoke('orders').catch((error: unknown) => error)
+    expect(ended).toBeInstanceOf(ApiError)
     expect(browserEvent(event({ message: 'x' }), { originalException: ended })).toBeNull()
-    const refused = new ApiError({ type: 'urn:protobase:problem:forbidden', title: 'Forbidden', status: 403 })
+    // A source API signs nobody out, so its 401 is reported
+    const source = createClient({ fetch: unauthorized, token: async () => 'token' })
+    const refused = await source.invoke('orders').catch((error: unknown) => error)
     expect(browserEvent(event({ message: 'x' }), { originalException: refused })).not.toBeNull()
+    expect(browserEvent(event({ message: 'x' }), { originalException: new ApiError({ type: 'urn:protobase:problem:unauthenticated', title: 'Unauthorized', status: 401 }) })).not.toBeNull()
   })
 })
