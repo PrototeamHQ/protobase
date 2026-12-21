@@ -51,6 +51,11 @@ const sensitiveErrors = (view: ViewModel, model: ResourceModel) => {
   return uses.flatMap(([place, names]) => [...new Set(names.filter(sensitive))].map((name) => `sensitive field "${name}" cannot be in ${place}`))
 }
 
+// A reader field is worked out per reader after a read, which no relation's label asks for, so the title, which names
+// the record in every list that points at it, cannot be one: `titleFrom` derives a title from it for the reader instead.
+const readerTitleErrors = (view: ViewModel, model: ResourceModel) =>
+  view.title !== undefined && model.fields[view.title]?.reader !== undefined ? [`the title "${view.title}" is a reader field, which no list pointing at the record can ask for; derive the title from it with .titleFrom((r) => r.${view.title})`] : []
+
 // Value labels belong to an enum and name only its values, so a renamed value cannot leave a label behind.
 const valueLabelErrors = (view: ViewModel, model: ResourceModel) =>
   Object.entries(view.fields).flatMap(([name, hints]) => {
@@ -338,7 +343,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...readerTitleErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {

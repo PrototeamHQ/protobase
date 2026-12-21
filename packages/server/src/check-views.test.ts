@@ -163,6 +163,12 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom((r) => r.iban).toModel()])).toThrow('sensitive field "iban" cannot be in the title')
   })
 
+  it('refuses a reader field as the title, which a relation label cannot ask for', () => {
+    const readable = { entries: [{ name: 'payments', model: { ...payments.toModel(), fields: { ...payments.toModel().fields, label: { type: 'text', reader: { reads: ['reference'] } } } } }] } as unknown as Registry
+    const titled = { ...view<typeof payments>('payments').toModel(), title: 'label' }
+    expect(() => checkViews(readable, [titled])).toThrow('View "payments": the title "label" is a reader field, which no list pointing at the record can ask for; derive the title from it with .titleFrom((r) => r.label)')
+  })
+
   it('refuses the built-in members field type on a field that is no JSON', () => {
     const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('members') })).toModel()
     expect(() => checkViews(registry, [shown])).toThrow('View "payments": field "reference" is text, and its field type "members" shows only json')
