@@ -116,6 +116,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const stepUp = strongSignInMinutes(failure)
   // Whether the dialog is still open: one closed while its calls ran leaves what is open now alone when they end
   const open = useRef(true)
+  // One send at a time: the dialog's button is held while it sends, but a ChoiceButton or Ctrl+Enter submits the form too
+  const sending = useRef(false)
   useEffect(() => {
     open.current = true
     return () => {
@@ -167,10 +169,12 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           return maskedFailure(failed, secrets)
         }
         const submit = async () => {
+          if (sending.current) return
           refused.current = submit
           setFailure(undefined)
           if (form.busy || mailbox.blocked) return
           if (!form.check()) return focusRefused()
+          sending.current = true
           setRunning(true)
           form.report('sending')
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
@@ -204,19 +208,25 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (failed: unknown) => {
               if (!open.current) return
+              // A call that ends the flow in the app's words said so already: the dialog closes on it
+              if (failed instanceof FlowEnded) {
+                form.report('failed')
+                return onDone()
+              }
               const error = masked(failed)
               form.report('failed')
               reportFlowFailure(action, error, lookupIn(answers))
-              // A call that ends the flow in the app's words said so already: the dialog closes on it
-              if (error instanceof FlowEnded) return onDone()
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
               setFailure(error)
             },
-          )
+          ).finally(() => {
+            sending.current = false
+          })
           setRunning(false)
         }
         // A button beside the dialog's own runs its calls with what the dialog holds, its secrets included, and the dialog stays open
         const press = async (at: number) => {
+          if (sending.current) return
           const button = part.buttons[at]!
           refused.current = () => void press(at)
           setFailure(undefined)
@@ -225,6 +235,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           // One that sends without the inputs' checks, such as a test, skips them, as a button outside a form would
           if (form.busy) return
           if (button.checks !== false && !form.check()) return focusRefused()
+          sending.current = true
           setPressing(at)
           // Its run is the form's send too, which `@form.sending`, `@form.sent` and `@form.failed` read
           form.report('sending')
@@ -258,7 +269,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               const said = errors.filter((entry) => entry.field === undefined).map((entry) => entry.message).join(' ')
               if (said !== '') setPressFailed(said)
             },
-          )
+          ).finally(() => {
+            sending.current = false
+          })
           setPressing(undefined)
         }
         const busy = running || pressing !== undefined

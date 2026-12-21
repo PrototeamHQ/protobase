@@ -23,7 +23,7 @@ import { usePageParamValues, usePageParamsIfAny } from '../pages/page-params'
 import { givenAnswers, KeepAnswers } from './kept-answers'
 import { FormChecks } from './form-checks'
 import { withoutSecrets } from '../dialogs/flow-form'
-import { useRouter } from '../router'
+import { useNavigationGuard, useRouter } from '../router'
 import { StashProvider, takeStashedAnswers } from './stashed-answers'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
@@ -86,6 +86,17 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   const [round, setRound] = useState(0)
   const formId = useId()
   const [running, setRunning] = useState(false)
+  // One send at a time, as Ctrl+Enter or a ChoiceButton submits the form whatever its button says; while it sends,
+  // leaving asks first, and an answer that comes once the form is gone goes nowhere
+  const sending = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useNavigationGuard(running, 'input-lost')
   const [sent, setSent] = useState<Sent>()
   // What its checks find wrong, which holds its button, and whether it was pressed, after which every problem shows
   const [problems, setProblems] = useState(0)
@@ -193,16 +204,19 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           setRunning(true)
           const failed = await sendFiles(form, done, files)
           setRunning(false)
+          if (!mounted.current) return
           if (failed) return setUnsent({ done, ...failed })
           setUnsent(undefined)
           finish(done)
         }
         const onSubmit = async (element: HTMLFormElement) => {
+          if (sending.current) return
           setPressed(true)
           if (form.busy) return
           // A refused answer takes the focus, as the browser's own check moves it to the first field it refuses
           if (!form.check()) return void requestAnimationFrame(() => element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
           if (problems > 0 || kept.missing) return
+          sending.current = true
           setRunning(true)
           form.report('sending')
           // In a group that says its refusals in one line, its send holds the group's other buttons
@@ -222,7 +236,9 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
               return undefined
             },
           )
+          sending.current = false
           shared?.busy?.(false)
+          if (!mounted.current) return
           // A send that went through clears what the group said before, and says nothing of its own
           if (done) shared?.ran?.({ label: '', quiet: true })
           setRunning(false)

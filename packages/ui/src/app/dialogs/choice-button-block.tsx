@@ -15,13 +15,15 @@ import { useHolds } from '../state/state-reads'
 export const ChoiceButtonBlock = ({ node, className }: BlockProps) => {
   const { name, value, label, variant = 'secondary', disabled } = propsOf<ChoiceButtonProps>(node)
   const scope = useValueScope()
-  // Held while its condition holds, such as a plan the app cannot move to
+  // Held while its condition holds, such as a plan the app cannot move to, and while the form sends, so a second press
+  // sends nothing twice
   const held = useHolds(disabled)
+  const sending = useHolds('@form.sending')
   const shown = typeof label === 'string' ? label : name
   const input = useFormInput(name, { label: shown, required: false, fallback: undefined })
   const chosen = filledValue(scope, value, wholePlaceholder)
   return (
-    <Button type="submit" variant={variant} className={className} disabled={held} onClick={() => flushSync(() => input.choose(chosen))}>
+    <Button type="submit" variant={variant} className={className} disabled={held || sending} onClick={() => flushSync(() => input.choose(chosen))}>
       {shown}
     </Button>
   )
