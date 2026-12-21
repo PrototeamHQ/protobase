@@ -22,7 +22,11 @@ const tiedToKey = (item: LayoutItemModel) => item.kind === 'related' && item.fro
  */
 export const recordPageQueries = (reader: RecordReader, model: ResourceModel, layout: LayoutItemModel[], { recordKey, tab, params, open }: RecordShown): BlockQuery[] => {
   const { before, tabs, after } = splitTabs(layout)
-  const shown = [...before, ...(shownTab(tabs, { ...(tab !== undefined && { tab }), ...(params && { params }) })?.items ?? []), ...after]
+  // The tabs show by their own `when`, as the page draws them: one shown only on the form is not among them, and while a
+  // tab waits on a condition of the record, which tab shows is not known yet, so no tab's reads start early
+  const drawn = tabs.filter((each) => isRecordCondition(each.when) || whenShown(each.when, false))
+  const chosen = drawn.some((each) => isRecordCondition(each.when)) ? undefined : shownTab(drawn, { ...(tab !== undefined && { tab }), ...(params && { params }) })
+  const shown = [...before, ...(chosen?.items ?? []), ...after]
   const queries = (item: LayoutItemModel): BlockQuery[] => {
     // An item the page opens without, one shown only on the form or one whose record condition is not known yet, starts
     // nothing: it reads by itself once it draws
