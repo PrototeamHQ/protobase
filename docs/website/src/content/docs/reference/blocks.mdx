@@ -207,7 +207,7 @@ One number or value with a label. Exactly one of `value`, `resource` and `field`
 | `value` | A fixed value. |
 | `resource`, `filter` | Counts the matching records the user can see; the card links to that filtered list. |
 | `field` | A field of the record, through relations (`plan.name`). |
-| `format` | Instead of the view's [format](/reference/ui-config/#names-and-columns), such as `badge`, or `text`, which shows an enum as words in place of its badge: its label, else its value with its first letter capitalised, `on_hold` as `On hold`. |
+| `format` | Instead of the view's [format](/reference/ui-config/#names-and-columns), such as `badge`, or `text`, which shows an enum as words in place of its badge: its label from the view's `valueLabels`, else its value as stored. |
 | `description` | A line under the value. |
 | `span` | Width in a grid. |
 

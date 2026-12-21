@@ -15,7 +15,7 @@ export default meta
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
 
 const workspaces = resource('workspaces').table('workspaces').fields({ id: f.integer().readOnly().filterable(), name: f.text(), status: f.enum(['active', 'on_hold']), plan: f.enum(['free', 'team']) }).primaryKey((r) => r.id)
-const workspacesView = view<typeof workspaces>('workspaces').fields((r) => ({ status: r.status.format('badge'), plan: r.plan.valueLabels({ free: 'Free', team: 'Team plan' }) }))
+const workspacesView = view<typeof workspaces>('workspaces').fields((r) => ({ status: r.status.format('badge').valueLabels({ active: 'Active', on_hold: 'On hold' }), plan: r.plan.valueLabels({ free: 'Free', team: 'Team plan' }) }))
 const activity = page(
   'activity',
   Page({ title: 'Activity', children: RecordCard({ resource: 'workspaces', recordKey: '1', children: [Field({ source: 'status' }), Field({ source: 'status', label: 'Status in words', format: 'text' }), Field({ source: 'plan', format: 'text' })] }) }),

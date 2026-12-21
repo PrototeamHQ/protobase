@@ -425,7 +425,7 @@ export type AppAddress =
  * while true, named by its `iconLabel`, and as nothing while false; a text field's
  * `email`, `phone` and `url` as a link that writes, calls or opens it, edited with the keyboard for it. `relative`,
  * `absolute` and `compact` are carried in `/meta` for apps that render their own lists. `text` shows an enum as plain
- * words instead of its badge: its label, else its value with its first letter capitalised, `active` as `Active`.
+ * words instead of its badge: its label from `valueLabels`, else its value as stored.
  * `duration` shows a number of milliseconds in its largest unit, such as `850 ms`, `1.8 s` or `2 min 5 s`, after the
  * view's prefix, `for 1.8 s` with `.prefix('for ')`; `seconds` shows it in seconds with one decimal, such as `125.0 s`.
  * `decimal-bytes` shows a whole number of bytes as `bytes` does, in decimal units of 1000 instead, such as `1.5 GB`.
