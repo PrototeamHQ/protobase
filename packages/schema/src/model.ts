@@ -253,7 +253,7 @@ export type EventModel = {
 /** A sort: fields with their direction, the first deciding most. */
 export type SortSpec = Array<[field: string, direction: 'asc' | 'desc']>
 
-/** A value that survives `JSON.stringify` unchanged, as a custom component's props in a view must be. */
+/** A value that survives `JSON.stringify` unchanged, as a block's or a frame element's props in a view must be. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 
 /** One part of a record's key: a number for integer keys, text for the others (`bigint` included). */
@@ -355,8 +355,8 @@ export type AppAddress =
       /** The title of the record page's tab shown; the first tab when omitted. */
       tab?: string
       /**
-       * The record's standard page, with its form, related records, Edit and Delete, on a view whose record page is a
-       * component of the app's own (`.record({ component })`). A view without one ignores it.
+       * The record's standard page, with its form, related records, Edit and Delete, on a view whose record page is
+       * something else (`.record(...)`). A view without one ignores it.
        */
       standard?: boolean
       /** `join` when the page joins the record's call, as a ring's Accept and a call mark's Join open it. */
@@ -548,8 +548,7 @@ export type FieldViewModel = {
   /** `arrow` draws the field's badges as arrows pointing right, as on a rating scale such as the EU energy label. */
   badgeShape?: BadgeShape
   /**
-   * The field type a plugin registers (`definePlugin({ fields })`), or a built-in one such as `members`, that shows and
-   * edits this field, with its props; without it, or for a storage type it does not show, the field shows as it would
+   * The built-in field type, such as `members`, that shows and edits this field, with its props; without it, or for a storage type it does not show, the field shows as it would
    * without it.
    */
   widget?: FieldWidgetModel
@@ -1588,8 +1587,8 @@ export type PageWidth = 'column' | 'full'
 /**
  * What a named action does in the app: set fields of the record (`update`), create a record of another resource from it
  * (`create`), delete it (`delete`), go to an address in the app (`link` with `to`), open a link that leaves it (`link`
- * with `href`), `{{field}}` replaced by the record's values, or have the model write a field (`ai`). Without it the app
- * runs a handler it registered by name.
+ * with `href`), `{{field}}` replaced by the record's values, have the model write a field (`ai`), or run a flow of
+ * calls and dialogs (`flow`).
  */
 export type ActionRun =
   | {
@@ -2192,7 +2191,7 @@ export type ViewModel = {
    * serves the default to a view without one, so `/meta` always holds the form the caller sees.
    */
   createPage?: BlockElementModel
-  /** The component of the app's own that is the whole record page, in place of the standard one. */
+  /** What the whole record page is in place of the standard one: a focus page, a frame or the record's conversation. */
   record?: RecordPageModel
   /** The addresses a record's page may open in its place, in order: the first whose `{{field}}`s all have a value in the record, filled with them. */
   recordOpens?: AppAddress[]
@@ -2267,10 +2266,9 @@ export type CreateModel = {
 }
 
 /**
- * The record page as something else than the form (`.record(...)`): a component of the app's own, filling the content
- * area, on a focus page with its bar and Save when `focus`; a focus page whose surface is one field, drawn by its
- * field type and saved by the framework; a focus page drawn from a tree of blocks; or the record's conversation, filling
- * the content area.
+ * The record page as something else than the form (`.record(...)`): a focus page whose surface is one field, drawn by
+ * its field type and saved by the framework; a focus page drawn from a tree of blocks; a frame element of the record,
+ * filling the page; or the record's conversation, filling the content area.
  */
 export type RecordPageModel =
   | {

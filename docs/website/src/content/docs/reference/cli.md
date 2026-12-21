@@ -296,7 +296,7 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
 
 ### Extensions
 
-`--extend <dir>` (repeatable) adds an extension to the bundle without touching the project's files: a folder with a `protobase.config.ts`. Its config and the code its paths find go into the config module beside the project's, merged before the project's own when the bundle is served, in the order given (see [Extensions](/reference/config/#extensions)). A host adds its own widgets, dock assistant tools (`assistant/tools.ts`) and MCP tools (`mcp/tools.ts`) to every app it builds this way.
+`--extend <dir>` (repeatable) adds an extension to the bundle without touching the project's files: a folder with a `protobase.config.ts`. Its config and the code its paths find go into the config module beside the project's, merged before the project's own when the bundle is served, in the order given (see [Extensions](/reference/config/#extensions)). A host adds its own dock assistant tools (`assistant/tools.ts`) and MCP tools (`mcp/tools.ts`) to every app it builds this way.
 
 - The extension's imports of `@protobase/*` resolve from the project, so it runs on the app's own versions. Everything else it imports resolves from its own folder and is built into the config module.
 - Its server code does not run at build time, so an assistant or MCP tool the extension and the project both define fails when the bundle is served, naming both.

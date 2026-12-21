@@ -31,4 +31,4 @@ description: The API every resource gets, with filters, writes, errors and the t
 - [Browser errors in a project of their own](/reference/api/#error-reporting): The admin app's errors can go to another project than the server's, with tags of their own, such as the page they came from.
 - [JWT authentication](/reference/api/#authentication): The API accepts tokens from another identity provider, or a check of your own.
 - [CORS](/reference/api/#cors): Websites on other origins can call the API once their origins are listed.
-- [Typed client](/reference/client/): A typed fetch client and React hooks for the API.
+- [Typed client](/reference/client/): A typed fetch client for the API.

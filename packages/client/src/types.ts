@@ -230,7 +230,6 @@ export type DeleteBlockers = { pointing: Array<{ resource: string; field: string
  * `bottomBar`: the tabs on phones, of the bottom bar that names the caller's active role.
  * `maps`: the map style the admin app draws maps with, and the layers of raster tiles its maps may switch to.
  * `files`: the hosts besides the page's own whose images the admin app draws with the page's referrer.
- * `plugins`: the plugins the admin app loads for the caller, each by its plugin.json.
  * `sources`: the other APIs whose resources the admin app draws for the caller.
  * `replica`: on a read replica, how its replication stands (see `ReplicaState`).
  */

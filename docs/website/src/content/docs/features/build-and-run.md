@@ -15,8 +15,8 @@ description: Develop, build and run an app, on servers, in containers and on pho
 - [User and organization commands](/reference/cli/#users): Create users, set roles and manage organizations from the terminal, in the organization the config pins, another one you name, or every one when you ask.
 - [Encryption commands](/reference/cli/#encryption-status): Report and fix plaintext or old-key values of encrypted fields.
 - [One bundle](/reference/cli/#build): `protobase build` writes one folder with everything the app needs, without a database or secrets. It fails on a view that filters, sorts or searches by a field its resource does not allow.
-- [Source maps](/reference/cli/#source-maps): The bundle and plugins can carry source maps with debug ids, for an error tracker to read browser stack frames.
-- [Extensions](/reference/cli/#extensions): A host adds its own widgets, dock assistant tools (`assistant/tools.ts`) and MCP tools (`mcp/tools.ts`) to every app it builds.
+- [Source maps](/reference/cli/#source-maps): The bundle can carry source maps with debug ids, for an error tracker to read browser stack frames.
+- [Extensions](/reference/cli/#extensions): A host adds its own dock assistant tools (`assistant/tools.ts`) and MCP tools (`mcp/tools.ts`) to every app it builds.
 - [Native packages](/reference/cli/#native-packages): npm packages with native add-ons are bundled for Linux.
 - [Serve runtime](/reference/cli/#serve): Runs a bundle, set by environment variables, with a health check, startup checks, jobs and a clean shutdown. `PROTOBASE_HOST=127.0.0.1` keeps it to this computer.
 - [Read replicas](/reference/cli/#read-replicas): The server knows when it runs on a read replica, and while the replica's replication is disconnected or far behind, the admin app tells everyone its data may be outdated.

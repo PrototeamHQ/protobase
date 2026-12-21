@@ -178,7 +178,7 @@ export class ViewBuilder<R extends {
 
   /**
    * The list: its table's `columns`, fields or columns of related records (`c.related`), `sort`, `search` and a `filter` it opens with, the
-   * columns that are `editable` in their cell, and other `displays` to switch to (`d.cards`, `d.map`, `d.board`, `d.calendar`, `d.timeline`, `d.custom`), one of which
+   * columns that are `editable` in their cell, and other `displays` to switch to (`d.cards`, `d.map`, `d.board`, `d.calendar`, `d.timeline`, `d.frame`), one of which
    * may be the `default` the list opens in, and what `drag` lets a user change by dragging, nothing unless it says.
    * Throws when display or column names collide, `default` names none or an editable field is not among the columns. See
    * [Editing in the list](docs/website/src/content/docs/reference/ui-config.mdx#editing-in-the-list).
@@ -260,7 +260,7 @@ export class ViewBuilder<R extends {
   }
 
   /**
-   * The record page, as items of `l` in order: sections, sidebar cards, related records, maps and custom components.
+   * The record page, as items of `l` in order: sections, sidebar cards, related records, maps and block trees.
    * Without it the page shows one section with every field.
    */
   layout(build: (r: FieldRefs<FieldsOf<R>>) => LayoutItemModel[]) {
@@ -349,7 +349,7 @@ export class ViewBuilder<R extends {
 
   /**
    * The named actions of the record page's action rail, which composed pages can put on buttons too: `a.update`,
-   * `a.remove` and `a.link` need no code, `a.action` runs a handler the app registers.
+   * `a.create`, `a.remove`, `a.link`, `a.ai` and `a.flow`, none of which needs code in the browser.
    */
   actions(build: (a: typeof actions) => ActionModel[]) {
     return this.next({ actions: build(actions) })

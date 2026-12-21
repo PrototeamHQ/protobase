@@ -13,7 +13,7 @@ description: Uploaded files and images, where they are kept and how they are ser
 - [Files from a seed](/reference/files/#writing-files-from-a-seed): A seed or another script writes files into the app's providers, read from its config and environment as the server reads them.
 - [Type detection](/reference/files/#how-the-type-is-decided): An upload's type is decided from its content, and a disguised file is refused.
 - [Your own types](/reference/files/#your-own-types): An app names its own media types and their extensions, and files with them are stored and served as those types.
-- [File viewers](/reference/files/#viewers): A plugin registers a viewer for a media type, and a file of that type opens in it in the app instead of downloading.
+- [File viewers](/reference/files/#viewers): A file of a type the app shows, such as a PDF, an image or Markdown, opens in the app instead of downloading, and a file field can open its files in a frame element of the app's own.
 - [HTML file viewer](/reference/files/#html-files): Uploaded HTML files open in place in a sandboxed frame, with their images, videos and links resolved to the files stored beside them on the same record.
 - [Files one at a time on a focus page](/reference/blocks/#focus-pages): A record's focus page shows the files of its related records one at a time in their viewers, with a switcher of real links, verdicts from the bar on the file shown, and a move to the next file to review.
 - [Sibling files](/reference/files/#sibling-files): A file field names the relations its viewer finds sibling files through, nearest first, such as a go's files before its task's, and a file's frame gets the same siblings, which it links to and reads by name.

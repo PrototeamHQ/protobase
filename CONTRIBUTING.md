@@ -51,7 +51,7 @@ The admin app's and server's own texts live in one JSON file per language and pa
 
 ## Layout snapshots
 
-`bun run test:dom`, also in CI, builds Storybook and compares the main pages' layout (a filtered list, card list and record with actions, on desktop and phone) with `scripts/dom-snapshots/layouts`: each element's classes, role and placing CSS, with a plugin's stylesheet loaded after the app's. A change prints its lines and screenshots to `screenshots/dom/`; fix it or run `bun run test:dom:update` and commit. `bun run test:a11y` checks their accessibility tree and that text grows with the root size, so sizes use `rem`.
+`bun run test:dom`, also in CI, builds Storybook and compares the main pages' layout (a filtered list, card list and record with actions, on desktop and phone) with `scripts/dom-snapshots/layouts`: each element's classes, role and placing CSS. A change prints its lines and screenshots to `screenshots/dom/`; fix it or run `bun run test:dom:update` and commit. `bun run test:a11y` checks their accessibility tree and that text grows with the root size, so sizes use `rem`.
 
 ## Snapshot tests
 

@@ -19,7 +19,7 @@ A button held until its form is filled, which says **Adding…** while it sends:
 </Form>
 ```
 
-The same in a component of your own takes a store with selectors and memoised children, or every key typed draws the whole form again:
+The same written by hand in React takes a store with selectors and memoised children, or every key typed draws the whole form again:
 
 ```tsx
 const AddUser = () => {
