@@ -124,7 +124,10 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     if (node.type === 'Match') return { ...node, children: [] }
     // A Show keeps its condition and its fallback, which still draws where the condition does not hold
     const emptied = { ...node, children: [] }
-    return node.type === 'Show' && node.props.fallback !== undefined && textFits(emptied) ? prune(emptied, scope, access, params, chosen) : null
+    if (node.type !== 'Show' || node.props.fallback === undefined || !textFits(emptied)) return null
+    const kept = prune(emptied, scope, access, params, chosen)
+    // One whose fallback the caller never sees, as its condition holds for them, has nothing left to draw
+    return kept && (kept.children.length > 0 || kept.props.fallback !== undefined) ? kept : null
   }
   const readable = (name: string) => (innermost(scope) !== undefined || scope.root !== undefined) && resolveScopePath(name, { models, scope, params, mode: 'relations' }).ok
   const conditionFits = (when: unknown) => typeof when === 'string' && scopedConditionReadable(when, { models, scope, params })

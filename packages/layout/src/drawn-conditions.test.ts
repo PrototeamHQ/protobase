@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { CardRow, Match, Page, Progress, RecordCard, Show, Switch } from './blocks'
+import { CardRow, Match, Page, Progress, RecordCard, Show, Switch, Tab, Tabs } from './blocks'
 import { Box, Text } from './elements'
 import type { PageModel } from './page'
 import { treeFindings } from './check-page'
-import { prunePage, type CallerAccess } from './prune-page'
+import { prunePage, pruneTree, type CallerAccess } from './prune-page'
 import { models, restricted } from './testing/models'
 
 // The conditions a block draws by, read with the evaluator a Show's is: the reader, the session, relations and counts
@@ -42,6 +42,14 @@ describe('the conditions a block draws by', () => {
     expect(served).toContain('Settled')
     expect(kept(show('Was on {{plan}}'), caller)).not.toContain('{{plan}}')
     expect(kept(show(), caller)).not.toContain('Show')
+  })
+
+  it('leave no empty tab of a Show whose text goes and whose condition the reader alone decides', () => {
+    const tabs = (fallback: string) => Page({ title: 'x', children: RecordCard({ resource: 'subscriptions', recordKey: '1', children: Tabs({ children: [Tab({ name: 'plan', label: 'Plan', children: Show({ when: '@user.roles:"admin"', fallback: Text({ children: fallback }), children: 'On {{plan}}' }) }), Tab({ name: 'state', label: 'State', children: Text({ children: '{{status}}' }) })] }) }) }) as never
+    const served = (roles: string[]) => JSON.stringify(pruneTree(tabs('Ask an admin'), { models: restricted({ subscriptions: ['plan'] }), permissions: {}, actions: () => new Set(), reader: { id: '1', roles } })?.tree)
+    expect(served(['admin'])).not.toContain('"Plan"')
+    expect(served(['admin'])).toContain('"State"')
+    expect(served(['member'])).toContain('Ask an admin')
   })
 
   it("keep a Match whose own text names a field the caller cannot read in its place, empty, so no later branch stands in", () => {
