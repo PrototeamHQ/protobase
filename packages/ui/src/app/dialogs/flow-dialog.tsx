@@ -228,7 +228,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               if (at >= parts.length) return onDone()
               // A secret went to this button's calls alone: the later steps never hold it
               const next = { ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) }
-              setKept((before) => ({ ...before, [index]: withoutSecrets(form.values, new Set(secretInputNames(model.tree as LayoutNode))) }))
+              setKept((before) => ({ ...before, [index]: withoutSecrets(form.chosen, new Set(secretInputNames(model.tree as LayoutNode))) }))
               setEntered((before) => ({ ...before, [at]: next }))
               setTrail((before) => [...before, at])
               setAnswers(next)
@@ -316,7 +316,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           if (target === undefined) return
           // What a refused call would have gone on from belongs to this dialog, which Back leaves
           resume.current = undefined
-          setKept((before) => ({ ...before, [index]: withoutSecrets(form.values, new Set(secretInputNames(model.tree as LayoutNode))) }))
+          setKept((before) => ({ ...before, [index]: withoutSecrets(form.chosen, new Set(secretInputNames(model.tree as LayoutNode))) }))
           setTrail((before) => before.slice(0, before.indexOf(target) + 1))
           setAnswers(entered[target] ?? { form: {}, data: {} })
           setFailure(undefined)

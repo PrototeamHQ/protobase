@@ -90,6 +90,8 @@ export const useFlowForm = () => useContext(FlowFormContext)
  */
 export type FlowFormHandle = {
   values: Readonly<Record<string, unknown>>
+  /** What the person chose, without the defaults the rest of `values` holds, which Back keeps and nothing more. */
+  chosen: Readonly<Record<string, unknown>>
   data: Readonly<Record<string, unknown>>
   /** Whether an input's check or a read's problem is open, which holds the dialog's button; a call's errors do not. */
   blocked: boolean
@@ -222,6 +224,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
   const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, clear, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
+    chosen,
     data,
     // A browser's own check holds nothing, so pressing again moves the focus to it and says it again, as the browser does
     blocked: holdsButton({ ...sources, checks: sources.checks.filter((error) => error.field === undefined || !drawn.get(error.field)?.native) }, new Set(drawn.keys())),
