@@ -50,8 +50,8 @@ describe('connect', () => {
     expect(frame.context.record?.key).toBe('7')
     expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('oklch(0.6 0.2 260)')
     expect(document.documentElement.dataset.theme).toBe('dark')
-    await settled()
-    expect(fake.received).toEqual([{ kind: 'height', height: 0 }])
+    // The report crosses a message channel, which delivers it once the page's own work is done
+    await vi.waitFor(() => expect(fake.received).toEqual([{ kind: 'height', height: 0 }]))
   })
 
   it('keeps what the host sends current and tells listeners', async () => {
