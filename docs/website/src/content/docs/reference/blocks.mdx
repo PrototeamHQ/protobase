@@ -1387,6 +1387,7 @@ It connects outside a create page too. In a [record page's block tree](/referenc
 | `query` | The function's query, its `{{@form.<field>}}` slots filled from the form. |
 | `connected` | A condition while which it is connected already, such as `@read.host.value.connected = true`: its children draw at once, under `connectedLabel` and `connectedHelp` on a quieter button, such as **Add an account or repository**. |
 | `rereads` | `true` reads the page again when the person comes back from the site's window, which may send nothing back, such as a code host's settings where repositories are added. |
+| `failure` | `line`: a refusal to connect says the server's words alone, as an alert line under its button, in place of a box titled **Not connected**. |
 ## Forms on a page
 
 A form on any page, such as an invitation, an import or a sign-in to another service, asks for the inputs a [dialog](/reference/dialogs/) asks for, `Input` (text, email, number, date, several lines or a secret), `Select` (choices of its own or from a function), `Segmented`, `Checklist`, `TypedConfirm` and `RecordInput` (one record or several, searched), with `FunctionData` and `Errors`, and sends them with no code of the app's own.

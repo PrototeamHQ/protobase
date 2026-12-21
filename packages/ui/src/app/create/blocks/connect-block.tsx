@@ -77,7 +77,7 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
   const host = useHost()
   const { leaveFor, params } = useRouter()
   const { address } = useAppAddress()
-  const { name, function: called, label, help, query = {}, connected: connectedWhen, connectedLabel, connectedHelp, rereads = false } = propsOf<ConnectProps>(node)
+  const { name, function: called, label, help, query = {}, connected: connectedWhen, connectedLabel, connectedHelp, rereads = false, failure } = propsOf<ConnectProps>(node)
   // Connected already, as the condition says, it draws its children at once under its own words
   const already = useHolds(connectedWhen)
   const refreshPage = useRefreshPage()
@@ -141,7 +141,11 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
         </Button>
         {(already ? shown(connectedHelp) : shown(help)) && <p className="text-xs text-muted-foreground">{already ? shown(connectedHelp) : shown(help)}</p>}
       </div>
-      {connect.error && <ErrorBanner title={text('notConnected')} error={connect.error} />}
+      {connect.error && failure === 'line' ? (
+        <p role="alert" className="text-danger-text">{connect.error instanceof Error ? connect.error.message : text('notConnected')}</p>
+      ) : (
+        connect.error && <ErrorBanner title={text('notConnected')} error={connect.error} />
+      )}
       {(answer !== undefined || already) && children.length > 0 && (
         <div className="flex flex-col gap-3">
           <RecordScope value={{ item: answer ?? {} }}>{children}</RecordScope>
