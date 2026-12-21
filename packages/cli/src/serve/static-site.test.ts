@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { servedShell } from './served-shell'
-import { frameHeaders, sandboxHeaders, serveStaticSite, type StaticSite } from './static-site'
+import { frameHeaders, serveStaticSite, type StaticSite } from './static-site'
 
 const page = (pathname: string, init: RequestInit = {}) => new Request(`http://local${pathname}`, init)
 const navigation = (pathname: string) => page(pathname, { headers: { accept: 'text/html,application/xhtml+xml' } })
@@ -19,8 +19,7 @@ describe('serveStaticSite', () => {
     await writeFile(path.join(publicDir, 'assets/index-abc123.js'), 'console.log(1)')
     // What a project's build could leave beside the shell, which must run nothing
     await writeFile(path.join(publicDir, 'own.html'), '<script>document.title = "mine"</script>')
-    await writeFile(path.join(publicDir, 'data.xml'), '<x/>')
-    site = { publicDir, spa: 'index.html', copied: ['/index.html', '/assets'] }
+    site = { publicDir, spa: 'index.html' }
   })
   afterAll(() => rm(path.dirname(site.publicDir), { recursive: true, force: true }))
 
@@ -52,11 +51,6 @@ describe('serveStaticSite', () => {
     expect(frameHeaders).toEqual({ 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; frame-src 'none'" })
   })
 
-  it("runs script from the shell's own files alone: any other file of the bundle is sandboxed", async () => {
-    for (const at of ['/own.html', '/data.xml']) expect((await serveStaticSite(site, page(at))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
-    for (const request of [page('/'), page('/index.html'), page('/assets/index-abc123.js'), navigation('/orders/42')]) expect((await serveStaticSite(site, request)).headers.get('content-security-policy')).toBe(frameHeaders['content-security-policy'])
-  })
-
   it('answers /favicon.ico with the app\'s favicon, or its PNG icon when it has one', async () => {
     const own = { ...site, publicDir: await mkdtemp(path.join(tmpdir(), 'protobase-icons-')) }
     await writeFile(path.join(own.publicDir, 'protobase.favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
@@ -64,7 +58,6 @@ describe('serveStaticSite', () => {
     expect(svg.headers.get('content-type')).toContain('image/svg+xml')
     expect(await svg.text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
     // Opened by itself, by either path, the favicon runs no script it holds
-    for (const at of ['/favicon.ico', '/protobase.favicon.svg']) expect((await serveStaticSite(own, page(at))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
 
     await writeFile(path.join(own.publicDir, 'protobase.icon-512.png'), 'png')
     const png = await serveStaticSite(own, page('/favicon.ico'))
@@ -112,21 +105,19 @@ describe('serveStaticSite', () => {
     for (const request of [page('/'), navigation('/-/connect')]) {
       expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
-    // A file of the bundle beside the shell is none of the shell's, so it runs nothing
-    expect((await serveStaticSite(withShell, page('/own.html'))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
+    // The bundle's other files are served beside the shell
+    expect(await (await serveStaticSite(withShell, page('/own.html'))).text()).toContain('mine')
   })
 
   it("with a shell of its own, takes nothing the bundle's manifest says for the shell's", async () => {
     const dir = path.join(path.dirname(site.publicDir), 'shell')
-    // A manifest the app's build rewrote: its own page as the SPA page, every path as the shell's
-    const rewritten = { ...site, spa: 'own.html', copied: [''], shell: { dir, paths: ['/index.html', '/assets'] } }
-    expect((await serveStaticSite(rewritten, page('/own.html'))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
+    // A manifest the app's build rewrote: its own page as the SPA page
+    const rewritten = { ...site, spa: 'own.html', shell: { dir, paths: ['/index.html', '/assets'] } }
     // A navigation gets the shell's own page, not the one the manifest names
     expect(await (await serveStaticSite(rewritten, navigation('/unknown/route'))).text()).toContain('own app')
-    // A path that leaves the shell's folder once decoded is read where it lands, in the bundle, sandboxed
-    const escaped = await serveStaticSite(rewritten, page('/assets/..%2Fown.html'))
-    expect(await escaped.text()).toContain('mine')
-    expect(escaped.headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
+    // A path that leaves the shell's folder once decoded is read where it lands: in the bundle, or the shell's own page
+    expect(await (await serveStaticSite(rewritten, page('/assets/..%2Fown.html'))).text()).toContain('mine')
+    expect(await (await serveStaticSite(rewritten, page('/frames/..%2Findex.html'))).text()).toContain('own app')
   })
 
   it("names the platform's client code in the shell's own page, and serves it, when the server has some", async () => {

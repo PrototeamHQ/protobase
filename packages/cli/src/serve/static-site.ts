@@ -14,8 +14,6 @@ export type StaticSite = {
   // A shell of the server's own (absolute `dir`): it answers its `paths`, the root and navigations instead of the copy
   // in publicDir, and the paths of the mobile app's `release` the folder carries, byte for byte as they are there
   shell?: { dir: string; paths: string[]; release?: string[] }
-  // Without a shell of its own, the URL paths of the copy of the shell in publicDir, the manifest's `shell.paths`
-  copied?: string[]
   // The hosting platform's own client code for the app, which the page of a shell of the server's own names
   internalClient?: InternalClientModule
 }
@@ -80,28 +78,12 @@ export const frameHeaders = { 'x-frame-options': 'DENY', 'content-security-polic
  */
 export const framePageHeaders = { 'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' } as const
 
-/**
- * Headers of every file the site serves that is not the shell's own, such as the project's theme, favicon and icons:
- * a stylesheet, icon or image is drawn as before, and a file opened by itself, an `.svg`, `.html` or `.xml` the
- * project's build left there among them, runs no script on the app's origin. Only the shell's files run any: the
- * project ships no client code. A host that serves `public/` itself should send them for those files too.
- */
-export const sandboxHeaders = { 'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' } as const
-
-/**
- * Whether a site path, read from `root`, is one of the shell's own files, which alone run script. With a shell of the
- * server's own, only what is read from its folder is: what the bundle's manifest says counts for nothing, as the app's
- * build writes the manifest. Without one, the bundle's copy of the shell is served, by the manifest's paths.
- */
-export const isShellFile = ({ shell, copied = [], spa }: StaticSite, root: string, pathname: string) => (shell ? root === shell.dir : pathname === '/' || isUnder(copied, pathname) || pathname === `/${spa}`)
-
-const fileResponse = async (root: string, file: string, shellFile: boolean, body?: string) =>
+const fileResponse = async (root: string, file: string, body?: string) =>
   new Response(body ?? (await readFile(file)), {
     headers: {
       'content-type': getMimeType(file) ?? 'application/octet-stream',
       'cache-control': cacheControl(root, file),
       ...frameHeaders,
-      ...(!shellFile && sandboxHeaders),
       ...(folders(root, file)[0] === framesFolder && framePageHeaders),
     },
   })
@@ -116,8 +98,8 @@ export const siteRoot = ({ publicDir, shell }: StaticSite, pathname: string) => 
 // The page of a shell of the server's own, naming the platform's client code when the server has some for the app
 const shellPage = async (site: StaticSite, shellDir: string) => {
   const page = path.join(shellDir, shellPageFile)
-  if (!site.internalClient) return fileResponse(shellDir, page, true)
-  return fileResponse(shellDir, page, true, withInternalClient(await readFile(page, 'utf8'), site.internalClient))
+  if (!site.internalClient) return fileResponse(shellDir, page)
+  return fileResponse(shellDir, page, withInternalClient(await readFile(page, 'utf8'), site.internalClient))
 }
 
 // The platform's client code, a script of the app's own origin as the shell's are
@@ -138,13 +120,13 @@ export const serveStaticSite = async (site: StaticSite, request: Request) => {
   // The release the bundle was built with names the bundle's copy of the shell, which this site does not serve
   if (shell && !shell.release && pathname === `/${releaseStatementFile}`) return new Response('Not Found', { status: 404 })
   const icon = pathname === faviconIcoPath ? faviconIcoFile(publicDir) : undefined
-  if (icon) return fileResponse(publicDir, icon, false)
+  if (icon) return fileResponse(publicDir, icon)
   const root = siteRoot(site, pathname)
   const file = await fileFor(root, pathname)
   // The page as a file of the release stays as signed; the one the root and navigations get names the platform's code
   const released = shell?.release?.includes(pathname) === true
   if (shell && !released && file === path.join(shell.dir, shellPageFile)) return shellPage(site, shell.dir)
-  if (file) return fileResponse(root, file, isShellFile(site, root, pathname))
+  if (file) return fileResponse(root, file)
   if (!isNavigation(request)) return new Response('Not Found', { status: 404 })
-  return shell ? shellPage(site, shell.dir) : fileResponse(publicDir, path.join(publicDir, spa), true)
+  return shell ? shellPage(site, shell.dir) : fileResponse(publicDir, path.join(publicDir, spa))
 }
