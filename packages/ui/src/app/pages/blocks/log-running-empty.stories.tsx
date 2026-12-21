@@ -18,6 +18,9 @@ const build = page('build', Page({ title: 'Build', children: LogStream({ functio
 
 /** Whether the build has ended, which the story sets. */
 let ended = false
+/** Holds the first answer back until the story lets it go. */
+let firstAnswer: Promise<void> = Promise.resolve()
+let releaseFirst = () => {}
 
 const Build = ({ kept }: { kept: boolean }) => {
   const [client] = useState(() => {
@@ -26,7 +29,10 @@ const Build = ({ kept }: { kept: boolean }) => {
     const invoke = async (_name: string, options?: InvokeOptions): Promise<LogPage> => {
       if (!kept) return { lines: [], done: true, emptyText: 'No log is kept for this build any more.' }
       const after = (options?.query as { after?: string } | undefined)?.after
-      if (after === undefined) return { lines: ['install done'], next: 1 }
+      if (after === undefined) {
+        await firstAnswer
+        return { lines: ['install done'], next: 1 }
+      }
       return ended ? { lines: ['build done'], next: 2, done: true } : { lines: [], next: 1 }
     }
     return { ...base, invoke } as unknown as typeof base
@@ -51,6 +57,24 @@ export const Running: StoryObj = {
     ended = true
     expect(await canvas.findByText('build done', {}, { timeout: 4000 })).toBeVisible()
     await waitFor(() => expect(canvas.queryByText('Building: new lines appear as they come.')).toBeNull())
+  },
+}
+
+export const BeforeItsFirstAnswer: StoryObj = {
+  name: 'Before its first answer, a log shows no running line (checks)',
+  render: () => {
+    firstAnswer = new Promise((resolve) => (releaseFirst = resolve))
+    return <Build kept />
+  },
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('heading', { name: 'Build log' })).toBeVisible()
+    expect(canvas.queryByText('Building: new lines appear as they come.')).toBeNull()
+    releaseFirst()
+    expect(await canvas.findByText('install done')).toBeVisible()
+    expect(canvas.getByText('Building: new lines appear as they come.')).toBeVisible()
+    firstAnswer = Promise.resolve()
   },
 }
 
