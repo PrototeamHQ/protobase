@@ -4,11 +4,13 @@ import { cn } from '../../../lib/cn'
 import { useCreateSession } from '../../create/create-session'
 import { useInComposedPage, usePageParamsIfAny } from '../page-params'
 import { propsOf, type BlockProps } from './block-props'
+import { keptOpen } from './kept-open'
 
 // Whether the `Details` around a `Summary` is open, for the text it shows then
 const OpenContext = createContext(false)
 
-type Kept = { open: boolean; set: (open: boolean) => void }
+// `open` is undefined while the address says nothing of it, so it starts as the tree says
+type Kept = { open: boolean | undefined; set: (open: boolean) => void }
 
 // HTML's <details>, open as `kept` says when the address keeps it, else as the browser leaves it
 const Shown = ({ start, kept, className, children }: { start: boolean; kept?: Kept; className?: string; children: ReactNode }) => {
@@ -29,7 +31,7 @@ const Shown = ({ start, kept, className, children }: { start: boolean; kept?: Ke
 const InPage = ({ name, start, className, children }: { name: string; start: boolean; className?: string; children: ReactNode }) => {
   const params = usePageParamsIfAny()!
   return (
-    <Shown start={start} kept={{ open: params.given[name] === 'true', set: (open) => params.replace({ [name]: open ? 'true' : undefined }) }} {...(className !== undefined && { className })}>
+    <Shown start={start} kept={{ open: keptOpen(params.given[name]), set: (open) => params.replace({ [name]: open === start ? undefined : String(open) }) }} {...(className !== undefined && { className })}>
       {children}
     </Shown>
   )

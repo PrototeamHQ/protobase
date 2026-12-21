@@ -18,6 +18,7 @@ import { keptAnswers, valuesText } from './kept-answers'
 import { fieldClears, HiddenFields } from './hidden-fields'
 import { text as appText } from '../messages'
 import { text } from './messages'
+import { keptOpen } from '../pages/blocks/kept-open'
 
 type CreatePageProps = {
   resource: string
@@ -98,7 +99,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   const count = countOf(tree)
   const goTo = useFlowGo()
   // The named Details open, from the address to start with
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(detailsNames(tree).filter((name) => values?.[name] === 'true')))
+  const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(() => new Map(detailsNames(tree).flatMap((name) => { const open = keptOpen(values?.[name]); return open === undefined ? [] : [[name, open] as const] })))
   const answerName = typeof tree.props.answer === 'string' ? tree.props.answer : 'answer'
   // What a form that posts to a function was answered, which its `Created` part shows when it does not go elsewhere
   const [answered, setAnswered] = useState<{ answer: unknown; sent: Record<string, unknown> }>()
@@ -135,7 +136,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
     if (newRecord) go(newRecord, { replace: true })
   }, [newRecord, go])
   // What the person gave goes into the address as they give it, when the page keeps its answers there, with the parts open
-  const kept = tree.props.keepAnswers === true ? { ...keptAnswers(model, form.given, form.form.values, count && { name: count.name, value: form.count }), ...Object.fromEntries([...opened].map((name) => [name, 'true'])) } : undefined
+  const kept = tree.props.keepAnswers === true ? { ...keptAnswers(model, form.given, form.form.values, count && { name: count.name, value: form.count }), ...Object.fromEntries([...opened].map(([name, open]) => [name, String(open)])) } : undefined
   const keptText = kept && valuesText(kept)
   useEffect(() => {
     if (keptText === undefined || newRecord || leaving || keptText === valuesText(values)) return
@@ -159,7 +160,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
     message: form.message,
     ...(form.defaultsFailure !== undefined && { defaultsFailure: form.defaultsFailure }),
     ...(count && { count: { value: form.count, set: form.setCount } }),
-    opened: { isOpen: (name: string) => opened.has(name), set: (name: string, open: boolean) => setOpened((known) => (open ? new Set(known).add(name) : new Set([...known].filter((at) => at !== name)))) },
+    opened: { isOpen: (name: string) => opened.get(name), set: (name: string, open: boolean) => setOpened((known) => new Map(known).set(name, open)) },
     onSubmit: () => void form.submit(),
     onCancel: () => go({ kind: 'list', resource }),
   }
