@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Link, ModalForm, RecordCard, Show, Table } from './blocks'
+import { Action, Link, ModalForm, RecordCard, Show, Table } from './blocks'
+import { Section } from './create-page'
 import { linkPlaceholderError } from './check-page'
 import { pathFindings } from './check-paths'
 import { nested as models } from './testing/models'
@@ -81,3 +82,17 @@ describe('slots inside a longer quoted value', () => {
     expect(linkPlaceholderError(models, inClaim, new Set())('worker')).toBeUndefined()
   })
 })
+
+describe("the lines and conditions a block's spec draws", () => {
+  it("checks an Action's dialog button and its hold against the record it runs on", () => {
+    expect(findings(Action({ name: 'lock', submitDisabled: 'status = "done"' })).problems).toEqual([])
+    expect(findings(Action({ name: 'lock', submitDisabled: 'NOT @form.valid' })).problems).toEqual([])
+    expect(findings(Action({ name: 'lock', submitDisabled: 'NOT nope' })).problems.join('\n')).toContain('nope')
+    expect(findings(Action({ name: 'lock', submit: [{ when: 'nope > 0', text: 'Lock' }] })).problems.join('\n')).toContain('nope')
+  })
+
+  it("checks every prop its spec draws as lines, not only those named", () => {
+    expect(findings(Section({ title: 'Notes', help: [{ when: 'nope > 0', text: 'Help' }] as never, children: [] })).problems.join('\n')).toContain('nope')
+  })
+})
+

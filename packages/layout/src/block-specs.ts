@@ -512,3 +512,9 @@ export const propProblems = (spec: BlockSpec, props: Record<string, LayoutValue>
   const children = !spec.children && childCount > 0 ? ['takes no children'] : []
   return [...unknown, ...missing, ...wrong, ...children]
 }
+
+// The kinds of prop the client draws as one text or as lines of `{ when, text }`, each line's condition read where it draws
+const lineKinds: ReadonlySet<Kind> = new Set(['shown', 'lines', 'shownLines', 'textLines', 'submitLines', 'shownOrNone'])
+
+/** The props of a block of `type` the client draws as text or lines, by its spec, such as an `Action`'s `submit`. */
+export const shownProps = (type: string) => Object.entries(blockSpecs[type]?.props ?? {}).flatMap(([name, spec]) => (lineKinds.has(spec.kind) ? [name] : []))

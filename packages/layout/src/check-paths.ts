@@ -7,6 +7,7 @@ import { defaultSource } from './list-blocks'
 import type { LayoutChild, LayoutNode, LayoutValue } from './node'
 import { resolveScopePath, type ScopeResolution } from './scope-lookup'
 import { childScope, type Scope } from './walk'
+import { shownProps } from './block-specs'
 
 // The `{{path}}` placeholders in an element's props, checked against the records around it. Reads start in parallel
 // at page load, so a read may take a value from the records around it only where it can be split per row:
@@ -79,7 +80,10 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (typeof value !== 'string') continue
     for (const path of embeddedFilterFields(value)) problems.push(`${prop}: "{{${path}}}" sits inside a longer quoted value; quote it alone, such as title = '{{${path}}}'`)
   }
-  for (const prop of displayProps) {
+  // What it draws as text: the props named here, and each its spec draws as text or lines; a Form's and a Dialog's own
+  // button is read below, in the form it sends
+  const drawn = [...new Set([...displayProps, ...shownProps(node.type)])].filter((prop) => !((node.type === 'Form' || node.type === 'Dialog') && prop === 'submit'))
+  for (const prop of drawn) {
     const value = node.props[prop]
     if (typeof value === 'string') for (const path of templatePlaceholders(value)) resolve(prop, path)
   }
@@ -115,7 +119,18 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     }
   }
   // Text given as lines, each with the condition under which it shows
-  for (const prop of displayProps) lines(prop, node.props[prop])
+  for (const prop of drawn) lines(prop, node.props[prop])
+  // An Action's dialog's button and the condition that holds it read the dialog's inputs, which only its action knows,
+  // and the record it runs on, whose fields are read where it sits
+  if (node.type === 'Action') {
+    const onRecord = (prop: string, when: string) => {
+      const parsed = parseCondition(when)
+      if (!parsed.ok) return problems.push(`${prop}: not a valid condition: ${parsed.message}`)
+      for (const path of parsed.paths) if (!path.startsWith('@')) resolveIn(prop, path)
+    }
+    if (typeof node.props.submitDisabled === 'string') onRecord('submitDisabled', node.props.submitDisabled)
+    if (Array.isArray(node.props.submit)) for (const [at, line] of node.props.submit.entries()) if (isObject(line) && typeof line.when === 'string') onRecord(`submit ${at + 1}`, line.when)
+  }
   for (const prop of recordConditions[node.type] ?? []) if (typeof node.props[prop] === 'string') condition(prop, node.props[prop])
   // A CardRow's rules are a condition over each of its lines' records
   if (node.type === 'CardRow' && typeof node.props.rules === 'string') {
