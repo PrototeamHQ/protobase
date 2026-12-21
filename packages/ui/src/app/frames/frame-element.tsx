@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { frameOwnProps, type FrameSpec, type LayoutNode } from '@protobase/layout'
 import { unmarkFieldRefs } from '@protobase/schema/internal'
 import type { FrameContext } from '@protobase/frame/protocol'
@@ -12,25 +12,30 @@ import { frameRecord, rowRecord } from './frame-rows'
 type FrameNode = LayoutNode & { frame: FrameSpec }
 
 /**
- * Runs the actions a frame asks for: `targetOf` says which record each runs on, and each asks first as its button
- * does. Gives the host's action handler and the prompts to draw.
+ * Runs the actions a frame asks for, one after another in the order it asked: `targetOf` says which record each runs
+ * on, and each asks first as its button does. Gives the host's action handler and the prompts to draw.
  */
 export const useFrameActions = (targetOf: (request: FrameActionRequest) => LayoutRecord | undefined) => {
-  const [pending, setPending] = useState<PendingFrameAction>()
+  // The first runs, the rest wait their turn; each comes off once it ended
+  const [queue, setQueue] = useState<ReadonlyArray<PendingFrameAction & { id: number }>>([])
+  const asked = useRef(0)
   const action: FrameHostProps['action'] = (request) =>
     new Promise((resolve) => {
       const on = targetOf(request)
       if (!on) return resolve({ ok: false, problem: `No record to run "${request.name}" on` })
-      setPending({
+      const pending = {
+        id: ++asked.current,
         name: request.name,
         on,
-        done: (outcome) => {
-          setPending(undefined)
+        done: (outcome: Parameters<PendingFrameAction['done']>[0]) => {
+          setQueue((waiting) => waiting.filter((entry) => entry !== pending))
           resolve(outcome)
         },
-      })
+      }
+      setQueue((waiting) => [...waiting, pending])
     })
-  return { action, prompts: pending && <FrameAction key={`${pending.on.model.name}:${pending.on.key}:${pending.name}`} pending={pending} /> }
+  const pending = queue[0]
+  return { action, prompts: pending && <FrameAction key={pending.id} pending={pending} /> }
 }
 
 /**
