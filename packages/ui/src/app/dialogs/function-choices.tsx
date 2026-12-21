@@ -58,6 +58,8 @@ export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: 
     choices: waits ? [] : formChoices(read.data),
     // Whether it has read its choices at all yet, so a sentence for none waits for the answer, and for enough typed
     pending: waits || read.isPending,
+    // Whether its first choices are on their way, which a search that waits for more typed never says
+    reading: !waits && read.isPending,
     // Its read's refusal, which a box of the caller's own says under it
     error: read.error ?? undefined,
     // The search box is no control of the field: its label names the choice it narrows
@@ -104,5 +106,5 @@ export const usePagedFunctionChoices = (choices: Omit<FunctionChoices, 'search' 
     if (choices !== undefined) readFailed?.(name, read.error ? failureErrors(read.error) : [])
   }, [readFailed, name, read.error, choices])
   if (choices === undefined) return
-  return { choices: (read.data?.pages ?? []).flatMap((page) => page.choices), more: read.hasNextPage ? () => void read.fetchNextPage() : undefined, loading: read.isFetching }
+  return { choices: (read.data?.pages ?? []).flatMap((page) => page.choices), more: read.hasNextPage ? () => void read.fetchNextPage() : undefined, loading: read.isFetching, reading: read.isPending }
 }

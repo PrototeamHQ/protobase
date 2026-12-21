@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiError, type InvokeOptions } from '@protobase/client'
 import { Checklist, ChoiceButton, FileInput, Form, FunctionData, Input, page, Page, Segmented, Select, Text, type LayoutChildren } from '@protobase/layout'
@@ -31,6 +32,29 @@ describe("a page form's answers from the page's address", () => {
     await press('Create')
     expect(sent).toEqual([{ asked: 2, racks: [1, 2], slot: 2, side: 1, texts: '2' }])
     await app.unmount()
+  })
+
+  it('hold the button until the first choices are read, so none is sent as text, and hold no form without one', async () => {
+    const sent: unknown[] = []
+    let answer = (_: unknown) => {}
+    const invoke = async (name: string, options?: InvokeOptions) => {
+      if (name === 'create-app') sent.push(options?.body)
+      return name === 'plans' ? new Promise((resolve) => (answer = resolve)) : {}
+    }
+    const asked = await mountApp('/new-app?asked=2', { pages: newApp([inputs[0]!], { keepAnswers: true }) }, invoke)
+    await press('Create')
+    expect(sent).toEqual([])
+    expect(button('Create')?.disabled).toBe(true)
+    await act(async () => answer(plans))
+    await settle()
+    await press('Create')
+    expect(sent).toEqual([{ asked: 2 }])
+    await asked.unmount()
+    document.body.innerHTML = ''
+    const empty = await mountApp('/new-app', { pages: newApp([inputs[0]!], { keepAnswers: true }) }, invoke)
+    await press('Create')
+    expect(sent).toEqual([{ asked: 2 }, {}])
+    await empty.unmount()
   })
 
   it('stay as they are for a value that is none of the choices', async () => {

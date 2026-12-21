@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { validationErrors } from './form-validation'
 import { PickerCombobox, usePickerSearch } from '../picker/picker-combobox'
 import { cn } from '../../lib/cn'
@@ -17,7 +17,8 @@ import { Field } from '../../record-view'
 import { useAppTexts } from '../pages/app-texts'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { errorText } from './form-errors'
-import { useFormInput } from './flow-form'
+import { useFlowForm, useFormInput } from './flow-form'
+import { isAnswer } from '../state/form-state-store'
 import { holdsOn } from './flow-steps'
 import { filledValue, useValueScope } from './form-scope'
 import { useFunctionChoices, usePagedFunctionChoices } from './function-choices'
@@ -191,8 +192,9 @@ const isFunctionChoices = (choices: ChoiceInputProps['choices']): choices is Fun
 const fixedChoices = (choices: ChoiceInputProps['choices'], scope: ValueScope) => (isFunctionChoices(choices) ? [] : formChoices(filledValue(scope, choices, wholePlaceholder)))
 
 
-// An answer from the page's address is text until the choices are known: it then becomes its choice's own id, such as a number
-const useOwnIds = (input: ReturnType<typeof useFormInput>, choices: readonly FormChoice[]) => {
+// An answer from the page's address is text until the choices are known: it then becomes its choice's own id, such as a
+// number. Until its first choices are read it holds the form's button, so none is sent as text meanwhile.
+const useOwnIds = (input: ReturnType<typeof useFormInput>, choices: readonly FormChoice[], reading = false) => {
   const own = (value: unknown) => choices.find((choice) => String(choice.id) === String(value))?.id ?? value
   const value = Array.isArray(input.value) ? input.value.map(own) : own(input.value)
   const differs = input.chosen && JSON.stringify(value) !== JSON.stringify(input.value)
@@ -201,6 +203,13 @@ const useOwnIds = (input: ReturnType<typeof useFormInput>, choices: readonly For
   useEffect(() => {
     if (differs) choose.current(value)
   }, [differs, JSON.stringify(value)])
+  const hold = useFlowForm()?.reading
+  const id = useId()
+  const holds = differs || (reading && input.chosen && isAnswer(input.value))
+  useLayoutEffect(() => {
+    hold?.(`ids:${id}`, holds)
+    return () => hold?.(`ids:${id}`, false)
+  }, [hold, id, holds])
 }
 
 // The choice of `value`, by its text, so a number chosen by its text stays the choice's own id
@@ -230,7 +239,7 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const [picked, setPicked] = useState('')
   const fromFunction = useFunctionChoices(isFunctionChoices(choice.choices) ? choice.choices : undefined, scope, field.label, combobox ? picker.text : undefined)
   const choices = fromFunction ? fromFunction.choices : fixedChoices(choice.choices, scope)
-  useOwnIds(input, choices)
+  useOwnIds(input, choices, fromFunction?.reading)
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
   if (combobox && isFunctionChoices(choice.choices)) {
     const searched = choice.choices
@@ -341,7 +350,7 @@ export const ChecklistBlock = ({ node, className }: BlockProps) => {
   const { scope, input, field } = useInput(node, (inner) => (props.all ? { every: fixedChoices(props.choices, inner).map((choice) => choice.id) } : {}))
   const paged = usePagedFunctionChoices(functionChoicesOf(node), scope)
   const choices = paged?.choices ?? fixedChoices(props.choices, scope)
-  useOwnIds(input, choices)
+  useOwnIds(input, choices, paged?.reading)
   const ticked = new Set(Array.isArray(input.value) ? input.value.map(String) : [])
   // Boxes by their text, as the checklist draws them, back to the ids the form holds
   const tick = (names: string[]) => input.choose(choices.filter((choice) => names.includes(choice.name)).map((choice) => choice.id))
