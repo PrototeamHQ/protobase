@@ -55,10 +55,10 @@ export const FormFileInput = ({ node, children, className }: BlockProps) => {
   useLayoutEffect(() => {
     if (answer !== undefined && !read.error) answered?.(name, answer)
   }, [answered, name, answer, read.error])
-  // A refusal it says under itself is not the form's too
+  // A refusal it says under itself is not the form's to show too, though it holds the form's button as any read's does
   const own = failure === 'line'
   useLayoutEffect(() => {
-    readFailed?.(name, read.error && !own ? failureErrors(read.error) : [])
+    readFailed?.(name, read.error ? failureErrors(read.error) : [], { said: own })
   }, [readFailed, name, read.error, own])
   const refused = own && read.error && !read.isFetching ? failureErrors(read.error).map((error) => errorText(error, texts)).join(' ') : undefined
   const busy = read.isFetching || read.isPlaceholderData

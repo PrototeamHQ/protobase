@@ -41,10 +41,13 @@ const newApp = page(
 ).toModel()
 
 let release: (() => void) | undefined
+// The calls the page made, the file's reads and the form's own
+const called: string[] = []
 const Console = () => {
   const [client] = useState(() => {
     const base = fakeApi({ resources: [], views: [], pages: [newApp], rows: {} }).client
     const invoke = async (name: string, options?: InvokeOptions) => {
+      called.push(name)
       if (name !== 'preview-sheet') return { id: 'a7' }
       const sheet = options?.query?.sheet || 'Orders'
       if (options?.raw instanceof File && options.raw.name === 'empty.xlsx') throw new ApiError({ type: 'urn:protobase:problem:refused', title: 'Refused', status: 422, detail: 'Could not read the file' })
@@ -64,15 +67,20 @@ const Console = () => {
 const sheet = (name: string) => new File(['a,b\n1,2\n'], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 
 export const Checks: StoryObj = {
-  name: 'A refused read is a line under the file, and another sheet reading hides the last preview (checks)',
+  name: 'A refused read is a line under the file that holds the form, and another sheet reading hides the last preview (checks)',
   render: () => <Console />,
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
+    called.length = 0
     const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: /Name/ }), 'Shop')
     await userEvent.upload(await canvas.findByLabelText('Spreadsheet'), sheet('empty.xlsx'))
     const alert = await canvas.findByRole('alert')
     expect(alert).toHaveTextContent('Could not read the file')
     expect(canvas.queryByText('Not created')).toBeNull()
+    // The refused file holds the form, as a read's refusal does wherever it is said
+    await userEvent.click(canvas.getByRole('button', { name: 'Create' }))
+    expect(called).not.toContain('create-app')
     await userEvent.upload(canvas.getByLabelText('Spreadsheet'), sheet('shop.xlsx'))
     expect(await canvas.findByText('12 rows in Orders')).toBeVisible()
     expect(canvas.queryByRole('alert')).toBeNull()

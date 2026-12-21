@@ -37,11 +37,15 @@ export const placedErrors = (errors: readonly FormError[], inputs: ReadonlySet<s
   return { byInput, rest }
 }
 
-/** Where each error came from, so it clears when its source changes: an input's check, a read's answer, or the last call. */
-export type ErrorSources = { checks: FormError[]; reads: Record<string, FormError[]>; call: FormError[] }
+/**
+ * Where each error came from, so it clears when its source changes: an input's check, a read's answer, or the last
+ * call. `said` holds the reads' refusals an input says itself, such as a `FileInput` with `failure="line"`: they hold
+ * the button as any read's do, and show only where the input says them.
+ */
+export type ErrorSources = { checks: FormError[]; reads: Record<string, FormError[]>; call: FormError[]; said?: Record<string, FormError[]> }
 
 /** The errors open in the form: those of its reads and last call, and the checks of the inputs that draw, as a hidden one holds nothing up. */
 export const openErrors = (sources: ErrorSources, drawn: ReadonlySet<string>) => [...sources.checks.filter((error) => error.field === undefined || drawn.has(error.field)), ...Object.values(sources.reads).flat(), ...sources.call]
 
 /** Whether the form's errors hold its button: an input's check or a read's problem does, the last call's does not, so a new submit retries it. */
-export const holdsButton = (sources: ErrorSources, drawn: ReadonlySet<string>) => openErrors({ ...sources, call: [] }, drawn).length > 0
+export const holdsButton = (sources: ErrorSources, drawn: ReadonlySet<string>) => openErrors({ ...sources, call: [] }, drawn).length > 0 || Object.values(sources.said ?? {}).some((errors) => errors.length > 0)

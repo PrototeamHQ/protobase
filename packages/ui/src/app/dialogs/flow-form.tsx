@@ -34,7 +34,8 @@ type FlowForm = {
   register: (name: string, input: Omit<Registered, 'drawn'>) => () => void
   placeErrors: () => () => void
   answered: (name: string, answer: unknown) => void
-  readFailed: (name: string, errors: FormError[]) => void
+  /** A read's refusal, its input's own to say with `said`, which then holds the button and shows nowhere else. */
+  readFailed: (name: string, errors: FormError[], options?: { said?: boolean }) => void
   /** Marks a function read as reading or not; while one is, its answer may be an earlier query's. */
   reading: (name: string, busy: boolean) => void
 }
@@ -101,7 +102,8 @@ export type FlowFormHandle = {
   /** Keeps an answer under its name, which `@data.<name>` reads, such as what a page's form was answered. */
   answer: (name: string, answer: unknown) => void
   /** Shows a read's problems under the inputs they name, such as what a page form's checks found; none clears them. */
-  readFailed: (name: string, errors: FormError[]) => void
+  /** A read's refusal, its input's own to say with `said`, which then holds the button and shows nowhere else. */
+  readFailed: (name: string, errors: FormError[], options?: { said?: boolean }) => void
   /** The inputs that draw now, which a `Show` that hides one leaves out. */
   drawn: ReadonlySet<string>
   /** Says how its send goes, which `@form.sending`, `@form.failed` and `@form.sent` read; a change of an answer clears what it said. */
@@ -180,7 +182,14 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
     setData((current) => (current[name] === answer ? current : { ...current, [name]: answer }))
     setSources((current) => (current.reads[name] ? { ...current, reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => read !== name)) } : current))
   }, [])
-  const readFailed = useCallback((name: string, failed: FormError[]) => setSources((current) => ({ ...current, reads: { ...current.reads, [name]: maskedFormErrors(failed, secretValues.current) } })), [])
+  const readFailed = useCallback(
+    (name: string, failed: FormError[], { said = false }: { said?: boolean } = {}) =>
+      setSources((current) => {
+        const errors = maskedFormErrors(failed, secretValues.current)
+        return { ...current, reads: { ...current.reads, [name]: said ? [] : errors }, said: { ...current.said, [name]: said ? errors : [] } }
+      }),
+    [],
+  )
   const reading = useCallback((name: string, busy: boolean) => {
     setBusyReads((current) => {
       if (current.has(name) === busy) return current
