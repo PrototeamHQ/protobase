@@ -15,7 +15,7 @@ const tones = { error: 'text-danger-text', muted: 'text-muted-foreground' }
 
 const lineOf = (line: LogLine) => (typeof line === 'string' ? { text: line } : line)
 
-type Read = { lines: LogLine[]; done: boolean; error?: unknown; emptyText?: string }
+type Read = { lines: LogLine[]; done: boolean; answered: boolean; error?: unknown; emptyText?: string }
 
 /**
  * Reads a log from `called` with `query`, then again every `every` seconds while the tab is in view, each time after
@@ -23,13 +23,13 @@ type Read = { lines: LogLine[]; done: boolean; error?: unknown; emptyText?: stri
  */
 const useLog = (resource: string, called: string, query: Record<string, string>, every: number): Read => {
   const client = useResourceClient(resource)
-  const [read, setRead] = useState<Read>({ lines: [], done: false })
+  const [read, setRead] = useState<Read>({ lines: [], done: false, answered: false })
   const key = JSON.stringify(query)
   useEffect(() => {
     let stopped = false
     let cursor: string | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
-    setRead({ lines: [], done: false })
+    setRead({ lines: [], done: false, answered: false })
     const next = () => {
       timer = setTimeout(() => (document.visibilityState === 'visible' ? void follow() : next()), every * 1000)
     }
@@ -40,7 +40,7 @@ const useLog = (resource: string, called: string, query: Record<string, string>,
       })
       if (stopped || !page) return
       if (page.next !== undefined) cursor = String(page.next)
-      setRead((last) => ({ lines: [...last.lines, ...(page.lines ?? [])], done: page.done === true, ...(page.emptyText !== undefined && { emptyText: page.emptyText }) }))
+      setRead((last) => ({ lines: [...last.lines, ...(page.lines ?? [])], done: page.done === true, answered: true, ...(page.emptyText !== undefined && { emptyText: page.emptyText }) }))
       if (page.done !== true) next()
     }
     void follow()
@@ -73,8 +73,9 @@ const useFollowEnd = (on: boolean, lines: number) => {
  * A log an API function serves, followed as it grows: its lines in a code font that wraps, toned as the function
  * says, under its title; the page scrolls as it grows, or with `box` a box of its own capped in height scrolls, following
  * the newest line while the reader stays at its end. `emptyText`, or the answer's own, once it ended with no line, and
- * `runningText` under it until it ends. A failed read shows in a box
- * titled after the log, or with `failure: 'line'` as what the server said alone, in red.
+ * `runningText` under it from its first answer until it ends. A failed read shows in a box titled after the log, or
+ * with `failure: 'line'` as what the server said alone, in red, under the lines read before it, or with `'replace'` in
+ * their place.
  */
 export const LogStreamBlock = ({ node, className }: BlockProps) => {
   const { function: called, query = {}, every = 2, title, emptyText, runningText, box, failure } = propsOf<LogStreamProps>(node)
@@ -97,14 +98,14 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
     <section aria-label={heading} className={cn('flex flex-col gap-2', className)}>
       {heading && <h3 className="text-sm font-medium">{heading}</h3>}
       {log.error !== undefined &&
-        (failure === 'line' ? (
+        (failure === 'line' || failure === 'replace' ? (
           <p role="alert" className="text-body text-danger-text">
             {failureMessage(log.error)}
           </p>
         ) : (
           <ErrorBanner title={text('readFailed', { name: heading ?? called })} error={log.error} />
         ))}
-      {log.lines.length > 0 ? (
+      {log.lines.length > 0 && !(failure === 'replace' && log.error !== undefined) ? (
         <pre
           role="log"
           aria-busy={!log.done}
@@ -127,7 +128,8 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
       ) : (
         log.error === undefined && <Spinner />
       )}
-      {!log.done && runningText !== undefined && <p className="text-sm text-muted-foreground">{String(runningText)}</p>}
+      {/* Only once it answered, so a log that has ended shows no running line while its first read comes */}
+      {log.answered && !log.done && runningText !== undefined && <p className="text-sm text-muted-foreground">{String(runningText)}</p>}
     </section>
   )
 }
