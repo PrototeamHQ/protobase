@@ -124,6 +124,18 @@ describe('connect', () => {
     expect(() => frame.socket('other', {})).toThrow("not one of the frame's declared sockets")
   })
 
+  it('asks for the addresses of many links in parts the host takes, and gives them in order', async () => {
+    const fake = fakeHost()
+    const frame = await connect(fake)
+    const hrefs = frame.links(Array.from({ length: 501 }, (_, at) => ({ href: `https://example.com/${at}` })))
+    await settled()
+    const asked = fake.received.filter((each) => (each as { kind: string }).kind === 'links') as { id: string; destinations: { href: string }[] }[]
+    expect(asked.map(({ destinations }) => destinations.length)).toEqual([500, 1])
+    for (const { id, destinations } of asked.toReversed()) fake.port.postMessage(envelope({ kind: 'links.done', id, hrefs: destinations.map(({ href }) => href) }))
+    const got = await hrefs
+    expect([got.length, got[0], got[500]]).toEqual([501, 'https://example.com/0', 'https://example.com/500'])
+  })
+
   it('gets the real addresses of its links, and follows a click on one through the host', async () => {
     const fake = fakeHost()
     const frame = await connect(fake)

@@ -92,7 +92,8 @@ export type FrameRequest =
   | ({ kind: 'navigate'; newTab: boolean } & FrameDestination)
   | { kind: 'focus'; take: boolean }
   | { kind: 'ticket'; id: string; function: string; body?: Record<string, unknown>; params?: Record<string, string> }
-  | { kind: 'links'; id: string; destinations: FrameDestination[] }
+  // A place the host cannot read, such as an empty address, is `null` to it, as it leads nowhere
+  | { kind: 'links'; id: string; destinations: (FrameDestination | null)[] }
   | { kind: 'file.read'; id: string; name: string }
 
 /** Wraps a message in the protocol's envelope. */
@@ -112,7 +113,7 @@ const optionalText = (value: unknown) => value === undefined || text(value, 2000
 const isParams = (value: unknown) => isObject(value) && Object.entries(value).every(([name, param]) => text(name) && typeof param === 'string' && param.length <= 2000)
 const isDestination = (value: unknown) => isObject(value) && ((isObject(value.to) && typeof value.to.kind === 'string') || text(value.href, 8000))
 
-// How many places one `links` request may ask for, so a frame cannot keep the host busy building links
+/** How many places one `links` request may ask for, so no one request keeps the host busy; the client asks for more in parts. */
 export const maxLinks = 500
 
 // The parts of each request the host reads, each checked, as the frame's code is the app's and its messages are data
@@ -122,7 +123,7 @@ const requestChecks: Record<FrameRequest['kind'], (data: Record<string, unknown>
   'form.validity': (data) => typeof data.valid === 'boolean' && optionalText(data.message),
   'action.run': (data) => text(data.id) && text(data.name) && (data.read === undefined || text(data.read)) && (data.key === undefined || text(data.key, 2000)),
   navigate: (data) => typeof data.newTab === 'boolean' && isDestination(data),
-  links: (data) => text(data.id) && Array.isArray(data.destinations) && data.destinations.length <= maxLinks && data.destinations.every(isDestination),
+  links: (data) => text(data.id) && Array.isArray(data.destinations) && data.destinations.length <= maxLinks,
   focus: (data) => typeof data.take === 'boolean',
   ticket: (data) => text(data.id) && text(data.function) && (data.body === undefined || isObject(data.body)) && (data.params === undefined || isParams(data.params)),
   'file.read': (data) => text(data.id) && text(data.name, 1000),
@@ -137,5 +138,6 @@ export const frameRequest = (data: unknown): FrameRequest | 'unknown' | undefine
   const check = Object.hasOwn(requestChecks, data.kind) ? requestChecks[data.kind as FrameRequest['kind']] : undefined
   if (!check || !check(data)) return 'unknown'
   const { protobase: _protocol, v: _version, ...request } = data
+  if (request.kind === 'links') return { ...request, destinations: (request as unknown as { destinations: unknown[] }).destinations.map((place) => (isDestination(place) ? place : null)) } as unknown as FrameRequest
   return request as unknown as FrameRequest
 }

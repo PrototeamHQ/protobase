@@ -20,8 +20,11 @@ export const useFrameNavigate = () => {
     navigate: (request: Extract<FrameRequest, { kind: 'navigate' }>) => {
       const to = followed(request)
       if (!to) return false
-      if (to.kind === 'href') openLink(to.href)
-      else if (request.newTab) window.open(href(to.to), '_blank', 'noopener')
+      if (to.kind === 'href') {
+        const address = frameHref(to.href, window.location.href)
+        if (address === undefined) return false
+        openLink(address)
+      } else if (request.newTab) window.open(href(to.to), '_blank', 'noopener')
       else go(to.to)
       return true
     },

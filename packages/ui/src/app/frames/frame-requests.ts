@@ -54,7 +54,7 @@ export const handleFrameRequest = (request: FrameRequest, spec: FrameSpec, handl
       if (!handlers.navigate(request)) send({ kind: 'error', code: 'bad-destination' })
       return
     case 'links':
-      return send({ kind: 'links.done', id: request.id, hrefs: request.destinations.map((destination) => handlers.href(destination) ?? null) })
+      return send({ kind: 'links.done', id: request.id, hrefs: request.destinations.map((destination) => (destination && handlers.href(destination)) ?? null) })
     case 'focus':
       return handlers.focus(request.take)
     case 'ticket': {

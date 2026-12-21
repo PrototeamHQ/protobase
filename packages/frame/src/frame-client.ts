@@ -3,7 +3,7 @@ import { reportHeight } from './auto-height'
 import { handshake } from './connect'
 import { followLinks } from './follow-links'
 import { pendingAnswers } from './pending'
-import { envelope, isProtocolMessage, type FrameChange, type FrameContext, type FrameDestination, type FrameForm, type FrameInit, type FrameReads, type FrameRequest, type FrameSize, type FrameTheme, type HostMessage } from './protocol'
+import { envelope, isProtocolMessage, maxLinks, type FrameChange, type FrameContext, type FrameDestination, type FrameForm, type FrameInit, type FrameReads, type FrameRequest, type FrameSize, type FrameTheme, type HostMessage } from './protocol'
 
 /** How an action the frame asked for went: `problem` says why it did not run or failed. */
 export type ActionOutcome = { ok: boolean; problem?: string }
@@ -184,9 +184,16 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
       return actions.wait(id)
     },
     links: async (destinations) => {
-      const id = links.id()
-      send({ kind: 'links', id, destinations })
-      const hrefs = await links.wait(id)
+      const parts = Array.from({ length: Math.ceil(destinations.length / maxLinks) }, (_, part) => destinations.slice(part * maxLinks, (part + 1) * maxLinks))
+      const hrefs = (
+        await Promise.all(
+          parts.map((part) => {
+            const id = links.id()
+            send({ kind: 'links', id, destinations: part })
+            return links.wait(id)
+          }),
+        )
+      ).flat()
       return destinations.map((destination, index) => {
         const href = hrefs[index]
         if (typeof href !== 'string') return

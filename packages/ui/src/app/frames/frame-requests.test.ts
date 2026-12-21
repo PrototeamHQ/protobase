@@ -115,7 +115,7 @@ describe('handleFrameRequest', () => {
 
   it('answers the addresses of the links a frame asks for, in order, and none for one the app cannot follow', () => {
     const sent: HostSend[] = []
-    handleFrameRequest({ kind: 'links', id: 'r1', destinations: [{ href: 'https://example.com' }, { to: { kind: 'record' } }] }, spec, handlers(), (message) => sent.push(message))
-    expect(sent).toEqual([{ kind: 'links.done', id: 'r1', hrefs: ['https://example.com', null] }])
+    handleFrameRequest({ kind: 'links', id: 'r1', destinations: [{ href: 'https://example.com' }, { to: { kind: 'record' } }, null] }, spec, handlers(), (message) => sent.push(message))
+    expect(sent).toEqual([{ kind: 'links.done', id: 'r1', hrefs: ['https://example.com', null, null] }])
   })
 })

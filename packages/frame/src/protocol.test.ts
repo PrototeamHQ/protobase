@@ -10,11 +10,16 @@ describe('frameRequest', () => {
     expect(frameRequest(envelope({ kind: 'ticket', id: 'r1', function: 'console', params: { vm_id: 'vm-1' } }))).toEqual({ kind: 'ticket', id: 'r1', function: 'console', params: { vm_id: 'vm-1' } })
   })
 
+  it('reads a place of a links request it cannot read as null, so the others still get their addresses', () => {
+    const task = { to: { kind: 'record', resource: 'tasks', key: '7' } }
+    expect(frameRequest(envelope({ kind: 'links', id: 'r1', destinations: [task, { href: '' }, { nowhere: true }, { href: `https://example.com/${'x'.repeat(8000)}` }] }))).toEqual({ kind: 'links', id: 'r1', destinations: [task, null, null, null] })
+    expect(frameRequest(envelope({ kind: 'links', id: 'r1', destinations: task }))).toBe('unknown')
+  })
+
   it('marks a protocol message it cannot read as unknown, and ignores anything else', () => {
     expect(frameRequest(envelope({ kind: 'storage.read' }))).toBe('unknown')
     expect(frameRequest(envelope({ kind: 'height', height: -1 }))).toBe('unknown')
     expect(frameRequest(envelope({ kind: 'navigate', newTab: false }))).toBe('unknown')
-    expect(frameRequest(envelope({ kind: 'links', id: 'r1', destinations: [{ nowhere: true }] }))).toBe('unknown')
     expect(frameRequest(envelope({ kind: 'links', id: 'r1', destinations: Array.from({ length: 501 }, () => ({ href: 'https://example.com' })) }))).toBe('unknown')
     expect(frameRequest(envelope({ kind: 'ticket', id: 'r1', function: 'console', params: { vm_id: 3 } }))).toBe('unknown')
     expect(frameRequest(envelope({ kind: 'ticket', id: 'r1', function: 'console', params: ['vm-1'] }))).toBe('unknown')
