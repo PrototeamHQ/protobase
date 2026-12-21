@@ -15,7 +15,8 @@ export const useSessionRecording = (project: RecordingProject | undefined) => {
   const client = useClient()
   const key = project?.key
   const host = project?.host
-  const consent = useQuery({ queryKey: ['consent', 'own'], queryFn: () => client.consent.own(), enabled: Boolean(key && host), retry: false, staleTime: 5 * 60 * 1000 })
+  // Read anew on each page load, never from the start cache: a choice withdrawn since the last visit records nothing
+  const consent = useQuery({ queryKey: ['consent', 'own'], queryFn: () => client.consent.own(), enabled: Boolean(key && host), retry: false, staleTime: 5 * 60 * 1000, meta: { startCache: false } })
   const record = consent.data?.analytics ? consent.data.id : undefined
   useEffect(() => {
     if (!key || !host || !record) return
