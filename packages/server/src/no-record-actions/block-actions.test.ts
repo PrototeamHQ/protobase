@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card } from '@protobase/layout'
-import { f, l, resource, view, type BlockElementModel } from '@protobase/schema'
+import { f, l, resource, view, type AppAddress, type BlockElementModel } from '@protobase/schema'
 import { checkBlockActions } from './block-actions'
 
 const apps = resource('apps').table('apps').fields({ id: f.integer(), name: f.text() }).primaryKey((r) => r.id)
@@ -23,6 +23,14 @@ describe('checkBlockActions', () => {
     const linked = (href: string) => view<typeof apps>('apps').layout(() => [l.blocks(Card({ children: Action({ name: 'open' }) }) as unknown as BlockElementModel, { actions: (a) => [a.link('open', { label: 'Open', href })] })]).toModel()
     expect(() => checkBlockActions([linked('https://example.test/{{@root.name}}')], input)).not.toThrow()
     expect(() => checkBlockActions([linked('https://example.test/{{@root.nope}}')], input)).toThrow('its link fills {{@root.nope}}, which is no field of apps')
+  })
+
+  it("checks those an address in the app fills, in its key, filter and values alike", () => {
+    const linked = (to: AppAddress) => view<typeof apps>('apps').layout(() => [l.blocks(Card({ children: Action({ name: 'open' }) }) as unknown as BlockElementModel, { actions: (a) => [a.link('open', { label: 'Open', to })] })]).toModel()
+    expect(() => checkBlockActions([linked({ kind: 'record', resource: 'apps', key: '{{@root.id}}' })], input)).not.toThrow()
+    for (const to of [{ kind: 'record', resource: 'apps', key: '{{@root.nope}}' }, { kind: 'create', resource: 'apps', values: { name: '{{@root.nope}}' } }] as AppAddress[]) {
+      expect(() => checkBlockActions([linked(to)], input)).toThrow('its link fills {{@root.nope}}, which is no field of apps')
+    }
   })
 
   it('refuses one that calls a function the app does not have, or asks first', () => {

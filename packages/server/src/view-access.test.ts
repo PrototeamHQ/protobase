@@ -87,6 +87,28 @@ describe('pruneView', () => {
     expect(pruneView(byName, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: {} } })
   })
 
+  it("keeps a relation's choices whose filter reads a write-only field, which the caller's form holds", () => {
+    const byForm = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = {{@form.costPrice}}' }) })).toModel()
+    const costHidden = without({ repairs: ['costPrice'] })
+    expect(pruneView(byForm, costHidden.repairs!, costHidden, new Set(), new Set(), new Set(['costPrice'])).fields).toEqual({ customerId: { choices: { filter: 'name = {{@form.costPrice}}' } } })
+  })
+
+  it("leaves out a link, a flow and a change rule that lead to a page the caller's roles do not give them", () => {
+    const go = { kind: 'page' as const, page: 'admin-console', params: { tab: 'keys' } }
+    const leading = (to: typeof go | { kind: 'page'; page: string }) =>
+      view<typeof repairs>('repairs')
+        .fields((r) => ({ status: r.status.onChange([{ label: 'Tell', then: [{ go: to }] }]) }))
+        .actions((a) => [a.link('to', { label: 'To', to }), a.flow('open', { label: 'Open', steps: [{ go: to }] })])
+        .toModel()
+    const served = (written: ReturnType<typeof leading>) => pruneView(written, all.repairs, all, new Set(), new Set(), new Set(), {}, new Set(['home']))
+    expect(JSON.stringify(served(leading(go)))).not.toContain('admin-console')
+    for (const page of ['home', 'account']) {
+      const kept = served(leading({ kind: 'page', page }))
+      expect(kept.actions.map((action) => action.name)).toEqual(['to', 'open'])
+      expect(kept.fields.status?.onChange).toHaveLength(1)
+    }
+  })
+
   it("keeps a file's siblings only through relations the caller may read, and a change rule only while its then may run", () => {
     const shown = view<typeof repairPhotos>('repair_photos').fields((r) => ({ photo: r.photo.siblings(['repairId']) })).toModel()
     expect(pruneView(shown, all.repair_photos, all).fields).toEqual({ photo: { siblings: ['repairId'] } })

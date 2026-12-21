@@ -1,5 +1,5 @@
 import { dialogFindings, flowStepProblems, isReaderPath, parseCondition, type DialogModel, type PageCheckInput } from '@protobase/layout'
-import type { ActionModel, FlowStep, ResourceModel } from '@protobase/schema'
+import type { ActionModel, ActionRun, FlowStep, ResourceModel } from '@protobase/schema'
 import { addressErrors, addressPlaceholders, templatePlaceholders } from '@protobase/schema/internal'
 import { switchStepProblems } from '../switch-steps'
 
@@ -42,6 +42,9 @@ const flowProblems = (steps: readonly FlowStep[], input: NoRecordCheck, kind: No
   return problems
 }
 
+/** The slots a link fills, in its address in the app or its web address. */
+export const linkSlots = (run: Extract<ActionRun, { kind: 'link' }>) => ('to' in run ? addressPlaceholders(run.to) : templatePlaceholders(run.href))
+
 /** Everything one action names that the app does not have, or reads that is not around it. */
 export const noRecordActionProblems = (action: ActionModel, input: NoRecordCheck, data: ReadonlySet<string>, kind: NoRecordKind): string[] => {
   const { run } = action
@@ -49,11 +52,11 @@ export const noRecordActionProblems = (action: ActionModel, input: NoRecordCheck
   if (action.inputs || action.confirm) own.push(`${kind.what} asks nothing first: it has no inputs and no confirm; ask in a dialog step`)
   if (action.otherwise === 'disable') own.push(`${kind.what} whose "when" fails is left out, so it is never shown disabled: drop "otherwise" and "reason"`)
   if (run?.kind === 'link') {
-    const slots = 'to' in run ? addressPlaceholders(run.to) : templatePlaceholders(run.href)
+    const slots = linkSlots(run)
     if (slots.length > 0 && !kind.items) own.push(`its link fills ${slots.map((slot) => `{{${slot}}}`).join(', ')}, but ${kind.what} is on no record`)
     if ('to' in run) own.push(...addressErrors(run.to, { models: input.models, pages: input.pages, ...(input.createPages && { createPages: input.createPages }), placeholderError: () => undefined }))
-    // A web address on a record page fills the page's record's fields
-    if ('href' in run) for (const slot of templatePlaceholders(run.href)) {
+    // On a record page a link fills the page's record's fields
+    for (const slot of slots) {
       const name = slot.startsWith('@root.') ? slot.split('.')[1]! : undefined
       if (name !== undefined && !(kind.root && (Object.hasOwn(kind.root.fields, name) || Object.hasOwn(kind.root.lookups ?? {}, name)))) own.push(`its link fills {{${slot}}}, which is no field of ${kind.root?.name ?? 'the record page it sits on'}`)
     }

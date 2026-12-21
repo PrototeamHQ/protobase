@@ -172,8 +172,10 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     })
     const createPages = new Set(picked.filter(({ view }) => view.create).map(({ view }) => view.resource))
     const creatable = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, resolved.operations.create ? resolved.writableFields.create : []]))
+    // The pages the caller's roles give them, which a link or go step leads to
+    const rolePages = new Set((deps.pages ?? []).filter((page) => !page.roles || page.roles.some((role) => session.user.roles.includes(role))).map((page) => page.name))
     const pickedViews = picked.map(({ access, view }) =>
-      withCurrentTenant(pruneView(view, access.readable, listed, prompted, createPages, new Set(writeOnlyFields(access)), creatable), access.model.tenant, session.tenant))
+      withCurrentTenant(pruneView(view, access.readable, listed, prompted, createPages, new Set(writeOnlyFields(access)), creatable, rolePages), access.model.tenant, session.tenant))
     const functions = (name: string) => deps.functionGates?.[name]?.(session) ?? false
     const permissions = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }]))
     const pruned = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
@@ -183,8 +185,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const callerAccess = {
       reader,
       createPages,
-      // The pages the caller's roles give them, which a link or go step leads to
-      pages: new Set((deps.pages ?? []).filter((page) => !page.roles || page.roles.some((role) => session.user.roles.includes(role))).map((page) => page.name)),
+      pages: rolePages,
       models: listed,
       permissions,
       actions: (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.map((action) => action.name) ?? []),
