@@ -34,6 +34,8 @@ export type ItemsInputProps = {
   required?: boolean
   /** A list, one slot holding one, such as `"{{@data.file.vms}}"`, or the pages an API function answers. */
   items: string | FunctionItems
+  /** The key of an item that tells it from the others, such as `id`, so its tick and answers stay with it when the list is read again and something else of it changed. */
+  itemKey?: string
   heading?: string
   detail?: string
   tick?: Shown

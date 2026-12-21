@@ -14,6 +14,7 @@ import { errorText, failureErrors } from './form-errors'
 import { ItemFormProvider, itemValues, useFlowForm, useFormInput, useItemPrefix } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
 import { functionReadKey, queryText } from './flow-steps'
+import { placesBefore } from './items-moved'
 import { text } from './messages'
 
 type Item = Record<string, unknown>
@@ -75,30 +76,33 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   // Which items are ticked, by their place, and which cannot be
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
   const [blocked, setBlocked] = useState<ReadonlySet<number>>(new Set())
-  const [seen, setSeen] = useState(0)
   const [seenOf, setSeenOf] = useState(readOf)
   // An item's inputs go by its place in the form, under the item this list sits in, if any
   const outer = useItemPrefix()
   const prefix = (index: number) => `${outer}${props.name}.${index}.`
-  // Items new to the list start ticked when it says they do. Items read with another query are other items, which
-  // start afresh: no tick, block or answer of the items before them carries over by place
-  // Items a slot gives are another list unless they are the ones before, grown
+  // Items new to the list start ticked when it says they do. An item read again keeps its tick and answers wherever it
+  // now stands, told by its `itemKey`, or without one while all it holds is the same; items read with another query are
+  // others, which start afresh. Whether one can be ticked each row says itself, from its own item.
+  const listed = JSON.stringify(items.map((item) => JSON.stringify(props.itemKey === undefined ? item : (item[props.itemKey] ?? item))))
   const before = useRef<string[]>([])
-  const listedNow = items.map((item) => JSON.stringify(item))
-  const grown = before.current.every((item, at) => listedNow[at] === item)
   useLayoutEffect(() => {
-    const fresh = readOf !== seenOf || !grown
-    before.current = listedNow
-    const from = fresh ? 0 : seen
-    // Each row says itself whether it can be ticked, from its own item, so what was blocked is left for them to say
-    if (fresh) {
-      setSeenOf(readOf)
-      for (const name of Object.keys(form?.values ?? {})) if (name.startsWith(`${outer}${props.name}.`)) form?.clear(name)
-    } else if (items.length <= from) return
-    const added = props.ticked === true ? items.slice(from).map((_, index) => from + index) : []
-    setTicked((known) => new Set([...(fresh ? [] : known), ...added]))
-    setSeen(items.length)
-  }, [items.length, readOf, grown])
+    const now = JSON.parse(listed) as string[]
+    const places = placesBefore(readOf === seenOf ? before.current : [], now)
+    const stands = places.length >= before.current.length && before.current.every((_, at) => places[at] === at)
+    before.current = now
+    setSeenOf(readOf)
+    if (!stands) moveAnswers(places)
+    setTicked((known) => new Set(places.flatMap((from, at) => ((from === undefined ? props.ticked === true : known.has(from)) ? [at] : []))))
+  }, [listed, readOf])
+  // What was answered in each item goes with it to its place now, and goes with an item that left
+  const moveAnswers = (places: ReadonlyArray<number | undefined>) => {
+    const answers = Object.entries(form?.chosen ?? {})
+    for (const [name] of answers) if (name.startsWith(`${outer}${props.name}.`)) form?.clear(name)
+    for (const [at, from] of places.entries()) {
+      if (from === undefined) continue
+      for (const [name, answer] of answers) if (name.startsWith(prefix(from))) form?.choose(`${prefix(at)}${name.slice(prefix(from).length)}`, answer)
+    }
+  }
   const picking = props.pick !== false
   const value = items.flatMap((item, index) => ((ticked.has(index) || !picking) && !blocked.has(index) ? [{ ...item, ...itemValues(form?.values ?? {}, prefix(index)) }] : []))
   const valueKey = JSON.stringify(value)
