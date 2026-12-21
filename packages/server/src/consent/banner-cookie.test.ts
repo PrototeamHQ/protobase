@@ -13,4 +13,9 @@ describe("the banner's cookie", () => {
     expect(bannerConsentId('theme=dark')).toBeUndefined()
     expect(bannerConsentId(cookie({ consentId: 'x"; drop' }))).toBeUndefined()
   })
+
+  it('gives none for a value that is no JSON or no escaped text, as another script may write', () => {
+    expect(bannerConsentId('cc_cookie=abc')).toBeUndefined()
+    expect(bannerConsentId('cc_cookie=%E0%A4%A')).toBeUndefined()
+  })
 })

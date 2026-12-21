@@ -21,6 +21,7 @@ describe('errorReportingSettings', () => {
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN is not a URL')
     expect(() => errorReportingSettings({ dsn: 'ftp://public@errors.example.com/42' }, {})).toThrow('options.errorReporting.dsn must start with https:// or http://')
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN has no public key')
+    expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://key:hidden@errors.example.com/42' })).toThrow('PROTOBASE_SENTRY_DSN holds a secret key')
     expect(() => errorReportingSettings(undefined, { PROTOBASE_SENTRY_DSN: 'https://secretkey@errors.example.com/' })).toThrow(expect.objectContaining({ message: expect.not.stringContaining('secretkey') }))
   })
 
