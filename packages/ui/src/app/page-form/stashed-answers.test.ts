@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { stashAnswers, takeStashedAnswers } from './stashed-answers'
+import { formPlace, stashAnswers, takeStashedAnswers } from './stashed-answers'
 
 const store = new Map<string, string>()
 beforeEach(() => {
@@ -20,4 +20,12 @@ describe('stashed answers', () => {
     expect(takeStashedAnswers('/new-app', '/children/0')).toBeUndefined()
     expect(takeStashedAnswers('/new-app', '/children/1')).toEqual({ name: 'Shop' })
   })
+
+  it("are no other form's, record's or person's to take", () => {
+    const mine = formPlace({ at: '', form: 'add-note', record: '7', user: 'ann' })
+    stashAnswers('/tickets/7', mine, { note: 'Typed' })
+    for (const other of [formPlace({ at: '', form: 'add-link', record: '7', user: 'ann' }), formPlace({ at: '', form: 'add-note', record: '8', user: 'ann' }), formPlace({ at: '', form: 'add-note', record: '7', user: 'bo' })]) expect(takeStashedAnswers('/tickets/7', other)).toBeUndefined()
+    expect(takeStashedAnswers('/tickets/7', mine)).toEqual({ note: 'Typed' })
+  })
 })
+

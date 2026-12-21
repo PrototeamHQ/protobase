@@ -6,7 +6,10 @@ import { Connect, Form, Input, Page, Text, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
-import { stashAnswers } from './stashed-answers'
+import { formPlace, stashAnswers } from './stashed-answers'
+
+// Where the page's one form sits, as its stash knows it: its place, what it calls and who is signed in
+const place = formPlace({ at: '/children/0', form: 'create-app', user: 'story' })
 
 // A New app form that connects a code host: the browser blocked the popup, so the page left for the host's install page
 // with its answers kept in the tab; back from it, the form holds them again, and the address holds only what the host added
@@ -39,7 +42,7 @@ const Console = () => {
     // In the browser's own history, so the address it leaves can be checked
     window.history.replaceState(null, '', '/new-app?plan=team&github=connected&installation_id=42')
     // What the page kept as it left for the install page: its answers, but no secret
-    stashAnswers('/new-app', '/children/0', { name: 'Shop' })
+    stashAnswers('/new-app', place, { name: 'Shop' })
     return fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [newApp.toModel()], rows: { notes: [] } }).client
   })
   return (
@@ -59,7 +62,7 @@ export const Checks: StoryObj = {
     await waitFor(() => expect(canvas.getByText('Installed as 42')).toBeVisible())
     expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Shop')
     // Taken back once: a reload starts afresh
-    expect(sessionStorage.getItem('protobase:form-answers:/new-app#/children/0')).toBeNull()
+    expect(sessionStorage.getItem(`protobase:form-answers:/new-app#${place}`)).toBeNull()
     // The mark and what the site added after it leave the address, the page's own parameter stays
     await waitFor(() => expect(window.location.search).toBe('?plan=team'))
     window.history.replaceState(null, '', '/')

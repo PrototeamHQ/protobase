@@ -4,8 +4,15 @@ import { guarded } from '../../lib/guarded'
 // A page form's answers kept in the tab's session storage while the person is away at another site, such as a code
 // host's install page a blocked popup leads to, so they come back as they stood without going into the page's address
 
-// By the page and the form's place in its tree, so of two forms on a page each takes back its own
+// By the page and the form's own place on it (`formPlace`), so of two forms on a page each takes back its own
 const keyOf = (path: string, at: string) => `protobase:form-answers:${path}#${at}`
+
+/**
+ * Where a form sits, as its stash knows it: its place in its tree, what it calls or creates, which tells the forms of
+ * a page's several trees apart, the record around it, and the person signed in, so the next person in the tab, or the
+ * same form on another record, takes back none of it.
+ */
+export const formPlace = ({ at, form, record, user }: { at: string; form: string; record?: string; user?: string }) => [at, form, record ?? '', user ?? ''].join('|')
 
 /** Keeps `values`, a page form's answers but its secrets, for the form at `at` of the page at `path`. */
 export const stashAnswers = (path: string, at: string, values: Readonly<Record<string, unknown>>) => guarded(() => sessionStorage.setItem(keyOf(path, at), JSON.stringify(values)), undefined)

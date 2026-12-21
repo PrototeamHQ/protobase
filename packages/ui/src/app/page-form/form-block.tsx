@@ -26,7 +26,7 @@ import { FormChecks } from './form-checks'
 import { withoutSecrets } from '../dialogs/flow-form'
 import { useRouter } from '../router'
 import { useLeaveHold } from './leave-hold'
-import { StashProvider, takeStashedAnswers } from './stashed-answers'
+import { formPlace, StashProvider, takeStashedAnswers } from './stashed-answers'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useSetOpen } from '../state/page-state'
@@ -34,6 +34,8 @@ import { useRefreshPage, useRefreshResource } from '../pages/use-layout-data'
 import { ErrorBanner } from '../error-banner'
 import { text as createText } from '../create/messages'
 import { KeptFilesProvider, useKeptFileStore, type KeptFile } from './kept-files'
+import { useOptionalAuth } from '../../auth/auth-provider'
+import { useLayoutRecord } from '../pages/record-scope'
 
 // The form whose answer an `Answered` inside it shows, and how it starts again, empty
 const AnsweringForm = createContext<{ node: LayoutNode; startAgain: () => void } | undefined>(undefined)
@@ -75,6 +77,9 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
   const keeps = keepAnswers === true && route !== undefined
   // Back from another site the form left for, such as a code host's install page, it starts from the answers it kept
   const { path: pagePath } = useRouter()
+  const auth = useOptionalAuth()
+  const around = useLayoutRecord()
+  const place = formPlace({ at, form: String(call ?? create ?? ''), ...(around && { record: JSON.stringify(around.key) }), ...(auth?.state.kind === 'signed-in' && { user: auth.state.user.id }) })
   const [given] = useState(() => {
     // A record's key comes back as its resource's key field holds it: a whole number as one, a bigint as text, as the API
     // gives it, which no number could hold exactly
@@ -83,7 +88,7 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
       return model?.fields[model.primaryKey[0] ?? '']?.type === 'integer'
     }
     const kept = keeps ? givenAnswers(node, route.given, numericKey) : undefined
-    const stashed = takeStashedAnswers(pagePath, at)
+    const stashed = takeStashedAnswers(pagePath, place)
     return stashed ? { ...kept, ...stashed } : kept
   })
   const goTo = useFlowGo()
@@ -203,7 +208,7 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
   const buttonWords = (form: FlowFormHandle) => (Array.isArray(submit) ? '' : (countedText(submit, eachCount(form.values)) ?? ''))
 
   return (
-    <StashProvider value={{ path: pagePath, at, secrets }}>
+    <StashProvider value={{ path: pagePath, at: place, secrets }}>
     <AnsweringForm.Provider value={{ node, startAgain: () => {
       setSent(undefined)
       nextRound()
