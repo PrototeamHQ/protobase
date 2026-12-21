@@ -1,5 +1,7 @@
 import type { SocketLike } from './channel-connection'
+import { failedCallOn, withFailingReaders } from './failed-call'
 import { readProblem } from './problem'
+import { markSessionEnded } from './session-ended'
 
 export type ClientOptions = {
   /** Where `/api/v1` lives, without a trailing slash. Defaults to `/api/v1` on the current origin. */
@@ -56,6 +58,8 @@ export const createTransport = (options: ClientOptions = {}) => {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init))
 
   return async ({ method, path, query = '', body, headers, accept = [], system, raw, via, signal, cache }: Request) => {
+    // Made before anything waits, so a network failure carries the caller's stack, and its method and path alone
+    const failed = failedCallOn(method, `${system ? systemUrl : baseUrl}${path}`)
     const attempt = async (refresh: boolean) => {
       const token = await options.token?.({ refresh })
       return (via ?? doFetch)(`${system ? systemUrl : baseUrl}${path}${query}`, {
@@ -69,17 +73,23 @@ export const createTransport = (options: ClientOptions = {}) => {
         body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
         ...(signal && { signal }),
         ...(cache && { cache }),
-      })
+      }).then((response) => withFailingReaders(response, failed), failed)
     }
     let response = await attempt(false)
+    // Still refused with a fresh token: the session is over, and the client's owner signs the person out
+    let ended = false
     if (response.status === 401 && options.token) {
       response = await attempt(true)
-      if (response.status === 401) options.onUnauthenticated?.()
+      if (response.status === 401 && options.onUnauthenticated) {
+        options.onUnauthenticated()
+        ended = true
+      }
     }
     const metaVersion = response.headers.get('x-meta-version')
     if (metaVersion) options.onMetaVersion?.(metaVersion)
-    if (!response.ok && !accept.includes(response.status)) throw await readProblem(response)
-    return response
+    if (response.ok || accept.includes(response.status)) return response
+    const problem = await readProblem(response)
+    throw ended ? markSessionEnded(problem) : problem
   }
 }
 
