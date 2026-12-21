@@ -92,7 +92,10 @@ export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions =
   const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: (files) => importProjectFiles(files, projectDir, packages) })
   const file = path.join(projectDir, 'protobase-bundle-entry.js')
   const native = new Map<string, NativeImport>()
-  const plugins = [layoutCheck(), extensionImports(projectDir, extensions), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? [])]))]
+  // The packages the config names, which the serve runtime loads by name: a server plugin given by its path is loaded from there
+  const serverPluginPackages = (config.serverPlugins ?? []).map((entry) => entry.package.trim()).filter((name) => !name.startsWith('/'))
+  const named = [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? []), ...serverPluginPackages]
+  const plugins = [layoutCheck(), extensionImports(projectDir, extensions), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, named))]
   await viteBundle({ root: projectDir, entry: file, outFile, bun, plugins })
   return { native: [...native.values()], mobile: config.mobile as unknown, notifications: Boolean(config.notifications), realtime: (folder: ConfigFolder) => bundleRealtime(config, folder) }
 }
