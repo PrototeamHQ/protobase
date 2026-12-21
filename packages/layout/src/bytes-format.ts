@@ -20,6 +20,8 @@ const byteCount = (value: unknown) => {
   return
 }
 
+const roundedTo = (amount: number, decimals: number) => Math.round(amount * 10 ** decimals) / 10 ** decimals
+
 const inBytes = (count: bigint, locale: string | undefined) => new Intl.NumberFormat(locale, { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(count)
 
 /**
@@ -39,8 +41,15 @@ export const bytesText = (value: unknown, locale?: string, units: ByteUnits = 'b
     unit++
   }
   if (unit < 0) return inBytes(count, locale)
-  // One decimal below 10, kept when it is 0, so `1.0 GiB` reads as precise as `1.5 GiB`
-  const decimals = amount < 10 ? 1 : 0
+  // One decimal below 10, kept when it is 0, so `1.0 GiB` reads as precise as `1.5 GiB`; an amount that rounds up to
+  // 10 drops it, and one that rounds up to a whole next unit is written in it, `1.0 MiB` rather than `1,024 KiB`
+  let decimals = amount < 10 ? 1 : 0
+  if (roundedTo(amount, decimals) >= 10) decimals = 0
+  if (roundedTo(amount, decimals) >= base && unit < names.length - 1) {
+    amount /= base
+    unit++
+    decimals = 1
+  }
   return `${new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(sign * amount)} ${names[unit]}`
 }
 

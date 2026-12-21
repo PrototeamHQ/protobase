@@ -11,6 +11,13 @@ describe('bytesText', () => {
     expect(bytesText(3 * 1024 ** 3, 'nl')).toBe('3,0 GiB')
   })
 
+  it('carries an amount that rounds up into the next unit, or to ten', () => {
+    expect(bytesText(1048575, 'en')).toBe('1.0 MiB')
+    expect(bytesText(1024 ** 3 - 1, 'en')).toBe('1.0 GiB')
+    expect(bytesText(Math.round(9.97 * 1024), 'en')).toBe('10 KiB')
+    expect(bytesText(999_999, 'en', 'decimal')).toBe('1.0 MB')
+  })
+
   it('writes a count in decimal units of 1000 when asked, by the same rule', () => {
     expect(bytesText(1_500, 'en', 'decimal')).toBe('1.5 KB')
     expect(bytesText(12_300_000, 'en', 'decimal')).toBe('12 MB')

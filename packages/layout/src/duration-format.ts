@@ -21,9 +21,10 @@ export const durationText = (value: unknown, locale?: string): string => {
   if (!Number.isFinite(ms)) return String(value)
   const sign = ms < 0 ? '-' : ''
   const whole = Math.abs(ms)
-  if (whole < 1_000) return `${sign}${number(whole, locale, 0)} ms`
-  if (whole < 60_000) return `${sign}${number(whole / 1_000, locale, whole < 10_000 ? 1 : 0)} s`
-  const [big, small] = whole < 3_600_000 ? [units[1], units[2]] : [units[0], units[1]]
+  // Each bound sits where the shown number would round up to the next unit's, so `59,999` reads `1 min`, not `60 s`
+  if (whole < 999.5) return `${sign}${number(whole, locale, 0)} ms`
+  if (whole < 59_500) return `${sign}${number(whole / 1_000, locale, whole < 9_950 ? 1 : 0)} s`
+  const [big, small] = whole < 3_599_500 ? [units[1], units[2]] : [units[0], units[1]]
   const first = Math.floor(whole / big.ms)
   const rest = Math.round((whole - first * big.ms) / small.ms)
   // A rest that rounds up to a whole of the bigger unit carries over

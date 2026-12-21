@@ -13,6 +13,13 @@ describe('the duration format', () => {
     expect(durationText(119_700, 'en')).toBe('2 min')
   })
 
+  it('carries a value that rounds up into the next unit', () => {
+    expect(durationText(999.7, 'en')).toBe('1 s')
+    expect(durationText(9_970, 'en')).toBe('10 s')
+    expect(durationText(59_999, 'en')).toBe('1 min')
+    expect(durationText(3_599_999, 'en')).toBe('1 h')
+  })
+
   it('follows the locale, and writes what is no number as it is', () => {
     expect(durationText(1_800, 'nl')).toBe('1,8 s')
     expect(durationText('2500', 'en')).toBe('2.5 s')
