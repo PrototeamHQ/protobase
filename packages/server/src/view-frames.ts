@@ -26,13 +26,16 @@ export const viewFrameErrors = (view: ViewModel, models: Record<string, Resource
   })
 
 /**
- * Stops startup on a frame that does not fit its slot (`viewFrameErrors`) and on two frames of one name declared
- * otherwise anywhere in the config, whose one page could not be both.
+ * Stops startup on a frame that does not fit its slot (`viewFrameErrors`), on two frames of one name declared
+ * otherwise anywhere in the config, whose one page could not be both, and, where a bundle serves with the frames it
+ * built (`built`), on a frame the config uses that it has no page of, which would only ever show its fallback.
  */
-export const checkFrames = (config: { views: ViewModel[]; pages: unknown; dialogs: unknown }, input: { models: Record<string, ResourceModel>; actions: (resource: string) => ReadonlySet<string>; functions?: ReadonlySet<string> }) => {
+export const checkFrames = (config: { views: ViewModel[]; pages: unknown; dialogs: unknown }, input: { models: Record<string, ResourceModel>; actions: (resource: string) => ReadonlySet<string>; functions?: ReadonlySet<string>; built?: ReadonlySet<string> }) => {
   const slots = config.views.flatMap((view) => {
     return input.models[view.resource] ? viewFrameErrors(view, input.models, input.actions, input.functions).map((problem) => `View "${view.resource}": ${problem}`) : []
   })
-  const problems = [...slots, ...frameConflicts(framesIn(config))]
+  const found = framesIn(config)
+  const unbuilt = input.built ? [...new Set(found.map((frame) => frame.name))].filter((name) => !input.built!.has(name)).map((name) => `<${name}> has no page in the bundle: build it again with protobase build`) : []
+  const problems = [...slots, ...frameConflicts(found), ...unbuilt]
   if (problems.length > 0) throw new Error(`The frame elements do not fit:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
 }

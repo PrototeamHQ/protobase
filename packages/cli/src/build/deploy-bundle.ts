@@ -74,7 +74,7 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const { native, mobile, notifications, realtime } = await buildConfigBundle({ projectDir, outFile: path.join(outDir, bundleLayout.server), bun, extensions })
   const access = await configCodeHash(path.join(outDir, bundleLayout.server))
   const mobileSection = bundleMobile(mobile, notifications)
-  const { pages, views, models } = await checkViews(projectDir)
+  const { pages, views, models, dialogs, shell: shellTrees } = await checkViews(projectDir)
   const realtimePart = await realtime({ views, models })
   checkPageScopes(pages, models, { strict, onWarning, views })
   const packages = native.length > 0 ? await copyPackages(native, path.join(outDir, bundleNodeModules)) : []
@@ -83,7 +83,8 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const migrations = await copyMigrations({ projectDir, outDir })
   for (const warning of await buildTheme({ projectDir, outFile: path.join(publicDir, bundleLayout.theme) })) onWarning?.(warning)
   const icons = await buildIcons({ projectDir, publicDir })
-  const frames = await buildFrames({ projectDir, publicDir, used: { pages, views }, ignore: [outDir, path.join(projectDir, protobaseFolder)] })
+  // Every frame the config uses, a dialog's and the shell's too, as the server counts them
+  const frames = await buildFrames({ projectDir, publicDir, used: { pages, views, dialogs, shell: shellTrees }, ignore: [outDir, path.join(projectDir, protobaseFolder)] })
   const builtAt = Date.now()
   if (mobileSection?.appId && signingKey) await writeBundleRelease({ publicDir, spa: bundleLayout.spa, appId: mobileSection.appId, mobile: mobileSection, native: pinnedNative, builtAt, signingKey })
   const manifest: BundleManifest = {

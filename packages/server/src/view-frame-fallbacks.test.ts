@@ -39,4 +39,9 @@ describe("a frame's fallback", () => {
     const named = view<typeof orders>('orders').namedList('mapped', (v) => v.names({ singular: 'Mapped order', plural: 'Mapped orders' }).list((r, d) => ({ columns: [r.number], displays: [d.frame(OrderMap({}), { name: 'map', label: 'Map', fields: [r.number] })] })))
     expect(() => createAdmin({ resources: [orders], views: [named], db, authenticate: testAuthenticator, frames })).toThrow(/list "mapped" display "map": fallback: .*"nope"/)
   })
+
+  it('stops startup of a bundle without the page of a frame its config uses, which would show the fallback forever', () => {
+    expect(() => createAdmin({ resources: [orders], views: [withNoteFrame], db, authenticate: testAuthenticator, frames: {} as never })).toThrow('<NoteEditor> has no page in the bundle: build it again with protobase build')
+    expect(() => createAdmin({ resources: [orders], views: [withNoteFrame], db, authenticate: testAuthenticator })).not.toThrow()
+  })
 })
