@@ -18,8 +18,9 @@ describe("an action's own failure", () => {
 })
 
 describe('an action that asks in a popover', () => {
-  it('takes popover and its keep label, and nothing else', () => {
+  it('takes popover or inline and its keep label, and nothing else', () => {
     expect(propProblems(blockSpecs.Action!, { name: 'cancel_plan', ask: 'popover', keep: 'Keep plan' }, 0)).toEqual([])
-    expect(propProblems(blockSpecs.Action!, { name: 'cancel_plan', ask: 'inline' }, 0)[0]).toMatch(/"ask"/)
+    expect(propProblems(blockSpecs.Action!, { name: 'unlink', ask: 'inline' }, 0)).toEqual([])
+    expect(propProblems(blockSpecs.Action!, { name: 'cancel_plan', ask: 'modal' }, 0)[0]).toMatch(/"ask"/)
   })
 })
