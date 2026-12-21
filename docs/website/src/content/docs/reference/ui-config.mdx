@@ -824,11 +824,13 @@ view<typeof apps>('apps').recordPage(
   <RecordPage>
     <Refresh every={5} when="status = 'building'">
       <RecordTitle />
+      <RecordNotices />
       <RecordColumns>
         <RecordMain />
         <RecordSidebar>
           <RecordActions />
           <RecordSummary />
+          <SaveControls />
         </RecordSidebar>
       </RecordColumns>
     </Refresh>

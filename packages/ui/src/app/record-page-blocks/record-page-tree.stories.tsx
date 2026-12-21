@@ -74,7 +74,7 @@ const following = RecordPage({
     Refresh({
       every: 1,
       when: "state = 'open'",
-      children: [RecordTitle({}), RecordColumns({ children: [RecordMain({ children: RecordSection({ title: 'Issue', fields: ['title', 'state'] }) }), RecordSidebar({ children: RecordActions({}) })] })],
+      children: [RecordTitle({}), RecordNotices({}), RecordColumns({ children: [RecordMain({ children: RecordSection({ title: 'Issue', fields: ['title', 'state'] }) }), RecordSidebar({ children: [RecordActions({}), SaveControls({})] })] })],
     }),
   ],
 })
