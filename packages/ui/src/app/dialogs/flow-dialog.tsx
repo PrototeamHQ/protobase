@@ -29,6 +29,7 @@ import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
 import { useDialogOpen } from '../state/page-state'
 import { maskedFailure } from '../pages/action-inputs/secret-mask'
+import { refusedAt, type RefusedAt } from './refused-calls'
 import { FlowFormProvider, useFlowForm, withoutSecrets, type FlowFormHandle } from './flow-form'
 import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
 import { reportFlowFailure } from './flow-report'
@@ -118,6 +119,18 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const open = useRef(true)
   // One send at a time: the dialog's button is held while it sends, but a ChoiceButton or Ctrl+Enter submits the form too
   const sending = useRef(false)
+  // How far a button's calls got when a strong sign-in stopped one, its own or one beside it by its place, so the press
+  // of that button after the person confirmed goes on from there
+  const resume = useRef<{ by: 'own' | number; at: RefusedAt }>(undefined)
+  const resumeOf = (by: 'own' | number) => {
+    const kept = resume.current
+    resume.current = undefined
+    return kept?.by === by ? kept.at : undefined
+  }
+  const keepResume = (by: 'own' | number, failed: unknown) => {
+    const at = refusedAt(failed)
+    resume.current = at && { by, at }
+  }
   useEffect(() => {
     open.current = true
     return () => {
@@ -177,8 +190,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           sending.current = true
           setRunning(true)
           form.report('sending')
-          const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
-          await onCalls(part.calls, reached, last)
+          const resumed = resumeOf('own')
+          const reached = resumed?.reached ?? { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
+          await onCalls(resumed?.rest ?? part.calls, reached, last)
             .then(async (called) => {
               if (last) return { called, at: parts.length }
               // A dialog whose condition fails on what came before is skipped, its calls running with this button; the
@@ -208,6 +222,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (failed: unknown) => {
               if (!open.current) return
+              keepResume('own', failed)
               // A call that ends the flow in the app's words said so already: the dialog closes on it
               if (failed instanceof FlowEnded) {
                 form.report('failed')
@@ -239,8 +254,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           setPressing(at)
           // Its run is the form's send too, which `@form.sending`, `@form.sent` and `@form.failed` read
           form.report('sending')
-          const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
-          await onCalls(button.calls, reached, false).then(
+          const resumed = resumeOf(at)
+          const reached = resumed?.reached ?? { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
+          await onCalls(resumed?.rest ?? button.calls, reached, false).then(
             (called) => {
               if (!open.current) return
               // Its lines read the form, its secrets left out, and what its named calls answered
@@ -257,6 +273,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (failed: unknown) => {
               if (!open.current) return
+              keepResume(at, failed)
               const error = masked(failed)
               form.report('failed')
               reportFlowFailure(action, error, lookupIn(answers))

@@ -27,7 +27,7 @@ const session: AuthSession = {
 const strongSignInRequired = () => new ApiError({ type: 'urn:protobase:problem:strong-sign-in-required', title: 'Forbidden', status: 403, detail: "Confirm it's you", minutes: 15 })
 
 // A hosted app's keys: its secret key, a sensitive field, and its settings file, a computed reveal the server makes;
-// rotating the keys calls a function that needs a recent strong sign-in
+// rotating the keys logs the rotation, which any sign-in may, then calls a function that needs a recent strong sign-in
 
 const apps = resource('apps')
   .table('apps')
@@ -44,7 +44,7 @@ const appsView = view<typeof apps>('apps')
   .names({ singular: 'App', plural: 'Apps' })
   .title((r) => r.name)
   .fields((r) => ({ secret_key: r.secret_key.label('Secret key') }))
-  .actions((a) => [a.flow('rotate', { label: 'Rotate keys', steps: [{ dialog: 'rotate_keys' }, { call: 'rotate-keys', body: { id: '{{id}}' } }] })])
+  .actions((a) => [a.flow('rotate', { label: 'Rotate keys', steps: [{ dialog: 'rotate_keys' }, { call: 'log-rotation', body: { id: '{{id}}' } }, { call: 'rotate-keys', body: { id: '{{id}}' } }] })])
   .layout(() => blocks.map((block) => l.blocks(block)))
 
 const rotateTree = dialog('rotate_keys', Dialog({ title: 'Rotate keys', children: Text({ children: 'The old keys stop working at once.' }) })).toModel().tree
@@ -69,7 +69,7 @@ const AppPage = () => {
     }
     const invoke = async (name: string, _options?: InvokeOptions) => {
       asked.push(`call ${name}`)
-      if (!confirmed) throw strongSignInRequired()
+      if (name === 'rotate-keys' && !confirmed) throw strongSignInRequired()
       return { rotated: true }
     }
     return { ...created, invoke, reveal } as typeof created
@@ -115,6 +115,7 @@ export const StepUpChecks: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     confirmed = false
+    asked.length = 0
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Rotate keys' }))
     const shown = within(await within(document.body).findByRole('dialog', { name: 'Rotate keys' }))
@@ -125,5 +126,7 @@ export const StepUpChecks: StoryObj = {
     await userEvent.type(within(step).getByLabelText('Code from your authenticator app'), '123456')
     await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Rotate keys' })).toBeNull())
     expect(asked.filter((entry) => entry === 'call rotate-keys')).toHaveLength(2)
+    // The call before the refused one went through, so it runs once
+    expect(asked.filter((entry) => entry === 'call log-rotation')).toHaveLength(1)
   },
 }

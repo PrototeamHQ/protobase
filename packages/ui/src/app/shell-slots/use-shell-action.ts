@@ -15,6 +15,8 @@ import { useSwitchOrganization } from '../dialogs/flow-switch'
 import { text } from '../pages/messages'
 import { useRefreshPage } from '../pages/use-layout-data'
 import { StepUpDeclined, useStepUp, withStepUp } from '../step-up-prompt'
+import { markRefusedAt } from '../dialogs/refused-calls'
+import { strongSignInMinutes } from '../strong-sign-in'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : text('somethingWrong'))
 
@@ -67,7 +69,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   // `outside`: no dialog is open around the calls, so one the server refuses for want of a strong sign-in asks over the page
   const call = async (calls: CallStep[], answers: FlowAnswers, outside = false): Promise<FlowAnswers> => {
     let reached = answers
-    for (const step of calls) {
+    for (const [index, step] of calls.entries()) {
       const lookup = (path: string) => scopeValue({ ...around, form: reached.form, data: reached.data }, path)
       // A call whose condition fails on what came before it is skipped
       if ('call' in step && !holdsOn(step.when, lookup)) continue
@@ -77,7 +79,12 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
       }
       const send = () => client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
       // A call that says how the flow ends when it fails ends it so, in the app's words
-      const answer = await (outside ? withStepUp(stepUp, action.label, send, asking) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, lookup, error)))
+      const answer = await (outside ? withStepUp(stepUp, action.label, send, asking) : send()).catch((error: unknown) => {
+        if (error instanceof StepUpDeclined) return Promise.reject(error)
+        // In a dialog, which asks the person to confirm it's them, the calls go on from this one once they did
+        if (!outside && strongSignInMinutes(error) !== undefined) markRefusedAt(error, { reached, rest: calls.slice(index) })
+        return endOnFailure(step, lookup, error)
+      })
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached
