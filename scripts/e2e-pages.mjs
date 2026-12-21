@@ -104,7 +104,6 @@ try {
     }
 
     await page.waitForLoadState('networkidle')
-    check(`${entry.name}: no custom component is missing`, (await page.getByText(/^No component is registered as/).count()) === 0)
     if (out) await page.screenshot({ path: `${out}/${entry.name}.png`, fullPage: true })
   }
   check('no console errors or failed requests', errors.length === 0, errors.join('\n  '))

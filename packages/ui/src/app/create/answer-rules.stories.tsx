@@ -68,7 +68,7 @@ export const RulesChecks: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.type(await canvas.findByRole('textbox', { name: /Name/ }), 'web1')
-    await userEvent.type(canvas.getByRole('textbox', { name: /Template/ }), 'ubuntu')
+    await userEvent.type(canvas.getByRole('textbox', { name: /Template/ }), 'standard')
     // Picking a copy empties the template, as each rules the other out
     await userEvent.type(canvas.getByRole('textbox', { name: /Copy of/ }), 'db1')
     expect(canvas.getByRole('textbox', { name: /Template/ })).toHaveValue('')

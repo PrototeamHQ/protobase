@@ -28,7 +28,7 @@ const template = dialogOf(
       function: 'template-steps',
       children: [
         Segmented({ name: 'how', label: 'How to start it', choices: [{ id: 'ai', name: 'Using AI' }, { id: 'cli', name: 'Using CLI' }], defaultValue: 'ai' }),
-        Show({ when: "@form.how = 'ai'", children: [Text({ children: 'Add this address to your AI chat:' }), Text({ children: UrlField({ source: 'connector_url', content: 'Add to Claude' }) }), CopyButton({ value: '{{mcp_url}}', label: 'Copy the MCP server address' })] }),
+        Show({ when: "@form.how = 'ai'", children: [Text({ children: 'Add this address to your AI chat:' }), Text({ children: UrlField({ source: 'connector_url', content: 'Add to your AI chat' }) }), CopyButton({ value: '{{mcp_url}}', label: 'Copy the MCP server address' })] }),
         Show({ when: "@form.how = 'cli'", children: [Text({ children: 'Run this in a terminal:' }), CopyButton({ value: '{{command}}', label: 'Copy the command' })] }),
       ],
     }),
@@ -111,7 +111,7 @@ export const UseTemplate: StoryObj = {
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Use this template' }))
     const dialog = within(await within(document.body).findByRole('dialog', { name: 'Use the Sales template' }))
-    expect(await dialog.findByRole('link', { name: 'Add to Claude' })).toHaveAttribute('href', 'https://chat.example/connectors?url=https%3A%2F%2Fplatform.example%2Fmcp')
+    expect(await dialog.findByRole('link', { name: 'Add to your AI chat' })).toHaveAttribute('href', 'https://chat.example/connectors?url=https%3A%2F%2Fplatform.example%2Fmcp')
     expect(dialog.getByRole('button', { name: 'Copy the MCP server address' })).toBeVisible()
     await userEvent.click(dialog.getByRole('button', { name: 'Using CLI' }))
     expect(await dialog.findByRole('button', { name: 'Copy the command' })).toBeVisible()

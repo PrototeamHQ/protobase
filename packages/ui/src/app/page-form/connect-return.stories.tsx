@@ -31,7 +31,7 @@ const newApp = page(
       children: [
         Input({ name: 'name', label: 'Name', required: true }),
         Input({ name: 'token', label: 'Deploy token', type: 'secret' }),
-        Connect({ name: 'github', function: 'install-url', label: 'Connect the code host', children: Text({ children: 'Installed as {{installation_id}}' }) }),
+        Connect({ name: 'code_host', function: 'install-url', label: 'Connect the code host', children: Text({ children: 'Installed as {{installation_id}}' }) }),
       ],
     }),
   }),
@@ -40,7 +40,7 @@ const newApp = page(
 const Console = () => {
   const [client] = useState(() => {
     // In the browser's own history, so the address it leaves can be checked
-    window.history.replaceState(null, '', '/new-app?plan=team&github=connected&installation_id=42')
+    window.history.replaceState(null, '', '/new-app?plan=team&code_host=connected&installation_id=42')
     // What the page kept as it left for the install page: its answers, but no secret
     stashAnswers('/new-app', place, { name: 'Shop' })
     return fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [newApp.toModel()], rows: { notes: [] } }).client
