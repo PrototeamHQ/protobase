@@ -390,6 +390,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               className="flex flex-col gap-4"
               onSubmit={(event) => {
                 event.preventDefault()
+                // Stayed open on what its calls answered, it has only Close: Enter in an input sends nothing again
+                if (stayed) return
                 void submit()
               }}
             >
