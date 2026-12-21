@@ -26,15 +26,18 @@ export type LogStreamProps = Styled & {
   every?: number
   title?: string | LayoutNode
   emptyText?: string | LayoutNode
-  /** A line under the log while it has not ended, such as "Building: new lines appear as they come." */
+  /** A line under the log from its first answer until it ends, such as "Building: new lines appear as they come." */
   runningText?: string | LayoutNode
   /**
    * Draws the log in a box of its own, capped in height, that scrolls by itself and follows its newest line unless the
    * reader scrolled up: a live log the page scrolls would jump on every new line. Off, the page grows with the log.
    */
   box?: boolean
-  /** `line`: a read that fails says only what the server said, in a red line, in place of a box titled "Could not load". */
-  failure?: 'line'
+  /**
+   * A read that fails says only what the server said, in a red line, in place of a box titled "Could not load": `line`
+   * under the lines read before it, `replace` in their place.
+   */
+  failure?: 'line' | 'replace'
 }
 
 export const LogStream = defineBlock<LogStreamProps>('LogStream', false)
