@@ -72,7 +72,7 @@ export const Checks: StoryObj = {
     expect(body.getByText('The code host refused the repository')).toBeVisible()
     await waitFor(() => expect(body.queryByRole('dialog', { name: 'New app' })).toBeNull())
     expect(calls).toEqual(['create-app', 'connect-repo'])
-    await userEvent.click(body.getByRole('button', { name: 'Open its page' }))
+    await userEvent.click(body.getByRole('link', { name: 'Open its page' }))
     expect(await canvas.findByText('The app a7')).toBeVisible()
   },
 }

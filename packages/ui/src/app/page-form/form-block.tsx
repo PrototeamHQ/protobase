@@ -24,7 +24,8 @@ import { givenAnswers, KeepAnswers } from './kept-answers'
 import { sentBody } from './sent-body'
 import { FormChecks } from './form-checks'
 import { withoutSecrets } from '../dialogs/flow-form'
-import { useNavigationGuard, useRouter } from '../router'
+import { useRouter } from '../router'
+import { useLeaveHold } from './leave-hold'
 import { StashProvider, takeStashedAnswers } from './stashed-answers'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
@@ -103,7 +104,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
       mounted.current = false
     }
   }, [])
-  useNavigationGuard(running, 'input-lost')
+  const leaving = useLeaveHold()
   const [sent, setSent] = useState<Sent>()
   // What its checks find wrong, which holds its button, and whether it was pressed, after which every problem shows
   const [problems, setProblems] = useState(0)
@@ -210,8 +211,10 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
         // The kept files go after the call, and a failure keeps what it answered, so sending them again calls nothing twice
         const afterCall = async (done: Done, files: readonly KeptFile[]) => {
           setRunning(true)
+          leaving.hold()
           const failed = await sendFiles(form, done, files)
           setRunning(false)
+          leaving.free()
           if (!mounted.current) return
           if (failed) return setUnsent({ done, ...failed })
           setUnsent(undefined)
@@ -226,6 +229,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           if (problems > 0 || kept.missing) return
           sending.current = true
           setRunning(true)
+          leaving.hold()
           form.report('sending')
           // In a group that says its refusals in one line, its send holds the group's other buttons
           const shared = failure === 'group' ? group : undefined
@@ -245,6 +249,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             },
           )
           sending.current = false
+          leaving.free()
           shared?.busy?.(false)
           if (!mounted.current) return
           // A send that went through clears what the group said before, and says nothing of its own
