@@ -15,16 +15,24 @@ export type AnchoredAskProps = {
 
 /**
  * A small question over the page, dropped from the button that asks it and aligned to its right edge, as a menu is:
- * it covers what is under it and moves nothing. It closes on Escape and a press outside, and takes focus as it opens.
+ * it covers what is under it and moves nothing. It closes on Escape and a press outside, takes focus as it opens, once,
+ * however often its owner draws again, and gives it back to what held it as it closes.
  */
 export const AnchoredAsk = ({ anchor, title, description, actions, children, onClose }: AnchoredAskProps) => {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const place = useMenuRight(true, anchor, panel)
+  // The owner's latest onClose, read as it closes, so a new one each time it draws binds nothing again
+  const closing = useRef(onClose)
+  closing.current = onClose
   useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     panel.current?.focus()
+    return () => before?.focus()
+  }, [])
+  useEffect(() => {
     const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !(event.target instanceof Node && anchor.current?.contains(event.target))) onClose()
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !(event.target instanceof Node && anchor.current?.contains(event.target))) closing.current()
     }
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', close)
@@ -32,7 +40,7 @@ export const AnchoredAsk = ({ anchor, title, description, actions, children, onC
       document.removeEventListener('mousedown', close)
       document.removeEventListener('keydown', close)
     }
-  }, [anchor, onClose])
+  }, [anchor])
   if (!anchor.current) return null
   return createPortal(
     <div
