@@ -68,9 +68,22 @@ export const frameHeaders = { 'x-frame-options': 'DENY', 'content-security-polic
  */
 export const framePageHeaders = { 'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' } as const
 
+/**
+ * Headers of an SVG, such as the project's favicon: drawn as an icon or an image it runs nothing anyway, and opened by
+ * itself it runs no script either, so a favicon holding one never runs on the app's origin. A host that serves
+ * `public/` itself should send them for its `.svg` files too.
+ */
+export const svgHeaders = { 'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' } as const
+
 const fileResponse = async (root: string, file: string) =>
   new Response(await readFile(file), {
-    headers: { 'content-type': getMimeType(file) ?? 'application/octet-stream', 'cache-control': cacheControl(root, file), ...frameHeaders, ...(folders(root, file)[0] === framesFolder && framePageHeaders) },
+    headers: {
+      'content-type': getMimeType(file) ?? 'application/octet-stream',
+      'cache-control': cacheControl(root, file),
+      ...frameHeaders,
+      ...(folders(root, file)[0] === framesFolder && framePageHeaders),
+      ...(file.toLowerCase().endsWith('.svg') && svgHeaders),
+    },
   })
 
 const isNavigation = (request: Request) => (request.headers.get('accept') ?? '').includes('text/html')

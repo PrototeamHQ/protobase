@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { frameHeaders, serveStaticSite, type StaticSite } from './static-site'
+import { frameHeaders, svgHeaders, serveStaticSite, type StaticSite } from './static-site'
 
 const page = (pathname: string, init: RequestInit = {}) => new Request(`http://local${pathname}`, init)
 const navigation = (pathname: string) => page(pathname, { headers: { accept: 'text/html,application/xhtml+xml' } })
@@ -54,6 +54,8 @@ describe('serveStaticSite', () => {
     const svg = await serveStaticSite(own, page('/favicon.ico'))
     expect(svg.headers.get('content-type')).toContain('image/svg+xml')
     expect(await svg.text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    // Opened by itself, by either path, the favicon runs no script it holds
+    for (const at of ['/favicon.ico', '/protobase.favicon.svg']) expect((await serveStaticSite(own, page(at))).headers.get('content-security-policy')).toBe(svgHeaders['content-security-policy'])
 
     await writeFile(path.join(own.publicDir, 'protobase.icon-512.png'), 'png')
     const png = await serveStaticSite(own, page('/favicon.ico'))
