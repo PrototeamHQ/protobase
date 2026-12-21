@@ -58,6 +58,6 @@ export default defineConfig({
 PROTOBASE_SERVER_PLUGINS=@acme/badges,/srv/plugins/guest-access.mjs
 ```
 
-Each entry is a package of the project, such as `@acme/review-tools` or `@acme/review-tools/server`, or the absolute path of a module. The variable's entries get no settings. Each runs once, where it is first listed, so the config's settings stay. An entry that is neither, or a module whose default export is no `defineServerPlugin(...)`, stops startup.
+Each entry is a package of the project, such as `@acme/review-tools` or `@acme/review-tools/server`, or the absolute path of a module. The variable's entries get no settings. Each runs once, where it is first listed, so the config's settings stay. `protobase serve <bundle>` takes a package from the bundle, else one installed where the server runs. A package found in neither, or a module whose default export is no `defineServerPlugin(...)`, stops startup.
 
 The plugins run in that order, and what they add joins the app's own config in the same order: the app's views, pages and functions first, then the first plugin's, then the next.
