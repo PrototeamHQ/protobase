@@ -55,9 +55,11 @@ const cacheControl = (root: string, file: string) => {
 
 /**
  * Headers that keep every page of the UI out of other sites' frames, so none can put a click on a page of the app,
- * such as Allow on the connect page, under its own. A host that serves `public/` itself should send them too.
+ * such as Allow on the connect page, under its own, and that let the page load no frame of its own but those it writes
+ * itself (`srcdoc`), so a frame element's code cannot leave its checked page for another that the app would take as it.
+ * A host that serves `public/` itself should send them too.
  */
-export const frameHeaders = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" } as const
+export const frameHeaders = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; frame-src 'none'" } as const
 
 /**
  * Headers of a frame element's page, which the app reads as data and draws in a sandboxed frame of its own: opened

@@ -43,9 +43,9 @@ describe('serveStaticSite', () => {
     for (const request of [page('/assets/index-abc123.js'), page('/'), navigation('/-/connect')]) {
       const response = await serveStaticSite(site, request)
       expect(response.headers.get('x-frame-options')).toBe('DENY')
-      expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+      expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
-    expect(frameHeaders).toEqual({ 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" })
+    expect(frameHeaders).toEqual({ 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; frame-src 'none'" })
   })
 
   it('answers /favicon.ico with the app\'s favicon, or its PNG icon when it has one', async () => {
@@ -107,7 +107,7 @@ describe('serveStaticSite', () => {
     expect((await serveStaticSite(withShell, page('/assets/index-abc123.js'))).status).toBe(404)
     expect(await (await serveStaticSite(withShell, page('/plugins/app/plugin.json'))).text()).toBe('{"name":"app"}')
     for (const request of [page('/'), navigation('/-/connect'), page('/plugins/app/plugin.json')]) {
-      expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+      expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
   })
 
