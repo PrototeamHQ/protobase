@@ -25,6 +25,10 @@ export type LogStreamProps = Styled & {
   query?: Record<string, string | number | boolean | null>
   every?: number
   title?: string | LayoutNode
+  /** The level of its title's heading, 3 by default; 2 for a log that heads a part of the page of its own, such as a build's. */
+  titleLevel?: 2 | 3
+  /** With `box`, the box's name to a screen reader, such as `build-log`; its title, else its function's name, without it. */
+  boxLabel?: string
   emptyText?: string | LayoutNode
   /** A line under the log from its first answer until it ends, such as "Building: new lines appear as they come." */
   runningText?: string | LayoutNode
