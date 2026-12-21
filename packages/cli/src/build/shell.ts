@@ -16,6 +16,7 @@ import { moveSourceMaps } from './source-maps'
 import { shellCodeSplitting } from './shell-chunks'
 import { pinnedNative } from '../mobile/pinned-packages'
 import { firstPartyCode } from './first-party-code'
+import { internalClientPlugin } from './internal-client'
 
 /** What a shell folder holds beside its files: the `ShellManifest`. */
 export const shellManifestFile = 'protobase.shell.json'
@@ -54,8 +55,9 @@ const shellIdentity = async (): Promise<BundleShell> => {
  * their own, which index.html's import map names. With `sourceMapsDir`, each script ends with a `//# debugId=` comment
  * and names no map, and its source map, carrying the same debug id, goes to the same place under `sourceMapsDir`. The
  * start loads react, vendor and app chunks and the pages load lazily (./shell-chunks), so an update mostly downloads only the app's code.
+ * With `internalClient`, the module of the hosting platform's own client code is bundled in (./internal-client).
  */
-export const buildShell = async (outDir: string, sourceMapsDir?: string) => {
+export const buildShell = async (outDir: string, sourceMapsDir?: string, internalClient?: string) => {
   const sourceMaps = sourceMapsDir !== undefined
   // Vite builds for a NODE_ENV that is already set (vitest sets `test`, a .env may set `development`), and React then
   // ships its development build; the shell is always a production build.
@@ -68,7 +70,7 @@ export const buildShell = async (outDir: string, sourceMapsDir?: string) => {
     mode: 'production',
     publicDir: false,
     logLevel: 'warn',
-    plugins: [themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
+    plugins: [internalClientPlugin(internalClient), themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
     // Web workers are builds of their own, which take the source maps from `build` but not the output's debug ids.
     worker: { rolldownOptions: { output: { sourcemapDebugIds: sourceMaps } } },
     build: { outDir, emptyOutDir: true, chunkSizeWarningLimit: 4096, sourcemap: sourceMaps && 'hidden', rolldownOptions: { output: { sourcemapDebugIds: sourceMaps, codeSplitting: shellCodeSplitting } } },
@@ -98,11 +100,11 @@ export const installedShellDir = path.extname(uiEntry) === '.js' ? prebuiltShell
 
 /**
  * The shell `protobase build` copies into a bundle, with its source maps' folder when `sourceMaps` asks for them: the
- * prebuilt one of the installed @protobase/ui, or, when the CLI runs from this repository's sources, one built from
- * them into the `scratch` folder, so it is never older than the code.
+ * prebuilt one of the installed @protobase/ui, or one built into the `scratch` folder when the CLI runs from this
+ * repository's sources, so it is never older than the code, or when `internalClient` names client code to bundle in.
  */
-export const shellForBuild = async (sourceMaps: boolean): Promise<{ dir: string; sourceMapsDir?: string; shell: BundleShell; scratch?: string }> => {
-  if (installedShellDir) {
+export const shellForBuild = async (sourceMaps: boolean, internalClient?: string): Promise<{ dir: string; sourceMapsDir?: string; shell: BundleShell; scratch?: string }> => {
+  if (installedShellDir && internalClient === undefined) {
     if (sourceMaps && !existsSync(prebuiltShellSourceMapsDir)) throw new Error(`The installed @protobase/ui ships no source maps of its shell (${prebuiltShellSourceMapsDir}); install a version that does, or build without --source-maps`)
     const { native: _, ...shell } = await readShell(installedShellDir)
     return { dir: installedShellDir, ...(sourceMaps && { sourceMapsDir: prebuiltShellSourceMapsDir }), shell }
@@ -110,5 +112,5 @@ export const shellForBuild = async (sourceMaps: boolean): Promise<{ dir: string;
   const scratch = await mkdtemp(path.join(tmpdir(), 'protobase-shell-'))
   const dir = path.join(scratch, 'shell')
   const sourceMapsDir = sourceMaps ? path.join(scratch, 'source-maps') : undefined
-  return { dir, ...(sourceMapsDir && { sourceMapsDir }), shell: await buildShell(dir, sourceMapsDir), scratch }
+  return { dir, ...(sourceMapsDir && { sourceMapsDir }), shell: await buildShell(dir, sourceMapsDir, internalClient), scratch }
 }

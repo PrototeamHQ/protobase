@@ -7,6 +7,8 @@ import { browserLocale } from '../locale/active-locale'
 import { loadTexts } from '../locale/messages'
 import { cachedMeta } from '../data/start-cache/cached-meta'
 import { openStartCache } from '../data/start-cache/open-start-cache'
+import internalClient from 'virtual:protobase-internal-client'
+import { InternalClientProvider } from '../internal/internal-client'
 import { App } from './app'
 import { preloadPages } from './lazy-routes'
 import { judgesFirstFrame, showFirstFrame } from './first-frame'
@@ -45,7 +47,10 @@ void openStartCache().then(async (startCache) => {
   await Promise.all([texts, ...(meta?.locale ? [loadTexts(meta.locale).catch(() => undefined)] : []), ...(meta ? [preloadPages()] : [])])
   const app = (
     <StrictMode>
-      <App baseUrl={`${pageApiOrigin() ?? ''}/api/v1`} socketOrigin={pageSocketOrigin()} locale={locale} nativeBridge={nativeBridge} startCache={startCache} />
+      {/* The client code the build bundled into the shell, an empty module unless the hosting platform named one */}
+      <InternalClientProvider value={internalClient}>
+        <App baseUrl={`${pageApiOrigin() ?? ''}/api/v1`} socketOrigin={pageSocketOrigin()} locale={locale} nativeBridge={nativeBridge} startCache={startCache} />
+      </InternalClientProvider>
     </StrictMode>
   )
   if (judgesFirstFrame(window)) return showFirstFrame(root, app)

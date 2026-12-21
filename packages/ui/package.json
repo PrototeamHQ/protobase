@@ -20,6 +20,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./frame": "./src/frame.ts",
+    "./internal": "./src/internal/index.ts",
     "./frame.css": "./src/frame.css",
     "./theme.css": "./src/theme.css",
     "./styles.css": "./src/styles.css"
@@ -37,6 +38,7 @@
     "exports": {
       ".": "./dist/index.js",
       "./frame": "./dist/frame.js",
+      "./internal": "./dist/internal/index.js",
       "./frame.css": "./dist/frame.css",
       "./theme.css": "./dist/theme.css",
       "./styles.css": "./dist/styles.css"

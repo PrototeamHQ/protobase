@@ -133,24 +133,25 @@ devServerOptions(program.command('dev').description('Serve the admin app and API
 
 program
   .command('build')
-  .description('Build the deploy bundle of the project in the current directory: its config module, the admin app with the project\'s UI as a plugin, and the manifest')
+  .description('Build the deploy bundle of the project in the current directory: its config module, the admin app and the manifest')
   .option('--out <dir>', 'output folder', 'dist')
   .option('--bun', "have Bun's bundler write the config module, for a bundle only Bun serves (needs bun on PATH)", false)
   .option('--extend <dir>', 'merge the protobase.config.ts in this folder before the project\'s, repeatable', collect, [])
   .option('--source-maps', 'end each script with a //# debugId= comment and write its source map, carrying the same id, beside it', false)
   .option('--strict', 'fail on what it otherwise warns of in the pages, such as a name a nearer record shadows', false)
   .action(async (opts) => {
-    const [{ buildDeployBundle }, { manifestFile }, { resolveExtensions }, { writeProjectTypes }, { readSigningKey }] = await Promise.all([
+    const [{ buildDeployBundle }, { manifestFile }, { resolveExtensions }, { writeProjectTypes }, { readSigningKey }, { internalClientEntry }] = await Promise.all([
       import('./build/deploy-bundle'),
       import('./bundle/manifest'),
       import('./project/extensions'),
       import('./project/project-types'),
       import('@protobase/server/mobile-release'),
+      import('./build/internal-client'),
     ])
     const extensions = resolveExtensions(opts.extend)
     await writeProjectTypes(process.cwd())
     const onWarning = (message: string) => process.stderr.write(`warning: ${message}\n`)
-    const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env) })
+    const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env), internalClient: internalClientEntry(process.env) })
     const packages = manifest.nodeModules ? `, ${manifest.nodeModules}/` : ''
     out(`built ${opts.out}: ${manifest.server}${packages}, ${manifest.public}/ and ${manifestFile} (api ${manifest.api.join(', ')})\n`)
   })

@@ -25,6 +25,7 @@ import { useSignInAddress } from './use-sign-in-address'
 import { readInvitationLink, withoutInvitationLink } from '../organizations/invitation-link'
 import { InvitationPage } from '../organizations/invitation-page'
 import { HoldSplash } from '../app/splash-hold'
+import { InternalBeforeSignIn } from '../internal/before-sign-in'
 import { SignedOutNoticesProvider } from './signed-out-notices'
 import { RedeemCode } from './redeem-code'
 import { text } from './messages'
@@ -94,7 +95,9 @@ const GatedPage = ({ workspace, children }: { workspace: string | undefined; chi
   const page = useAuthPage(workspace, children)
   return (
     <RedeemCode>
-      <SignedOutNoticesProvider>{page}</SignedOutNoticesProvider>
+      <SignedOutNoticesProvider>
+        <InternalBeforeSignIn>{page}</InternalBeforeSignIn>
+      </SignedOutNoticesProvider>
     </RedeemCode>
   )
 }
