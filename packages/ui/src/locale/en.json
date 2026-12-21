@@ -2485,22 +2485,6 @@
     "tryAgain": "Try again",
     "close": "Close"
   },
-  "plugins": {
-    "loading": "Loading",
-    "pluginsOff": "Plugins off",
-    "pluginOff": "The plugin {plugin} is off: {reason}.",
-    "dismiss": "Dismiss",
-    "answered": "its plugin.json answered {status}",
-    "couldNotLoad": "it could not be loaded: {reason}",
-    "notObject": "its plugin.json is not an object",
-    "noName": "its plugin.json names no plugin",
-    "noApi": "its plugin.json names no plugin API",
-    "badVersions": "its plugin.json names Protobase versions that are no text",
-    "noUses": "its plugin.json does not say what it uses from Protobase; rebuild it with protobase build-plugin",
-    "noModule": "its plugin.json names no module",
-    "badStylesheet": "its plugin.json names a stylesheet that is no URL",
-    "badVersion": "its plugin.json has a version that is no text"
-  },
   "roles": {
     "couldNotReadRoles": "Could not read your roles",
     "couldNotSwitch": "Could not switch the role"

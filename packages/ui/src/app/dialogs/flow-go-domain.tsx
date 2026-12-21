@@ -2,7 +2,7 @@
 import { Dialog, Errors, Input, compileReadPlan, dialog, type DialogModel } from '@protobase/layout'
 import type { ActionModel, ResourceModel } from '@protobase/schema'
 
-// Flows of invoices for the stories, as an app without a UI plugin writes them: a payout whose call refuses a wrong PIN
+// Flows of invoices for the stories, as an app writes them in its config: a payout whose call refuses a wrong PIN
 // with a plain 422 and then goes to the company it names, and flows that go where a call's answer says.
 
 const pinTree = dialog(

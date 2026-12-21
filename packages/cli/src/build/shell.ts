@@ -11,7 +11,7 @@ import { faviconLink } from '../project/favicon-link'
 import { themeLink } from '../project/theme-link'
 import { serviceWorker } from '../project/service-worker'
 import { serviceWorkerFile } from './service-worker-code'
-import { readPackageJson, type PackageJson } from './packages/package-dir'
+import { readPackageJson } from './packages/package-dir'
 import { moveSourceMaps } from './source-maps'
 import { shellCodeSplitting } from './shell-chunks'
 import { pinnedNative } from '../mobile/pinned-packages'
@@ -39,11 +39,9 @@ export const prebuiltShellDir = path.join(uiPackageDir, 'dist', 'shell')
  */
 export const prebuiltShellSourceMapsDir = path.join(uiPackageDir, 'dist', 'shell-source-maps')
 
-type UiPackageJson = PackageJson
-
-// The Protobase version and plugin API of the @protobase/ui the CLI builds the shell from, built now.
+// The Protobase version of the @protobase/ui the CLI builds the shell from, built now.
 const shellIdentity = async (): Promise<BundleShell> => {
-  const ui = (await readPackageJson(uiPackageDir)) as UiPackageJson
+  const ui = await readPackageJson(uiPackageDir)
   if (!ui.version) throw new Error(`${uiPackageDir} names no version`)
   return { protobase: ui.version, paths: shellPaths, builtAt: Date.now() }
 }

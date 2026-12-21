@@ -21,7 +21,6 @@ export { navMarkFields, navRecentErrors, statusTones, defaultRecentLimit } from 
 export { navStartErrors } from './nav-start'
 export { bottomBarFor } from './bottom-bar'
 export { encodeKey, decodeKey } from './keys'
-export { inRange, pluginProblem, type PluginHost, type PluginRequirement } from './plugin-version'
 export { missingCapabilities, type PluginCapabilities } from './plugin-capabilities'
 export { redactSecrets } from './redact-secrets'
 export { firstPartyCodeKey } from './first-party-code'

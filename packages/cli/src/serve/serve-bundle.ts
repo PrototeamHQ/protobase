@@ -12,8 +12,7 @@ import { loadBundle } from './load-bundle'
 import { closeOnSignals } from './signals'
 
 // Loads the config module of a bundle from `protobase build`, which has its manifest beside it, and serves it until
-// SIGTERM or SIGINT; `/meta` names the plugins the manifest lists. With a DSN
-// set, its 500s and crashes go to the error tracker, those thrown in the bundle's own code as the app's.
+// SIGTERM or SIGINT; `/meta` names the icons and frames the manifest lists. With a DSN set, its 500s and crashes go to the error tracker, those thrown in the bundle's own code as the app's.
 export const serveBundle = async (file: string, env: Record<string, string | undefined>, out: (text: string) => void, site?: ServedSite) => {
   const serveEnv = readServeEnv(env)
   checkBundleManifest(file)

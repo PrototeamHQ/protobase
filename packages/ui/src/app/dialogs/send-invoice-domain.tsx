@@ -3,7 +3,7 @@ import { ApiError, type InvokeOptions } from '@protobase/client'
 import { Dialog, Errors, Field, FunctionData, Input, Segmented, Select, Show, Text, Trans, compileReadPlan, dialog, type DialogModel } from '@protobase/layout'
 import type { ActionModel, FlowStep, ResourceModel } from '@protobase/schema'
 
-// A send dialog for the stories and tests: Send and Send again of an invoice, as an app without a UI plugin writes them.
+// A send dialog for the stories and tests: Send and Send again of an invoice, as an app writes them in its config.
 // Its preview answers what would go out, from the address chosen, and the send refuses a From address the sender may
 // not use and a To address that is none.
 

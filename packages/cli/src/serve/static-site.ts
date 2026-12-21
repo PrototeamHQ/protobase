@@ -46,7 +46,7 @@ const fileFor = async (publicDir: string, pathname: string) => {
 
 const folders = (root: string, file: string) => path.relative(root, file).split(path.sep).slice(0, -1)
 
-// Vite names everything under an assets/ folder by its content hash, the shell's and each plugin's, and the build
+// Vite names everything under an assets/ folder by its content hash, the shell's, and the build
 // each frame's page in frames/, so it never changes; the rest is revalidated.
 const cacheControl = (root: string, file: string) => {
   const [top] = folders(root, file)

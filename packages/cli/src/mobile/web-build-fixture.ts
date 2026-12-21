@@ -12,7 +12,7 @@ export const bundleManifest = (time: { builtAt?: number } = {}) => ({
   spa: 'index.html',
   plugins: [],
   theme: 'protobase.theme.css',
-  shell: { protobase: '0.14.2', pluginApi: 1, paths: ['index.html'] },
+  shell: { protobase: '0.14.2', paths: ['index.html'] },
 })
 
 /** A stand-in for protobase build: a bundle of a manifest and an index.html, built at `builtAt` when given. */

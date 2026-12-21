@@ -8,15 +8,9 @@ import type { relayAppPart } from '../relay/app-entry'
 export const manifestFile = 'protobase.bundle.json'
 
 /**
- * A plugin the bundle carries under `public`: the project's own UI (`app`) or an `--extend` folder's. `path` is its
- * plugin.json inside `public`; `api` is the plugin API it is built for, `protobase` the Protobase versions its author
- * names, if any, and `fields` the field types it provides with the storage types each shows.
- */
-
-/**
- * The prebuilt app the bundle's `public` holds a copy of: the Protobase version and plugin API it is, and the paths
- * that are its files, and when it was built (ms; a shell built before it names none). A host that has a shell of its
- * own serves those paths from it instead, when every plugin of the bundle loads in it.
+ * The prebuilt app the bundle's `public` holds a copy of: the Protobase version it is, the paths that are its
+ * files, and when it was built (ms; a shell built before it names none). A host that has a shell of its own serves
+ * those paths from it instead.
  */
 export type BundleShell = { protobase: string; paths: string[]; builtAt?: number }
 
