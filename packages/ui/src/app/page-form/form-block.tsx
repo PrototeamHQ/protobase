@@ -16,7 +16,7 @@ import { useActionGroup } from '../pages/action-outcome'
 import { DensityProvider } from '../../primitives/density'
 import { useHolds } from '../state/state-reads'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
-import { useFlowGo } from '../dialogs/flow-go'
+import { GoRefused, useFlowGo } from '../dialogs/flow-go'
 import { holdsOn } from '../dialogs/flow-steps'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { usePageParamValues, usePageParamsIfAny } from '../pages/page-params'
@@ -26,7 +26,7 @@ import { FormChecks } from './form-checks'
 import { withoutSecrets } from '../dialogs/flow-form'
 import { useRouter } from '../router'
 import { useLeaveHold } from './leave-hold'
-import { formPlace, StashProvider, takeStashedAnswers } from './stashed-answers'
+import { formPlace, StashProvider, takeStashedAnswers, useStashSection } from './stashed-answers'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useSetOpen } from '../state/page-state'
@@ -79,7 +79,8 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
   const { path: pagePath } = useRouter()
   const auth = useOptionalAuth()
   const around = useLayoutRecord()
-  const place = formPlace({ at, form: String(call ?? create ?? ''), ...(around && { record: JSON.stringify(around.key) }), ...(auth?.state.kind === 'signed-in' && { user: auth.state.user.id }) })
+  const section = useStashSection()
+  const place = formPlace({ at, ...(section !== undefined && { section }), form: String(call ?? create ?? ''), ...(around && { record: JSON.stringify(around.key) }), ...(auth?.state.kind === 'signed-in' && { user: auth.state.user.id }) })
   const [given] = useState(() => {
     // A record's key comes back as its resource's key field holds it: a whole number as one, a bigint as text, as the API
     // gives it, which no number could hold exactly
@@ -226,9 +227,17 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
           setRunning(false)
           leaving.free()
           if (!mounted.current) return
+          form.report('sent')
           if (failed) return setUnsent({ done, ...failed })
           setUnsent(undefined)
-          finish(done)
+          try {
+            finish(done)
+          } catch (error) {
+            // A place its go may not lead to fails the form in the app's words
+            if (!(error instanceof GoRefused)) throw error
+            form.fail(failureErrors(error))
+            form.report('failed')
+          }
         }
         const onSubmit = async (element: HTMLFormElement) => {
           if (sending.current) return
@@ -236,7 +245,8 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
           if (form.busy) return
           // A refused answer takes the focus, as the browser's own check moves it to the first field it refuses
           if (!form.check()) return void requestAnimationFrame(() => element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
-          if (problems > 0 || kept.missing) return
+          // A read's refusal, such as of its file, holds a ChoiceButton's press as it holds the form's own button
+          if (form.refused || problems > 0 || kept.missing) return
           sending.current = true
           setRunning(true)
           leaving.hold()
@@ -269,9 +279,9 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
           // A send that went through clears what the group said before, and says nothing of its own
           shared?.ran?.({ label: '', quiet: true })
           // It sends once until its kept files went too, `@form.sending` holding meanwhile, so a second press calls nothing
-          await afterCall(done, [...kept.files.values()])
-          sending.current = false
-          if (mounted.current) form.report('sent')
+          await afterCall(done, [...kept.files.values()]).finally(() => {
+            sending.current = false
+          })
         }
         const finish = (done: Done) => {
           // A form an Open showed goes back to it once sent, and the page reads again, so what it changed shows there, such as
