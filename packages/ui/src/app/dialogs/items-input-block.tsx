@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { functionItemsOf, scopeValue, type ItemsInputProps, type ValueScope } from '@protobase/layout'
 import { fillText, flowBody, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
@@ -82,18 +82,23 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   const prefix = (index: number) => `${outer}${props.name}.${index}.`
   // Items new to the list start ticked when it says they do. Items read with another query are other items, which
   // start afresh: no tick, block or answer of the items before them carries over by place
+  // Items a slot gives are another list unless they are the ones before, grown
+  const before = useRef<string[]>([])
+  const listedNow = items.map((item) => JSON.stringify(item))
+  const grown = before.current.every((item, at) => listedNow[at] === item)
   useLayoutEffect(() => {
-    const fresh = readOf !== seenOf
+    const fresh = readOf !== seenOf || !grown
+    before.current = listedNow
     const from = fresh ? 0 : seen
+    // Each row says itself whether it can be ticked, from its own item, so what was blocked is left for them to say
     if (fresh) {
       setSeenOf(readOf)
-      setBlocked(new Set())
       for (const name of Object.keys(form?.values ?? {})) if (name.startsWith(`${outer}${props.name}.`)) form?.clear(name)
     } else if (items.length <= from) return
     const added = props.ticked === true ? items.slice(from).map((_, index) => from + index) : []
     setTicked((known) => new Set([...(fresh ? [] : known), ...added]))
     setSeen(items.length)
-  }, [items.length, readOf])
+  }, [items.length, readOf, grown])
   const picking = props.pick !== false
   const value = items.flatMap((item, index) => ((ticked.has(index) || !picking) && !blocked.has(index) ? [{ ...item, ...itemValues(form?.values ?? {}, prefix(index)) }] : []))
   const valueKey = JSON.stringify(value)
