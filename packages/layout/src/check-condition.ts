@@ -101,7 +101,7 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
   // is quoted, so neither is mistaken for the other
   const compared = scopeComparisonProblems(parsed.ast, (name) => {
     const resolved = resolveScopePath(name, { models: input.models, scope: input.scope, params: input.params, mode: 'relations' })
-    return resolved.ok && resolved.kind === 'field'
+    return resolved.ok && (resolved.kind === 'field' || resolved.kind === 'item')
   })
   problems.push(...compared.problems)
   const bareValues = compared.named

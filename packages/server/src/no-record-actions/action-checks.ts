@@ -1,4 +1,4 @@
-import { dialogFindings, flowStepProblems, isReaderPath, parseCondition, type DialogModel, type PageCheckInput } from '@protobase/layout'
+import { dialogFindings, flowStepProblems, isReaderPath, parseCondition, scopeComparisonProblems, type DialogModel, type PageCheckInput } from '@protobase/layout'
 import type { ActionModel, ActionRun, FlowStep, ResourceModel } from '@protobase/schema'
 import { addressErrors, addressPlaceholders, templatePlaceholders } from '@protobase/schema/internal'
 import { switchStepProblems } from '../switch-steps'
@@ -27,6 +27,8 @@ const whenProblems = (when: string | undefined, data: ReadonlySet<string>, kind:
   if (when === undefined) return []
   const parsed = parseCondition(when)
   if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
+  const compared = scopeComparisonProblems(parsed.ast, () => kind.items, (path) => isReaderPath(path) || readsData(path, data))
+  if (compared.problems.length > 0) return compared.problems
   const other = parsed.paths.filter((path) => !isReaderPath(path) && !readsData(path, data) && !(kind.items && !path.startsWith('@')))
   if (other.length > 0 || /\bnow\s*\(/.test(when) || when.includes('{{')) {
     return [`"when" names ${other.length > 0 ? other.map((path) => `"${path}"`).join(', ') : 'the time or a slot'}, but ${kind.what} is on no record: its condition reads only @user.*, @session.*, reads as @data.<name>.<key>${kind.items ? ' and the item it is placed in' : ''}`]

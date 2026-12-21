@@ -118,12 +118,13 @@ const swapped: Readonly<Record<string, string>> = { '=': '=', '!=': '!=', '<': '
 /**
  * What every condition check says of a scope path compared with a bare name (`scopeComparisons`), its advice in the
  * condition's own operator: `null` is no value, so whether there is one is asked with `:*`; a field of the record
- * (`isField`) goes first; any other name is a text, which is quoted. Gives each name it spoke of, which the caller
- * checks no further.
+ * or a key of the item around it (`isField`) goes first; any other name is a text, which is quoted. A scope path the
+ * place does not read (`reads`) is the caller's to name, as no order of the two sides holds there. Gives each name it
+ * spoke of, which the caller checks no further.
  */
-export const scopeComparisonProblems = (ast: unknown, isField: (name: string) => boolean) => {
+export const scopeComparisonProblems = (ast: unknown, isField: (name: string) => boolean, reads: (path: string) => boolean = () => true) => {
   const compared = scopeComparisons(ast)
-  const problems = compared.map(({ left, op, right }) => {
+  const problems = compared.filter(({ left }) => reads(left)).map(({ left, op, right }) => {
     if (right === 'null') return `"when" compares ${left} with null, which is no value; ask whether it holds one with ${op === '!=' ? `${left}:*` : `NOT ${left}:*`}`
     const field = isField(right)
     if (field && swapped[op]) return `"when" compares ${left} with the text "${right}", not the field ${right}; write the field first, as ${right} ${swapped[op]} ${left}, or quote the text, as ${left} ${op} '${right}'`

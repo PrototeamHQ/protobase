@@ -33,6 +33,12 @@ describe('checkBlockActions', () => {
     }
   })
 
+  it('refuses a condition that compares the reader with a bare name, which is read as text', () => {
+    const held = (when: string) => view<typeof apps>('apps').layout(() => [l.blocks(tree, { actions: (a) => [a.flow('cancel_plan', { label: 'Cancel plan', when, steps: [{ call: 'cancel-plan' }] })] })]).toModel()
+    expect(() => checkBlockActions([held('@user.id = owner')], input)).toThrow('write the field first, as owner = @user.id')
+    for (const when of ['owner = @user.id', "@user.roles:'admin'", "state = 'open'"]) expect(() => checkBlockActions([held(when)], input)).not.toThrow()
+  })
+
   it('refuses one that calls a function the app does not have, or asks first', () => {
     const written = view<typeof apps>('apps')
       .layout(() => [l.blocks(tree, { actions: (a) => [a.flow('cancel_plan', { label: 'Cancel plan', confirm: 'Sure?', steps: [{ call: 'stop-plan' }] })] })])

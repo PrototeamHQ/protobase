@@ -1,5 +1,5 @@
 import { parseCondition } from './condition'
-import { scopeComparisonProblems } from './condition-reader'
+import { isReaderPath, scopeComparisonProblems } from './condition-reader'
 import type { FlowStep, ResourceModel } from '@protobase/schema'
 import { bodyPaths, parseTemplatePath, stepPaths } from '@protobase/schema/internal'
 import type { DialogModel } from './dialog'
@@ -16,6 +16,7 @@ const fieldError = (path: string, name: string | undefined, model: ResourceModel
 }
 
 const pathError = (path: string, model: ResourceModel | undefined, inputs: ReadonlySet<string>, data: ReadonlySet<string>, spent: ReadonlySet<string>, items = false, root = model) => {
+  if (isReaderPath(path)) return `"{{${path}}}" reads what the session says of the reader, which a flow does not have`
   const parsed = parseTemplatePath(path)
   if (!parsed) return `"{{${path}}}" holds no path`
   if (parsed.kind === 'context') {
@@ -75,7 +76,8 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
     if (when === undefined) return []
     const parsed = parseCondition(when)
     if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
-    const compared = scopeComparisonProblems(parsed.ast, (name) => pathError(name, model, inputs, data, spent, items, root) === undefined)
+    const reads = (path: string) => pathError(path, model, inputs, data, spent, items, root) === undefined
+    const compared = scopeComparisonProblems(parsed.ast, reads, reads)
     return [...compared.problems, ...parsed.paths.filter((path) => !compared.named.has(path)).flatMap((path) => pathError(path, model, inputs, data, spent, items, root) ?? []).map((error) => `"when": ${error}`)]
   }
   return steps.flatMap((step, index) => {

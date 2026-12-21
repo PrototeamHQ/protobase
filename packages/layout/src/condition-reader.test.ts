@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { Match, Page, RecordCard, Show, Switch } from './blocks'
 import { conditionFindings, conditionProblems } from './check-condition'
 import { flowStepProblems } from './flow-steps'
-import { Input } from './form-inputs'
+import { ChoiceButton, FunctionData, Input } from './form-inputs'
+import { FieldItems, RecordRepeater } from './list-blocks'
 import { Form } from './page-form'
 import { pageProblems } from './check-page'
 import { evaluateCondition, parseCondition, type Condition } from './condition'
@@ -99,9 +100,24 @@ describe('a scope path where a value is filled', () => {
     expect(conditionProblems('@user.id = assignee_id', 'tasks', { tasks })).toEqual(['"when" compares @user.id with the text "assignee_id", not the field assignee_id; write the field first, as assignee_id = @user.id, or quote the text, as @user.id = \'assignee_id\''])
     expect(conditionProblems('@user.organization_id != organizationId', 'tasks', { tasks }, () => false, { own: true })[0]).toContain('write the field first, as organizationId != @user.organization_id')
     expect(conditionProblems("assignee_id = @user.id", 'tasks', { tasks })).toEqual([])
-    expect(flowStepProblems([{ call: 'check', when: '@user.id = assignee_id' }], tasks, [], () => true)[0]).toContain('write the field first, as assignee_id = @user.id')
+    expect(flowStepProblems([{ call: 'check', when: '@root.organizationId = assignee_id' }], tasks, [], () => true)[0]).toContain('write the field first, as assignee_id = @root.organizationId')
+    // A flow reads nothing of the reader, so neither order would hold: it says that alone
+    expect(flowStepProblems([{ call: 'check', when: '@user.id = assignee_id' }], tasks, [], () => true)).toEqual(['step 1: "when": "{{@user.id}}" reads what the session says of the reader, which a flow does not have'])
     const tree = Page({ title: 'x', children: RecordCard({ resource: 'tasks', recordKey: '1', children: Form({ call: 'move', submit: 'Move', submitDisabled: '@form.to = organizationId', children: Input({ name: 'to', label: 'To' }) }) }) })
     expect(pageProblems({ name: 'x', title: 'x', tree }, { models: { tasks }, actions: () => new Set() }).join('\n')).toContain('submitDisabled: "when" compares @form.to with the text "organizationId", not the field organizationId')
+  })
+})
+
+describe('a scope path compared with a key of the row around it', () => {
+  const plans = (disabled: string) => {
+    const tree = Page({ title: 'Plans', children: Form({ submit: 'Choose', call: 'choose', children: [Input({ name: 'plan', label: 'Plan' }), FunctionData({ name: 'plans', function: 'plans', children: FieldItems({ source: 'plans', children: RecordRepeater({ children: ChoiceButton({ name: 'plan', value: '{{id}}', label: 'Choose', disabled }) }) }) })] }) })
+    return pageProblems({ name: 'plans', title: 'Plans', tree }, { models: {}, actions: () => new Set() })
+  }
+
+  it('is told to go last, as the key would be read as text, and starts written so or quoted', () => {
+    expect(plans('@form.plan = id').join('\n')).toContain('write the field first, as id = @form.plan')
+    expect(plans('id = @form.plan')).toEqual([])
+    expect(plans("@form.plan = 'free'")).toEqual([])
   })
 })
 
