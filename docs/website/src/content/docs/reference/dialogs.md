@@ -53,6 +53,7 @@ A dialog asks only for a line of text, an email address, a number, a date, a cho
 | `holdCancel` | `true` holds **Cancel** while its calls run, for a dialog that must not close mid-save; by default it stays usable. Esc still closes it. |
 | `closeButton` | `true` draws an × in its header that closes it, named **Close**, as a phone's sheet has. |
 | `initialFocus` | `close` puts focus on that × as it opens, in place of its first input, and draws the × too; `none` leaves focus where it was. |
+| `opensAfterRead` | `true` opens it once its function reads answered, so it shows filled in, rather than opening first and filling in as they answer. |
 | `holdClose` | `true` holds it while its calls run: Esc and a press outside do nothing, and **Cancel** is held, such as a move that must not be left half done. |
 | `stays` | Stays open once its calls ran, with **Close** alone, so what it holds can say how they went, such as `<Show when="@form.sent">The move is on its way.</Show>`. A condition over what the flow's calls answered stays only while it holds, such as `stays="@data.change.unchanged = true"` for a plan change that left the app as it was, and the dialog reads the answer as `@action.<flow>.answer.<call>`, such as `{{@action.upgrade.answer.change.reason}}`; else the flow ends as without it. |
 

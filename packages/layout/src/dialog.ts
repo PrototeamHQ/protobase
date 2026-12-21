@@ -51,6 +51,8 @@ export type DialogProps = {
   initialFocus?: 'close' | 'none'
   /** Holds it while its calls run: Esc and a press outside do nothing, and Cancel is held, as a move that must not be left half done. */
   holdClose?: boolean
+  /** Opens once its function reads answered, as a dialog that shows the server it was read from, rather than opening first and filling in. */
+  opensAfterRead?: boolean
   children?: LayoutChildren
 }
 
