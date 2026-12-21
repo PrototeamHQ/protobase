@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Page, Show } from './blocks'
+import { Match, Page, Show, Switch } from './blocks'
 import { conditionFindings, conditionProblems } from './check-condition'
 import { evaluateCondition, parseCondition, type Condition } from './condition'
 import { readerConditionValues } from './condition-reader'
 import { Text } from './elements'
+import type { LayoutNode } from './node'
 import type { PageModel } from './page'
 import { prunePage, type CallerAccess } from './prune-page'
 import { readerOnlyHolds } from './reader-show'
@@ -88,9 +89,22 @@ describe('a Show on the reader in /meta', () => {
     expect(shows(prunePage(staffOnly, [], access(visitor)))).toBe(0)
   })
 
-  it('is kept with a fallback, which the page draws', () => {
+  it('is kept with a fallback, which the page draws, without what it holds', () => {
     const withFallback = page(Show({ when: '@user.roles:"staff"', fallback: 'Ask a member of staff', children: Text({ children: 'Staff tools' }) }))
-    expect(shows(prunePage(withFallback, [], access(visitor)))).toBe(1)
+    const kept = prunePage(withFallback, [], access(visitor))?.tree.children[0] as LayoutNode
+    expect(kept.fallback ?? kept.props.fallback).toBeDefined()
+    expect(JSON.stringify(kept)).not.toContain('Staff tools')
+    expect(JSON.stringify(prunePage(withFallback, [], access(staff)))).toContain('Staff tools')
+  })
+
+  it("decides a Switch's Matches on the reader, so a branch for others never reaches them", () => {
+    const switched = page(Switch({ children: [Match({ when: '@user.roles:"staff"', children: 'Staff tools' }), Match({ when: '@user.roles:"anonymous" OR @user.roles:"staff"', children: 'For everyone' })] }))
+    const forVisitor = JSON.stringify(prunePage(switched, [], access(visitor)))
+    expect(forVisitor).not.toContain('Staff tools')
+    expect(forVisitor).toContain('For everyone')
+    const forStaff = JSON.stringify(prunePage(switched, [], access(staff)))
+    expect(forStaff).toContain('Staff tools')
+    expect(forStaff).not.toContain('For everyone')
   })
 })
 

@@ -431,7 +431,7 @@ Record pages take the same conditions in the `when` of `l.section`, `l.related` 
 ```
 
 - The server fills them in from the session and gives them to the page in [`/meta`](/reference/api/#meta-and-openapi-per-caller), never from the page itself, so each reader's `/meta` is their own.
-- A `Show` whose condition reads only `@user` and `@session` and fails for the reader, with no `fallback`, is left out of their `/meta`, with what it holds, so a staff-only part never reaches anyone else's browser.
+- A `Show` whose condition reads only `@user` and `@session` and fails for the reader is left out of their `/meta`, with what it holds, or keeps only its `fallback`, so a staff-only part never reaches anyone else's browser. A `Switch` decides such a `Match` the same way: one that fails for the reader goes, and none after one that holds is sent.
 - A visitor has no `@user.id`, and a comparison with it holds for nobody, `!=` too; their roles are those of the `anonymous` role. A name the session does not give, such as `@user.email`, and `@user.roles` on the right of a comparison or among `in()`'s values, fail as the config loads.
 - `@session.<name>` reads a [session fact](/reference/shell/#session-facts) the app or a plugin declares, such as `@session.guest = true`, and is decided per reader as `@user` is. A fact nobody declares stops startup.
 - A list's `filter` takes the same names, which the API fills in: see [filtering by the person reading](/reference/api/#filtering-by-the-person-reading).

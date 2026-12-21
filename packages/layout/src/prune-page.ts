@@ -18,7 +18,7 @@ import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { cardBlockFields, namesManyFields } from './card-blocks'
 import { sampledFilterErrors } from './sampled-filter'
 import { resolveScopePath } from './scope-lookup'
-import { dataProps, type LayoutNode, type LayoutValue } from './node'
+import { dataProps, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
@@ -297,15 +297,23 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       }
       return node
     }
-    // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in
+    // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in.
+    // One on the reader alone that fails for them keeps only its fallback, so what it holds never reaches them
     case 'Show':
       if (!conditionFits(node.props.when)) return null
-      return node.props.fallback === undefined && readerOnlyHolds(String(node.props.when), access.reader) === false ? null : node
+      if (readerOnlyHolds(String(node.props.when), access.reader) !== false) return node
+      return node.props.fallback === undefined ? null : { ...node, children: [] }
     // As a Show: a condition the caller cannot read leaves out what it would read again
     case 'Refresh':
       return [node.props.when, node.props.until].every((condition) => condition === undefined || conditionFits(condition)) ? node : null
-    case 'Switch':
-      return node.children.every((child) => typeof child === 'string' || conditionFits(child.props.when)) ? node : null
+    case 'Switch': {
+      if (!node.children.every((child) => typeof child === 'string' || conditionFits(child.props.when))) return null
+      // A Match on the reader alone is decided here: one that fails for them goes, and none after one that holds draws
+      const decided = (child: LayoutChild) => (typeof child === 'string' || typeof child.props.when !== 'string' ? undefined : readerOnlyHolds(child.props.when, access.reader))
+      const held = node.children.findIndex((child) => decided(child) === true)
+      const children = node.children.filter((child, at) => decided(child) !== false && (held === -1 || at <= held))
+      return children.length === node.children.length ? node : { ...node, children }
+    }
     // A tab whose every element is left out has nothing to show, and tabs without one are left out too.
     case 'Tab':
     case 'Tabs':
