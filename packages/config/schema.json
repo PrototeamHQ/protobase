@@ -282,7 +282,7 @@
       ]
     },
     "linkSchemes": {
-      "description": "The schemes of other apps a `Link`'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, such as\n`['cursor']` for an editor's `cursor://` install links. A link with another scheme stops startup, and one whose\nhref a record fills shows as text. `javascript`, `data` and the like cannot be declared.",
+      "description": "The schemes of other apps a `Link`'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, such as\n`['editor']` for an editor's `editor://` install links. A link with another scheme stops startup, and one whose\nhref a record fills shows as text. `javascript`, `data` and the like cannot be declared.",
       "anyOf": [
         {
           "type": "array",
