@@ -29,4 +29,10 @@ describe('withoutHiddenSlots', () => {
     const tree = RelatedList({ reference: 'lines', target: 'order_id', children: [RecordRepeater({ children: [Text({ children: ['{{title}} {{secret}} {{../secret}}'] })] })] })
     expect(texts(withoutHiddenSlots(tree, 'orders', { all, readable }))).toEqual(['{{title}}  {{../secret}}'])
   })
+
+  it("empties on a create page the answer of a field the caller may not give and what the form says of it, and keeps the form's own state", () => {
+    const form = { all: new Set(['title', 'margin', 'error']), given: new Set(['title']) }
+    const tree = Text({ children: ['{{@form.title}}|{{@form.margin}}|{{@form.errors.margin}}|{{@form.errors.title}}|{{@form.error}}'] })
+    expect(texts(withoutHiddenSlots(tree, 'orders', { all, readable: all, form }))).toEqual(['{{@form.title}}|||{{@form.errors.title}}|{{@form.error}}'])
+  })
 })

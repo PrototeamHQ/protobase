@@ -1,4 +1,4 @@
-import { childScope, mapTree, type LayoutNode, type LayoutValue, type Location } from '@protobase/layout'
+import { childScope, isFormState, mapTree, type LayoutNode, type LayoutValue, type Location } from '@protobase/layout'
 import type { ResourceModel } from '@protobase/schema'
 import { fillPlaceholders, parseTemplatePath } from '@protobase/schema/internal'
 
@@ -23,8 +23,7 @@ const kept = (text: string, contexts: Array<string | undefined>, models: SlotMod
   if (!path) return true
   // A field shown in the reader's own time, `@local.<format>.<field>`, names that field of the nearest record
   if (path.kind === 'data' && path.variable === 'local') return path.names[1] === undefined || bareKept(path.names[1], contexts, models)
-  // On a create page, the answer a field of it holds, which only a caller who may give that field has
-  if (path.kind === 'data' && path.variable === 'form' && models.form && path.names[0] !== undefined) return !models.form.all.has(path.names[0]) || models.form.given.has(path.names[0])
+  if (path.kind === 'data' && path.variable === 'form' && models.form) return answerKept(path.names, models.form)
   if (path.kind === 'data') return path.variable !== 'root' || path.names.length === 0 || (contexts[0] !== undefined && reads(models.readable, contexts[0], path.names[0]!))
   const [name] = path.names
   if (name === undefined) return true
@@ -33,6 +32,13 @@ const kept = (text: string, contexts: Array<string | undefined>, models: SlotMod
     return resource === undefined || reads(models.readable, resource, name)
   }
   return bareKept(name, contexts, models)
+}
+
+// On a create page, the answer a field of it holds, or what the form says of that field (`@form.errors.<name>`), which
+// only a caller who may give the field has. The form's own state, `@form.error`, is anyone's, whatever fields there are.
+const answerKept = ([name, of]: readonly string[], { all, given }: NonNullable<SlotModels['form']>) => {
+  const field = isFormState(name) ? of : name
+  return field === undefined || !all.has(field) || given.has(field)
 }
 
 // A bare name reads the nearest record that has it

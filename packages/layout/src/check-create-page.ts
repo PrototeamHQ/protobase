@@ -11,7 +11,7 @@ import { conditionFindings } from './check-condition'
 import type { LayoutNode, LayoutValue } from './node'
 import { resolveScopePath } from './scope-lookup'
 import { pruneTree, type CallerAccess } from './prune-page'
-import { label, mapTree, walkTree } from './walk'
+import { label, mapTree, walkTree, type Scope } from './walk'
 
 // A view's create page (`view.createPage(<CreatePage>...</CreatePage>)`) is checked against its resource as the server
 // starts, and served to each caller in `/meta` with what they may create: an empty `<CreatePage />`, or a view without a
@@ -159,7 +159,24 @@ export const servedCreatePage = (tree: LayoutNode | undefined, view: ViewModel, 
   if (drawsDefaultForm(written)) return pruneTree(defaultCreatePage(model, view, titles, written.props), access)?.tree
   // What the caller cannot create goes first, so a condition or slot that reads it no longer finds it and goes too
   const creatable = mapTree(written, (node) => (!node.custom && node.type === 'FieldInput' && !isCreatableBy(model, view, String(node.props.source)) ? null : node), { path: label(written), scope: treeScope(written) })
-  return creatable ? pruneTree(creatable, access)?.tree : undefined
+  return creatable ? pruneTree(namingItsInputs(creatable, access), access)?.tree : undefined
+}
+
+// The page with nothing of its own naming an input it no longer has: the names among what a field clears and a count
+// numbers, the condition that holds or requires a field, and what it shows once made, when it reads one
+const namingItsInputs = (tree: LayoutNode, { models }: CallerAccess): LayoutNode => {
+  const { inputs } = createFormNames(tree)
+  const kept = (value: LayoutValue | undefined) => (value as string[]).filter((name) => inputs.includes(name))
+  const named = (node: LayoutNode, scope: Scope): LayoutNode | null => {
+    if (node.custom) return node
+    const unread = (prop: string) => typeof node.props[prop] === 'string' && conditionFindings(node.props[prop], { models, scope, params: new Set() }).problems.length > 0
+    if (node.type === 'Created') return unread('when') ? null : node
+    if (node.type === 'CreateCount' && Array.isArray(node.props.numbered)) return { ...node, props: { ...node.props, numbered: kept(node.props.numbered) } }
+    if (node.type !== 'FieldInput') return node
+    const props = Object.fromEntries(Object.entries(node.props).filter(([prop]) => !((prop === 'required' || prop === 'disabled') && unread(prop))))
+    return { ...node, props: { ...props, ...(Array.isArray(props.clears) && { clears: kept(props.clears) }) } }
+  }
+  return mapTree(tree, (node, { scope }) => named(node, scope), { path: label(tree), scope: treeScope(tree) }) ?? tree
 }
 
 const isCreatableBy = (model: ResourceModel, view: ViewModel, name: string) => Object.hasOwn(model.fields, name) && isCreatable(model, model.fields[name]!, view.fields[name])
