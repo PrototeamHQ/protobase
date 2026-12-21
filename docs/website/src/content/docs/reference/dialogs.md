@@ -215,7 +215,7 @@ a.flow('open', {
 })
 ```
 
-With `reload: true` a flow ends by loading the page in full once its last call answered, in place of reading it again and the done toast, such as Cancel plan on a page whose own code keeps the plan it shows. It takes no go step, which ends the flow elsewhere; together they stop startup; a go step's own `reload` loads its place in full instead.
+With `reload: true` a flow ends by loading the page in full once its last call answered, in place of reading it again and the done toast, such as Cancel plan on a page that reads the plan it shows only as it loads. It takes no go step, which ends the flow elsewhere; together they stop startup; a go step's own `reload` loads its place in full instead.
 
 `a.flow(name, { label, steps, icon?, mailbox?, quiet?, reload?, report?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:
 

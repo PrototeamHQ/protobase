@@ -63,10 +63,7 @@ export type ShellRead = { function: string; query?: Record<string, string | numb
 export type ShellModel = {
   /** Trees drawn at the end of the top bar, before its built-in buttons. */
   topBar: LayoutNode[]
-  /**
-   * Trees drawn after everything else the app puts in the top bar, its browser plugins' top-bar actions too, before its
-   * built-in buttons: an item that stays last, such as Connect AI after Upgrade.
-   */
+  /** Trees drawn after everything else in the top bar, before its built-in buttons: an item that stays last, such as Connect AI. */
   topBarEnd: LayoutNode[]
   /** Trees drawn in a banner below the top bar, across the page. */
   banner: LayoutNode[]

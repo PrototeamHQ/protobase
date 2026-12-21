@@ -56,7 +56,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Only the failures worth reporting](/reference/dialogs/#flows): A flow's report can leave out refusals that are no fault, such as a signed-out person or an ended trial, and say what the failure was about, such as the app it opened.
 - [A dialog with Close alone when there is nothing to choose](/reference/dialogs/#dialogs): A dialog's button can depend on what it read, so a sentence can take the form's place with Close alone.
 - [A go step that loads in full](/reference/dialogs/#flows): A flow can end by loading another page of the app in full, such as a dashboard after switching the organization.
-- [A flow that loads the page in full](/reference/dialogs/#flows): A flow can end by loading the page in full once its last call answered, for a page whose own code keeps what the call changed.
+- [A flow that loads the page in full](/reference/dialogs/#flows): A flow can end by loading the page in full once its last call answered, for a page that reads what the call changed only as it loads.
 - [Steps that end with Done](/reference/dialogs/#dialogs): A flow's last dialog that only shows something can name its one button, such as Done.
 - [Inputs that shape what is typed](/reference/dialogs/#inputs): A dialog's or a page form's input can turn what is typed into small letters as it is typed, take a pattern it must match, and refuse an answer left as it started.
 - [Quiet flows with busy words](/reference/dialogs/#flows): A flow can end without the done toast, and its dialog's button can say what it does while its calls run, such as Saving….

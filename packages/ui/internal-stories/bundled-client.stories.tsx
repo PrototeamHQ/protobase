@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, useRef, useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession } from '@protobase/client'
-import { App } from '../app'
-import { fakeClient } from '../app/testing/fake-client'
-import { InternalClientProvider, type BeforeSignInProps, type InternalClient } from './internal-client'
+import { App } from '../src/app'
+import { fakeClient } from '../src/app/testing/fake-client'
+import { InternalClientProvider, type BeforeSignInProps, type InternalClient } from '../src/internal/internal-client'
 
 const meta = { title: 'Internal/Bundled client', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta

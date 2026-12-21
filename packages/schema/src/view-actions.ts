@@ -128,7 +128,7 @@ export const actions = {
    * opens in a new tab without the referrer. An href that is only `{{field}}`, such as `'{{website}}'`, opens the URL the
    * record holds, and the button shows only when it is an `https:` or `http:` URL; `{{host}}` in the label becomes its host,
    * as in `'View on {{host}}'`. A path in the app is refused as an `href`, so every address in the app is written one way.
-   * With `reload: true`, a `to` loads its page in full, as a page whose own code reads its address only as it starts.
+   * With `reload: true`, a `to` loads its page in full, as a page that reads its address only as it loads needs.
    */
   link: (name: string, o: Omit<ActionOptions, 'confirm'> & ({ to: AppAddress; reload?: boolean } | { href: string; reload?: never })): ActionModel => {
     const error = linkActionError(o.label, o)

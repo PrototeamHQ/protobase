@@ -3,13 +3,11 @@ import { useState } from 'react'
 import { expect, within } from 'storybook/test'
 import { createStaticSession, type MetaShell } from '@protobase/client'
 import { Text, compileReadPlan, type LayoutNode } from '@protobase/layout'
-import { InternalClientProvider } from '../../internal/internal-client'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
 import { objectiveResources, objectiveRows, objectiveViews } from '../testing/objectives-domain'
 
-// The shell's top bar, the bundled client's top-bar action, and an item the shell keeps last after both, such as
-// Connect AI after an Upgrade
+// The shell's top bar, and an item the shell keeps last after everything else in it, such as Connect AI
 
 const meta = { title: 'App shell/An item kept last in the top bar', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -23,23 +21,19 @@ const Shell = () => {
   const [client] = useState(() => fakeApi({ resources: objectiveResources, views: objectiveViews, rows: objectiveRows, shell }).client)
   return (
     <div className="h-screen">
-      <InternalClientProvider value={{ shellActions: () => <button type="button">Upgrade</button> }}>
-        <App client={client} auth={session} initialUrl="/objectives" />
-      </InternalClientProvider>
+      <App client={client} auth={session} initialUrl="/objectives" />
     </div>
   )
 }
 
 export const Checks: StoryObj = {
-  name: "The shell's end tree sits after the bundled client's top-bar action (checks)",
+  name: "The shell's end tree sits after its top bar tree (checks)",
   render: () => <Shell />,
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const last = await canvas.findByText('Connect AI')
-    const upgrade = canvas.getByRole('button', { name: 'Upgrade' })
     const first = canvas.getByText('Test mode')
-    expect(first.compareDocumentPosition(upgrade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(upgrade.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(first.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   },
 }

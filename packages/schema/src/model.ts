@@ -1763,7 +1763,7 @@ export type FlowStep =
       replace?: boolean
       /**
        * Loads the place in the app in full, as the browser does a new address, rather than opening it in the page: a
-       * page whose own code reads the session once, such as a dashboard after a switch of the organization.
+       * page that reads the session only as it loads, such as a dashboard after a switch of the organization.
        */
       reload?: boolean
     }
@@ -1815,8 +1815,8 @@ export type ActionModel = {
    */
   stepUp?: StepUpWording
   /**
-   * A flow that ends by loading the page in full once its last call answered (`reload: true`), as a page whose own code
-   * keeps what the call changed must, in place of reading the page again; it takes no go step.
+   * A flow that ends by loading the page in full once its last call answered (`reload: true`), as a page that reads what
+   * the call changed only as it loads needs, in place of reading the page again; it takes no go step.
    */
   reload?: boolean
   /**
