@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { conditionFindings, conditionProblems, conditionReadable } from './check-condition'
+import { conditionFindings, conditionProblems, conditionReadable, rootedConditionProblems } from './check-condition'
 import { models } from './testing/models'
+
+describe('rootedConditionProblems', () => {
+  it("reads the page record's own fields as @root, never one through a relation, which its record does not hold", () => {
+    expect(rootedConditionProblems("@root.status = 'active'", 'invoices', 'subscriptions', models)).toEqual([])
+    expect(rootedConditionProblems('@root.plan = 1', 'invoices', 'subscriptions', models)).toEqual([])
+    expect(rootedConditionProblems("@root.plan.name = 'Pro'", 'invoices', 'subscriptions', models)).toEqual([`"when" reads @root.plan.name through a relation, which is read where the record is: name the page record's own fields only`])
+  })
+})
 
 describe('conditionProblems', () => {
   it('accepts fields, relation paths and counts', () => {

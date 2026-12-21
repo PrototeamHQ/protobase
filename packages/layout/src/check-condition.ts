@@ -70,7 +70,8 @@ export const rootedConditionProblems = (when: string, resource: string, root: st
     ...rooted.flatMap((path) => {
       if (root === undefined) return [`"when" reads ${path}: name the record page's resource with root`]
       const resolved = resolveFieldPath(models, root, path.slice('@root.'.length))
-      return resolved.ok ? [] : [`"when" reads ${path}: ${resolved.message}`]
+      if (!resolved.ok) return [`"when" reads ${path}: ${resolved.message}`]
+      return resolved.steps.length > 1 ? [`"when" reads ${path} through a relation, which is read where the record is: name the page record's own fields only`] : []
     }),
   ]
 }

@@ -35,10 +35,29 @@ export const conditionPaths = (when: string, isField: (name: string) => boolean)
 }
 
 // Conditions over the records around the block, by the block that takes each: when it shows, a Progress's failed state,
-// a Thread's working indicator, a Refresh's end and a Box marked current. Another block's prop of such a name, such as
-// a FunctionData's `failed` lines, is text, whose fields are planned as any text's
-const ownConditions: Readonly<Record<string, readonly string[]>> = { Progress: ['failed'], Thread: ['working'], Refresh: ['until'], Box: ['current'] }
+// a Thread's working indicator, a Refresh's end, a Box marked current and what a form and its inputs are held by.
+// Another block's prop of such a name, such as a FunctionData's `failed` lines, is text, whose fields are planned as
+// any text's
+const ownConditions: Readonly<Record<string, readonly string[]>> = {
+  Progress: ['failed'],
+  Thread: ['working'],
+  Refresh: ['until'],
+  Box: ['current'],
+  Action: ['submitDisabled'],
+  Form: ['submitDisabled', 'goWhen'],
+  Input: ['disabled'],
+  ChoiceButton: ['disabled'],
+  Answered: ['focus'],
+  Connect: ['connected'],
+}
 const conditionPropsOf = (node: LayoutNode) => ['when', ...(ownConditions[node.type] ?? [])]
+
+// Those a prop holds inside: what a Form leaves out of its body, and when a FileInput sends its file on
+const nestedConditions = (node: LayoutNode) => {
+  if (node.type === 'Form') return strings(node.props.leaveOut)
+  if (node.type === 'FileInput') return strings((node.props.send as { when?: LayoutValue } | undefined)?.when)
+  return []
+}
 
 /** Adds every field `node` reads of the records around it to the reads that hold them. */
 export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, context: PlanContext) => {
@@ -63,6 +82,7 @@ export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, cont
     const when = node.props[name]
     if (typeof when === 'string') condition(when)
   }
+  nestedConditions(node).forEach(condition)
   // Text given as lines shows the first whose condition holds, so each line's condition reads the record too
   for (const value of Object.values(dataProps(node))) {
     if (!Array.isArray(value)) continue
