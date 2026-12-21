@@ -17,8 +17,8 @@ type FileLinkProps = {
 }
 
 /**
- * A stored file's name as a link: to the record's address with `?file=<field>` when a viewer is registered for the file's
- * media type (`fileViewers`), otherwise to its download, in a new tab.
+ * A stored file's name as a link: to the record's address with `?file=<field>` when the app has a viewer of the file's
+ * media type, otherwise to its download, in a new tab.
  */
 export const FileLink = ({ field, model, record, name, url, className }: FileLinkProps) => {
   // A public form draws a file outside the app's meta, where no view gives it a frame

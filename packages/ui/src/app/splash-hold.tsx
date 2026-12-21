@@ -11,7 +11,7 @@ export type SplashHold = {
 /**
  * The hold on the launch splash: `hide` runs once, after `start`, as soon as no loading screen holds it. A screen that
  * replaces another in the same render holds it before the check, since the check waits for the end of that render's
- * effects, so the splash stays up from the auth check through `/meta` to the plugins without a gap.
+ * effects, so the splash stays up from the auth check through `/meta` to the first page without a gap.
  */
 export const createSplashHold = (hide: () => void): SplashHold => {
   let holds = 0

@@ -48,8 +48,8 @@ const createProject = async (withStubs: boolean) => {
   folders.push(dir)
   const bundle = path.join(dir, 'dist')
   await mkdir(bundle, { recursive: true })
-  const shell = { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html'] }
-  const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell }
+  const shell = { protobase: protobaseVersion, paths: ['/index.html'] }
+  const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell }
   await writeFile(path.join(bundle, manifestFile), JSON.stringify(manifest))
   await writeFile(path.join(bundle, 'protobase.config.js'), configModule)
   await mkdir(path.join(dir, 'node_modules'))

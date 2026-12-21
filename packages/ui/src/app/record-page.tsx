@@ -199,7 +199,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   const atEdit = address?.kind === 'record' && address.edit === true
   // The tab the address opens, by its title or a parameter the view names for it, with the page's other parameters
   const addressedTab: TabAt = address?.kind === 'record' ? { ...(address.tab && { tab: address.tab }), ...(address.params && { params: address.params }) } : {}
-  // The standard page of a view whose record page is the app's own component stays the standard page as it changes
+  // The standard page of a view whose record page is another, such as a conversation, stays the standard page as it changes
   const standard = address?.kind === 'record' && address.standard === true
   const recordAt = (open: readonly string[] = [], edit = false, at: TabAt = {}) =>
     ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...at, ...(standard && { standard }) })
@@ -331,7 +331,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     return { label: hint(name)?.label ?? humanize(name), help: fieldHelp(hint(name), view, editing), wide: isWideField(fieldTypes, field, hint(name)), value }
   }
 
-  // The sidebar's fields are one Summary card, where the first sidebar stands among the sidebar's custom components and maps
+  // The sidebar's fields are one Summary card, where the first sidebar stands among the sidebar's block trees and maps
   const firstSidebar = layout.findIndex((item) => item.kind === 'sidebar')
   const summary = (
     <MetadataCard

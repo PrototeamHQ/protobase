@@ -32,7 +32,7 @@ export const addressWords = {
   open: 'open',
   /** A record page's shown tab, by title. */
   tab: 'tab',
-  /** A record's standard page, `standard=true`, on a view whose record page is a component of the app's own. */
+  /** A record's standard page, `standard=true`, on a view whose record page is another, such as a conversation. */
   standard: 'standard',
   /** A record page that joins the record's call, `call=join`, as a ring's Accept and a call mark's Join open it. */
   call: 'call',

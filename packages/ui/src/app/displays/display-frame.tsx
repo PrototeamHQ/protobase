@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Button } from '../../primitives/button'
 import { ErrorBanner } from '../error-banner'
-import type { ListDisplay } from './display-context'
+import type { ListDisplay } from './list-display'
 import { formatTag } from '../../locale/active-locale'
 import { text } from './messages'
 

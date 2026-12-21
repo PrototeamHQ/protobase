@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { root, runFile } from '../support/auth-project'
 import { serveRuntime } from '../support/serve-runtime'
 
-const manifest = { version: 3, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell: { protobase: '0.0.0', pluginApi: 1, paths: [] } }
+const manifest = { version: 3, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell: { protobase: '0.0.0', paths: [] } }
 const env = { PROTOBASE_URL: 'http://localhost:1', PROTOBASE_SECRET: 'start-failure-test-secret-start-failure', DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none', PORT: '0' }
 
 // A config module as `protobase build` writes it, around the app's own `config` and the code before it.

@@ -50,9 +50,7 @@ const shellIdentity = async (): Promise<BundleShell> => {
 /**
  * The admin app as a production build, the same for every project: index.html and content-hashed files under assets/,
  * with protobase.shell.json saying which version it is and the native packages it runs on. Asset URLs are absolute, so index.html works as the answer to
- * any deep link. It calls /api on its own origin and loads the project's UI, like every plugin, from what `/meta`
- * names, and links the project's theme at /protobase.theme.css and its favicon at /protobase.favicon.svg, and registers its service worker. The modules plugins share with it have entries of
- * their own, which index.html's import map names. With `sourceMapsDir`, each script ends with a `//# debugId=` comment
+ * any deep link. It calls /api on its own origin, draws the project from what `/meta` serves, and links the project's theme at /protobase.theme.css and its favicon at /protobase.favicon.svg, and registers its service worker. With `sourceMapsDir`, each script ends with a `//# debugId=` comment
  * and names no map, and its source map, carrying the same debug id, goes to the same place under `sourceMapsDir`. The
  * start loads react, vendor and app chunks and the pages load lazily (./shell-chunks), so an update mostly downloads only the app's code.
  * With `internalClient`, the module of the hosting platform's own client code is bundled in (./internal-client).

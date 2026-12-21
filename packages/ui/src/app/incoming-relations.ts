@@ -10,9 +10,7 @@ export type IncomingRelation = { resource: string; field: string; label: string 
  * The relations that point at records of `model`, as the rail lists them by default: each filterable relation of
  * another resource the user can see (a hidden resource or field is not in the meta), to a record of one key column.
  * Left out are a resource's tenant, which every record holds, and what an `l.related` section, an `l.thread` or a block
- * tree of the page already lists, the record's lines included. A custom component's fallback counts only when `registered` says the
- * app has no component of that name, since the page then draws the fallback in its place. Two fields of one resource are
- * told apart by their labels.
+ * tree of the page already lists, the record's lines included. Two fields of one resource are told apart by their labels.
  */
 export const incomingRelations = (
   model: ResourceModel,

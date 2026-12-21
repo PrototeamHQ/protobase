@@ -1,5 +1,4 @@
 import type { DialogModel, LayoutNode, PageModel } from '@protobase/layout'
-import type { MetaShell } from '@protobase/client'
 import type { BlockElementModel, LayoutItemModel, ViewModel } from '@protobase/schema'
 import { withoutHiddenSlots, type SlotModels } from './hidden-slots'
 
@@ -15,8 +14,10 @@ export const pageWithoutHiddenSlots = (page: PageModel, models: SlotModels): Pag
 export const dialogWithoutHiddenSlots = (dialog: DialogModel, models: SlotModels): DialogModel => ({ ...dialog, tree: emptied(dialog.tree, dialog.resource, models) })
 
 /** The shell's trees, of no record. */
-export const shellWithoutHiddenSlots = (shell: MetaShell, models: SlotModels): MetaShell => {
-  const trees = (planned: MetaShell['topBar']) => planned?.map((entry) => ({ ...entry, tree: emptied(entry.tree, undefined, models) }))
+type ShellTrees = { topBar?: Array<{ tree: LayoutNode }>; topBarEnd?: Array<{ tree: LayoutNode }>; banner?: Array<{ tree: LayoutNode }> }
+
+export const shellWithoutHiddenSlots = <S extends ShellTrees>(shell: S, models: SlotModels): S => {
+  const trees = <E extends { tree: LayoutNode }>(planned: E[] | undefined) => planned?.map((entry) => ({ ...entry, tree: emptied(entry.tree, undefined, models) }))
   return { ...shell, ...(shell.topBar && { topBar: trees(shell.topBar) }), ...(shell.topBarEnd && { topBarEnd: trees(shell.topBarEnd) }), ...(shell.banner && { banner: trees(shell.banner) }) }
 }
 

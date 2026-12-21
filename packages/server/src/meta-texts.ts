@@ -26,12 +26,6 @@ export const readerTexts = (translations: Translations, language: string, pages:
   return { locale: language, messages: Object.fromEntries([...keys].flatMap((key) => (Object.hasOwn(messages, key) ? [[key, messages[key]!]] : []))) }
 }
 
-/** Every message of one namespace in a language, which the app's own components read; `undefined` when it has none. */
-export const namespaceTexts = (translations: Translations, language: string, namespace: string): ReaderTexts | undefined => {
-  const own = Object.entries(translations.languages[language] ?? {}).filter(([key]) => inNamespace(namespace, key))
-  return own.length > 0 ? { locale: language, messages: Object.fromEntries(own) } : undefined
-}
-
 /** A page with its title in the reader's language, when the tree's title is a `<Trans>`, so the sidebar names it so too. */
 export const translatedPage = (page: PageModel, texts: ReaderTexts): PageModel => {
   const title = page.tree.props.title
