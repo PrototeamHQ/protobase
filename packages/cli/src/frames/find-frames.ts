@@ -1,14 +1,17 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { manifestFile } from '../bundle/manifest'
 import { declaredFrames, type FrameDeclaration } from './frame-declarations'
 
 const sourceFile = /\.[cm]?[jt]sx?$/
 
-// Folders no frame is declared in: packages, Protobase's own, the project's hidden ones and the build's output
+// Folders no frame is declared in: packages and hidden ones; a build's output, told by its manifest, is left out below
 const skipped = (name: string) => name === 'node_modules' || name.startsWith('.')
 
 const sourceFiles = async (dir: string, ignore: ReadonlySet<string>): Promise<string[]> => {
   const entries = await readdir(dir, { withFileTypes: true })
+  // A bundle's config module holds its frames' declarations again, as text of the build
+  if (entries.some((entry) => entry.name === manifestFile)) return []
   const nested = await Promise.all(
     entries.map(async (entry) => {
       const file = path.join(dir, entry.name)

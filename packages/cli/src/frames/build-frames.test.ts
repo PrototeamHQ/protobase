@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { frame } from '@protobase/layout'
 import { buildFrames } from './build-frames'
-import { findFrames } from './find-frames'
+import { findAllFrames, findFrames } from './find-frames'
 
 let projectDir: string
 
@@ -59,6 +59,15 @@ describe('findFrames', () => {
   it('refuses two frames of one name with different bundles', async () => {
     await writeFile(path.join(projectDir, 'config/spend/other.ts'), `import { frame } from '@protobase/layout'\nexport const SpendMap = frame('SpendMap', { bundle: './other/main.ts' })\n`)
     await expect(findFrames(projectDir)).rejects.toThrow('frame "SpendMap" is declared in')
+  })
+
+  it("reads none out of an earlier build's output, wherever it lies, and those beside it", async () => {
+    const extension = path.join(projectDir, 'platform')
+    await mkdir(path.join(extension, 'dist'), { recursive: true })
+    await writeFile(path.join(extension, 'page.ts'), `import { frame } from '@protobase/layout'\nexport const Badge = frame('Badge', { bundle: './badge.ts' })\n`)
+    await writeFile(path.join(extension, 'dist/protobase.bundle.json'), '{}')
+    await writeFile(path.join(extension, 'dist/protobase.config.js'), `import { frame } from '@protobase/layout'\nexport const Badge = frame('Badge', { bundle: './badge.ts' })\n`)
+    expect([...(await findAllFrames(projectDir, [extension])).keys()].sort()).toEqual(['Badge', 'SpendMap'])
   })
 
   it('skips node_modules, hidden folders and the folders it is told to', async () => {
