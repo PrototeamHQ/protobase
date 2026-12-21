@@ -34,7 +34,8 @@ export const conditionPaths = (when: string, isField: (name: string) => boolean)
   return { counts, paths: read.filter((path) => countedResource(path, isField) === undefined), stored: slots.map((slot) => slot.path) }
 }
 
-const conditionProps = ['when', 'working', 'until']
+// Conditions over the records around the block: when it shows, a Progress's failed state, a Box marked current
+const conditionProps = ['when', 'working', 'until', 'failed', 'current']
 
 /** Adds every field `node` reads of the records around it to the reads that hold them. */
 export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, context: PlanContext) => {
@@ -49,19 +50,37 @@ export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, cont
     for (const text of strings(value)) for (const path of templatePlaceholders(text)) add(path, 'stored')
   }
   const field = isScopeField({ models: context.models, scope, params: context.params })
-  for (const name of conditionProps) {
-    const when = node.props[name]
-    if (typeof when !== 'string') continue
+  const condition = (when: string) => {
     const { paths, stored } = conditionPaths(when, field)
     for (const path of paths) add(path, 'relations')
     for (const path of stored) add(path, 'stored')
   }
+  for (const name of conditionProps) {
+    const when = node.props[name]
+    if (typeof when === 'string') condition(when)
+  }
+  // Text given as lines shows the first whose condition holds, so each line's condition reads the record too
+  for (const value of Object.values(dataProps(node))) {
+    if (!Array.isArray(value)) continue
+    for (const line of value) if (typeof line === 'object' && line !== null && !Array.isArray(line) && typeof (line as { when?: unknown }).when === 'string') condition((line as { when: string }).when)
+  }
+  if (node.type === 'ProgressSteps' && typeof node.props.source === 'string') add(node.props.source, 'relations')
   if (inlineFieldTypes.has(node.type)) for (const path of inlineFieldPaths(node)) add(path, 'relations')
   for (const path of cardBlockFields(node)) add(path, 'relations')
   if (node.type === 'Field' || node.type === 'Diff' || node.type === 'CodeBlock' || node.type === 'FieldItems' || node.type === 'EditField') add(String(node.props.source), 'relations')
   if (node.type === 'CopyButton' && typeof node.props.source === 'string') add(node.props.source, 'relations')
   if (node.type === 'Stat' && node.props.resource === undefined && typeof node.props.field === 'string') add(node.props.field, 'relations')
   if (node.type === 'Progress') for (const value of [node.props.value, node.props.max]) if (typeof value === 'string') add(value, 'relations')
+}
+
+/** Adds the fields a `CardRow`'s rules read of each of its lines' records to its own read, where `inner` is a line's scope. */
+export const readRowRuleFields = (node: LayoutNode, inner: Scope, innerRows: Rows, context: PlanContext) => {
+  if (node.custom || node.type !== 'CardRow' || typeof node.props.rules !== 'string') return
+  const field = isScopeField({ models: context.models, scope: inner, params: context.params })
+  for (const path of conditionPaths(node.props.rules, field).paths) {
+    const resolved = resolveScopePath(path, { models: context.models, scope: inner, params: context.params, mode: 'relations' })
+    if (resolved.ok && resolved.kind === 'field' && resolved.context.at !== 'root') reads(innerRows[resolved.context.at], resolved.names[0]!)
+  }
 }
 
 /** Adds every field a text child's `{{path}}`s read of the records around it, where `scope` is, to the reads that hold them. */

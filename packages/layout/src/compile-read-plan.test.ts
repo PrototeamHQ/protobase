@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Action, CardRow, Chart, Field, Page, RecordCard, RecordCards, Show, Stat, Table } from './blocks'
+import { Action, Card, CardRow, Chart, Field, Page, Progress, RecordCard, RecordCards, Show, Stat, Table } from './blocks'
+import { Box, Text } from './elements'
+import { ProgressSteps } from './progress-steps'
 import { customElement as component } from './testing/custom-element'
 import { compileReadPlan } from './compile-read-plan'
 import { elementAt } from './element-at'
@@ -37,6 +39,19 @@ describe('compileReadPlan', () => {
     expect(inRow.problems).toEqual([])
     expect(inRow.plan.reads.map((read) => read.fields)).toEqual(plan(tree).plan.reads.map((read) => read.fields))
     expect(inRow.plan.reads[0]!.fields).toEqual(['id', 'title'])
+  })
+
+  it("reads the fields of a Progress's failed state, a Box marked current, a text line's condition and a ProgressSteps", () => {
+    const card = (child: LayoutNode) => reads(Page({ title: 'Task', children: RecordCard({ resource: 'tasks', recordKey: '1', children: child }) }))[0]!.fields
+    expect(card(Progress({ value: 'owner_id', failed: "status = 'failed'" }))).toEqual(['id', 'owner_id', 'status'])
+    expect(card(Box({ current: "status = 'open'", children: Text({ children: 'x' }) }))).toEqual(['id', 'status'])
+    expect(card(Card({ title: [{ when: "status = 'open'", text: 'Open' }, { text: 'Done' }], children: Text({ children: 'x' }) }))).toEqual(['id', 'status'])
+    expect(card(ProgressSteps({ source: 'waits' }))).toEqual(['id', 'waits'])
+  })
+
+  it("reads what a CardRow's rules read of each of its lines' records", () => {
+    const tree = Page({ title: 'Tasks', children: CardRow({ resource: 'tasks', layout: 'list', rules: "status != 'waiting'", children: Field({ source: 'title' }) }) })
+    expect(reads(tree)[0]!.fields).toEqual(['id', 'status', 'title'])
   })
 
   it('derives the fields each read draws in its scope, its key included', () => {

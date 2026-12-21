@@ -4,7 +4,7 @@ import { shownFileFields } from './shown-file'
 import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import { blockDrafts, type BlockDrafts } from './plan-block'
 import { finalRead, reads, type Draft, type PlanContext, type Rows } from './plan-draft'
-import { changesRecord, conditionPaths, readScopeFields, readTextFields } from './plan-fields'
+import { changesRecord, conditionPaths, readRowRuleFields, readScopeFields, readTextFields } from './plan-fields'
 import { pageInputs } from './page-params'
 import { pointerOf } from './element-at'
 import { newSlots } from './plan-slots'
@@ -106,6 +106,7 @@ export const compileReadPlan = (tree: LayoutNode, { models, root, complete, data
     const pushed = inner.stack.length > scope.stack.length
     const innerRows = pushed ? [...rows, pushedRead(node, made, scope, list)] : rows
     const innerList = pushed ? undefined : inner.list !== scope.list ? made.own : list
+    readRowRuleFields(node, inner, innerRows, context)
     const walk = (child: LayoutChild, childScope: Scope, childRows: Rows, childList: Draft | undefined, childPointer: string, place: string) => {
       // A text child's `{{path}}`s read the records around it, as a prop's do
       if (typeof child !== 'string') visit(child, childScope, childRows, childList, childPointer, place)
