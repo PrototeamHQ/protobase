@@ -1,0 +1,42 @@
+import { Kysely, DummyDriver, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
+import { describe, expect, it } from 'vitest'
+import { Text, frame, tree } from '@protobase/layout'
+import { f, resource, view } from '@protobase/schema'
+import { as, testAuthenticator } from '../../../test-support/server'
+import { createAdmin } from './create-admin'
+
+// Orders whose margin only admins read, with a frame that edits a note and one that draws the list as a map, each with
+// a fallback of what to show where the frame does not draw
+const isAdmin = (ctx: { user?: { roles?: readonly string[] } }) => ctx.user?.roles?.includes('admin') ?? false
+const orders = resource('orders')
+  .table('orders')
+  .fields({ id: f.integer().readOnly().filterable().sortable(), number: f.text(), note: f.text(), margin: f.integer().access({ read: isAdmin }) })
+  .primaryKey((r) => r.id)
+const db = new Kysely<never>({ dialect: { createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(), createIntrospector: (d) => new PostgresIntrospector(d), createQueryCompiler: () => new PostgresQueryCompiler() } })
+const frames = { NoteEditor: { src: '/frames/NoteEditor.html' }, OrderMap: { src: '/frames/OrderMap.html' } } as never
+
+const Margin = tree('Margin', { needs: 'record', fields: ['margin'] }, Text({ children: 'Margin {{margin}}' }))
+const NoteEditor = frame('NoteEditor', { bundle: './note.tsx', needs: 'form', fallback: [Text({ children: 'Order {{number}}, margin {{margin}}' }), Margin({})] })
+const withNoteFrame = view<typeof orders>('orders').fields((r) => ({ note: r.note.frame(NoteEditor({})) }))
+
+const served = async (role: string) => {
+  const app = createAdmin({ resources: [orders], views: [withNoteFrame], db, authenticate: testAuthenticator, frames })
+  const body = await (await app.request('/api/meta', { headers: as(1, role) })).json()
+  return body.views.find((entry: { resource: string }) => entry.resource === 'orders').fields.note.frame
+}
+
+describe("a frame's fallback", () => {
+  it('is served expanded and pruned for each caller, a field they may not read named nowhere in it', async () => {
+    const viewer = await served('viewer')
+    expect(JSON.stringify(viewer.fallback)).not.toContain('{{margin}}')
+    expect(JSON.stringify(viewer.fallback)).not.toContain('"Component"')
+    expect(JSON.stringify(viewer.fallback)).toContain('Order {{number}}')
+    expect(JSON.stringify((await served('admin')).fallback)).toContain('Margin {{margin}}')
+  })
+
+  it('stops startup on a field its resource does not have, in a list display named or not', () => {
+    const OrderMap = frame('OrderMap', { bundle: './map.tsx', needs: 'list', fallback: [Text({ children: '{{nope}}' })] })
+    const named = view<typeof orders>('orders').namedList('mapped', (v) => v.names({ singular: 'Mapped order', plural: 'Mapped orders' }).list((r, d) => ({ columns: [r.number], displays: [d.frame(OrderMap({}), { name: 'map', label: 'Map', fields: [r.number] })] })))
+    expect(() => createAdmin({ resources: [orders], views: [named], db, authenticate: testAuthenticator, frames })).toThrow(/list "mapped" display "map": fallback: .*"nope"/)
+  })
+})

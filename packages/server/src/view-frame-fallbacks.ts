@@ -1,0 +1,18 @@
+import { Box, pruneTree, type CallerAccess, type LayoutNode } from '@protobase/layout'
+import type { BlockElementModel, ViewModel } from '@protobase/schema'
+import { withoutHiddenSlots, type SlotModels } from './hidden-slots'
+import { mapFrameSlots } from './view-frame-slots'
+
+// A frame's fallback as one caller sees it: pruned as the record blocks are, in the record a field's frame draws in, and
+// with each `{{slot}}` of a field they may not read emptied; gone when nothing of it is left
+const prunedFallback = (element: BlockElementModel, access: CallerAccess, all: SlotModels['all'], resource: string, root: string | undefined): BlockElementModel => {
+  if (!element.fallback || element.fallback.length === 0) return element
+  const { fallback, ...rest } = element
+  const kept = pruneTree(Box({ children: fallback as LayoutNode['children'] }), access, root)?.tree
+  if (!kept || kept.children.length === 0) return rest
+  return { ...rest, fallback: withoutHiddenSlots(kept, root ?? resource, { all, readable: access.models }).children as BlockElementModel['fallback'] }
+}
+
+/** A view's frames of its slots, a list display's and a field's, each with its fallback as one caller sees it. */
+export const withFrameFallbacks = (view: ViewModel, access: CallerAccess, all: SlotModels['all']): ViewModel =>
+  mapFrameSlots(view, (element, root) => prunedFallback(element, access, all, view.resource, root))
