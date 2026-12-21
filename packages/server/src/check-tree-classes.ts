@@ -2,6 +2,7 @@ import { unknownClasses, type DialogModel, type LayoutNode, type PageModel, type
 import type { ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
 import { shellTrees } from './shell/join-shells'
+import { mapFrameSlots } from './view-frame-slots'
 
 /** One tree of the app's config, its own and its server plugins' alike, with where it is for an error. */
 export type PlacedTree = { at: string; tree: LayoutNode }
@@ -10,8 +11,18 @@ export type PlacedTree = { at: string; tree: LayoutNode }
 const cardTrees = (list: ViewModel['list'], where: string): Array<[string, unknown]> =>
   (list?.displays ?? []).map((display): [string, unknown] => [`${where}display "${display.name}" card`, 'cardTree' in display ? display.cardTree : undefined])
 
+// The fallbacks of a view's frames of its slots, a list display's and a field's, which draw where the frame does not
+const slotFallbacks = (view: ViewModel): Array<[string, unknown]> => {
+  const found: Array<[string, unknown]> = []
+  mapFrameSlots(view, (element) => {
+    if (element.fallback && element.fallback.length > 0) found.push([`frame <${element.type}> fallback`, { type: 'Box', props: {}, children: element.fallback }])
+    return element
+  })
+  return found
+}
+
 // Every tree of a view: its record page's blocks, list, record and create pages, focus tree, sidebar row and cards, its
-// named lists' cards too
+// named lists' cards too, and its slots' frames' fallbacks
 const viewTrees = (view: ViewModel): PlacedTree[] => {
   const at = `View "${view.resource}"`
   const trees: Array<[string, unknown]> = [
@@ -23,6 +34,7 @@ const viewTrees = (view: ViewModel): PlacedTree[] => {
     ['nav.recent.row', view.nav?.recent?.row],
     ...cardTrees(view.list, ''),
     ...(view.lists ?? []).flatMap((named) => cardTrees(named.list, `list "${named.name}" `)),
+    ...slotFallbacks(view),
   ]
   return trees.flatMap(([where, tree]) => (tree === undefined ? [] : [{ at: `${at} ${where}`, tree: tree as LayoutNode }]))
 }

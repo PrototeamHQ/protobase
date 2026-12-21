@@ -25,11 +25,20 @@ describe('the trees and props it checks', () => {
 
   it("reads the shell's end of the top bar and a named list's cards", () => {
     const shell = { topBar: [], topBarEnd: [tree('end-glow')], banner: [] } as unknown as ShellModel
-    const view = { resource: 'tasks', layout: [], lists: [{ name: 'mine', names: { singular: 'Task', plural: 'My tasks' }, list: { displays: [{ kind: 'cards', name: 'cards', cardTree: tree('card-glow') }] } }] } as unknown as ViewModel
+    const view = { resource: 'tasks', layout: [], fields: {}, lists: [{ name: 'mine', names: { singular: 'Task', plural: 'My tasks' }, list: { displays: [{ kind: 'cards', name: 'cards', cardTree: tree('card-glow') }] } }] } as unknown as ViewModel
     const trees = configTrees({ pages: [], dialogs: [], views: [view], shell })
     expect(treeClassProblems(trees)).toEqual([
       'View "tasks" list "mine" display "cards" card: <Box> › <Text> uses class "card-glow", which the shell\'s stylesheet does not have',
       'The shell: <Box> › <Text> uses class "end-glow", which the shell\'s stylesheet does not have',
     ])
   })
+
+  it("reads the fallback of a field's frame, which draws where the frame does not", () => {
+    const shell = { topBar: [], topBarEnd: [], banner: [] } as unknown as ShellModel
+    const view = { resource: 'tasks', layout: [], fields: { due: { frame: { type: 'DueDial', props: {}, children: [], custom: true, fallback: [tree('fallback-glow')] } } } } as unknown as ViewModel
+    expect(treeClassProblems(configTrees({ pages: [], dialogs: [], views: [view], shell }))).toEqual([
+      'View "tasks" frame <DueDial> fallback: <Box> › <Box> › <Text> uses class "fallback-glow", which the shell\'s stylesheet does not have',
+    ])
+  })
 })
+
