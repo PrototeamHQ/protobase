@@ -171,6 +171,8 @@ export type ConnectProps = {
   connectedHelp?: Shown
   /** Reads the page again when the person comes back to it from the site's window, which may send nothing back, such as a code host's settings. */
   rereads?: boolean
+  /** `line`: a refusal to connect says the server's words alone, as an alert line under its button, in place of a box titled "Not connected". */
+  failure?: 'line'
   children?: LayoutChildren
 }
 
