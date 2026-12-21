@@ -1,7 +1,7 @@
 import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
 import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, FlowStep, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
-import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
+import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, templatePlaceholders, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
 import { pruneThreadSection } from './view-conversation'
@@ -182,9 +182,12 @@ const readableChoices = (model: ResourceModel, models: Record<string, ResourceMo
   const { detail, filter, orderBy, ...rest } = choices
   const target = models[model.fields[name]?.relation?.resource ?? '']
   const readable = (detail ?? []).filter((shown) => target !== undefined && Object.hasOwn(target.fields, shown))
-  const filters = filter !== undefined && target !== undefined && sampledFilterErrors(target, filter).length === 0
+  // A filter that reads a field the caller may not read, of the records offered or of the form, is not theirs to have:
+  // they are offered none, never every record
+  const formSlots = filter === undefined ? [] : templatePlaceholders(filter).flatMap((path) => (path.startsWith('@form.') ? [path.split('.')[1]!] : []))
+  const filters = filter !== undefined && target !== undefined && sampledFilterErrors(target, filter).length === 0 && formSlots.every((field) => Object.hasOwn(model.fields, field))
   const orders = orderBy !== undefined && target !== undefined && orderFields(orderBy).every((field) => Object.hasOwn(target.fields, field))
-  return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }), ...(filters && { filter }), ...(orders && { orderBy }) } }
+  return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }), ...(filters && { filter }), ...(filter !== undefined && !filters && { unavailable: true as const }), ...(orders && { orderBy }) } }
 }
 
 // A file's siblings come only through the relations the caller may read

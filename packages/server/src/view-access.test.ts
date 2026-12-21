@@ -67,8 +67,8 @@ describe('pruneView', () => {
     const repairsView = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = "x"', detail: ['name', 'id'] }) })).toModel()
     expect(pruneView(repairsView, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['name', 'id'] } } })
     const nameHidden = without({ customers: ['name'] })
-    // The filter names the field they cannot read, which the read of the choices would refuse
-    expect(pruneView(repairsView, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { detail: ['id'] } } })
+    // The filter names the field they cannot read: they are offered none, never every record
+    expect(pruneView(repairsView, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { detail: ['id'], unavailable: true } } })
     const named = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ detail: ['name'] }) })).toModel()
     expect(pruneView(named, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: {} } })
   })
@@ -77,7 +77,12 @@ describe('pruneView', () => {
     const ordered = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = {{@form.number}}', orderBy: 'id desc' }) })).toModel()
     expect(pruneView(ordered, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = {{@form.number}}', orderBy: 'id desc' } } })
     const nameHidden = without({ customers: ['name'] })
-    expect(pruneView(ordered, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { orderBy: 'id desc' } } })
+    expect(pruneView(ordered, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { orderBy: 'id desc', unavailable: true } } })
+    // A filter that reads an answer of a field the caller may not read is none of theirs either
+    const byForm = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = {{@form.costPrice}}' }) })).toModel()
+    const costHidden = without({ repairs: ['costPrice'] })
+    expect(pruneView(byForm, costHidden.repairs!, costHidden).fields).toEqual({ customerId: { choices: { unavailable: true } } })
+    expect(pruneView(byForm, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = {{@form.costPrice}}' } } })
     const byName = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ orderBy: 'name desc' }) })).toModel()
     expect(pruneView(byName, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: {} } })
   })

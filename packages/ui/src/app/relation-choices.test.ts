@@ -31,3 +31,9 @@ describe('bothFilters', () => {
     expect(bothFilters(undefined, undefined)).toBeUndefined()
   })
 })
+
+describe('choices the caller may not have', () => {
+  it('offer none', () => {
+    expect(choicesFilter({ unavailable: true }, () => undefined)).toEqual({ filter: undefined, waiting: true })
+  })
+})

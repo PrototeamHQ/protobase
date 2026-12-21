@@ -440,6 +440,11 @@ export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'sig
 export type RelationChoicesModel = {
   /** Which records the picker offers, such as `host_id = {{@form.host_id}}`; it offers none while a value it reads is empty. */
   filter?: string
+  /**
+   * Set in `/meta` for a caller whose filter reads a field they may not read, which their `/meta` leaves out: the
+   * picker offers them none rather than every record.
+   */
+  unavailable?: true
   /** The order it offers them in, such as `is_default desc, name`; the picker's own when omitted. */
   orderBy?: string
   /**
