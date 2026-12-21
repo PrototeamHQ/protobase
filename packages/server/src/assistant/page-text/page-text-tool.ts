@@ -2,6 +2,8 @@ import { defaultListPage, defaultRecordPage, renderText, type LayoutNode, type T
 import { readAppPath } from '@protobase/schema'
 import { textsLanguage } from '../../meta-texts'
 import { notFound } from '../../problem'
+import { readerOf } from '../../reader-values'
+import type { SessionFact } from '../../shell/session-facts'
 import { defineTool } from '../tools'
 import { listScreen } from './list-screen'
 import { pageTextText, pageTextWords } from './page-text-messages'
@@ -12,9 +14,9 @@ const readOnly = { readOnlyHint: true, openWorldHint: false }
 /**
  * Reads a list page or a record page as Markdown, drawn from the tree the caller's /meta serves for it with the
  * records they may read: the screen a person sees at that address. Its `<Trans>` elements read the app's `translations`
- * in the caller's language.
+ * in the caller's language, and its conditions on the reader the caller's session, with the app's `sessionFacts`.
  */
-export const pageTextTool = (translations?: Translations) =>
+export const pageTextTool = (translations?: Translations, sessionFacts?: Readonly<Record<string, SessionFact>>) =>
   defineTool({
     name: 'page_text',
     description:
@@ -35,12 +37,13 @@ export const pageTextTool = (translations?: Translations) =>
       // Its own words, and the numbers and dates of fields without locales of their own, in the caller's language
       const words = pageTextWords(context.locale ?? 'en')
       const locale = context.locale ?? 'en'
+      const reader = readerOf(context.session, sessionFacts)
       const view = views.find((entry) => entry.resource === model.name)
       if (address.kind === 'list') {
         const list = await listScreen(context, model, view, address)
-        return renderText((view?.listPage as LayoutNode | undefined) ?? defaultListPage(), { screen: { list, words }, locale, ...texts })
+        return renderText((view?.listPage as LayoutNode | undefined) ?? defaultListPage(), { screen: { list, words }, reader, locale, ...texts })
       }
       const { screen, record, labels } = await recordScreen(context, models, views, model, view, String(address.key))
-      return renderText((view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), { screen: { record: screen, words }, record, fields: labels, locale, ...texts })
+      return renderText((view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), { screen: { record: screen, words }, record, fields: labels, reader, locale, ...texts })
     },
   })
