@@ -82,7 +82,7 @@ export const createAppServer = (options: AppServerOptions, plugins: Plugin[]) =>
       ...(bundled ? [bundledImports(projectDirs)] : []),
       extensionImports(options.projectDir, options.extensions),
       layoutCheck(),
-      devFrames(options.projectDir),
+      devFrames(options.projectDir, options.extensions.map((extension) => extension.dir)),
       react(),
       tailwindcss(),
     ],

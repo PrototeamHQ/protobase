@@ -3,8 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { frameConflicts, framesIn } from '@protobase/layout'
 import { bundleFrame } from './bundle-frame'
-import { findFrames } from './find-frames'
-import type { FrameDeclaration } from './frame-declarations'
+import { findAllFrames } from './find-frames'
 import { framePage } from './frame-page'
 import { framesFolder } from './frames-folder'
 
@@ -25,9 +24,7 @@ export const buildFrames = async ({ projectDir, publicDir, used, ignore = [], ex
   if (conflicts.length > 0) throw new Error(conflicts.join('\n'))
   const names = [...new Set(found.map(({ name }) => name))].sort()
   if (names.length === 0) return {}
-  // The extensions' folders (`--extend`) declare frames as the project does, which its own declaration of a name overrides
-  const declared = new Map<string, FrameDeclaration>()
-  for (const dir of [...extensions, projectDir]) for (const [name, frame] of await findFrames(dir, ignore)) declared.set(name, frame)
+  const declared = await findAllFrames(projectDir, extensions, ignore)
   const missing = names.filter((name) => !declared.has(name))
   if (missing.length > 0) throw new Error(`The config draws ${missing.map((name) => `frame "${name}"`).join(', ')}, which no source file of the project declares with frame('Name', { bundle: './entry.tsx' })`)
   await mkdir(path.join(publicDir, framesFolder), { recursive: true })

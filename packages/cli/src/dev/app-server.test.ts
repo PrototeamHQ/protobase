@@ -21,6 +21,7 @@ const listen = (server: Server) => new Promise<number>((resolve) => server.liste
 
 describe('the dev server', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'protobase-app-server-'))
+  const platform = `${dir}-platform`
   const api = stubApi()
   const front = createServer()
   let vite: ViteDevServer
@@ -32,7 +33,10 @@ describe('the dev server', () => {
     writeFileSync(path.join(dir, '.env'), 'PROTOBASE_SECRET=secret\n')
     writeFileSync(path.join(dir, 'notes.txt'), 'notes\n')
     const apiPort = await listen(api)
-    vite = await createAppServer({ appDir: dir, projectDir: dir, extensions: [], port: 0, cacheDir: path.join(dir, '.vite'), allowedHosts: [] }, [apiForward(() => Promise.resolve(apiPort), 1)])
+    mkdirSync(platform)
+    writeFileSync(path.join(platform, 'badge.ts'), 'document.body.append("badge")\n')
+    writeFileSync(path.join(platform, 'frames.ts'), "import { frame } from '@protobase/layout'\nexport const Badge = frame('Badge', { bundle: './badge.ts' })\n")
+    vite = await createAppServer({ appDir: dir, projectDir: dir, extensions: [{ dir: platform }], port: 0, cacheDir: path.join(dir, '.vite'), allowedHosts: [] }, [apiForward(() => Promise.resolve(apiPort), 1)])
     front.on('request', vite.middlewares)
     url = `http://${devHost}:${await listen(front)}`
   })
@@ -41,7 +45,7 @@ describe('the dev server', () => {
     await vite.close()
     front.close()
     api.close()
-    rmSync(dir, { recursive: true, force: true })
+    for (const each of [dir, platform]) rmSync(each, { recursive: true, force: true })
   })
 
   const preflight = (origin: string) =>
@@ -57,6 +61,13 @@ describe('the dev server', () => {
       const response = await preflight(origin)
       expect(response.headers.get('access-control-allow-origin')).toBeNull()
     }
+  })
+
+  it("draws a frame an extension's folder declares", async () => {
+    const page = await fetch(`${url}/frames/Badge.html`)
+    expect(page.status).toBe(200)
+    expect(await page.text()).toContain('badge')
+    expect((await fetch(`${url}/frames/Nowhere.html`)).status).toBe(404)
   })
 
   it("serves the project's files but not its PostgreSQL's password, nor what Vite keeps back", async () => {

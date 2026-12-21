@@ -34,3 +34,10 @@ export const findFrames = async (projectDir: string, ignore: string[] = []): Pro
   }
   return frames
 }
+
+/** The frames the project declares and those of its extensions (`--extend`, their folders), a name the project's own first. */
+export const findAllFrames = async (projectDir: string, extensions: readonly string[], ignore: string[] = []) => {
+  const declared = new Map<string, FrameDeclaration>()
+  for (const dir of [...extensions, projectDir]) for (const [name, frame] of await findFrames(dir, ignore)) declared.set(name, frame)
+  return declared
+}
