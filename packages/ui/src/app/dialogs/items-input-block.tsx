@@ -52,10 +52,12 @@ const useItems = (node: BlockProps['node'], scope: ValueScope) => {
   })
   if (!from) {
     const listed = filledValue(scope, node.props.items, wholePlaceholder)
-    return { items: Array.isArray(listed) ? listed.filter(isItem) : [] }
+    return { items: Array.isArray(listed) ? listed.filter(isItem) : [], readOf: 'items' }
   }
   const pages = read.data?.pages ?? []
-  return { items: pages.flatMap((page) => page.items), total: pages.at(-1)?.total, more: read.hasNextPage ? () => void read.fetchNextPage() : undefined, loading: read.isFetching, error: read.error }
+  // Which read the items come from: another query reads other items
+  const readOf = JSON.stringify([called, query, sent ?? null])
+  return { items: pages.flatMap((page) => page.items), total: pages.at(-1)?.total, more: read.hasNextPage ? () => void read.fetchNextPage() : undefined, loading: read.isFetching, error: read.error, readOf }
 }
 
 /**
@@ -69,20 +71,29 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   const texts = useAppTexts()
   const form = useFlowForm()
   const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, fallback: undefined })
-  const { items, total, more, loading, error } = useItems(node, scope)
+  const { items, total, more, loading, error, readOf } = useItems(node, scope)
   // Which items are ticked, by their place, and which cannot be
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
   const [blocked, setBlocked] = useState<ReadonlySet<number>>(new Set())
   const [seen, setSeen] = useState(0)
-  // Items new to the list start ticked when it says they do
-  useLayoutEffect(() => {
-    if (items.length <= seen) return
-    if (props.ticked === true) setTicked((known) => new Set([...known, ...items.slice(seen).map((_, index) => seen + index)]))
-    setSeen(items.length)
-  }, [items.length])
+  const [seenOf, setSeenOf] = useState(readOf)
   // An item's inputs go by its place in the form, under the item this list sits in, if any
   const outer = useItemPrefix()
   const prefix = (index: number) => `${outer}${props.name}.${index}.`
+  // Items new to the list start ticked when it says they do. Items read with another query are other items, which
+  // start afresh: no tick, block or answer of the items before them carries over by place
+  useLayoutEffect(() => {
+    const fresh = readOf !== seenOf
+    const from = fresh ? 0 : seen
+    if (fresh) {
+      setSeenOf(readOf)
+      setBlocked(new Set())
+      for (const name of Object.keys(form?.values ?? {})) if (name.startsWith(`${outer}${props.name}.`)) form?.clear(name)
+    } else if (items.length <= from) return
+    const added = props.ticked === true ? items.slice(from).map((_, index) => from + index) : []
+    setTicked((known) => new Set([...(fresh ? [] : known), ...added]))
+    setSeen(items.length)
+  }, [items.length, readOf])
   const picking = props.pick !== false
   const value = items.flatMap((item, index) => ((ticked.has(index) || !picking) && !blocked.has(index) ? [{ ...item, ...itemValues(form?.values ?? {}, prefix(index)) }] : []))
   const valueKey = JSON.stringify(value)
