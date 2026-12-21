@@ -200,16 +200,20 @@ const readableSiblings = (model: ResourceModel, { siblings, ...hints }: FieldVie
   return { ...hints, ...(kept.length > 0 && { siblings: kept }) }
 }
 
-// A change rule whose condition or fields the caller cannot read goes, and one whose `then` reads a field they cannot
-// read or goes where they cannot, leaving them the plain change it would ask about
+// A change rule whose condition or fields the caller cannot read goes, and one whose calls read a field they cannot,
+// leaving them the plain change it would ask about. A go step they cannot follow goes alone: what the rule asks first and
+// calls is still theirs.
 const keptChangeRules = (model: ResourceModel, models: Record<string, ResourceModel>, leads: Leads, { onChange, ...hints }: FieldViewModel): FieldViewModel => {
   if (!onChange) return hints
-  const kept = onChange.filter(
-    (rule) =>
+  const kept = onChange.flatMap(({ then, ...rule }) => {
+    const readable =
       (rule.when === undefined || rootedConditionProblems(rule.when, model.name, rule.root, models).length === 0) &&
       (rule.fields ?? []).every((name) => Object.hasOwn(model.fields, name)) &&
-      (rule.then === undefined || flowReadable(rule.then, model, models, leads)),
-  )
+      flowReadable((then ?? []).filter((step) => !('go' in step)), model, models, leads)
+    if (!readable) return []
+    const steps = then?.filter((step) => !('go' in step) || flowReadable([step], model, models, leads))
+    return [{ ...rule, ...(steps && steps.length > 0 && { then: steps }) }]
+  })
   return { ...hints, ...(kept.length > 0 && { onChange: kept }) }
 }
 

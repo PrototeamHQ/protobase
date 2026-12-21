@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { f, l, resource, restrictModel, view, type ResourceModel } from '@protobase/schema'
+import { f, l, resource, restrictModel, view, type FlowStep, type ResourceModel } from '@protobase/schema'
 import { prunePageDestinations, pruneView } from './view-access'
 
 const customers = resource('customers').table('customers').fields({ id: f.integer(), name: f.text().filterable() }).primaryKey((r) => r.id)
@@ -107,6 +107,21 @@ describe('pruneView', () => {
       expect(kept.actions.map((action) => action.name)).toEqual(['to', 'open'])
       expect(kept.fields.status?.onChange).toHaveLength(1)
     }
+  })
+
+  it("keeps what a change rule asks and calls where only its go step leads nowhere for the caller", () => {
+    const go = { go: { kind: 'page' as const, page: 'admin-console' } }
+    const ruled = (then: FlowStep[]) => view<typeof repairs>('repairs').fields((r) => ({ status: r.status.onChange([{ label: 'Close', when: "status = 'done'", confirm: 'Close it?', fields: ['estimate'], then }]) })).toModel()
+    const served = (then: FlowStep[], pages: string[], models: Record<string, ResourceModel> = all) => pruneView(ruled(then), models.repairs!, models, new Set(), new Set(), new Set(), {}, new Set(pages)).fields.status?.onChange
+    const asks = { label: 'Close', when: "status = 'done'", confirm: 'Close it?', fields: ['estimate'] }
+    expect(served([{ call: 'notify' }, go], [])).toEqual([{ ...asks, then: [{ call: 'notify' }] }])
+    expect(served([go], [])).toEqual([asks])
+    expect(served([{ call: 'notify' }, go], ['admin-console'])).toEqual([{ ...asks, then: [{ call: 'notify' }, go] }])
+    // A call or a question that reads what they cannot takes the whole rule with it, whatever its go step
+    const costHidden = without({ repairs: ['costPrice'] })
+    expect(served([{ call: 'notify', body: { cost: '{{costPrice}}' } }, go], ['admin-console'], costHidden)).toBeUndefined()
+    const estimateHidden = without({ repairs: ['estimate'] })
+    expect(served([go], ['admin-console'], estimateHidden)).toBeUndefined()
   })
 
   it("keeps a file's siblings only through relations the caller may read, and a change rule only while its then may run", () => {
