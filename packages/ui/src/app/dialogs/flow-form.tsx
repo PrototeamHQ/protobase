@@ -215,7 +215,8 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
     sending: send === 'sending',
     failed: send === 'failed',
     sent: send === 'sent',
-    ...(errors.rest[0] && { error: errors.rest[0].message }),
+    // A refusal no input names, whether the error box or the input that takes it says it
+    ...(placed.rest[0] && { error: placed.rest[0].message }),
     errors: Object.fromEntries(Object.entries(errors.byInput).flatMap(([name, list]) => (list[0] ? [[name, list[0].message]] : []))),
   }
   // `@form.<state>` reads this store, so a block that reads one draws again when that one changes, not on every key

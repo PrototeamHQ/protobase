@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession } from '@protobase/client'
-import { Form, Input, Page, compileReadPlan, page } from '@protobase/layout'
+import { Form, Input, Page, Show, Text, compileReadPlan, page } from '@protobase/layout'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
 
@@ -23,7 +23,11 @@ const address = page(
       call: 'change-address',
       keepRefusal: true,
       body: { name: '{{@form.name}}' },
-      children: Input({ name: 'name', label: 'Address', required: true, live: true, takesRefusal: true, help: 'Lowercase letters, digits and hyphens', patterns: [{ match: '^[a-z0-9-]*$', text: 'Use lowercase letters, digits and hyphens' }] }),
+      children: [
+        Input({ name: 'name', label: 'Address', required: true, live: true, takesRefusal: true, help: 'Lowercase letters, digits and hyphens', patterns: [{ match: '^[a-z0-9-]*$', text: 'Use lowercase letters, digits and hyphens' }] }),
+        // `@form.error` reads the refusal the input says
+        Show({ when: '@form.error:*', children: Text({ children: 'Pick another address.' }) }),
+      ],
     }),
   }),
 ).toModel()
@@ -56,8 +60,9 @@ export const Checks: StoryObj = {
     expect(refusal).toHaveTextContent('That address is taken.')
     expect(box).toHaveAccessibleDescription('That address is taken.')
     expect(box).not.toHaveAttribute('aria-invalid', 'true')
-    // Not in the form's error box too
+    // Not in the form's error box too, and the form's state still reads it
     expect(canvas.getAllByText('That address is taken.')).toHaveLength(1)
+    expect(canvas.getByText('Pick another address.')).toBeVisible()
     // A problem typed after it stays back while the refusal shows
     await userEvent.type(box, 'X')
     expect(canvas.getByText('That address is taken.')).toBeVisible()
