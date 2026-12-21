@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, Row } from '@protobase/layout'
+import { ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, ListTable, Row } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -67,5 +67,45 @@ export const FiltersAtTheBottomChecks: StoryObj = {
     const searches = canvas.getAllByRole('textbox', { name: /search/i })
     expect(searches).toHaveLength(1)
     expect(searches[0]!.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  },
+}
+
+// Tickets sorted by hand, whose page places its own table and no ListDisplay, though the view has cards too
+const ordered = resource('ordered_tickets')
+  .table('ordered_tickets')
+  .fields({ id: f.integer().readOnly(), title: f.text(), position: f.integer().sortable() })
+  .primaryKey((r) => r.id)
+  .position((r) => r.position)
+
+const TableOnly = () => {
+  const [api] = useState(() =>
+    fakeApi({
+      resources: [ordered.toModel()],
+      views: [
+        view<typeof ordered>('ordered_tickets')
+          .title((r) => r.title)
+          .list((r, d) => ({ columns: [r.title], displays: [d.cards({ title: r.title }, { label: 'Cards' })] }))
+          .listPage(ListPage({ children: [ListHeader({}), ListTable({})] }))
+          .toModel(ordered.toModel()),
+      ],
+      rows: { ordered_tickets: [{ id: 1, title: 'Broken lift', position: 1 }, { id: 2, title: 'Squeaky door', position: 2 }] },
+    }),
+  )
+  return (
+    <div className="h-screen">
+      <App client={api.client} auth={session} initialUrl="/ordered_tickets?display=cards" workspace="Repairs" />
+    </div>
+  )
+}
+
+/** A page of its own table alone runs as its table, whatever display the address names, and offers no Reorder it cannot draw. */
+export const TableOnlyChecks: StoryObj = {
+  name: 'Its own table alone, whatever the address names (checks)',
+  render: () => <TableOnly />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await within(await canvas.findByRole('grid')).findByText('Squeaky door')).toBeVisible()
+    expect(canvas.queryByRole('button', { name: 'Reorder' })).toBeNull()
   },
 }

@@ -86,7 +86,10 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   // One load serves the table and every display, labelled for the relations any of them shows
   const loaded = useMemo(() => loadedFields(model, view, columns.map((column) => column.id)), [model, view, columns])
   const related = useMemo(() => relatedColumnLoads(view, meta.resources, meta.views, loaded), [view, meta.resources, meta.views, loaded])
-  const display = shownListDisplay(model, view, address.display)
+  // The address's display shows only where the page places its `ListDisplay`; a page of its own table or cards alone
+  // runs as theirs, whatever the address says
+  const shows = placed.has('ListDisplay')
+  const display = shows ? shownListDisplay(model, view, address.display) : undefined
   // The cards the page draws read their lists and counts once per page of rows: the display shown's, or the view's
   // first cards where the page places them beside another display; a board reads per column
   const batched = display?.kind !== 'cards' && placed.has('ListCards') ? firstCardsDisplay(view) : display
@@ -94,7 +97,8 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   const rows = useLiveRows({ resources: meta.resources, views: meta.views, model, columns: loaded, filter: loadFilter, orderBy, related, batches })
   const permissions = usePermissions(resource)
   // Reordering by hand shows every record in their order, so neither a saved list's scope nor the filters apply
-  const handOrder = scope ? undefined : listHandOrder(model, permissions)
+  // and only the `ListDisplay` draws the records to drag
+  const handOrder = scope || !shows ? undefined : listHandOrder(model, permissions)
   const [sorting, setSorting] = useState(false)
   const handSorting = sorting && handOrder !== undefined
   // A list that turns `drag.rank` on drags its table's rows while it shows them all in their order, without Reorder
