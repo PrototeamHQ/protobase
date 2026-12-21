@@ -100,7 +100,7 @@ export const NoNoticeOtherwise: StoryObj = {
   },
 }
 
-// A template's sign-in page offers "Use this template" above the form, which opens the shell's dialog of steps to copy
+// A template's sign-in page offers "Start from it" above the form, which opens the shell's dialog of steps to copy
 const steps = Dialog({ title: 'Use the Sales template', children: FunctionData({ name: 'steps', function: 'template-steps', children: CopyButton({ value: '{{command}}', label: 'Copy the command' }) }) })
 const templateSignIn = (): AuthSession => {
   const base = signingIn()
@@ -109,7 +109,7 @@ const templateSignIn = (): AuthSession => {
     status: async () => ({
       ...(await base.status()),
       signIn: {
-        notices: [{ text: 'This is the Sales template.', links: [{ label: 'Use this template', action: 'use_template' }] }],
+        notices: [{ text: 'This is the Sales template.', links: [{ label: 'Start from it', action: 'use_template' }] }],
         actions: [{ name: 'use_template', label: 'Use this template', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'template' }] } }],
         dialogs: [{ name: 'template', tree: steps, reads: compileReadPlan(steps, { models: {} }).plan }],
       },
@@ -137,7 +137,8 @@ export const ShellDialogOnSignIn: StoryObj = {
   render: () => <TemplateSignIn />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Use this template' }))
+    // The notice's link is labelled as the notice says, not as the action is
+    await userEvent.click(await canvas.findByRole('button', { name: 'Start from it' }))
     const dialog = within(await within(document.body).findByRole('dialog', { name: 'Use the Sales template' }))
     expect(await dialog.findByRole('button', { name: 'Copy the command' })).toBeVisible()
     expect(canvas.getByRole('heading', { name: 'Sign in to Protobase' })).toBeVisible()

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { SignInStatus } from '@protobase/client'
+import { AuthError, type SignInStatus } from '@protobase/client'
 import { evaluateCondition, parseCondition, scopeValue } from '@protobase/layout'
 
 type Notice = NonNullable<SignInStatus['notices']>[number]
@@ -23,10 +23,13 @@ export const useSignInNotices = (options: SignInStatus, read: (path: string, que
   useEffect(() => {
     let current = true
     for (const [name, { path, query }] of Object.entries(options.data ?? {})) {
-      // A read that fails holds nothing, as a shell read's does
+      // A read the server refuses, or that never reached it, holds nothing, as a shell read's does; anything else is a bug
       read(path, query).then(
         (answer) => current && setData((held) => ({ ...held, [name]: answer })),
-        () => undefined,
+        (error: unknown) => {
+          if (error instanceof AuthError || error instanceof TypeError) return
+          throw error
+        },
       )
     }
     return () => {

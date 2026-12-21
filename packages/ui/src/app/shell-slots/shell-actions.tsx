@@ -22,12 +22,13 @@ const ShellLink = ({ action }: { action: LinkAction }) => {
   )
 }
 
-export const ShellFlow = ({ action }: { action: ActionModel }) => {
+/** A flow of the shell's on its own button, labelled `label`, such as a notice's link names it, else as the action is. */
+export const ShellFlow = ({ action, label = action.label }: { action: ActionModel; label?: string }) => {
   const flow = useShellFlow(action)
   return (
     <>
       <Button size="sm" variant={action.variant ?? 'secondary'} loading={flow.running} onClick={() => void flow.run()}>
-        {action.label}
+        {label}
       </Button>
       {/* Its dialogs open on no record: they read their own inputs and reads, and what the calls before them answered */}
       {flow.dialog && (

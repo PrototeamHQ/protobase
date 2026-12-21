@@ -25,9 +25,9 @@ export const SignedOutNoticesProvider = ({ children }: { children: ReactNode }) 
 const ReadNotices = ({ children }: { children: ReactNode }) => {
   const { identity, signInOptions, readPublic } = useAuth()
   const notices = useSignInNotices(signInOptions, readPublic)
-  const actionButton: ActionButton = (name) => {
+  const actionButton: ActionButton = (name, label) => {
     const action = signInOptions.actions?.find((each) => each.name === name)
-    return action && <SignedOutActions options={signInOptions} appName={identity.appName ?? ''}><ShellFlow action={action} /></SignedOutActions>
+    return action && <SignedOutActions options={signInOptions} appName={identity.appName ?? ''}><ShellFlow action={action} label={label} /></SignedOutActions>
   }
   return <SignedOutNotices.Provider value={{ notices, actionButton }}>{children}</SignedOutNotices.Provider>
 }
