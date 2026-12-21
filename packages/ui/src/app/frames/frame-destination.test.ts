@@ -19,4 +19,11 @@ describe('followedDestination', () => {
     expect(followedDestination({ href: 'javascript:alert(1)' }, known)).toBeUndefined()
     expect(followedDestination({ href: '/tasks/7' }, known)).toBeUndefined()
   })
+
+  it('takes what is no text in an address as its text, and refuses one without a resource, rather than fail', () => {
+    expect(followedDestination({ to: { kind: 'page', page: 'today', params: { year: 2026, open: true, tab: null, team: 'ops' } } }, known)).toEqual({ kind: 'address', to: { kind: 'page', page: 'today', params: { year: '2026', open: 'true', team: 'ops' } } })
+    expect(followedDestination({ to: { kind: 'record', resource: 'tasks', key: 7, tab: 3 } }, known)).toEqual({ kind: 'address', to: { kind: 'record', resource: 'tasks', key: 7, tab: '3' } })
+    expect(followedDestination({ to: { kind: 'create', resource: 'tasks', values: { id: 4 } } }, known)).toEqual({ kind: 'address', to: { kind: 'create', resource: 'tasks', values: { id: '4' } } })
+    for (const to of [{ kind: 'list' }, { kind: 'record', key: '1' }, { kind: 'nowhere' }, { kind: 'list', resource: 5 }, { kind: 'list', resource: 'tasks', filter: { a: 1 } }]) expect(followedDestination({ to }, known)).toBeUndefined()
+  })
 })
