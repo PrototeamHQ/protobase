@@ -1,3 +1,4 @@
+import { useAskAnchor } from '../ask-anchor'
 import { runningProps, useActionLook } from '../action-look'
 import { useState } from 'react'
 import { distinctReasons, heldDisables, scopeValue } from '@protobase/layout'
@@ -33,6 +34,8 @@ import { filledWording } from '../action-wording'
  * actions they name. `onRun` hears the label it shows once the action succeeded.
  */
 export const ActionButton = ({ name, resource, logo, logoTint, label, variant, title, disable, intro, inputs, submitDisabled, submit, initialFocus, className, about, onRun }: DrawnActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
+  // One that asks in its place, as part of the page (`ask="inline"`)
+  const inlineAsk = useAskAnchor()?.inline === true
   const scope = useLayoutRecord()
   // The state its disable conditions name, such as `@action.merge.running`, draws it again as it changes
   const values = useValueScope(disable)
@@ -74,9 +77,12 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
     if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} tint={logoTint} /><span className={labelClass}>{text}</span></RouteLink>)
     return <RouteLink to={to} className={cn(buttonClass({ size: look.size, variant: shown }), className)} aria-label={name}><ItemLogo src={logo} tint={logoTint} />{text}</RouteLink>
   }
+  // One that asks in its place gives way to its question while it asks
+  const inPlace = asking !== undefined && inlineAsk
   return (
     <>
       {action.action &&
+        !inPlace &&
         (menu ? (
           // In a menu, an item of its list; the button stays here, so its dialog stays open after the menu closes
           inMenu(
