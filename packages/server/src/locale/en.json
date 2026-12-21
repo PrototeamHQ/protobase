@@ -113,5 +113,14 @@
   },
   "personal-mail": {
     "MAIL_SENDER_IN_USE": "{address} is still the From address of records in this app. Give them another From address first."
+  },
+  "assistant/page-text": {
+    "details": "Details",
+    "history": "History",
+    "comments": "Comments",
+    "filter": "Filter",
+    "notAScreen": "Pass the address of a list page, such as '{ \"path\": \"/tickets\" }', or of a record page, such as '{ \"path\": \"/tickets/7\" }'.",
+    "noResource": "There is no resource \"{resource}\" you may read",
+    "noVersion": "page_text reads a record as it is now; it cannot read an earlier version, such as version {version}. Pass the record's address without it."
   }
 }

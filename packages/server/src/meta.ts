@@ -22,6 +22,7 @@ import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
 import { withCardTrees } from './view-card-trees'
+import { withListPage } from './view-list-pages'
 import { withRecordPage } from './view-record-pages'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
@@ -163,7 +164,9 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       functions,
     }
     const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
-    const withBlocks = views.map((view) => withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess), callerAccess))
+    const allModels = Object.fromEntries(deps.registry.entries.map((entry) => [entry.name, entry.model]))
+    const withBlocks = views.map((view) =>
+      withListPage(withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess, allModels), callerAccess, allModels), { all: allModels, readable: listed }))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined

@@ -1,7 +1,7 @@
 import { cardTreeFindings, defaultCardTree, pruneCardTree, type CallerAccess, type LayoutNode, type PageCheckInput } from '@protobase/layout'
 import type { BlockElementModel, ListDisplayModel, ListModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { recordTitleField } from '@protobase/schema/internal'
-import { withoutHiddenSlots } from './hidden-slots'
+import { withoutHiddenSlots, type SlotModels } from './hidden-slots'
 
 // A card's block tree (`d.cards(fields, { card: <tree> })`, `d.board(fields, { card: <tree> })`) is checked against its
 // resource when the server starts, and pruned for each caller in /meta, as a sidebar row's is. A display without one
@@ -57,19 +57,22 @@ export const checkCardTrees = (views: readonly ViewModel[], input: PageCheckInpu
 }
 
 // A display's card tree as the caller sees it; without it, when nothing of it is left, the card is the built-in one
-const withCardTree = (display: ListDisplayModel, resource: string, access: CallerAccess): ListDisplayModel => {
+const withCardTree = (display: ListDisplayModel, resource: string, access: CallerAccess, all: SlotModels['all']): ListDisplayModel => {
   if ((display.kind !== 'cards' && display.kind !== 'board') || !display.cardTree) return display
   const { cardTree, ...rest } = display
   const pruned = pruneCardTree(cardTree as LayoutNode, resource, access)
-  return pruned ? { ...rest, cardTree: withoutHiddenSlots(pruned, Object.keys(access.models[resource]?.fields ?? {})) } : rest
+  return pruned ? { ...rest, cardTree: withoutHiddenSlots(pruned, resource, { all, readable: access.models }) } : rest
 }
 
-const withListCardTrees = (list: ListModel, resource: string, access: CallerAccess): ListModel =>
-  list.displays ? { ...list, displays: list.displays.map((display) => withCardTree(display, resource, access)) } : list
+const withListCardTrees = (list: ListModel, resource: string, access: CallerAccess, all: SlotModels['all']): ListModel =>
+  list.displays ? { ...list, displays: list.displays.map((display) => withCardTree(display, resource, access, all)) } : list
 
-/** A view's card trees as one caller sees them: pruned to what they may read, each gone when nothing of it is left. */
-export const withCardTrees = (view: ViewModel, access: CallerAccess): ViewModel => ({
+/**
+ * A view's card trees as one caller sees them: pruned to what they may read, each gone when nothing of it is left; `all`
+ * is every resource's model, in which a slot's field is found.
+ */
+export const withCardTrees = (view: ViewModel, access: CallerAccess, all: SlotModels['all']): ViewModel => ({
   ...view,
-  ...(view.list && { list: withListCardTrees(view.list, view.resource, access) }),
-  ...(view.lists && { lists: view.lists.map((named) => (named.list ? { ...named, list: withListCardTrees(named.list, view.resource, access) } : named)) }),
+  ...(view.list && { list: withListCardTrees(view.list, view.resource, access, all) }),
+  ...(view.lists && { lists: view.lists.map((named) => (named.list ? { ...named, list: withListCardTrees(named.list, view.resource, access, all) } : named)) }),
 })

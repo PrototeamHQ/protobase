@@ -37,11 +37,11 @@ describe('withCardTrees', () => {
 
   it('keeps what the caller may read of each card', () => {
     const kept = Column({ children: [Field({ source: 'title' })] })
-    expect(trees(withCardTrees(ticketsView(Column({ children: [Field({ source: 'title' }), Field({ source: 'status' })] })), access(['status'])))).toEqual([kept, kept, kept])
+    expect(trees(withCardTrees(ticketsView(Column({ children: [Field({ source: 'title' }), Field({ source: 'status' })] })), access(['status']), models))).toEqual([kept, kept, kept])
   })
 
   it('leaves out a card the caller can read nothing of, so the built-in card shows', () => {
-    const pruned = withCardTrees(ticketsView(Field({ source: 'status' })), access(['status']))
+    const pruned = withCardTrees(ticketsView(Field({ source: 'status' })), access(['status']), models)
     expect(trees(pruned)).toEqual([false, false, false])
     expect(pruned.list?.displays?.[0]).toEqual({ kind: 'cards', name: 'cards', title: 'title' })
   })

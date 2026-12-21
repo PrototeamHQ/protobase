@@ -1,3 +1,4 @@
+import type { Translations } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import { seesAssistant } from '../assistant/assistant-settings'
 import { readOnlyQueryTool } from '../assistant/query-tools'
@@ -43,6 +44,8 @@ export type McpToolsInput = {
   workflows?: WorkflowCatalog
   /** The app's own tools, offered to every caller after the built-in ones. */
   own?: AssistantTool[]
+  /** The app's own texts, which `page_text` reads a screen's `<Trans>` elements in. */
+  translations?: Translations
 }
 
 const writeTools = (input: WriteRecordToolsInput) => [...writeRecordTools(input), batchWriteTool(input), runActionTool(input)]
@@ -68,9 +71,9 @@ const checkedOwnTools = (db: Db, own: AssistantTool[]) => {
  * tools are built once and only chosen per session: the MCP server compiles each tool's schema, and a schema object made
  * per request would be compiled again.
  */
-export const mcpTools = ({ db, sql, writes, commented = [], workflows, own = [] }: McpToolsInput) => {
+export const mcpTools = ({ db, sql, writes, commented = [], workflows, own = [], translations }: McpToolsInput) => {
   const ownTools = checkedOwnTools(db, own)
-  const read = [...readRecordTools(), getActionTool(), pageTextTool()]
+  const read = [...readRecordTools(), getActionTool(), pageTextTool(translations)]
   const limits = writes === false ? false : writes === true || !writes.resources ? {} : { resources: writes.resources }
   const write = limits === false ? [] : writeTools(limits)
   const comments = commentTools({ commented }, limits)

@@ -1,18 +1,60 @@
-import type { LayoutNode } from '@protobase/layout'
+import { childScope, mapTree, type LayoutNode, type LayoutValue, type Location } from '@protobase/layout'
+import type { ResourceModel } from '@protobase/schema'
+import { fillPlaceholders, parseTemplatePath } from '@protobase/schema/internal'
 
-const bareSlot = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g
+type Models = Readonly<Record<string, ResourceModel>>
 
-// A tree's texts with each `{{name}}` of a field the caller may not read emptied, so no hidden field's name leaves the
-// server; a name the record does not have was refused as the server started, so every other bare name is hidden
-export const withoutHiddenSlots = (node: LayoutNode, readable: readonly string[]): LayoutNode => {
-  const known = new Set(readable)
-  const text = (value: string) => value.replace(bareSlot, (slot, name: string) => (known.has(name) ? slot : ''))
-  const value = (item: unknown): unknown => {
-    if (typeof item === 'string') return text(item)
-    if (Array.isArray(item)) return item.map(value)
-    if (typeof item === 'object' && item !== null && 'type' in item && 'props' in item) return withoutHiddenSlots(item as LayoutNode, readable)
-    if (typeof item === 'object' && item !== null) return Object.fromEntries(Object.entries(item).map(([key, inner]) => [key, value(inner)]))
-    return item
+/** Every resource's model, in which a slot's name is found, and the caller's, whose fields they may read. */
+export type SlotModels = { all: Models; readable: Models }
+
+// The resources of the records around a place, outermost first: the tree's own record, then each a block pushes; an
+// item or a function's answer has none, as no model describes it
+const contextsAt = (resource: string, scope: Location['scope']): Array<string | undefined> => [resource, ...scope.stack.map((frame) => (frame.item || frame.answer ? undefined : frame.resource))]
+
+const reads = (models: Models, resource: string, name: string) => Object.hasOwn(models[resource]?.fields ?? {}, name)
+
+// Whether the caller may read the field a slot names, resolved as Handlebars does: `@root.` and `this.` (`../`) read one
+// record, a bare name the nearest record that has it. A slot that names no field, such as an item's key, is kept.
+const kept = (text: string, contexts: Array<string | undefined>, models: SlotModels) => {
+  const path = parseTemplatePath(text)
+  if (!path) return true
+  if (path.kind === 'data') return path.variable !== 'root' || path.names.length === 0 || reads(models.readable, contexts[0]!, path.names[0]!)
+  const [name] = path.names
+  if (name === undefined) return true
+  if (path.explicit) {
+    const resource = contexts[contexts.length - 1 - path.up]
+    return resource === undefined || reads(models.readable, resource, name)
   }
-  return { ...node, props: value(node.props) as LayoutNode['props'], children: node.children.map((child) => (typeof child === 'string' ? text(child) : withoutHiddenSlots(child, readable))) }
+  for (const resource of contexts.toReversed()) {
+    if (resource === undefined) return true
+    if (reads(models.all, resource, name)) return reads(models.readable, resource, name)
+  }
+  return false
 }
+
+const isElement = (value: unknown): value is LayoutNode => typeof value === 'object' && value !== null && 'type' in value && 'props' in value
+
+/**
+ * A tree of `resource`'s records with each `{{slot}}` of a field the caller may not read emptied, each resolved against
+ * the record that holds it, so no hidden field's name leaves the server.
+ */
+export const withoutHiddenSlots = (node: LayoutNode, resource: string, models: SlotModels): LayoutNode =>
+  mapTree(node, (element, at) => {
+    const text = (contexts: Array<string | undefined>) => (value: string) => fillPlaceholders(value, (path) => (kept(path, contexts, models) ? `{{${path}}}` : ''))
+    const own = text(contextsAt(resource, at.scope))
+    const inner = text(contextsAt(resource, childScope(element, at.scope)))
+    // Element props were rebuilt in their own scopes already
+    const value = (item: unknown): unknown => {
+      if (typeof item === 'string') return own(item)
+      if (isElement(item)) return item
+      if (Array.isArray(item)) return item.map(value)
+      if (typeof item === 'object' && item !== null) return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, value(entry)]))
+      return item
+    }
+    return {
+      ...element,
+      props: Object.fromEntries(Object.entries(element.props).map(([key, entry]) => [key, value(entry) as LayoutValue])),
+      children: element.children.map((child) => (typeof child === 'string' ? inner(child) : child)),
+      ...(element.fallback && { fallback: element.fallback.map((child) => (typeof child === 'string' ? own(child) : child)) }),
+    }
+  }) ?? node
