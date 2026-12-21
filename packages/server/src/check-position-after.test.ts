@@ -20,4 +20,8 @@ describe('checkPositionAfter', () => {
     expect(() => checkPositionAfter(buildRegistry([tasks({ ...after, key: 'note' }), links]))).toThrow('"note" on links is not filterable')
     expect(() => checkPositionAfter(buildRegistry([tasks({ ...after, while: 'missing = 1' }), links]))).toThrow('tasks position after: while:')
   })
+
+  it('refuses the reader in its filters, which a ranked write has none to fill', () => {
+    expect(() => checkPositionAfter(buildRegistry([tasks({ ...after, while: 'status = @user.id' }), links]))).toThrow('tasks position after: while:')
+  })
 })

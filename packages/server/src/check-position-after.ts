@@ -15,8 +15,9 @@ export const checkPositionAfter = (registry: Registry) => {
       ? [
           ...matchErrors(via, after.field, name),
           ...matchErrors(via, after.key, name),
-          ...filterErrors(via, after.filter).map((error) => `filter: ${error}`),
-          ...filterErrors(model, after.while).map((error) => `while: ${error}`),
+          // A ranked write fills no reader into them
+          ...filterErrors(via, after.filter, { readerless: true }).map((error) => `filter: ${error}`),
+          ...filterErrors(model, after.while, { readerless: true }).map((error) => `while: ${error}`),
         ]
       : [`unknown resource "${after.resource}"`]
     return errors.map((error) => `${name} position after: ${error}`)

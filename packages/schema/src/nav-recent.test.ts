@@ -58,6 +58,10 @@ describe('navRecentErrors', () => {
     expect(navRecentErrors(recent({ filter: 'status = ' }), model)).toEqual([expect.stringMatching(/^filter: /)])
     expect(navRecentErrors(recent({ orderBy: 'status desc' }), model)).toEqual([expect.stringMatching(/^orderBy: .*status/)])
   })
+
+  it('takes the reader in its filter, which the server fills as it reads the list', () => {
+    expect(navRecentErrors(recent({ filter: 'name = @user.id' }), model)).toEqual([])
+  })
 })
 
 describe('view nav.recent', () => {

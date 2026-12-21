@@ -3,11 +3,12 @@ import { checkFilter, checkOrderBy, parseFilter, parseOrderBy, type RelatedModel
 import { relatedTarget, rowButtonErrors } from '@protobase/schema/internal'
 import { relatedCardErrors } from './view-related-cards'
 
-export const filterErrors = (model: ResourceModel, source: string | undefined) => {
+/** What is wrong with a filter of `model`; `@user.<name>` passes where a reader fills it, as a list read's does, unless `readerless`. */
+export const filterErrors = (model: ResourceModel, source: string | undefined, { readerless = false } = {}) => {
   if (source === undefined) return []
   const parsed = parseFilter(source)
   if (!parsed.ok) return parsed.errors.map((error) => error.message)
-  const checked = parsed.ast ? checkFilter(model, parsed.ast, { reader: 'sample' }) : undefined
+  const checked = parsed.ast ? checkFilter(model, parsed.ast, readerless ? {} : { reader: 'sample' }) : undefined
   return checked && !checked.ok ? checked.errors.map((error) => error.message) : []
 }
 

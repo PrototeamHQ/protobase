@@ -8,11 +8,12 @@ export const defaultRecentLimit = 3
 
 const maxLimit = 20
 
+/** What is wrong with a sidebar list's filter, which is read as a list filter the server fills `@user.<name>` into. */
 export const filterErrors = (model: ResourceModel, source: string) => {
   const parsed = parseFilter(source)
   if (!parsed.ok) return parsed.errors
   if (!parsed.ast) return []
-  const checked = checkFilter(model, parsed.ast)
+  const checked = checkFilter(model, parsed.ast, { reader: 'sample' })
   return checked.ok ? [] : checked.errors
 }
 
