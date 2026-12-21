@@ -89,6 +89,18 @@ export const RanOut: StoryObj = {
   },
 }
 
+export const LastTry: StoryObj = {
+  name: 'A payment confirmed on the last read shows the plan active, not the reload line (checks)',
+  render: () => <Console url="/billing?upgrade=done" confirmedAt={4} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('Your plan is active.', undefined, { timeout: 6000 })).toBeInTheDocument()
+    await waitFor(() => expect(canvas.queryByText('Not confirmed yet. Reload in a minute.')).toBeNull())
+    expect(reads).toBe(4)
+  },
+}
+
 export const NotBackFromAPayment: StoryObj = {
   name: 'Without the return mark it reads once (checks)',
   render: () => <Console url="/billing" />,

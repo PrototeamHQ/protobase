@@ -49,8 +49,9 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
   useEffect(() => {
     if (bounded && !run.started && starts) setRun({ started: true, tries: 0 })
   }, [bounded, run.started, starts])
+  // The last read may answer after its tries ran out: what it says still ends it as held, never as ran out
   useEffect(() => {
-    if (run.started && run.ended === undefined && settled === true) setRun((current) => ({ ...current, ended: 'held' }))
+    if (run.started && run.ended !== 'held' && settled === true) setRun((current) => ({ ...current, ended: 'held' }))
   }, [run.started, run.ended, settled])
   const active = bounded ? run.started && run.ended === undefined : starts
   const around = useLayoutRecord()?.model.name
