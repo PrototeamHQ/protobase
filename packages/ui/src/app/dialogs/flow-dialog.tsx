@@ -73,12 +73,12 @@ const OwnButtonWhen = ({ when, without, children }: { when: string | undefined; 
 const HoldsOr = ({ when, without, children }: { when: string; without: ReactNode; children: ReactNode }) => <>{useHolds(when) ? children : without}</>
 
 // The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
-const AskSurface = ({ anchor, title, description, onClose, actions, closeButton, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; closeButton?: { focus?: boolean }; children: ReactNode }) => {
+const AskSurface = ({ anchor, title, description, onClose, actions, closeButton, keepFocus, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; closeButton?: { focus?: boolean }; keepFocus?: boolean; children: ReactNode }) => {
   const desktop = useIsDesktop()
   // Open over the page, which `@dialog.open` reads
   useDialogOpen()
   if (anchor?.element && desktop) return <AnchoredAsk anchor={anchor.element} title={title} {...(description !== undefined && { description })} onClose={onClose} actions={actions}>{children}</AnchoredAsk>
-  return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions} {...(closeButton && { closeButton })}>{children}</ResponsiveDialog>
+  return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions} {...(closeButton && { closeButton })} {...(keepFocus && { keepFocus })}>{children}</ResponsiveDialog>
 }
 
 const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onDone }: FlowDialogProps) => {
@@ -249,8 +249,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
             // An × in its header, and focus on it as it opens where the dialog says
             {...((root.props.closeButton === true || root.props.initialFocus === 'close') && { closeButton: { focus: root.props.initialFocus === 'close' } })}
-            // Esc and a press outside still close it, as the person may leave while it saves; only Cancel is held
-            onClose={onCancel}
+            {...(root.props.initialFocus === 'none' && { keepFocus: true })}
+            // Esc and a press outside still close it, as the person may leave while it saves, unless it holds itself while its calls run
+            onClose={root.props.holdClose === true && busy ? () => undefined : onCancel}
             actions={
               stayed ? (
                 <Button onClick={onDone}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>
@@ -272,7 +273,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 }
               >
                 {leading}
-                <Button onClick={onCancel} disabled={holdsCancel && busy}>{anchor?.keep ?? text('cancel')}</Button>
+                <Button onClick={onCancel} disabled={(holdsCancel || root.props.holdClose === true) && busy}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
                 <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
               </OwnButtonWhen>

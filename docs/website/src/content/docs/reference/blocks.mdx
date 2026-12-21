@@ -547,9 +547,9 @@ A secret of the record around it behind a button, such as an app's API key or se
 | `field` | A sensitive field of the record. |
 | `reveal` | A computed reveal of its resource instead; the server stops at startup when the resource has no such reveal. One of `field` and `reveal` is required. |
 | `label` | The button's text; by default "Show" and the field's label. |
-| `masked` | What it shows before the press, its `{{…}}` filled from the record, such as `{{key_prefix}}••••`, in place of a row of dots; `""` shows the button alone. |
+| `masked` | What it shows before the press, its `{{…}}` filled from the record, such as `{{key_prefix}}••••`, in place of a row of dots, which a screen reader reads out; `""` shows the button alone. |
 | `busy` | Its button's text while it asks the server, such as `Revealing`, beside the spinner. |
-| `stepUp` | The app's words for the confirmation it asks for, `{ title?, why?, words? }`, `words` as a [`StepUp`](#stepup)'s. |
+| `stepUp` | The app's words for the confirmation it asks for, `{ title?, why?, words?, look?, resend?, byEmail? }`, as a [`StepUp`](#stepup)'s. |
 | `copy` | The shown secret's Copy button in the app's words, `{ label?, copied?, refused? }`, such as `{ label: 'Copy', copied: 'Copied', refused: 'Select it to copy' }`, in place of Protobase's Copy and Hide of the field's label. |
 | `hide` | Its Hide button's text, such as `Hide`. |
 | `failure` | `line`: a refusal shows as the server's words alone, in red. |
@@ -588,6 +588,9 @@ What it holds, usable only once the person confirmed it's them in the last `minu
 | `confirmed` | The line once confirmed, in place of how long it holds, `{minutes}` its minutes. |
 | `place` | `after` asks under what it holds, such as below a Password section, in place of above it. |
 | `words` | The app's own words for what it asks with, each in place of Protobase's: `usePasskey`, `authenticatorCode`, `emailCode`, `emailNewCode`, `codeSent` (`{minutes}` how long the code works), `emailedCode`, `confirm`, `emailing` (the email buttons' text while they send), and what it says when a passkey or a code does not work, `passkeyRefused` and `codeRefused`, or an authenticator's and an emailed code apart, `authenticatorRefused` and `emailedRefused`, such as `{ usePasskey: 'Use your passkey', emailNewCode: 'Send another', passkeyRefused: 'That passkey did not work.' }`. Startup stops on another name. |
+| `look` | `line`: one plain line, its title alone, in place of a named box with a why line. |
+| `resend` | `first`: **Send another** right after the line that a code was sent, before the code. |
+| `byEmail` | `false`: no emailed confirmation code is offered, so an account without a passkey or an authenticator is asked nothing. |
 
 A `StepUp` that holds nothing asks where it stands and blocks nothing: what follows it stays usable, and the server refuses what needs a recent strong sign-in without one.
 
@@ -1384,6 +1387,7 @@ It connects outside a create page too. In a [record page's block tree](/referenc
 | `query` | The function's query, its `{{@form.<field>}}` slots filled from the form. |
 | `connected` | A condition while which it is connected already, such as `@read.host.value.connected = true`: its children draw at once, under `connectedLabel` and `connectedHelp` on a quieter button, such as **Add an account or repository**. |
 | `rereads` | `true` reads the page again when the person comes back from the site's window, which may send nothing back, such as a code host's settings where repositories are added. |
+| `failure` | `line`: a refusal to connect says the server's words alone, as an alert line under its button, in place of a box titled **Not connected**. |
 ## Forms on a page
 
 A form on any page, such as an invitation, an import or a sign-in to another service, asks for the inputs a [dialog](/reference/dialogs/) asks for, `Input` (text, email, number, date, several lines or a secret), `Select` (choices of its own or from a function), `Segmented`, `Checklist`, `TypedConfirm` and `RecordInput` (one record or several, searched), with `FunctionData` and `Errors`, and sends them with no code of the app's own.

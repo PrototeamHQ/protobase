@@ -2874,4 +2874,10 @@ export type StepUpWording = {
   why?: string
   /** Its other words by name, as a `StepUp` block's `words` names them, such as `emailNewCode: 'Send another'`. */
   words?: Readonly<Record<string, string>>
+  /** `line`: one plain line, its title alone, in place of a named box with a why line. */
+  look?: 'line'
+  /** `first`: Send another right after the line that a code was sent, before the code. */
+  resend?: 'first'
+  /** `false`: no emailed confirmation code is offered, so an account without a passkey or an authenticator is asked nothing. */
+  byEmail?: false
 }

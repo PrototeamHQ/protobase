@@ -197,9 +197,12 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           setUnsent(undefined)
           finish(done)
         }
-        const onSubmit = async () => {
+        const onSubmit = async (element: HTMLFormElement) => {
           setPressed(true)
-          if (form.busy || !form.check() || problems > 0 || kept.missing) return
+          if (form.busy) return
+          // A refused answer takes the focus, as the browser's own check moves it to the first field it refuses
+          if (!form.check()) return void requestAnimationFrame(() => element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+          if (problems > 0 || kept.missing) return
           setRunning(true)
           form.report('sending')
           // In a group that says its refusals in one line, its send holds the group's other buttons
@@ -295,7 +298,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             className={stacked}
             onSubmit={(event) => {
               event.preventDefault()
-              void onSubmit()
+              void onSubmit(event.currentTarget)
             }}
           >
             {typeof validate === 'string' && <FormChecks function={validate} values={withoutSecrets(form.values, secrets)} pressed={pressed || validateEmpty === true} show={(errors) => form.readFailed('validate', errors)} onProblems={setProblems} />}

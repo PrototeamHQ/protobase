@@ -18,7 +18,7 @@ export type RevealProps = Styled & {
   /** Its button's text while it asks the server, such as "Revealing". */
   busy?: string
   /** The app's words for the confirmation it asks for when the server wants a recent strong sign-in, as a `StepUp`'s. */
-  stepUp?: { title?: string; why?: string; words?: StepUpWords }
+  stepUp?: { title?: string; why?: string; words?: StepUpWords; look?: 'line'; resend?: 'first'; byEmail?: false }
   /** The shown secret's Copy button in the app's words: its text, its text once copied, and where the browser refuses the clipboard, such as "Select it to copy". */
   copy?: { label?: string; copied?: string; refused?: string }
   /** Its Hide button's text, such as "Hide". */

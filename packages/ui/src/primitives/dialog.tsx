@@ -18,15 +18,17 @@ export type DialogProps = {
   name?: string
   /** An × in its header that closes it; with `focus`, focus goes to it as it opens. */
   closeButton?: { focus?: boolean }
+  /** Leaves focus where it was as it opens, rather than moving it in. */
+  keepFocus?: boolean
 }
 
 /**
  * A modal with a title, optional body and action buttons. Closes on Escape and on a click outside. It is portalled to
  * the body, so no stacking context of the page it opens from, such as a sticky column, puts page content above it.
  */
-export const Dialog = ({ title, description, onClose, actions, children, wide = false, name, closeButton }: DialogProps) => {
+export const Dialog = ({ title, description, onClose, actions, children, wide = false, name, closeButton, keepFocus = false }: DialogProps) => {
   const panel = useRef<HTMLDivElement>(null)
-  useFocusTrap(panel, true, onClose)
+  useFocusTrap(panel, true, onClose, { moveFocus: !keepFocus })
   return createPortal(
     <div data-dialog={name ?? ''} className="fixed inset-0 z-[90] flex items-center justify-center bg-backdrop/30 p-4 pb-[calc(1rem+var(--pb-safe-bottom))] pl-[calc(1rem+var(--pb-safe-left))] pr-[calc(1rem+var(--pb-safe-right))] pt-[calc(1rem+var(--pb-safe-top))]" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={cn('outline-none max-h-[min(90vh,100%)] w-full overflow-y-auto rounded-lg border bg-background p-4 shadow-pop sm:p-5', wide ? 'max-w-3xl' : 'max-w-md')}>

@@ -7,7 +7,7 @@ import { sampleSlots } from './filter-slots'
 // one draws again when that value alone changes.
 
 /** What `@form.<state>` reads of the form around it, next to `@form.<input>`; no input may take one of these names. */
-export const formStates = ['filled', 'answered', 'valid', 'dirty', 'sending', 'failed', 'sent', 'error', 'errors', 'has'] as const
+export const formStates = ['filled', 'answered', 'valid', 'dirty', 'sending', 'failed', 'sent', 'error', 'errors', 'has', 'ok'] as const
 
 /** What `@action.<name>.<state>` reads of an action's runs since the page opened. */
 export const actionStates = ['running', 'failed', 'error', 'ran', 'answer'] as const
@@ -39,7 +39,7 @@ const listed = (names: readonly string[]) => names.join(', ')
 export const statePathProblem = (variable: string, names: readonly string[], text: string): string | undefined => {
   const [first, second] = names
   if (variable === 'form') {
-    if (first !== 'errors' && first !== 'has') return names.length === 1 ? undefined : `"${text}": @form.${first} is the form's own state and has no parts`
+    if (first !== 'errors' && first !== 'has' && first !== 'ok') return names.length === 1 ? undefined : `"${text}": @form.${first} is the form's own state and has no parts`
     return names.length === 2 ? undefined : `"${text}": @form.${first} takes one input's name, such as @form.${first}.email`
   }
   if (variable === 'action') {
