@@ -12,6 +12,12 @@ const prefix = 'pbst.'
 /** How long after it was made a ticket opens its socket; the socket it opened stays as long as its session does. */
 export const socketTicketSeconds = 60
 
+/**
+ * How long a ticket's one use is remembered: past the ticket's own end by as long again, so neither a check that passed
+ * just before it nor another process's slower clock finds the use forgotten while the ticket still opens a socket.
+ */
+export const socketTicketUseSeconds = socketTicketSeconds * 2
+
 /** The parameters a socket opens with, by name, as its URL's query would give them. */
 export type SocketParams = Record<string, string>
 
@@ -77,7 +83,7 @@ export const ticketId = (ticket: string) => ticket.slice(prefix.length, prefix.l
 
 /**
  * Spends a ticket once in this process, for a server that shares no store with others, such as in tests: `spend`
- * says whether the ticket's id was still unused, and marks it used for as long as the ticket could open a socket.
+ * says whether the ticket's id was still unused, and marks it used for longer than the ticket could open a socket.
  */
 export const spentTickets = (now: () => number = Date.now) => {
   const used = new Map<string, number>()
@@ -86,7 +92,7 @@ export const spentTickets = (now: () => number = Date.now) => {
       const at = now()
       for (const [known, until] of used) if (until <= at) used.delete(known)
       if (used.has(id)) return false
-      used.set(id, at + socketTicketSeconds * 1000)
+      used.set(id, at + socketTicketUseSeconds * 1000)
       return true
     },
   }

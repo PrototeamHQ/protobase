@@ -176,7 +176,7 @@ import { callerRecords } from './functions/records'
 import { callerDocuments } from './documents/render-document'
 import { functionGate, shownGate } from './functions/function-gate'
 import { functionRoutes, noPersonalMail } from './functions/routes'
-import { socketTicketSeconds } from './functions/socket-ticket'
+import { socketTicketUseSeconds } from './functions/socket-ticket'
 import { functionCalls } from './functions/function-calls'
 import { supabaseFunctionRoutes } from './functions/supabase-routes'
 import { refuseSupabaseFunctions } from './supabase-api/refuse-supabase-functions'
@@ -669,7 +669,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
   const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
   const ownCalls = functionCalls(functionInput)
-  app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret, spendTicket: async (id: string) => (await deps.limiter.take(`socket-ticket|${id}`, { window: socketTicketSeconds, max: 1 })) === 0 }), report }))
+  app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret, spendTicket: async (id: string) => (await deps.limiter.take(`socket-ticket|${id}`, { window: socketTicketUseSeconds, max: 1 })) === 0 }), report }))
   // Tickets that open a function's socket as the page that asked, for a sandboxed frame that holds no credential
   if (secret) app.route(socketTicketsPath(systemPath), guarded((routes) => void routes.route('/', socketTicketRoutes(apiFunctions, deps.accessOptions, secret))))
   // Channels named by records, with presence and broadcasts, for whoever may read the record, a visitor too.

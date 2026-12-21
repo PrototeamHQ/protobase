@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSocketTicket, sealSocketTicket, ticketedRequest } from './socket-ticket'
+import { isSocketTicket, sealSocketTicket, socketTicketSeconds, socketTicketUseSeconds, spentTickets, ticketedRequest } from './socket-ticket'
 
 const secret = 'test-secret-test-secret-test-secret-1234'
 const page = new Headers({ cookie: 'session=abc', authorization: 'Bearer page-token', origin: 'https://app.example.com' })
@@ -21,6 +21,15 @@ describe('a socket ticket', () => {
   it('opens a socket only within a minute', async () => {
     const ticket = await sealSocketTicket(secret, 'console', page, { now: at })
     await expect(ticketedRequest(secret, upgrade, 'console', ticket, at + 61_000)).rejects.toThrow('This socket ticket is too old')
+  })
+
+  it('is remembered as used well past the last moment it could open a socket', async () => {
+    let now = at
+    const { spend } = spentTickets(() => now)
+    expect(await spend('one')).toBe(true)
+    now = at + socketTicketSeconds * 1000 + 5_000
+    expect(await spend('one')).toBe(false)
+    expect(socketTicketUseSeconds).toBeGreaterThan(socketTicketSeconds)
   })
 
   it("opens its socket with the params it sealed as the request's whole query, none of the holder's own", async () => {
