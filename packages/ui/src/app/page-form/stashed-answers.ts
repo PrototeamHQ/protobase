@@ -1,24 +1,26 @@
 import { createContext, useContext } from 'react'
+import { guarded } from '../../lib/guarded'
 
 // A page form's answers kept in the tab's session storage while the person is away at another site, such as a code
 // host's install page a blocked popup leads to, so they come back as they stood without going into the page's address
 
-const keyOf = (path: string) => `protobase:form-answers:${path}`
+// By the page and the form's place in its tree, so of two forms on a page each takes back its own
+const keyOf = (path: string, at: string) => `protobase:form-answers:${path}#${at}`
 
-/** Keeps `values`, a page form's answers but its secrets, for the page at `path`. */
-export const stashAnswers = (path: string, values: Readonly<Record<string, unknown>>) => sessionStorage.setItem(keyOf(path), JSON.stringify(values))
+/** Keeps `values`, a page form's answers but its secrets, for the form at `at` of the page at `path`. */
+export const stashAnswers = (path: string, at: string, values: Readonly<Record<string, unknown>>) => guarded(() => sessionStorage.setItem(keyOf(path, at), JSON.stringify(values)), undefined)
 
-/** The answers kept for the page at `path`, which it takes back once: nothing when none were kept or they are no object. */
-export const takeStashedAnswers = (path: string): Record<string, unknown> | undefined => {
-  const text = sessionStorage.getItem(keyOf(path))
+/** The answers kept for the form at `at` of the page at `path`, which it takes back once: nothing when none were kept or they are no object. */
+export const takeStashedAnswers = (path: string, at: string): Record<string, unknown> | undefined => {
+  const text = guarded(() => sessionStorage.getItem(keyOf(path, at)), null)
   if (text === null) return
-  sessionStorage.removeItem(keyOf(path))
+  guarded(() => sessionStorage.removeItem(keyOf(path, at)), undefined)
   const parsed: unknown = JSON.parse(text)
   return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined
 }
 
-/** The page a page form sits on and its secret inputs, which a block that leaves the page keeps the answers but for. */
-export type StashPlace = { path: string; secrets: ReadonlySet<string> }
+/** The page a page form sits on, its place in the page's tree and its secret inputs, which a block that leaves the page keeps the answers but for. */
+export type StashPlace = { path: string; at: string; secrets: ReadonlySet<string> }
 
 const StashContext = createContext<StashPlace | undefined>(undefined)
 

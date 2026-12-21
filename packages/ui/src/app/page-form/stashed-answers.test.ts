@@ -9,9 +9,15 @@ beforeEach(() => {
 
 describe('stashed answers', () => {
   it("come back once for their page, and for no other", () => {
-    stashAnswers('/new-app', { name: 'Shop', start: 'blank' })
-    expect(takeStashedAnswers('/other')).toBeUndefined()
-    expect(takeStashedAnswers('/new-app')).toEqual({ name: 'Shop', start: 'blank' })
-    expect(takeStashedAnswers('/new-app')).toBeUndefined()
+    stashAnswers('/new-app', '/children/0', { name: 'Shop', start: 'blank' })
+    expect(takeStashedAnswers('/other', '/children/0')).toBeUndefined()
+    expect(takeStashedAnswers('/new-app', '/children/0')).toEqual({ name: 'Shop', start: 'blank' })
+    expect(takeStashedAnswers('/new-app', '/children/0')).toBeUndefined()
+  })
+
+  it('come back to their own form of the page, not the first', () => {
+    stashAnswers('/new-app', '/children/1', { name: 'Shop' })
+    expect(takeStashedAnswers('/new-app', '/children/0')).toBeUndefined()
+    expect(takeStashedAnswers('/new-app', '/children/1')).toEqual({ name: 'Shop' })
   })
 })

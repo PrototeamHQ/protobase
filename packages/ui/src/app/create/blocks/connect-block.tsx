@@ -51,7 +51,7 @@ const useHost = (): Host | undefined => {
     return new URL(`${basePath}${path}?${query}`, window.location.origin).href
   }
   // A page's form leaves for the site too, keeping its answers in the tab, not the address, to start from on its return
-  if (flow && stash) return { data: flow.data, answered: flow.answered, resource: page?.scope.model.name ?? session?.resource ?? '', leaves: true, beforeLeaving: () => stashAnswers(stash.path, withoutSecrets(flow.values, stash.secrets)), returnTo: here }
+  if (flow && stash) return { data: flow.data, answered: flow.answered, resource: page?.scope.model.name ?? session?.resource ?? '', leaves: true, beforeLeaving: () => stashAnswers(stash.path, stash.at, withoutSecrets(flow.values, stash.secrets)), returnTo: here }
   if (flow) return { data: flow.data, answered: flow.answered, resource: page?.scope.model.name ?? session?.resource ?? '', leaves: false, returnTo: here }
   if (session && form) {
     const model = meta.resources[session.resource]!

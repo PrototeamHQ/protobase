@@ -37,7 +37,7 @@ const newApp = page(
 const Console = () => {
   const [client] = useState(() => {
     // What the page kept as it left for the install page: its answers, but no secret
-    stashAnswers('/new-app', { name: 'Shop' })
+    stashAnswers('/new-app', '/children/0', { name: 'Shop' })
     return fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [newApp.toModel()], rows: { notes: [] } }).client
   })
   return (

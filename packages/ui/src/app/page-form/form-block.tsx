@@ -59,7 +59,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
 // A form whose answer a screen reader reads as it replaces the form: a polite live region around both, there before it answers
 const Announced = ({ on, children }: { on: boolean; children: ReactNode }) => (on ? <div aria-live="polite">{children}</div> : <>{children}</>)
 
-export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
+export const FormBlock = ({ node, at = '', children, slots, className }: BlockProps) => {
   const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal, announce, goWhen, validateEmpty } = propsOf<FormProps>(node)
   const compact = density === 'compact'
   // The ActionGroup around it, whose one line a form with failure group says its refusals in
@@ -83,7 +83,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
       return type === 'integer' || type === 'bigint'
     }
     const kept = keeps ? givenAnswers(node, route.given, numericKey) : undefined
-    const stashed = takeStashedAnswers(pagePath)
+    const stashed = takeStashedAnswers(pagePath, at)
     return stashed ? { ...kept, ...stashed } : kept
   })
   const goTo = useFlowGo()
@@ -203,7 +203,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   const buttonWords = (form: FlowFormHandle) => (Array.isArray(submit) ? '' : (countedText(submit, eachCount(form.values)) ?? ''))
 
   return (
-    <StashProvider value={{ path: pagePath, secrets }}>
+    <StashProvider value={{ path: pagePath, at, secrets }}>
     <AnsweringForm.Provider value={{ node, startAgain: () => {
       setSent(undefined)
       nextRound()
