@@ -319,9 +319,11 @@ describe('placeholders', () => {
     expect(types(prunePage(onCard(cancel), [], hidingStatus))).not.toContain('Action:cancel')
   })
 
-  it('leaves out an Action that offers an action the caller does not have', () => {
+  it('keeps an Action whose disable offers an action the caller does not have, without that offer', () => {
     const cancel = Action({ name: 'cancel', disable: [{ when: "status = 'past_due'", reason: 'Past due', offer: 'upgrade' }] })
-    expect(types(prunePage(onCard(cancel), [], access({ actions: (resource) => new Set(resource === 'subscriptions' ? ['cancel'] : []) })))).not.toContain('Action:cancel')
+    const kept = find(prunePage(onCard(cancel), [], access({ actions: (resource) => new Set(resource === 'subscriptions' ? ['cancel'] : []) })), 'Action')
+    expect(kept?.props.disable).toEqual([{ when: "status = 'past_due'", reason: 'Past due' }])
+    expect(find(prunePage(onCard(cancel), [], access()), 'Action')?.props.disable).toEqual([{ when: "status = 'past_due'", reason: 'Past due', offer: 'upgrade' }])
   })
 
   it('leaves out an element whose text, given as lines, names a field the caller cannot read', () => {

@@ -215,11 +215,17 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       const fields = ((node.props.fields as string[] | undefined) ?? []).filter((name) => Object.hasOwn(model.fields, name))
       return fields.length > 0 ? { ...node, props: { ...node.props, fields } } : null
     }
-    case 'Action':
+    case 'Action': {
       if (resource === undefined && node.props.resource === undefined) return access.pageActions?.has(String(node.props.name)) ? node : null
       if (resource === undefined || !model || !access.actions(resource).has(String(node.props.name))) return null
-      // A disable the caller cannot evaluate, or whose offer is no action of theirs, leaves the button out rather than enabled
-      return Array.isArray(node.props.disable) && disableProblems(node.props.disable as unknown as ActionDisable[], { models, resource, actions: access.actions(resource) }).length > 0 ? null : node
+      if (!Array.isArray(node.props.disable)) return node
+      // An offer of an action the caller does not have goes from its entry: it would enable nothing. A disable they
+      // cannot evaluate leaves the button out rather than enabled
+      const mine = access.actions(resource)
+      const disable = (node.props.disable as unknown as ActionDisable[]).map(({ offer, ...entry }) => (offer === undefined || mine.has(offer) ? { ...entry, ...(offer !== undefined && { offer }) } : entry))
+      if (disableProblems(disable, { models, resource, actions: mine }).length > 0) return null
+      return { ...node, props: { ...node.props, disable: disable as unknown as LayoutValue } }
+    }
     // The bar names only the actions the caller may use; the others are not theirs to see
     case 'FocusActions': {
       const names = scope.root === undefined ? [] : (node.props.names as string[]).filter((name) => access.actions(scope.root!).has(name))
