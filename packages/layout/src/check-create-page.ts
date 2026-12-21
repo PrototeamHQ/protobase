@@ -26,6 +26,16 @@ const twice = (names: string[]) => [...new Set(names.filter((name, index) => nam
  * Problems of a create page's tree that need no models: a `CreatePage` root, the blocks a create form takes, its steps,
  * and each field asked once and each answer named once.
  */
+// A page that keeps its answers keeps a named Details' state in the address beside them, so each needs a name of its own
+const keptNameProblems = (tree: LayoutNode, answers: readonly string[]) => {
+  if (tree.props.keepAnswers !== true) return []
+  const details: string[] = []
+  walkTree(tree, (node) => {
+    if (!node.custom && node.type === 'Details' && typeof node.props.name === 'string') details.push(node.props.name)
+  })
+  return details.filter((name) => answers.includes(name)).map((name) => `<Details name="${name}"> takes the name of an answer the address keeps; name it apart`)
+}
+
 export const createPageProblems = (tree: LayoutNode): string[] => {
   if (!isCreatePageTree(tree)) return [`the root element is <${tree.type}>, it must be <CreatePage>`]
   const { inputs, data, counts } = createFormNames(tree)
@@ -35,6 +45,7 @@ export const createPageProblems = (tree: LayoutNode): string[] => {
     ...twice(data).map((name) => `two inputs or reads are named "${name}"; @data.${name} reads one`),
     ...(counts.length > 1 ? ['a form holds one <CreateCount>, which says how many records it makes'] : []),
     ...counts.filter((name) => inputs.includes(name)).map((name) => `<CreateCount name="${name}"> takes the name of a <FieldInput>'s field; @form.${name} reads one`),
+    ...keptNameProblems(tree, [...inputs, ...counts]),
     ...createdProblems(tree),
   ]
 }

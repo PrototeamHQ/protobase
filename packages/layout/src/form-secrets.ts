@@ -5,9 +5,9 @@ import { walkTree } from './walk'
 // A secret input's value goes only to what sends it: a dialog's button's calls, a `FunctionCall`'s body and a page
 // form's body. Nothing else may read it, so it never shows or goes anywhere else.
 
-// The text of every prop of the tree but a secret input's own and the bodies that send it, where a `@form.<name>` would show or send its value
+// The text of every prop of the tree, a secret input's own too, but the bodies that send it, where a `@form.<name>` would
+// show or send its value
 const propTexts = (node: LayoutNode, root: LayoutNode): string[] => {
-  if (isSecretInput(node)) return []
   const sends = !node.custom && (node.type === 'FunctionCall' || (node.type === 'Form' && node === root))
   const texts: string[] = []
   const collect = (value: unknown): void => {
