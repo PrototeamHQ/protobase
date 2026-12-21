@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@protobase/client'
-import { Dialog, Input, Text } from '@protobase/layout'
+import { Dialog, FunctionData, Input, Text } from '@protobase/layout'
 import type { CallStep, FlowAnswers } from './flow-steps'
-import { flow, mount, press, type } from '../testing/flow-dialog-harness'
+import { flow, mount, press, settle, type } from '../testing/flow-dialog-harness'
 import { markRefusedAt } from './refused-calls'
 
 // The person confirms it's them at once
@@ -82,6 +82,27 @@ describe('a flow dialog after a strong sign-in', () => {
     await type('Repository', 'site')
     await press('Confirm it is me')
     expect(sent.at(-1)).toMatchObject({ call: 'connect-repo', form: { repository: 'site' } })
+    await unmount()
+  })
+
+  it('sends a confirmation given while a read of the dialog is read again once that answered', async () => {
+    const sent: Sent[] = []
+    let answer = (_: unknown) => {}
+    let held = false
+    const trees = { repository: Dialog({ title: 'Repository', submit: [{ text: 'Connect' }], children: [FunctionData({ name: 'limits', function: 'read-limits', children: '' }), Input({ name: 'repository', label: 'Repository' })] }) }
+    const invoke = () => (held ? new Promise((resolve) => (answer = resolve)) : Promise.resolve({ left: 1 }))
+    const { queryClient, unmount } = await mount(flow([{ dialog: 'repository' }, { call: 'connect-repo' }]), trees, runner(sent, 'connect-repo'), invoke)
+    await settle()
+    await type('Repository', 'shop')
+    await press('Connect')
+    held = true
+    await act(async () => void queryClient.invalidateQueries())
+    await settle()
+    await press('Confirm it is me')
+    expect(sent).toHaveLength(1)
+    await act(async () => answer({ left: 1 }))
+    await settle()
+    expect(sent.map(({ call }) => call)).toEqual(['connect-repo', 'connect-repo'])
     await unmount()
   })
 })

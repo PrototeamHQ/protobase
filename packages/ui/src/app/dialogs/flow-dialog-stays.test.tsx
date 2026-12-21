@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Dialog, Input } from '@protobase/layout'
+import { ApiError } from '@protobase/client'
+import { Dialog, FunctionData, Input } from '@protobase/layout'
 import type { CallStep, FlowAnswers } from './flow-steps'
-import { flow, mount, settle, type } from '../testing/flow-dialog-harness'
+import { flow, mount, press, settle, type } from '../testing/flow-dialog-harness'
 
 describe('a flow dialog that stays open on what its calls answered', () => {
   beforeEach(() => {
@@ -50,6 +51,30 @@ describe('Enter in the one input of a flow dialog', () => {
     await act(async () => void document.querySelector('form')!.requestSubmit())
     await settle()
     expect(sent).toEqual(calls)
+    await unmount()
+  })
+})
+
+describe('a flow dialog that opens after its read', () => {
+  it('stays drawn with what was typed while a refused call has its read read again', async () => {
+    document.body.innerHTML = ''
+    // Its read answers until the test holds it
+    let held = false
+    let heldReads = 0
+    const trees = { limits: Dialog({ title: 'Limits', opensAfterRead: true, submit: [{ text: 'Save' }], children: [FunctionData({ name: 'server', function: 'read-server', children: '' }), Input({ name: 'cores', label: 'Cores' })] }) }
+    const refuse = () => Promise.reject(new ApiError({ type: 'urn:protobase:problem:refused', title: 'Refused', status: 422, detail: 'Too many cores' }))
+    const { queryClient, unmount } = await mount(flow([{ dialog: 'limits' }, { call: 'set-limits' }]), trees, refuse, () => (held ? ((heldReads += 1), new Promise(() => {})) : Promise.resolve({ cores: 4 })))
+    await settle()
+    await type('Cores', '64')
+    const cores = document.querySelector('input')
+    await press('Save')
+    held = true
+    await act(async () => void queryClient.invalidateQueries())
+    await settle()
+    expect(heldReads).toBe(1)
+    expect(document.querySelector('input')).toBe(cores)
+    expect(cores?.value).toBe('64')
+    expect(document.body.textContent).toContain('Too many cores')
     await unmount()
   })
 })

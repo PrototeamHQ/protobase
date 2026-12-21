@@ -62,6 +62,10 @@ const mocking = [
   'packages/ui/src/app/pages/action-href.test.ts',
   'packages/ui/src/locale/load-texts.test.tsx',
   'packages/workflows/src/run/runner.test.ts',
+  'packages/ui/src/app/file-viewers/built-in-viewers.test.tsx',
+  'packages/ui/src/app/pages/blocks/refresh-ends.test.tsx',
+  'packages/ui/src/app/pages/flow-failures.test.tsx',
+  'packages/ui/src/app/session-recording/session-recording.posthog.test.ts',
 ]
 // Database, subprocess and build tests, and the release and docs scripts': `bun run test:integration`.
 const integration = ['packages/cli/tests/**/*.integration.test.ts', 'packages/client/tests/**/*.relay.test.ts', 'packages/cli/tests/build/deploy-bundle.test.ts', 'tests/release/**/*.test.ts', 'tests/docs/**/*.test.ts']

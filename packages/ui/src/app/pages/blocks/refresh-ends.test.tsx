@@ -47,6 +47,8 @@ describe('a Refresh whose tries run out', () => {
     // Both come in one commit: the read's data, and that the last try answered
     await act(async () => {
       vi.advanceTimersByTime(2000)
+      // The last read answered, which settles before the page draws what it says
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve()
       page.until = true
       page.listeners.forEach((listen) => listen())
     })

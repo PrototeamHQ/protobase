@@ -15,14 +15,16 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 window.matchMedia ??= ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never
 
-export const mount = async (action: ActionModel, trees: Record<string, ReturnType<typeof Dialog>>, onCalls: (calls: CallStep[], answers: FlowAnswers, last: boolean) => Promise<FlowAnswers>) => {
+export const mount = async (action: ActionModel, trees: Record<string, ReturnType<typeof Dialog>>, onCalls: (calls: CallStep[], answers: FlowAnswers, last: boolean) => Promise<FlowAnswers>, invoke: (name: string) => Promise<unknown> = async () => ({})) => {
+  const client = { invoke } as never
+  const queryClient = new QueryClient()
   const dialogs = Object.entries(trees).map(([name, tree]) => ({ ...dialog(name, tree).toModel(), reads: compileReadPlan(tree, { models: {} }).plan }))
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   const done = vi.fn()
   await act(async () =>
     root.render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ClientProvider client={{} as never} resourceClient={() => undefined}>
+      <QueryClientProvider client={queryClient}>
+        <ClientProvider client={client} resourceClient={() => undefined}>
           <MetaContext.Provider value={{ dialogs, resources: {}, views: {} } as never}>
             <ToastProvider>
               <FlowDialog action={action} label={action.label} scope={undefined} onCancel={() => {}} onCalls={onCalls} onDone={done} />
@@ -32,7 +34,7 @@ export const mount = async (action: ActionModel, trees: Record<string, ReturnTyp
       </QueryClientProvider>,
     ),
   )
-  return { done, unmount: () => act(() => root.unmount()) }
+  return { done, queryClient, unmount: () => act(() => root.unmount()) }
 }
 
 export const settle = async () => {
