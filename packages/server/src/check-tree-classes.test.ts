@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Box, Text, type LayoutNode } from '@protobase/layout'
-import { checkTreeClasses, treeClassProblems } from './check-tree-classes'
+import { ActionGroup, Box, FunctionData, Text, type LayoutNode, type ShellModel } from '@protobase/layout'
+import type { ViewModel } from '@protobase/schema'
+import { checkTreeClasses, configTrees, treeClassProblems } from './check-tree-classes'
 
 const tree = (className: string, from?: string): LayoutNode => Box({ className: 'flex gap-2', children: [{ ...Text({ className, children: 'Hi' }), ...(from !== undefined && { from }) }] })
 
@@ -13,5 +14,22 @@ describe('treeClassProblems', () => {
       'Page "home": <Box> › <Text in Hero> uses class "brand-glow", which the shell\'s stylesheet does not have',
     ])
     expect(() => checkTreeClasses([{ at: 'View "tasks" blocks', tree: tree('rotate-[13deg]') }])).toThrow('View "tasks" blocks: <Box> › <Text> uses class "rotate-[13deg]"')
+  })
+})
+
+describe('the trees and props it checks', () => {
+  it("checks a part's classes, such as a group's line and a read's loading and failure lines", () => {
+    const parts = Box({ children: [ActionGroup({ lineClassName: 'line-glow', children: [] }), FunctionData({ name: 'devices', function: 'devices', loadingClassName: 'text-muted-foreground', failureClassName: 'fail-glow' })] })
+    expect(treeClassProblems([{ at: 'Page "home"', tree: parts }]).map((problem) => problem.match(/class "([^"]+)"/)![1])).toEqual(['line-glow', 'fail-glow'])
+  })
+
+  it("reads the shell's end of the top bar and a named list's cards", () => {
+    const shell = { topBar: [], topBarEnd: [tree('end-glow')], banner: [] } as unknown as ShellModel
+    const view = { resource: 'tasks', layout: [], lists: [{ name: 'mine', names: { singular: 'Task', plural: 'My tasks' }, list: { displays: [{ kind: 'cards', name: 'cards', cardTree: tree('card-glow') }] } }] } as unknown as ViewModel
+    const trees = configTrees({ pages: [], dialogs: [], views: [view], shell })
+    expect(treeClassProblems(trees)).toEqual([
+      'View "tasks" list "mine" display "cards" card: <Box> › <Text> uses class "card-glow", which the shell\'s stylesheet does not have',
+      'The shell: <Box> › <Text> uses class "end-glow", which the shell\'s stylesheet does not have',
+    ])
   })
 })

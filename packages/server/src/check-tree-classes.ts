@@ -1,11 +1,17 @@
 import { unknownClasses, type DialogModel, type LayoutNode, type PageModel, type ShellModel } from '@protobase/layout'
 import type { ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
+import { shellTrees } from './shell/join-shells'
 
 /** One tree of the app's config, its own and its server plugins' alike, with where it is for an error. */
 export type PlacedTree = { at: string; tree: LayoutNode }
 
-// Every tree of a view: its record page's blocks, list, record and create pages, focus tree, sidebar row and cards
+// The cards of a list's displays
+const cardTrees = (list: ViewModel['list'], where: string): Array<[string, unknown]> =>
+  (list?.displays ?? []).map((display): [string, unknown] => [`${where}display "${display.name}" card`, 'cardTree' in display ? display.cardTree : undefined])
+
+// Every tree of a view: its record page's blocks, list, record and create pages, focus tree, sidebar row and cards, its
+// named lists' cards too
 const viewTrees = (view: ViewModel): PlacedTree[] => {
   const at = `View "${view.resource}"`
   const trees: Array<[string, unknown]> = [
@@ -15,7 +21,8 @@ const viewTrees = (view: ViewModel): PlacedTree[] => {
     ['createPage', view.createPage],
     ['focus tree', view.record && 'tree' in view.record ? view.record.tree : undefined],
     ['nav.recent.row', view.nav?.recent?.row],
-    ...(view.list?.displays ?? []).map((display): [string, unknown] => [`display "${display.name}" card`, 'cardTree' in display ? display.cardTree : undefined]),
+    ...cardTrees(view.list, ''),
+    ...(view.lists ?? []).flatMap((named) => cardTrees(named.list, `list "${named.name}" `)),
   ]
   return trees.flatMap(([where, tree]) => (tree === undefined ? [] : [{ at: `${at} ${where}`, tree: tree as LayoutNode }]))
 }
@@ -25,7 +32,7 @@ export const configTrees = ({ pages, dialogs, views, shell }: { pages: readonly 
   ...pages.map((page) => ({ at: `Page "${page.name}"`, tree: page.tree as LayoutNode })),
   ...dialogs.map((dialog) => ({ at: `Dialog "${dialog.name}"`, tree: dialog.tree as LayoutNode })),
   ...views.flatMap(viewTrees),
-  ...[...shell.topBar, ...shell.banner].map((tree) => ({ at: 'The shell', tree: tree as LayoutNode })),
+  ...shellTrees(shell).map((entry) => ({ at: 'The shell', tree: entry.tree })),
 ]
 
 /** What every class an app's tree uses that the shell's stylesheet does not have says: the class, the tree, and the element, in the named tree it came from. */
