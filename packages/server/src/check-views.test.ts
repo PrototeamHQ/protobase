@@ -191,7 +191,7 @@ describe('checkViews', () => {
     const opens = (when: string) => view<typeof payments>('payments').recordOpens({ kind: 'record', resource: 'payments', key: '{{reference}}' }, { when }).toModel()
     expect(() => checkViews(registry, [opens("method = 'ideal'")])).not.toThrow()
     expect(() => checkViews(registry, [opens('nope = 1')])).toThrow('View "payments": recordOpens when: unknown field "nope" on payments')
-    expect(() => checkViews(registry, [opens('@user.id = reference')])).toThrow('View "payments": recordOpens when: "@user.id" is no field of payments itself; it reads only the record\'s own fields')
+    expect(() => checkViews(registry, [opens('reference = @user.id')])).toThrow('View "payments": recordOpens when: "@user.id" is no field of payments itself; it reads only the record\'s own fields')
   })
 
   it('wants action inputs to fit: an update or a create to take them, and a choice of records to pick from a resource the app has', () => {
