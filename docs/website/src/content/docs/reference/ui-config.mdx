@@ -840,6 +840,8 @@ The server checks the tree as it starts and refuses to start on a root that is n
 
 <StoryFrame id="record-page-page-tree--arranged" title="The Summary above the actions and the sections on tabs" height={520} />
 
+<gap>A named tree cannot hold a `RecordMain` or the record's items because the view takes the items out as its layout when the config loads, before named trees are expanded.</gap> Write the `RecordMain` and its items in the record page's own tree, or the items in `.layout(...)`; a named tree can arrange what sits beside the `RecordMain`, such as the title and the actions.
+
 ### Page width
 
 The record page sits in a centred column about 1100px wide. `.recordWidth('full')` makes it fill the content pane beside the sidebar instead, with the sidebar cards still on the right, for a record with wide sections or related tables, and makes its create form as wide; `'column'` is the default. On a phone both look the same.

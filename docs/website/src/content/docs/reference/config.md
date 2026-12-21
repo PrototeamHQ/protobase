@@ -27,8 +27,8 @@ Each key is described with its type and default in the option pages:
 | --- | --- |
 | [App options](/reference/config/app/) | `name`, `url`, `secret`, `previousSecrets`, `locale`, `timezone`, `themeColor`, `backgroundColor`, `mobile`, `resources` |
 | [Sign-in options](/reference/config/sign-in/) | `auth`, `authenticate`, `signingKeyDays`, `signingKeyGraceDays` |
-| [API options](/reference/config/api/) | `apiPath`, `apiKeys`, `supabaseApi`, `cors`, `defaultAccess`, `rowPermissions`, `statementTimeoutMs`, `maxBatchOperations`, `scanGuard`, `errorReporting`, `writeHooks`, `mcpEndpoint`, `remoteResources`, `runtimeUpdates`, `realtime`, `calls`, `userTables` |
-| [Admin app options](/reference/config/admin-app/) | `assistant`, `maps` |
+| [API options](/reference/config/api/) | `apiPath`, `apiKeys`, `supabaseApi`, `cors`, `defaultAccess`, `rowPermissions`, `statementTimeoutMs`, `maxBatchOperations`, `scanGuard`, `errorReporting`, `serverPlugins`, `writeHooks`, `mcpEndpoint`, `remoteResources`, `runtimeUpdates`, `realtime`, `calls`, `userTables` |
+| [Admin app options](/reference/config/admin-app/) | `assistant`, `maps`, `linkSchemes` |
 | [Jobs and events options](/reference/config/jobs-and-events/) | `jobs`, `events`, `history`, `webhooks`, `workflows`, `notifications`, `status`, `unsubscribe`, `mailFeedback` |
 | [Files options](/reference/config/files/) | `files` |
 

@@ -184,7 +184,7 @@ Deploy the change soon: until it serves, the admin app still adds fields to the 
 
 ```sh
 protobase dev [--port <port>] [--env DATABASE_URL] [--cache-dir <dir>] [--allowed-hosts <hosts>] [--extend <dir>] [--no-jobs]   # run inside a project, e.g. bun run --cwd tests/apps/erp dev
-protobase dev --api <url> [--port <port>] [--cache-dir <dir>] [--allowed-hosts <hosts>] [--extend <dir>]   # the UI alone, on the API at <url>
+protobase dev --api <url> [--port <port>] [--cache-dir <dir>] [--allowed-hosts <hosts>]   # the UI alone, on the API at <url>
 protobase dev --ios [--target <id>] [dev's other options]   # also run the iOS app live, as protobase ios dev does
 protobase dev --android [--target <id>] [dev's other options]   # also run the Android app live, as protobase android dev does
 ```
@@ -249,6 +249,7 @@ dist/
     protobase.theme.css     the project's theme, checked and minified; empty without one
     protobase.favicon.svg   the project's favicon; a neutral mark without one
     protobase.*.png         the project's PNG icons, the ones it has (see App identity)
+    frames/                 each frame element's page, named by its hash, only with some (see Frames)
     release.json            the mobile app's release, with a mobile section and a signing key (see Mobile releases)
   protobase.bundle.json     the manifest
 ```
@@ -329,7 +330,8 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
       "orders": { "table": { "schema": null, "name": "orders" }, "key": ["id"], "tenant": "organization_id", "personal": ["owner_id"] }
     }
   },
-  "access": "3f9a0c6e5d1b4a7f8e2c9d0b1a3e5f7c9d2b4a6e8f0c1d3b5a7e9f2c4d6b8a0e"
+  "access": "3f9a0c6e5d1b4a7f8e2c9d0b1a3e5f7c9d2b4a6e8f0c1d3b5a7e9f2c4d6b8a0e",
+  "frames": { "SpendMap": { "file": "frames/3b8f0c2a.html", "sha256": "3b8f0c2a…" } }
 }
 ```
 
@@ -344,6 +346,7 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
 - `realtime` is present only when the config has [`realtime.relay`](/reference/realtime-relay/), or the app has a live resource, with sign-in or for its [visitors](/reference/realtime-relay/#apps-without-sign-in), which [the platform's switch](/reference/realtime-relay/#from-the-platform) can move to the relay: the app's part of its entry in the apps file of Protobase Realtime, the WebSocket relay, as [`relay app`](#relay-app) prints it, without the address, id or any key: `client_events`, when a channel resource has events, `open_channels`, which opens the channels of [supabase-js topics](/reference/realtime-relay/#supabase-js-topics), and with presence `presence`, the path of the app's presence endpoint and the reports' `grace_seconds`. A host that runs Realtime completes it with the app's id, keys, origin and presence key, and the presence endpoint at the app's address.
 - `changes` is the change model a reader of the database's write-ahead log maps rows by (see [What the write-ahead log carries](/reference/events/#what-the-write-ahead-log-carries)): every resource of the config folder, by name, with its `table`, whose `schema` is `null` when the search path decides, and as column names its `key` in order, its `tenant` column or `null`, and in `personal` the column of its [owner](/reference/data-config/), `[]` without one. A bundle built before it names none. <gap>The change model cannot name the built-in resources, such as the users or the comments, because reading them without running `protobase.config.ts` is not implemented.</gap>
 - `access` is the SHA-256 of the config module, which holds every access rule: the runtime's `migrate` ends the live tokens given under the config before when it differs from the one the database holds (see [When the access rules change](/reference/live/#when-the-access-rules-change)). A bundle built before it names none, and its `migrate` ends them every time.
+- `frames` is present only when the config draws [frame elements](/reference/frames/): each one's page under `public/frames/`, named by its hash, and its SHA-256, which `/api/meta` names and the app checks the page by before it draws it.
 - `api` lists the path prefixes the server answers. A path is under a prefix when it equals it or continues it with `/` (`/api` covers `/api/meta` and `/api/v1:batchWrite`, not `/apiary`). It is always `/api` and the two OAuth discovery documents [MCP clients](/reference/auth/#oauth-for-mcp-clients) read, which answer 404 without MCP: a bundle assumes the API lives under `/api`, with the resources at the default `apiPath` `/api/v1`, `/api/meta`, the docs, the API functions and the built-in assistant beside them and Better Auth at `/api/auth`. A bundle built before them sends them to the UI: rebuild it. The serve runtime refuses a config that sets another `apiPath`.
 - Every other path is the UI's. A `GET` or `HEAD` for a file in `public` gets that file; a folder gets its `index.html`. Otherwise a request whose `Accept` header contains `text/html` (a navigation) gets `spa` with status 200, so deep links such as `/orders/42` load the app; anything else gets 404. Other methods get 405.
 - Files under `public/assets/` are named by their content hash and never change: serve them with `Cache-Control: public, max-age=31536000, immutable`, and everything else, `index.html` and the theme among them, with `no-cache`.
@@ -534,6 +537,9 @@ Serves the API of a bundle from `protobase build` and owns the process around it
 | `PROTOBASE_STARTUP_CHECKS` | `false` skips the startup reads of the auth, changes, computed columns, webhooks and jobs schemas, which make a start slower; default `true`. Set it only to restart a bundle that already started on this database, such as when a platform wakes a sleeping app, never for a new bundle or after its migrations ran |
 | `PROTOBASE_SHELL` | `protobase serve <bundle>` only: a shell folder, such as the `/opt/protobase/shell` of a protobase image or `@protobase/ui`'s `dist/shell`, to serve the bundle's app from (see [its own shell](#serve)) |
 | `PROTOBASE_TRUSTED_PROXIES` | the proxies in front of the server, addresses or CIDR ranges, comma separated: a request from one of them names its client in `X-Forwarded-For`; without it the client is the connection's address ([Client addresses](/reference/auth/#client-addresses)) |
+| `PROTOBASE_SERVER_PLUGINS` | the [server plugins](/reference/config/api/#serverplugins) a host runs in every app, package names or absolute module paths, comma separated, after the config's `serverPlugins` |
+| `PROTOBASE_POSTHOG_KEY`, `PROTOBASE_POSTHOG_HOST` | the PostHog project the platform records [sessions](/reference/auth/#session-recording) in, together, under the app's own `analytics` |
+| `PROTOBASE_CONSENT_URL`, `PROTOBASE_CONSENT_PROVIDER_URL`, `PROTOBASE_CONSENT_PROVIDER_KEY`, `PROTOBASE_CONSENT_PROVIDER_TOKEN`, `PROTOBASE_CONSENT_SIGNING_KEY` | the page where people manage their consent, the [consent provider](/reference/auth/#a-consent-provider) the app reads choices from, those three together, and the key an app that is a provider signs its answers with |
 | `PROTOBASE_JOBS_DRAIN_TOKEN` | the operator's bearer token for `POST /api/jobs/drain`, which [runs the due jobs](/reference/jobs/#hosts-that-sleep) of a host that lets the app sleep; without it there is no such endpoint |
 
 The relay's variables were named `PROTOBASE_REALTIME_URL`, `PROTOBASE_REALTIME_APP`, `PROTOBASE_REALTIME_API_KEY`, `PROTOBASE_REALTIME_TICKET_KEY`, `PROTOBASE_REALTIME_PRESENCE_KEY` and `PROTOBASE_REALTIME_ENABLED` before; the server no longer reads those names, so a deployment that sets them sets the `PROTOBASE_REALTIME_RELAY_` names above in their place, or its app runs without the relay.
