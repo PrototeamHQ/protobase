@@ -4,12 +4,12 @@ import { encodeKey } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import type { ScheduledDelete } from '../files/cleanup-schedule'
 import { badRequest, preconditionFailed } from '../problem'
-import { fetchRecord } from '../records'
+import { fetchRecord, type StoredRecord } from '../records'
 import { requireOperation, targetFilter, writableFields, type RequestAccess } from '../request-access'
 import { columnId, scopeConditions, tableId, whereClause } from '../sql-parts'
 import { tenantScope } from '../tenant'
 import { refuseUnknownField, validateBody } from '../validate-body'
-import { missing, shown, type WriteResult } from '../write-shared'
+import { lookedUp, missing, presentedAll, type WriteResult } from '../write-shared'
 import { applyUpdate, planUpdate, type UpdatePlan } from '../write-update'
 import { checkRankAfter } from '../rank-after'
 
@@ -110,8 +110,10 @@ export const reorderIn = async (trx: Db, deps: Deps, access: RequestAccess, inpu
     written.push(plan ? await applyUpdate(trx, deps, access, key, plan, removed) : current[i]!)
   }
   await checkRankAfter(trx, deps, access, input.field, changing.map((i) => ({ key: input.keys[i]!, before: current[i]!.record[input.field] })))
-  // Once every rank is final, so a lookup field never shows another record's rank on its way
-  const results: NumberedResult[] = []
-  for (const [i, record] of written.entries()) results.push({ ...(await shown(trx, access, record)), previous: current[i]!.record[input.field] })
-  return results
+  // Once every rank is final, so a lookup field never shows another record's rank on its way; the reader fields of all
+  // of them at once
+  const looked: StoredRecord[] = []
+  for (const record of written) looked.push(await lookedUp(trx, access, record))
+  const shownRecords = await presentedAll(access, looked, trx)
+  return shownRecords.map((result, i): NumberedResult => ({ ...result, previous: current[i]!.record[input.field] }))
 }

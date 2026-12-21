@@ -87,6 +87,17 @@ describe('a reader field', () => {
     expect((await app.request('/api/v1/tasks/2', { method: 'PATCH', headers: { ...as('u1'), 'if-match': '*' }, body: JSON.stringify({ is_favorite: false }) })).status).toBe(400)
   })
 
+  it('is worked out once for all the records of a resource a batch writes', async () => {
+    const ops = [
+      { op: 'update', resource: 'tasks', key: 1, data: { title: 'Plan it' }, etag: '*' },
+      { op: 'update', resource: 'tasks', key: 3, data: { title: 'Ship it' }, etag: '*' },
+    ]
+    const answer = await app.request('/api/v1:batchWrite', { method: 'POST', headers: as('u1'), body: JSON.stringify({ ops }) })
+    expect(answer.status, await answer.clone().text()).toBe(200)
+    expect(((await answer.json()) as { results: Array<{ record: Record<string, unknown> }> }).results.map(({ record }) => [record.title, record.is_favorite])).toEqual([['Plan it', false], ['Ship it', true]])
+    expect(favoriteReads).toBe(1)
+  })
+
   it('is no filter or sort key', async () => {
     expect((await get('/tasks?filter=is_favorite = true')).status).toBe(400)
     expect((await get('/tasks?order_by=is_favorite')).status).toBe(400)

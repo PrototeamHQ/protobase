@@ -94,12 +94,22 @@ const lookupValues = async (trx: Db, access: RequestAccess, written: StoredRecor
  * The caller sees the readable fields only, its lookup fields among them, files as objects with their URL; hooks get
  * the whole record, a set encrypted field as `encrypted`.
  */
-export const shown = async (trx: Db, access: RequestAccess, written: StoredRecord): Promise<WriteResult> =>
-  presented(access, { ...written, record: { ...written.record, ...(await lookupValues(trx, access, written)) } }, trx)
+export const shown = async (trx: Db, access: RequestAccess, written: StoredRecord): Promise<WriteResult> => presented(access, await lookedUp(trx, access, written), trx)
+
+/** The record as written with its lookup fields, still to be `presented`: a batch presents all of one resource's at once. */
+export const lookedUp = async (trx: Db, access: RequestAccess, written: StoredRecord): Promise<StoredRecord> => ({ ...written, record: { ...written.record, ...(await lookupValues(trx, access, written)) } })
+
+/** How a write gives back the record it wrote: `shown`, or `lookedUp` to present later. */
+export type Present = (trx: Db, access: RequestAccess, written: StoredRecord) => Promise<WriteResult>
 
 /** `shown` for a record whose lookup fields were read with it; its reader fields read through `db`. */
-export const presented = async (access: RequestAccess, written: StoredRecord, db: Db): Promise<WriteResult> =>
-  ({ record: (await presentFiles(access, await withReaderValues(access, [pickFields(written.record, Object.keys(access.model.fields))], db)))[0]!, etag: written.etag })
+export const presented = async (access: RequestAccess, written: StoredRecord, db: Db): Promise<WriteResult> => (await presentedAll(access, [written], db))[0]!
+
+/** `presented` for many records of one resource, its reader fields worked out once for all of them. */
+export const presentedAll = async (access: RequestAccess, written: readonly StoredRecord[], db: Db): Promise<WriteResult[]> => {
+  const rows = await presentFiles(access, await withReaderValues(access, written.map((entry) => pickFields(entry.record, Object.keys(access.model.fields))), db))
+  return rows.map((record, at) => ({ record, etag: written[at]!.etag }))
+}
 
 /**
  * Runs the pipeline hooks for one write, inside the transaction, and adds the files it took out of its row to `removed`,

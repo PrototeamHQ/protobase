@@ -71,14 +71,26 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
+  "a reader field > is worked out once for all the records of a resource a batch writes": {
+    "(hooks)#0": [
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"u1\",\"roles\":[\"member\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
+      {"sql":"select \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\" from \"tasks\" as t where \"id\" = $1 limit 1 for update","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["1","Plan","u1"]]}},
+      {"sql":"update \"tasks\" as t set \"title\" = $1 where \"id\" = $2 returning \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\"","params":["Plan it","1"],"result":{"command":"UPDATE","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["1","Plan it","u1"]]}},
+      {"sql":"select \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\" from \"tasks\" as t where \"id\" = $1 limit 1 for update","params":["3"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["3","Ship","u1"]]}},
+      {"sql":"update \"tasks\" as t set \"title\" = $1 where \"id\" = $2 returning \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\"","params":["Ship it","3"],"result":{"command":"UPDATE","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["3","Ship it","u1"]]}},
+      {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2, $3)","params":["u1","1","3"],"result":{"command":"SELECT","rowCount":1,"columns":[["task_id",23]],"rows":[["3"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
   "a reader field > is not there for a caller who cannot read a field it reads": {
     "(hooks)#0": [
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"title\" as \"title\", \"t\".\"owner_id\" as \"owner_id\", \"t\".\"id\"::text as \"__pb_key0\" from \"tasks\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":3,"columns":[["id",23],["title",25],["owner_id",25],["__pb_key0",25]],"rows":[
-        ["1","Plan","u1","1"],
+        ["1","Plan it","u1","1"],
         ["2","Build it","u2","2"],
-        ["3","Ship","u1","3"]
+        ["3","Ship it","u1","3"]
       ]}},
       {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"tasks\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"tasks\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"tasks\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 18.50,\n      \"Plan Rows\": 850,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},

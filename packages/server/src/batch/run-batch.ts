@@ -9,7 +9,7 @@ import { scheduleRemovedFiles } from '../files/attach'
 import type { ScheduledDelete } from '../files/cleanup-schedule'
 import { writeTransaction } from '../transactions'
 import type { Row, Session } from '../types'
-import { keyOf } from '../write-shared'
+import { keyOf, lookedUp, presentedAll } from '../write-shared'
 import { checkBeforeWrite, writeIn } from '../write-pipeline'
 import { resolveData, resolveKey, type Created } from './refs'
 import { moveIn, moveList, type MoveList } from './move'
@@ -91,17 +91,23 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
     await lockOrders(trx, locks)
     const created = new Map<string, Created>()
     const results: BatchResult[] = []
+    // Each create's and update's record, presented once the batch wrote them all, each resource's reader fields at once
+    const later: Array<{ access: RequestAccess; result: Extract<BatchResult, { record: Row }> }> = []
     for (const [index, operation] of operations.entries()) {
       try {
         const entry = entryOf(deps, operation.resource)
         const access = await accessFor(entry)
         if (operation.op === 'create') {
-          const written = await writeIn(trx, deps, access, { operation: 'create', body: resolveData(created, operation.data) }, removed)
+          const written = await writeIn(trx, deps, access, { operation: 'create', body: resolveData(created, operation.data) }, removed, lookedUp)
           if (operation.ref) created.set(operation.ref, { entry, key: keyOf(access, written.record), record: written.record })
-          results.push({ op: 'create', resource: entry.name, ...(operation.ref && { ref: operation.ref }), ...written })
+          const result = { op: 'create' as const, resource: entry.name, ...(operation.ref && { ref: operation.ref }), ...written }
+          results.push(result)
+          later.push({ access, result })
         } else if (operation.op === 'update') {
-          const written = await writeIn(trx, deps, access, { operation: 'update', key: resolveKey(created, entry, operation.key), body: resolveData(created, operation.data), ifMatch: operation.etag ?? null }, removed)
-          results.push({ op: 'update', resource: entry.name, ...written })
+          const written = await writeIn(trx, deps, access, { operation: 'update', key: resolveKey(created, entry, operation.key), body: resolveData(created, operation.data), ifMatch: operation.etag ?? null }, removed, lookedUp)
+          const result = { op: 'update' as const, resource: entry.name, ...written }
+          results.push(result)
+          later.push({ access, result })
         } else if (operation.op === 'delete') {
           await writeIn(trx, deps, access, { operation: 'delete', key: resolveKey(created, entry, operation.key), ifMatch: operation.etag ?? null }, removed)
           results.push({ op: 'delete', resource: entry.name, deleted: true })
@@ -117,6 +123,11 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
       } catch (error) {
         throw atOperation(deps, error, index, operation)
       }
+    }
+    for (const access of new Set(later.map((entry) => entry.access))) {
+      const mine = later.filter((entry) => entry.access === access)
+      const shown = await presentedAll(access, mine.map(({ result }) => result), trx)
+      for (const [at, { result }] of mine.entries()) Object.assign(result, shown[at])
     }
     return results
   }), actorSettings(deps, session), sessionActor(session)))

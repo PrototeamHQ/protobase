@@ -16,7 +16,7 @@ import { actorSettings, sessionActor, wakeDispatch } from './changes/actor'
 import { writeTransaction } from './transactions'
 import type { Row, Session, WriteCheck } from './types'
 import { applyUpdate, planUpdate } from './write-update'
-import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type WriteRequest, type WriteResult } from './write-shared'
+import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type Present, type WriteRequest, type WriteResult } from './write-shared'
 import { checkRankAfter } from './rank-after'
 import { withAuthor } from './author'
 import type { Entry } from './registry'
@@ -43,7 +43,7 @@ const bindEncrypted = async (trx: Db, deps: Deps, access: RequestAccess, row: Ro
   return bound
 }
 
-const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown, removed: ScheduledDelete[]): Promise<WriteResult> => {
+const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown, removed: ScheduledDelete[], present: Present): Promise<WriteResult> => {
   const { full } = access
   const { values: input, tenantValues } = await createInput(access, body)
   // The rules check what the caller sent, and again what `.prepare()` returns. The author is set after it, so a hook
@@ -63,25 +63,25 @@ const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown,
   // A new record had no rank before, so any pair it ranks out of order counts
   if (full.position) await checkRankAfter(trx, deps, access, full.position.field, [{ key: keyOf(access, created.record), before: null }])
   await notifier(deps, access, removed)(trx, 'create', undefined, created.record)
-  return shown(trx, access, created)
+  return present(trx, access, created)
 }
 
-const update = async (trx: Db, deps: Deps, access: RequestAccess, request: Extract<WriteRequest, { operation: 'update' }>, removed: ScheduledDelete[]): Promise<WriteResult> => {
+const update = async (trx: Db, deps: Deps, access: RequestAccess, request: Extract<WriteRequest, { operation: 'update' }>, removed: ScheduledDelete[], present: Present): Promise<WriteResult> => {
   const plan = await planUpdate(trx, access, request.key, request.body, request.ifMatch)
   // Nothing to write: the record as a GET would answer it. The read above kept to the tenant and the read row filter, so
   // read parents or a record-level read rule are what a record the caller may update but not read answers 404 by
   if (Object.keys(plan.values).length === 0) {
     const narrower = access.parents.length > 0 || access.resolved.recordChecks.includes('read')
     if (narrower && !(await fetchReadable(trx, access, request.key, 'hide', { fields: [firstKeyField(access)] }))) throw missing(access.entry)
-    return shown(trx, access, plan.current)
+    return present(trx, access, plan.current)
   }
   const updated = await applyUpdate(trx, deps, access, request.key, plan, removed)
   const rank = access.full.position?.field
   if (rank && rank in plan.values) await checkRankAfter(trx, deps, access, rank, [{ key: keyOf(access, updated.record), before: plan.current.record[rank] }])
-  return shown(trx, access, updated)
+  return present(trx, access, updated)
 }
 
-const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, request: Extract<WriteRequest, { operation: 'delete' | 'undelete' }>, removed: ScheduledDelete[]): Promise<WriteResult> => {
+const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, request: Extract<WriteRequest, { operation: 'delete' | 'undelete' }>, removed: ScheduledDelete[], present: Present): Promise<WriteResult> => {
   const { entry, full } = access
   const undelete = request.operation === 'undelete'
   if (undelete && !full.softDelete) {
@@ -106,7 +106,7 @@ const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, reque
     const restored = await restoreRecord(trx, entry, request.key, scope?.tenantValue, shape)
     await assertWritten(trx, access, restored, 'undelete', access.resolved.rowFilter.update, filter)
     await notify(trx, 'undelete', current.record, restored.record)
-    return shown(trx, access, restored)
+    return present(trx, access, restored)
   }
   const gone = await deleteRecord(trx, entry, request.key, scope?.tenantValue, shape).catch(async (error: unknown) => {
     // Other records still point at it: say which, as far as the caller may know
@@ -114,7 +114,7 @@ const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, reque
     throw error
   })
   await notify(trx, 'delete', current.record, undefined)
-  return shown(trx, access, gone)
+  return present(trx, access, gone)
 }
 
 /**
@@ -123,13 +123,13 @@ const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, reque
  * rules checked in the database, then the hooks; a rank written by the resource's position with `after` must keep the
  * record below what it depends on (see `checkRankAfter`). The files it takes out of the row go to `removed`, which the
  * caller schedules for deletion once the transaction commits (`scheduleRemovedFiles`). Batches run many of these in one
- * transaction.
+ * transaction, with `present` keeping each record to present all of a resource's at once.
  */
-export const writeIn = async (trx: Db, deps: Deps, access: RequestAccess, request: WriteRequest, removed: ScheduledDelete[]): Promise<WriteResult> => {
+export const writeIn = async (trx: Db, deps: Deps, access: RequestAccess, request: WriteRequest, removed: ScheduledDelete[], present: Present = shown): Promise<WriteResult> => {
   requireOperation(access, request.operation === 'undelete' ? 'update' : request.operation)
-  if (request.operation === 'create') return create(trx, deps, access, request.body, removed)
-  if (request.operation === 'update') return update(trx, deps, access, request, removed)
-  return removeOrRestore(trx, deps, access, request, removed)
+  if (request.operation === 'create') return create(trx, deps, access, request.body, removed, present)
+  if (request.operation === 'update') return update(trx, deps, access, request, removed, present)
+  return removeOrRestore(trx, deps, access, request, removed, present)
 }
 
 /** Runs the checks that come before a create's or update's transaction opens (`WriteCheck`) on the body as sent. */
