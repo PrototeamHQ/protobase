@@ -15,14 +15,14 @@ const session = createStaticSession('story-token', { id: 'ana', email: 'ana@lab.
 // A machine's OS type, each with what it sets up, and a storage pool's kind on a page's form
 const machines = resource('machines')
   .table('machines')
-  .fields({ id: f.integer().readOnly().filterable().sortable(), name: f.text(), os_type: f.enum(['linux', 'windows11', 'other']).default('linux') })
+  .fields({ id: f.integer().readOnly().filterable().sortable(), name: f.text(), os_type: f.enum(['linux', 'desktop', 'other']).default('linux') })
   .primaryKey((r) => r.id)
 const machinesView = view<typeof machines>('machines')
   .fields((r) => ({
     os_type: r.os_type
       .label('OS type')
-      .valueLabels({ linux: 'Linux', windows11: 'Windows 11', other: 'Other' })
-      .valueDescriptions({ linux: 'UEFI, virtio disk and NIC.', windows11: 'UEFI with Secure Boot, a TPM 2.0 and the VirtIO drivers.', other: 'A SATA disk and an Intel NIC, which any guest sees.' }),
+      .valueLabels({ linux: 'Linux', desktop: 'Desktop', other: 'Other' })
+      .valueDescriptions({ linux: 'UEFI, virtio disk and NIC.', desktop: 'UEFI with Secure Boot, a TPM 2.0 and the VirtIO drivers.', other: 'A SATA disk and an Intel NIC, which any guest sees.' }),
   }))
   .createPage(CreatePage({ children: Section({ title: 'The machine', columns: 1, children: [FieldInput({ source: 'name' }), FieldInput({ source: 'os_type' })] }) }))
 
@@ -110,11 +110,11 @@ export const EnumFieldChecks: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const windows = await canvas.findByRole('radio', { name: /Windows 11/ })
+    const desktop = await canvas.findByRole('radio', { name: /Desktop/ })
     expect(canvas.getByText('UEFI with Secure Boot, a TPM 2.0 and the VirtIO drivers.')).toBeVisible()
     expect(canvas.getByRole('radio', { name: /Linux/ })).toBeChecked()
-    await userEvent.click(windows)
-    expect(windows).toBeChecked()
+    await userEvent.click(desktop)
+    expect(desktop).toBeChecked()
   },
 }
 

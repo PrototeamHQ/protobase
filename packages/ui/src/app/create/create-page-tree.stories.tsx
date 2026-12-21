@@ -12,8 +12,8 @@ export default meta
 
 const session = createStaticSession('story-token', { id: 'ana', email: 'ana@lab.example', name: 'Ana', role: 'admin' })
 
-// A machine manager's New machine form, as a tree of blocks: the machine and its host, Windows' own settings only for
-// Windows, and access with a password the server makes up; the hardware's defaults follow the OS type, from the server.
+// A machine manager's New machine form, as a tree of blocks: the machine and its host, a desktop's own settings only for
+// a desktop, and access with a password the server makes up; the hardware's defaults follow the OS type, from the server.
 const hosts = resource('hosts')
   .table('hosts')
   .fields({ id: f.integer().readOnly().filterable().sortable(), name: f.text().filterable() })
@@ -24,7 +24,7 @@ const machines = resource('machines')
     id: f.integer().readOnly().filterable().sortable(),
     name: f.text(),
     host_id: f.relation('hosts'),
-    os_type: f.enum(['linux', 'windows']).default('linux'),
+    os_type: f.enum(['linux', 'desktop']).default('linux'),
     vcpus: f.integer(),
     unattended: f.boolean(),
     user: f.text(),
@@ -43,8 +43,8 @@ const machineForm = CreatePage({
         children: [
           Section({ title: 'The machine', children: [FieldInput({ source: 'name' }), FieldInput({ source: 'host_id', label: 'Host' }), FieldInput({ source: 'os_type', label: 'OS type' }), FieldInput({ source: 'vcpus', label: 'vCPUs', help: 'Two for Linux, four for Windows, unless you choose' })] }),
           Show({
-            when: "@form.os_type = 'windows'",
-            children: Section({ title: 'Windows', children: FieldInput({ source: 'unattended', label: 'Hands-off install' }) }),
+            when: "@form.os_type = 'desktop'",
+            children: Section({ title: 'Desktop', children: FieldInput({ source: 'unattended', label: 'Hands-off install' }) }),
           }),
         ],
       }),
@@ -67,7 +67,7 @@ const machineForm = CreatePage({
 
 // The server's side: the OS type's hardware and a password made up for each form, and the user a key file names
 const functions = async (name: string, options?: InvokeOptions) => {
-  if (name === 'machine_defaults') return { vcpus: options?.query?.os_type === 'windows' ? 4 : 2, password: 'k3f9-tq8w-zx2p' }
+  if (name === 'machine_defaults') return { vcpus: options?.query?.os_type === 'desktop' ? 4 : 2, password: 'k3f9-tq8w-zx2p' }
   if (name === 'read_keys') {
     const user = (await (options?.raw as Blob).text()).trim().split(' ').at(-1)?.split('@')[0]
     return { count: 1, user, values: { user } }
@@ -107,7 +107,7 @@ export const AsATreeChecks: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(await canvas.findByRole('heading', { name: 'New machine' })).toBeVisible()
-    // The server's default for Linux, and no Windows settings
+    // The server's default for Linux, and no desktop settings
     expect(await canvas.findByDisplayValue('2')).toBeVisible()
     expect(canvas.queryByText('Hands-off install')).toBeNull()
     await userEvent.type(canvas.getByRole('textbox', { name: /Name/ }), 'web1')
@@ -129,18 +129,18 @@ export const AsATreeChecks: StoryObj = {
   },
 }
 
-export const ForWindows: StoryObj = {
-  name: 'Windows, from the address',
-  render: () => <Lab start={appPath({ kind: 'create', resource: 'machines', values: { os_type: 'windows', name: 'build-agent' } })} />,
+export const ForDesktop: StoryObj = {
+  name: 'A desktop, from the address',
+  render: () => <Lab start={appPath({ kind: 'create', resource: 'machines', values: { os_type: 'desktop', name: 'build-agent' } })} />,
 }
 
-export const ForWindowsChecks: StoryObj = {
-  ...ForWindows,
-  name: 'Windows, from the address (checks)',
+export const ForDesktopChecks: StoryObj = {
+  ...ForDesktop,
+  name: 'A desktop, from the address (checks)',
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // The address's OS type shows Windows' settings, and the server's defaults follow it
+    // The address's OS type shows a desktop's settings, and the server's defaults follow it
     expect(await canvas.findByText('Hands-off install')).toBeVisible()
     expect(await canvas.findByDisplayValue('4')).toBeVisible()
     expect(canvas.getByDisplayValue('build-agent')).toBeVisible()

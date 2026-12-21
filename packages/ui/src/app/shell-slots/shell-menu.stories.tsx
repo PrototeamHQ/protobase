@@ -51,7 +51,7 @@ const shell: MetaShell = {
 
 const answers: Record<string, unknown> = {
   workspace: { slug: 'veldhuis' },
-  'editor-steps': { install_url: 'cursor://anysphere.cursor-deeplink/mcp/install?name=veldhuis', mcp_url: 'https://platform.example/mcp' },
+  'editor-steps': { install_url: 'editor://mcp/install?name=veldhuis', mcp_url: 'https://platform.example/mcp' },
 }
 
 const ShellApp = () => {
@@ -61,7 +61,7 @@ const ShellApp = () => {
     // The app declares the editor's scheme, so its install link is one
     const meta = async (etag?: string) => {
       const served = await base.meta(etag)
-      return served.status === 'modified' ? { ...served, meta: { ...served.meta, linkSchemes: ['cursor'] } } : served
+      return served.status === 'modified' ? { ...served, meta: { ...served.meta, linkSchemes: ['editor'] } } : served
     }
     return { ...base, invoke, meta } as unknown as typeof base
   })
@@ -93,7 +93,7 @@ export const ConnectAi: StoryObj = {
     expect(menu.getByRole('menuitem', { name: 'Editor' }).querySelector('img')?.getAttribute('src')).toBe('/logos/editor.svg')
     await userEvent.click(menu.getByRole('menuitem', { name: 'Editor' }))
     const dialog = within(await within(document.body).findByRole('dialog', { name: 'Connect your editor' }))
-    expect((await dialog.findByRole('link', { name: 'Install in the editor' })).getAttribute('href')).toBe('cursor://anysphere.cursor-deeplink/mcp/install?name=veldhuis')
+    expect((await dialog.findByRole('link', { name: 'Install in the editor' })).getAttribute('href')).toBe('editor://mcp/install?name=veldhuis')
   },
 }
 
