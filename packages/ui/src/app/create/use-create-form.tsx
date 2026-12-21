@@ -61,6 +61,8 @@ export type CreateFormOptions = {
   resource: string
   /** What the form starts with, by field, as a create address gives it. */
   values?: Readonly<Record<string, string>> | undefined
+  /** Values sent with every create, over what the form answers, whether or not it shows their fields, such as the parent record's key. */
+  sent?: Readonly<Record<string, unknown>>
   /**
    * Gets the new record, and its address. A create of a record that exists under a unique key opens that one instead.
    * `made` is every record a create made, with the answers each was sent; several when the form makes more at once.
@@ -119,7 +121,7 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
  * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields, validate, failureTitle }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields, validate, failureTitle }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -276,7 +278,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
       return false
     }
     return feedback.run(async () => {
-      const bodies = numberedBodies({ ...emptiedBody(model, createBody(model, meta.resources, current), emptied), ...extra }, counted ? count : 1, counted?.numbered ?? [])
+      const bodies = numberedBodies({ ...emptiedBody(model, createBody(model, meta.resources, current), emptied), ...sent, ...extra }, counted ? count : 1, counted?.numbered ?? [])
       let made: MadeRecord[] = []
       try {
         if (call) {

@@ -8,10 +8,11 @@ import { useLayoutRecord } from '../record-scope'
 import { useRefreshResource } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
 
-type FormProps = Omit<InPlaceFormProps, 'resource' | 'values'> & { resource: string; values: Readonly<Record<string, string>>; onCreated: () => void }
+type FormProps = Omit<InPlaceFormProps, 'resource' | 'values'> & { resource: string; values: NonNullable<InPlaceFormProps['values']>; onCreated: () => void }
 
+// Its values start the fields the form shows, and go with each create whatever fields it shows, as a ModalForm's do
 const Form = ({ resource, fields, submit, values, onCreated }: FormProps) => {
-  const form = useCreateForm({ resource, values, onCreated, feedback: 'toast' })
+  const form = useCreateForm({ resource, values: textValues(values), sent: values, onCreated, feedback: 'toast' })
   return <InPlaceForm form={form} fields={fields} submit={submit} />
 }
 
@@ -40,7 +41,7 @@ export const InPlaceFormBlock = ({ node }: BlockProps) => {
       resource={resource}
       fields={props.fields}
       submit={props.submit}
-      values={textValues(props.values)}
+      values={props.values ?? {}}
       onCreated={() => {
         void refresh(resource)
         setMade((count) => count + 1)

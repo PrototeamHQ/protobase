@@ -60,6 +60,12 @@ describe('pathFindings', () => {
     expect(findings(Table({ resource: 'claim_steps', title: '{{this.status}} {{../status}}' }), inClaim).warnings).toEqual([])
     expect(findings(ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { claim_id: '{{id}}' } }), inClaim).problems).toEqual([])
   })
+
+  it("takes a form's values of several fields of the record, which it sends rather than reads by", () => {
+    const inClaim: Scope = { stack: [...inTask.stack, { resource: 'task_claims', repeated: true, block: '<CardRow resource="task_claims">' }] }
+    expect(findings(ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { claim_id: '{{id}}', status: '{{status}}' } }), inClaim).problems).toEqual([])
+    expect(findings(ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { claim_id: '{{nope}}' } }), inClaim).problems.join('\n')).toContain('nope')
+  })
 })
 
 describe('slots inside a longer quoted value', () => {

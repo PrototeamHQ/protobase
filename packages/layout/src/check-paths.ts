@@ -195,9 +195,8 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   if (typeof filter === 'object' && filter !== null && !Array.isArray(filter)) wholes('filter', strings(filter))
   if (typeof node.props.recordKey === 'string') wholes('recordKey', [node.props.recordKey])
-  // A <Trans>'s values are text it formats, which reads any path; a block's are values a read or write takes
-  if (node.props.values !== undefined && node.type === 'Trans') for (const text of strings(node.props.values)) for (const path of templatePlaceholders(text)) resolve('values', path)
-  else if (node.props.values !== undefined) wholes('values', strings(node.props.values))
+  // A <Trans>'s values are text it formats, and a form's or composer's values it sends with a write: either reads any path
+  if (node.props.values !== undefined) for (const text of strings(node.props.values)) for (const path of templatePlaceholders(text)) resolve('values', path)
   return { problems, warnings }
 }
 

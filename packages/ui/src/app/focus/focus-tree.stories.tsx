@@ -28,8 +28,10 @@ const goFiles = resource('go_files')
 
 const goNotes = resource('go_notes')
   .table('go_notes')
-  .fields({ id: f.integer().readOnly().filterable().sortable(), go_id: f.relation('gos').filterable(), body: f.text() })
+  .fields({ id: f.integer().readOnly().filterable().sortable(), go_id: f.relation('gos').filterable(), body: f.text(), stage: f.text().optional() })
   .primaryKey((r) => r.id)
+// The stage a note was written at is no answer of its create form, which the panel sends from the go
+const goNotesView = view<typeof goNotes>('go_notes').fields((r) => ({ stage: r.stage.notOnCreate() }))
 
 const review = FocusPage({
   label: '{{item}}',
@@ -39,7 +41,7 @@ const review = FocusPage({
     Show({ when: "state = 'met'", children: FocusNotice({ level: 'info', children: 'Decided. Nothing else to do.' }) }),
     Field({ source: 'reason' }),
     FocusPanel({ name: 'files', title: 'Files', opener: 'mode', children: SearchPicker({ resource: 'go_files', filter: 'go_id = {{@root.id}}', sort: ['id'], label: 'name', detail: 'verdict', search: 'Find a file' }) }),
-    FocusPanel({ name: 'note', title: 'Add a note', opener: 'secondary', children: InPlaceForm({ resource: 'go_notes', submit: 'Add note', fields: ['body'], values: { go_id: '{{id}}' } }) }),
+    FocusPanel({ name: 'note', title: 'Add a note', opener: 'secondary', children: InPlaceForm({ resource: 'go_notes', submit: 'Add note', fields: ['body'], values: { go_id: '{{id}}', stage: '{{state}}' } }) }),
   ],
 })
 
@@ -75,7 +77,7 @@ const rows = () => ({
 
 const GoPage = ({ onApi }: { onApi?: (api: ReturnType<typeof fakeApi>) => void }) => {
   const [api] = useState(() => {
-    const made = fakeApi({ resources: Object.values(models), views: [withPlan(gosView.toModel()), filesView.toModel()], rows: rows() })
+    const made = fakeApi({ resources: Object.values(models), views: [withPlan(gosView.toModel()), filesView.toModel(), goNotesView.toModel()], rows: rows() })
     onApi?.(made)
     return made
   })
@@ -93,7 +95,7 @@ let shown: ReturnType<typeof fakeApi> | undefined
 /**
  * The tree's label names the page, the view's declared actions it names sit in the bar by name, and the others behind
  * "..."; each panel opens by a real link to the record's address with `?panel=`, the picker's files are links to their
- * pages, and a note made in place is sent with the go's key. Approving shows the tree's notice.
+ * pages, and a note made in place is sent with the go's key and stage. Approving shows the tree's notice.
  */
 export const Checks: StoryObj = {
   name: 'A go reviewed on a focus page of blocks (checks)',
@@ -129,6 +131,7 @@ export const Checks: StoryObj = {
     await waitFor(() => expect(shown!.rows.go_notes).toHaveLength(1))
     expect(shown!.rows.go_notes![0]).toMatchObject({ body: 'Check the totals first.' })
     expect(String(shown!.rows.go_notes![0]!.go_id)).toBe('1')
+    expect(shown!.rows.go_notes![0]!.stage).toBe('waiting')
     expect(await note.findByRole('textbox', { name: /Body/ })).toHaveValue('')
 
     // The decision is the view's own action, and the tree's notice follows what it changed
