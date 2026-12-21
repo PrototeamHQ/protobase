@@ -1,5 +1,6 @@
 import type { Meta } from '@protobase/client'
-import { firstPartyCodeKey, redactSecrets } from '@protobase/schema/internal'
+import { firstPartyCodeKey } from '@protobase/schema/internal'
+import { browserDataCollection, browserEvent } from './browser-event'
 
 type Capture = (error: unknown, componentStack?: string) => void
 
@@ -9,7 +10,8 @@ let capture: Capture | undefined
 /**
  * Sends the app's uncaught errors to the error tracker `/meta` names, from the first call on; the Sentry SDK loads only
  * then, so an app without a DSN never loads it. Errors only, with no performance tracing and no session tracking,
- * every event without its secrets (see `redactSecrets`). An error none of whose stack frames is in the app's own scripts,
+ * collecting no user, cookies, headers, bodies or console lines, every event without its secrets and its URLs'
+ * queries, and nothing for a session that ended (see `browserEvent`). An error none of whose stack frames is in the app's own scripts,
  * which their build marks (see `firstPartyCodeKey`), is not the app's and goes unreported; `protobase dev` serves no
  * built scripts, so there every error is reported.
  */
@@ -18,11 +20,14 @@ export const startErrorReporting = ({ dsn, environment }: NonNullable<Meta['erro
     sentry.init({
       dsn,
       ...(environment && { environment }),
+      dataCollection: browserDataCollection,
+      // What the page wrote to the console can hold anything it was given
+      beforeBreadcrumb: (breadcrumb) => (breadcrumb.category === 'console' ? null : breadcrumb),
       integrations: (defaults) => [
         ...defaults.filter((integration) => integration.name !== 'BrowserSession'),
         ...(import.meta.env?.DEV ? [] : [sentry.thirdPartyErrorFilterIntegration({ filterKeys: [firstPartyCodeKey], behaviour: 'drop-error-if-exclusively-contains-third-party-frames' })]),
       ],
-      beforeSend: (event) => redactSecrets(event),
+      beforeSend: (event, hint) => browserEvent(event, hint),
     })
     capture = (error, componentStack) => sentry.captureException(error, componentStack ? { contexts: { react: { componentStack } } } : undefined)
   })

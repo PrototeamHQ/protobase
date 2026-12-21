@@ -37,7 +37,11 @@ describe('error reporting in the app', () => {
     expect(options.tracesSampleRate).toBeUndefined()
     const names = options.integrations([{ name: 'GlobalHandlers' }, { name: 'BrowserSession' }]).map((integration: Integration) => integration.name)
     expect(names).toEqual(['GlobalHandlers', 'ThirdPartyErrorsFilter'])
-    expect(options.beforeSend({ request: { headers: { Authorization: 'Bearer abc' } } })).toEqual({ request: { headers: { Authorization: '[Filtered]' } } })
+    expect(options.beforeSend({ request: { headers: { Authorization: 'Bearer abc' } } }, {})).toEqual({ request: { headers: { Authorization: '[Filtered]' } } })
+    // The SDK collects no user, cookies, headers, bodies, queries or local variables, and no console lines
+    expect(options.dataCollection).toMatchObject({ userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false, stackFrameVariables: false })
+    expect(options.beforeBreadcrumb({ category: 'console', message: 'token abc' })).toBeNull()
+    expect(options.beforeBreadcrumb({ category: 'ui.click', message: 'button' })).toEqual({ category: 'ui.click', message: 'button' })
 
     const error = new Error('render')
     reportRenderError(error, '\n    at Card')
