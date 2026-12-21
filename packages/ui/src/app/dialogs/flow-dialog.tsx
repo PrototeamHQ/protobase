@@ -151,13 +151,17 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const readNames = useMemo(() => (waits ? functionReadNames(model.tree as LayoutNode) : []), [waits, model.tree])
   const opened = (form: FlowFormHandle) => !waits || (!form.busy && readNames.every((name) => Object.hasOwn(form.data, name)))
 
+  // A refused answer takes the focus, as the browser's own check moves it to the first field it refuses
+  const focusRefused = () => void requestAnimationFrame(() => document.getElementById(formId)?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
       {(form) => {
         const submit = async () => {
           refused.current = submit
           setFailure(undefined)
-          if (form.busy || !form.check() || mailbox.blocked) return
+          if (form.busy || mailbox.blocked) return
+          if (!form.check()) return focusRefused()
           setRunning(true)
           form.report('sending')
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
@@ -209,7 +213,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           setPressed(undefined)
           setPressFailed(undefined)
           // One that sends without the inputs' checks, such as a test, skips them, as a button outside a form would
-          if (form.busy || (button.checks !== false && !form.check())) return
+          if (form.busy) return
+          if (button.checks !== false && !form.check()) return focusRefused()
           setPressing(at)
           // Its run is the form's send too, which `@form.sending`, `@form.sent` and `@form.failed` read
           form.report('sending')

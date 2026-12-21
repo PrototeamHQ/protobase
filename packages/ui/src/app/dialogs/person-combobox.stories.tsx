@@ -32,6 +32,7 @@ const tree = dialog(
         required: true,
         requiredText: 'Pick the person from the app’s users',
         combobox: true,
+        none: 'No user matches',
         choices: { function: 'app-users', query: { app: '{{id}}' }, search: 'q', searchFrom: 2, searchLabel: 'Their email or name', searchPlaceholder: 'Type their email or name' },
       }),
       Input({ name: 'reason', label: 'Reason', type: 'multiline', required: true, minLength: 10 }),
@@ -60,6 +61,7 @@ const AppPage = () => {
       if (name === 'app-users') {
         const query = (options?.query ?? {}) as Record<string, string>
         searches.push(query)
+        if (query.q === 'err') throw new Error('The users could not be read')
         return users.filter((user) => user.name.includes(query.q ?? ''))
       }
       return { ok: true }
@@ -83,6 +85,20 @@ export const Combobox: StoryObj = {
     const body = within(await within(document.body).findByRole('dialog', { name: 'Log in as user' }))
     const box = body.getByRole('combobox', { name: 'Their email or name' })
     expect(box).toHaveAttribute('aria-autocomplete', 'list')
+    // A refused send moves the focus to what it refuses
+    await userEvent.click(body.getByRole('button', { name: 'Log in as user' }))
+    await waitFor(() => expect(document.activeElement).toBe(box))
+    // One character opens no list
+    await userEvent.type(box, 'a')
+    await new Promise((done) => setTimeout(done, 400))
+    expect(body.queryByRole('listbox')).toBeNull()
+    await userEvent.type(box, 'zz')
+    expect(await within(await body.findByRole('listbox')).findByText('No user matches')).toBeVisible()
+    await userEvent.clear(box)
+    await userEvent.type(box, 'err')
+    expect(await body.findByText('The users could not be read')).toBeVisible()
+    expect(body.queryByRole('listbox')).toBeNull()
+    await userEvent.clear(box)
     await userEvent.type(box, 'an')
     const list = within(await body.findByRole('listbox'))
     expect(await list.findByRole('option', { name: /ann@shop\.example/ })).toHaveTextContent('Ann Lee · admin')
