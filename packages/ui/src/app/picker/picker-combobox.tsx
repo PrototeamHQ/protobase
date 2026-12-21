@@ -36,6 +36,12 @@ export type PickerComboboxProps = {
   onChoose: (option: PickerOption) => void
   /** What a screen reader calls the box, when no label names it, such as "Their email or name". */
   name?: string
+  /** Whether its list may open, such as once a search of enough characters answered; it may by default. */
+  ready?: boolean
+  /** Its words when nothing matches, such as "No user matches", in place of Protobase's. */
+  noneText?: string
+  /** A refused search, said under the box in place of the list. */
+  failure?: string
 }
 
 /** Loads the next page while `sentinel` is in view of the list; it re-arms after each page, in case it still is. */
@@ -52,7 +58,7 @@ const useLoadMoreInView = (list: HTMLElement | null, sentinel: HTMLElement | nul
  * A box to type in that lists the options its owner reads for the text: choose with the mouse or with the arrow keys
  * and Enter; Escape closes the list. The pickers of records and of members draw their lists with it.
  */
-export const PickerCombobox = ({ search, options, chosen, several, closedText, placeholder, invalid, paging, loading, failed, onChoose, name }: PickerComboboxProps) => {
+export const PickerCombobox = ({ search, options, chosen, several, closedText, placeholder, invalid, paging, loading, failed, onChoose, name, ready = true, noneText, failure }: PickerComboboxProps) => {
   const { text, setText, open, setOpen } = search
   const [active, setActive] = useState(-1)
   const [list, setList] = useState<HTMLUListElement | null>(null)
@@ -127,7 +133,12 @@ export const PickerCombobox = ({ search, options, chosen, several, closedText, p
           setOpen(true)
         }}
       />
-      {open && (
+      {failure !== undefined && (
+        <p role="alert" className="mt-1 text-danger-text">
+          {failure}
+        </p>
+      )}
+      {open && ready && failure === undefined && (
         <ul
           ref={setList}
           id={listId}
@@ -152,7 +163,7 @@ export const PickerCombobox = ({ search, options, chosen, several, closedText, p
           ))}
           {more && <li ref={setSentinel} aria-hidden className="h-px" />}
           {failed && <li className="px-3 py-1.5 text-muted-foreground">{appText('couldNotLoadOptions')}</li>}
-          {!more && !loading && !failed && options.length === 0 && <li className="px-3 py-1.5 text-muted-foreground">{appText('noMatches')}</li>}
+          {!more && !loading && !failed && options.length === 0 && <li className="px-3 py-1.5 text-muted-foreground">{noneText ?? appText('noMatches')}</li>}
           {loading && <li className="px-3 py-1.5 text-muted-foreground">{appText('loading')}</li>}
         </ul>
       )}
