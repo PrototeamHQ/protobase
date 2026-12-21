@@ -1,7 +1,7 @@
 {
   "name": "@protobase/ui",
   "version": "0.14.2",
-  "description": "The Protobase admin app and the React hooks and components for custom UI.",
+  "description": "The Protobase admin app.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

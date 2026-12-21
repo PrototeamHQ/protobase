@@ -14,12 +14,12 @@ const answersOf = (value: unknown) => (value === undefined ? {} : typeof value =
 
 /**
  * Runs one action on one record as the caller, once they approve it: an update, create, delete or AI action as the app's
- * button runs it, a flow by its function calls with the answers its dialogs would take. A browser action is refused.
+ * button runs it, a flow by its function calls with the answers its dialogs would take.
  */
 export const runActionTool = (input: WriteRecordToolsInput = {}) =>
   defineTool({
     name: 'run_action',
-    description: `Runs one action on one record as you, as its button in the app does, and returns what ran as JSON. Pass the answers to its inputs in inputs, as get_action's input_schema gives them, and the etag get_record or get_action gave to fail when the record changed since. The action's condition is checked on the record as it is now, and the answers as its dialog checks them, before the user approves the run in their client; nothing runs without it. A flow calls its functions in order: one that refuses stops it with { error, message, errors }, each error naming the input it is about, and ran, the calls before it; one that ends by going somewhere returns where in go, with new_tab when it opens a new tab. A link returns where it goes, unasked. A browser action is refused: it runs in the app only.${onlyNote(input)}`,
+    description: `Runs one action on one record as you, as its button in the app does, and returns what ran as JSON. Pass the answers to its inputs in inputs, as get_action's input_schema gives them, and the etag get_record or get_action gave to fail when the record changed since. The action's condition is checked on the record as it is now, and the answers as its dialog checks them, before the user approves the run in their client; nothing runs without it. A flow calls its functions in order: one that refuses stops it with { error, message, errors }, each error naming the input it is about, and ran, the calls before it; one that ends by going somewhere returns where in go, with new_tab when it opens a new tab. A link returns where it goes, unasked.${onlyNote(input)}`,
     parameters: {
       type: 'object',
       properties: {

@@ -142,7 +142,7 @@ describe('page', () => {
 
   it('refuses children on blocks that take none, and unknown blocks', () => {
     const tree: LayoutNode = { type: 'Page', props: { title: 'x' }, children: [{ type: 'Stat', props: { label: 'a', value: 1 }, children: ['b'] }, { type: 'Sparkline', props: {}, children: [] }] }
-    expect(problems(tree)).toEqual(['<Page> › <Stat>: takes no children', "<Page> › <Sparkline>: <Sparkline> is not a block; custom components are declared with component('Sparkline')"])
+    expect(problems(tree)).toEqual(['<Page> › <Stat>: takes no children', "<Page> › <Sparkline>: <Sparkline> is not a block: write a piece of your own as a named tree(), or a visual no block draws as a frame() element"])
   })
 
   it('wants a record around elements that show its fields', () => {

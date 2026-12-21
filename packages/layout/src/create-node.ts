@@ -135,7 +135,7 @@ export const createNode = (type: unknown, props: Record<string, unknown>): Layou
   if (isBlock(type) && type.tree) return treeUse(type.tree, props)
   if (typeof type === 'string') throw new Error(`<${type}> is an HTML element, not a layout block: use the blocks from @protobase/layout, a named tree() or a frame() element`)
   if (!isBlock(type)) {
-    throw new Error(`<${typeof type === 'function' && type.name ? type.name : 'unknown'}> is not a layout block. Components in a layout are declared with component('Name') and implemented in the app; ${advice}`)
+    throw new Error(`<${typeof type === 'function' && type.name ? type.name : 'unknown'}> is not a layout block. ${advice}`)
   }
   const name = type.blockName
   const { children, ...written } = props

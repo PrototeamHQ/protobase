@@ -266,7 +266,7 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     mailProblems(node, mail).forEach(report)
     focusProblems(node, tree, focus).forEach(report)
     if (node.custom) return
-    if (!blockSpecs[node.type]) return report(`<${node.type}> is not a block; custom components are declared with component('${node.type}')`)
+    if (!blockSpecs[node.type]) return report(`<${node.type}> is not a block: write a piece of your own as a named tree(), or a visual no block draws as a frame() element`)
     if (!record && !slot && node.type === 'Page' && node !== tree) report('<Page> is only allowed as the root')
     if (node.type === 'Email' && node !== tree) report('<Email> is only allowed as the root')
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
