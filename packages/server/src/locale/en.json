@@ -121,6 +121,15 @@
     "filter": "Filter",
     "notAScreen": "Pass the address of a list page, such as '{ \"path\": \"/tickets\" }', or of a record page, such as '{ \"path\": \"/tickets/7\" }'.",
     "noResource": "There is no resource \"{resource}\" you may read",
-    "noVersion": "page_text reads a record as it is now; it cannot read an earlier version, such as version {version}. Pass the record's address without it."
+    "noVersion": "page_text reads a record as it is now; it cannot read an earlier version, such as version {version}. Pass the record's address without it.",
+    "search": "Search",
+    "sortedBy": "Sorted by",
+    "noRecords": "No records.",
+    "firstOf": "The first {shown} of {total}.",
+    "nothingHere": "Nothing here yet.",
+    "noChanges": "No changes yet.",
+    "noComments": "No comments yet.",
+    "summary": "Summary",
+    "actions": "Actions"
   }
 }

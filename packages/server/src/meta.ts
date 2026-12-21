@@ -2,7 +2,7 @@ import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedR
 import type { ReaderTexts } from '@protobase/layout'
 import { prunePage, type DialogModel, type PageModel } from '@protobase/layout'
 import { pickView, type BottomBarItemModel, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
-import { bottomBarFor, type Locale } from '@protobase/schema/internal'
+import { bottomBarFor, withLookups, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
 import type { Deps } from './deps'
@@ -164,7 +164,8 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       functions,
     }
     const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
-    const allModels = Object.fromEntries(deps.registry.entries.map((entry) => [entry.name, entry.model]))
+    // Lookups read as fields of their record, as the caller's own models hold them
+    const allModels = Object.fromEntries(deps.registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
     const withBlocks = views.map((view) =>
       withListPage(withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess, allModels), callerAccess, allModels), { all: allModels, readable: listed }))
     const pageNames = new Set(pages.map((page) => page.name))

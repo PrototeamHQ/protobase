@@ -3,6 +3,7 @@ import { createWhere, isRecordCondition, printFilter, type LayoutItemModel, type
 import { listColumnNames, recordTitle } from '@protobase/schema/internal'
 import type { ToolContext } from '../tools'
 import { pageTextText } from './page-text-messages'
+import { conditionHolds, unlessRefused } from './screen-conditions'
 import { defaultOrderBy } from './screen-order'
 import { screenColumns, screenLabels } from './screen-labels'
 
@@ -22,13 +23,11 @@ const and = (...parts: Array<string | undefined>) => parts.filter((part): part i
 // A tab has no condition: it shows while any of its items does
 const whenOf = (item: LayoutItemModel) => (item.kind === 'tab' ? undefined : item.when)
 
-// The items the read view shows: one shown only on the form goes, one whose condition on the record does not hold
-// goes, which one read of the record under it tells, and a group, tab or fallback keeps those of its items that show
-const shownItems = async (context: ToolContext, model: ResourceModel, keyFilter: string, items: LayoutItemModel[]) => {
+// The items the read view shows: one shown only on the form goes, one whose condition on the record does not hold for
+// the record read goes, and a group, tab or fallback keeps those of its items that show
+const shownItems = async (context: ToolContext, models: readonly ResourceModel[], model: ResourceModel, record: Record<string, unknown>, items: LayoutItemModel[]) => {
   const conditional = flat(items).filter((item) => isRecordCondition(whenOf(item)))
-  const held = new Map(
-    await Promise.all(conditional.map(async (item) => [item, (await context.records.list(model.name, { filter: and(keyFilter, whenOf(item)), page_size: 1, fields: model.primaryKey })).items.length > 0] as const)),
-  )
+  const held = new Map(await Promise.all(conditional.map(async (item) => [item, await conditionHolds(context, models, model, record, whenOf(item)!)] as const)))
   const shows = (item: LayoutItemModel) => {
     const when = whenOf(item)
     return isRecordCondition(when) ? held.get(item) === true : when !== 'editing'
@@ -62,24 +61,26 @@ const itemsOf = (model: ResourceModel, view: ViewModel | undefined, text: Return
 export const recordScreen = async (context: ToolContext, models: readonly ResourceModel[], views: readonly ViewModel[], model: ResourceModel, view: ViewModel | undefined, key: string) => {
   const { record } = await context.records.get(model.name, key)
   const keyValue = record[model.primaryKey[0]!] as string | number
-  const items = await shownItems(context, model, printFilter(where.eq(model.primaryKey[0]!, keyValue)), itemsOf(model, view, pageTextText(context.locale ?? 'en')))
+  const items = await shownItems(context, models, model, record, itemsOf(model, view, pageTextText(context.locale ?? 'en')))
   // A related item through a join resource, or matching another field of the record, reads as its heading
   const listed = flat(items).filter((item): item is RelatedModel => item.kind === 'related' && item.from === undefined && item.through === undefined && models.some((entry) => entry.name === item.resource))
+  // A related list the caller may not read reads as its heading, the rest of the page still read
   const tables = new Map<RelatedModel, TableText>(
-    await Promise.all(
+    (await Promise.all(
       listed.map(async (item) => {
         const target = models.find((entry) => entry.name === item.resource)!
         const targetView = views.find((entry) => entry.resource === target.name)
         const columns = (item.columns ?? listColumnNames(target, targetView).filter((name) => name !== item.field)).filter((name) => Object.hasOwn(target.fields, name))
         // A related item without its own sort reads in its resource's list order, as the page shows it
         const orderBy = item.sort ?? defaultOrderBy(target, targetView)
-        const page = await context.records.list(target.name, { filter: and(printFilter(where.eq(item.field, keyValue)), item.filter), ...(orderBy && { order_by: orderBy }), page_size: item.limit ?? 10, fields: columns })
-        return [item, { columns: screenColumns(columns, screenLabels(target, targetView)), rows: page.items }] as const
+        const page = await unlessRefused(context.records.list(target.name, { filter: and(printFilter(where.eq(item.field, keyValue)), item.filter), ...(orderBy && { order_by: orderBy }), page_size: item.limit ?? 10, fields: columns }))
+        return page ? [[item, { columns: screenColumns(columns, screenLabels(target, targetView)), rows: page.items }] as const] : []
       }),
-    ),
+    )).flat(),
   )
   const commented = flat(items).some((item) => item.kind === 'comments') && context.comments
-  const comments = commented ? (await context.comments!.list(model.name, key, { page_size: 20 })).items.reverse().map((comment) => `${comment.author.name ?? comment.author.id}, ${comment.created_at}: ${comment.text.replace(/\s*\n\s*/g, ' ')}`) : undefined
+  const read = commented ? await unlessRefused(context.comments!.list(model.name, key, { page_size: 20 })) : undefined
+  const comments = read ? read.items.reverse().map((comment) => `${comment.author.name ?? comment.author.id}, ${comment.created_at}: ${comment.text.replace(/\s*\n\s*/g, ' ')}`) : undefined
   const labels = screenLabels(model, view)
   const screen: RecordScreenText = {
     title: recordTitle(model, view, record, key),

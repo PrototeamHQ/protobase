@@ -4,7 +4,7 @@ import { textsLanguage } from '../../meta-texts'
 import { notFound } from '../../problem'
 import { defineTool } from '../tools'
 import { listScreen } from './list-screen'
-import { pageTextText } from './page-text-messages'
+import { pageTextText, pageTextWords } from './page-text-messages'
 import { recordScreen } from './record-screen'
 
 const readOnly = { readOnlyHint: true, openWorldHint: false }
@@ -32,12 +32,15 @@ export const pageTextTool = (translations?: Translations) =>
       if (!model) throw notFound(text('noResource', { resource: address.resource }))
       const language = textsLanguage(translations, [context.locale ?? 'en'])
       const texts = translations && language ? { texts: { locale: language, messages: translations.languages[language] ?? {} } } : {}
+      // Its own words, and the numbers and dates of fields without locales of their own, in the caller's language
+      const words = pageTextWords(context.locale ?? 'en')
+      const locale = context.locale ?? 'en'
       const view = views.find((entry) => entry.resource === model.name)
       if (address.kind === 'list') {
         const list = await listScreen(context, model, view, address)
-        return renderText((view?.listPage as LayoutNode | undefined) ?? defaultListPage(), { screen: { list }, ...texts })
+        return renderText((view?.listPage as LayoutNode | undefined) ?? defaultListPage(), { screen: { list, words }, locale, ...texts })
       }
       const { screen, record, labels } = await recordScreen(context, models, views, model, view, String(address.key))
-      return renderText((view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), { screen: { record: screen }, record, fields: labels, ...texts })
+      return renderText((view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), { screen: { record: screen, words }, record, fields: labels, locale, ...texts })
     },
   })
