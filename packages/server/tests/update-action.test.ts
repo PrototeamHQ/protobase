@@ -52,4 +52,9 @@ describe('an update action', () => {
     expect((await run(1, { action: 'maintenance', inputs: { note: 'x' } }, 'viewer')).status).toBe(403)
     expect((await run(1, { action: 'maintenance', inputs: { note: 'x' } }, 'operator', '"stale"')).status).toBe(412)
   })
+
+  it('is listed in the API description for a caller who may update', async () => {
+    const spec = await (await app.request('/api/openapi.json', { headers: headers('operator') })).json()
+    expect(spec.paths['/hosts/{key}:update'].post.operationId).toBe('updateFrom_hosts')
+  })
 })

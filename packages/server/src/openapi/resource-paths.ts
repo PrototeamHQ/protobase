@@ -74,7 +74,7 @@ const mapResult = (name: string) => json({
 // The operation each documented method needs; methods the caller may not use are left out of their document.
 const needs: Record<string, 'list' | 'read' | 'create' | 'update' | 'delete'> = {
   list: 'list', search: 'list', facets: 'list', batchAggregates: 'list', aggregate: 'list', series: 'list', histogram: 'list', map: 'list', seek: 'list',
-  get: 'read', reveal: 'read', createFrom: 'read', create: 'create', update: 'update', undelete: 'update', generate: 'update', delete: 'delete',
+  get: 'read', reveal: 'read', createFrom: 'read', create: 'create', update: 'update', updateFrom: 'update', undelete: 'update', generate: 'update', delete: 'delete',
 }
 
 const withoutDenied = (paths: Record<string, Record<string, any>>, access: RequestAccess) =>
