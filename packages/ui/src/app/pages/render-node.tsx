@@ -318,12 +318,7 @@ const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
 const treeRenderer: TreeRenderer = { node: DrawNode, children: RenderChildren }
 
 /** Gives what it holds the tree renderer, so the trees it draws, such as cards', draw. */
-export const TreeRendering = ({ children }: { children: ReactNode }) => (
-  <TreeRendererScope value={treeRenderer}>
-    {/* The state the tree's conditions and slots read: its actions' runs, its reads, its dialogs and the theme */}
-    <PageStateStores>{children}</PageStateStores>
-  </TreeRendererScope>
-)
+export const TreeRendering = ({ children }: { children: ReactNode }) => <TreeRendererScope value={treeRenderer}>{children}</TreeRendererScope>
 
 /**
  * One element of a composed page: a built-in block or a frame element. A block's
@@ -332,5 +327,9 @@ export const TreeRendering = ({ children }: { children: ReactNode }) => (
  */
 export const RenderNode = (props: { node: LayoutNode; at?: string }) => {
   const drawn = <DrawNode {...props} />
-  return useHasTreeRenderer() ? drawn : <TreeRendering>{drawn}</TreeRendering>
+  return (
+    // The state the tree's conditions and slots read: its actions' runs, its reads, its dialogs and the theme, the
+    // outermost tree's, so a page opened again starts afresh
+    <PageStateStores>{useHasTreeRenderer() ? drawn : <TreeRendering>{drawn}</TreeRendering>}</PageStateStores>
+  )
 }

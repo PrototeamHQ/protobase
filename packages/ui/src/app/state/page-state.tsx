@@ -12,9 +12,16 @@ type OpenStates = Readonly<Record<string, boolean>>
 
 /**
  * The state stores of one drawn tree, a page's with the dialogs it opens: its actions' runs (`@action`), its named
- * reads (`@read`), whether a dialog is open over it (`@dialog`) and the theme (`@theme`).
+ * reads (`@read`), its reveals (`@reveal`) and opens (`@open`), whether a dialog is open over it (`@dialog`) and the
+ * theme (`@theme`). The outermost tree's stores serve every tree inside it, a dialog's included, and they go with it, so
+ * a page opened again starts with none of its runs.
  */
 export const PageStateStores = ({ children }: { children: ReactNode }) => {
+  const around = useStateStores().action !== undefined
+  return around ? <>{children}</> : <OwnPageStateStores>{children}</OwnPageStateStores>
+}
+
+const OwnPageStateStores = ({ children }: { children: ReactNode }) => {
   const [action] = useState(createActionRuns)
   const [read] = useState(createReadStates)
   const [dialog] = useState(() => createStateStore<DialogState>({ open: false, count: 0 }))
