@@ -193,12 +193,15 @@ describe('page', () => {
         Link({ to: { kind: 'list', resource: 'invoices' }, children: 'Invoices' }),
         Link({ href: 'mailto:billing@example.com' }),
         Link({ href: 'invoices?filter=x' }),
+        Link({ href: '//cdn.example/x' }),
         { type: 'Link', props: {}, children: [] },
         { type: 'Link', props: { to: 'invoices' }, children: [] },
       ],
     })
     expect(problems(tree)).toEqual([
       expect.stringMatching(/^<Page> › <Link>: href "invoices\?filter=x" is neither a URL nor a path on the app's own origin such as \/start; give a page of the app as `to`/),
+      // A site without its scheme, which a link draws as text, as safeFieldUrl does
+      '<Page> › <Link>: href "//cdn.example/x" names another site without its scheme, which a link shows as text; write it whole, such as https://cdn.example/x',
       '<Page> › <Link>: takes exactly one of "to" (an address in the app) and "href" (a link that leaves it)',
       "<Page> › <Link>: \"to\" must be an address, such as { kind: 'list', resource: 'orders' }",
     ])

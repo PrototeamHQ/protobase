@@ -114,8 +114,11 @@ export const ownOriginPath = (href: string) => href.startsWith('/') && !href.sta
  * a lone `{{path}}`, a URL a record or an answer holds.
  * A path one of the app's routes holds goes in `to`, which the server checks as it starts, knowing the routes.
  */
-export const linkHrefError = (href: string) =>
-  leavesApp(href) || ownOriginPath(href) || hrefField(href) !== undefined ? undefined : `href "${href}" is neither a URL nor a path on the app's own origin such as /start; give a page of the app as \`to\`, an address such as { kind: 'record', resource: 'orders', key: '{{order_id}}' }`
+export const linkHrefError = (href: string) => {
+  // Without its scheme, as `//cdn.example/x`, a Link shows the address as text, as it does any other origin's path
+  if (/^[/\\][/\\]/.test(href)) return `href "${href}" names another site without its scheme, which a link shows as text; write it whole, such as https:${href.replace(/^[/\\]+/, '//')}`
+  return leavesApp(href) || ownOriginPath(href) || hrefField(href) !== undefined ? undefined : `href "${href}" is neither a URL nor a path on the app's own origin such as /start; give a page of the app as \`to\`, an address such as { kind: 'record', resource: 'orders', key: '{{order_id}}' }`
+}
 
 /** The path an action's href is made of alone, `{{field}}`: the record's value is the whole URL, as it is stored. */
 export const hrefField = wholePlaceholder
