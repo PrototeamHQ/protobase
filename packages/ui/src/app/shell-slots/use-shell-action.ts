@@ -47,6 +47,23 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const { lead, parts, go } = flowParts(action.run.steps)
   const lastCalls = parts.at(-1)?.calls ?? lead
 
+  // While a call asks the person to confirm it's them, its button gives way to the ask: it neither runs nor holds
+  const asking = {
+    ...(action.stepUp && { wording: action.stepUp }),
+    pause: {
+      stop: () => {
+        setRunning(false)
+        outcome.busy(false)
+        report.ended(action.name)
+      },
+      resume: () => {
+        setRunning(true)
+        outcome.busy(true)
+        report.started(action.name)
+      },
+    },
+  }
+
   // `outside`: no dialog is open around the calls, so one the server refuses for want of a strong sign-in asks over the page
   const call = async (calls: CallStep[], answers: FlowAnswers, outside = false): Promise<FlowAnswers> => {
     let reached = answers
@@ -60,7 +77,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
       }
       const send = () => client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
       // A call that says how the flow ends when it fails ends it so, in the app's words
-      const answer = await (outside ? withStepUp(stepUp, action.label, send, action.stepUp ? { wording: action.stepUp } : {}) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, lookup, error)))
+      const answer = await (outside ? withStepUp(stepUp, action.label, send, asking) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, lookup, error)))
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached
