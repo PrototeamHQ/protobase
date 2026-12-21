@@ -6,7 +6,8 @@ import { useClient } from '../../data/api-provider'
 import { FileInput } from '../../primitives/file-input'
 import { Spinner } from '../../primitives/spinner'
 import { text } from '../create/messages'
-import { failureErrors } from '../dialogs/form-errors'
+import { errorText, failureErrors } from '../dialogs/form-errors'
+import { useAppTexts } from '../pages/app-texts'
 import { useFlowForm } from '../dialogs/flow-form'
 import { filledValue, useValueScope } from '../dialogs/form-scope'
 import { queryText } from '../dialogs/flow-steps'
@@ -28,7 +29,8 @@ export const FormFileInput = ({ node, children, className }: BlockProps) => {
   const kept = useKeptFiles()
   const client = useClient()
   const scope = useValueScope()
-  const { name, function: called, label, help, accept, query = {}, required, send } = propsOf<FileInputProps>(node)
+  const { name, function: called, label, help, accept, query = {}, required, send, failure, keepsPreview, readingText } = propsOf<FileInputProps>(node)
+  const texts = useAppTexts()
   // Each file picked has its own number, so a read is the read of one file
   const [picked, setPicked] = useState<{ file: File; at: number }>()
   const filled = useMemo(() => queryText(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(query), scope])
@@ -53,9 +55,12 @@ export const FormFileInput = ({ node, children, className }: BlockProps) => {
   useLayoutEffect(() => {
     if (answer !== undefined && !read.error) answered?.(name, answer)
   }, [answered, name, answer, read.error])
+  // A refusal it says under itself is not the form's too
+  const own = failure === 'line'
   useLayoutEffect(() => {
-    readFailed?.(name, read.error ? failureErrors(read.error) : [])
-  }, [readFailed, name, read.error])
+    readFailed?.(name, read.error && !own ? failureErrors(read.error) : [])
+  }, [readFailed, name, read.error, own])
+  const refused = own && read.error && !read.isFetching ? failureErrors(read.error).map((error) => errorText(error, texts)).join(' ') : undefined
   const busy = read.isFetching || read.isPlaceholderData
   useLayoutEffect(() => {
     reading?.(name, busy)
@@ -88,10 +93,15 @@ export const FormFileInput = ({ node, children, className }: BlockProps) => {
       {read.isFetching && (
         <p className="flex items-center gap-2 text-muted-foreground" role="status">
           <Spinner className="size-3.5" />
-          {text('readingFile')}
+          {readingText ?? text('readingFile')}
         </p>
       )}
-      {read.data !== undefined && children.length > 0 && (
+      {refused !== undefined && (
+        <p role="alert" className="text-body text-danger-text">
+          {refused}
+        </p>
+      )}
+      {read.data !== undefined && children.length > 0 && refused === undefined && !(keepsPreview === false && read.isFetching) && (
         <div className="flex flex-col gap-3" aria-busy={read.isFetching}>
           <RecordScope value={{ item: read.data }} keepsRecord>
             <ReadData answers={{ [name]: read.data }}>{children}</ReadData>
