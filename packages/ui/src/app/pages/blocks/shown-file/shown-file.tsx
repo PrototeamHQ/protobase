@@ -9,7 +9,6 @@ import { useAdminMeta } from '../../../meta-gate'
 import { useAppAddress } from '../../../use-app-address'
 import { ActionRanContext, type ActionRan } from '../../action-ran'
 import { useLayoutList } from '../../layout-list'
-import { useProjectUi } from '../../project-ui'
 import { RecordScope } from '../../record-scope'
 import { scopeOf } from '../../use-layout-data'
 import { propsOf, type BlockProps } from '../block-props'
@@ -31,7 +30,6 @@ export const ShownFileBlock = ({ node, children }: BlockProps) => {
   const list = useLayoutList()
   const { address, go } = useAppAddress()
   const { views } = useAdminMeta()
-  const ui = useProjectUi()
   const [moved, setMoved] = useState<{ key: string; text: string }>()
   // Whether the record shown was still to do when it was first shown, which an action on it then moves on from
   const firstSeen = useRef<{ key: string; next: boolean }>(undefined)
@@ -63,7 +61,7 @@ export const ShownFileBlock = ({ node, children }: BlockProps) => {
   }
 
   // Its own sibling order wins over the view's
-  const viewed = viewedField(ui, model, shown.record, source, siblings ? { ...hints?.[source], siblings } : hints?.[source])
+  const viewed = viewedField(model, shown.record, source, siblings ? { ...hints?.[source], siblings } : hints?.[source])
   return (
     <ActionRanContext.Provider value={ran}>
       <FocusSlot zone="mode" thumb>

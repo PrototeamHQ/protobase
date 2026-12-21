@@ -337,23 +337,6 @@
         }
       ]
     },
-    "plugins": {
-      "description": "The plugins the admin app loads (see `PluginOption`), before the ones the platform lists in `PROTOBASE_PLUGINS`\nand, for those that load before sign-in, `PROTOBASE_PLUGINS_BEFORE_SIGN_IN`; `false` turns all of them off.",
-      "anyOf": [
-        {
-          "const": false
-        },
-        {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PluginOption"
-          }
-        },
-        {
-          "$ref": "#/definitions/EnvValue"
-        }
-      ]
-    },
     "apiPath": {
       "description": "The path of the REST API; default `/api/v1` (`AdminOptions['basePath']`).",
       "anyOf": [
@@ -1413,78 +1396,6 @@
         "label",
         "tiles",
         "attribution"
-      ],
-      "additionalProperties": false
-    },
-    "PluginOption": {
-      "type": "object",
-      "properties": {
-        "url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "$ref": "#/definitions/EnvValue"
-            }
-          ]
-        },
-        "settings": {
-          "type": "object",
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "array",
-                "items": {}
-              },
-              {
-                "type": "object",
-                "additionalProperties": {}
-              },
-              {
-                "$ref": "#/definitions/EnvValue"
-              }
-            ]
-          }
-        },
-        "roles": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "$ref": "#/definitions/EnvValue"
-                  }
-                ]
-              }
-            },
-            {
-              "$ref": "#/definitions/EnvValue"
-            }
-          ]
-        },
-        "beforeSignIn": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "url"
       ],
       "additionalProperties": false
     },
@@ -6889,7 +6800,7 @@
           ]
         },
         "types": {
-          "description": "The app's own media types, each with its extensions, the first being the one its files are stored with:\n`{ 'application/vnd.example.report+json': ['report.json'] }`. A file uploaded with such an extension, whose bytes\nare no type the server recognizes, is stored and served as that type, so a viewer the admin app has for it opens it\n(see `fileViewers` in `definePlugin`). An extension may hold dots; a type or extension built in is refused.",
+          "description": "The app's own media types, each with its extensions, the first being the one its files are stored with:\n`{ 'application/vnd.example.report+json': ['report.json'] }`. A file uploaded with such an extension, whose bytes\nare no type the server recognizes, is stored and served as that type, so a file field's frame that names the type\nopens it. An extension may hold dots; a type or extension built in is refused.",
           "type": "object",
           "additionalProperties": {
             "anyOf": [

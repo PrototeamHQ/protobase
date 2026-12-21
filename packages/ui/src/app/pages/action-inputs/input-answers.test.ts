@@ -16,7 +16,6 @@ const inputs: ActionInputModel[] = [
   { name: 'plan', kind: 'choice', label: 'Plan', required: true, options: plans, default: 'free' },
   { name: 'owner', kind: 'choice', label: 'Owner', required: false, resource: 'users' },
   { name: 'vat', kind: 'text', label: 'VAT', required: true, when: "plan = 'pro'" },
-  { name: 'repository', kind: 'custom', label: 'Repository', required: false, component: 'RepositoryInput' },
 ]
 
 describe('action input answers', () => {
@@ -29,14 +28,14 @@ describe('action input answers', () => {
   })
 
   it('opens with the defaults, as the editors hold them', () => {
-    expect(startingAnswers(inputs)).toEqual({ name: '', seats: '2', budget: '', invoice: false, starts_on: '', plan: 'free', owner: '', vat: '', repository: null })
+    expect(startingAnswers(inputs)).toEqual({ name: '', seats: '2', budget: '', invoice: false, starts_on: '', plan: 'free', owner: '', vat: '' })
   })
 
   it('gives the handler the answers of the inputs that show, typed, null when empty', () => {
-    const draft = { ...startingAnswers(inputs), name: ' Ada ', owner: { key: '7', label: 'Ada' }, repository: { owner: 'acme', name: 'app' } }
+    const draft = { ...startingAnswers(inputs), name: ' Ada ', owner: { key: '7', label: 'Ada' } }
     const { shown, values } = answeredValues(inputs, draft)
     expect(shown.has('vat')).toBe(false)
-    expect(values).toEqual({ name: 'Ada', seats: 2, budget: null, invoice: false, starts_on: null, plan: 'free', owner: '7', repository: { owner: 'acme', name: 'app' } })
+    expect(values).toEqual({ name: 'Ada', seats: 2, budget: null, invoice: false, starts_on: null, plan: 'free', owner: '7' })
     expect(answeredValues(inputs, { ...draft, plan: 'pro', vat: 'NL1' }).values).toMatchObject({ plan: 'pro', vat: 'NL1' })
   })
 

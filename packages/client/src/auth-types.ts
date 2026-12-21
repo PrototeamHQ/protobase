@@ -1,7 +1,6 @@
 import type { Locale } from '@protobase/schema/internal'
 import type { DialogModel } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
-import type { PluginRef } from './types'
 
 export type AuthUser = { id: string; email: string; name: string; role?: string | null }
 
@@ -82,7 +81,6 @@ export type SetupStatus = {
   /** People may make personal access tokens for their scripts, on the account page. */
   personalAccessTokens?: true
   personalMail?: PersonalMailLink[]
-  plugins?: PluginRef[]
   locale?: Locale
   appName?: string
   appIcon?: string

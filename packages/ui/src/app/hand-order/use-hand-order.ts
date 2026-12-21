@@ -6,7 +6,7 @@ import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { useClient } from '../../data/api-provider'
 import { keys } from '../../data/query-keys'
 import type { GridRow } from '../../data-grid'
-import { recordId, recordTitle } from '../../live/model-helpers'
+import { recordId, recordKey, recordTitle } from '../../live/model-helpers'
 import { listLabels, withLabels } from '../../live/relation-labels'
 import { useToast } from '../../toasts'
 import { displayRow } from '../displays/list-displays'
@@ -15,23 +15,31 @@ import { useRefreshResource } from '../pages/use-layout-data'
 import { dependencyRule } from '../rank-after/dependency-rule'
 import { rankBounds } from '../rank-after/rank-bounds'
 import { anchoredMove } from './anchored-move'
-import { allowedDrop, type DropRule } from './drop-rule'
+import { allowedDrop, ruledPlace, type DropRule } from './drop-rule'
 import { handOrderPage } from './hand-order'
 import { text } from './messages'
 import { moveRefusal } from './move-refusal'
 import { numberedBefore } from './numbered-before'
 import { undoOps } from './undo-ops'
 
-type Request = { model: ResourceModel; view: ViewModel | undefined; field: string; filter: string; fields: string[]; rule?: DropRule }
+type Request = {
+  model: ResourceModel
+  view: ViewModel | undefined
+  field: string
+  filter: string
+  fields: string[]
+  /** The API function the list's `drag.rule` names, which says where a dropped record may land (see `ruledPlace`). */
+  rule?: string
+}
 
 /**
  * The records of `filter` in the order of `field`, all of them, a page of `handOrderPage` at a time, and `move` to put
  * one elsewhere. A move shows at once and saves as a batch `move` anchored to where it was dropped (see `anchoredMove`),
  * so it saves whatever else changed meanwhile; moves made while one saves are saved after it, together.
  * Each save says so with **Undo**, which puts back the values the server had before it. A refusal puts them back as the server has
- * them and says why, or that the list changed where it was dropped; either way every list of the resource reloads. A drop `rule` refuses moves to the first place below
- * that it allows, with a warning giving its reason; with the position's `after`, so do the records the moved one
- * depends on, read first (see `rankBounds`).
+ * them and says why, or that the list changed where it was dropped; either way every list of the resource reloads. A drop `rule`,
+ * asked first, moves it to the place it allows, with a warning giving its reason; with the position's `after`, the
+ * records the moved one depends on, read first (see `rankBounds`), refuse moves to the first place below that they allow.
  */
 export const useHandOrder = ({ model, view, field, filter, fields, rule }: Request) => {
   const client = useClient()
@@ -108,14 +116,17 @@ export const useHandOrder = ({ model, view, field, filter, fields, rule }: Reque
   const move = (from: number, dropped: number) => {
     const rows = latest.current ?? loaded.data
     if (!rows || from === dropped) return
-    if (!model.position?.after) return place(rows, from, dropped, rule)
+    if (!model.position?.after && rule === undefined) return place(rows, from, dropped, undefined)
     const record = displayRow(model, rows[from]!).record
     const id = rows[from]!.id
-    rankBounds(client, model, view, record).then((bounds) => {
+    const ruled: Promise<{ index: number; reason?: string }> = rule === undefined ? Promise.resolve({ index: dropped }) : ruledPlace(client, rule, { key: recordKey(model, record), keys: rows.map((row) => recordKey(model, displayRow(model, row).record)), index: dropped })
+    const bounds = model.position?.after ? rankBounds(client, model, view, record) : Promise.resolve(undefined)
+    Promise.all([ruled, bounds]).then(([allowed, known]) => {
+      if (allowed.reason !== undefined) toast.show({ state: 'warning', title: allowed.index === from ? text('notMoved') : text('movedToPlace', { place: allowed.index + 1 }), description: allowed.reason })
       // Moves saved meanwhile may have moved the row
       const now = latest.current ?? loaded.data!
-      const dependencies = dependencyRule(model, bounds, recordTitle(model, view, record, id))
-      place(now, now.findIndex((row) => row.id === id), dropped, (drop) => dependencies(drop) ?? rule?.(drop))
+      const dependencies = known && dependencyRule(model, known, recordTitle(model, view, record, id))
+      place(now, now.findIndex((row) => row.id === id), allowed.index, dependencies)
     }, refused(text('couldNotChange'), false))
   }
 

@@ -11,7 +11,7 @@ describe('action conditions and variants', () => {
       when: "status = 'running'",
       run: { kind: 'update', values: { status: 'rebooting' } },
     })
-    expect(a.action('force_off', { label: 'Force off', when: "status = 'running'", otherwise: 'disable', reason: 'The VM is not running', variant: 'danger' })).toEqual({
+    expect(a.create('force_off', { resource: 'notes', values: {}, label: 'Force off', when: "status = 'running'", otherwise: 'disable', reason: 'The VM is not running', variant: 'danger' })).toEqual({
       name: 'force_off',
       label: 'Force off',
       bulk: false,
@@ -19,12 +19,13 @@ describe('action conditions and variants', () => {
       otherwise: 'disable',
       reason: 'The VM is not running',
       variant: 'danger',
+      run: { kind: 'create', resource: 'notes', values: {} },
     })
   })
 
   it('marks an action that sends from the person\'s own mailbox, and leaves the mark out otherwise', () => {
-    expect(a.action('send_invoice', { label: 'Send', mailbox: true })).toEqual({ name: 'send_invoice', label: 'Send', bulk: false, mailbox: true })
-    expect(a.action('archive', { label: 'Archive', mailbox: false })).toEqual({ name: 'archive', label: 'Archive', bulk: false })
+    expect(a.flow('send_invoice', { label: 'Send', mailbox: true, steps: [{ call: 'send-invoice' }] })).toEqual({ name: 'send_invoice', label: 'Send', bulk: false, run: { kind: 'flow', steps: [{ call: 'send-invoice' }] }, mailbox: true })
+    expect(a.flow('archive', { label: 'Archive', mailbox: false, steps: [{ call: 'archive' }] })).toEqual({ name: 'archive', label: 'Archive', bulk: false, run: { kind: 'flow', steps: [{ call: 'archive' }] } })
   })
 
   it('keeps where its question is asked, which needs the question', () => {
@@ -37,10 +38,10 @@ describe('action conditions and variants', () => {
   })
 
   it('refuses a fallback without a condition, a disabled button without a reason and a reason it never shows', () => {
-    expect(() => a.action('x', { label: 'X', otherwise: 'disable', reason: 'No' })).toThrow('Action "x": "otherwise" and "reason" need a "when" condition')
-    expect(() => a.action('x', { label: 'X', when: ' ' })).toThrow('Action "x": "when" is empty')
-    expect(() => a.action('x', { label: 'X', when: 'done', otherwise: 'disable' })).toThrow('Action "x": a button disabled by "when" needs a "reason"')
-    expect(() => a.action('x', { label: 'X', when: 'done', reason: 'Not done' })).toThrow(`Action "x": "reason" shows only with otherwise: 'disable'`)
+    expect(() => a.create('x', { resource: 'notes', values: {}, label: 'X', otherwise: 'disable', reason: 'No' })).toThrow('Action "x": "otherwise" and "reason" need a "when" condition')
+    expect(() => a.create('x', { resource: 'notes', values: {}, label: 'X', when: ' ' })).toThrow('Action "x": "when" is empty')
+    expect(() => a.create('x', { resource: 'notes', values: {}, label: 'X', when: 'done', otherwise: 'disable' })).toThrow('Action "x": a button disabled by "when" needs a "reason"')
+    expect(() => a.create('x', { resource: 'notes', values: {}, label: 'X', when: 'done', reason: 'Not done' })).toThrow(`Action "x": "reason" shows only with otherwise: 'disable'`)
   })
 })
 

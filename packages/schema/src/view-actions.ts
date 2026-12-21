@@ -24,7 +24,7 @@ export const actionConditionError = (o: Pick<ActionOptions, 'when' | 'otherwise'
   return o.reason === undefined ? undefined : '"reason" shows only with otherwise: \'disable\''
 }
 
-const named = (name: string, o: ActionOptions & { bulk?: boolean }): ActionModel => {
+const named = (name: string, o: ActionOptions & { bulk?: boolean }): Omit<ActionModel, 'run'> => {
   const error = actionConditionError(o) ?? (o.confirmWhen !== undefined && o.confirm === undefined ? '"confirmWhen" needs the "confirm" it asks' : undefined)
   if (error) throw new Error(`Action "${name}": ${error}`)
   return {
@@ -60,17 +60,6 @@ const builtInputs = (name: string, option: InputsOption['inputs']) => {
 }
 
 export const actions = {
-  /**
-   * An action the app implements: it runs the handler registered under `name`. With `inputs`, such as
-   * `(i) => [i.text('reason', { label: 'Reason' })]`, the button first asks for them in a dialog, and the handler gets the
-   * answers as `values`. With `bulk`, the list offers it for the selected rows too, asks its inputs once, and runs the handler on each it applies to.
-   * With `mailbox: true`, it sends from the person's own mailbox, and its dialog offers to connect one while none is linked.
-   */
-  action: (name: string, o: ActionOptions & InputsOption & MailboxOption & { bulk?: boolean }): ActionModel => ({
-    ...named(name, o),
-    ...builtInputs(name, o.inputs),
-    ...(o.mailbox && { mailbox: true }),
-  }),
   /**
    * Runs `steps` in order on the record, with no code: `{ dialog: '<name>' }` opens the dialog layout of that name
    * (`dialog()` from `@protobase/layout`) and waits for its button, which reads the flow's label; `{ call: '<function>', body }`

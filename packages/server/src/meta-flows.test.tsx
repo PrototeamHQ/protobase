@@ -76,7 +76,7 @@ describe('served dialogs', () => {
       <Action name="send" />
     </Dialog>,
   ).toModel()
-  const approve: ActionModel = { name: 'approve', label: 'Approve', bulk: false }
+  const approve: ActionModel = { name: 'approve', label: 'Approve', bulk: false, run: { kind: 'delete' } }
   const withApprove = { ...view, actions: [approve, flow] } as ViewModel
   const blocks = (update: boolean) => {
     const [served] = servedDialogs([{ dialog: review, resources: ['invoices'] }], [withApprove], { models: { invoices }, permissions: { invoices: { create: false, update } }, functions: () => true })

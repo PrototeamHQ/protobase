@@ -147,8 +147,8 @@ describe('pruneView', () => {
   it('keeps an action with inputs whole, and leaves it out when a choice picks records the caller cannot see', () => {
     const repairsView = view<typeof repairs>('repairs')
       .actions((a) => [
-        a.action('reassign', { label: 'Reassign', inputs: (i) => [i.choice('customer', { label: 'Customer', resource: 'customers' }), i.text('reason', { label: 'Reason' })] }),
-        a.action('note', { label: 'Note', inputs: (i) => [i.text('text', { label: 'Text' })] }),
+        a.update('reassign', { set: { status: 'ready' }, label: 'Reassign', inputs: (i) => [i.choice('customer', { label: 'Customer', resource: 'customers' }), i.text('reason', { label: 'Reason' })] }),
+        a.update('note', { set: { status: 'ready' }, label: 'Note', inputs: (i) => [i.text('text', { label: 'Text' })] }),
       ])
       .toModel()
     const actions = (models: Record<string, ResourceModel>) => pruneView(repairsView, models.repairs!, models).actions
@@ -158,7 +158,7 @@ describe('pruneView', () => {
 
   it('leaves out an action whose checklist reads its boxes from a field the caller cannot read', () => {
     const repairsView = view<typeof repairs>('repairs')
-      .actions((a) => [a.action('approve', { label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'number' })] })])
+      .actions((a) => [a.update('approve', { set: { status: 'ready' }, label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'number' })] })])
       .toModel()
     const actions = (models: Record<string, ResourceModel>) => pruneView(repairsView, models.repairs!, models).actions
     expect(actions(all)).toEqual(repairsView.actions)
@@ -180,27 +180,6 @@ describe('pruneView', () => {
     // A visitor who is not signed in reads only the number and the status, and gets the link all the same
     expect(names(without({ repairs: ['customerId', 'estimate', 'costPrice', 'bookedOn', 'urgent', 'insured', 'paid'] }, ['customers', 'repair_photos']))).toEqual(['source'])
     expect(names(without({ repairs: ['number'] }))).toEqual([])
-  })
-
-  it('leaves out a custom section whose props name a field the caller cannot read', () => {
-    const Quote = Object.assign((props: { amount: string; currency: string }) => props, { blockName: 'Quote', custom: true })
-    const repairsView = view<typeof repairs>('repairs').layout((r) => [l.custom(Quote, { props: { amount: r.estimate, currency: 'EUR' } }), l.section('Repair', [r.status, r.estimate])]).toModel()
-    expect(pruneView(repairsView, all.repairs, all).layout).toEqual(repairsView.layout)
-    const hidden = without({ repairs: ['estimate'] })
-    expect(pruneView(repairsView, hidden.repairs!, hidden).layout).toEqual([{ kind: 'section', title: 'Repair', fields: ['status'] }])
-  })
-
-  it('prunes a custom section\'s fallback by what it holds, keeping one the caller sees none of as empty', () => {
-    const Quote = Object.assign(() => null, { blockName: 'Quote', custom: true })
-    const written = view<typeof repairs>('repairs')
-      .layout((r) => [l.custom(Quote, { fallback: [l.section('Quote', [r.estimate]), l.section('Repair', [r.status, r.estimate])] }), l.custom(Quote, { sidebar: true, fallback: [l.map('Where', { latitude: r.estimate, longitude: r.costPrice, sidebar: true })] })])
-      .toModel()
-    expect(pruneView(written, all.repairs, all).layout).toEqual(written.layout)
-    const hidden = without({ repairs: ['estimate'] })
-    expect(pruneView(written, hidden.repairs!, hidden).layout).toEqual([
-      { kind: 'custom', component: 'Quote', fallback: [{ kind: 'section', title: 'Repair', fields: ['status'] }] },
-      { kind: 'custom', component: 'Quote', sidebar: true, fallback: [] },
-    ])
   })
 
   it("leaves out a card's flags the caller cannot read", () => {
@@ -239,10 +218,10 @@ describe('pruneView', () => {
   })
 
   it('keeps a derived title whose fields the caller reads, and keeps it naming none when they cannot read one', () => {
-    const derived = view<typeof repairs>('repairs').titleFrom('costs', (r) => [r.number, r.costPrice]).toModel()
-    expect(pruneView(derived, all.repairs, all).titleFrom).toEqual({ rule: 'costs', fields: ['number', 'costPrice'] })
+    const derived = view<typeof repairs>('repairs').titleFrom((r) => r.costPrice).toModel()
+    expect(pruneView(derived, all.repairs, all).titleFrom).toEqual({ reader: 'costPrice', fields: ['costPrice'] })
     const hidden = without({ repairs: ['costPrice'] })
-    expect(pruneView(derived, hidden.repairs!, hidden).titleFrom).toEqual({ rule: 'costs', fields: [], unreadable: true })
+    expect(pruneView(derived, hidden.repairs!, hidden).titleFrom).toEqual({ reader: 'costPrice', fields: [], unreadable: true })
   })
 
   it('keeps a sidebar group without a status unless its order or filter names a hidden field', () => {
@@ -275,9 +254,7 @@ describe('pruneView', () => {
     expect(pruneView(view<typeof repairs>('repairs').nav({ create: true }).toModel(), all.repairs, all).nav).toEqual({ create: true })
   })
 
-  it('never sends a hidden field, wherever a view names it: lists, displays, sections and custom props', () => {
-    const Board = Object.assign((props: { by: string; size: number }) => props, { blockName: 'Board', custom: true })
-    const Margin = Object.assign((props: { cost: string }) => props, { blockName: 'Margin', custom: true })
+  it('never sends a hidden field, wherever a view names it: lists, displays and sections', () => {
     const everywhere = view<typeof repairs>('repairs')
       .title((r) => r.costPrice)
       .titleBadge((r) => r.costPrice)
@@ -290,18 +267,13 @@ describe('pruneView', () => {
         search: [r.number, r.costPrice],
         displays: [
           d.cards({ title: r.number, subtitle: r.costPrice, badge: r.status, meta: [r.costPrice, r.bookedOn] }),
-          d.custom(Board, { name: 'board', label: 'Board', fields: [r.number, r.costPrice], props: { by: r.status, size: 3 } }),
-          d.custom(Board, { name: 'costs', label: 'Costs', fields: [r.number], props: { by: r.costPrice, size: 3 } }),
         ],
-        default: 'costs',
       }))
       .filters((r, w) => [w.range(r.costPrice), w.facets(r.status)])
       .chart((r) => ({ field: r.costPrice, range: '30d', granularity: 'day' }))
       .layout((r) => [
         l.section('Repair', [r.number, r.costPrice]),
         l.section('Money', [r.costPrice]),
-        l.custom(Margin, { title: 'Margin', props: { cost: r.costPrice } }),
-        l.custom(Board, { props: { by: r.status, size: 1 } }),
         l.sidebar([r.status, r.costPrice]),
       ])
       .actions((a) => [
@@ -320,10 +292,9 @@ describe('pruneView', () => {
       search: ['number'],
       displays: [
         { kind: 'cards', name: 'cards', title: 'number', badge: 'status', meta: ['bookedOn'] },
-        { kind: 'custom', name: 'board', label: 'Board', component: 'Board', fields: ['number'], props: { by: { $field: 'status' }, size: 3 } },
       ],
     })
-    expect(pruned.layout.map((item) => (item.kind === 'custom' ? item.component : item.kind))).toEqual(['section', 'Board', 'sidebar'])
+    expect(pruned.layout.map((item) => item.kind)).toEqual(['section', 'sidebar'])
     expect(pruned.actions.map((action) => action.name)).toEqual(['ready'])
     expect(pruneView(everywhere, all.repairs, all)).toEqual(everywhere)
   })
@@ -488,40 +459,6 @@ describe('pruneView', () => {
     expect(kept(['state'])).toBeUndefined()
     expect(kept(['repairId'])).toBeUndefined()
     expect(kept([], true)).toBeUndefined()
-  })
-
-  it("prunes a conversation in a custom section's fallback as one outside it", () => {
-    const Chat = Object.assign(() => null, { blockName: 'Chat', custom: true })
-    const notes = resource('repair_notes')
-      .table('repair_notes')
-      .fields({ id: f.integer(), repairId: f.relation('repairs').filterable(), author: f.text(), at: f.timestamp().sortable(), body: f.text() })
-      .primaryKey((r) => r.id)
-      .toModel()
-    const written = view<typeof repairs>('repairs')
-      .layout(() => [l.custom(Chat, { fallback: [l.thread('Notes', { resource: 'repair_notes', field: 'repairId', sender: 'author', time: 'at', text: 'body' }), l.composer({ resource: 'repair_notes', field: 'repairId', text: 'body' })] })])
-      .toModel()
-    const fallback = (hidden: string[], create = Object.keys(notes.fields)) => {
-      const readableFields = Object.keys(notes.fields).filter((name) => !hidden.includes(name))
-      const models = { ...all, repair_notes: restrictModel(notes, { readableFields, writableFields: { create, update: [] } }) }
-      const [item] = pruneView(written, models.repairs, models, new Set(), new Set(), new Set(), { repair_notes: create }).layout
-      return item?.kind === 'custom' ? item.fallback?.map((each) => each.kind) : item?.kind
-    }
-    expect(fallback([])).toEqual(['thread', 'composer'])
-    expect(fallback(['at'])).toEqual(['composer'])
-    expect(fallback([], [])).toEqual(['thread'])
-    expect(fallback(['at'], [])).toEqual([])
-  })
-
-  it("prunes a custom section in another's fallback by what it holds", () => {
-    const Quote = Object.assign(() => null, { blockName: 'Quote', custom: true })
-    const written = view<typeof repairs>('repairs')
-      .layout((r) => [l.custom(Quote, { fallback: [l.custom(Quote, { fallback: [l.section('Quote', [r.estimate]), l.section('Repair', [r.status])] }), l.custom(Quote, { props: { amount: r.estimate } })] })])
-      .toModel()
-    expect(pruneView(written, all.repairs, all).layout).toEqual(written.layout)
-    const hidden = without({ repairs: ['estimate'] })
-    expect(pruneView(written, hidden.repairs!, hidden).layout).toEqual([
-      { kind: 'custom', component: 'Quote', fallback: [{ kind: 'custom', component: 'Quote', fallback: [{ kind: 'section', title: 'Repair', fields: ['status'] }] }] },
-    ])
   })
 
   it('keeps hideEmpty and a record condition, and leaves out an item whose condition names a field the caller cannot read', () => {

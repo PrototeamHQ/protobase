@@ -202,7 +202,6 @@ export { frameworkReportingSettings, frameworkReportingVariable, frameworkErrors
 export { appFilesUnder, errorOrigin, throwingFile, type ErrorOrigin, type IsAppFile } from './error-reporting/error-origin'
 export { routedReporter, type ReporterRoutes } from './error-reporting/routed-reporter'
 export { AppError } from './app-error'
-export { beforeSignInPluginsVariable, pluginOptions, pluginsBeforeSignIn, pluginsFor, pluginsVariable, type PluginOption, type PluginRef } from './plugins/plugin-settings'
 export { defineServerPlugin, isServerPlugin, type EnabledServerPlugin, type PluginReaderField, type ServerPlugin, type ServerPluginConfig, type ServerPluginContribution, type ServerPluginInput } from './plugins/server/server-plugin'
 export type { SessionFact } from './shell/session-facts'
 export { serverPluginOptions, serverPluginsVariable, type ServerPluginOption } from './plugins/server/server-plugin-list'

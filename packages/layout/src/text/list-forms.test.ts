@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Field, Page } from '../blocks'
-import { component } from '../component'
+import { customElement as component } from '../testing/custom-element'
 import { Text } from '../elements'
 import { FieldItems, RecordRepeater, LinkedRecord, RelatedList } from '../list-blocks'
 import type { LayoutNode } from '../node'

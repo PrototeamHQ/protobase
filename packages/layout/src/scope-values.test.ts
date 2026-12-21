@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Table, Thread } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { DateRangeField, NumberField } from './inline-fields'
 import { fillComponentReads, fillProps, scopeValue, type ValueScope } from './scope-values'
 

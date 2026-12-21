@@ -28,6 +28,7 @@ import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
 import { useDialogOpen } from '../state/page-state'
+import { maskedFailure } from '../pages/action-inputs/secret-mask'
 import { FlowFormProvider, useFlowForm, withoutSecrets, type FlowFormHandle } from './flow-form'
 import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
 import { reportFlowFailure } from './flow-report'
@@ -157,6 +158,14 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
       {(form) => {
+        // A call's error that repeats a secret answer shows discs in its place
+        const masked = (failed: unknown) => {
+          const secrets = secretInputNames(model.tree as LayoutNode).flatMap((name) => {
+            const value = form.values[name]
+            return typeof value === 'string' && value !== '' ? [value] : []
+          })
+          return maskedFailure(failed, secrets)
+        }
         const submit = async () => {
           refused.current = submit
           setFailure(undefined)
@@ -193,8 +202,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
               setIndex(at)
             },
-            (error: unknown) => {
+            (failed: unknown) => {
               if (!open.current) return
+              const error = masked(failed)
               form.report('failed')
               reportFlowFailure(action, error, lookupIn(answers))
               // A call that ends the flow in the app's words said so already: the dialog closes on it
@@ -234,8 +244,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               if (button.ran === undefined) return toast.show({ state: 'success', title: text('done', { label: button.label }) })
               setPressed(lineOf(button.ran, lookup) ?? '')
             },
-            (error: unknown) => {
+            (failed: unknown) => {
               if (!open.current) return
+              const error = masked(failed)
               form.report('failed')
               reportFlowFailure(action, error, lookupIn(answers))
               setFailure(error)
@@ -310,7 +321,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 void submit()
               }}
             >
-              <DefaultErrors />
+              {/* The mailbox notice words a failure for want of a mailbox, in place of the error list */}
+              {!mailbox.explained && <DefaultErrors />}
               {mailbox.notice}
               <PlanReadsProvider tree={model.tree as LayoutNode} plan={model.reads as ReadPlan | undefined}>
                 <RenderNode node={model.tree as LayoutNode} at="" />

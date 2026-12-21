@@ -31,6 +31,7 @@ export type {
   BadgeShape,
   ListModel,
   ListDragModel,
+  BoardCallsModel,
   BoardDragModel,
   CheckModel,
   PositionAfterModel,
@@ -70,8 +71,6 @@ export type {
   TabModel,
   TabItemModel,
   GroupItemModel,
-  CustomSectionModel,
-  CustomFallbackItemModel,
   MapSectionModel,
   RecordChartModel,
   RecordChartRange,
@@ -156,7 +155,6 @@ export { isRecordCondition } from './record-when'
 export { view, type ViewBuilder, type FieldViews } from './view'
 export { membersReader, membersRule } from './record-page'
 export type { FieldView } from './view-field'
-export type { ComponentRef, ViewProps } from './view-displays'
 export type { ListColumn } from './view-columns'
 export type { ChartInput, GroupChartInput, PeriodChartInput } from './view-chart'
 export type { FormInput } from './view-form'

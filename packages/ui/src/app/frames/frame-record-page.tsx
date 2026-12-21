@@ -1,5 +1,5 @@
 import type { BlockElementModel } from '@protobase/schema'
-import { FullArea } from '../full-area-record'
+import { FullArea } from './full-area'
 import { RecordBlocks } from '../pages/record-blocks'
 import type { LayoutRecord } from '../pages/record-scope'
 import { FrameFillContext } from './frame-fill'

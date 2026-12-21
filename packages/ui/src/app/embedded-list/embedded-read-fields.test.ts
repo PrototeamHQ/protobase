@@ -23,8 +23,8 @@ describe('embeddedReadFields', () => {
   })
 
   it('reads the fields a derived title reads', () => {
-    const derived = view<typeof tasks>('tasks').title((r) => r.title).titleFrom('task', (r) => [r.state, r.owner_id]).toModel()
-    expect(embeddedReadFields(model, derived, { shown: [], bulk: false })).toEqual(['id', 'title', 'state', 'owner_id'])
+    const derived = view<typeof tasks>('tasks').title((r) => r.title).titleFrom((r) => r.state).toModel()
+    expect(embeddedReadFields(model, derived, { shown: [], bulk: false })).toEqual(['id', 'title', 'state'])
   })
 
   it('leaves out fields the reader may not see', () => {

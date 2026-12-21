@@ -4,7 +4,6 @@ import { Skeleton } from '../primitives/skeleton'
 import { SidebarCard } from '../record-view'
 import { incomingAddress, incomingRelations } from './incoming-relations'
 import { useAdminMeta } from './meta-gate'
-import { useProjectUi } from './pages/project-ui'
 import { LinkRow } from './link-row'
 import { useIncomingCounts } from './use-incoming-counts'
 import { text } from './record-messages'
@@ -14,8 +13,7 @@ type IncomingCardProps = { model: ResourceModel; recordKey: string; layout: Layo
 /** The rail's card of the records pointing at this one: per resource and field, how many, linking to them in their list. */
 export const IncomingCard = ({ model, recordKey, layout }: IncomingCardProps) => {
   const { resources, views } = useAdminMeta()
-  const { components } = useProjectUi()
-  const relations = incomingRelations(model, resources, views, layout, (component) => Boolean(components?.[component]))
+  const relations = incomingRelations(model, resources, views, layout)
   const counts = useIncomingCounts(relations, resources, recordKey)
   if (counts.length === 0) return null
   return (

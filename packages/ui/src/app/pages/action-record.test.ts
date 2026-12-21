@@ -10,8 +10,7 @@ describe('needsRecord', () => {
     expect(needsRecord(action({ kind: 'flow', steps: [{ call: 'prepare' }, { dialog: 'send_invoice' }] }))).toBe(true)
   })
 
-  it('does not hold for a flow of calls alone or a handler', () => {
+  it('does not hold for a flow of calls alone', () => {
     expect(needsRecord(action({ kind: 'flow', steps: [{ call: 'prepare' }] }))).toBe(false)
-    expect(needsRecord(action(undefined))).toBe(false)
   })
 })

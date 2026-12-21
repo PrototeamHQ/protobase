@@ -9,10 +9,9 @@ import { screenColumns, screenLabels } from './screen-labels'
 
 const where = createWhere()
 
-// The items inside an item: a group's and a tab's, and a custom section's fallback, which its text reads in its place
+// The items inside an item: a group's and a tab's
 const innerItems = (item: LayoutItemModel): LayoutItemModel[] => {
   if (item.kind === 'group' || item.kind === 'tab') return item.items
-  if (item.kind === 'custom') return item.fallback ?? []
   return []
 }
 
@@ -24,7 +23,7 @@ const and = (...parts: Array<string | undefined>) => parts.filter((part): part i
 const whenOf = (item: LayoutItemModel) => (item.kind === 'tab' ? undefined : item.when)
 
 // The items the read view shows: one shown only on the form goes, one whose condition on the record does not hold for
-// the record read goes, and a group, tab or fallback keeps those of its items that show
+// the record read goes, and a group or tab keeps those of its items that show
 const shownItems = async (context: ToolContext, models: readonly ResourceModel[], model: ResourceModel, record: Record<string, unknown>, items: LayoutItemModel[]) => {
   const conditional = flat(items).filter((item) => isRecordCondition(whenOf(item)))
   const held = new Map(await Promise.all(conditional.map(async (item) => [item, await conditionHolds(context, models, model, record, whenOf(item)!)] as const)))
@@ -35,7 +34,6 @@ const shownItems = async (context: ToolContext, models: readonly ResourceModel[]
   const keep = (list: LayoutItemModel[]): LayoutItemModel[] =>
     list.flatMap((item): LayoutItemModel[] => {
       if (!shows(item)) return []
-      if (item.kind === 'custom') return [{ ...item, ...(item.fallback && { fallback: keep(item.fallback) }) } as LayoutItemModel]
       if (item.kind !== 'group' && item.kind !== 'tab') return [item]
       const inner = keep(item.items)
       return inner.length > 0 ? [{ ...item, items: inner } as LayoutItemModel] : []

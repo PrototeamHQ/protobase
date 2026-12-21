@@ -12,9 +12,9 @@ const stored = (type: string, name: string) => ({ file: { uri: `private:1/1?name
 describe('viewedField', () => {
   it("opens a file in its field's frame only for the media types the frame names, others in their own viewer", () => {
     const hints = view<typeof files>('files').fields((r) => ({ file: r.file.frame(PullRequest({}), { types: ['application/vnd.example.pull-request+json'] }) })).toModel().fields.file
-    const pull = viewedField({}, model, stored('application/vnd.example.pull-request+json', 'push.json'), 'file', hints)
-    const notes = viewedField({}, model, stored('text/markdown', 'notes.md'), 'file', hints)
-    const other = viewedField({}, model, stored('application/zip', 'all.zip'), 'file', hints)
+    const pull = viewedField(model, stored('application/vnd.example.pull-request+json', 'push.json'), 'file', hints)
+    const notes = viewedField(model, stored('text/markdown', 'notes.md'), 'file', hints)
+    const other = viewedField(model, stored('application/zip', 'all.zip'), 'file', hints)
     expect(pull?.viewer).toBeDefined()
     expect(pull?.viewer).not.toBe(builtInViewers['text/markdown'])
     expect(notes?.viewer).toBe(builtInViewers['text/markdown'])

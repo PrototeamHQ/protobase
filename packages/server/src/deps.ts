@@ -16,7 +16,6 @@ import type { ModelSettings } from './assistant/chat-completions'
 import type { EncryptionRuntime } from './encryption/runtime'
 import type { FilesRuntime } from './files/runtime'
 import type { MapSettings } from './maps/map-settings'
-import type { PluginOption } from './plugins/plugin-settings'
 import type { Registry } from './registry'
 import type { SourceOption } from './sources/source-settings'
 import type { ScanGuard } from './scan-guard'
@@ -99,8 +98,6 @@ export type Deps = {
   translations?: Translations
   /** The app's email templates, which the workflow step `Send email` lists and sends. */
   templates: MailTemplate<object>[]
-  /** The plugins `/meta` names to the callers they are for. */
-  plugins: PluginOption[]
   /** The other APIs whose resources `/meta` names to the callers they are for. */
   sources: SourceOption[]
   /** Providers, signing and scheduled deletes, when a resource has a file field. */

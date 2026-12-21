@@ -13,7 +13,6 @@ import { useStatuses } from '../status/use-statuses'
 import { markPeople } from './marks/mark-people'
 import { recentMarks, recentRecords, recentRequest, recentRowDiffers } from './nav-recent'
 import { NavRowContent } from './nav-row-content'
-import { useProjectUi } from './pages/project-ui'
 import { useRecordTitle } from './titles/record-titles'
 import { userMenuResources } from './user-menu-from-meta'
 
@@ -59,23 +58,21 @@ const useFollowRecords = (groups: Group[]) => {
 /**
  * The records of every sidebar group (`nav.recent`), one list request each, under the `list` query key so that any
  * write to the resource refreshes them, as does reading one of their records anew. The server applies the caller's
- * access, as on the list page. A group that names `marks` gets the project UI's hook, which the sidebar calls, and one
- * with `typing` or `unread` the relay's marks over it, its marks' people given their presence and status, and one
+ * access, as on the list page. A group that names `marks` gets the fields they name, and one with `typing` or `unread` the relay's marks over it, its marks' people given their presence and status, and one
  * with a `row` tree that tree drawn in each record's row, from the same list read. With `enabled` false, such as outside any organization, there are none.
  */
 export const useNavRecent = (meta: MetaData, basePath: string, active: { resource?: string; key?: string }, enabled = true): Record<string, NavRecent> => {
   const client = useClient()
   const titleOf = useRecordTitle()
-  const { marks } = useProjectUi()
   const groups = useMemo(() => {
     if (!enabled) return []
     const inMenu = userMenuResources(meta)
     return Object.values(meta.views).flatMap((view) => {
       const model = meta.resources[view.resource]
       const recent = view.nav?.recent
-      return model && recent && !view.nav?.hidden && !inMenu.has(model.name) ? [{ model, view, recent, request: recentRequest(model, view, recent), useMarks: withPeople(mergeMarks(recentMarks(model.name, recent, marks), relayMarks(view, recent))) }] : []
+      return model && recent && !view.nav?.hidden && !inMenu.has(model.name) ? [{ model, view, recent, request: recentRequest(model, view, recent), useMarks: withPeople(mergeMarks(recentMarks(recent), relayMarks(view, recent))) }] : []
     })
-  }, [meta, marks, enabled])
+  }, [meta, enabled])
   useFollowRecords(groups)
   const results = useQueries({
     queries: groups.map((group) => ({

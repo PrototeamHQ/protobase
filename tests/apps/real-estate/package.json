@@ -21,7 +21,6 @@
     "@protobase/documents": "workspace:*",
     "@protobase/frame": "workspace:*",
     "@protobase/layout": "workspace:*",
-    "@protobase/pdf-viewer": "workspace:*",
     "@protobase/schema": "workspace:*",
     "@protobase/server": "workspace:*",
     "@protobase/ui": "workspace:*",

@@ -6,7 +6,6 @@ import { formatSize } from '../../live/file-values'
 import { cn } from '../../lib/cn'
 import { buttonClass } from '../../primitives/button'
 import { CustomBoundary } from '../pages/custom-boundary'
-import type { ProjectUi } from '../pages/project-ui'
 import { AppLink } from '../use-app-address'
 import { fileViewerFor } from './built-in-viewers'
 import { PageSkeleton } from './page-skeleton'
@@ -26,13 +25,13 @@ export type ViewedField = { field: string; file: ViewedFile; viewer?: FileViewer
  * The file of `record`'s field `field`, with its viewer when it has one: the frame element the view's `hints` give the
  * field, for the media types they name when they name some, else the viewer for its media type (`fileViewerFor`).
  */
-export const viewedField = (ui: ProjectUi, model: ResourceModel, record: Record<string, unknown>, field: string, hints?: FieldViewModel): ViewedField | undefined => {
+export const viewedField = (model: ResourceModel, record: Record<string, unknown>, field: string, hints?: FieldViewModel): ViewedField | undefined => {
   if (model.fields[field]?.type !== 'file') return
   const file = viewedFile(record[field])
   if (!file) return
   const frame = hints?.frame as LayoutNode | undefined
   const framed = frame && isFrameNode(frame) && frame.frame.needs === 'file' && (hints?.frameTypes === undefined || hints.frameTypes.includes(file.type))
-  const viewer = framed ? frameFileViewer(frame) : fileViewerFor(ui, file.type)
+  const viewer = framed ? frameFileViewer(frame) : fileViewerFor(file.type)
   return { field, file, ...(viewer && { viewer }), ...(hints?.siblings && { siblings: hints.siblings }) }
 }
 

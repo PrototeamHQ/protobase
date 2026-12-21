@@ -1,8 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { Action, Card, CardRow, Chart, Field, Grid, ModalForm, Page, RecordCard, Show, Stat, Table, component, frame, page } from '@protobase/layout'
-
-/** Orders per day for the last `days` days, drawn by protobase.ui.tsx. */
-export const OrdersPerDay = component<{ days: 7 | 30 | 90 }>('OrdersPerDay')
+import { Action, Card, CardRow, Chart, Field, Grid, ModalForm, Page, RecordCard, Show, Stat, Table, frame, page } from '@protobase/layout'
 
 /** The latest orders as dots by date and total, drawn on a canvas in a sandboxed frame; each dot opens its order. */
 export const OrderSpread = frame<{ label: string }>('OrderSpread', {
@@ -57,9 +54,7 @@ export const salesOverview = page(
           <Field source="due_at" label="Due" />
         </Grid>
       </RecordCard>
-      <Card title="Orders per day" description="The last 30 days.">
-        <OrdersPerDay days={30} />
-      </Card>
+      <Chart title="Orders per day" description="The last 30 days." resource="orders" groupBy="created_at" granularity="day" range="30d" />
     </Grid>
     <Card title="Order spread" description="The latest orders by date and total; click one to open it.">
       <OrderSpread label="The latest orders by date and total" />

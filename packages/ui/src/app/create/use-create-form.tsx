@@ -16,7 +16,7 @@ import { FieldEditor } from '../field-editor'
 import { fieldErrors, fieldMessage } from '../field-errors'
 import { isWideField } from '../field-types/shown-widget'
 import { useAdminMeta } from '../meta-gate'
-import { useProjectUi } from '../pages/project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { useFocusFirstInvalid } from '../use-focus-first-invalid'
 import { useDebounced } from '../../lib/use-debounced'
 import { checkProblems, isCountInRange } from './form-checks'
@@ -126,7 +126,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const client = useClient()
   const resourceClient = useResourceClient(resource)
   const queryClient = useQueryClient()
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   const noun = view?.names?.singular ?? humanize(resource)
   const feedback = useLiveSave(mode ?? view?.saveFeedback ?? 'toast', text('subject', { noun }), failureTitle)
   const shape = createSections(model, view, { details: text('details'), otherFields: text('otherFields') })

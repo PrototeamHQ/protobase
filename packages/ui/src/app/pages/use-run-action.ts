@@ -15,7 +15,6 @@ import { can } from '../permissions'
 import { useAppAddress } from '../use-app-address'
 import { openLink } from './action-href'
 import { needsRecord } from './action-record'
-import { useProjectUi } from './project-ui'
 import type { LayoutRecord } from './record-scope'
 import { runEach, type EachVerdict } from './run-each'
 import { answersFor } from './action-inputs/checklist-boxes'
@@ -38,24 +37,22 @@ export const quoted = (title: string) => `“${title}”`
 const message = (error: unknown) => mailboxProblemText(error) ?? (error instanceof Error ? error.message : text('somethingWrong'))
 
 /**
- * The named actions of `resource`'s view, ready to run on `scope` (the record they act on): built-in behaviour first
- * (`update`, `delete`, `link`, and `create` and `ai`, which the server runs), else the handler the project registered under the
- * action's name. One whose `when` does not hold for the record is left out, or blocked with its `reason`; an update
+ * The named actions of `resource`'s view, ready to run on `scope` (the record they act on): `update`, `delete`, `link`,
+ * `flow`, and `create` and `ai`, which the server runs. One whose `when` does not hold for the record is left out, or blocked with its `reason`; an update
  * whose values the record holds already is left out, and so is a link to a URL the record holds while it holds none.
  * `blocked` says why one cannot run; `afterRun` hears about every action that succeeded. One that ran reloads the resource
  * and the lists its record page shows, such as a `RelatedList` of the records the action wrote.
  * `lead` runs a flow's calls before its first dialog, as its button is pressed, and resolves to what they answered.
- * `submit` runs one with the answers to its inputs (a handler gets them, an update writes them) and throws its failure, for the dialog to show.
+ * `submit` runs one with the answers to its inputs (an update writes them, a create reads them) and throws its failure, for the dialog to show.
  * `runEach` runs one on each of several records it applies to, as a list's selection does, with the answers to its inputs
  * as each record gets them, and says how that went, naming the records the person may not change; it resolves to its outcome.
  */
 export const useActionRunner = (resource: string, scope: LayoutRecord | undefined, afterRun?: (action: ActionModel) => void) => {
   const { views, resources, dialogs = [] } = useAdminMeta()
-  const { actions: handlers, components } = useProjectUi()
   const permissions = usePermissions(resource)
   const client = useClient()
-  // A handler works on the API that serves the resource, functions included: a source's for one drawn from it.
-  const handlerClient = useResourceClient(resource)
+  // A flow calls the functions of the API that serves the resource: a source's for one drawn from it.
+  const functionClient = useResourceClient(resource)
   const toast = useToast()
   const outcome = useActionOutcome()
   const endOnFailure = useFlowEnding()
@@ -100,11 +97,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if ((kind === 'update' || kind === 'ai') && (!can(permissions, 'update') || on?.permissions?.update === false)) return text('cannotChange')
     if (action.run?.kind === 'ai' && on?.permissions?.fields?.[action.run.writes] === 'read') return text('cannotChange')
     if (kind === 'delete' && (!can(permissions, 'delete') || on?.permissions?.delete === false)) return text('cannotDelete')
-    if (!action.run && !handlers?.[action.name]) return text('noHandler', { name: action.name })
     const missing = action.run?.kind === 'flow' ? flowParts(action.run.steps).parts.find(({ dialog }) => !dialogs.some((entry) => entry.name === dialog && entry.resource === resource)) : undefined
     if (missing) return text('noDialog', { name: missing.dialog })
-    const custom = action.inputs?.find((input) => input.kind === 'custom' && !components?.[input.component ?? ''])
-    if (custom) return text('noInputComponent', { component: String(custom.component), input: custom.name })
     return undefined
   }
   const blocked = (action: ActionModel) => blockedOn(action, scope)
@@ -150,7 +144,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
         await switchOrganization(flowBody({ id: step.switchOrganization }, (path) => scopeValue(scope, path)).id)
         continue
       }
-      const send = () => handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
+      const send = () => functionClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
       // A call that says how the flow ends when it fails ends it so, in the app's words
       const answer = await (outside ? withStepUp(stepUp, action.label, send, askingWay(action)) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, (path) => scopeValue(scope, path), error)))
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
@@ -186,7 +180,6 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     }
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
     else if (run?.kind === 'flow') return { answers: await callThenGo(action, flowParts(run.steps).lead, on, { form: {}, data: {} }, true, true) }
-    else await handlers![action.name]!({ resource, record: on?.record, recordKey: on?.key, etag: on?.etag, client: handlerClient, navigate: go, ...(values && { values }) })
     return {}
   }
 

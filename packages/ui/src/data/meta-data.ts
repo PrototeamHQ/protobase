@@ -1,4 +1,4 @@
-import type { AppTexts, DeleteBlockers, MapLayerModel, MetaFrame, MetaShell, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
+import type { AppTexts, DeleteBlockers, MapLayerModel, MetaFrame, MetaShell, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
 import type { DialogModel, PageModel } from '@protobase/layout'
 import type { BottomBarModel, ReaderValues, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
@@ -70,8 +70,6 @@ export type MetaData = {
   files?: { trustedHosts: string[] }
   /** The documents of the resources the user may read, by resource, which a record's `?document=` opens (see `viewedDocument`). */
   documents?: Record<string, Array<{ name: string; type: string; extension: string; filename?: string }>>
-  /** The plugins the app loads for the user (see `PluginGate`). */
-  plugins?: PluginRef[]
   /** On a read replica, how its replication stands, which `/meta` is read again for (see `ReplicaNotice`). */
   replica?: ReplicaState
   /** The other APIs the app draws resources from for the user, and how far their `/meta` has loaded (see `withSources`). */

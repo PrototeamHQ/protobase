@@ -1,31 +1,42 @@
 import type { Client } from '@protobase/client'
-import type { KeyValue } from '@protobase/schema'
+import type { BoardCallsModel, KeyValue } from '@protobase/schema'
 
-/** What a board drop's write gets: the card's record as listed, its key and ETag, the column it was dropped on, and the API. */
+/** What a board drop's write gets: the card's record key, the column it was dropped on, and the API. */
 export type BoardDropContext = {
-  resource: string
-  record: Record<string, unknown>
   /** The record's key as the API takes it. */
   recordKey: KeyValue | readonly KeyValue[]
-  etag: string
   /** The value of the column the card was dropped on. */
   to: string
   client: Client
 }
 
-/** What undoes a board drop's write, such as deleting the record it created. */
+/** What undoes a board drop's write. */
 export type BoardDropUndo = () => Promise<void>
 
-/** A board drop's write for one column: what it saves in place of the record's `by`, and what undoes it, when it can be undone. */
+/** A board drop's write for one column, in place of saving the record's `by`, and what undoes it, when it can be undone. */
 export type BoardDropWrite = (context: BoardDropContext) => Promise<BoardDropUndo | void>
 
-/**
- * How cards move between a board's columns, a view's `drag.board` naming it: by the value of each column that takes a
- * card, what a drop there writes, such as creating a record of a related resource when `by` is computed from them. A
- * card in or dropped on any other column stays in its column, as does one dropped on the column of records without a
- * value.
- */
+/** By the value of each column that takes a card, what a drop there writes. A card in or dropped on another column stays in its column. */
 export type BoardDrop = Record<string, BoardDropWrite>
+
+/**
+ * The writes of a list's `drag: { board: { calls } }`: a drop on a column it names calls that column's API function
+ * with `{ key, to }`, the record's key and the column's value, and its **Undo** calls the column's `undo` with the same.
+ */
+export const callsDrop = ({ calls }: BoardCallsModel): BoardDrop =>
+  Object.fromEntries(
+    Object.entries(calls).map(([column, { call, undo }]): [string, BoardDropWrite] => [
+      column,
+      async ({ recordKey, to, client }) => {
+        const body = { key: recordKey, to }
+        await client.invoke(call, { method: 'POST', body })
+        if (undo === undefined) return
+        return async () => {
+          await client.invoke(undo, { method: 'POST', body })
+        }
+      },
+    ]),
+  )
 
 /** The write a drop on the column of `value` performs, if that column takes cards. */
 export const dropWrite = (drop: BoardDrop, value: string | null) => (value !== null && Object.hasOwn(drop, value) ? drop[value] : undefined)

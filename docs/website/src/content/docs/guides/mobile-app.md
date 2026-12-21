@@ -233,7 +233,7 @@ You submit the app under your own developer account, on both stores: Apple rejec
 
 With [`notifications()`](/reference/notifications/) on, the `ios` and `android` commands set push up in the app itself: there is no push setting in the mobile section.
 
-The user turns push on from the bell, or from your own button with [`usePushNotifications`](/reference/notifications/#in-the-browser). The phone asks for the permission then. Signing out removes the phone's registration.
+The user turns push on from the [bell](/reference/notifications/#in-the-browser). The phone asks for the permission then. Signing out removes the phone's registration.
 
 A tap on a notification whose `url` is on your app's server opens that page inside the app. Any other `http` or `https` url opens in the phone's browser, never inside the app, and any other url opens nothing. Turning push on or off changes the app's native code, so it ships in a store release, not a [live update](#7-live-updates). <gap>An app with `notifications()` on cannot get live updates on Protobase Cloud because fingerprinting its release with the manifest's `push` is not implemented there.</gap> <gap>A self-hosted server cannot offer live updates to an app whose config function turns `notifications()` on for `build` and not for `serve`, or the other way round, because fingerprinting a served release from its bundle's manifest is not implemented.</gap>
 

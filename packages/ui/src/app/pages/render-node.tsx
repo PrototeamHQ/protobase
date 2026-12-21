@@ -1,6 +1,6 @@
 import { Fragment, useMemo, type ComponentType, type ReactNode } from 'react'
 import { fillProps, withShownLines, formatMessage, inlineFieldTypes, isFrameNode, isInlineChild, isLayoutNode, pointerOf, scopeValue, type LayoutChild, type LayoutNode, type LayoutValue, type ReaderTexts } from '@protobase/layout'
-import { fillText, unmarkFieldRefs, valueText } from '@protobase/schema/internal'
+import { fillText, valueText } from '@protobase/schema/internal'
 import { ActionBlock } from './blocks/action'
 import type { BlockProps } from './blocks/block-props'
 import { CallBlock } from './blocks/call'
@@ -71,13 +71,9 @@ import { PasskeysBlock } from '../../account/blocks/passkeys-block'
 import { PasswordBlock } from '../../account/blocks/password-block'
 import { ProfileBlock } from '../../account/blocks/profile-block'
 import { TwoFactorBlock } from '../../account/blocks/two-factor-block'
-import { ComponentElement } from './component-reads'
 import { useFrameSlots } from '../frames/frame-slots'
 import { CustomBoundary } from './custom-boundary'
-import { CustomChosen } from './custom-chosen'
-import { CustomOrFallback } from './custom-or-fallback'
 import { Problem } from './problem'
-import { useProjectUi } from './project-ui'
 import { usePageParamValues } from './page-params'
 import { useScopeStack, valueScopeOf } from './record-scope'
 import { text } from './messages'
@@ -284,7 +280,6 @@ export const RenderChildren = ({ node, at }: { node: LayoutNode; at?: string }) 
 
 // One element as RenderNode draws it, inside the tree renderer RenderNode gives
 const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
-  const { components } = useProjectUi()
   const frames = useFrameSlots()
   const texts = useAppTexts()
   // In a dialog, `@form` and `@data` read its inputs and function reads; the state its own props name, such as
@@ -298,21 +293,8 @@ const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
     const Frame = frames?.element
     return Frame ? <Frame node={node} {...(at !== undefined && { at })} fallback={fallback} /> : fallback
   }
-  if (node.custom) {
-    const Custom = components?.[node.type]
-    // Field references reach the component as the names they reference; its children draw in the record its
-    // `select` chose, and its declared reads reach it through useComponentReads
-    const children = node.children.length > 0 ? <CustomChosen node={node}>{renderChildren(placed(node.children, at, 'children'))}</CustomChosen> : undefined
-    return (
-      <CustomOrFallback name={node.type} registered={Boolean(Custom)} fallback={node.fallback && <>{renderChildren(placed(node.fallback, at, 'fallback'))}</>}>
-        {Custom && (
-          <ComponentElement node={node} {...(at !== undefined && { at })}>
-            <Custom {...unmarkFieldRefs(node.props)}>{children}</Custom>
-          </ComponentElement>
-        )}
-      </CustomOrFallback>
-    )
-  }
+  // An element that is no block and no frame element draws its fallback: the server refuses one in the app's config
+  if (node.custom) return node.fallback ? <>{renderChildren(placed(node.fallback, at, 'fallback'))}</> : <Problem>{text.rich('unknownBlock', { type: node.type })}</Problem>
   const Block = blocks[node.type]
   if (!Block) return <Problem>{text.rich('unknownBlock', { type: node.type })}</Problem>
   const className = typeof node.props.className === 'string' ? node.props.className : undefined
@@ -344,7 +326,7 @@ export const TreeRendering = ({ children }: { children: ReactNode }) => (
 )
 
 /**
- * One element of a composed page: a built-in block, a frame element, or the project's component registered under its name. A block's
+ * One element of a composed page: a built-in block or a frame element. A block's
  * `{{path}}`s are filled from the records around it and the page's parameters before it draws. `at` is its place in
  * the page's tree, by which a block finds its planned read.
  */

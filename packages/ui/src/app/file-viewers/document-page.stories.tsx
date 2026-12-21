@@ -4,10 +4,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { ApiError, createStaticSession, type ResourcePermissions } from '@protobase/client'
 import { f, resource, view, type ViewModel } from '@protobase/schema'
 import { App } from '../app'
-import { defineUi } from '../pages/project-ui'
 import { fakeApi } from '../testing/fake-api'
-import type { FileViewerProps } from './file-viewer'
-import { useFileText } from './use-file-text'
 
 const meta = { title: 'Record page/Documents', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -28,8 +25,6 @@ const invoicesView: ViewModel = view<typeof invoices>('invoices')
 
 const permissions: Record<string, ResourcePermissions> = { invoices: { read: true, create: false, update: false, delete: false, conditional: [] } }
 
-const TextViewer = ({ file }: FileViewerProps) => <p className="p-6">{useFileText(file).data ?? 'Reading…'}</p>
-const ui = defineUi({ fileViewers: { 'application/pdf': { component: TextViewer } } })
 
 const Invoice = ({ path, document }: { path: string; document: (resource: string, key: string, name: string) => Promise<Blob> }) => {
   const [api] = useState(() =>
@@ -38,27 +33,27 @@ const Invoice = ({ path, document }: { path: string; document: (resource: string
       views: [invoicesView],
       rows: { invoices: [{ id: 7, number: 'INV-7' }] },
       permissions,
-      documents: { invoices: [{ name: 'pdf', type: 'application/pdf', extension: 'pdf', filename: '{{number}}.pdf' }] },
+      // A type the app has no viewer of, so its page offers the file to download
+      documents: { invoices: [{ name: 'pdf', type: 'application/x-invoice', extension: 'inv', filename: '{{number}}.inv' }] },
       document,
     }),
   )
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl={path} ui={ui} />
+      <App client={api.client} auth={session} initialUrl={path} />
     </div>
   )
 }
 
-/** The action opens the record's document in the viewer for its type; the file is read by the app's client, with its token. */
+/** The action opens the record's document on a page of its own; the file is read by the app's client, with its token, and downloads where no viewer shows its type. */
 export const OpensInItsViewer: StoryObj = {
   tags: ['play'],
-  render: () => <Invoice path="/invoices/7" document={async (resource, key, name) => new Blob([`${resource} ${key} ${name}`], { type: 'application/pdf' })} />,
+  render: () => <Invoice path="/invoices/7" document={async (resource, key, name) => new Blob([`${resource} ${key} ${name}`], { type: 'application/x-invoice' })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('link', { name: 'Invoice PDF' }))
-    expect(await canvas.findByText('invoices 7 pdf')).toBeVisible()
-    const download = canvas.getByRole('link', { name: 'Download' })
-    expect(download).toHaveAttribute('download', 'INV-7.pdf')
+    const download = (await canvas.findAllByRole('link', { name: 'Download' }))[0]!
+    expect(download).toHaveAttribute('download', 'INV-7.inv')
     expect(download.getAttribute('href')).toMatch(/^blob:/)
     await userEvent.click(canvas.getByRole('link', { name: 'Back to the record' }))
     expect(await canvas.findByRole('link', { name: 'Invoice PDF' })).toBeVisible()

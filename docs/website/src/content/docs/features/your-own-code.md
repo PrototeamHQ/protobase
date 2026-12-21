@@ -1,13 +1,18 @@
 ---
 title: Your own code
-description: React components, field types, pages and handlers of your own, loaded as plugins.
+description: "Pieces of your own with no code in the browser: named trees, page and card trees, reader fields, frame elements, API functions and server plugins."
 ---
 
-- [Custom components](/reference/custom-components/#components): Your own React components used by name in layouts, reading data under the user's access.
-- [Component reads](/reference/custom-components/#reads): A custom component declares which of its props name what it reads, one resource or several, and the page reads them with the rest as it opens, so the component only draws, its children in the record its `select` chose.
-- [Custom list displays](/reference/custom-components/#list-displays): Draw a list with your own component while the list page keeps loading, filters, search and paging.
-- [Custom record sections](/reference/custom-components/#record-sections): Your own component on a record page, beside its sections, with sections to show instead where it cannot be drawn.
-- [Custom record cards](/reference/custom-components/#record-cards): Draw each card with your own component, with the built-in card as the fallback.
+- [App pieces](/reference/custom-components/): An app ships no code to the browser; the shell draws every app from its checked, per-caller config, and this page says which piece to write for each need.
+- [The shell's classes](/reference/custom-components/#the-look): A tree's classes are those of the shell's own stylesheet, and the server stops at startup on any other, naming the class, the tree and the element.
+- [Named trees](/reference/layouts/#named-trees): A piece of blocks of your own, such as a due badge, declared once with what it reads and placed by name in any tree.
+- [Card trees](/reference/ui-config/#card-trees): Draw each card of a cards display from the card blocks, with the list's one read.
+- [List page trees](/reference/ui-config/#arranging-the-list-page): Arrange a resource's list page your own way from the list page blocks.
+- [Record page trees](/reference/ui-config/#arranging-the-record-page): Arrange a record page your own way from the record page blocks.
+- [Create pages](/reference/blocks/#createpage): A create page of its own, such as a booking flow in steps, built from the form blocks.
+- [Focus pages](/reference/blocks/#focus-pages): A record page that is one surface, with a bar, a notice and side panels, the record's draft and Save from the framework.
+- [Reader fields](/reference/data-config/#reader-fields): A value the server works out for each reader, such as a title named for them or whether a record is their favourite.
+- [Actions with a built-in run](/reference/layouts/#named-actions): Every action updates, creates, removes, links, opens a document, asks the AI or runs a flow of dialogs, calls and a last address, so no action needs code in the browser.
 - [Frame elements](/reference/frames/#declaring-one): A heavy visual of your own, such as a canvas or a remote console, built into a sandboxed page that gets its records, props and theme only from the app and asks it to run actions and follow links.
 - [Optional frame reads](/reference/frames/#declaring-one): A frame's read can be optional, so a role that cannot read it still gets the frame with that read empty.
 - [Frame list displays and editors](/reference/frames/#a-list-display): Draw a list, edit a field or open a file with a frame element, the list page and the form keeping the data.
@@ -19,28 +24,8 @@ description: React components, field types, pages and handlers of your own, load
 - [Frame reads of every page](/reference/frames/#every-page-of-a-read): A frame's read may hold every record it finds, which the app reads page after page, such as for a map of all open work.
 - [The app's components in frames](/reference/frames/#the-apps-components): A frame draws the app's own buttons, dialogs, spinners and fields, styled and themed as the app's, light or dark, from a small import that leaves the rest of the app out.
 - [Frames in doctor](/reference/frames/#declaring-one): `protobase doctor` lists every frame element and what it may ask the app for.
-- [Custom field types](/reference/plugins/#field-types): Register how a kind of value is shown and edited, and pick it per field in a view.
-- [Custom create pages](/reference/custom-components/#create-pages): Replace a resource's create form with your own page, such as a booking flow.
-- [Form parts](/reference/custom-components/#form-parts): Build your own forms from the app's fields, pickers, switches, buttons and dialogs.
-- [Menus and toasts](/reference/custom-components/#form-parts): Build your own menus that open beside their button on a desktop and as a sheet on a phone, with rows like the app's menus, and confirm an action with a toast.
-- [HTML](/reference/custom-components/#components): Show sanitised HTML in your own components, such as a mail template, as the app's HTML fields draw it.
-- [Markdown](/reference/custom-components/#components): Show markdown in your own components, such as a chat message, as the app's markdown fields draw it, and wait for its renderer so a message does not change size as it formats.
-- [Polling lists](/reference/custom-components/#record-sections): A list your own component reads can refetch on an interval you set, to stay current.
-- [Image carousel](/reference/custom-components/#image-carousel): Step through screenshots or a record's files in your own components by swiping or with arrows, as cards step through photos.
-- [Assistant parts](/reference/assistant/#in-the-ui): The assistant's panel, chat messages, composer and action cards for your own components, with a frameless action card for a page that is already framed.
-- [Chat parts](/reference/custom-components/#chat-parts): A chat between people from the app's parts: messages with their author, avatar, time and a status line, day and new-message lines, a thread that loads earlier messages, keeps the reader's place, opens on the new-message line, says when the reader has read to the end and jumps to the end when they send, and a composer of several lines with @mentions and slots for an attach button and a tray of picked files, which sends files without text and takes pasted and dropped files.
-- [Members' names](/reference/custom-components/#members-names): The names and photos of the organization's members by user id, for message authors and @mentions in your own components; every member reads them, without email addresses.
-- [Signed-in user](/reference/custom-components/#signed-in-user): The signed-in person's user id and name in your own components, such as for a filter on their own messages.
-- [Action handlers](/reference/custom-components/#action-handlers): Your own code for a named action, with the record, the API client and the action's inputs.
-- [Shell slots](/reference/custom-components/#shell-slots): Your own components in the top bar, in a panel beside every page, or as the sidebar logo.
-- [Plugins](/reference/plugins/#how-a-plugin-stays-working): Your React code is a plugin that the app loads at start and that keeps working across Protobase releases without changes.
+- [Showing a field your own way](/guides/field-type/): A format, choices narrowed by the form or a frame element as the editor, in place of a field type of the app's own.
+- [Plugins](/reference/plugins/): A plugin is a server plugin, which adds config and server code to any app that runs it, and nothing of it runs in the browser.
 - [Server plugins](/reference/server-plugins/#writing-one): A plugin that runs on the server adds pages, actions, flows, reader fields, field hints, API functions and frame pages to any app it runs in, checked at startup and pruned for each caller as the app's own config.
 - [Platform server plugins](/reference/server-plugins/#loading): A hosting platform runs its server plugins in every app it hosts by listing them in `PROTOBASE_SERVER_PLUGINS`.
-- [Plugin settings](/reference/plugins/#loading): Plugins are loaded from the config, limited to roles and given settings.
-- [Plugins load where the app has what they use](/reference/plugins/#versions): The plugin build records the Protobase exports and extension points a plugin needs, and an app turns a plugin off when one is missing, naming it, rather than for its version; the plugin API and a range the plugin names itself still count.
-- [Plugin fallbacks](/reference/plugins/#when-a-plugin-is-off): A plugin that fails or does not fit the app is turned off alone, and admins see why.
-- [Before sign-in](/reference/plugins/#before-sign-in): A plugin can run around the sign-in page, for example to sign someone in from a link.
-- [Unstable modules](/reference/plugins/#the-unstable-entry): UI with its own build imports any module of the app's UI, without a promise that it stays the same, instead of copying it.
-- [Focus page parts](/reference/custom-components/#focus-pages): Fill a focus page's bar, notice and side panels from your own surface or component, with the record's draft and Save from the framework.
-- [Search picker](/reference/custom-components/#focus-pages): A searchable list with icons, descriptions and keywords, to pick one thing in a panel or a dialog.
-- [Forms in place](/reference/custom-components/#focus-pages): Create a record from a form in a panel or a dialog, with the view's fields, its failure and one create at a time.
+- [Moving off client code](/guides/plugin-build/): Take an app that had a `protobase.ui.tsx`, or loaded client plugins, to config and server code piece by piece.

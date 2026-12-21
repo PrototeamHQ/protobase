@@ -10,7 +10,6 @@ import { browserAnalytics, type BrowserAnalytics } from './consent/browser-analy
 import type { BrowserReportingSettings } from './error-reporting/error-reporting-settings'
 import { sha256Hex, stableJson } from './hash'
 import type { MapSettings } from './maps/map-settings'
-import { pluginsFor, type PluginRef } from './plugins/plugin-settings'
 import { metaModel } from './meta-model'
 import { withCurrentTenant } from './nav-tenant'
 import { protobaseVersion } from './protobase-version'
@@ -128,8 +127,6 @@ export type CallerMeta = {
   files?: { trustedHosts: string[] }
   /** The documents of the resources the caller may read, by resource: what `?document=<name>` opens in a viewer. */
   documents?: Record<string, MetaDocument[]>
-  /** The plugins the admin app loads for the caller: those for everyone, and those for one of their roles. */
-  plugins?: PluginRef[]
   /** The other APIs whose resources the admin app draws for the caller: those for everyone, and those for one of their roles. */
   sources?: SourceRef[]
   /** The pages of the frame elements the caller's pages, views and dialogs draw, by name. */
@@ -227,7 +224,6 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       item.kind === 'link' || item.kind === 'search' || (item.kind === 'resource' ? visible.some((access) => access.entry.name === item.resource) || prompted.has(item.resource) : pages.some((page) => page.name === item.page))
     const bar = bottomBarFor(deps.bottomBars, activeRole(session))
     const barItems = bar?.items.filter(shown) ?? []
-    const plugins = pluginsFor(deps.plugins, session.user.roles)
     const sources = sourcesFor(deps.sources, session.user.roles)
     const replica = deps.replica?.state()
     const documents = callerDocuments(deps, visible.filter(({ resolved }) => resolved.operations.read).map(({ entry }) => entry.name))
@@ -271,7 +267,6 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(deps.locale && { locale: deps.locale }),
       ...(texts && { texts }),
       ...(deps.files && deps.files.trustedHosts.length > 0 && { files: { trustedHosts: deps.files.trustedHosts } }),
-      ...(plugins.length > 0 && { plugins }),
       ...(sources.length > 0 && { sources }),
       ...(Object.keys(documents).length > 0 && { documents }),
       ...(Object.keys(frames).length > 0 && { frames }),

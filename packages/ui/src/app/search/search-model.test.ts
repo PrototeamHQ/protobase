@@ -67,16 +67,16 @@ describe('hits', () => {
 })
 
 describe('a derived title', () => {
-  const fields = { id: { name: 'id', type: 'text' }, member_ids: { name: 'member_ids', type: 'json' }, last_text: { name: 'last_text', type: 'text' } }
+  const fields = { id: { name: 'id', type: 'text' }, member_ids_names: { name: 'member_ids_names', type: 'text' }, last_text: { name: 'last_text', type: 'text' } }
   const chats = model('direct_messages', { fields: fields as never, search: ['last_text'] })
-  const target = (extra: Partial<ViewModel> = {}) => searchTargets(meta([chats], [view('direct_messages', { titleFrom: { rule: 'others', fields: ['member_ids'] }, ...extra })]))[0]!
-  const titleOf = recordTitleOf({ others: (row, reader) => (row.member_ids as string[]).filter((id) => id !== reader.user?.id).join(', ') }, { user: { id: 'u-maya' } as never, member: () => undefined })
-  const row = { id: 'dm-1', member_ids: ['u-maya', 'u-sam'], last_text: 'See you' }
+  const target = (extra: Partial<ViewModel> = {}) => searchTargets(meta([chats], [view('direct_messages', { titleFrom: { reader: 'member_ids_names', fields: ['member_ids_names'] }, ...extra })]))[0]!
+  const titleOf = recordTitleOf
+  const row = { id: 'dm-1', member_ids_names: 'Sam Okafor', last_text: 'See you' }
 
   it('asks for the fields it reads and titles the result for the reader, by the key without it', () => {
-    expect(searchFields(target())).toEqual(['id', 'member_ids', 'last_text'])
-    expect(toHit(target(), row, 'see', '', titleOf)).toEqual({ id: 'dm-1', title: 'u-sam', subtitle: 'See you', href: '/direct_messages/dm-1' })
-    expect(toHit(target(), row, 'see').title).toBe('dm-1')
+    expect(searchFields(target())).toEqual(['id', 'member_ids_names', 'last_text'])
+    expect(toHit(target(), row, 'see', '', titleOf)).toEqual({ id: 'dm-1', title: 'Sam Okafor', subtitle: 'See you', href: '/direct_messages/dm-1' })
+    expect(toHit(target(), { ...row, member_ids_names: null }, 'see').title).toBe('dm-1')
   })
 
   it("gives way to the view's own search result title", () => {

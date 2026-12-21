@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ActionInputModel, ActionModel } from '@protobase/schema'
 import { filledWording, introOf, wordedInputs } from './action-wording'
 
-const action: ActionModel = { name: 'approve', label: 'Approve', bulk: false, confirm: 'Sure?' }
+const action: ActionModel = { name: 'approve', label: 'Approve', bulk: false, confirm: 'Sure?', run: { kind: 'update', values: { status: 'approved' } } }
 const checked: ActionInputModel = { kind: 'checklist', name: 'checked', label: 'Checked', required: true, from: 'checklist' }
 const note: ActionInputModel = { kind: 'text', name: 'note', label: 'Note', required: false }
 const value = (path: string) => (path === 'text' ? 'Approve the release' : '')

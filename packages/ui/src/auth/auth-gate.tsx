@@ -25,7 +25,6 @@ import { useSignInAddress } from './use-sign-in-address'
 import { readInvitationLink, withoutInvitationLink } from '../organizations/invitation-link'
 import { InvitationPage } from '../organizations/invitation-page'
 import { HoldSplash } from '../app/splash-hold'
-import { BeforeSignIn } from '../plugins/before-sign-in'
 import { SignedOutNoticesProvider } from './signed-out-notices'
 import { RedeemCode } from './redeem-code'
 import { text } from './messages'
@@ -81,8 +80,7 @@ const SignedInReturn = ({ to }: { to: string }) => {
  * browse, and the right page otherwise: the step of the sign-in route the address names, or the page an emailed reset
  * link, an invitation link or a staff link opened. Someone signed out without a visitor's browsing goes to the sign-in
  * route, and signing in comes back to the page the route was opened from. An invited person with an account signs in
- * first and comes back to the invitation. The plugins the app loads before sign-in draw around what someone signed
- * out sees (see `BeforeSignIn`), while the gate keeps its state. A one-time code the address holds is redeemed first (see `RedeemCode`).
+ * first and comes back to the invitation. A one-time code the address holds is redeemed first (see `RedeemCode`).
  */
 export const AuthGate = ({ workspace, children }: { workspace?: string; children: ReactNode }) => {
   return (
@@ -96,9 +94,7 @@ const GatedPage = ({ workspace, children }: { workspace: string | undefined; chi
   const page = useAuthPage(workspace, children)
   return (
     <RedeemCode>
-      <SignedOutNoticesProvider>
-        <BeforeSignIn>{page}</BeforeSignIn>
-      </SignedOutNoticesProvider>
+      <SignedOutNoticesProvider>{page}</SignedOutNoticesProvider>
     </RedeemCode>
   )
 }

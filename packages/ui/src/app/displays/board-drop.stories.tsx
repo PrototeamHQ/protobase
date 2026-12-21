@@ -1,12 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession } from '@protobase/client'
+import { createStaticSession, type InvokeOptions } from '@protobase/client'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
-import { defineUi } from '../pages/project-ui'
 import { fakeApi } from '../testing/fake-api'
-import type { BoardDropWrite } from './board-drop'
 
 const meta = { title: 'List page/Board drop', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -37,7 +35,7 @@ const decisions = resource('decisions')
 const quotesView = view<typeof quotes>('quotes')
   .title((r) => r.title)
   .fields((r) => ({ status: r.status.valueColors({ sent: 'blue' }) }))
-  .list((r, d) => ({ columns: [r.title, r.status], displays: [d.board({ by: r.status })], default: 'board', drag: { board: 'decide' } }))
+  .list((r, d) => ({ columns: [r.title, r.status], displays: [d.board({ by: r.status })], default: 'board', drag: { board: { calls: { review: { call: 'reopen', undo: 'withdraw' }, approved: { call: 'approve', undo: 'withdraw' }, rejected: { call: 'reject', undo: 'withdraw' } } } } }))
 
 type Row = Record<string, unknown>
 
@@ -56,21 +54,12 @@ const afterWrite = (name: string, row: Row, rows: Record<string, Row[]>) => {
   delete quote.etag
 }
 
-// A drop records a decision on the quote, which undo withdraws
-const decide =
-  (verdict: string): BoardDropWrite =>
-  async ({ record, client }) => {
-    const created = await client.create('decisions', { quote_id: record.id, verdict, withdrawn: false })
-    return async () => {
-      await client.update('decisions', created.record.id as number, { withdrawn: true }, created.etag)
-    }
-  }
-
-const ui = defineUi({ boardDrops: { decide: { review: decide('reopen'), approved: decide('approve'), rejected: decide('reject') } } })
+// The API functions the drops call: each records a decision on the quote, which `withdraw` takes back
+const verdicts: Record<string, string> = { reopen: 'reopen', approve: 'approve', reject: 'reject' }
 
 const Shop = () => {
-  const [api] = useState(() =>
-    fakeApi({
+  const [api] = useState(() => {
+    const base = fakeApi({
       resources: [quotes.toModel(), decisions.toModel()],
       views: [quotesView.toModel()],
       rows: {
@@ -83,11 +72,22 @@ const Shop = () => {
         decisions: [{ id: 1, quote_id: 3, verdict: 'reject', withdrawn: false }],
       },
       afterWrite,
-    }),
-  )
+    })
+    const invoke = async (name: string, { body }: InvokeOptions = {}) => {
+      const { key } = body as { key: number }
+      if (name === 'withdraw') {
+        const decided = (await base.client.list('decisions', { filter: `quote_id = ${key}` })).items.filter((decision) => !decision.withdrawn).at(-1)!
+        await base.client.update('decisions', decided.id as number, { withdrawn: true }, '*')
+        return {}
+      }
+      await base.client.create('decisions', { quote_id: key, verdict: verdicts[name], withdrawn: false })
+      return {}
+    }
+    return { ...base, client: { ...base.client, invoke } as typeof base.client }
+  })
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/quotes" ui={ui} workspace="Pip's bike shop" />
+      <App client={api.client} auth={session} initialUrl="/quotes" workspace="Pip's bike shop" />
     </div>
   )
 }
@@ -119,18 +119,18 @@ export const QuotesChecks: StoryObj = {
     const review = await column(canvas, 'review')
     const approved = await column(canvas, 'approved')
     await waitFor(() => expect(titles(review)).toEqual(['Winter service for Emma', 'New wheels for Sam']))
-    // The drop's write records the decision, and the card lands where its status now puts it
+    // The drop's function records the decision, and the card lands where its status now puts it
     await moveRight(within(review).getByRole('link', { name: /Winter service/ }), ['approved'])
     expect(await within(document.body).findByText('Moved to approved')).toBeInTheDocument()
     await waitFor(() => expect(titles(approved)).toEqual(['Winter service for Emma']))
-    // Undo runs the undo the write gave, withdrawing the decision
+    // Undo calls the column's undo function, withdrawing the decision
     await userEvent.click(within(document.body).getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(titles(review)).toEqual(['Winter service for Emma', 'New wheels for Sam']))
     // A blocked quote stays in review though approved
     await moveRight(within(review).getByRole('link', { name: /New wheels/ }), ['approved'])
     expect(await within(document.body).findByText('Saved, still in review')).toBeInTheDocument()
     await waitFor(() => expect(titles(review)).toEqual(['Winter service for Emma', 'New wheels for Sam']))
-    // A column the drop does not list takes no card
+    // A column the drop calls no function for takes no card
     const rejected = await column(canvas, 'rejected')
     await moveRight(within(rejected).getByRole('link', { name: /Brake pads/ }), ['sent'])
     await announced('Brake pads for Jo was put back.')

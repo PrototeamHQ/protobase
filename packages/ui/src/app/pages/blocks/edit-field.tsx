@@ -60,7 +60,7 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
       setSaved({ of, ...(from && { from }), values: Object.fromEntries(Object.keys(values).map((name) => [name, stored.record[name]])), ...(stored.etag && { etag: stored.etag }) })
       // The same write may change the page's own record, such as a go its last verdict decides, so the page reads again too
       void Promise.all([refresh(model.name), refreshPage()])
-      heard?.({ name: `edit_${source}`, label: shownLabel, bulk: false } satisfies ActionModel, scope)
+      heard?.({ name: `edit_${source}`, label: shownLabel, bulk: false, run: { kind: 'update', values } } satisfies ActionModel, scope)
       return stored.record as Record<string, unknown>
     } catch (error) {
       if (!isApiError(error)) throw error

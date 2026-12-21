@@ -34,7 +34,7 @@ import { withRelationTitleCells } from '../titles/relation-title-cells'
 import { useRecordTitle } from '../titles/record-titles'
 import { relatedColumnLoads } from '../related-dots/dot-card'
 import { withRelatedDotsColumns } from '../related-dots/related-dots-columns'
-import { useProjectUi } from '../pages/project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { facetNames, filterChips } from '../searches/saved-search'
 import { SaveSearchButton } from '../searches/save-search-button'
 import { useListActions } from '../list-actions/use-list-actions'
@@ -68,7 +68,7 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   const resource = model.name
   const view = viewOfList(meta.views[resource], address.list)
   const fields = useMemo(() => widgetFields(view, model), [view, model])
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   const columns = useMemo(() => withRelatedDotsColumns(withRelationTitleCells(withFieldTypeCells(columnsFromModel(model, view), model, view, fieldTypes), model, meta.resources, meta.views), model, view, meta.resources, meta.views), [model, view, fieldTypes, meta.resources, meta.views])
 
   const filterText = address.filter
@@ -99,13 +99,13 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   const handSorting = sorting && handOrder !== undefined
   // A list that turns `drag.rank` on drags its table's rows while it shows them all in their order, without Reorder
   const dragging = !display && !handSorting && dragsRank(view, handOrder, orderBy, loadFilter)
-  // The table, the cards, a board, a calendar, a timeline, a custom display and the records sorted by hand are as tall as all their rows and
+  // The table, the cards, a board, a calendar, a timeline, a frame's display and the records sorted by hand are as tall as all their rows and
   // scroll with the page; the map fills the screen
   const pageScroll = handSorting || display?.kind !== 'map'
   usePageScroll(pageScroll)
-  // A custom display pages through the rows with `loadMore`; the table and cards scroll through them, and the map asks
+  // A frame's display pages through the rows with `loadMore`; the table and cards scroll through them, and the map asks
   // for the records in its view
-  const displayRows = useDisplayRows(model, rows.page, rows.key, display?.kind === 'custom' || display?.kind === 'frame')
+  const displayRows = useDisplayRows(model, rows.page, rows.key, display?.kind === 'frame')
   const scroll = useListScroll()
 
   const singular = view?.names?.singular ?? humanize(resource)

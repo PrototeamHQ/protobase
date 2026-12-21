@@ -153,7 +153,7 @@ export default defineConfig({
 })
 ```
 
-Such files download as attachments. A [viewer](#viewers) opens them in the admin app instead.
+Such files download as attachments, as the admin app has no [viewer](#viewers) for them.
 
 ## Downloads
 
@@ -163,11 +163,11 @@ Such files download as attachments. A [viewer](#viewers) opens them in the admin
 - **Public files** are served to anyone at a permanent address, `/api/files/public/<path>`, cached for a year. `publicUrl` links them from elsewhere instead, such as a CDN in front of that route.
 - Every download is `nosniff` with `Content-Security-Policy: sandbox; default-src 'none'`. Raster images, PDF, audio and video are `inline`; everything else, SVG included, is an attachment. A private file is named as its uploader named it, with the extension matched to the type (`photo.png` holding a JPEG downloads as `photo.jpg`); a public file by its stored path. `Range` requests work.
 - A provider in a bucket answers with a redirect to the bucket instead, after the same checks, see [S3-compatible buckets](#s3-compatible-buckets).
-- With `?via=app` the app serves the bytes itself after the same checks, from a bucket too, so a page can read them with `fetch` without the bucket sending CORS headers. A viewer's `useFileText` reads this way, and reads a public file linked at a `publicUrl` from `/api/files/<provider>/<path>`. Such a read takes files up to 10 MB and answers a larger one with `403`.
+- With `?via=app` the app serves the bytes itself after the same checks, from a bucket too, so a page can read them with `fetch` without the bucket sending CORS headers. The admin app's viewers read this way, and read a public file linked at a `publicUrl` from `/api/files/<provider>/<path>`. Such a read takes files up to 10 MB and answers a larger one with `403`.
 
 ## Viewers
 
-A plugin, or the app's own `protobase.ui.tsx`, registers a viewer for a media type (see [File viewers](/reference/plugins/#file-viewers)). A file field's link to a file of that type, on the record page and its form, then opens the viewer on the record's address with `?file=<field>`, such as `/attachments/7?file=file`, in place of a download: a bar with the way back to the record, the file's name and size and a Download button, and the viewer below it. A file without a viewer links to its download as before; its own address with `?file=<field>`, such as a page's link to it, shows the bar and says there is no preview.
+The admin app has viewers of its own for HTML files, images, PDF files and Markdown files, and no others. A file field's link to a file of one of those types, on the record page and its form, then opens the viewer on the record's address with `?file=<field>`, such as `/attachments/7?file=file`, in place of a download: a bar with the way back to the record, the file's name and size and a Download button, and the viewer below it. A file without a viewer links to its download as before; its own address with `?file=<field>`, such as a page's link to it, shows the bar and says there is no preview.
 
 The viewer gets the file and its **siblings**: the record's other files, and the files of the records of the same resource that point at the same records through filterable relations, read in one list call of at most 100 records. For attachments that each point at a task, the siblings of one are the other attachments of that task, so a report can show the images it names by file name.
 
@@ -185,9 +185,9 @@ Each field is a relation of the resource that a list can filter by, which the se
 
 Scripts in uploaded HTML files do not run.
 
-HTML files open in a sandboxed frame that cannot reach your app. Relative images, videos and links resolve to the record's other files. Your own viewer can draw the HTML it generates in the same frame and use the same link resolution.
+HTML files open in a sandboxed frame that cannot reach your app. Relative images, videos and links resolve to the record's other files.
 
-Protobase brings this viewer itself, for `text/html`, the type an upload named `.html` or `.htm` is stored as; an app or plugin that registers its own `text/html` viewer replaces it. The page shows below the file's bar, as tall as its content, so the app's page scrolls. A page sized by its frame, such as one `100vh` tall, would grow each time the frame did: the frame stays 60% of the screen tall for it, and the page scrolls inside. An empty page, measured 0 tall, keeps that height too:
+Protobase brings this viewer itself, for `text/html`, the type an upload named `.html` or `.htm` is stored as. The page shows below the file's bar, as tall as its content, so the app's page scrolls. A page sized by its frame, such as one `100vh` tall, would grow each time the frame did: the frame stays 60% of the screen tall for it, and the page scrolls inside. An empty page, measured 0 tall, keeps that height too:
 
 - The frame has an opaque origin: the page cannot read the app's cookies or storage, call its API as the signed-in user, or navigate the app's window. It loads nothing from the network, so an image or stylesheet from another site stays blank, and it submits no forms.
 - A relative `src`, `poster`, `srcset` candidate, `<link href>` or CSS `url()` in a `style` attribute or `<style>` element that names a sibling by its file name, such as `shots/before.png` or `./clip.webm`, shows that sibling. The admin app reads each such sibling once, with the signed-in user's rights, and hands it to the page as its bytes. A name with escapes, such as `my%20chart.png`, matches `my chart.png`. A reference to no sibling, a path from the root or one that climbs out with `..` stays as written, so it shows nothing, and such a link becomes plain text.
@@ -195,39 +195,13 @@ Protobase brings this viewer itself, for `text/html`, the type an upload named `
 
 <gap>An HTML file's siblings over 10 MB, such as a long video, cannot show in its page because reading larger files in the app is not implemented.</gap> <gap>A `url()` inside a linked stylesheet cannot name a sibling because rewriting stylesheet files is not implemented.</gap> <gap>A link to a place on a page that scrolls inside its frame cannot scroll the frame to it because moving the frame's own scroll from the link script is not implemented.</gap>
 
-Your own viewer draws a page in the same frame with `HtmlFrame`, and resolves its references with `useSiblingPage`, such as for a page it builds from a template and a JSON file:
-
-```tsx
-import { HtmlFrame, useFileText, useSiblingPage, type FileViewerProps } from '@protobase/ui'
-
-// renderReport is your own template: the report's JSON in, a page out.
-const ReportViewer = ({ file, siblings }: FileViewerProps) => {
-  const read = useFileText(file)
-  const page = useSiblingPage(read.data && renderReport(JSON.parse(read.data)), siblings)
-  if (!page) return null
-  return <HtmlFrame html={page.html} title={file.name} links={page.links} onLink={(link) => link.kind === 'external' && window.open(link.url, '_blank', 'noopener,noreferrer')} />
-}
-```
-
-| `HtmlFrame` props | |
-| --- | --- |
-| `html` | The page, a whole document or a fragment. |
-| `title` | The frame's accessible name, such as the file's name. |
-| `links` | The targets of the page's links, as `useSiblingPage` gives them: `{ kind: 'file', file }` for a sibling, `{ kind: 'external', url }` for an `http` or `https` address. |
-| `onLink` | `(link, { newTab })`, called when the page's link to `link` is clicked; `newTab` for a middle or modified click. Nothing else in the page navigates. |
-| `scripts` | `'bridge'` (the default) runs none of the page's scripts. `'trusted-page'` runs its inline scripts, for a page your viewer generates itself; the frame keeps its opaque origin and still loads nothing from the network. |
-
-`useSiblingPage(html, siblings, address?)` gives `{ html, links }` once `html` is there and the siblings it names are read, and `undefined` until then. `address(link)` gives the address each link shows, for the browser's link preview and copy link, such as the sibling's own viewer address; without one a link keeps the address its page gave it. `siblingPage(html, siblings, contents, address?)` does the same rewriting without reading, with each sibling's `data:` URL in `contents` by its `uri`.
-
 ### Image, PDF and Markdown viewers
 
-Beside its HTML viewer, Protobase opens images, PDF files and Markdown files itself, with no plugin to install. Each viewer's code is a chunk of the admin app that loads only when such a file opens, so an app loads nothing more until then. On a phone each is as wide as the screen. A file a viewer cannot draw shows the Download button in its place. An app or plugin that registers its own viewer for one of these types replaces Protobase's.
+Beside its HTML viewer, Protobase opens images, PDF files and Markdown files itself. Each viewer's code is a chunk of the admin app that loads only when such a file opens, so an app loads nothing more until then. On a phone each is as wide as the screen. A file a viewer cannot draw shows the Download button in its place.
 
 - Images: PNG, JPEG, GIF, WebP, AVIF and BMP, the images downloads serve inline, open fitted to the page, with their size in pixels and an **Actual size** button that shows the image pixel for pixel, scrolling in its own box when it is wider than the page, which does not scroll sideways. SVG stays a download.
 - PDF files open with an open-source PDF renderer that runs in a web worker: the pages one under the other, as wide as the page up to 60rem, each drawn when it comes within a screen of being shown and let go again once it is further away, so a long PDF holds only the pages around the screen. Scanned pages in JPEG 2000 or JBIG2 are drawn with the renderer's decoders, which the admin app brings. The renderer reads the file with `fetch`, so a PDF served from another origin than the app's, from a [bucket](#s3-compatible-buckets) or an [external URL](#external-urls)'s host, opens only when that host allows the app's origin with CORS; otherwise the viewer shows the Download button. <gap>The PDF viewer cannot select or search a page's text because a text layer is not implemented, so the page is an image and its text is read in the download.</gap> <gap>The PDF viewer cannot draw text that uses one of the renderer's predefined CMaps, as many Chinese, Japanese and Korean PDFs do whether or not they embed the font, because bringing those CMaps is not implemented, so such text is read in the download.</gap>
 - Markdown files (`text/markdown`, an upload named `.md`) open rendered, as a [Markdown field](/reference/ui-config/#names-and-columns) shows: GitHub's flavour with line breaks kept and the HTML in it sanitised as an [HTML field's](/reference/ui-config/#html-fields), in the same sandboxed frame as [HTML files](#html-files), with their relative images and links resolved to the record's other files.
-
-The `@protobase/image-viewer` and `@protobase/pdf-viewer` plugins, which brought the image and PDF viewers before, register no viewer now: an app that still extends its `protobase.ui.tsx` with them builds and opens its files as before, and can drop them.
 
 ## Type and size fields
 

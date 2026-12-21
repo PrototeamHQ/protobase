@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { createStaticSession, type AuthSession } from '@protobase/client'
 import { Field } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
@@ -53,14 +53,12 @@ const rows = {
   ],
 }
 
-// The app's presence: Bo online, Jan away, Sanne herself online
-const ui = { presence: () => ({ 'u-bo': 'online', 'u-jan': 'away', 'u-sanne': 'online' }) as const }
 
 const Workspace = () => {
   const [api] = useState(() => fakeApi({ resources: [directMessages.toModel()], views: [directMessagesView.toModel()], rows }))
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/direct_messages" ui={ui} workspace="Acme" />
+      <App client={api.client} auth={session} initialUrl="/direct_messages" workspace="Acme" />
     </div>
   )
 }
@@ -76,19 +74,15 @@ export const OnAPhone: StoryObj = {
   globals: { viewport: { value: 'phone360' } },
 }
 
-// Each row is one link, titled by the other people, which their presence describes: Bo's alone, or each person's by name
+// Each row is one link, titled by the other people: Bo alone, or each person by name
 const checkRows = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement)
-  const bo = await canvas.findByRole('link', { name: 'Bo Jansen' })
-  await waitFor(() => expect(bo).toHaveAccessibleDescription('Online'))
+  await canvas.findByRole('link', { name: 'Bo Jansen' })
   const group = canvas.getByRole('link', { name: 'Bo Jansen, Jan Smit' })
-  await waitFor(() => expect(group).toHaveAccessibleDescription('Bo Jansen, Online; Jan Smit, Away'))
-  expect(group.querySelector('[title]:not(a)')).toHaveAttribute('title', 'Bo Jansen, Online; Jan Smit, Away')
-  expect(group.querySelectorAll('[data-tone]')).toHaveLength(2)
   expect(group.querySelector('a')).toBeNull()
 }
 
-/** A row shows its other people's presence after the title, the reader's own left out. */
+/** A row is titled by its other people, the reader left out. */
 export const InTheSidebarChecks: StoryObj = {
   ...InTheSidebar,
   name: 'In the sidebar (checks)',

@@ -1470,7 +1470,7 @@ What a `Form` shows once it is sent, in place of its inputs, such as a one-time 
 
 ## Focus pages
 
-A record's [focus page](/reference/ui-config/#focus-pages) drawn from blocks, with no component of the app's own: `.record({ focus: true, tree })` takes a tree whose root is a `FocusPage`. Its children are the surface; the parts below fill the bar, the notice strip and the side panels from wherever they sit in it. The framework adds what every focus page has: the record's state and Save, the notices of a save, the view's [actions](/reference/layouts/#named-actions) behind "..." and a link to the record's form. A tree never lists actions of its own: the bar draws the view's declared actions the caller may use, and `FocusActions` only says which of them show by name.
+A record's [focus page](/reference/ui-config/#focus-pages) drawn from blocks: `.record({ focus: true, tree })` takes a tree whose root is a `FocusPage`. Its children are the surface; the parts below fill the bar, the notice strip and the side panels from wherever they sit in it. The framework adds what every focus page has: the record's state and Save, the notices of a save, the view's [actions](/reference/layouts/#named-actions) behind "..." and a link to the record's form. A tree never lists actions of its own: the bar draws the view's declared actions the caller may use, and `FocusActions` only says which of them show by name.
 
 ```tsx
 view<typeof gos>('gos').record({

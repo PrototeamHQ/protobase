@@ -929,7 +929,6 @@
     "noValue": "Geen <lower>{label}</lower>",
     "somethingWrong": "Er ging iets mis",
     "showMore": "Meer tonen",
-    "noDrop": "Er is geen bordactie geregistreerd als {drop}. Geef die in boardDrops in protobase.ui.tsx, of laad de plug-in die haar levert.",
     "noComponent": "Er is geen component geregistreerd als {component}. Exporteer die uit protobase.ui.tsx, of laad de plug-in die haar levert.",
     "pickedUp": "{title} opgepakt.",
     "isOver": "{title} is boven {over}.",
@@ -1555,8 +1554,7 @@
     "notMoved": "Op zijn plaats gelaten",
     "notSaved": "{title} is niet verplaatst",
     "orderChangedThere": "De volgorde is veranderd waar je hem neerzette. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde: verplaats hem opnieuw als je hem daar nog wilt hebben.",
-    "orderChangedSince": "De volgorde is intussen veranderd. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde.",
-    "noRule": "Er is geen sleepregel geregistreerd als {rule}. Geef die in dropRules in protobase.ui.tsx, of laad de plug-in die haar levert."
+    "orderChangedSince": "De volgorde is intussen veranderd. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde."
   },
   "app/history": {
     "create": "maakte dit",
@@ -1754,8 +1752,6 @@
     "cannotChange": "Je kunt dit record niet wijzigen",
     "cannotDelete": "Je kunt dit record niet verwijderen",
     "doesNotApply": "Geldt niet voor dit record",
-    "noHandler": "De app heeft geen handler voor \"{name}\"",
-    "noInputComponent": "De app heeft geen component \"{component}\" voor invoer \"{input}\"",
     "done": "{label}: klaar",
     "doneOn": "{label}: klaar voor {done}{skipped, plural, =0 {} other {, # overgeslagen waarvoor het niet geldt}}{refused, plural, =0 {} other {, # geweigerd}}{failed, plural, =0 {} other {, mislukt voor #}}",
     "refusedOn": "Niet gedaan voor {records}: je mag {count, plural, one {dit record} other {deze records}} niet wijzigen.",
@@ -1975,7 +1971,6 @@
     "empty": "Stel een vraag over deze app of de gegevens ervan.",
     "noAnswer": "De assistent antwoordde niet",
     "backendNoAnswer": "De backend van de assistent antwoordde niet",
-    "couldNotDraw": "Dit kon niet worden getekend.",
     "cannotShowLive": "Deze versie van de app kan dit niet live tonen."
   },
   "auth": {

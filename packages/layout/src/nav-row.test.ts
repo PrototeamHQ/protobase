@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Card, Field, Show } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { Row, Text } from './elements'
 import { navRowFields, navRowFindings, pruneNavRow } from './nav-row'
 import { field, model } from './testing/models'

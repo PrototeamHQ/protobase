@@ -2,11 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, AuthError, createStaticSession, type AuthSession } from '@protobase/client'
+import { Dialog, Input, compileReadPlan, dialog, type DialogModel } from '@protobase/layout'
 import type { ActionModel, ViewModel } from '@protobase/schema'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 import { salesResources, salesRows, salesViews } from '../app/pages/guide/sales-domain'
-import { defineUi } from '../app/pages/project-ui'
 
 const gmail = { id: 'gmail', name: 'Gmail', provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.send'], params: { access_type: 'offline', prompt: 'consent' } }
 
@@ -35,27 +35,32 @@ const mailboxSession = (mail: string[], providers: string[], links = [gmail]): A
   }
 }
 
-// Send asks for a note and sends from the person's mailbox; Resend sends again without asking, as Retry send does.
-const send: ActionModel = { name: 'send', label: 'Send', icon: 'send', bulk: false, mailbox: true, inputs: [{ name: 'note', kind: 'text', label: 'Note', required: false }] }
-const resend: ActionModel = { name: 'resend', label: 'Resend', bulk: false, confirm: 'Send it again?', inputs: [{ name: 'note', kind: 'text', label: 'Note', required: false }] }
+// Send asks for a note and sends from the person's mailbox; Resend asks again and sends, as Retry send does, from
+// whichever mailbox the server picks, so it checks for none itself.
+const models = Object.fromEntries(salesResources.map((model) => [model.name, model]))
+const planned = (name: string, title: string, description?: string): DialogModel => {
+  const tree = dialog(name, Dialog({ title, ...(description && { description }), children: [Input({ name: 'note', label: 'Note' })] })).toModel().tree
+  return { name, resource: 'orders', tree, reads: compileReadPlan(tree, { models, root: 'orders' }).plan }
+}
+const dialogs = [planned('send_order', 'Send'), planned('resend_order', 'Resend', 'Send it again?')]
+const send: ActionModel = { name: 'send', label: 'Send', icon: 'send', bulk: false, mailbox: true, run: { kind: 'flow', steps: [{ dialog: 'send_order' }, { call: 'send-order', body: { id: '{{id}}', note: '{{@form.note}}' } }] } }
+const resend: ActionModel = { name: 'resend', label: 'Resend', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'resend_order' }, { call: 'resend-order', body: { id: '{{id}}', note: '{{@form.note}}' } }] } }
 const views: ViewModel[] = salesViews.map((view) => (view.resource === 'orders' ? { ...view, actions: [...view.actions, send, resend] } : view))
 
 const MailboxApp = ({ mail = [], providers = [], links, failure }: { mail?: string[]; providers?: string[]; links?: (typeof gmail)[]; failure?: unknown }) => {
-  const [api] = useState(() => fakeApi({ resources: salesResources, views, rows: salesRows }))
+  const [client] = useState(() => {
+    const base = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs }).client
+    // The API functions: Resend fails as the story says, Send goes out
+    const invoke = async (name: string) => {
+      if (name === 'resend-order' && failure) throw failure
+      return { sent: true }
+    }
+    return { ...base, invoke } as typeof base
+  })
   const [session] = useState(() => mailboxSession(mail, providers, links))
-  const [ui] = useState(() =>
-    defineUi({
-      actions: {
-        send: () => undefined,
-        resend: () => {
-          if (failure) throw failure
-        },
-      },
-    }),
-  )
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/orders/1" workspace="Veldhuis Supply" ui={ui} />
+      <App client={client} auth={session} initialUrl="/orders/1" workspace="Veldhuis Supply" />
     </div>
   )
 }
@@ -102,6 +107,8 @@ export const MailboxLinked: StoryObj = {
     const dialog = await openDialog(canvasElement, 'Send')
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
     expect(dialog.queryByRole('region', { name: 'Connect a mailbox to send' })).toBeNull()
+    await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Send' })).toBeNull())
   },
 }
 

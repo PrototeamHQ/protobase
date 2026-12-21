@@ -17,9 +17,7 @@ import { Skeleton } from '../primitives/skeleton'
 import { cn } from '../lib/cn'
 import { Field, GroupSection, KeyFacts, MetadataCard, RecordHeader, RecordTabs, recordTabId, Section, SpecTable } from '../record-view'
 import { ErrorBanner } from './error-banner'
-import { CustomSection } from './custom-section'
 import { ConversationPage } from './conversation-page/conversation-page'
-import { FullAreaRecord } from './full-area-record'
 import { FrameRecordPage } from './frames/frame-record-page'
 import { RecordFocusPage } from './focus/record-focus-page'
 import { openedAddress } from './opened-address'
@@ -33,8 +31,8 @@ import { FieldEditor, showsValue } from './field-editor'
 import { groupOpen, toggledOpen } from './group-open'
 import { attentionTab, goneTab, shownTab, splitTabs, tabAt, type TabAt } from './record-tabs'
 import { isWideField, shownWidget } from './field-types/shown-widget'
+import { builtInFields } from './field-types/built-in-fields'
 import { WidgetPart } from './field-types/widget-part'
-import { useProjectUi } from './pages/project-ui'
 import { Notice, useAdminMeta, usePermissions } from './meta-gate'
 import { can, fieldAccess } from './permissions'
 import { useRestore } from './delete/use-restore'
@@ -52,7 +50,6 @@ import { CommentsSection } from './comments/comments-section'
 import { filledFields } from './filled-fields'
 import { namedIcon } from './named-icon'
 import { fieldHelp, helpShown, recordShown, whenShown } from './record-mode/record-mode'
-import { fallbackEntries } from './record-mode/shown-layout'
 import { useShownLayout } from './record-mode/use-shown-layout'
 import { useRecordEditor } from './use-record-editor'
 import { useRecordElsewhere } from './use-record-elsewhere'
@@ -107,7 +104,6 @@ export const RecordPage = (props: { resource: string; recordKey: string }) => (
 const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKey: string }) => {
   const { resources, views, documents } = useAdminMeta()
   const { address } = useAppAddress()
-  const ui = useProjectUi()
   const model = resources[resource]
   const record = useOpenedRecord(resource, recordKey)
   // The standard page's related sections, history and comments read in one wave with the record, unless the address
@@ -123,8 +119,8 @@ const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKe
   const standard = <LoadedRecord key={record.isPlaceholderData ? 'preview' : 'loaded'} model={model} recordKey={recordKey} stored={record.data} preview={record.isPlaceholderData} />
   // A file the address opens shows in the viewer for its type, once the whole record has its link
   const loaded = address?.kind === 'record' && !record.isPlaceholderData ? address : undefined
-  const opened = loaded?.file === undefined ? undefined : viewedField(ui, model, record.data.record, loaded.file, views[resource]?.fields[loaded.file])
-  const document = loaded?.document === undefined ? undefined : viewedDocument(ui, documents?.[resource] ?? [], record.data.record, loaded.document)
+  const opened = loaded?.file === undefined ? undefined : viewedField(model, record.data.record, loaded.file, views[resource]?.fields[loaded.file])
+  const document = loaded?.document === undefined ? undefined : viewedDocument(documents?.[resource] ?? [], record.data.record, loaded.document)
   // Back leads to the page whose file links open viewers: the standard page, also on a view whose record page is another
   const ownPage = views[resource]?.recordOpens !== undefined || views[resource]?.record !== undefined
   const back = { kind: 'record' as const, resource, key: recordKey, ...(ownPage && { standard: true as const }) }
@@ -139,13 +135,12 @@ const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKe
   }
   const page = views[resource]?.record
   if (!page || standardAsked) return standard
-  // The app's component reads fields a list row may not have, so it waits for the whole record
+  // A focus page reads fields a list row may not have, so it waits for the whole record
   if (record.isPlaceholderData) return <RecordSkeleton />
   const { record: fields, etag, permissions } = record.data
   if ('conversation' in page) return <ConversationPage key={recordKey} page={page.conversation} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
   if ('frame' in page) return <FrameRecordPage key={recordKey} page={page} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
-  if ('surface' in page || page.focus) return <RecordFocusPage model={model} recordKey={recordKey} stored={record.data} page={page} standard={standard} />
-  return <FullAreaRecord component={page.component} scope={{ model, record: fields, key: recordKey, etag, permissions }} standard={standard} />
+  return <RecordFocusPage model={model} recordKey={recordKey} stored={record.data} page={page} standard={standard} />
 }
 
 // A record the session's organization does not have may be in another of the person's organizations, which opens it
@@ -240,7 +235,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     queryClient.setQueryData(keys.relatedLabel(target.name, next.key), { label: next.label })
     editor.change(name, keyValue(target, next.key))
   }
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   // The items and fields meant only for the form, or only for reading the record, show only there
   const scope = useMemo((): LayoutRecord => ({ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }), [model, stored, recordKey])
   const declared = layoutFor(model, view, shown === 'read')
@@ -433,9 +428,8 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     }
     if (item.kind === 'chart') return [<RecordChartSection key={`chart:${index}`} item={item} recordKey={recordKey} />]
     if (item.kind === 'trend') return [<RecordTrendSection key={`trend:${index}`} item={item} recordKey={recordKey} />]
-    // Project components, maps, photos and block trees read fields a list row may not have, so they wait for the record
-    if (preview && (item.kind === 'custom' || item.kind === 'map' || item.kind === 'gallery' || item.kind === 'blocks')) return []
-    if (item.kind === 'custom') return item.sidebar ? [] : [<CustomSection key={`custom:${index}`} item={item} scope={scope} fallback={item.fallback && <>{fallbackEntries(item).flatMap(([entry, at]) => mainItem(entry, at))}</>} />]
+    // Maps, photos and block trees read fields a list row may not have, so they wait for the record
+    if (preview && (item.kind === 'map' || item.kind === 'gallery' || item.kind === 'blocks')) return []
     if (item.kind === 'map') return item.sidebar ? [] : [<MapSection key={`map:${index}`} item={item} record={stored.record} />]
     if (item.kind === 'gallery') return [<GallerySection key={`gallery:${index}`} item={item} record={stored.record} recordKey={recordKey} />]
     if (item.kind === 'history') return [<HistorySection key={`history:${index}`} item={item} model={model} view={view} recordKey={recordKey} etag={stored.etag} />]
@@ -464,12 +458,8 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     ]
   }
 
-  // A sidebar map, or a sidebar custom section with its fallback of sidebar maps and custom sections in its place
-  const sidebarCard = (item: LayoutItemModel, index: number): ReactElement | null => {
-    if (item.kind === 'map') return <MapSection key={`map:${index}`} item={item} record={stored.record} />
-    if (item.kind !== 'custom') return null
-    return <CustomSection key={`custom:${index}`} item={item} scope={scope} fallback={item.fallback && <>{fallbackEntries(item).map(([entry, at]) => sidebarCard(entry, at))}</>} />
-  }
+  // A sidebar map, in its place among the sidebar's items
+  const sidebarCard = (item: LayoutItemModel, index: number): ReactElement | null => (item.kind === 'map' ? <MapSection key={`map:${index}`} item={item} record={stored.record} /> : null)
 
   const timestamps = (
     // The record's timestamps, but for those the Summary shows already
@@ -542,7 +532,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
       <>
         {firstSidebar === -1 && summary}
         {layout.map((item, index) => {
-          if ((item.kind === 'custom' || item.kind === 'map') && item.sidebar && !preview) return sidebarCard(item, index)
+          if (item.kind === 'map' && item.sidebar && !preview) return sidebarCard(item, index)
           return index === firstSidebar ? <Fragment key="summary">{summary}</Fragment> : null
         })}
       </>

@@ -84,7 +84,7 @@ const shown = (target: SearchTarget, row: Record<string, unknown>, name: string)
  * the row fits, else to the record. `basePath` is where the app is served, so the link opens it in a new tab too;
  * `titleOf` titles a view's derived title for the reader.
  */
-export const toHit = (target: SearchTarget, row: Record<string, unknown>, text: string, basePath = '', titleOf: RecordTitleOf = recordTitleOf({}, { user: undefined, member: () => undefined })): SearchHit => {
+export const toHit = (target: SearchTarget, row: Record<string, unknown>, text: string, basePath = '', titleOf: RecordTitleOf = recordTitleOf): SearchHit => {
   const key = encodeKey(recordKey(target.model, row))
   const title = titleFields(target)
   const fallback = subtitleField(target)

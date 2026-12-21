@@ -1,6 +1,5 @@
 import type { ResourceModel } from '@protobase/schema'
 import { recordKey } from '../../live/model-helpers'
-import { useProjectUi } from '../pages/project-ui'
 import { useContext } from 'react'
 import { MetaContext } from '../../data/meta-context'
 import { AppLink } from '../use-app-address'
@@ -22,10 +21,9 @@ type FileLinkProps = {
  * media type (`fileViewers`), otherwise to its download, in a new tab.
  */
 export const FileLink = ({ field, model, record, name, url, className }: FileLinkProps) => {
-  const ui = useProjectUi()
   // A public form draws a file outside the app's meta, where no view gives it a frame
   const hints = useContext(MetaContext)?.views[model?.name ?? '']?.fields[field ?? '']
-  const viewed = field && model && record && model.primaryKey.every((part) => record[part] != null) ? viewedField(ui, model, record, field, hints) : undefined
+  const viewed = field && model && record && model.primaryKey.every((part) => record[part] != null) ? viewedField(model, record, field, hints) : undefined
   if (viewed?.viewer && model && record) {
     return (
       <AppLink to={{ kind: 'record', resource: model.name, key: recordKey(model, record), file: viewed.field }} className={className}>

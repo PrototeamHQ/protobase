@@ -7,8 +7,6 @@ import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 import type { BundleShell } from '../bundle/manifest'
 import { adminAppDir, uiEntry, uiPackageDir } from '../project/admin-app'
-import { projectUiPlugin } from '../project/project-ui'
-import { sharedModulesPlugin } from '../project/shared-modules'
 import { faviconLink } from '../project/favicon-link'
 import { themeLink } from '../project/theme-link'
 import { serviceWorker } from '../project/service-worker'
@@ -41,13 +39,13 @@ export const prebuiltShellDir = path.join(uiPackageDir, 'dist', 'shell')
  */
 export const prebuiltShellSourceMapsDir = path.join(uiPackageDir, 'dist', 'shell-source-maps')
 
-type UiPackageJson = PackageJson & { protobase?: { pluginApi?: number } }
+type UiPackageJson = PackageJson
 
 // The Protobase version and plugin API of the @protobase/ui the CLI builds the shell from, built now.
 const shellIdentity = async (): Promise<BundleShell> => {
   const ui = (await readPackageJson(uiPackageDir)) as UiPackageJson
-  if (!ui.version || ui.protobase?.pluginApi === undefined) throw new Error(`${uiPackageDir} names no version or plugin API`)
-  return { protobase: ui.version, pluginApi: ui.protobase.pluginApi, paths: shellPaths, builtAt: Date.now() }
+  if (!ui.version) throw new Error(`${uiPackageDir} names no version`)
+  return { protobase: ui.version, paths: shellPaths, builtAt: Date.now() }
 }
 
 /**
@@ -72,7 +70,7 @@ export const buildShell = async (outDir: string, sourceMapsDir?: string) => {
     mode: 'production',
     publicDir: false,
     logLevel: 'warn',
-    plugins: [sharedModulesPlugin(), projectUiPlugin(undefined), themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
+    plugins: [themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
     // Web workers are builds of their own, which take the source maps from `build` but not the output's debug ids.
     worker: { rolldownOptions: { output: { sourcemapDebugIds: sourceMaps } } },
     build: { outDir, emptyOutDir: true, chunkSizeWarningLimit: 4096, sourcemap: sourceMaps && 'hidden', rolldownOptions: { output: { sourcemapDebugIds: sourceMaps, codeSplitting: shellCodeSplitting } } },

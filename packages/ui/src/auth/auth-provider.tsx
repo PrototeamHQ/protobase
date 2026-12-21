@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createAuthSession, createClient, type AuthSession, type AuthUser, type PersonalMailLink, type PlatformSignIn, type PluginRef, type SamlSignIn, type SetupStatus, type SignInMethod, type SignInResult, type SignInStatus, type TwoFactorMethod, type WorkflowConnection } from '@protobase/client'
+import { createAuthSession, createClient, type AuthSession, type AuthUser, type PersonalMailLink, type PlatformSignIn, type SamlSignIn, type SetupStatus, type SignInMethod, type SignInResult, type SignInStatus, type TwoFactorMethod, type WorkflowConnection } from '@protobase/client'
 import type { Locale } from '@protobase/schema/internal'
 import { nativeAuthFetch, type NativeBridge } from '../app/native-auth-fetch'
 import { nativeSignInBridge } from './native-sign-in'
@@ -84,8 +84,6 @@ export type AuthApi = {
   browse?: () => void
   /** Reads the setup status and session again, for "Check again" and after setting up a required method. */
   recheck: () => void
-  /** The plugins the app loads before anyone signs in, as the setup status names them. */
-  beforeSignIn: PluginRef[]
   /** The sign-in page's options the app's shell declares: the form filled in, codes in the address to redeem, notices (see `SignInStatus`). */
   signInOptions: SignInStatus
   /** Trades a one-time code from the address with the function at `path`, resolving to where to go next (see `AuthSession['redeem']`). */
@@ -119,7 +117,6 @@ const none: string[] = []
 const noMail: PersonalMailLink[] = []
 const noSaml: SamlSignIn[] = []
 const noPlatform: PlatformSignIn[] = []
-const noPlugins: PluginRef[] = []
 const noSignInOptions: SignInStatus = {}
 
 export const useAuth = () => {
@@ -175,7 +172,6 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const organizations = status?.organizations
   // Whether visitors may browse without signing in; signing out then goes back to browsing.
   const anonymous = Boolean(status?.anonymous)
-  const beforeSignIn = status?.plugins ?? noPlugins
   const signInOptions = status?.signIn ?? noSignInOptions
   const locale = status?.locale
   const identity = useMemo<AuthIdentity>(() => ({ ...(status?.appName && { appName: status.appName }), ...(status?.appIcon && { appIcon: status.appIcon }), runsOnNote: Boolean(status?.runsOnNote) }), [status])
@@ -299,7 +295,6 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       ...(organizations && { organizations }),
       markSignedOut,
       recheck,
-      beforeSignIn,
       signInOptions,
       redeem: (path: string, code: string, at: string) => session.redeem(path, code, at),
       readPublic: (path: string, query?: Record<string, string>) => session.readPublic(path, query),
@@ -362,7 +357,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       },
       push,
     }),
-    [push, state, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, beforeSignIn, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
+    [push, state, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
   )
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>
 }

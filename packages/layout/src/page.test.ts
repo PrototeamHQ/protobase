@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card, ConnectedAccounts, ConnectedApps, DeleteAccount, Devices, Field, Grid, Link, ModalForm, Page, Passkeys, Password, Profile, Progress, RecordCard, RecordCards, RecordRow, Show, Stat, Table, TwoFactor } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { isPageDefinition, page } from './page'
 import { billing } from './testing/billing'
 import type { LayoutNode, LayoutValue } from './node'

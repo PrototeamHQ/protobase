@@ -1,7 +1,6 @@
 import { isFrameNode, type LayoutNode } from '@protobase/layout'
 import type { FieldModel, FieldViewModel, JsonValue } from '@protobase/schema'
 import { frameFieldWidget } from './frame-widget'
-import { useProjectUi } from '../pages/project-ui'
 import { builtInFields } from './built-in-fields'
 import type { FieldWidget } from './field-widget'
 
@@ -30,8 +29,8 @@ export const shownWidget = (fields: Readonly<Record<string, FieldWidget>> | unde
   return widget?.of.includes(field.type) ? { name: chosen.name, widget, props: chosen.props ?? {} } : undefined
 }
 
-/** `shownWidget` with the field types of the project's UI and its plugins. */
-export const useShownWidget = (field: FieldModel, hints: FieldViewModel | undefined) => shownWidget(useProjectUi().fields, field, hints)
+/** `shownWidget` with the built-in field types. */
+export const useShownWidget = (field: FieldModel, hints: FieldViewModel | undefined) => shownWidget(builtInFields, field, hints)
 
 // The frame element that edits a field on forms, which the view's hints give it
 const editorFrame = (field: FieldModel, hints: FieldViewModel | undefined) => {

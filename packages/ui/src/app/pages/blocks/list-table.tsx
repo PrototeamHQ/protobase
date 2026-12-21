@@ -11,7 +11,7 @@ import { embeddedRowTargets } from '../../embedded-list/embedded-row-targets'
 import { useTreeGrid } from '../../embedded-list/tree-grid'
 import { useAdminMeta, usePermissions } from '../../meta-gate'
 import { can } from '../../permissions'
-import { useProjectUi } from '../project-ui'
+import { builtInFields } from '../../field-types/built-in-fields'
 import { withRowButton } from '../../row-button/row-button-column'
 import { useAppAddress } from '../../use-app-address'
 import { useLayoutList } from '../layout-list'
@@ -25,7 +25,7 @@ type Props = Pick<TableProps, 'columns' | 'button' | 'title' | 'description' | '
 const LoadedListTable = ({ model, items, columns, button, title, description, empty, actions, className, parent, parentKey }: Props) => {
   const { resources, views } = useAdminMeta()
   const view = views[model.name]
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   const canUpdate = can(usePermissions(model.name), 'update')
   const { go, href } = useAppAddress()
   const xs = useIsXs()

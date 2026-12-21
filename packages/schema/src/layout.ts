@@ -1,10 +1,8 @@
-import { fallbackItemName, fitsFallback } from './custom-fallback'
 import { markFieldRefs } from './field-ref'
 import { tabAddressProblem } from './tab-address'
 import { actions as viewActions } from './view-actions'
-import type { ActionModel, BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
+import type { ActionModel, BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
 import type { Ref } from './refs'
-import { customComponent, type ComponentRef, type ViewProps } from './view-displays'
 
 /** The actions a record page's block tree may have of its own: links, and flows of dialogs, calls and a go step. */
 export type BlockActions = {
@@ -95,13 +93,13 @@ export const layout = {
     }
   },
   /**
-   * A tab of the record page holding main-column items: sections, groups, related tables, custom components, maps,
+   * A tab of the record page holding main-column items: sections, groups, related tables, maps,
    * charts, trends, galleries, history, comments, conversations and block trees. A view's tabs stand together and show as one strip, the first tab open unless the
    * address names another; items before and after them show on every tab. Throws on a sidebar item or another tab. See
    * [Tabs](docs/website/src/content/docs/reference/ui-config.mdx#tabs).
    */
   tab: (title: string, items: LayoutItemModel[], o: { when?: RecordWhen; param?: string; value?: string; gone?: string } = {}): LayoutItemModel => {
-    const wrong = items.find((item) => item.kind === 'sidebar' || item.kind === 'tab' || ((item.kind === 'custom' || item.kind === 'map') && item.sidebar))
+    const wrong = items.find((item) => item.kind === 'sidebar' || item.kind === 'tab' || (item.kind === 'map' && item.sidebar))
     if (wrong) throw new Error(`l.tab "${title}" holds main-column items, not ${wrong.kind === 'sidebar' || wrong.kind === 'tab' ? wrong.kind : `a sidebar ${wrong.kind}`}`)
     const problem = tabAddressProblem(o)
     if (problem) throw new Error(`l.tab "${title}": ${problem}`)
@@ -217,27 +215,5 @@ export const layout = {
     if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error('l.blocks takes one layout element, such as <Thread ... />')
     const own = typeof o.actions === 'function' ? o.actions(blockActions) : o.actions
     return { kind: 'blocks', tree: structuredClone(tree), ...(o.when !== undefined && { when: o.when }), ...(own && own.length > 0 && { actions: structuredClone(own) }) } satisfies BlocksSectionModel
-  },
-  /**
-   * A component of the project, registered in `protobase.ui.tsx` under its name, drawn where it is listed: in the main
-   * column, or in the sidebar with `sidebar: true`. The record page stays around it, with its title, breadcrumbs,
-   * actions and save; the component reads the record with `useLayoutRecord()`. A client that cannot draw it, one
-   * without the component or the web when it throws, shows `fallback` in its place: any main-column item in the main
-   * column, conversations and other custom components included, sidebar maps and sidebar custom components in the
-   * sidebar, or `[]` for nothing. Throws on any other fallback item.
-   */
-  custom: <P extends object>(component: ComponentRef<P>, o: { title?: string; props?: ViewProps<P>; sidebar?: boolean; when?: ShowWhen; fallback?: LayoutItemModel[] } = {}): LayoutItemModel => {
-    const name = customComponent(component as ComponentRef<never>, 'l.custom')
-    const wrong = o.fallback?.find((item) => !fitsFallback(item, o.sidebar === true))
-    if (wrong) throw new Error(`l.custom(${name}) falls back to ${o.sidebar ? 'sidebar maps and custom components' : 'main-column items'}, not ${fallbackItemName(wrong)}`)
-    return {
-      kind: 'custom',
-      component: name,
-      ...(o.title !== undefined && { title: o.title }),
-      ...(o.props && { props: markFieldRefs(o.props) as Record<string, JsonValue> }),
-      ...(o.sidebar && { sidebar: true as const }),
-      ...(o.when !== undefined && { when: o.when }),
-      ...(o.fallback && { fallback: o.fallback as CustomFallbackItemModel[] }),
-    }
   },
 }

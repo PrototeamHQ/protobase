@@ -74,7 +74,7 @@ export const salesViews: ViewModel[] = [
     fields: { number: { format: 'code' }, total: euro, company_id: { label: 'Customer' }, due_at: { label: 'Due date' }, status: { valueLabels: { draft: 'Draft', sent: 'Sent', paid: 'Paid', overdue: 'Overdue' }, valueColors: { sent: 'blue', paid: 'green', overdue: 'red' } } },
     list: { columns: ['number', 'company_id', 'status', 'total'] },
     actions: [
-      { name: 'send', label: 'Send to customer', bulk: false },
+      { name: 'send', label: 'Send to customer', bulk: false, run: { kind: 'link', href: 'mailto:?subject=Quote%20{{number}}' } },
       { name: 'recordPayment', label: 'Record payment', bulk: false, run: { kind: 'update', values: { status: 'paid' } } },
     ],
   }),

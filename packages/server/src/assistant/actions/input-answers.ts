@@ -20,7 +20,7 @@ const check = (input: ActionInputModel, value: unknown, record: Record<string, u
   if (input.kind === 'decimal') return decimal.test(String(value)) ? undefined : 'invalidNumber'
   if (input.kind === 'date') return date.test(String(value)) ? undefined : 'dateFormat'
   if (input.options && !input.options.some((option) => option.value === value)) return 'invalidChoice'
-  if (input.kind !== 'custom' && typeof value !== 'string' && typeof value !== 'number') return 'invalidValue'
+  if (typeof value !== 'string' && typeof value !== 'number') return 'invalidValue'
   return input.max !== undefined && String(value).length > input.max ? 'atMost' : undefined
 }
 

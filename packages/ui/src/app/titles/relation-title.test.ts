@@ -5,11 +5,12 @@ import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { recordTitleOf } from './record-title-of'
 import { relationTitle, relationTitleQuery } from './relation-title'
 
-const target = { name: 'direct_messages', primaryKey: ['id'], fields: { id: { name: 'id', type: 'text' }, topic: { name: 'topic', type: 'text' }, member_ids: { name: 'member_ids', type: 'json' } } } as unknown as ResourceModel
+const target = { name: 'direct_messages', primaryKey: ['id'], fields: { id: { name: 'id', type: 'text' }, topic: { name: 'topic', type: 'text' }, member_ids_names: { name: 'member_ids_names', type: 'text' } } } as unknown as ResourceModel
 const stored = { resource: 'direct_messages', title: 'topic', fields: {}, filters: [], layout: [], actions: [] } as unknown as ViewModel
-const derived = { ...stored, titleFrom: { rule: 'others', fields: ['member_ids'] } } as ViewModel
-const row = { id: 'dm-1', topic: 'Launch', member_ids: ['u-maya', 'u-sam'] }
-const titleOf = recordTitleOf({ others: (record, reader) => (record.member_ids as string[]).filter((id) => id !== reader.user?.id).join(', ') }, { user: { id: 'u-maya' } as never, member: () => undefined })
+// Titled by the reader field the server works out for each reader
+const derived = { ...stored, titleFrom: { reader: 'member_ids_names', fields: ['member_ids_names'] } } as ViewModel
+const row = { id: 'dm-1', topic: 'Launch', member_ids_names: 'Sam Okafor' }
+const titleOf = recordTitleOf
 
 const clientWith = (items: Record<string, unknown>[]) => ({ list: vi.fn(async () => ({ items, nextPageToken: '' })) }) as unknown as Client & { list: ReturnType<typeof vi.fn> }
 
@@ -25,8 +26,8 @@ describe('relationTitleQuery', () => {
     const client = clientWith([row])
     const query = relationTitleQuery(new QueryClient(), client, target, derived, 'dm-1')
     const data = await query.queryFn()
-    expect(client.list).toHaveBeenCalledWith('direct_messages', expect.objectContaining({ fields: ['id', 'member_ids'], pageSize: 1 }))
-    expect(relationTitle(data, titleOf, target, derived, 'dm-1')).toBe('u-sam')
+    expect(client.list).toHaveBeenCalledWith('direct_messages', expect.objectContaining({ fields: ['id', 'member_ids_names'], pageSize: 1 }))
+    expect(relationTitle(data, titleOf, target, derived, 'dm-1')).toBe('Sam Okafor')
   })
 
   it('names a record not found by its key, and nothing while it loads', async () => {

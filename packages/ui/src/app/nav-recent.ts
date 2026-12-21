@@ -5,7 +5,6 @@ import { appPath, enumLabel, type NavRecentModel, type ResourceModel, type ViewM
 import { defaultRecentLimit, encodeKey, navMarkFields } from '@protobase/schema/internal'
 import { recordKey, recordTitleField } from '../live/model-helpers'
 import { defaultOrderBy } from './list-order'
-import type { MarksHook } from './marks/marks-hook'
 import { titleFieldsOf, type RecordTitleOf } from './titles/record-title-of'
 
 /**
@@ -44,9 +43,8 @@ const recordStatus = (model: ResourceModel, view: ViewModel, recent: NavRecentMo
 
 // A record's mark from the fields the group's marks name; none without such marks, or when it marks nothing.
 const fieldMark = (recent: NavRecentModel, row: Record<string, unknown>): RecordMark | undefined => {
-  const marks = recent.marks
-  if (typeof marks !== 'object') return
-  const { strong, count, label, person } = marks
+  if (!recent.marks) return
+  const { strong, count, label, person } = recent.marks
   const value = (name: string | undefined) => (name === undefined ? undefined : row[name])
   const mark: RecordMark = {
     ...(value(strong) === true && { strong: true }),
@@ -94,15 +92,8 @@ export const recentRowDiffers = (model: ResourceModel, fields: string[], rows: R
   return row !== undefined && fields.some((field) => !Object.is(row[field], record[field]))
 }
 
-/**
- * The hook that marks a group's records for the reader: by the fields its marks name, as each record holds them, or by
- * the project UI's `marks` hook the group names, called with its resource. None when the group names no marks, or a
- * hook no UI config registers, such as a plugin that is turned off.
- */
-export const recentMarks = (resource: string, recent: NavRecentModel, hooks: Record<string, MarksHook> | undefined): ((records: readonly NavRecord[]) => Record<string, RecordMark> | undefined) | undefined => {
-  const { marks } = recent
-  if (typeof marks === 'object') return (records) => Object.fromEntries(records.flatMap((record) => (record.fieldMark ? [[record.id, record.fieldMark]] : [])))
-  if (marks === undefined || !hooks || !Object.hasOwn(hooks, marks)) return
-  const hook = hooks[marks]!
-  return () => hook(resource)
+/** What marks a group's records for the reader: the fields its marks name, as each record holds them; none without marks. */
+export const recentMarks = (recent: NavRecentModel): ((records: readonly NavRecord[]) => Record<string, RecordMark> | undefined) | undefined => {
+  if (recent.marks === undefined) return
+  return (records) => Object.fromEntries(records.flatMap((record) => (record.fieldMark ? [[record.id, record.fieldMark]] : [])))
 }

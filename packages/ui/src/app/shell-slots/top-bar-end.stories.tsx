@@ -22,21 +22,19 @@ const Shell = () => {
   const [client] = useState(() => fakeApi({ resources: objectiveResources, views: objectiveViews, rows: objectiveRows, shell }).client)
   return (
     <div className="h-screen">
-      <App client={client} auth={session} initialUrl="/objectives" ui={{ shell: { actions: () => <button type="button">Upgrade</button> } }} />
+      <App client={client} auth={session} initialUrl="/objectives" />
     </div>
   )
 }
 
 export const Checks: StoryObj = {
-  name: "The shell's end tree sits after a plugin's top-bar action (checks)",
+  name: "The shell's end tree sits after its top bar tree (checks)",
   render: () => <Shell />,
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const last = await canvas.findByText('Connect AI')
-    const upgrade = canvas.getByRole('button', { name: 'Upgrade' })
     const first = canvas.getByText('Test mode')
-    expect(first.compareDocumentPosition(upgrade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(upgrade.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(first.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   },
 }

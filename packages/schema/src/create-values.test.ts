@@ -12,7 +12,7 @@ describe('createValueErrors', () => {
   it('refuses an input it does not ask for, a secret one, and slots that are neither', () => {
     expect(createValueErrors({ note: '{{@form.reason}}', pin: '{{@form.pin}}', at: '{{@params.at}}', up: '{{../id}}', bad: '{{a b}}' }, [note, pin])).toEqual([
       '"{{@form.reason}}" names input "reason", which it does not ask for',
-      '"{{@form.pin}}" names secret input "pin", which a create never writes; take it in a flow\'s call',
+      '"{{@form.pin}}" names secret input "pin", which a create never writes; ask for it in a flow\'s dialog, whose button\'s calls take it',
       '"{{@params.at}}" is neither a field of the record nor @form.<input>',
       '"{{../id}}" is neither a field of the record nor @form.<input>',
       '"{{a b}}" is neither a field of the record nor @form.<input>',

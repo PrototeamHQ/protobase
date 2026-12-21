@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAnswer, useFormStateStore, type FormState } from '../state/form-state-store'
 import { StateStoresProvider } from '../state/state-stores'
 import { formInputTypes, secretInputNames, walkOwnForm, walkTree, type LayoutNode } from '@protobase/layout'
@@ -6,6 +6,7 @@ import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormErro
 import { validationErrors, type InputRule } from './form-validation'
 import { useRecordForm } from '../create/record-form'
 import { useReadData } from '../pages/read-data'
+import { maskedFormErrors } from '../pages/action-inputs/secret-mask'
 
 // A dialog's form: what each of its inputs holds, what its function reads answered, and the errors it shows. Each input
 // of the tree holds a value from the start, its `defaultValue` until it is changed, and keeps it while a `Show` hides
@@ -127,6 +128,9 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
   const secrets = useMemo(() => new Set(secretInputNames(tree)), [tree])
   const shown = useMemo(() => withoutSecrets(values, secrets), [values, secrets])
+  // The secret answers as they are now: a call's or a read's error that repeats one shows discs in its place
+  const secretValues = useRef<string[]>([])
+  secretValues.current = [...secrets].flatMap((name) => (typeof values[name] === 'string' && values[name] !== '' ? [values[name]] : []))
   const drawn = new Map([...inputs].filter(([, input]) => input.drawn))
   const all = openErrors(sources, new Set(drawn.keys()))
   const errors = placedErrors(all, new Set(drawn.keys()))
@@ -172,7 +176,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
     setData((current) => (current[name] === answer ? current : { ...current, [name]: answer }))
     setSources((current) => (current.reads[name] ? { ...current, reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => read !== name)) } : current))
   }, [])
-  const readFailed = useCallback((name: string, failed: FormError[]) => setSources((current) => ({ ...current, reads: { ...current.reads, [name]: failed } })), [])
+  const readFailed = useCallback((name: string, failed: FormError[]) => setSources((current) => ({ ...current, reads: { ...current.reads, [name]: maskedFormErrors(failed, secretValues.current) } })), [])
   const reading = useCallback((name: string, busy: boolean) => {
     setBusyReads((current) => {
       if (current.has(name) === busy) return current
@@ -214,7 +218,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
       setSources((current) => ({ ...current, checks: refused }))
       return refused.length === 0
     },
-    fail: (failed) => setSources((current) => ({ ...current, call: failed })),
+    fail: (failed) => setSources((current) => ({ ...current, call: maskedFormErrors(failed, secretValues.current) })),
     answer: answered,
     readFailed,
     drawn: new Set(drawn.keys()),

@@ -590,7 +590,7 @@ export type RecordWhen = ShowWhen | (string & {})
 /** How a field's badges are drawn: `arrow` points them right, as on a rating scale. */
 export type BadgeShape = 'arrow'
 
-/** A field type by the name a plugin registers it under, and the plain data it is given. */
+/** A built-in field type by its name, such as `json` or `members`, and the plain data it is given. */
 export type FieldWidgetModel = {
   /** The name the field type is registered under. */
   name: string
@@ -599,10 +599,9 @@ export type FieldWidgetModel = {
 }
 
 /**
- * A way to show a list besides its table: a card per record, its content the built-in one, a component's (`card`) or a
- * tree of layout blocks (`cardTree`),
+ * A way to show a list besides its table: a card per record, its content a tree of layout blocks (`cardTree`),
  * a map of the records at their `latitude` and `longitude`, each opening the card of the cards display named `cards`
- * (`map`), or a project component (`custom`) or frame element (`frame`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
+ * (`map`), or a frame element (`frame`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
  * a value, `footer` its fields with a value joined by bullets, and `flags` boolean fields shown as small badges of their
  * labels when true. `name` is what the address names (`?display=cards`); `label` and `icon` are its switch's. See
  * [List displays](docs/website/src/content/docs/reference/ui-config.mdx#list-displays).
@@ -637,8 +636,6 @@ export type ListDisplayModel =
       flags?: string[]
       /** Related columns of the list (`c.related`) shown as lines of their dots at the card's bottom, by their names. */
       dots?: string[]
-      /** The component that draws each card's content instead of the built-in card. */
-      card?: string
       /**
        * A tree of layout blocks for each card's content, once per record with that record as `@root`. It reads only the
        * record's own fields, its relations' names and its lookups. The server checks it against the resource as it
@@ -735,22 +732,6 @@ export type ListDisplayModel =
       group?: string
       /** The bar's text; the view's title when omitted. */
       title?: string
-    }
-  | {
-      /** The rows drawn by a project component. */
-      kind: 'custom'
-      /** What the address names (`?display=board`). */
-      name: string
-      /** The display's name in the switch. */
-      label: string
-      /** The display's icon in the switch. */
-      icon?: string
-      /** The component's name, as `protobase.ui.tsx` registers it. */
-      component: string
-      /** The fields it shows, loaded with the names of the records relations point at. */
-      fields: string[]
-      /** The plain data the component gets, with field references where it takes a field. */
-      props?: Record<string, JsonValue>
     }
   | {
       /** The rows drawn by a frame element of the list (`frame()` of `@protobase/layout` with `needs: 'list'`). */
@@ -962,14 +943,16 @@ export type ListDragModel = {
   rank?: boolean
   /**
    * Moving a board's card to another column: `true` saves its record with that column's value; a `BoardDragModel` saves
-   * that value in another field, or lets only some columns take a card; the name of a board drop in the UI config's
-   * `boardDrops` lets cards move only between the columns it names, each drop running its write. The last two work when
-   * the board's field is read-only, such as one the database computes.
+   * that value in another field, or lets only some columns take a card; a `BoardCallsModel` lets cards move only between
+   * the columns it names, each drop calling its API function. The last two work when the board's field is read-only,
+   * such as one the database computes.
    */
-  board?: boolean | string | BoardDragModel
+  board?: boolean | BoardDragModel | BoardCallsModel
   /**
-   * Where the table's rows may land when re-ranked: the name of a drop rule in the UI config's `dropRules`. A drop where
-   * it refuses lands in the first place below that it allows, with a warning saying why.
+   * Where the table's rows may land when re-ranked: the name of an API function, which a drop calls with the record's
+   * key, the keys of the list in its order and the place it was dropped at, and which answers the place it may land at,
+   * with why when that is another. See
+   * [Drop rules](docs/website/src/content/docs/reference/ui-config.mdx#drop-rules).
    */
   rule?: string
 }
@@ -985,6 +968,26 @@ export type BoardDragModel = {
   set?: string
   /** The values of the columns a card moves from and to; every column when omitted. A card in another column stays in it. */
   columns?: string[]
+}
+
+/**
+ * Which columns of a board take a card and what a drop there does, as `drag: { board: { calls } }`: by each column's
+ * value, the API function a drop on it calls with the record's key and the column's value, such as one that creates a
+ * record of a related resource when `by` is computed from them, and the one its **Undo** calls. The record is then read
+ * again and the card lands in the column its `by` value now puts it in. See
+ * [Board drops](docs/website/src/content/docs/reference/ui-config.mdx#board-drops).
+ */
+export type BoardCallsModel = {
+  /** By the value of each column that takes a card, the functions a drop there calls. */
+  calls: Record<
+    string,
+    {
+      /** The API function a drop on the column calls with `{ key, to }`. */
+      call: string
+      /** The API function **Undo** calls with the same body; without it the drop cannot be undone. */
+      undo?: string
+    }
+  >
 }
 
 /**
@@ -1172,33 +1175,6 @@ export type RelatedModel = {
    */
   lines?: true
 }
-
-/**
- * A project component drawn on the record page where it is listed, in the main column or with `sidebar` in the
- * sidebar, under `title` when it has one. It gets `props` and reads the record with `useLayoutRecord()`.
- */
-export type CustomSectionModel = {
-  /** A custom section. */
-  kind: 'custom'
-  /** The component's name, as `protobase.ui.tsx` registers it. */
-  component: string
-  /** The title over it. */
-  title?: string
-  /** The plain data the component gets, with field references where it takes a field. */
-  props?: Record<string, JsonValue>
-  /** Drawn as a sidebar card instead of in the main column. */
-  sidebar?: true
-  /** Whether it shows on the form, the read view or both. */
-  when?: ShowWhen
-  /**
-   * What a client without the component, or where it fails to draw, shows in its place, title included: any
-   * main-column item in the main column, sidebar maps and custom sections in the sidebar, or none to show nothing.
-   */
-  fallback?: CustomFallbackItemModel[]
-}
-
-/** An item a custom section may fall back to: any of the main column, or a sidebar map or custom section. */
-export type CustomFallbackItemModel = TabItemModel
 
 /**
  * A map of the record's position, its `latitude` and `longitude` fields in decimal degrees (WGS84), centred on a marker
@@ -1474,7 +1450,6 @@ export type LayoutItemModel =
     }
   | RelatedModel
   | GroupModel
-  | CustomSectionModel
   | MapSectionModel
   | RecordChartModel
   | RecordTrendModel
@@ -1536,7 +1511,6 @@ export type TabItemModel =
   | SectionModel
   | RelatedModel
   | GroupModel
-  | CustomSectionModel
   | MapSectionModel
   | RecordChartModel
   | RecordTrendModel
@@ -1824,12 +1798,12 @@ export type ActionModel = {
   reason?: string
   /** `danger` draws an action that destroys or interrupts something, such as Force off, in red. */
   variant?: 'danger'
-  /** What it does; without it the app runs the handler registered under `name`. */
-  run?: ActionRun
-  /** What the button asks for in a dialog before the action runs: a handler gets the answers as `values`, an update writes them through `set`. */
+  /** What it does. */
+  run: ActionRun
+  /** What the button asks for in a dialog before the action runs, which an update writes through `set` and a create or flow reads as `@form`. */
   inputs?: ActionInputModel[]
   /**
-   * Whether the handler sends mail from the person's own mailbox (`mailbox: true`): its dialog offers to connect one
+   * Whether the flow sends mail from the person's own mailbox (`mailbox: true`): its dialog offers to connect one
    * instead of running while none is linked.
    */
   mailbox?: boolean
@@ -1869,10 +1843,10 @@ export type ActionModel = {
 
 /**
  * What an input of a named action asks for: a line of `text`, a whole number (`integer`), a number with decimals
- * (`decimal`), a yes or no (`boolean`), a `date`, one of `options` or a record of `resource` (`choice`), a masked `secret`, or
- * what a project component edits (`custom`).
+ * (`decimal`), a yes or no (`boolean`), a `date`, one of `options` or a record of `resource` (`choice`), a masked `secret`,
+ * or a box ticked per item (`checklist`).
  */
-export type ActionInputKind = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'choice' | 'secret' | 'checklist' | 'custom'
+export type ActionInputKind = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'choice' | 'secret' | 'checklist'
 
 /** One input of a named action's dialog (`inputs: (i) => [...]`); see [Named actions](docs/website/src/content/docs/reference/ui-config.mdx#actions-that-ask-for-input). */
 export type ActionInputModel = {
@@ -1903,10 +1877,6 @@ export type ActionInputModel = {
   }>
   /** The resource a choice picks a record of; the handler gets its key. */
   resource?: string
-  /** The project component (`defineUi({ components })`) a custom input is, which gets `ActionInputProps`. */
-  component?: string
-  /** The plain data a custom input's component gets as `props`. */
-  props?: Record<string, JsonValue>
   /** A checklist's boxes, the same for every record. */
   items?: string[]
   /**
@@ -1952,10 +1922,9 @@ export type NavRecentModel = {
   limit?: number
   /**
    * Marks each record for the person reading, such as bold with a count of unread messages: fields of the record, such
-   * as reader fields the server works out for the reader (`NavMarksModel`), which the sidebar's list read selects; or the
-   * name of a hook in the project UI's `marks`, which the sidebar calls in the browser.
+   * as reader fields the server works out for the reader (`NavMarksModel`), which the sidebar's list read selects.
    */
-  marks?: string | NavMarksModel
+  marks?: NavMarksModel
   /**
    * Says "typing…" beside a record while someone else types in it, wherever the reader is in the app: a record of a
    * channel resource of the app's realtime relay, whose conversation page has `typing`.
@@ -2125,33 +2094,23 @@ export type SearchResultModel = {
 }
 
 /**
- * A record's title derived for the person reading it, in place of the stored title: a reader field the server works out
- * (`reader`), or a rule the project UI's `titles` runs in the browser (`rule`), which gets the record's `fields` and the
- * reader. Presentation only: it is no filter or sort key. `unreadable` marks one that reads a field the caller cannot
- * read, which then titles by the key.
+ * A record's title derived for the person reading it, in place of the stored title: a reader field the server works
+ * out. Presentation only: it is no filter or sort key. `unreadable` marks one the caller cannot read, which then titles
+ * by the key.
  */
-export type TitleFromModel =
-  | {
-      /** The name of the function under the project UI's `titles`. */
-      rule: string
-      /** The fields the rule reads, which every request that titles a record asks for. */
-      fields: string[]
-      /** Set in `/meta` for a caller who cannot read one of the fields, which it then leaves out. */
-      unreadable?: true
-    }
-  | {
-      /** The reader field whose value is the title. */
-      reader: string
-      /** The reader field alone, which every request that titles a record asks for. */
-      fields: string[]
-      /**
-       * The field of user ids the built-in reader field names the record after, the members other than the reader, for
-       * a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
-       */
-      members?: string
-      /** Set in `/meta` for a caller who cannot read the reader field, which it then leaves out. */
-      unreadable?: true
-    }
+export type TitleFromModel = {
+  /** The reader field whose value is the title. */
+  reader: string
+  /** The reader field alone, which every request that titles a record asks for. */
+  fields: string[]
+  /**
+   * The field of user ids the built-in reader field names the record after, the members other than the reader, for
+   * a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
+   */
+  members?: string
+  /** Set in `/meta` for a caller who cannot read the reader field, which it then leaves out. */
+  unreadable?: true
+}
 
 /**
  * How the admin shows a resource: its names, list, filters, record page and actions, built by `view(...)` and sent to
@@ -2309,12 +2268,6 @@ export type CreateModel = {
  * the content area.
  */
 export type RecordPageModel =
-  | {
-      /** The component, by the name `protobase.ui.tsx` exports it under. */
-      component: string
-      /** Draws the component on a focus page, with the bar's state, Save, the record's actions and panels. */
-      focus?: boolean
-    }
   | {
       /** The field the page's surface draws. */
       surface: string

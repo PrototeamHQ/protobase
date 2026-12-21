@@ -46,12 +46,7 @@ import { pageTabs, shownPageTab } from './pages/page-tabs'
 import { CustomBoundary } from './pages/custom-boundary'
 import { TreeRendering } from './pages/render-node'
 import { ProjectLogo } from './project-logo'
-import { ShellBell } from './shell-bell'
-import { ProjectUiContext, useProjectUi, type ProjectUi } from './pages/project-ui'
-import type { PluginLoader } from '../plugins/load-plugin'
-import { PluginGate, usePluginsOff } from '../plugins/plugin-gate'
-import { PluginSourceProvider, type PluginSource } from '../plugins/plugin-source'
-import { PluginNotice } from '../plugins/plugin-notice'
+import { NotificationBell } from '../notifications/bell/notification-bell'
 import { RefreshMark } from './refresh-mark'
 import { SignedOutApiProvider } from './signed-out-api'
 import { StepUpPrompt } from './step-up-prompt'
@@ -119,16 +114,10 @@ export type AppProps = {
   initialUrl?: string
   workspace?: string
   sidebarMode?: SidebarMode
-  /** The project's React code for composed pages: custom components and action handlers (`protobase.ui.tsx`). */
-  ui?: ProjectUi
   /** A ready-made client of the assistant backend, for stories and tests; used only when `/meta` names an assistant. */
   assistant?: AssistantClient
   /** A ready-made client of the runtime endpoint, for stories and tests; used only when `/meta` names one. */
   runtime?: RuntimeClient
-  /** How the plugins are loaded, for stories and tests; the page's `fetch` and `import()` by default. */
-  pluginLoader?: PluginLoader
-  /** The plugin source the page made before rendering, with the plugins the start cache names loaded already. */
-  pluginSource?: PluginSource
   /** The language the screens are in when the app's `/meta` sets none, such as the browser's (`browserLocale()`); English by default. */
   locale?: Locale
   /** The native bridge of the iOS or Android app (`nativeBridgeOf`): sign-in goes through native HTTP. */
@@ -211,12 +200,9 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const title = model && shown && record.data ? titleOf(model, view, record.data.record, shown.key) : undefined
   // Until the record (or the source it is drawn from) has loaded, its crumb is a skeleton; a failed load falls back to the key.
   const titleLoading = Boolean(shown) && (record.isLoading || drawnFrom?.state === 'loading')
-  const { shell } = useProjectUi()
-  const Actions = shell?.actions
-  const RightPanel = shell?.rightPanel
   // The bell is there when `/meta` names it, for someone signed in as themselves: the history is theirs alone, so staff
   // signed in as them and visitors have none.
-  const bell = meta.bell && user && !staff && <ShellBell own={shell?.bell} />
+  const bell = meta.bell && user && !staff && <NotificationBell />
   const shellAnswers = useShellReads(meta.shell?.data)
   // The app's own shell from `/meta`: its top bar's trees and actions, and the banner's trees below the bar
   // and the shell's function reads, which both regions read as `@data.<name>`
@@ -268,8 +254,6 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const role = useActiveRole(useCallback(() => reopenIn(basePath), [basePath]), Boolean(user))
   const acting = user && actingUser(user, role.current)
   const admin = acting ? isAdmin(acting) : false
-  // Admins hear about plugins the app should load but did not, and why
-  const pluginsOff = usePluginsOff()
   const organizationPage = organizationSettings && user ? organizationPageTitle(path, organizationText) : undefined
   // The account page, the app's own or the standard one, and its tab, at `/-/account[/<tab>]`
   const account = useAccountPage()
@@ -345,9 +329,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
       </InResource>
     )
 
-  // Staff signed in as the user: their banner shows below the top bar until they stop or the session ends. Below it,
-  // the plugins that are off, for an admin.
-  const pluginNotice = admin && pluginsOff.length > 0
+  // Staff signed in as the user: their banner shows below the top bar until they stop or the session ends.
   // On a read replica, that the data may be outdated while its replication is disconnected or far behind, for everyone.
   const onReplica = meta.replica !== undefined
   const signOutDialog = signingOut && (
@@ -417,9 +399,9 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
       onBack={back}
       backIsHistory={backIsHistory}
       sidebarNotice={<NewVersionBanner />}
-      banner={(staff || pluginNotice || onReplica || shellBanner) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{pluginNotice && <PluginNotice off={pluginsOff} />}{onReplica && <ReplicaNotice />}{shellBanner}</>}
+      banner={(staff || onReplica || shellBanner) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{onReplica && <ReplicaNotice />}{shellBanner}</>}
       search={search.available && inOrganization ? { placeholder: search.placeholder, text: search.text, onTextChange: search.setText, query: search.query, loading: search.loading, groups: search.groups, onSelect: open } : undefined}
-      actions={(shellTop || Actions || shellTopEnd || bell || reloadButton || runtimeButton || assistantButton) && <>{shellTop}{Actions && <CustomBoundary name="shell.actions" fallback={null}><Actions /></CustomBoundary>}{shellTopEnd}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
+      actions={(shellTop || shellTopEnd || bell || reloadButton || runtimeButton || assistantButton) && <>{shellTop}{shellTopEnd}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
       overlays={
         <>
           {status.dialog}
@@ -428,7 +410,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
           {sidebarInvite.dialog}
         </>
       }
-      rightPanel={(RightPanel || assistantPanel) && <>{RightPanel && <CustomBoundary name="shell.rightPanel" fallback={null}><RightPanel /></CustomBoundary>}{assistantPanel}</>}
+      rightPanel={assistantPanel}
     >
       {/* A page whose code or drawing fails says so in its place, and the next address draws it again */}
       <CustomBoundary name="page" fallback={<Notice title={appText('pageNotLoaded')}>{appText('pageNotLoadedHelp')}</Notice>} resetKey={params.size > 0 ? `${path}?${params}` : path}>
@@ -438,7 +420,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   )
 }
 
-const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, sidebarMode, ui, assistant, runtime }: Omit<AppProps, 'auth' | 'basePath' | 'initialUrl' | 'pluginLoader' | 'pluginSource' | 'startCache'>) => {
+const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, sidebarMode, assistant, runtime }: Omit<AppProps, 'auth' | 'basePath' | 'initialUrl' | 'startCache'>) => {
   const { state, session, markSignedOut } = useAuth()
   // A full-width sidebar says the app was updated in a banner, so the toast does not cover the page there
   const sidebarBanner = useSidebarNoticeShown(sidebarMode ?? 'text-small')
@@ -458,23 +440,21 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
           <ToastProvider>
             {!sidebarBanner && <NewVersionToast />}
             <LiveUpdateCheck />
-            {/* The connect page stands alone, without the shell or the plugins that draw in it */}
+            {/* The connect page stands alone, without the shell */}
             {path === connectRoute ? (
               <ConnectRoute />
             ) : (
-              <PluginGate ui={ui}>
-                <PresenceProvider>
-                  <RelayProvider>
-                    <RecordTitles>
-                      <ShellFrames>
-                        <StepUpPrompt>
-                          <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
-                        </StepUpPrompt>
-                      </ShellFrames>
-                    </RecordTitles>
-                  </RelayProvider>
-                </PresenceProvider>
-              </PluginGate>
+              <PresenceProvider>
+                <RelayProvider>
+                  <RecordTitles>
+                    <ShellFrames>
+                      <StepUpPrompt>
+                        <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                      </StepUpPrompt>
+                    </ShellFrames>
+                  </RecordTitles>
+                </RelayProvider>
+              </PresenceProvider>
             )}
           </ToastProvider>
         </TreeRendering>
@@ -484,14 +464,12 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
 }
 
 // A public form needs no session: anyone opens it, signed in or not, and it sends without a token.
-const PublicFormGate = ({ baseUrl, client, ui, children }: Pick<AppProps, 'baseUrl' | 'client' | 'ui'> & { children: ReactNode }) => {
+const PublicFormGate = ({ baseUrl, client, children }: Pick<AppProps, 'baseUrl' | 'client'> & { children: ReactNode }) => {
   const address = useFormAddress()
   if (!address) return children
   return (
     <ApiProvider baseUrl={baseUrl} client={client}>
-      <ProjectUiContext.Provider value={ui ?? {}}>
-        <PublicFormPage key={address.name} name={address.name} />
-      </ProjectUiContext.Provider>
+      <PublicFormPage key={address.name} name={address.name} />
     </ApiProvider>
   )
 }
@@ -511,7 +489,7 @@ const GuestCallGate = ({ baseUrl, socketOrigin, children }: { baseUrl?: string; 
  * visitor when the project's anonymous role reads, then a sidebar from `/meta`, `/:page` composed pages, `/:resource`
  * lists and `/:resource/:key` records. Fills its parent, in the theme this browser chose, light, dark or the system's.
  */
-export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, pluginSource, locale, nativeBridge, startCache, ...rest }: AppProps) => {
+export const App = ({ auth, workspace, basePath, initialUrl, locale, nativeBridge, startCache, ...rest }: AppProps) => {
   // Before `/meta` names the app's language, and when it names none, the screens are in this one
   setFallbackLocale(locale ?? 'en')
   const apiOrigin = rest.baseUrl && new URL(rest.baseUrl, window.location.href).origin
@@ -520,7 +498,7 @@ export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, plugi
   const tabBar = useMemo(() => nativeTabBar(nativeBridge), [nativeBridge])
   const edgeSwipe = useMemo(() => nativeEdgeSwipe(nativeBridge), [nativeBridge])
   // The splash, and index.html's start screen below it, cover the app from launch, or from a reload into a release, until
-  // it draws past its loading screens: the auth check, `/meta` and the plugins, so the first thing seen is the page, from
+  // it draws past its loading screens: the auth check and `/meta`, so the first thing seen is the page, from
   // the start cache when it has one
   const splash = useMemo(
     () =>
@@ -546,19 +524,17 @@ export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, plugi
                 <ConnectPopupReturn>
                 <LiveUpdateResume />
                 {nativeBridge && apiOrigin && <NativePushTap nativeBridge={nativeBridge} apiOrigin={apiOrigin} />}
-                <PluginSourceProvider {...(pluginLoader && { loader: pluginLoader })} {...(pluginSource && { source: pluginSource })}>
-                  <AuthLocale>
-                    <PublicFormGate baseUrl={rest.baseUrl} client={rest.client} ui={rest.ui}>
-                      <GuestCallGate {...(rest.baseUrl && { baseUrl: rest.baseUrl })} {...(rest.socketOrigin && { socketOrigin: rest.socketOrigin })}>
-                        <SignedOutApiProvider value={{ ...(rest.baseUrl && { baseUrl: rest.baseUrl }), ...(rest.client && { client: rest.client }) }}>
+                <AuthLocale>
+                  <PublicFormGate baseUrl={rest.baseUrl} client={rest.client}>
+                    <GuestCallGate {...(rest.baseUrl && { baseUrl: rest.baseUrl })} {...(rest.socketOrigin && { socketOrigin: rest.socketOrigin })}>
+                      <SignedOutApiProvider value={{ ...(rest.baseUrl && { baseUrl: rest.baseUrl }), ...(rest.client && { client: rest.client }) }}>
                         <AuthGate workspace={workspace}>
                           <Authenticated workspace={workspace} {...rest} />
                         </AuthGate>
-                        </SignedOutApiProvider>
-                      </GuestCallGate>
-                    </PublicFormGate>
-                  </AuthLocale>
-                </PluginSourceProvider>
+                      </SignedOutApiProvider>
+                    </GuestCallGate>
+                  </PublicFormGate>
+                </AuthLocale>
                 </ConnectPopupReturn>
               </Router>
             </AuthProvider>

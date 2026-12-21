@@ -5,7 +5,6 @@ import { createStaticSession } from '@protobase/client'
 import { compileReadPlan, Field, RecordRepeater, RelatedList, type LayoutNode } from '@protobase/layout'
 import { f, l, resource, view, type LayoutItemModel, type ViewModel } from '@protobase/schema'
 import { App } from '../../app'
-import type { ProjectUi } from '../project-ui'
 import { fakeApi } from '../../testing/fake-api'
 
 const meta = { title: 'Record page/Actions and lists', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -28,7 +27,7 @@ const decisions = resource('decisions')
 
 const requestsView = view<typeof requests>('requests')
   .title((r) => r.title)
-  .actions((a) => [a.action('approve', { label: 'Approve' })])
+  .actions((a) => [a.create('approve', { label: 'Approve', resource: 'decisions', values: { request_id: '{{id}}', outcome: 'Approved' } })])
   .layout((r) => [
     l.section('Request', [r.title]),
     l.blocks(RelatedList({ reference: 'decisions', target: 'request_id', empty: 'No decisions yet.', children: RecordRepeater({ children: Field({ source: 'outcome', label: false }) }) })),
@@ -40,19 +39,11 @@ const models = { requests: requests.toModel(), decisions: decisions.toModel() }
 const planned = (item: LayoutItemModel): LayoutItemModel => (item.kind === 'blocks' ? { ...item, reads: compileReadPlan(item.tree as LayoutNode, { models, root: 'requests' }).plan } : item)
 const withPlans = (model: ViewModel): ViewModel => ({ ...model, layout: model.layout.map(planned) })
 
-const ui: ProjectUi = {
-  actions: {
-    approve: async ({ client, recordKey }) => {
-      await client.create('decisions', { request_id: Number(recordKey), outcome: 'Approved' })
-    },
-  },
-}
-
 const RequestPage = () => {
   const [api] = useState(() => fakeApi({ resources: Object.values(models), views: [withPlans(requestsView.toModel())], rows: { requests: [{ id: 1, title: 'Buy a laptop' }], decisions: [] } }))
   return (
     <div className="min-h-screen">
-      <App client={api.client} auth={session} initialUrl="/requests/1" ui={ui} />
+      <App client={api.client} auth={session} initialUrl="/requests/1" />
     </div>
   )
 }
