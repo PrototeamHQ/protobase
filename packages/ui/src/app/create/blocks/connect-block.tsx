@@ -17,6 +17,7 @@ import { useRecordPageAround } from '../../record-page-blocks/record-page-contex
 import { useRouter } from '../../router'
 import { useHolds } from '../../state/state-reads'
 import { useRefreshPage } from '../../pages/use-layout-data'
+import { useReportRead } from '../../state/read-states'
 import { useAppAddress } from '../../use-app-address'
 import { useCreateSession } from '../create-session'
 import { useRecordForm } from '../record-form'
@@ -130,6 +131,8 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
     onError: (_, opened) => opened?.close(),
   })
 
+  // How its connecting goes, which `@read.<name>` reads on the page, such as a Show that says its refusal in place of the notes
+  useReportRead(name, { loading: connect.isPending, refreshing: false, failed: connect.isError, ...(connect.error && { error: connect.error instanceof Error ? connect.error.message : String(connect.error) }), value: host?.data[name] })
   if (!host) return <Problem>{text('outsideConnect', { type: 'Connect' })}</Problem>
   const answer = host.data[name]
   return (

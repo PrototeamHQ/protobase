@@ -162,6 +162,8 @@ export type ChoiceInputProps = InputBase & {
   emptyText?: Shown
   /** A `Select`'s sentence in place of its choices once it has none, such as "No user matches" after a search, or "No other server can take it". */
   none?: Shown
+  /** With a function's `search`, one box to type in that lists the choices under it, picked with the arrows and Enter, as a combobox, in place of a search box beside the choices. */
+  combobox?: boolean
   /**
    * With cards, draws them as a fieldset whose legend is its label, which a screen reader calls a group, in place of a
    * radio group under its label.

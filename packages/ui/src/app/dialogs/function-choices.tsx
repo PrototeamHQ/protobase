@@ -23,12 +23,14 @@ export const searchPauseMs = 300
  * choices while the next load. A failed read shows its problem in the form's errors, as a function read's does.
  * `undefined` for choices that come from no function.
  */
-export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: ValueScope, label: string) => {
+export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: ValueScope, label: string, given?: string) => {
   const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
   const client = useResourceClient(resource)
   const api = useFunctionApi(resource)
   const form = useFlowForm()
-  const [typed, setTyped] = useState('')
+  const [own, setTyped] = useState('')
+  // The text a box of the caller's own holds, such as a combobox's, else this hook's own search box's
+  const typed = given ?? own
   const [searched, setSearched] = useState('')
   useEffect(() => {
     const timer = setTimeout(() => setSearched(typed.trim()), searchPauseMs)
