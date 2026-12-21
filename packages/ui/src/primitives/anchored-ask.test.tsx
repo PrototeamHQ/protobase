@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AnchoredAsk } from './anchored-ask'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -42,4 +42,23 @@ describe('AnchoredAsk', () => {
     act(() => root.unmount())
     host.remove()
   })
+
+  it('takes the focus once it is placed, as a browser focuses no hidden element', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    // How the panel looked each time it was focused: jsdom focuses a hidden element, a browser does not
+    const seen: string[] = []
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'dialog') seen.push(this.style.visibility)
+    })
+    act(() => root.render(<Owner tick={0} open={false} />))
+    act(() => root.render(<Owner tick={0} open />))
+    act(() => root.render(<Owner tick={1} open />))
+    expect(seen).toEqual(['visible'])
+    focus.mockRestore()
+    act(() => root.unmount())
+    host.remove()
+  })
 })
+

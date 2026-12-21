@@ -25,11 +25,16 @@ export const AnchoredAsk = ({ anchor, title, description, actions, children, onC
   // The owner's latest onClose, read as it closes, so a new one each time it draws binds nothing again
   const closing = useRef(onClose)
   closing.current = onClose
+  // What had the focus when it opened gets it back as it closes
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-    panel.current?.focus()
     return () => before?.focus()
   }, [])
+  // The panel takes the focus once it is placed: hidden until then, a browser would not focus it
+  const placed = place !== undefined
+  useEffect(() => {
+    if (placed) panel.current?.focus()
+  }, [placed])
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === 'Escape' : !(event.target instanceof Node && anchor.current?.contains(event.target))) closing.current()
