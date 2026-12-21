@@ -63,6 +63,20 @@ describe('@user in a condition', () => {
   })
 })
 
+describe('a scope path where a value is filled', () => {
+  it('fills it after a `:`, as member_ids:@user.id, and among in()\'s values', () => {
+    expect(holds('member_ids:@user.id', staff, { member_ids: ['u-1', 'u-2'] })).toBe(true)
+    expect(holds('member_ids:@user.id', staff, { member_ids: ['u-2'] })).toBe(false)
+    expect(evaluateCondition(parsed('in(brand, @root.last4)'), { brand: 'visa', '@root.last4': 'visa' })).toBe(true)
+    expect(evaluateCondition(parsed('in(brand, @root.last4)'), { brand: 'visa' })).toBe(false)
+  })
+
+  it('refuses one on the left of a name, which the condition would read as text', () => {
+    expect(parseCondition('@user.id = assignee_id')).toMatchObject({ ok: false, message: expect.stringContaining('compare a field with it, as assignee_id = @user.id') })
+    expect(parseCondition('@user.id = "u-1"').ok).toBe(true)
+  })
+})
+
 describe('readerOnlyHolds', () => {
   it('decides a condition that reads only the reader', () => {
     expect(readerOnlyHolds('@user.roles:"staff"', staff)).toBe(true)

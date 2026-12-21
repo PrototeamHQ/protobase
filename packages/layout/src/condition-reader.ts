@@ -5,7 +5,7 @@ import { readerName, readerPrefix, sessionPrefix, type ReaderValues } from '@pro
 // server gives them the page in `/meta`, never the page itself.
 
 type Member = { kind: 'member'; path: string[] }
-type Compare = { kind: string; right?: unknown; span?: unknown }
+type Compare = { kind: string; left?: unknown; right?: unknown; span?: unknown }
 
 const isMember = (node: unknown): node is Member => typeof node === 'object' && node !== null && (node as Member).kind === 'member'
 
@@ -62,12 +62,24 @@ const readerCompare = (node: Compare, values: Record<string, unknown>) => {
 /** Whether a name on the right of a comparison is a path of the scope, `@user.id` or `@root.workspace_id`, rather than text. */
 export const isRightPath = (path: string) => path.startsWith('@')
 
-/** The condition's tree with each scope path on the right of a comparison, `@user.<name>` or `@root.<field>`, replaced by its value in `values`. */
+// A scope path among `in()`'s values as its value; one without a value is a text no field holds, so it matches nothing
+const inValue = (arg: unknown, values: Record<string, unknown>) => {
+  if (!isMember(arg) || !isRightPath(arg.path.join('.'))) return arg
+  const path = arg.path.join('.')
+  return Object.hasOwn(values, path) ? literal(values[path], (arg as { span?: unknown }).span) : { kind: 'string', value: '\u0000', span: (arg as { span?: unknown }).span }
+}
+
+/**
+ * The condition's tree with each scope path, `@user.<name>` or `@root.<field>`, on the right of a comparison or of a
+ * `:`, as `member_ids:@user.id`, and among `in()`'s values, replaced by its value in `values`.
+ */
 export const withReaderValues = (node: unknown, values: Record<string, unknown>): unknown => {
   if (Array.isArray(node)) return node.map((item) => withReaderValues(item, values))
   if (typeof node !== 'object' || node === null) return node
   const compare = node as Compare
-  if (compare.kind === 'compare' && isMember(compare.right) && isRightPath(compare.right.path.join('.'))) return readerCompare(compare, values)
+  if ((compare.kind === 'compare' || compare.kind === 'has') && isMember(compare.right) && isRightPath(compare.right.path.join('.'))) return readerCompare(compare, values)
+  const call = node as { kind?: string; name?: string; args?: unknown[] }
+  if (call.kind === 'call' && call.name === 'in' && call.args) return { ...call, args: call.args.map((arg, at) => (at === 0 ? arg : inValue(arg, values))) }
   return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, withReaderValues(value, values)]))
 }
 
@@ -82,6 +94,8 @@ export const misplacedReaderPaths = (node: unknown): string[] => {
   if (typeof node !== 'object' || node === null) return []
   const own = node as Compare & { name?: string; args?: unknown[] }
   if (own.kind === 'compare' && isMember(own.right) && own.right.path.join('.') === `${readerPrefix}.roles`) return [`${readerPrefix}.roles`]
+  // A scope path compared with a name reads that name as text, so `@user.id = assignee_id` holds for nobody
+  if (own.kind === 'compare' && isMember(own.left) && isRightPath(own.left.path.join('.')) && isMember(own.right) && !isRightPath(own.right.path.join('.'))) return [own.left.path.join('.')]
   if (own.kind === 'call' && own.name === 'in') return (own.args ?? []).slice(1).filter(readerMember).map((arg) => (arg as Member).path.join('.'))
   return Object.values(node).flatMap(misplacedReaderPaths)
 }
