@@ -191,9 +191,19 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
     for (const [name, list] of Object.entries(rows)) rows[name] = list.map((entry) => (entry === row || !entry.etag ? stamp(entry) : entry))
   }
 
-  type ListParams = { filter?: string; orderBy?: string; pageSize?: number; pageToken?: string; labels?: Record<string, string>; photos?: CardPhotosModel; live?: true | { every: number } }
+  type ListParams = { filter?: string; orderBy?: string; pageSize?: number; pageToken?: string; labels?: Record<string, string>; photos?: CardPhotosModel; live?: true | { every: number }; limitPer?: { field: string; count: number } }
   const tables: Tables = { rows: (resource) => table(resource), model: (resource) => models[resource] }
-  const select = (resource: string, params: ListParams) => table(resource).filter(matches(params.filter, models[resource], tables)).sort(sorter(params.orderBy))
+  // With `limitPer`, the first rows per value of its field in the list's order, as the real list keeps them
+  const perValue = (rows: Row[], limitPer: ListParams['limitPer']) => {
+    if (!limitPer) return rows
+    const seen = new Map<string, number>()
+    return rows.filter((row) => {
+      const value = String(row[limitPer.field])
+      seen.set(value, (seen.get(value) ?? 0) + 1)
+      return seen.get(value)! <= limitPer.count
+    })
+  }
+  const select = (resource: string, params: ListParams) => perValue(table(resource).filter(matches(params.filter, models[resource], tables)).sort(sorter(params.orderBy)), params.limitPer)
   // The names `labels` asks for: each relation's records among the fake's rows, by key, those with a name
   const namesOf = (resource: string, items: Row[], labels: Record<string, string>) =>
     Object.fromEntries(Object.entries(labels).map(([relation, field]) => {

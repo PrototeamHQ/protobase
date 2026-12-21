@@ -326,6 +326,45 @@ A trigger refuses a drop by naming a check the resource declares with [`.checks(
 raise exception 'Task % waits until %', new.id, new.waits_until using errcode = 'check_violation', constraint = 'tasks_parked_by_hand';
 ```
 
+## The list page
+
+A resource's list page, `/<resource>`, is a tree of the [list page blocks](/reference/blocks/#list-page-blocks) under a `ListPage` root, which holds the list's state: the filter, the sort and the display the address names, and the one paged read that serves the table and every display. Each block draws its part of the page from that state and from the view's config, so `ListFilters` draws the view's `.filters(...)` and `ListHeader` the list actions the caller may use. The default page is the header, the chart, the filters and the display, one under another:
+
+```tsx
+<ListPage>
+  <ListHeader />
+  <ListChart />
+  <ListFilters />
+  <ListDisplay />
+</ListPage>
+```
+
+The server makes it once as it starts and serves it in `/api/meta` as the view's `listPage`, so every client draws the list page from it, pruned for each caller as a card tree is (see [Card trees](#card-trees)); the MCP tool [`page_text`](/reference/mcp/#screens-as-text) reads it as text. `defaultListPage()` from `@protobase/layout` gives it.
+
+### Arranging the list page
+
+`.listPage(tree)` gives the view a list page of its own, made of the same blocks in any order and arranged with `Row`, `Column`, `Box`, `Text` and `Link`. Nothing is passed in and nothing is drawn again: a block with no props draws what the view declares. This one puts the search beside the title and the filters under the table:
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+view<typeof tickets>('tickets').listPage(
+  <ListPage>
+    <Row className="items-end justify-between gap-4">
+      <ListHeader />
+      <ListSearch />
+    </Row>
+    <ListDisplay />
+    <ListFilters />
+  </ListPage>,
+)
+```
+
+A block leaves out what the page places on its own: `ListFilters` the sort, the search and a phone's chips where the page has a `SortMenu`, a `ListSearch` or `FilterChips`, and `ListHeader` the display switch where it has a `DisplaySwitch`. A `<ListPage />` with no children draws the default page. A [named tree](/reference/layouts/#named-trees) of list blocks is used as any element is, and the server expands it in the page.
+
+The server checks the tree as it starts and refuses to start on a root that is not `ListPage`, a `ListPage` below the root, a list page block outside a list page, any other block or a custom component, since the page's one read is the root's, or a class that makes an element scroll inside, such as `overflow-y-auto`, since the page itself scrolls.
+
+<StoryFrame id="list-page-page-tree--filters-at-the-bottom" title="The search beside the title and the filters under the table" height={420} />
+
 ## A filter the list opens with
 
 ```ts
@@ -386,9 +425,9 @@ Besides its table, a list can show as cards, on a map, as a board in columns of 
 
 | Display | |
 | --- | --- |
-| `d.cards({ image?, title?, subtitle?, amount?, badge?, code?, meta?, footer?, flags?, dots? }, { name?, label?, icon?, card?, photos?, favorite?, minWidth?, gap? })` | A card per record, opening it: `image`, a [file field](/reference/files/), as a picture across the card's top (a raster image; anything else leaves the frame empty), then `title` (default: the view's `.title`) over `subtitle`, `badge` drawn as a badge with its value labels, `amount` the first of its fields with a value in bold (its suffix, such as ` /month`, not), such as a purchase price or else a rent, `code` its value in full as a block of monospaced text that wraps its long lines, never cut off, such as a shell command, left out when empty, and a few small `meta` fields such as dates, each only when it has a value, after its field's `.icon` and as a badge when its field's format is `badge`. `footer` is a line at the card's bottom of its fields with a value, joined by bullets, such as a place and an agent. `flags` are boolean fields shown as small badges of their labels when true, such as a garden or parking. `dots` are [related columns](#related-records-in-a-list) of the list, each a line of its dots at the card's bottom. A relation shows the name of the record it points at. With `card`, a component declared with `component('RepairCard')` draws each card's content from the row of those fields instead (see [Record cards](/reference/custom-components/#record-cards)). With `photos`, the picture steps through more photos, by swipe or arrows (see [Card photos](#card-photos)). With `favorite`, a heart in the card's top right corner saves the record (see [Favorites](#favorites)). `minWidth` and `gap` space the cards (see [Card sizes](#card-sizes)). Named `cards` unless `name` says otherwise. |
+| `d.cards({ image?, title?, subtitle?, amount?, badge?, code?, meta?, footer?, flags?, dots? }, { name?, label?, icon?, card?, photos?, favorite?, minWidth?, gap? })` | A card per record, opening it: `image`, a [file field](/reference/files/), as a picture across the card's top (a raster image; anything else leaves the frame empty), then `title` (default: the view's `.title`) over `subtitle`, `badge` drawn as a badge with its value labels, `amount` the first of its fields with a value in bold (its suffix, such as ` /month`, not), such as a purchase price or else a rent, `code` its value in full as a block of monospaced text that wraps its long lines, never cut off, such as a shell command, left out when empty, and a few small `meta` fields such as dates, each only when it has a value, after its field's `.icon` and as a badge when its field's format is `badge`. `footer` is a line at the card's bottom of its fields with a value, joined by bullets, such as a place and an agent. `flags` are boolean fields shown as small badges of their labels when true, such as a garden or parking. `dots` are [related columns](#related-records-in-a-list) of the list, each a line of its dots at the card's bottom. A relation shows the name of the record it points at. With `card`, a tree of layout blocks draws each card's content instead (see [Card trees](#card-trees)), or a component declared with `component('RepairCard')` draws it from the row of those fields (see [Record cards](/reference/custom-components/#record-cards)). With `photos`, the picture steps through more photos, by swipe or arrows (see [Card photos](#card-photos)). With `favorite`, a heart in the card's top right corner saves the record (see [Favorites](#favorites)). `minWidth` and `gap` space the cards (see [Card sizes](#card-sizes)). Named `cards` unless `name` says otherwise. |
 | `d.map({ latitude, longitude, approximate?, exact?, radius?, area? }, { name?, label?, icon?, cards?, defaultRadius? })` | The matching records in the map's view, with how many there are below it; it asks again as it pans and zooms, through the list API's [`:map`](/reference/api/#maps). From far out it shows a count for each part of the map, which zooms in when chosen; close in, or with few records in view, the records themselves. Nearby records share a marker with their count; choosing one shows the record's card at the map's bottom, with arrows through the marker's records, and choosing the map elsewhere or closing the card clears it. The card is the one of the cards display `cards` names, else the list's first cards display, else the record's title. A record at an approximate position has a hollow marker and the area around it; see [Approximate positions](#approximate-positions). Named `map` unless `name` says otherwise. See [Maps](#maps). |
-| `d.board({ by, title?, subtitle?, badge?, meta? }, { name?, label?, icon? })` | A column per value of the enum field `by`, each with how many records have it, and a card per record that opens it: `title` (default: the view's `.title`) over `subtitle`, with `badge` and a few small `meta` fields, as the built-in card of `d.cards` draws them. With the list's `drag: { board: true }`, dragging a card to another column, or moving it with the keyboard, saves the record with that column's value, or with `drag: { board: 'name' }` runs that [board drop](#board-drops)'s write; with `drag: { rank: true }`, cards are reordered within a column when the resource has a `.position()`. Named `board` unless `name` says otherwise. See [Boards](#boards). |
+| `d.board({ by, title?, subtitle?, badge?, meta? }, { name?, label?, icon?, card? })` | A column per value of the enum field `by`, each with how many records have it, and a card per record that opens it: `title` (default: the view's `.title`) over `subtitle`, with `badge` and a few small `meta` fields, as the built-in card of `d.cards` draws them, or with `card` a tree of layout blocks (see [Card trees](#card-trees)). With the list's `drag: { board: true }`, dragging a card to another column, or moving it with the keyboard, saves the record with that column's value, or with `drag: { board: 'name' }` runs that [board drop](#board-drops)'s write; with `drag: { rank: true }`, cards are reordered within a column when the resource has a `.position()`. Named `board` unless `name` says otherwise. See [Boards](#boards). |
 | `d.calendar({ start, end?, title? }, { name?, label?, icon? })` | The records on the days from their date or timestamp field `start` to `end`, or on their start day alone, in a month grid or a week grid, each event a link to its record showing `title` (default: the view's `.title`). Dragging an event to another day, or moving it with the keyboard, saves the record with `start` and `end` moved by the same days. Named `calendar` unless `name` says otherwise. See [Calendars](#calendars). |
 | `d.timeline({ start, end?, group?, title? }, { name?, label?, icon? })` | A Gantt-style timeline: each record a row with a bar from its date or timestamp field `start` to `end`, or on its start day alone, over a week, a month or a quarter, in lanes by the values of `group`. Each bar is a link to its record showing `title` (default: the view's `.title`). Dragging a bar along its row, or moving it with the keyboard, saves the record with `start` and `end` moved by the same days. Named `timeline` unless `name` says otherwise. See [Timelines](#timelines). |
 | `d.custom(Component, { name, label, fields, props?, icon? })` | The rows drawn by a [custom component](/reference/custom-components/#list-displays). `fields` are the fields it shows, loaded with the names of the records relations point at; `props` are plain data, with `r.field` where it takes a field. |
@@ -408,6 +447,49 @@ A cards display lays its cards out in as many columns as the list's width holds:
 ```ts
 d.cards({ image: r.photo, title: r.address, amount: [r.rent] }, { minWidth: 320, gap: 24 })
 ```
+
+### Card trees
+
+Every card is a tree of layout blocks, drawn once per record with that record as `@root`, so its bare names, `{{path}}`s and conditions read the record's values: on the list's cards, on a board, in the card a map's marker opens, in a row of cards, in a dot's card and in the list a phone shows. Without `card`, it is the **default card tree** of the display's slots, the built-in card, made of the [card blocks](/reference/blocks/#card-blocks): the server makes it once as it starts and serves it in `/api/meta` on the display. `card` takes a tree of one's own instead, on `d.cards(fields, { card })` or `d.board(fields, { card })`, which may reuse the card blocks and move them around, such as the title line, the picture with its photos, the favourite heart and the dots:
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+d.cards({ title: r.title, image: r.photo }, {
+  favorite: { resource: 'saved_tickets', field: 'ticket_id' },
+  card: (
+    <Column>
+      <CardPicture />
+      <CardTitle source="title" badge="state" />
+      <CardFavorite />
+      <Field source="team_id" label={false} />
+      <Show when="state = 'open' AND NOT isNull(due_on)">
+        <Text className="text-xs text-muted-foreground">Due <DateField source="due_on" /></Text>
+      </Show>
+      <Action name="close" />
+    </Column>
+  ),
+})
+```
+
+A root `Column` stands for the card itself: its children draw in the card one under the other, and its classes go on the card. A card's tree reads nothing of its own: the fields it reads, those of its conditions and of the conditions of the actions it places included, load with the list's one read, and a relation shows the name that read gives it. So it holds only the card blocks, the lists and counts below, `Field`, the field components (`TextField`, `NumberField`, `DateField`, `DateRangeField`, `BooleanField`, `UrlField`, `ChipField`), `Row`, `Column`, `Box`, `Text`, `Show`, `Switch`, `Match`, `Progress`, `Image` with `src`, `Link` and `Action` on the card's record, and reads only the record's own fields, its relations and its [lookups](/reference/data-config/#lookups). The server refuses to start on another block, a custom component, a path through a relation such as `team_id.name` (a lookup field reads it with the list), a `<resource>.count`, an `<Image function>` or an action of another resource, as it does on a field the resource does not have.
+
+A card's lists and counts are read once for each page of cards the list loads, never per card: a `ReferenceManyField` with its `perPage` of at most 12 as one list of the first records per card, with the page's keys in `in()` and `limit_per`, so a page of 40 cards fits the API's largest page of 500; a `ReferenceArrayField`, also with a `perPage` of at most 12, as every record the page's cards name, read page by page; and a `Stat` whose `resource` and `filter` count the records tied to the card, `field = {{name}}` of one of the card's fields and terms without `{{…}}`, as one `:aggregate` grouped by `field`. Their `RecordsIterator` draws each card's own records. The server refuses a list without such a `perPage`, with `pagination`, inside another list, or a count tied to anything else:
+
+```tsx
+<Column>
+  <CardTitle source="title" />
+  <ReferenceManyField reference="claims" target="task_id" perPage={2} sort={['id desc']}>
+    <RecordsIterator><Text className="text-xs">Claimed by {'{{who}}'}</Text></RecordsIterator>
+  </ReferenceManyField>
+  <Stat label="Open claims" resource="claims" filter="task_id = {{id}} AND open = true" />
+</Column>
+```
+
+The list page, a board's columns, a row of cards, an embedded list and a map read them so. <gap>A dot's card cannot show its tree's lists and counts because reading them with the dots' records is not implemented.</gap>
+
+The whole card stays one link to its record: its `CardTitle`, stretched over the card, or without one a link named by the display's title for screen readers. The tree's own links and buttons take a press, so `<Action>` runs the view's action on the card's record and a relation's `Field` opens the record it points at. In `/api/meta`, each caller gets the tree without what they cannot read, each `{{name}}`, `{{this.name}}` or `{{@root.name}}` of a field they may not read emptied, read against the record it sits in, such as a listed record inside a `RecordsIterator`, a card block's `sources` narrowed to those they can, and without a `Row`, `Column`, `Box`, `Match`, `Show` or `Switch` left empty; a card left with nothing shows as the default one. `/api/meta` only prunes the trees: it builds none. `defaultCardTree(slots)` from `@protobase/layout` gives the default tree of a display's slots, to start one's own from, and `cardText(tree, record)` one record's card as Markdown, for clients that draw no blocks.
+
+<StoryFrame id="list-page-card-tree--card-tree" title="Tickets as cards drawn from blocks" height={360} />
 
 ### Boards
 
@@ -453,7 +535,7 @@ A bar moves along its row by dragging it, by a long press and drag on a touch sc
 
 ### Card photos
 
-`photos: { resource, field, image, sort? }` names where a card's further photos come from: the records of `resource` whose relation `field` points at the card's record, in `sort` order, each shown by its file field `image`. The card's picture snaps photo by photo as it is swiped on a touch screen, and shows a left and a right arrow while the pointer is over it. The photos come with the list's records, in the same request through the list API's [`photos`](/reference/api/#card-photos), so every card on the page has them from the start, and a map's card too. The card's own `image` comes first and is not shown twice when it is among the photos too, and a card steps through ten pictures at most, its own among them; the arrows wrap around at both ends, dots under the picture mark the photo shown, and a card with no further photos has no arrows. Swiping or pressing an arrow does not open the record; tapping the picture does. In a row that scrolls sideways, as an embedded list shows its cards on a phone, a swipe scrolls the row instead, and the arrows show at all times on a touch screen. A card drawn by a `card` component has no arrows.
+`photos: { resource, field, image, sort? }` names where a card's further photos come from: the records of `resource` whose relation `field` points at the card's record, in `sort` order, each shown by its file field `image`. The card's picture snaps photo by photo as it is swiped on a touch screen, and shows a left and a right arrow while the pointer is over it. The photos come with the list's records, in the same request through the list API's [`photos`](/reference/api/#card-photos), so every card on the page has them from the start, and a map's card too. The card's own `image` comes first and is not shown twice when it is among the photos too, and a card steps through ten pictures at most, its own among them; the arrows wrap around at both ends, dots under the picture mark the photo shown, and a card with no further photos has no arrows. Swiping or pressing an arrow does not open the record; tapping the picture does. In a row that scrolls sideways, as an embedded list shows its cards on a phone, a swipe scrolls the row instead, and the arrows show at all times on a touch screen. A card drawn by a `card` tree or component has no arrows.
 
 ```ts
 d.cards({ image: r.photo, title: r.address }, { photos: { resource: 'listing_photos', field: 'listing_id', image: 'photo', sort: 'position' } })
@@ -608,15 +690,70 @@ Without a layout the record page shows one section with every field the user may
 
 A record opened from a list, by its row or its card, shows the fields the list loaded at once, with placeholders for the others, and takes input once the whole record has loaded; actions, custom components, maps and galleries wait for it. What the page shows is read again whenever the browser tab or window regains focus, as are the lists, unless the record has unsaved changes, which keep the version they were made to.
 
-### Page and card trees
+### The record page as a tree
 
-A view can write its list page, its record page and its cards as trees of blocks:
+The standard record page is a tree of the [record page blocks](/reference/blocks/#record-page-blocks) under a `RecordPage` root, which holds the record, its form while it is edited and the actions on it. Each block draws its part from that state and from the view's config, so `RecordMain` draws the view's `.layout(...)` and `RecordActions` the actions the caller may use. The default page is the title, the form's notices, then the main column beside the sidebar:
 
-- `view.recordPage(tree)` takes a `RecordPage` root holding the record page's blocks, such as `RecordTitle`, `RecordColumns`, `RecordSidebar` and one `RecordMain`. The record's items go in that `RecordMain`, each `l.*` item written as its block: `<RecordSection title="Issue" fields={['title']} />` for `l.section`, `<Related ... />` for `l.related`, and `<RecordTabs><RecordTab title="Notes">...</RecordTab></RecordTabs>` for `l.tab`s. They become the view's layout, which the record page draws as it draws `.layout(...)`, so a view takes its items either here or in `.layout(...)`, never both.
-- `view.listPage(tree)` takes a `ListPage` root holding the list page's blocks, such as `ListHeader`, `ListFilters` and `ListDisplay`, among `Row`, `Column`, `Box`, `Text` and `Link`.
-- `d.cards(fields, { card: tree })` and `d.board(fields, { card: tree })` take a tree of blocks for each card's content, once per record with that record as `@root`, such as `<Column><CardTitle source="title" /><ChipField source="status" /></Column>`. It reads only the record's own fields, its relations' names and its lookups.
+```tsx
+<RecordPage>
+  <RecordTitle />
+  <RecordNotices />
+  <RecordColumns>
+    <RecordMain />
+    <RecordSidebar>
+      <SaveControls />
+      <RecordActions />
+      <RecordSummary />
+      <Timestamps />
+      <IncomingRecords />
+    </RecordSidebar>
+  </RecordColumns>
+</RecordPage>
+```
 
-The server expands the [named trees](/reference/layouts/#named-trees) in each tree and checks it as it starts: a block that does not belong there, a field the resource does not have, a list in a card without its `perPage`, or a count in a card not tied to the card's record stops startup, naming the view and the block. `/meta` serves each tree to every caller, pruned to what they may read, each `{{name}}`, `{{this.name}}` or `{{@root.name}}` of a field they may not read emptied, read against the record it sits in, such as a listed record inside a `RecordsIterator`, and the MCP tool [`page_text`](/reference/mcp/#screens-as-text) reads a list page and a record page from them. <gap>A list page tree, the arrangement around a record page's items and a card tree cannot change how the app draws its pages and cards because drawing them in the app is not implemented.</gap>
+The server makes it once as it starts and serves it in `/api/meta` as the view's `recordPage`, so every client draws the record page from it, pruned for each caller as a card tree is (see [Card trees](#card-trees)); the MCP tool [`page_text`](/reference/mcp/#screens-as-text) reads it as text. `defaultRecordPage()` from `@protobase/layout` gives it.
+
+### Arranging the record page
+
+`.recordPage(tree)` gives the view a standard record page of its own, made of the same blocks in any order and arranged with `Row`, `Column`, `Box`, `Text` and `Link`. The record's items go in its one `RecordMain`, each `l.*` item written as its block with the same options and its fields named as text, and `RecordTabs` holding a `RecordTab` per `l.tab`, the tab shown in the address's `?tab=`:
+
+| Block | Item |
+| --- | --- |
+| `<RecordSection title fields help? helpWhen? presentation? when? />` | `l.section` |
+| `<SidebarFields fields when? />` | `l.sidebar`, shown in the `RecordSummary` |
+| `<Related title ... />` | `l.related` |
+| `<Group title ...>…</Group>` | `l.group` |
+| `<RecordTabs><RecordTab title>…</RecordTab></RecordTabs>` | `l.tab`s |
+| `<RecordMap>`, `<RecordChart>`, `<RecordTrend>`, `<Gallery>`, `<History>`, `<Comments>`, `<RecordThread>`, `<RecordComposer>` | `l.map`, `l.chart`, `l.trend`, `l.gallery`, `l.history`, `l.comments`, `l.thread`, `l.composer` |
+| `<RecordBlocks when?>…</RecordBlocks>` | `l.blocks` of its one child |
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+view<typeof tickets>('tickets').recordPage(
+  <RecordPage>
+    <RecordTitle />
+    <RecordColumns>
+      <RecordMain>
+        <RecordTabs>
+          <RecordTab title="Issue"><RecordSection title="Issue" fields={['title', 'state']} /></RecordTab>
+          <RecordTab title="Notes"><RecordSection title="Notes" fields={['notes']} /></RecordTab>
+        </RecordTabs>
+        <SidebarFields fields={['state']} />
+      </RecordMain>
+      <RecordSidebar>
+        <RecordSummary />
+        <RecordActions />
+      </RecordSidebar>
+    </RecordColumns>
+  </RecordPage>,
+)
+```
+
+The items become the view's layout, built by `l.*`, so they are checked, pruned for each caller and read as `.layout(...)` is, and `/api/meta` serves the tree with an empty `RecordMain`, which draws them. A view writes them either there or in `.layout(...)`; with an empty `RecordMain` it draws `.layout(...)`, and a `<RecordPage />` with no children draws the default page. A [named tree](/reference/layouts/#named-trees) of record blocks is used as any element is, but not in place of an item.
+
+The server checks the tree as it starts and refuses to start on a root that is not `RecordPage`, a second `RecordMain`, a record item outside the `RecordMain`, a record page block outside a record page, any other block or a custom component, or a class that makes an element scroll inside, since the page itself scrolls.
+
+<StoryFrame id="record-page-page-tree--arranged" title="The Summary above the actions and the sections on tabs" height={520} />
 
 <gap>A named tree cannot hold a `RecordMain` or the record's items because the view takes the items out as its layout when the config loads, before named trees are expanded.</gap> Write the `RecordMain` and its items in the record page's own tree, or the items in `.layout(...)`; a named tree can arrange what sits beside the `RecordMain`, such as the title and the actions.
 
@@ -1129,6 +1266,10 @@ The real estate example lists who a unit is let to (the primary tenant and co-si
 When `resource` is ordered by hand within the record on the page (`.position(..., { within })` names `field`), the section has a **Reorder** button that puts its records in order by dragging them; see [Reordering by hand](#reordering-by-hand).
 
 Every name is checked when the config loads. In `/meta` a caller who cannot read a resource the section names, or a field its filter or sort uses, does not get the section, and columns they cannot read are left out; the rows come from the list API with the caller's token, so row filters apply as everywhere else.
+
+A related section that lists the records pointing at this record's key starts its read as the page opens, in one wave with the record's own read, as do its count, History and Comments: those of the tab the address shows and of the open groups, and the counts a closed group shows. A section with `from` matches a field of the record, so it reads once the record has loaded, and so do record lines.
+
+<StoryFrame id="record-page-reads--one-wave" title="Related records, history and comments read with the record" height={520} />
 
 #### Related records as cards
 

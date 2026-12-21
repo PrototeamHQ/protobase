@@ -9,7 +9,8 @@ import { useAdminMeta } from '../meta-gate'
 import { frameFor, useScopeStack, type LayoutRecord } from './record-scope'
 
 export type PathValue =
-  | { state: 'ready'; value: unknown; field: FieldModel; model: ResourceModel }
+  /** `label` names the record a relation of the record's own points at, when the read that gave the record named it. */
+  | { state: 'ready'; value: unknown; field: FieldModel; model: ResourceModel; label?: string }
   | { state: 'loading' }
   | { state: 'missing' }
 
@@ -43,7 +44,10 @@ const pathQuery = (client: Client, queryClient: QueryClient, scope: LayoutRecord
 const valueOf = (scope: LayoutRecord | undefined, steps: PathStep[], query: { isPending: boolean; data: unknown }): PathValue => {
   const last = steps.at(-1)
   if (!scope || !last) return { state: 'missing' }
-  if (steps.length === 1) return { state: 'ready', value: scope.record[last.field.name], field: last.field, model: last.model }
+  if (steps.length === 1) {
+    const label = scope.labels?.[last.field.name]
+    return { state: 'ready', value: scope.record[last.field.name], field: last.field, model: last.model, ...(label !== undefined && { label }) }
+  }
   if (query.isPending) return { state: 'loading' }
   return { state: 'ready', value: query.data ?? null, field: last.field, model: last.model }
 }

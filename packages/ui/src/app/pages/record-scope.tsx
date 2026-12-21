@@ -15,6 +15,8 @@ export type LayoutRecord = {
   permissions?: RecordPermissions
   /** Whether it came from the page's planned read, so the reads planned inside it hold its rows. */
   planned?: boolean
+  /** The names of the records its relations point at, by field, when the read that gave it named them, as a list's does. */
+  labels?: Record<string, string>
 }
 
 /** An item of an `ArrayField`'s JSON list, which no model describes: an object read by key, or a text read as `this`. */

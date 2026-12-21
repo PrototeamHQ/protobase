@@ -17,7 +17,7 @@ export const ReferenceArrayFieldBlock = ({ node, at, children }: BlockProps) => 
   const planned = usePlanned(at)
   if (!model) return null
   return (
-    <RelatedList model={model} {...referenceArrayRead(props, model.primaryKey[0]!, lookup)} more={false} empty={props.empty} {...(planned && { planned })}>
+    <RelatedList model={model} {...referenceArrayRead(props, model.primaryKey[0]!, lookup)} more={false} empty={props.empty} {...(planned && { planned })} block={{ node, at }}>
       {children}
     </RelatedList>
   )
