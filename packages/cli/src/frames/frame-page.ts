@@ -3,10 +3,11 @@ export type BuiltFrame = { script: string; styles: string }
 
 // Text inside an inline script or style element ends it at `</script` or `</style`, whatever the language around it says,
 // and a script's `<!--` followed later by `<script` keeps the parser from ever ending it: each is written escaped, as
-// the HTML standard advises, which reads the same in a string or regular expression of the script
+// the HTML standard advises: `<\/` and `\x3C!--`, which read the same in a string and in a regular expression of the
+// script, one with the `u` or `v` flag included
 const inline = (text: string, tag: 'script' | 'style') => {
   const closed = text.replace(new RegExp(`</${tag}`, 'gi'), `<\\/${tag}`)
-  return tag === 'script' ? closed.replace(/<!--/g, '<\\!--') : closed
+  return tag === 'script' ? closed.replace(/<!--/g, '\\x3C!--') : closed
 }
 
 /**

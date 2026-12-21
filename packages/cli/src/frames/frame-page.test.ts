@@ -11,9 +11,12 @@ describe('framePage', () => {
 
   it("escapes a script's <!--, which with a later <script would keep the script from ending", () => {
     const page = framePage('SpendMap', { script: 'const a = "<!--"; const b = "<script>"', styles: '' })
-    expect(page).toContain('<script type="module">const a = "<\\!--"; const b = "<script>"</script>')
-    // What the browser runs reads as written
-    expect(new Function('return "<\\!--"')()).toBe('<!--')
+    expect(page).toContain('<script type="module">const a = "\\x3C!--"; const b = "<script>"</script>')
+    // What the browser runs reads as written, in a string and in a regular expression with the `u` flag alike
+    expect(new Function('return "\\x3C!--"')()).toBe('<!--')
+    const escaped = framePage('SpendMap', { script: 'export const comment = /<!--[\\s\\S]*?-->/u', styles: '' })
+    const source = escaped.slice(escaped.indexOf('/\\x3C'), escaped.indexOf('-->/u') + 5)
+    expect(new Function(`return ${source}`)().test('<!-- note -->')).toBe(true)
   })
 
   it('leaves out an empty stylesheet', () => {
