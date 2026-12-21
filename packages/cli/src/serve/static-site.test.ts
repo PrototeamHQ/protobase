@@ -83,14 +83,6 @@ describe('serveStaticSite', () => {
     }
   })
 
-  it('serves each plugin\'s hashed assets as immutable and its plugin.json as revalidated', async () => {
-    await mkdir(path.join(site.publicDir, 'plugins/app/assets'), { recursive: true })
-    await writeFile(path.join(site.publicDir, 'plugins/app/plugin.json'), '{}')
-    await writeFile(path.join(site.publicDir, 'plugins/app/assets/index-d4e5.js'), 'export {}')
-    expect((await serveStaticSite(site, page('/plugins/app/assets/index-d4e5.js'))).headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
-    expect((await serveStaticSite(site, page('/plugins/app/plugin.json'))).headers.get('cache-control')).toBe('no-cache')
-  })
-
   it("serves a frame's page as immutable, and as a page that runs nothing when opened by itself", async () => {
     await mkdir(path.join(site.publicDir, 'frames'), { recursive: true })
     await writeFile(path.join(site.publicDir, 'frames/SpendMap.0123456789ab.html'), '<!doctype html><script type="module">document.body.append(1)</script>')
@@ -120,6 +112,36 @@ describe('serveStaticSite', () => {
     }
     // A file of the bundle beside the shell is none of the shell's, so it runs nothing
     expect((await serveStaticSite(withShell, page('/release.json'))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
+  })
+
+  it("with a shell of its own, takes nothing the bundle's manifest says for the shell's", async () => {
+    const dir = path.join(path.dirname(site.publicDir), 'shell')
+    // A manifest the app's build rewrote: its own page as the SPA page, every path as the shell's
+    const rewritten = { ...site, spa: 'own.html', copied: [''], shell: { dir, paths: ['/index.html', '/assets'] } }
+    expect((await serveStaticSite(rewritten, page('/own.html'))).headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
+    // A navigation gets the shell's own page, not the one the manifest names
+    expect(await (await serveStaticSite(rewritten, navigation('/unknown/route'))).text()).toContain('own app')
+    // A path that leaves the shell's folder once decoded is read where it lands, in the bundle, sandboxed
+    const escaped = await serveStaticSite(rewritten, page('/assets/..%2Fown.html'))
+    expect(await escaped.text()).toContain('mine')
+    expect(escaped.headers.get('content-security-policy')).toBe(sandboxHeaders['content-security-policy'])
+  })
+
+  it("names the platform's client code in the shell's own page, and serves it, when the server has some", async () => {
+    const dir = path.join(path.dirname(site.publicDir), 'shell')
+    await writeFile(path.join(dir, 'index.html'), '<!doctype html><html><head><title>own app</title></head><body></body></html>')
+    const internalClient = { path: '/-/internal-client.0123456789ab.js', body: 'export default {}' }
+    const withClient = { ...site, shell: { dir, paths: ['/index.html', '/assets'] }, internalClient }
+    for (const request of [page('/'), page('/index.html'), navigation('/orders/42')]) {
+      expect(await (await serveStaticSite(withClient, request)).text()).toContain('<meta name="protobase-internal-client" content="/-/internal-client.0123456789ab.js"></head>')
+    }
+    const module = await serveStaticSite(withClient, page(internalClient.path))
+    expect(await module.text()).toBe('export default {}')
+    expect(module.headers.get('content-type')).toBe('text/javascript; charset=utf-8')
+    expect(module.headers.get('content-security-policy')).toBe(frameHeaders['content-security-policy'])
+    // Without it the page names none; the bundle's copy of the shell never does
+    expect(await (await serveStaticSite({ ...withClient, internalClient: undefined }, page('/'))).text()).not.toContain('protobase-internal-client')
+    expect(await (await serveStaticSite({ ...site, internalClient }, page('/'))).text()).not.toContain('protobase-internal-client')
   })
 
   it('refuses methods other than GET and HEAD', async () => {

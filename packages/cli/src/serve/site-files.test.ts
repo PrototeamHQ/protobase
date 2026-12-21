@@ -12,7 +12,7 @@ describe('siteFiles', () => {
   }
   beforeAll(async () => {
     root = await mkdtemp(path.join(tmpdir(), 'protobase-site-files-'))
-    for (const file of ['public/index.html', 'public/assets/old-1.js', 'public/plugins/app/plugin.json', 'shell/index.html', 'shell/assets/new-2.js', 'shell/protobase.shell.json']) await write(file)
+    for (const file of ['public/index.html', 'public/assets/old-1.js', 'public/protobase.theme.css', 'shell/index.html', 'shell/assets/new-2.js', 'shell/protobase.shell.json']) await write(file)
   })
   afterAll(() => rm(root, { recursive: true, force: true }))
 
@@ -22,7 +22,7 @@ describe('siteFiles', () => {
     expect(await hrefs(siteFiles({ publicDir: path.join(root, 'public'), spa: 'index.html' }))).toEqual([
       ['assets/old-1.js', 'public/assets/old-1.js'],
       ['index.html', 'public/index.html'],
-      ['plugins/app/plugin.json', 'public/plugins/app/plugin.json'],
+      ['protobase.theme.css', 'public/protobase.theme.css'],
     ])
   })
 
@@ -31,7 +31,7 @@ describe('siteFiles', () => {
     expect(await hrefs(siteFiles({ publicDir: path.join(root, 'public'), spa: 'index.html', shell }))).toEqual([
       ['assets/new-2.js', 'shell/assets/new-2.js'],
       ['index.html', 'shell/index.html'],
-      ['plugins/app/plugin.json', 'public/plugins/app/plugin.json'],
+      ['protobase.theme.css', 'public/protobase.theme.css'],
     ])
   })
 })

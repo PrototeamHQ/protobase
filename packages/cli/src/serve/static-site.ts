@@ -3,6 +3,7 @@ import path from 'node:path'
 import { getMimeType } from 'hono/utils/mime'
 import { faviconIcoFile, faviconIcoPath } from '../build/favicon-ico'
 import { framesFolder } from '../frames/frames-folder'
+import { withInternalClient, type InternalClientModule } from './host-internal-client'
 
 export type StaticSite = {
   // Absolute folder with index.html and assets/.
@@ -14,6 +15,8 @@ export type StaticSite = {
   shell?: { dir: string; paths: string[] }
   // Without a shell of its own, the URL paths of the copy of the shell in publicDir, the manifest's `shell.paths`
   copied?: string[]
+  // The hosting platform's own client code for the app, which the page of a shell of the server's own names
+  internalClient?: InternalClientModule
 }
 
 const missing = ['ENOENT', 'ENOTDIR']
@@ -33,11 +36,17 @@ const decodePath = (pathname: string) => {
   }
 }
 
-// The file a URL path names inside publicDir, a folder meaning its index.html; nothing outside publicDir.
-const fileFor = async (publicDir: string, pathname: string) => {
+// A URL path as the file it names reads it: decoded, `.` and `..` resolved, so `/assets/..%2Fown.html` is `/own.html`
+// for every test of it, not only for the file found
+const sitePath = (pathname: string) => {
   const decoded = decodePath(pathname)
   if (decoded === undefined || decoded.includes('\0')) return undefined
-  const file = path.join(publicDir, decoded)
+  return path.posix.normalize(decoded)
+}
+
+// The file a site path names inside publicDir, a folder meaning its index.html; nothing outside publicDir.
+const fileFor = async (publicDir: string, pathname: string) => {
+  const file = path.join(publicDir, pathname)
   if (file !== publicDir && !file.startsWith(`${publicDir}${path.sep}`)) return undefined
   const info = await statOrUndefined(file)
   if (info?.isFile()) return file
@@ -78,11 +87,15 @@ export const framePageHeaders = { 'content-security-policy': "sandbox; default-s
  */
 export const sandboxHeaders = { 'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' } as const
 
-/** Whether the URL path `pathname` of the site is one of the shell's own files, which alone run script. */
-export const isShellFile = ({ shell, copied = [], spa }: StaticSite, pathname: string) => isUnder(shell?.paths ?? copied, pathname) || pathname === `/${spa}`
+/**
+ * Whether a site path, read from `root`, is one of the shell's own files, which alone run script. With a shell of the
+ * server's own, only what is read from its folder is: what the bundle's manifest says counts for nothing, as the app's
+ * build writes the manifest. Without one, the bundle's copy of the shell is served, by the manifest's paths.
+ */
+export const isShellFile = ({ shell, copied = [], spa }: StaticSite, root: string, pathname: string) => (shell ? root === shell.dir : pathname === '/' || isUnder(copied, pathname) || pathname === `/${spa}`)
 
-const fileResponse = async (root: string, file: string, shellFile: boolean) =>
-  new Response(await readFile(file), {
+const fileResponse = async (root: string, file: string, shellFile: boolean, body?: string) =>
+  new Response(body ?? (await readFile(file)), {
     headers: {
       'content-type': getMimeType(file) ?? 'application/octet-stream',
       'cache-control': cacheControl(root, file),
@@ -99,19 +112,34 @@ const isUnder = (paths: readonly string[], pathname: string) => paths.some((pref
 /** The folder the site serves the URL path `pathname` from: its own shell's, for the shell's paths and the root, else publicDir. */
 export const siteRoot = ({ publicDir, shell }: StaticSite, pathname: string) => (shell && (pathname === '/' || isUnder(shell.paths, pathname)) ? shell.dir : publicDir)
 
+// The page of a shell of the server's own, naming the platform's client code when the server has some for the app
+const shellPage = async (site: StaticSite, shellDir: string) => {
+  const page = path.join(shellDir, shellPageFile)
+  if (!site.internalClient) return fileResponse(shellDir, page, true)
+  return fileResponse(shellDir, page, true, withInternalClient(await readFile(page, 'utf8'), site.internalClient))
+}
+
+// The platform's client code, a script of the app's own origin as the shell's are
+const internalClientResponse = (module: InternalClientModule) =>
+  new Response(module.body, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', ...frameHeaders } })
+
+/** The page of a shell of the server's own, which its root and every navigation answer. */
+const shellPageFile = 'index.html'
+
 // A built UI as a host serves it: the file a GET or HEAD names, `/favicon.ico` the app's icon (see `faviconIcoFile`),
-// else the SPA page for a navigation, else 404. With a shell of its own, the shell's paths and the SPA page come from it.
+// else the SPA page for a navigation, else 404. With a shell of its own, the shell's paths and its own page come from it.
 export const serveStaticSite = async (site: StaticSite, request: Request) => {
-  const { publicDir, spa, shell } = site
+  const { publicDir, spa, shell, internalClient } = site
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
-  const pathname = new URL(request.url).pathname
-  const appDir = shell?.dir ?? publicDir
+  const pathname = sitePath(new URL(request.url).pathname)
+  if (pathname === undefined) return new Response('Not Found', { status: 404 })
+  if (shell && internalClient && pathname === internalClient.path) return internalClientResponse(internalClient)
   const icon = pathname === faviconIcoPath ? faviconIcoFile(publicDir) : undefined
   if (icon) return fileResponse(publicDir, icon, false)
   const root = siteRoot(site, pathname)
   const file = await fileFor(root, pathname)
-  // The root is the shell's page; any other file is the shell's when it lies under the shell's own paths
-  if (file) return fileResponse(root, file, pathname === '/' || isShellFile(site, pathname))
-  if (isNavigation(request)) return fileResponse(appDir, path.join(appDir, spa), true)
-  return new Response('Not Found', { status: 404 })
+  if (shell && file === path.join(shell.dir, shellPageFile)) return shellPage(site, shell.dir)
+  if (file) return fileResponse(root, file, isShellFile(site, root, pathname))
+  if (!isNavigation(request)) return new Response('Not Found', { status: 404 })
+  return shell ? shellPage(site, shell.dir) : fileResponse(publicDir, path.join(publicDir, spa), true)
 }

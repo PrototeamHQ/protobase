@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import path from 'node:path'
-import { Command, InvalidArgumentError, Option } from 'commander'
+import { Command, InvalidArgumentError } from 'commander'
 import { registerBuckets } from './buckets/register'
 import { registerEffects } from './effects/register'
 import { databaseCommands, readsDatabaseUrl, stopOnEnd, useProjectPostgres } from './db/command-database'
@@ -181,11 +181,9 @@ program
   .description("Build the admin app every bundle shares, as @protobase/ui's package and the protobase image ship it")
   .argument('<out>', 'output folder')
   .option('--source-maps <dir>', 'end each script with a //# debugId= comment and write its source map, carrying the same id, to this folder')
-  .addOption(new Option('--internal-client <file>').hideHelp())
   .action(async (outDir: string, opts) => {
-    const [{ buildShell }, { internalClientFile }] = await Promise.all([import('./build/shell'), import('./build/internal-client')])
-    const internalClient = opts.internalClient === undefined ? undefined : internalClientFile(opts.internalClient)
-    const shell = await buildShell(path.resolve(outDir), opts.sourceMaps && path.resolve(opts.sourceMaps), internalClient)
+    const { buildShell } = await import('./build/shell')
+    const shell = await buildShell(path.resolve(outDir), opts.sourceMaps && path.resolve(opts.sourceMaps))
     out(`built ${outDir}: the shell of Protobase ${shell.protobase}\n`)
   })
 
@@ -205,13 +203,13 @@ program
   .description('Serve a bundle written by `protobase build` until SIGTERM or SIGINT: a folder as a host serves it, a config module as its API alone')
   .argument('<bundle>', 'the bundle folder, e.g. dist, or its dist/protobase.config.js')
   .action(async (bundle: string) => {
-    loadNearestEnvFile(process.cwd())
+    const envFile = loadNearestEnvFile(process.cwd())
     warn(placeholderSecretWarning(process.env))
     // Under Bun the bundle gets the CLI's own host modules, as the runtime image gives them; under Node they resolve
     // from the node_modules next to the bundle.
     const { provideHostModules } = await import('./serve/host-modules')
     provideHostModules()
-    if (statSync(bundle).isDirectory()) await (await import('./serve/serve-dir')).serveBundleDir(bundle, process.env, out)
+    if (statSync(bundle).isDirectory()) await (await import('./serve/serve-dir')).serveBundleDir(bundle, process.env, out, { cwd: process.cwd(), ...(envFile && { envFile }) })
     else await (await import('./serve/serve-bundle')).serveBundle(bundle, process.env, out)
   })
 

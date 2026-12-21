@@ -7,7 +7,6 @@ import { bundledImports, bundledPackageDirs } from '../project/bundled-imports'
 import { extensionImports, type Extension } from '../project/extensions'
 import { faviconLink } from '../project/favicon-link'
 import { themeLink } from '../project/theme-link'
-import { internalClientPlugin } from '../build/internal-client'
 import { frameHeaders } from '../serve/static-site'
 import { projectPackages } from '../version/project-packages'
 import { devHost } from './loopback'
@@ -78,7 +77,6 @@ export const createAppServer = (options: AppServerOptions, plugins: Plugin[]) =>
     plugins: [
       ...plugins,
       // The dev server bundles no client code of the hosting platform's
-      internalClientPlugin(),
       themeLink(options.projectDir),
       faviconLink(options.projectDir),
       ...(bundled ? [bundledImports(projectDirs)] : []),

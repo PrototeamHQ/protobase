@@ -7,8 +7,8 @@ import { browserLocale } from '../locale/active-locale'
 import { loadTexts } from '../locale/messages'
 import { cachedMeta } from '../data/start-cache/cached-meta'
 import { openStartCache } from '../data/start-cache/open-start-cache'
-import internalClient from 'virtual:protobase-internal-client'
 import { InternalClientProvider } from '../internal/internal-client'
+import { loadInternalClient } from '../internal/load-internal-client'
 import { App } from './app'
 import { preloadPages } from './lazy-routes'
 import { judgesFirstFrame, showFirstFrame } from './first-frame'
@@ -42,13 +42,20 @@ const texts = loadTexts(locale).catch(() => undefined)
 // The first render already has what the app showed last time, read from the start cache. Nothing in that frame waits
 // on code: the texts of the languages it may be in are loaded first, and, when the cache holds a page to draw, the
 // pages' code too.
+// The hosting platform's own client code, when the server names it in this page. One that does not load is reported
+// as any error of the page is, and the app starts without it.
+const internalClient = loadInternalClient(document, window.location.origin).catch((error: unknown) => {
+  window.reportError(error)
+  return {}
+})
+
 void openStartCache().then(async (startCache) => {
   const meta = cachedMeta(startCache)
-  await Promise.all([texts, ...(meta?.locale ? [loadTexts(meta.locale).catch(() => undefined)] : []), ...(meta ? [preloadPages()] : [])])
+  const [platform] = await Promise.all([internalClient, texts, ...(meta?.locale ? [loadTexts(meta.locale).catch(() => undefined)] : []), ...(meta ? [preloadPages()] : [])])
   const app = (
     <StrictMode>
-      {/* The client code the build bundled into the shell, an empty module unless the hosting platform named one */}
-      <InternalClientProvider value={internalClient}>
+      {/* The hosting platform's own client code, none unless the server named it */}
+      <InternalClientProvider value={platform}>
         <App baseUrl={`${pageApiOrigin() ?? ''}/api/v1`} socketOrigin={pageSocketOrigin()} locale={locale} nativeBridge={nativeBridge} startCache={startCache} />
       </InternalClientProvider>
     </StrictMode>

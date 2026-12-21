@@ -18,8 +18,7 @@ export default defineConfig({
   fixedExtension: false,
   platform: 'neutral',
   dts: true,
-  // The shell's build resolves its virtual modules (`virtual:protobase-internal-client`)
-  deps: { neverBundle: [/\.css$/, /^virtual:/] },
+  deps: { neverBundle: [/\.css$/] },
   copy: [
     { from: 'src/styles.css', to: 'dist' },
     { from: 'src/frame.css', to: 'dist' },

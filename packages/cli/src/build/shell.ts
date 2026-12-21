@@ -16,7 +16,6 @@ import { moveSourceMaps } from './source-maps'
 import { shellCodeSplitting } from './shell-chunks'
 import { pinnedNative } from '../mobile/pinned-packages'
 import { firstPartyCode } from './first-party-code'
-import { internalClientPlugin } from './internal-client'
 
 /** What a shell folder holds beside its files: the `ShellManifest`. */
 export const shellManifestFile = 'protobase.shell.json'
@@ -53,9 +52,8 @@ const shellIdentity = async (): Promise<BundleShell> => {
  * any deep link. It calls /api on its own origin, draws the project from what `/meta` serves, and links the project's theme at /protobase.theme.css and its favicon at /protobase.favicon.svg, and registers its service worker. With `sourceMapsDir`, each script ends with a `//# debugId=` comment
  * and names no map, and its source map, carrying the same debug id, goes to the same place under `sourceMapsDir`. The
  * start loads react, vendor and app chunks and the pages load lazily (./shell-chunks), so an update mostly downloads only the app's code.
- * With `internalClient`, the module of the hosting platform's own client code is bundled in (./internal-client).
  */
-export const buildShell = async (outDir: string, sourceMapsDir?: string, internalClient?: string) => {
+export const buildShell = async (outDir: string, sourceMapsDir?: string) => {
   const sourceMaps = sourceMapsDir !== undefined
   // Vite builds for a NODE_ENV that is already set (vitest sets `test`, a .env may set `development`), and React then
   // ships its development build; the shell is always a production build.
@@ -68,7 +66,7 @@ export const buildShell = async (outDir: string, sourceMapsDir?: string, interna
     mode: 'production',
     publicDir: false,
     logLevel: 'warn',
-    plugins: [internalClientPlugin(internalClient), themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
+    plugins: [themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
     // Web workers are builds of their own, which take the source maps from `build` but not the output's debug ids.
     worker: { rolldownOptions: { output: { sourcemapDebugIds: sourceMaps } } },
     build: { outDir, emptyOutDir: true, chunkSizeWarningLimit: 4096, sourcemap: sourceMaps && 'hidden', rolldownOptions: { output: { sourcemapDebugIds: sourceMaps, codeSplitting: shellCodeSplitting } } },
