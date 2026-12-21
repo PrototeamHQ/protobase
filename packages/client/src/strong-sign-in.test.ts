@@ -11,8 +11,7 @@ describe('strongSignInAt', () => {
     expect(await strongSignInAt(answering({ at: '2026-08-01T09:00:00.000Z', age: 120_000 }), now)()).toBe('2026-08-01T09:05:00.000Z')
   })
 
-  it('takes the time as given from a server that answers no age, and null without a sign-in', async () => {
-    expect(await strongSignInAt(answering({ at: '2026-08-01T09:00:00.000Z' }))()).toBe('2026-08-01T09:00:00.000Z')
+  it('is null without a sign-in', async () => {
     expect(await strongSignInAt(answering({ at: null }))()).toBeNull()
   })
 })

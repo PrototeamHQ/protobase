@@ -9,7 +9,7 @@ import type { Transport } from './transport'
 export const strongSignInAt =
   (send: Transport, now: () => number = Date.now) =>
   async (): Promise<string | null> => {
-    const { at, age } = (await (await send({ method: 'GET', path: strongSignInPath(''), system: true })).json()) as { at: string | null; age?: number }
-    if (at === null) return null
-    return typeof age === 'number' ? new Date(now() - age).toISOString() : at
+    const answer = (await (await send({ method: 'GET', path: strongSignInPath(''), system: true })).json()) as { at: null } | { at: string; age: number }
+    if (answer.at === null) return null
+    return new Date(now() - answer.age).toISOString()
   }
