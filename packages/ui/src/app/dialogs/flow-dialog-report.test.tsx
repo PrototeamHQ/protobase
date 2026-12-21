@@ -4,7 +4,7 @@ import { ApiError } from '@protobase/client'
 import { Dialog, Input } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { FlowEnded } from './flow-ended'
-import { mount, press, type } from './flow-dialog-harness'
+import { mount, press, type } from '../testing/flow-dialog-harness'
 
 const reported = vi.hoisted(() => [] as unknown[])
 vi.mock('../error-reporting', async (actual) => ({ ...(await actual<object>()), reportError: (error: unknown) => reported.push(error) }))

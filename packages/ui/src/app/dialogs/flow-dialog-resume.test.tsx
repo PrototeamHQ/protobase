@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@protobase/client'
 import { Dialog, Input, Text } from '@protobase/layout'
 import type { CallStep, FlowAnswers } from './flow-steps'
-import { flow, mount, press, type } from './flow-dialog-harness'
+import { flow, mount, press, type } from '../testing/flow-dialog-harness'
 import { markRefusedAt } from './refused-calls'
 
 // The person confirms it's them at once

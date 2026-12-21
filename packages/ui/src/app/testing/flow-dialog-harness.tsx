@@ -8,8 +8,8 @@ import type { ActionModel } from '@protobase/schema'
 import { ClientProvider } from '../../data/api-provider'
 import { MetaContext } from '../../data/meta-context'
 import { ToastProvider } from '../../toasts'
-import type { CallStep, FlowAnswers } from './flow-steps'
-import { FlowDialog } from './flow-dialog'
+import type { CallStep, FlowAnswers } from '../dialogs/flow-steps'
+import { FlowDialog } from '../dialogs/flow-dialog'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 window.matchMedia ??= ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never

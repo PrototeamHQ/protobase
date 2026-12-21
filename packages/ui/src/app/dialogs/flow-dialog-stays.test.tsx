@@ -3,7 +3,7 @@ import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Dialog, Input } from '@protobase/layout'
 import type { CallStep, FlowAnswers } from './flow-steps'
-import { flow, mount, settle, type } from './flow-dialog-harness'
+import { flow, mount, settle, type } from '../testing/flow-dialog-harness'
 
 describe('a flow dialog that stays open on what its calls answered', () => {
   beforeEach(() => {

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Dialog, Input } from '@protobase/layout'
 import type { CallStep, FlowAnswers } from './flow-steps'
-import { flow, mount, press, type } from './flow-dialog-harness'
+import { flow, mount, press, type } from '../testing/flow-dialog-harness'
 
 type Sent = { call: string; form: Record<string, unknown> }
 
