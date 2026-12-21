@@ -27,7 +27,8 @@ export const useFrameNavigate = () => {
     href: (destination: FrameDestination) => {
       const to = followed(destination)
       if (!to) return
-      return to.kind === 'href' ? to.href : new URL(href(to.to), window.location.href).href
+      // In the browser's own form, as an anchor reports its `href`, so the frame finds the link it clicks by it
+      return new URL(to.kind === 'href' ? to.href : href(to.to), window.location.href).href
     },
   }
 }
