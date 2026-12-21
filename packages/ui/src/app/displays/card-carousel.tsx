@@ -6,6 +6,8 @@ import { CardImageFrame, CardPhoto } from './card-image'
 import { cardPhotoList } from './card-photos'
 
 type CardCarouselProps = {
+  /** Whether it shows its arrows and dots, as while the card's picture draws; true by default. */
+  controls?: boolean
   /** The record's photos, as its list loaded them. */
   photos: readonly unknown[]
   /** The card's own image, shown first. */
@@ -23,7 +25,7 @@ type CardCarouselProps = {
  * so a tap opens the record and a swipe does not; the arrows sit over it, beside the card in the document, so pressing
  * one does not open the record either. The card's list item must be `relative group/card`.
  */
-export const CardCarousel = ({ photos, cover, swipe = true, children }: CardCarouselProps) => {
+export const CardCarousel = ({ photos, cover, swipe = true, controls = true, children }: CardCarouselProps) => {
   const list = cardPhotoList(cover, photos)
   const carousel = useCarousel(list.length)
 
@@ -36,13 +38,13 @@ export const CardCarousel = ({ photos, cover, swipe = true, children }: CardCaro
   return (
     <>
       {children(picture)}
-      <CarouselControls
+      {controls && <CarouselControls
         carousel={carousel}
         count={list.length}
         swipe={swipe}
         reveal="group-has-[[data-card-photos]:hover]/card:opacity-100"
         className="inset-x-px top-px aspect-[4/3]"
-      />
+      />}
     </>
   )
 }

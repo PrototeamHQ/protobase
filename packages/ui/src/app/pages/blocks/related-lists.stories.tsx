@@ -140,3 +140,78 @@ export const Checks: StoryObj = {
     expect(reads).toContain('list task_claims')
   },
 }
+
+// The claims of a task one page at a time, each with its steps: the claims of a later page read their steps together
+
+const paged = page(
+  'claims',
+  Page({
+    title: 'Claims',
+    children: RecordCard({
+      resource: 'tasks',
+      recordKey: '1',
+      children: ReferenceManyField({
+        reference: 'task_claims',
+        target: 'task_id',
+        sort: ['claimed_at asc'],
+        perPage: 1,
+        pagination: 'more',
+        children: RecordsIterator({
+          children: Card({
+            title: 'Claim {{id}}',
+            children: ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps yet', children: RecordsIterator({ children: Field({ source: 'name', label: false }) }) }),
+          }),
+        }),
+      }),
+    }),
+  }),
+)
+
+const pagedRows = () => ({
+  ...rows(),
+  task_claims: [...rows().task_claims, { id: 12, task_id: 1, worker_id: 3, claimed_at: '2026-11-03T09:00:00Z', status: 'done' }],
+  claim_steps: [...rows().claim_steps, { id: 3, claim_id: 11, name: 'Test' }, { id: 4, claim_id: 12, name: 'Ship' }],
+})
+
+/** The filters the steps were listed with, so a play can tell a read per page from a read per claim. */
+let stepReads: string[] = []
+
+const Claims = () => {
+  const [client] = useState(() => {
+    stepReads = []
+    const api = fakeApi({ resources: [tasks.toModel(), workers.toModel(), claims.toModel(), steps.toModel()], views: views.map((entry) => entry.toModel()), pages: [paged.toModel()], rows: pagedRows() })
+    const list: Client['list'] = (name, params) => {
+      if (name === 'claim_steps') stepReads.push(String(params?.filter))
+      return api.client.list(name, params)
+    }
+    return { ...api.client, list } as Client
+  })
+  return (
+    <div className="min-h-screen">
+      <App client={client} auth={session} initialUrl="/claims" />
+    </div>
+  )
+}
+
+export const LaterPages: StoryObj = { name: 'Claims one page at a time, each with its steps', render: () => <Claims /> }
+
+/** Each claim of a later page shows its own steps, read once for its page with the claims' keys, never once per claim. */
+export const LaterPagesChecks: StoryObj = {
+  ...LaterPages,
+  name: 'Claims one page at a time, each with its steps (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await within(await canvas.findByRole('region', { name: 'Claim 10' })).findByText('Build')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Load more' }))
+    expect(await within(await canvas.findByRole('region', { name: 'Claim 11' })).findByText('Test')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Load more' }))
+    expect(await within(await canvas.findByRole('region', { name: 'Claim 12' })).findByText('Ship')).toBeVisible()
+    expect(within(canvas.getByRole('region', { name: 'Claim 10' })).getByText('Plan')).toBeVisible()
+    // The page's plan read the first claim's steps; each page the list read itself read its claims' steps at once
+    const own = stepReads.filter((filter) => filter.startsWith('in(claim_id'))
+    expect(own.length).toBeGreaterThan(0)
+    expect(stepReads.filter((filter) => /^claim_id = /.test(filter))).toEqual([])
+    expect(stepReads.length).toBeLessThanOrEqual(1 + 3)
+  },
+}

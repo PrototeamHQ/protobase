@@ -3,6 +3,8 @@ title: Record pages
 description: The page of one record, with its sections, related records, galleries, charts and editing.
 ---
 
+- [Record page tree](/reference/ui-config/#the-record-page-as-a-tree): The record page is a tree of record blocks, such as the title, the main column and the sidebar, served with the app's config so every client draws it the same way.
+- [Arranged record pages](/reference/ui-config/#arranging-the-record-page): A view arranges its record page from the same blocks, such as the Summary above the actions or its sections on tabs, writing each item as a block.
 - [Record page layout](/reference/ui-config/#the-record-page): Sections, a summary sidebar, related tables, maps, charts, trends, galleries, history, comments, conversations and your own components.
 - [Full-width record pages](/reference/ui-config/#page-width): A view's record pages and create form fill the whole area beside the sidebar instead of a centred column, with the sidebar cards still beside the sections.
 - [Focus pages](/reference/ui-config/#focus-pages): A record whose page is one big surface, such as a graph or a board, fills the page under a thin bar with its Save, actions and panels, its form a link away.
@@ -30,6 +32,7 @@ description: The page of one record, with its sections, related records, galleri
 - [Conditional sections](/reference/ui-config/#form-and-read-view): Sections and fields show only while editing, only while reading, or only when a condition on the record holds.
 - [Galleries](/reference/ui-config/#galleries): A record's photos show as tiles that open a full-screen lightbox, with keyboard and swipe navigation.
 - [Related records](/reference/ui-config/#related-records): Every record page shows how many records point at it, and can list related records, also through a join resource, as a table, another display or cards with buttons, each row or card with a button to an address its fields name.
+- [Related reads in one wave](/reference/ui-config/#related-records): A record page reads its related records, their counts, history and comments together with the record, rather than once the record has loaded.
 - [Compact related cards](/reference/ui-config/#compact-related-cards): Related records can show as compact cards, coloured by a field.
 - [Counts in headings](/reference/ui-config/#counts-in-headings): Related lists can show their count in the heading.
 - [Group help lines](/reference/ui-config/#groups): A group can show a short line under its heading, also while it is closed.
@@ -44,4 +47,3 @@ description: The page of one record, with its sections, related records, galleri
 - [Fresh data on return](/reference/ui-config/#the-record-page): Records and lists reload when the browser tab is focused again, keeping unsaved edits.
 - [Safe deletes](/reference/ui-config/#deleting-a-record): Deleting asks first, or offers Undo for a soft delete, offers a review when the record changed since it was opened, and names the records that still point at it.
 - [Deleting with what points at it](/reference/ui-config/#deleting-a-record): A record other records point at shows them, and those pointing at them, as links with a checkbox each, and deletes them all in one transaction once every box is checked, or none when the user may not delete them all.
-- [Record items as blocks](/reference/ui-config/#page-and-card-trees): A view can write its record page's items as blocks, such as a section and a related list, which become its layout, and its list page and cards as trees the server checks as it starts.

@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ResourceModel } from '@protobase/schema'
+import type { Batched } from '../../live/page-batches'
 import { Button } from '../../primitives/button'
 import { Skeleton } from '../../primitives/skeleton'
 import { ErrorBanner } from '../error-banner'
@@ -17,8 +18,16 @@ export type LayoutList = {
   /** Reads the next page into the same list, while there is one; absent when the list takes no more. */
   loadMore?: () => void
   loadingMore?: boolean
-  /** Whether its records came from the page's planned read, so the reads planned inside them hold their rows. */
-  planned?: boolean
+  /**
+   * Whether its records came from the page's planned read, so the reads planned inside them hold their rows; `batch`
+   * from a batched read, whose rows the plan's reads inside them do not hold.
+   */
+  planned?: boolean | 'batch'
+  /**
+   * What the list's own batched reads hold for each of its records, by index, `undefined` while a record's page reads,
+   * for the lists and counts inside them, the blocks of `blocks`.
+   */
+  batched?: { reads: ReadonlyArray<Batched | undefined>; blocks: ReadonlySet<string> }
 }
 
 const LayoutListContext = createContext<LayoutList | undefined>(undefined)

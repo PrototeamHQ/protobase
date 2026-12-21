@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
@@ -13,6 +14,8 @@ import { columnId } from './board-dnd'
 import type { ListDisplayRow } from './list-displays'
 import { RecordCard } from './record-card'
 import { useBoardColumn } from './use-board-column'
+import { displayBatches } from './display-batches'
+import { useAdminMeta } from '../meta-gate'
 import type { BoardMove } from './use-board-move'
 import { formatTag } from '../../locale/active-locale'
 import { text } from './messages'
@@ -46,7 +49,9 @@ const inOrder = (rows: ListDisplayRow[], order: string[] | undefined) => {
  * in at its top, or on a ranked board at the place they were dropped.
  */
 export const BoardColumnView = ({ model, view, display, column, fields, filter, orderBy, limit, moves, movable, placeable, dragged }: ColumnProps) => {
-  const list = useBoardColumn({ model, by: display.by, value: column.value, fields, filter, orderBy })
+  const { resources } = useAdminMeta()
+  const batches = useMemo(() => displayBatches(model, view, display, resources), [model, view, display, resources])
+  const list = useBoardColumn({ model, by: display.by, value: column.value, fields, filter, orderBy, batches })
   const card = boardCard(model, view, display)
   const loaded = new Set(list.rows.map((row) => row.key))
   const moving = new Map(moves.map((entry) => [entry.row.key, entry]))
