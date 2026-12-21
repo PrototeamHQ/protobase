@@ -1,42 +1,51 @@
+// How many times in a row the page may grow by the same step with nothing on it changed, before it counts as following
+// the frame rather than the frame following it
+const followedSteps = 10
+
 /**
  * Tells the host how tall the frame's page is whenever it changes, so the host sizes the frame to it within its
- * declared range and the app's page scrolls, not the frame. It measures the content, down to the lowest bottom edge of
- * the body or anything in it with its bottom margin, so a float, a child taller than its box and a last margin that
- * collapses through the body all count; not the root element, whose height is never less than the frame the host last
- * sized, so the frame shrinks again when its content does. Returns a function that stops it.
+ * declared range and the app's page scrolls, not the frame. The root element's own box holds floats and every margin,
+ * and the body's scroll height what reaches out of a box and is not clipped; neither is held up by the height the host
+ * last gave the frame, unless the page asks for its window's height, so it shrinks again when its content does. A page made taller than its window, such as `100vh`
+ * inside a margin, would grow with every answer: it stops once it only follows the frame, until something on it
+ * changes. Returns a function that stops it.
  */
 export const reportHeight = (send: (height: number) => void, root: HTMLElement = document.documentElement) => {
   let last = -1
+  let step = 0
+  let steps = 0
   const measure = () => {
     const height = Math.ceil(contentHeight(root))
     if (height === last) return
+    steps = height - last === step ? steps + 1 : 1
+    step = height - last
+    if (step > 0 && steps > followedSteps) return
     last = height
     send(height)
   }
-  // A size the content changes: the root's and the body's boxes, what is added, taken out or restyled, a loaded image
+  // Something on the page changed, was loaded or came to rest, so what it measures is its own again
+  const change = () => {
+    steps = 0
+    measure()
+  }
   const resized = new ResizeObserver(measure)
   resized.observe(root)
   if (document.body) resized.observe(document.body)
-  const changed = new MutationObserver(measure)
+  const changed = new MutationObserver(change)
   changed.observe(root, { childList: true, subtree: true, attributes: true, characterData: true })
-  root.addEventListener('load', measure, true)
+  for (const event of changes) root.addEventListener(event, change, true)
   measure()
   return () => {
     resized.disconnect()
     changed.disconnect()
-    root.removeEventListener('load', measure, true)
+    for (const event of changes) root.removeEventListener(event, change, true)
   }
 }
 
-// The lowest bottom edge of the body and what it holds, each with its bottom margin, from the page's top
+const changes = ['load', 'transitionend', 'animationend'] as const
+
 const contentHeight = (root: HTMLElement) => {
+  const own = root.getBoundingClientRect().height
   const body = document.body
-  if (!body) return root.scrollHeight
-  let bottom = 0
-  for (const element of [body, ...body.querySelectorAll('*')]) {
-    const box = element.getBoundingClientRect()
-    if (box.width === 0 && box.height === 0) continue
-    bottom = Math.max(bottom, box.bottom + (Number.parseFloat(getComputedStyle(element).marginBottom) || 0))
-  }
-  return bottom + window.scrollY
+  return body ? Math.max(own, body.getBoundingClientRect().top + window.scrollY + body.scrollHeight) : own
 }
