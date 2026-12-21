@@ -267,14 +267,14 @@ describe('functionRoutes WebSocket upgrades', () => {
 
   const ticketSecret = 'test-secret-test-secret-test-secret-1234'
 
-  const serveSockets = (functions: Record<string, ApiFunction>) => {
+  const serveSockets = (functions: Record<string, ApiFunction>, spendTicket?: (id: string) => Promise<boolean>) => {
     const upgrades: WSEvents[] = []
     const upgradeWebSocket = vi.fn(async (_c: unknown, events: WSEvents) => {
       upgrades.push(events)
       return new Response(null, { status: 299 })
     }) as unknown as UpgradeWebSocket
     const onUnhandledError = vi.fn()
-    const app = functionRoutes({ basePath: '/api/functions', functions, authenticate, access: {}, db, scope, records, channels, decryptField, onError: createErrorHandler(onUnhandledError), wake: vi.fn(), report: onUnhandledError, upgradeWebSocket, upgradeAuthenticate, socketTicketSecret: ticketSecret })
+    const app = functionRoutes({ basePath: '/api/functions', functions, authenticate, access: {}, db, scope, records, channels, decryptField, onError: createErrorHandler(onUnhandledError), wake: vi.fn(), report: onUnhandledError, upgradeWebSocket, upgradeAuthenticate, socketTicketSecret: ticketSecret, ...(spendTicket && { spendTicket }) })
     return { app, upgrades }
   }
 
@@ -465,5 +465,16 @@ describe('functionRoutes WebSocket upgrades', () => {
     expect((await app.request(`/api/functions/console?ticket=${ticket}`, { method: 'POST', ...upgrade({ origin: 'null' }) })).status).toBe(401)
     expect((await app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(299)
     expect((await app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(401)
+  })
+
+  it('opens nothing by another spelling of a ticket, and counts its one use where every process counts', async () => {
+    const used = new Set<string>()
+    const shared = async (id: string) => !used.has(id) && Boolean(used.add(id))
+    const one = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})) }, shared)
+    const other = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})) }, shared)
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
+    for (const spelled of [`${ticket}%3D`, `${ticket.slice(0, 20)}!${ticket.slice(20)}`]) expect((await one.app.request(`/api/functions/console?ticket=${spelled}`, upgrade({ origin: 'null' }))).status).toBe(401)
+    expect((await one.app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(299)
+    expect((await other.app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(401)
   })
 })

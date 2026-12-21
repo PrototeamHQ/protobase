@@ -7,7 +7,7 @@ import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import { forbidden, notFound, unauthorized } from '../problem'
-import { isSocketTicket, spentTickets, ticketedRequest } from './socket-ticket'
+import { isSocketTicket, spentTickets, ticketedRequest, ticketId } from './socket-ticket'
 import type { Authenticator, Session } from '../types'
 import { socketAcceptor } from './accept-socket'
 import type { ChannelSender } from '../channels/channel-sender'
@@ -53,6 +53,8 @@ export type FunctionRoutesInput = {
   upgradeAuthenticate?: Authenticator
   /** The app's secret, which seals the socket tickets an upgrade may come with instead (`sealSocketTicket`); without it, none opens. */
   socketTicketSecret?: string
+  /** Spends a socket ticket's id, every process of the app counting together; whether it was still unused. This process's own count without. */
+  spendTicket?: (id: string) => Promise<boolean>
   /** The app's calls, which functions admit members to; without them, `calls.join` rejects. */
   calls?: CallsService
   report: (error: unknown) => void
@@ -79,13 +81,12 @@ const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerC
  * A function may answer an upgrade with a socket, only once it returned. While it is open, its caller is checked again
  * every minute: a protected function's always, a public one's once `caller()` resolved.
  */
-export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, calls, report, scope }: FunctionRoutesInput) => {
+export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, spendTicket = spentTickets().spend, calls, report, scope }: FunctionRoutesInput) => {
   const app = new Hono().basePath(basePath)
   app.onError(onError)
   // An upgrade with a socket ticket comes as the page that asked for it, with the ticket's parameters, only with a fresh
   // one, once, and only to open its function's own socket: the GET of the function's path, no other method or path below
   // it. The socket's checks sign in with what the ticket held again, as long as its session stands
-  const spent = spentTickets()
   const ticketed = async (request: Request, name: string, own: string) => {
     if (!isUpgrade(request)) return request
     const url = new URL(request.url)
@@ -94,7 +95,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
     if (!socketTicketSecret) throw unauthorized('This app makes no socket tickets')
     if (request.method !== 'GET' || url.pathname.replace(/\/$/, '') !== own) throw unauthorized(`A socket ticket opens only the socket of ${name}, a GET of ${own}`)
     const opened = await ticketedRequest(socketTicketSecret, request, name, ticket)
-    if (!spent.spend(ticket)) throw unauthorized('This socket ticket was used: ask for a new one')
+    if (!(await spendTicket(ticketId(ticket)))) throw unauthorized('This socket ticket was used: ask for a new one')
     return opened
   }
   const sessionOf = (request: Request) => (isUpgrade(request) ? upgradeAuthenticate(request) : authenticate(request))

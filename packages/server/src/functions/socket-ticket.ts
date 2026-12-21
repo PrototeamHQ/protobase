@@ -41,7 +41,9 @@ const notOurs = () => unauthorized('This socket ticket is not one the app made')
 // A ticket another key sealed, or that was changed, fails to decrypt with the operation's own error
 const open = async (secret: string, ticket: string): Promise<Sealed> => {
   const raw = Buffer.from(ticket.slice(prefix.length), 'base64url')
-  if (raw.length < 29) throw notOurs()
+  // Only the text the app wrote: the decoder takes others for the same bytes, padding, other alphabets and stray
+  // characters among them, which would make one ticket many
+  if (raw.length < 29 || `${prefix}${raw.toString('base64url')}` !== ticket) throw notOurs()
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.subarray(0, 12) }, await keyOf(secret), raw.subarray(12)).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === 'OperationError') throw notOurs()
     throw error
@@ -70,18 +72,21 @@ export const ticketedRequest = async (secret: string, request: Request, fn: stri
   return new Request(url, { method: request.method, headers, signal: request.signal })
 }
 
+/** The id of a ticket the app made, its random nonce, by which the one socket it opens is counted. */
+export const ticketId = (ticket: string) => ticket.slice(prefix.length, prefix.length + 16)
+
 /**
- * The tickets a server has opened a socket with, each kept as long as it could still open one, so none opens two: a
- * ticket in a URL a proxy logged opens nothing more. `spend` says whether the ticket was still unused, and marks it used.
+ * Spends a ticket once in this process, for a server that shares no store with others, such as in tests: `spend`
+ * says whether the ticket's id was still unused, and marks it used for as long as the ticket could open a socket.
  */
 export const spentTickets = (now: () => number = Date.now) => {
   const used = new Map<string, number>()
   return {
-    spend: (ticket: string) => {
+    spend: async (id: string) => {
       const at = now()
       for (const [known, until] of used) if (until <= at) used.delete(known)
-      if (used.has(ticket)) return false
-      used.set(ticket, at + socketTicketSeconds * 1000)
+      if (used.has(id)) return false
+      used.set(id, at + socketTicketSeconds * 1000)
       return true
     },
   }
