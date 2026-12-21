@@ -457,4 +457,13 @@ describe('functionRoutes WebSocket upgrades', () => {
     const other = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
     expect((await app.request(`/api/functions/logs?ticket=${other}`, upgrade({ origin: 'null' }))).status).toBe(401)
   })
+
+  it("opens its socket once, and only by a GET of its function's own path", async () => {
+    const { app } = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})) })
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
+    expect((await app.request(`/api/functions/console/admin?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(401)
+    expect((await app.request(`/api/functions/console?ticket=${ticket}`, { method: 'POST', ...upgrade({ origin: 'null' }) })).status).toBe(401)
+    expect((await app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(299)
+    expect((await app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(401)
+  })
 })

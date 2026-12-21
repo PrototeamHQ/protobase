@@ -7,7 +7,7 @@ import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import { forbidden, notFound, unauthorized } from '../problem'
-import { isSocketTicket, ticketedRequest } from './socket-ticket'
+import { isSocketTicket, spentTickets, ticketedRequest } from './socket-ticket'
 import type { Authenticator, Session } from '../types'
 import { socketAcceptor } from './accept-socket'
 import type { ChannelSender } from '../channels/channel-sender'
@@ -83,13 +83,19 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
   const app = new Hono().basePath(basePath)
   app.onError(onError)
   // An upgrade with a socket ticket comes as the page that asked for it, with the ticket's parameters, only with a fresh
-  // one; the socket's checks sign in with what the ticket held again, as long as its session stands
-  const ticketed = async (request: Request, name: string) => {
+  // one, once, and only to open its function's own socket: the GET of the function's path, no other method or path below
+  // it. The socket's checks sign in with what the ticket held again, as long as its session stands
+  const spent = spentTickets()
+  const ticketed = async (request: Request, name: string, own: string) => {
     if (!isUpgrade(request)) return request
-    const ticket = new URL(request.url).searchParams.get('ticket')
+    const url = new URL(request.url)
+    const ticket = url.searchParams.get('ticket')
     if (!isSocketTicket(ticket)) return request
     if (!socketTicketSecret) throw unauthorized('This app makes no socket tickets')
-    return ticketedRequest(socketTicketSecret, request, name, ticket)
+    if (request.method !== 'GET' || url.pathname.replace(/\/$/, '') !== own) throw unauthorized(`A socket ticket opens only the socket of ${name}, a GET of ${own}`)
+    const opened = await ticketedRequest(socketTicketSecret, request, name, ticket)
+    if (!spent.spend(ticket)) throw unauthorized('This socket ticket was used: ask for a new one')
+    return opened
   }
   const sessionOf = (request: Request) => (isUpgrade(request) ? upgradeAuthenticate(request) : authenticate(request))
   const callerOf = async (request: Request): Promise<FunctionCaller> => {
@@ -111,7 +117,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
     const gate = functionGate(name, options, access)
     if (options.cors) app.use(`/${name}/*`, cors(options.cors))
     app.all(`/${name}/*`, (c) => call(fn, `${c.req.method} ${c.req.path}`, async () => {
-      const raw = await ticketed(c.req.raw, name)
+      const raw = await ticketed(c.req.raw, name, prefix)
       const request = relativeRequest(raw, prefix)
       if (options.public) {
         let caller: Promise<FunctionCaller> | undefined

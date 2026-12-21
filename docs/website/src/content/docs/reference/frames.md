@@ -128,7 +128,7 @@ export default defineFunction({ roles: ['admin'], query: z.object({ vm_id: z.uui
 )
 ```
 
-The socket stays bound to that session. The framework's check of an open socket each minute signs in with it again, so the socket closes with `1008` within a minute once the session ends, as signing out ends it, or the person is banned, or their roles or organization change; the function's own `recheck` runs after it. A ticket of another function, one older than a minute or one the app did not seal opens nothing (`401`). A frame's own ticket function, under `tickets`, still works for a socket that checks its tickets itself.
+The socket stays bound to that session. The framework's check of an open socket each minute signs in with it again, so the socket closes with `1008` within a minute once the session ends, as signing out ends it, or the person is banned, or their roles or organization change; the function's own `recheck` runs after it. A ticket opens its function's socket once, by a `GET` of the function's own path: used again, on another path or method below it, of another function, older than a minute or not sealed by the app, it opens nothing (`401`). A frame's own ticket function, under `tickets`, still works for a socket that checks its tickets itself.
 
 ## Sleep and limits
 

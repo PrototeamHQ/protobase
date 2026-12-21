@@ -69,3 +69,20 @@ export const ticketedRequest = async (secret: string, request: Request, fn: stri
   if (sealed.authorization) headers.set('authorization', sealed.authorization)
   return new Request(url, { method: request.method, headers, signal: request.signal })
 }
+
+/**
+ * The tickets a server has opened a socket with, each kept as long as it could still open one, so none opens two: a
+ * ticket in a URL a proxy logged opens nothing more. `spend` says whether the ticket was still unused, and marks it used.
+ */
+export const spentTickets = (now: () => number = Date.now) => {
+  const used = new Map<string, number>()
+  return {
+    spend: (ticket: string) => {
+      const at = now()
+      for (const [known, until] of used) if (until <= at) used.delete(known)
+      if (used.has(ticket)) return false
+      used.set(ticket, at + socketTicketSeconds * 1000)
+      return true
+    },
+  }
+}
