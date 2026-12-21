@@ -97,8 +97,9 @@ describe('steps', () => {
 
   it('shows the first step at the create address, links to every step and to the next', () => {
     const html = drawn(stepped, { url: '/machines/new?name=web1' })
-    expect(html).toContain('name [')
-    expect(html).not.toContain('disk_gib [')
+    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><label>name [')
+    // The other steps are drawn hidden, so what they ask holds wherever Create is pressed
+    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><label>disk_gib [')
     expect(html).toContain('href="/machines/new/disks"')
     expect(html).toContain('href="/machines/new/access"')
     expect(html).toContain('aria-current="step"')
@@ -109,8 +110,8 @@ describe('steps', () => {
 
   it('shows the step its address names, with a link back and none further after the last', () => {
     const html = drawn(stepped, { url: '/machines/new/access' })
-    expect(html).toContain('password [')
-    expect(html).not.toContain('name [')
+    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><label>password [')
+    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><label>name [')
     expect(html).toContain('Step 3 of 3: Access')
     expect(html).toContain('>Back</a>')
     expect(html).not.toContain('>Next</a>')

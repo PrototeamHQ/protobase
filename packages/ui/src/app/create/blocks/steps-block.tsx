@@ -1,4 +1,4 @@
-import { Fragment, useEffect } from 'react'
+import { useEffect } from 'react'
 import { walkTree, type LayoutNode, type StepProps } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
 import { cn } from '../../../lib/cn'
@@ -26,8 +26,8 @@ const stepsOf = (node: LayoutNode): ShownStep[] =>
   })
 
 /**
- * The create form in steps: the list of steps, each a link to its own address, the shown step alone, and links to the
- * step before and after it. What was typed stays as the person moves between steps; Create sends every step's fields,
+ * The create form in steps: the list of steps, each a link to its own address, the shown step alone, every other one
+ * drawn hidden, and links to the step before and after it. What was typed stays as the person moves between steps; Create sends every step's fields,
  * and a create the server turns down opens the first step that holds a field to put right. On a phone the list is a
  * line saying which step of how many this is.
  */
@@ -70,7 +70,14 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
           ))}
         </ol>
       </nav>
-      {shown ? <Fragment key={shown.name}>{children[index]}</Fragment> : <Problem>{text('noStep', { name: named ?? '' })}</Problem>}
+      {/* Every step stays drawn and only the shown one shows, so what each asks, such as a field it requires or a
+          count, holds whichever step Create is pressed on */}
+      {!shown && <Problem>{text('noStep', { name: named ?? '' })}</Problem>}
+      {steps.map((step, position) => (
+        <div key={step.name} hidden={position !== index} className={position === index ? 'contents' : undefined}>
+          {children[position]}
+        </div>
+      ))}
       <div className="flex items-center justify-between gap-2">
         {index > 0 ? (
           <AppLink to={at(index - 1)} replace className={cn(buttonClass(), 'max-sm:min-h-11')}>
