@@ -21,7 +21,8 @@ import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
 import { readerOf } from './reader-values'
 import { callerShell, shellPages, type CallerShell } from './shell/caller-shell'
-import { servedNoRecordActions } from './no-record-actions/served-actions'
+import { openedDialogNames } from './no-record-actions/action-checks'
+import { placedActionNames, servedNoRecordActions } from './no-record-actions/served-actions'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { createModel, withCreatePage } from './view-create-page'
@@ -196,8 +197,12 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       if (!page.actions) return prunePage(page, session.user.roles, callerAccess) ?? []
       const served = servedNoRecordActions(page.actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true)
       const pruned = prunePage({ ...page, actions: served.actions }, session.user.roles, { ...callerAccess, pageActions: new Set(served.actions.map((action) => action.name)) })
-      for (const dialog of served.dialogs) if (!dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
-      return pruned ? [served.actions.length > 0 ? pruned : (({ actions: _, ...rest }) => rest)(pruned)] : []
+      if (!pruned) return []
+      // Only the dialogs of the actions the page still places, once it is served at all
+      const placed = placedActionNames(pruned.tree)
+      const opened = openedDialogNames(served.actions.filter((action) => placed.has(action.name)))
+      for (const dialog of served.dialogs) if (opened.has(dialog.name) && !dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
+      return [served.actions.length > 0 ? pruned : (({ actions: _, ...rest }) => rest)(pruned)]
     })
     // A block tree's own actions the caller may use, and the dialogs they open on no record
     // `{{@root.<field>}}` in their calls reads the record page's own record, as the caller sees its resource
