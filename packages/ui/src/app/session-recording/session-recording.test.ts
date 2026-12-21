@@ -9,6 +9,7 @@ const fakeClient = () => {
     opt_in_capturing: () => void calls.push('opt in'),
     opt_out_capturing: () => void calls.push('opt out'),
     reset: (device?: boolean) => void calls.push(device ? 'reset with the device' : 'reset'),
+    set_config: (options: object) => void calls.push(`set ${JSON.stringify(options)}`),
     register: (properties: object) => void calls.push(`register ${JSON.stringify(properties)}`),
   }
   let loads = 0
@@ -36,7 +37,7 @@ describe('the session recorder', () => {
     await recorder.stop()
     await recorder.start(project, '9')
     expect(fake.loads()).toBe(1)
-    expect(fake.calls).toEqual([`init phc_project ${JSON.stringify(recordingOptions(project.host))}`, 'register {"consent_record":"7"}', 'opt in', 'reset with the device', 'opt out', 'register {"consent_record":"9"}', 'opt in'])
+    expect(fake.calls).toEqual([`init phc_project ${JSON.stringify(recordingOptions(project.host))}`, 'set {"advanced_disable_flags":false}', 'register {"consent_record":"7"}', 'opt in', 'set {"advanced_disable_flags":true}', 'reset with the device', 'opt out', 'set {"advanced_disable_flags":false}', 'register {"consent_record":"9"}', 'opt in'])
   })
 })
 

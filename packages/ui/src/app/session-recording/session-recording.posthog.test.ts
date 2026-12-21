@@ -1,6 +1,18 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionRecorder } from './session-recording'
+
+// Every request the library makes, which takes the page's fetch as it loads
+const sent = vi.hoisted(() => {
+  const urls: string[] = []
+  const answer = async (url: unknown) => {
+    urls.push(String(url))
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  globalThis.fetch = answer as typeof fetch
+  window.fetch = answer as typeof fetch
+  return urls
+})
 
 // The installed library itself, which the fake of session-recording.test.ts cannot stand in for: whether a stop keeps
 // capturing off rests on what its own reset does to a stored opt-out.
@@ -23,5 +35,15 @@ describe('the session recorder on the real library', () => {
     expect(posthog.is_capturing()).toBe(false)
     expect(posthog.get_distinct_id()).not.toBe(before)
     expect(posthog.get_property('$device_id')).not.toBe(device)
+  })
+  it('sends nothing to the host once stopped', async () => {
+    const recorder = sessionRecorder(load)
+    await recorder.start(project, '41')
+    await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0))
+    await recorder.stop()
+    sent.length = 0
+    // The library waits a moment before it asks for flags
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(sent).toEqual([])
   })
 })
