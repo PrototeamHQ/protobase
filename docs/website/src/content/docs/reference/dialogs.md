@@ -274,7 +274,7 @@ a.flow('set_mail_server', {
 })
 ```
 
-Its calls take no `name`, as no step reads their answers, and the steps after the dialog do not see them. The server checks their functions and slots when it starts, as it checks the flow's own calls, and `/api/meta` leaves out a button whose functions the caller may not call, keeping the flow. <gap>A button beside a dialog's own cannot run over MCP because `run_action` runs only a flow's own steps; it is left out there.</gap>
+A call of its takes a `name` only for the button's own `ran` and `refused` lines to read its answer; the steps after the dialog never see what its calls answered. The server checks their functions and slots when it starts, as it checks the flow's own calls, and `/api/meta` leaves out a button whose functions the caller may not call, keeping the flow. <gap>A button beside a dialog's own cannot run over MCP because `run_action` runs only a flow's own steps; it is left out there.</gap>
 
 ### Going where a call says
 

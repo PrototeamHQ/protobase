@@ -3,7 +3,7 @@ title: Showing a field your own way
 description: "Show and edit a field your own way everywhere the app shows it: a format, choices narrowed by the form, or a frame element as its editor."
 ---
 
-An order's status moves through six values in turn: draft, confirmed, picking, shipped, delivered. The app shows it as a badge and edits it with a select. Rijnland's warehouse wants to see at a glance how far along an order is, and to pick a carrier from those that ship to the order's country. Each is config the server checks as it starts, with no code in the browser. This guide shows the three kinds, from the lightest.
+An order's status moves through five values in turn: draft, confirmed, picking, shipped, delivered. The app shows it as a badge and edits it with a select. Rijnland's warehouse wants to see at a glance how far along an order is, and to pick a carrier from those that ship to the order's country. Each is config the server checks as it starts, with no code in the browser. This guide shows the three kinds, from the lightest.
 
 ## 1. A format
 
@@ -12,7 +12,7 @@ The view's field hints say how the value shows everywhere: the list's cells, car
 ```ts
 .fields((r) => ({
   status: r.status.format('badge').valueColors({ delivered: 'green', shipped: 'blue' }),
-  weight: r.weight_grams.format('bytes'),
+  packing_ms: r.packing_ms.format('duration'),
   fragile: r.fragile.format('icon', { icon: 'circle-help', label: 'Handle with care' }),
 }))
 ```
@@ -25,7 +25,7 @@ A relation's picker can offer only the records a filter over the form matches, i
 
 ```ts
 .fields((r) => ({
-  carrier_id: r.carrier_id.choices({ filter: "country = '{{@form.country}}' AND active = true", order_by: 'name asc' }),
+  carrier_id: r.carrier_id.choices({ filter: "country = '{{@form.country}}' AND active = true", orderBy: 'name asc' }),
 }))
 ```
 

@@ -1,9 +1,9 @@
 ---
 title: Your first plugin
-description: Write a server plugin that adds a page, an action and a reader field to any app that runs it.
+description: Write a server plugin that adds a page and a reader field to any app that runs it.
 ---
 
-Sam's team wants a review page in every app that has `tasks`: the open tasks, the large ones marked, and a flow that sends a task to review. Written in one app's config, it would be that app's alone. Written as a [server plugin](/reference/server-plugins/), it is a package every app lists, run on the server as the app starts and checked as the app's own config is. Nothing of it runs in the browser.
+Sam's team wants a review page in every app that has `tasks`: the open tasks, with the large ones marked. Written in one app's config, it would be that app's alone. Written as a [server plugin](/reference/server-plugins/), it is a package every app lists, run on the server as the app starts and checked as the app's own config is. Nothing of it runs in the browser.
 
 ## 1. A folder for the plugin
 

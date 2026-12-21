@@ -1,6 +1,6 @@
 ---
 title: A custom record card
-description: Draw each card of a cards display from blocks of your own, keeping the built-in card's picture, title and dots.
+description: Draw each card of a cards display from blocks of your own, with its title, its total and customer, and a button.
 ---
 
 A list can show its records as [cards](/reference/ui-config/#list-displays) beside its table: a title, a subtitle, a badge and a few small fields. Rijnland's sales team wants order cards that lead with the total and the customer, the way they talk about orders, with a button to mark one paid. That is a card tree: the list page still loads the orders, filters, sorts and links each card to its order; the tree only says what is inside a card. This guide adds one to the ERP example (`tests/apps/erp`).
