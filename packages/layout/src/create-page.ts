@@ -79,7 +79,7 @@ export type FieldInputProps = {
   control?: FieldControl
   /**
    * On a create page, refuses the field empty when Create is pressed, while it shows: always with `true`, or while a
-   * condition over the form holds, such as `"@form.os_type = 'windows11'"`.
+   * condition over the form holds, such as `"@form.os_type = 'desktop'"`.
    */
   required?: boolean | string
   /**

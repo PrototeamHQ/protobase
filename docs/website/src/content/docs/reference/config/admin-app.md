@@ -34,11 +34,11 @@ The built-in assistant's own tools are the default export of `assistant/tools.ts
 - **Type:** `string[]`
 - **Default:** none
 
-The schemes of other apps a [`Link`](/reference/blocks/#link)'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, which every link may use, such as `cursor` for an editor's `cursor://` install link in a dialog's steps. Each is the scheme's name alone, in lower case. A link with another scheme stops the server at startup, naming where it is, and one whose `href` a record filled with such a scheme shows as text, so it cannot run code in the page. `javascript`, `vbscript`, `data`, `blob`, `file`, `about` and `filesystem` cannot be declared.
+The schemes of other apps a [`Link`](/reference/blocks/#link)'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, which every link may use, such as `editor` for an editor's `editor://` install link in a dialog's steps. Each is the scheme's name alone, in lower case. A link with another scheme stops the server at startup, naming where it is, and one whose `href` a record filled with such a scheme shows as text, so it cannot run code in the page. `javascript`, `vbscript`, `data`, `blob`, `file`, `about` and `filesystem` cannot be declared.
 
 ```ts
 export default defineConfig({
-  linkSchemes: ['cursor', 'vscode'],
+  linkSchemes: ['editor', 'myapp'],
 })
 ```
 

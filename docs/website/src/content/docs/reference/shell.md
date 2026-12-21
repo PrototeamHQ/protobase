@@ -75,7 +75,7 @@ export const appShell = shell({
 })
 ```
 
-A tree that names an action the shell does not have stops startup. A link in the steps that opens another app, such as an editor's `cursor://` install link, needs its scheme in [`linkSchemes`](/reference/config/admin-app/#linkschemes).
+A tree that names an action the shell does not have stops startup. A link in the steps that opens another app, such as an editor's `editor://` install link, needs its scheme in [`linkSchemes`](/reference/config/admin-app/#linkschemes).
 
 ## Function reads
 

@@ -37,7 +37,7 @@ describe('checkLinkHrefs', () => {
         'The links do not fit:',
         '  - linkSchemes: "javascript" cannot be declared: it would run code or read local data in the page',
         '  - linkSchemes: "https" cannot be declared: every link may use it already',
-        '  - linkSchemes: "Cursor://" is no scheme: write its name alone in lower case, such as "cursor" for cursor:// links',
+        '  - linkSchemes: "Cursor://" is no scheme: write its name alone in lower case, such as "editor" for editor:// links',
       ].join('\n'),
     )
   })

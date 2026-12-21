@@ -88,7 +88,7 @@ Field hints:
 | `.currency(code)` | The currency a decimal is an amount of, as an ISO 4217 code such as `EUR`: the list shows it as money in that currency, in its table and its range filter. See [Value tones and currencies](#value-tones-and-currencies). |
 | `.icon(name)` | An icon before the value on a card's meta row: one of the names [actions](/reference/layouts/#named-actions) take, such as `bed`, `calendar` or `cpu`, and above the value in a section of [key facts](#key-facts). Nowhere else shows it. |
 | `.valueLabels({ value: text })` | How an enum's values read: `r.method.valueLabels({ ideal: 'iDEAL' })`. Only the enum's values are accepted. A value without a label shows as stored (`direct_debit`), so label every value that should read as words. |
-| `.valueDescriptions({ value: text })` | A line under an enum's values where a form offers them, saying what each means: `r.os_type.valueDescriptions({ windows11: 'UEFI with Secure Boot and a TPM 2.0' })`. The form then offers the values as a list of cards, each its label over its line, instead of a select. Only the enum's values are accepted; the app's translations give them as `resources.<name>.fields.<field>.descriptions.<value>`. |
+| `.valueDescriptions({ value: text })` | A line under an enum's values where a form offers them, saying what each means: `r.os_type.valueDescriptions({ desktop: 'UEFI with Secure Boot and a TPM 2.0' })`. The form then offers the values as a list of cards, each its label over its line, instead of a select. Only the enum's values are accepted; the app's translations give them as `resources.<name>.fields.<field>.descriptions.<value>`. |
 | `.valueColors({ value: tone or '#hex' })`, `.badgeShape('arrow')` | An enum's badges in a tone per value, or filled with a colour (the text turns white or black, whichever reads), and drawn as arrows pointing right, as on a rating scale. See [Value tones and currencies](#value-tones-and-currencies). The property portal's energy label: `r.energy_label.format('badge').valueColors({ a: '#00a651', g: '#ed1c24' }).badgeShape('arrow')`. Only the enum's values are accepted. |
 | `.waitingValues([value])` | Enum values that mark a wait rather than work, such as `r.phase.waitingValues(['ci'])`: a [`Timeline`](/reference/blocks/#timeline) draws their segments striped, so a wait never reads as work. Only the enum's values are accepted. |
 | `.widget(name, props?)` | Shows and edits the field with a field type Protobase brings: `json`, any JSON value edited as JSON text, `members`, which picks an organization's members into a JSON array of user ids, and the workflow types the [workflows](/reference/workflows/) use; `props` are plain data. The server stops at startup on any other name; [Showing a field your own way](/guides/field-type/) says what to use instead. On a storage type it does not show, the field shows as it would without the hint. |
@@ -662,8 +662,8 @@ view<typeof machines>('machines').createPage(
           <FieldInput source="os_type" />
           <FieldInput source="vcpus" />
         </Section>
-        <Show when="@form.os_type = 'windows'">
-          <Section title="Windows">
+        <Show when="@form.os_type = 'desktop'">
+          <Section title="Desktop">
             <FieldInput source="unattended" label="Hands-off install" />
           </Section>
         </Show>
@@ -678,7 +678,7 @@ view<typeof machines>('machines').createPage(
 
 - **The default form is a tree too.** A view without `.createPage(...)` gets it in [`/api/meta`](/reference/api/#meta-and-openapi-per-caller): a `Section` per section of its layout with a `FieldInput` per field a new record takes, and the rest under "Other fields", in the reader's language. `<CreatePage />` with no children is that same form, keeping its own props, such as `defaults`, so a view adds defaults without writing out its fields. `defaultCreatePage(model, view, titles)` from `@protobase/layout` gives it, to copy and rearrange.
 - **Each caller gets their own.** `/api/meta` leaves out a field they may not set on a new record, with a `Show` or a slot that reads it, and the defaults, files and connections of functions they may not call; a caller who may not create the records gets no form, and `/<resource>/new` tells them so.
-- **`@form.<field>`** names what a field of the form holds in a [condition](/reference/layouts/#conditions) and a `{{…}}` slot, such as `<Show when="@form.os_type = 'windows'">`; `@data.<name>` names what a `FileInput`, a `Connect` or a [`FunctionData`](/reference/dialogs/) answered. A condition reads them as they change, so a part shows the moment a choice is made.
+- **`@form.<field>`** names what a field of the form holds in a [condition](/reference/layouts/#conditions) and a `{{…}}` slot, such as `<Show when="@form.os_type = 'desktop'">`; `@data.<name>` names what a `FileInput`, a `Connect` or a [`FunctionData`](/reference/dialogs/) answered. A condition reads them as they change, so a part shows the moment a choice is made.
 - **Defaults from the server.** `defaults` names an API function the form reads with `defaultsQuery`, again whenever a value its query reads changes; its answer, an object by field, fills each field nobody gave, such as a password it makes up or the hardware an OS type takes, and the value the person or the address gave stays. A `/<resource>/new?field=value` address fills its fields as it does on the default form.
 - **A form that calls a function.** `<CreatePage call="set_up_app" go={{ kind: 'record', resource: 'apps', key: '{{@data.answer.id}}' }}>` posts the fields to an API function instead of creating the record, then goes where its answer says, or shows its `Created` part; see [`CreatePage`](/reference/blocks/#createpage). A form on any other page is a [`Form`](/reference/blocks/#forms-on-a-page).
 - **Several at once, and what shows once.** A [`CreateCount`](/reference/blocks/#createcount) makes several records from one form in one transaction, numbering a name, and a [`Created`](/reference/blocks/#created) shows what the form sent once they are made, such as a generated password, in place of opening them.
@@ -688,7 +688,7 @@ view<typeof machines>('machines').createPage(
 
 [A create page of your own](/guides/create-page/) builds one step by step.
 
-<StoryFrame id="create-page-as-a-tree--for-windows" title="Windows' settings show for Windows, with the server's defaults for it" height={620} />
+<StoryFrame id="create-page-as-a-tree--for-windows" title="A desktop's settings show for a desktop, with the server's defaults for it" height={620} />
 
 ## Create pages
 

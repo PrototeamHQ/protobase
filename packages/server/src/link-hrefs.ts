@@ -3,7 +3,7 @@ import { ownOriginPath } from '@protobase/schema/internal'
 
 // A `Link`'s `href` leaves the app or loads a path the server serves outside it, such as `/start`. As the server starts,
 // knowing the app's routes, it refuses a path one of them holds, which goes in `to` so the router opens it, and a
-// scheme other than the web's and mail's unless the app declares it, such as `cursor` for an editor's install links.
+// scheme other than the web's and mail's unless the app declares it, such as `editor` for an editor's install links.
 
 /** The schemes every link may use, besides those the app declares. */
 const webSchemes: ReadonlySet<string> = new Set(['http', 'https', 'mailto', 'tel'])
@@ -13,10 +13,10 @@ const refusedSchemes: ReadonlySet<string> = new Set([...webSchemes, 'javascript'
 
 const schemeOf = (href: string) => /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1]?.toLowerCase()
 
-/** What is wrong with the app's declared link schemes, such as `cursor`. */
+/** What is wrong with the app's declared link schemes, such as `editor`. */
 export const linkSchemeProblems = (schemes: readonly string[]): string[] =>
   schemes.flatMap((scheme) => {
-    if (!/^[a-z][a-z0-9+.-]*$/.test(scheme)) return [`"${scheme}" is no scheme: write its name alone in lower case, such as "cursor" for cursor:// links`]
+    if (!/^[a-z][a-z0-9+.-]*$/.test(scheme)) return [`"${scheme}" is no scheme: write its name alone in lower case, such as "editor" for editor:// links`]
     return refusedSchemes.has(scheme) ? [`"${scheme}" cannot be declared: ${webSchemes.has(scheme) ? 'every link may use it already' : 'it would run code or read local data in the page'}`] : []
   })
 
