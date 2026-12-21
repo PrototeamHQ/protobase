@@ -675,10 +675,12 @@ A log an [API function](/guides/api-functions/) serves, followed as it grows, su
 | `function` | The function's name, as in `functions/<function>.ts`; the server stops at startup when the app has no such function. Required. |
 | `query` | Its query parameters, their `{{path}}` slots filled from the record around it, such as `{ build: '{{id}}' }`. |
 | `every` | Every how many seconds it asks for more, 2 by default. |
-| `title` | The log's title, above it. |
-| `emptyText` | Shown when the log ended without a line; an answer's own `emptyText` takes its place, such as `No log is kept for this build any more.` |
+| `title` | The log's title, above it, a level-3 heading. |
+| `titleLevel` | `2` makes the title a level-2 heading, for a log that heads a part of the page of its own, such as a build's `Log`. |
+| `emptyText` | Shown when the log ended without a line, not after a read that failed; an answer's own `emptyText` takes its place, such as `No log is kept for this build any more.` |
 | `runningText` | A line under the log from its first answer until it ends, such as `Building: new lines appear as they come.`; a spinner alone shows before the first answer. |
 | `box` | `true` draws the lines in a box of their own, capped in height, that scrolls by itself and follows the newest line, unless the reader scrolled up, where it stays. |
+| `boxLabel` | The box's name to a screen reader, such as `build-log`; without it, the title, else the function's name. |
 | `failure` | A read that fails says only what the server said, in a red line, in place of a box titled "Could not load" and the log's title: `line` under the lines read before it, `replace` in their place. |
 
 The function answers JSON: `lines`, each a text or `{ text, tone?, time?, step? }` with `tone` `error` or `muted`, and `time` and `step` the moment and the step it came at, such as `12:04:31` and `install`, drawn grey before its text; `next`, the cursor the next request sends as `after`; `done`, true once the log has ended, such as when the build finished; and `emptyText`, the words for a log that ended with no line, in place of the block's, such as for a log no longer kept.
