@@ -112,10 +112,15 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     setRunning(true)
     outcome.busy(true)
     report.started(action.name)
-    await call(lead, none, true).then((answers) => (parts.length > 0 ? setOpened(answers) : end(answers)), fail)
-    setRunning(false)
-    outcome.busy(false)
-    report.ended(action.name)
+    // A failure of its ending, such as a go step the app refuses, is its failure too, and the run ends either way
+    await call(lead, none, true)
+      .then((answers) => (parts.length > 0 ? setOpened(answers) : end(answers)))
+      .catch(fail)
+      .finally(() => {
+        setRunning(false)
+        outcome.busy(false)
+        report.ended(action.name)
+      })
   }
 
   /** Runs a dialog's calls with what was answered; after the last dialog's, ends the flow. A failure it throws keeps the dialog open. */
