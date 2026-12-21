@@ -3,8 +3,9 @@ import type { FieldModel, ResourceModel, ViewModel } from './model'
 
 const labelCandidates = ['name', 'title', 'number', 'sku', 'email', 'code', 'description']
 
-// A sensitive field, write-only ones included, is in no list response, so it cannot name a record
-const namesRecords = (field: FieldModel | undefined) => field?.type === 'text' && !field.sensitive
+// A sensitive field, write-only ones included, is in no list response, so it cannot name a record; nor can a reader
+// field, worked out for the reader after a read and asked for by no label of a relation
+const namesRecords = (field: FieldModel | undefined) => field?.type === 'text' && !field.sensitive && field.reader === undefined
 
 /** The field that names a record when another record points at it. */
 export const labelFieldOf = (model: ResourceModel, view?: ViewModel) =>
@@ -15,7 +16,7 @@ export const labelFieldOf = (model: ResourceModel, view?: ViewModel) =>
 
 /** What names a record: the view's `title`, else the first text column of its list, else `labelFieldOf`. */
 export const recordTitleField = (model: ResourceModel, view: ViewModel | undefined) =>
-  view?.title ?? view?.list?.columns.find((name) => model.fields[name]?.type === 'text') ?? labelFieldOf(model)
+  view?.title ?? view?.list?.columns.find((name) => namesRecords(model.fields[name])) ?? labelFieldOf(model)
 
 /** A record's name as shown: its title field's value, an enum's by its label, else `fallback` when the value is missing. */
 export const recordTitle = (model: ResourceModel, view: ViewModel | undefined, record: Record<string, unknown>, fallback: string) => {

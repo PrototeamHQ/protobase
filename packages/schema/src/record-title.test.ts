@@ -23,6 +23,12 @@ describe('record titles', () => {
     expect(labelFieldOf(named)).toBe('label')
     expect(recordTitleField(named, undefined)).toBe('label')
   })
+  it('never picks a reader field, which no label of a relation reads, from the fields or the list', () => {
+    const title = { ...field('title', 'text'), reader: { reads: ['id'] } } as FieldModel
+    const withReader = { ...model, fields: { id: field('id', 'bigint'), title, topic: field('topic', 'text') } } as unknown as ResourceModel
+    expect(labelFieldOf(withReader)).toBe('topic')
+    expect(recordTitleField(withReader, { list: { columns: ['title', 'topic'] } } as unknown as ViewModel)).toBe('topic')
+  })
   it('reads the title field\'s value, an enum by its label, and the fallback when it is missing', () => {
     const view = { title: 'status', fields: { status: { valueLabels: { in_flight: 'In flight' } } } } as unknown as ViewModel
     expect(recordTitle(model, view, { status: 'in_flight' }, '7')).toBe('In flight')
