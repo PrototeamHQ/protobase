@@ -1832,7 +1832,8 @@
     "relatedRecords": "Gerelateerde records",
     "lineNumber": "Regel {place}",
     "lineField": "{label}, regel {place}",
-    "tooManyLines": "Dit record heeft meer dan {limit} regels, dus ze staan hier alleen ter inzage."
+    "tooManyLines": "Dit record heeft meer dan {limit} regels, dus ze staan hier alleen ter inzage.",
+    "noAnswer": "De server antwoordde niet, dus er is niets opgeslagen; probeer het opnieuw."
   },
   "app/record-chart": {
     "range": "Periode",

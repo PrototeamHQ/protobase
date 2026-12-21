@@ -56,7 +56,7 @@ export const Form = ({ title, eyebrow, width, submit, saving, disabled, error, e
   }
   if (title === undefined) {
     return (
-      <form ref={ref} className="max-w-[760px]" onSubmit={send}>
+      <form ref={ref} className="max-w-[760px]" noValidate onSubmit={send}>
         {failure}
         {sections}
         <footer className="border-t pt-6 sm:flex sm:justify-end">{buttons}</footer>
@@ -64,7 +64,7 @@ export const Form = ({ title, eyebrow, width, submit, saving, disabled, error, e
     )
   }
   return (
-    <form ref={ref} className="flex-1" onSubmit={send}>
+    <form ref={ref} className="flex-1" noValidate onSubmit={send}>
       <div className={cn(width !== 'full' && 'mx-auto max-w-[760px]', 'px-4 py-6 md:px-10 md:py-8')}>
         <header className="flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
           <div>

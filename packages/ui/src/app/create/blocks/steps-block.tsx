@@ -20,6 +20,8 @@ const stepsOf = (node: LayoutNode): ShownStep[] =>
     const fields = new Set<string>()
     walkTree(step, (inner) => {
       if (!inner.custom && inner.type === 'FieldInput') fields.add(String(inner.props.source))
+      // How many it makes is refused under its input, which the step holds as it does a field
+      if (!inner.custom && inner.type === 'CreateCount') fields.add(String(inner.props.name))
     })
     const { name, label } = propsOf<StepProps>(step)
     return { name, label: typeof label === 'string' ? label : name, fields }

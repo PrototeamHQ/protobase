@@ -1832,7 +1832,8 @@
     "relatedRecords": "Related records",
     "lineNumber": "Line {place}",
     "lineField": "{label}, line {place}",
-    "tooManyLines": "This record has more than {limit} lines, so they show here read-only."
+    "tooManyLines": "This record has more than {limit} lines, so they show here read-only.",
+    "noAnswer": "The server did not answer, so nothing was saved; try again."
   },
   "app/record-chart": {
     "range": "Range",

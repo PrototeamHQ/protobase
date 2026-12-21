@@ -42,9 +42,16 @@ export const useLiveSave = (mode: SaveMode, subject: string, failed?: string) =>
       }
       return true
     } catch (error) {
-      if (!isApiError(error)) throw error
-      const title = error.status === 412 ? text('changedBySomeoneElse') : (failed ?? text('couldNotSave'))
-      const description = saveFailureDescription(error)
+      // A request that got no answer, such as one sent offline, saved nothing, which it says as a refusal is said;
+      // anything else is a bug, which goes on once the toast no longer says it is saving
+      const lost = error instanceof TypeError
+      if (!isApiError(error) && !lost) {
+        if (id !== undefined) toast.dismiss(id)
+        if (mode === 'button') setPhase('idle')
+        throw error
+      }
+      const title = isApiError(error) && error.status === 412 ? text('changedBySomeoneElse') : (failed ?? text('couldNotSave'))
+      const description = isApiError(error) ? saveFailureDescription(error) : text('noAnswer')
       if (id !== undefined) toast.update(id, { state: 'error', title, description })
       if (mode === 'button') {
         setPhase('idle')

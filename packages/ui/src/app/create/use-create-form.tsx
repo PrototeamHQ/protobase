@@ -271,8 +271,13 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
       setRejections((count) => count + 1)
       return false
     }
-    // So is how many, out of range, and what the form's checks find wrong with the answers as they are now
-    if (countProblem) return false
+    // So is how many, out of range, under its input, which a form in steps moves to; and what the form's checks find
+    // wrong with the answers as they are now
+    if (countProblem && counted) {
+      setErrors((known) => ({ ...known, [counted.name]: { code: 'count', field: counted.name, message: countProblem } }))
+      setRejections((count) => count + 1)
+      return false
+    }
     if (checkedText !== undefined) {
       const checked = await queryClient.fetchQuery(checkQuery(checkedText)).then(
         (answer) => ({ answer }),
