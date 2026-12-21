@@ -34,8 +34,11 @@ export const conditionPaths = (when: string, isField: (name: string) => boolean)
   return { counts, paths: read.filter((path) => countedResource(path, isField) === undefined), stored: slots.map((slot) => slot.path) }
 }
 
-// Conditions over the records around the block: when it shows, a Progress's failed state, a Box marked current
-const conditionProps = ['when', 'working', 'until', 'failed', 'current']
+// Conditions over the records around the block, by the block that takes each: when it shows, a Progress's failed state,
+// a Thread's working indicator, a Refresh's end and a Box marked current. Another block's prop of such a name, such as
+// a FunctionData's `failed` lines, is text, whose fields are planned as any text's
+const ownConditions: Readonly<Record<string, readonly string[]>> = { Progress: ['failed'], Thread: ['working'], Refresh: ['until'], Box: ['current'] }
+const conditionPropsOf = (node: LayoutNode) => ['when', ...(ownConditions[node.type] ?? [])]
 
 /** Adds every field `node` reads of the records around it to the reads that hold them. */
 export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, context: PlanContext) => {
@@ -44,6 +47,7 @@ export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, cont
     if (resolved.ok && resolved.kind === 'field' && resolved.context.at !== 'root') reads(rows[resolved.context.at], resolved.names[0]!)
   }
   if (node.custom) return
+  const conditionProps = conditionPropsOf(node)
   const skipped = new Set([...ownRowProps(node), ...conditionProps])
   for (const [name, value] of Object.entries(dataProps(node))) {
     if (skipped.has(name)) continue

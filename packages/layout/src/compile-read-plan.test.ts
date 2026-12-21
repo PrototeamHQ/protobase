@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Action, Card, CardRow, Chart, Field, Page, Progress, RecordCard, RecordCards, Show, Stat, Table } from './blocks'
 import { Box, Text } from './elements'
 import { ProgressSteps } from './progress-steps'
+import { FunctionData } from './form-inputs'
 import { customElement as component } from './testing/custom-element'
 import { compileReadPlan } from './compile-read-plan'
 import { elementAt } from './element-at'
@@ -47,6 +48,8 @@ describe('compileReadPlan', () => {
     expect(card(Box({ current: "status = 'open'", children: Text({ children: 'x' }) }))).toEqual(['id', 'status'])
     expect(card(Card({ title: [{ when: "status = 'open'", text: 'Open' }, { text: 'Done' }], children: Text({ children: 'x' }) }))).toEqual(['id', 'status'])
     expect(card(ProgressSteps({ source: 'waits' }))).toEqual(['id', 'waits'])
+    // Another block's prop of such a name is text, whose fields are read as any text's
+    expect(card(FunctionData({ name: 'moves', function: 'moves', failed: [{ text: 'Could not read the moves of {{title}}' }] }))).toEqual(['id', 'title'])
   })
 
   it("reads what a CardRow's rules read of each of its lines' records", () => {
