@@ -16,7 +16,7 @@ const db = new Kysely<never>({ dialect: { createAdapter: () => new PostgresAdapt
 const frames = { NoteEditor: { src: '/frames/NoteEditor.html' }, OrderMap: { src: '/frames/OrderMap.html' } } as never
 
 const Margin = tree('Margin', { needs: 'record', fields: ['margin'] }, Text({ children: 'Margin {{margin}}' }))
-const NoteEditor = frame('NoteEditor', { bundle: './note.tsx', needs: 'form', fallback: [Text({ children: 'Order {{number}}, margin {{margin}}' }), Margin({})] })
+const NoteEditor = frame('NoteEditor', { bundle: './note.tsx', needs: 'form', fallback: [Text({ children: 'Order {{number}}' }), Text({ children: 'Its margin, {{margin}}' }), Margin({})] })
 const withNoteFrame = view<typeof orders>('orders').fields((r) => ({ note: r.note.frame(NoteEditor({})) }))
 
 const served = async (role: string) => {

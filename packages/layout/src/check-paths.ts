@@ -134,6 +134,11 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     lines('value', node.props.value, false)
     lines('help', node.props.help, false)
   }
+  // Conditions a form's blocks hold over its answers and the record around it: where a form goes once sent, when a file
+  // is sent on, and when a connection counts as made
+  if (node.type === 'Form' && typeof node.props.goWhen === 'string') condition('goWhen', node.props.goWhen)
+  if (node.type === 'FileInput' && isObject(node.props.send) && typeof node.props.send.when === 'string') condition('send when', node.props.send.when)
+  if (node.type === 'Connect' && typeof node.props.connected === 'string') condition('connected', node.props.connected)
   if (node.type === 'Form' || node.type === 'Dialog') {
     if (typeof node.props.submitDisabled === 'string') condition('submitDisabled', node.props.submitDisabled)
     if (node.type === 'Form' && isObject(node.props.leaveOut)) {

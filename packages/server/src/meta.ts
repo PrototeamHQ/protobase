@@ -30,6 +30,7 @@ import { withCardTrees } from './view-card-trees'
 import { withListPage } from './view-list-pages'
 import { withRecordPage } from './view-record-pages'
 import { withFrameFallbacks } from './view-frame-fallbacks'
+import { dialogWithoutHiddenSlots, pageWithoutHiddenSlots, shellWithoutHiddenSlots, viewWithoutHiddenSlots } from './served-slots'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
 import { callerFrames, type MetaFrame } from './meta-frames'
@@ -207,8 +208,10 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     }
     // Lookups read as fields of their record, as the caller's own models hold them
     const allModels = Object.fromEntries(deps.registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
+    // What every served tree empties: the `{{slot}}`s of fields the caller may not read
+    const slotModels = { all: allModels, readable: listed }
     const withBlocks = views.map((view) =>
-      withFrameFallbacks(withListPage(withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess, blockActions), callerAccess), callerAccess, allModels), callerAccess, allModels), { all: allModels, readable: listed }), callerAccess, allModels))
+      viewWithoutHiddenSlots(withFrameFallbacks(withListPage(withRecordPage(withCardTrees(withNavRow(withRecordBlocks(view, callerAccess, blockActions), callerAccess), callerAccess, allModels), callerAccess, allModels), slotModels), callerAccess, allModels), slotModels))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined
@@ -238,9 +241,9 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(appIcon && { appIcon }),
       resources: visible.map((access) => (deps.translations && language ? translatedResource(metaModel(access), deps.translations, language) : metaModel(access))),
       views: shownViews.map((view) => prunePageDestinations(view, pageNames)),
-      pages: shownPages,
-      ...(dialogs.length > 0 && { dialogs }),
-      ...(account && { account: texts ? translatedPage(account, texts) : account }),
+      pages: shownPages.map((page) => pageWithoutHiddenSlots(page, slotModels)),
+      ...(dialogs.length > 0 && { dialogs: dialogs.map((dialog) => dialogWithoutHiddenSlots(dialog, slotModels)) }),
+      ...(account && { account: pageWithoutHiddenSlots(texts ? translatedPage(account, texts) : account, slotModels) }),
       reader,
       permissions: Object.fromEntries(visible.map(({ entry, resolved, full }) => [entry.name, {
         read: resolved.operations.read || resolved.operations.list,
@@ -251,7 +254,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       } satisfies ResourcePermissions])),
       ...(Object.keys(blockers).length > 0 && { deleteBlockers: blockers, maxBatchOperations: deps.maxBatchOperations }),
       ...(signIn.length > 0 && { signIn }),
-      ...(shell && { shell }),
+      ...(shell && { shell: shellWithoutHiddenSlots(shell, slotModels) }),
       ...(deps.userMenu && { userMenu: { items: deps.userMenu.items.filter(shown) } }),
       ...(bar && barItems.length > 0 && { bottomBar: { label: bar.label, items: barItems } }),
       ...(deps.assistant && seesAssistant(session.user.roles) && { assistant: { url: deps.assistant } }),

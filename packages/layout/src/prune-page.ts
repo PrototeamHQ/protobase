@@ -8,7 +8,7 @@ import { threadFields } from './check-conversation'
 import { scopedConditionReadable } from './check-condition'
 import { readerOnlyHolds } from './reader-show'
 import { listModelProblems } from './check-list-models'
-import { pathFindings } from './check-paths'
+import { pathFindings, textChildFindings } from './check-paths'
 import { disableProblems, type ActionDisable } from './action-disable'
 import { pruneToolCalls, type ToolCallSource } from './check-tool-calls'
 import { elementResource, linkPlaceholderError, pageParams } from './check-page'
@@ -105,8 +105,10 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   const resource = elementResource(node, scope)
   const model = resource === undefined ? undefined : models[resource]
   if (own !== undefined && model && (!filterFits(model, text(node.props.filter)) || !sortFits(model, text(node.props.sort)))) return null
-  // A `{{path}}` the caller cannot read leaves the element out, as a field they cannot read does
+  // A `{{path}}` the caller cannot read leaves the element out, as a field they cannot read does, in its props, its
+  // text and its fallback's text alike
   if (pathFindings(node, scope, { models, params, chosen }).problems.length > 0) return null
+  if (textChildFindings(node, scope, { models, params }).problems.length > 0) return null
   const readable = (name: string) => (innermost(scope) !== undefined || scope.root !== undefined) && resolveScopePath(name, { models, scope, params, mode: 'relations' }).ok
   const conditionFits = (when: unknown) => typeof when === 'string' && scopedConditionReadable(when, { models, scope, params })
 

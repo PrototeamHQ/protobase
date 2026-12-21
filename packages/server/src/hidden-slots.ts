@@ -9,7 +9,7 @@ export type SlotModels = { all: Models; readable: Models }
 
 // The resources of the records around a place, outermost first: the tree's own record, then each a block pushes; an
 // item or a function's answer has none, as no model describes it
-const contextsAt = (resource: string, scope: Location['scope']): Array<string | undefined> => [resource, ...scope.stack.map((frame) => (frame.item || frame.answer ? undefined : frame.resource))]
+const contextsAt = (resource: string | undefined, scope: Location['scope']): Array<string | undefined> => [resource, ...scope.stack.map((frame) => (frame.item || frame.answer ? undefined : frame.resource))]
 
 const reads = (models: Models, resource: string, name: string) => Object.hasOwn(models[resource]?.fields ?? {}, name)
 
@@ -18,13 +18,20 @@ const reads = (models: Models, resource: string, name: string) => Object.hasOwn(
 const kept = (text: string, contexts: Array<string | undefined>, models: SlotModels) => {
   const path = parseTemplatePath(text)
   if (!path) return true
-  if (path.kind === 'data') return path.variable !== 'root' || path.names.length === 0 || reads(models.readable, contexts[0]!, path.names[0]!)
+  // A field shown in the reader's own time, `@local.<format>.<field>`, names that field of the nearest record
+  if (path.kind === 'data' && path.variable === 'local') return path.names[1] === undefined || bareKept(path.names[1], contexts, models)
+  if (path.kind === 'data') return path.variable !== 'root' || path.names.length === 0 || (contexts[0] !== undefined && reads(models.readable, contexts[0], path.names[0]!))
   const [name] = path.names
   if (name === undefined) return true
   if (path.explicit) {
     const resource = contexts[contexts.length - 1 - path.up]
     return resource === undefined || reads(models.readable, resource, name)
   }
+  return bareKept(name, contexts, models)
+}
+
+// A bare name reads the nearest record that has it
+const bareKept = (name: string, contexts: Array<string | undefined>, models: SlotModels) => {
   for (const resource of contexts.toReversed()) {
     if (resource === undefined) return true
     if (reads(models.all, resource, name)) return reads(models.readable, resource, name)
@@ -35,10 +42,11 @@ const kept = (text: string, contexts: Array<string | undefined>, models: SlotMod
 const isElement = (value: unknown): value is LayoutNode => typeof value === 'object' && value !== null && 'type' in value && 'props' in value
 
 /**
- * A tree of `resource`'s records with each `{{slot}}` of a field the caller may not read emptied, each resolved against
- * the record that holds it, so no hidden field's name leaves the server.
+ * A tree of `resource`'s records, or of no record of its own, such as a composed page's, with each `{{slot}}` of a
+ * field the caller may not read emptied, each resolved against the record that holds it, so no hidden field's name
+ * leaves the server.
  */
-export const withoutHiddenSlots = (node: LayoutNode, resource: string, models: SlotModels): LayoutNode =>
+export const withoutHiddenSlots = (node: LayoutNode, resource: string | undefined, models: SlotModels): LayoutNode =>
   mapTree(node, (element, at) => {
     const text = (contexts: Array<string | undefined>) => (value: string) => fillPlaceholders(value, (path) => (kept(path, contexts, models) ? `{{${path}}}` : ''))
     const own = text(contextsAt(resource, at.scope))
