@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Form, Input } from '@protobase/layout'
 import type { BlockElementModel, LayoutItemModel } from '@protobase/schema'
+// Loaded before the test mounts it, as the app loads it when a record first opens
+import '../record-page'
 import { mountApp, settle } from '../testing/app-harness'
 import { objectiveResources, objectiveRows, objectiveViews } from '../testing/objectives-domain'
 
