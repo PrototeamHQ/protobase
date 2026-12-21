@@ -51,6 +51,13 @@ export type DialogProps = {
   initialFocus?: 'close' | 'none'
   /** Holds it while its calls run: Esc and a press outside do nothing, and Cancel is held, as a move that must not be left half done. */
   holdClose?: boolean
+  /**
+   * In a flow, a button of these words that goes back to the dialog before it, such as `Back`, with what was answered
+   * there kept, and what was answered here kept too for when the person comes forward again.
+   */
+  back?: string
+  /** With `back`, the earlier dialog of the flow it goes back to, by name, such as the repository's after a check stopped; the one before when omitted. */
+  backTo?: string
   /** Opens once its function reads answered, as a dialog that shows the server it was read from, rather than opening first and filling in. */
   opensAfterRead?: boolean
   children?: LayoutChildren
