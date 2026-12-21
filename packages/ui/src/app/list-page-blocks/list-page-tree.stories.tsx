@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
 import { ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, ListTable, Row } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
@@ -93,19 +93,21 @@ const TableOnly = () => {
   )
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/ordered_tickets?display=cards" workspace="Repairs" />
+      <App client={api.client} auth={session} initialUrl="/ordered_tickets" workspace="Repairs" />
     </div>
   )
 }
 
-/** A page of its own table alone runs as its table, whatever display the address names, and offers no Reorder it cannot draw. */
+/** A page of its own table alone offers Reorder, and sorting by hand shows its records in their order in that table. */
 export const TableOnlyChecks: StoryObj = {
-  name: 'Its own table alone, whatever the address names (checks)',
+  name: 'Its own table alone, sorted by hand (checks)',
   render: () => <TableOnly />,
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(await within(await canvas.findByRole('grid')).findByText('Squeaky door')).toBeVisible()
-    expect(canvas.queryByRole('button', { name: 'Reorder' })).toBeNull()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reorder' }))
+    expect(await canvas.findByText('Broken lift')).toBeVisible()
+    expect(canvas.getByText('Squeaky door')).toBeVisible()
   },
 }
