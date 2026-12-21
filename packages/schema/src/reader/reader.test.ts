@@ -32,7 +32,7 @@ describe('.reader()', () => {
 
   it("carries a reader field's own read rule with the fields' rules, so the caller's access asks it", () => {
     const leadOnly = () => false
-    const ruled = tasks.reader('margin', { field: f.text().access({ read: leadOnly }), reads: (r) => [r.owner_id], compute: isMine })
+    const ruled = tasks.reader('margin', { field: f.text().access({ read: leadOnly }), reads: (r) => [r.owner_id], compute: (records) => records.map(() => 'margin') })
     expect(ruled.fieldAccess().margin).toEqual({ read: leadOnly })
   })
 
