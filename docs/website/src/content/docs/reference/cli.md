@@ -331,7 +331,7 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
     }
   },
   "access": "3f9a0c6e5d1b4a7f8e2c9d0b1a3e5f7c9d2b4a6e8f0c1d3b5a7e9f2c4d6b8a0e",
-  "frames": { "SpendMap": { "file": "frames/3b8f0c2a.html", "sha256": "3b8f0c2a…" } }
+  "frames": { "SpendMap": { "file": "frames/SpendMap.3b8f0c2a9d1e.html", "sha256": "3b8f0c2a9d1e…" } }
 }
 ```
 

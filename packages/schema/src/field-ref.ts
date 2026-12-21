@@ -10,7 +10,7 @@ export type FieldRefValue = {
   readonly $field: string
 }
 
-/** A field reference for a block's props, such as `<Sparkline value={fieldRef('total')} />`. */
+/** A field reference for a block's props, such as `<Stat value={fieldRef('total')} />`. */
 export const fieldRef = (path: string): FieldRefValue => ({ $field: path })
 
 export const isFieldRef = (value: unknown): value is FieldRefValue =>

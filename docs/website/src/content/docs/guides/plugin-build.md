@@ -8,7 +8,7 @@ An app ships no code to the browser any more: `protobase.ui.tsx`, `defineUi`, `d
 ## 1. Find what moves
 
 ```sh
-grep -rnE "component\(|d\.custom|l\.custom|\.record\(\{ *component|a\.action\(|\.widget\(|titleFrom\('|marks: '|dropRules|boardDrops|beforeSignIn|fileViewers|definePlugin|defineUi" config protobase.ui.tsx
+grep -rnE "component\(|d\.custom|l\.custom|i\.custom|\.record\(\{ *component|a\.action\(|\.widget\(|titleFrom\('|marks: '|dropRules|boardDrops|beforeSignIn|fileViewers|definePlugin|defineUi|plugins:" config protobase.ui.tsx protobase.config.ts
 ```
 
 ## 2. Move each piece

@@ -48,7 +48,7 @@ Guides:
 - When building a page from layouts and blocks → read [Your first composed page](references/guides/first-composed-page.md)
 - When giving customers a page for their plan, cards and invoices → read [A billing page](references/guides/billing-page.md)
 - When adding endpoints of your own beside the REST API → read [Your own API functions](references/guides/api-functions.md)
-- When writing a server plugin that adds a page, an action and a reader field to any app → read [Your first plugin](references/guides/first-plugin.md)
+- When writing a server plugin that adds a page and a reader field to any app → read [Your first plugin](references/guides/first-plugin.md)
 - When changing colors, corners or font → read [Theming an app](references/guides/theme-an-app.md)
 - When showing or editing a field your own way, by a format, choices or a frame element → read [Showing a field your own way](references/guides/field-type.md)
 - When drawing the cards of a list from blocks of your own → read [A custom record card](references/guides/record-card.md)
