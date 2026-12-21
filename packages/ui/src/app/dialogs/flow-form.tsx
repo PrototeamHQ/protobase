@@ -189,6 +189,8 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
     filled: !refused.some((error) => error.code === 'required'),
     answered: [...drawn.keys()].every((name) => isAnswer(values[name])),
     has: Object.fromEntries([...drawn.keys()].map((name) => [name, isAnswer(values[name])])),
+    // Each input on its own: no check of its own refuses it, and nothing said of it is open
+    ok: Object.fromEntries([...drawn.keys()].map((name) => [name, !refused.some((error) => error.field === name) && (errors.byInput[name] ?? []).length === 0])),
     valid: refused.length === 0 && !holdsButton(sources, new Set(drawn.keys())) && busyReads.size === 0,
     dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && !sameAnswer(chosen[name], given && Object.hasOwn(given, name) ? given[name] : inputs.get(name)?.fallback)),
     sending: send === 'sending',

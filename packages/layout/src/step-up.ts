@@ -12,7 +12,21 @@ import type { LayoutChildren } from './node'
  * `title` and `why` are its confirmation's words in place of "Confirm it's you" and why, `confirmed` the line once
  * confirmed, `{minutes}` how long it holds; `place` `after` asks under what it holds, such as below a Password section.
  */
-export type StepUpProps = Styled & { minutes?: number; title?: string; why?: string; confirmed?: string; place?: 'after'; words?: StepUpWords; children?: LayoutChildren }
+export type StepUpProps = Styled & {
+  minutes?: number
+  title?: string
+  why?: string
+  confirmed?: string
+  place?: 'after'
+  words?: StepUpWords
+  /** `line`: one plain line, its title alone, in place of a named box with a why line. */
+  look?: 'line'
+  /** `first`: Send another right after the line that a code was sent, before the code. */
+  resend?: 'first'
+  /** `false`: no emailed confirmation code, so an account without a passkey or an authenticator is asked nothing. */
+  byEmail?: false
+  children?: LayoutChildren
+}
 
 /**
  * The app's own words for what its confirmation asks with, each in place of Protobase's: the passkey button
