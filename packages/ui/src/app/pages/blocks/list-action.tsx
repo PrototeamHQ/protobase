@@ -5,6 +5,7 @@ import type { DrawnActionProps } from './drawn-action'
 import type { ResourceModel } from '@protobase/schema'
 import { valueText } from '@protobase/schema/internal'
 import { useValueScope } from '../../dialogs/form-scope'
+import { useReaderLookup } from '../reader-lookup'
 import { Button } from '../../../primitives/button'
 import { text } from '../../list-messages'
 import { useAdminMeta } from '../../meta-gate'
@@ -38,6 +39,8 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
   const look = useActionLook()
   const titleOf = useRecordTitle()
   const scope = useValueScope(disable)
+  // A disable condition's @user and @session paths read the person reading
+  const readerLookup = useReaderLookup()
   const [asking, setAsking] = useState(false)
   const action = views[model.name]?.actions?.find((entry) => entry.name === name)
   // A flow's dialog opens on one record, not on each of a list's
@@ -54,7 +57,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
       const verdict = runner.verdictOn(action, record)
       const runs = all ? verdict === 'run' : verdict !== 'skip'
       const why = runs ? undefined : `${nameOf(record)}: ${runner.blockedOn(action, record) ?? pageText('doesNotApply')}`
-      return { record, runs, ...(why !== undefined && { why }), held: heldDisables(disable, record.record, (path) => scopeValue(scope, path)) }
+      return { record, runs, ...(why !== undefined && { why }), held: heldDisables(disable, record.record, (path) => readerLookup(path, (other) => scopeValue(scope, other))) }
     }),
     all,
   )

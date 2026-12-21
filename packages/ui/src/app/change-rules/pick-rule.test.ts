@@ -27,4 +27,10 @@ describe('pickRule', () => {
     expect(pickRule(last, { verdict: null }, 'verdict', 'approved', { undecided: 2 })).toBeUndefined()
     expect(pickRule(last, { verdict: null }, 'verdict', 'approved')).toBeUndefined()
   })
+
+  it('reads what the session says of the person as @user, so a rule for those who are not admins skips an admin', () => {
+    const others = [{ label: 'Ask why', when: 'NOT @user.roles:"admin"', confirm: 'Why?' }]
+    expect(pickRule(others, { verdict: null }, 'verdict', 'approved', undefined, { '@user.roles': ['admin'] })).toBeUndefined()
+    expect(pickRule(others, { verdict: null }, 'verdict', 'approved', undefined, { '@user.roles': ['member'] })?.label).toBe('Ask why')
+  })
 })

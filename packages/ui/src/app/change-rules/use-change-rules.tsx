@@ -1,4 +1,6 @@
-import { useState, type ComponentType } from 'react'
+import { useMemo, useState, type ComponentType } from 'react'
+import { readerConditionValues } from '@protobase/layout'
+import { useAdminMeta } from '../meta-gate'
 import type { FieldChangeRule, FieldModel, FieldViewModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
 import { Dialog } from '../../primitives/dialog'
@@ -24,10 +26,13 @@ export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hi
   const host = useChangeHost()
   // The record page's own record, which a rule's `@root.<field>` reads
   const root = rootRecordOf(useScopeStack())
+  // What the session says of the person, which a rule's `@user.<name>` and `@session.<name>` read
+  const { reader } = useAdminMeta()
+  const readerValues = useMemo(() => readerConditionValues(reader), [reader])
   const [asking, setAsking] = useState<{ rule: FieldChangeRule; next: unknown; drafts: Record<string, unknown> }>()
 
   const change = (next: unknown) => {
-    const rule = host && pickRule(hints?.onChange, host.record, field.name, next, root)
+    const rule = host && pickRule(hints?.onChange, host.record, field.name, next, root, readerValues)
     if (!rule) return onChange(next)
     if (!asksFirst(rule)) return void host.write({ [field.name]: next }, rule)
     setAsking({ rule, next, drafts: Object.fromEntries((rule.fields ?? []).map((name) => [name, toFieldDraft(host.model.fields[name]!, host.record[name])])) })

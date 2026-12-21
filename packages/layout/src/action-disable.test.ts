@@ -20,6 +20,13 @@ describe('heldDisables', () => {
     expect(heldDisables([{ when: 'NOT isDefault', reason: 'Not yet.', looksEnabled: true }], { isDefault: false })).toEqual([{ reason: 'Not yet.', looksEnabled: true }])
   })
 
+  it("reads a condition's @user path from what the page gives it, so it holds for some readers only", () => {
+    const staffOnly = [{ when: 'NOT @user.roles:"admin"', reason: 'Only an admin may.' }]
+    const reader = (roles: string[]) => (path: string) => (path === '@user.roles' ? roles : undefined)
+    expect(heldDisables(staffOnly, { isDefault: false }, reader(['admin']))).toEqual([])
+    expect(heldDisables(staffOnly, { isDefault: false }, reader(['member']))).toEqual([{ reason: 'Only an admin may.' }])
+  })
+
   it('holds nothing without conditions or without a record', () => {
     expect(heldDisables(undefined, { isDefault: false })).toEqual([])
     expect(heldDisables(disable, undefined)).toEqual([])

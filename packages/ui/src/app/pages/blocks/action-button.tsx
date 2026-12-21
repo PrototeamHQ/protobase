@@ -5,6 +5,7 @@ import { distinctReasons, heldDisables, scopeValue } from '@protobase/layout'
 import type { DrawnActionProps } from './drawn-action'
 import { valueText } from '@protobase/schema/internal'
 import { useValueScope } from '../../dialogs/form-scope'
+import { useReaderLookup } from '../reader-lookup'
 import type { ActionModel } from '@protobase/schema'
 import { Button, buttonClass } from '../../../primitives/button'
 import { menuItemClass } from '../../../primitives/menu-item'
@@ -39,6 +40,8 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
   const scope = useLayoutRecord()
   // The state its disable conditions name, such as `@action.merge.running`, draws it again as it changes
   const values = useValueScope(disable)
+  // A disable condition's @user and @session paths read the person reading
+  const readerLookup = useReaderLookup()
   const heard = useActionRan()
   const menu = useMenuItems()
   const app = useAppAddress()
@@ -63,7 +66,7 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
     setAsking(started)
   }
   const wording = filledWording({ title, intro, inputs, submitDisabled, submit, initialFocus }, (path) => valueText(scopeValue(values, path)))
-  const held = action.action ? heldDisables(disable, action.record, (path) => scopeValue(values, path)) : []
+  const held = action.action ? heldDisables(disable, action.record, (path) => readerLookup(path, (other) => scopeValue(values, other))) : []
   if (held.length > 0) {
     const offers = [...new Set(held.flatMap((entry) => entry.offer ?? []))].map((offer) => <ActionButton key={offer} name={offer} {...(resource !== undefined && { resource })} variant="primary" />)
     return <BlockedAction label={text} variant={shown} wording={wording} reasons={distinctReasons(held)} looksEnabled={held.every((entry) => entry.looksEnabled === true)} {...(wording.title !== undefined && { title: wording.title })} offers={offers} {...(className !== undefined && { className })} {...(about !== undefined && { about })} />
