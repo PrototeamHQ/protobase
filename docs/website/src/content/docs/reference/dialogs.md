@@ -55,6 +55,8 @@ A dialog asks only for a line of text, an email address, a number, a date, a cho
 | `initialFocus` | `close` puts focus on that × as it opens, in place of its first input, and draws the × too; `none` leaves focus where it was. |
 | `opensAfterRead` | `true` opens it once its function reads answered, so it shows filled in, rather than opening first and filling in as they answer. |
 | `holdClose` | `true` holds it while its calls run: Esc and a press outside do nothing, and **Cancel** is held, such as a move that must not be left half done. |
+| `back` | In a flow, a button of these words, such as `Back`, that goes back to the dialog before it, as it was answered; what was answered here is kept too, for when the person comes forward again. See [Going back](#going-back). |
+| `backTo` | With `back`, the earlier dialog of the flow it goes back to, by name, such as the repository's after a check stopped. |
 | `stays` | Stays open once its calls ran, with **Close** alone, so what it holds can say how they went, such as `<Show when="@form.sent">The move is on its way.</Show>`. A condition over what the flow's calls answered stays only while it holds, such as `stays="@data.change.unchanged = true"` for a plan change that left the app as it was, and the dialog reads the answer as `@action.<flow>.answer.<call>`, such as `{{@action.upgrade.answer.change.reason}}`; else the flow ends as without it. |
 
 Its button reads the flow's label, such as **Send**, next to **Cancel**. The last dialog of a flow whose button would run nothing, no call and no go step after it, only shows something, such as steps to copy: it has **Close** alone, or the `Dialog`'s own `close` text, such as **Done**.
@@ -246,6 +248,20 @@ a.flow('upgrade', {
 ```
 
 A flow's first dialog always opens, so it takes no `when`; the server stops at startup on one, and on a condition that names an input no dialog before asks for, or an answer no call before names. Over MCP, `run_action` skips the same steps, and checks a conditional dialog's answers only once it opens.
+
+### Going back
+
+A dialog with `back` has a button of those words at its start that goes back to the dialog shown before it, or with `backTo` to the earlier one of that name, as each was answered. What was answered in the dialog it leaves is kept, so coming forward again finds it filled in, and the calls after go with what is answered then. Back is there after a call refused the dialog's button too, so the person can change an earlier answer, and on a dialog that a step's `when` opens after a call, such as a check that stopped. The flow's first dialog has no Back.
+
+```ts
+steps: [
+  { dialog: 'account' },
+  { dialog: 'repository' }, // Dialog({ title: 'Repository', back: 'Back', ... })
+  { call: 'check-repo', name: 'check', body: { account: '{{@form.account}}', repository: '{{@form.repository}}' } },
+  { dialog: 'diverged', when: '@data.check.diverged = true' }, // Dialog({ back: 'Pick another repository', backTo: 'repository', ... })
+  { call: 'link-repo', body: { account: '{{@form.account}}', repository: '{{@form.repository}}' } },
+]
+```
 
 ### A call that ends the flow in the app's words
 
