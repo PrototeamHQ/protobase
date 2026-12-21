@@ -30,9 +30,6 @@ const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order'
 /** Props drawn as text, which read any path, as one text or as lines of `{ when, text }`. */
 const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename', 'masked', 'intro', 'ran', 'barLabel', 'runningText', 'openText']
 
-/** Conditions over the record around the block, such as the one that marks a `Box` as current. */
-const recordConditions: Record<string, readonly string[]> = { Box: ['current'], Progress: ['failed'] }
-
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
 const formProps = ['query', 'choices', 'defaultValue', 'value', 'help', 'suffix']
 
@@ -130,16 +127,6 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     }
     if (typeof node.props.submitDisabled === 'string') onRecord('submitDisabled', node.props.submitDisabled)
     if (Array.isArray(node.props.submit)) for (const [at, line] of node.props.submit.entries()) if (isObject(line) && typeof line.when === 'string') onRecord(`submit ${at + 1}`, line.when)
-  }
-  for (const prop of recordConditions[node.type] ?? []) if (typeof node.props[prop] === 'string') condition(prop, node.props[prop])
-  // A CardRow's rules are a condition over each of its lines' records
-  if (node.type === 'CardRow' && typeof node.props.rules === 'string') {
-    const parsed = parseCondition(node.props.rules)
-    if (!parsed.ok) problems.push(`rules: not a valid condition: ${parsed.message}`)
-    else for (const path of parsed.paths) {
-      const resolved = resolveScopePath(path, { models, scope: childScope(node, scope), params, mode: 'stored' })
-      if (!resolved.ok) problems.push(`rules: ${resolved.message}`)
-    }
   }
   // The steps a ProgressSteps draws are a field of the record around it
   if (node.type === 'ProgressSteps' && typeof node.props.source === 'string') resolve('source', node.props.source)

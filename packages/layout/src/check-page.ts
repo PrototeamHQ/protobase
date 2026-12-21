@@ -323,6 +323,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'Box':
       if (typeof node.props.current === 'string') condition(node.props.current, 'current: ')
       break
+    case 'Progress':
+      if (typeof node.props.failed === 'string') condition(node.props.failed, 'failed: ')
+      break
     case 'Refresh':
       if (node.props.when !== undefined) condition(String(node.props.when))
       if (node.props.until !== undefined) condition(String(node.props.until), 'until: ')

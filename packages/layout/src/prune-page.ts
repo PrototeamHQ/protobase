@@ -27,7 +27,7 @@ import { isFrameNode } from './frame-node'
 import { pruneFrame } from './prune-frame'
 import { functionChoicesOf, treeScope } from './form-inputs'
 import { functionItemsOf } from './items-input'
-import { innermost, label, mapTree, type Scope } from './walk'
+import { childScope, innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
 import { pruneShownFile } from './shown-file'
 
@@ -171,8 +171,13 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       const names = [String(node.props.field), ...Object.keys((node.props.values as Record<string, unknown> | undefined) ?? {})]
       return names.every((name) => writable(model, name)) ? node : null
     }
+    // A condition it draws by, read as a Show's is, goes with it for a caller who cannot read it
     case 'Progress':
-      return [node.props.value, node.props.max].every((name) => typeof name !== 'string' || readable(name)) ? node : null
+      return [node.props.value, node.props.max].every((name) => typeof name !== 'string' || readable(name)) && (typeof node.props.failed !== 'string' || conditionFits(node.props.failed)) ? node : null
+    case 'Box':
+      return typeof node.props.current !== 'string' || conditionFits(node.props.current) ? node : null
+    case 'CardRow':
+      return typeof node.props.rules !== 'string' || scopedConditionReadable(node.props.rules, { models, scope: childScope(node, scope), params }) ? node : null
     // Columns narrow to what the caller can read, and the tree goes with its parent field; a row button's choice goes when it reads what they cannot or leads where they cannot go.
     case 'Table': {
       if (!model) return node
