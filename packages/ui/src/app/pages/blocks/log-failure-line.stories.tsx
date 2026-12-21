@@ -14,14 +14,14 @@ export default meta
 
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
 
-const buildPage = (failure: 'line' | 'replace') => page('build', Page({ title: 'Build', children: LogStream({ function: 'build-log', every: 1, title: 'Build log', failure }) })).toModel()
+const buildPage = (failure: 'line' | 'replace') => page('build', Page({ title: 'Build', children: LogStream({ function: 'build-log', every: 1, title: 'Build log', emptyText: 'The build printed nothing.', failure }) })).toModel()
 
-const Build = ({ failure = 'line' }: { failure?: 'line' | 'replace' }) => {
+const Build = ({ failure = 'line', first = false }: { failure?: 'line' | 'replace'; first?: boolean }) => {
   const [client] = useState(() => {
     const build = buildPage(failure)
     const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...build, reads: compileReadPlan(build.tree, { models: {} }).plan }] }).client
     const invoke = async (_name: string, options?: InvokeOptions) => {
-      if ((options?.query as { after?: string } | undefined)?.after === undefined) return { lines: ['install done'], next: 1 } satisfies LogPage
+      if (!first && (options?.query as { after?: string } | undefined)?.after === undefined) return { lines: ['install done'], next: 1 } satisfies LogPage
       throw new ApiError({ type: 'urn:protobase:problem:bad-gateway', title: 'Bad Gateway', status: 502, detail: 'The build server did not answer' })
     }
     return { ...base, invoke } as unknown as typeof base
@@ -59,5 +59,16 @@ export const Replaces: StoryObj = {
     expect(alert).toHaveTextContent(/^The build server did not answer$/)
     expect(canvas.queryByRole('log')).toBeNull()
     expect(canvas.queryByText('install done')).toBeNull()
+  },
+}
+
+export const FirstReadFails: StoryObj = {
+  name: "A log whose first read fails says only that, not its empty text (checks)",
+  render: () => <Build failure="replace" first />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('alert')).toHaveTextContent(/^The build server did not answer$/)
+    expect(canvas.queryByText('The build printed nothing.')).toBeNull()
   },
 }

@@ -57,6 +57,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [A link that gives way to its form](/reference/blocks/#open-and-close): The link that opens a form can be a plain button that says nothing of being open, when it gives way to the form it opens.
 - [A live log in a box of its own](/reference/blocks/#logstream): A followed log can scroll in a box of its own that keeps to its newest line, unless the reader scrolls up.
 - [Log lines with their time and step](/reference/blocks/#logstream): A followed log can show each line's time and step in grey before what it says.
+- [A log headed as a part of its own](/reference/blocks/#logstream): A followed log can take a level-2 title and give its box a name of its own, such as a build's Log.
 - [A log while it runs](/reference/blocks/#logstream): A followed log can say so under its lines until it ends, and its function can word a log that ended empty, such as one no longer kept.
 - [A log that fails in a line](/reference/blocks/#logstream): A followed log whose read fails can say only what the server said, in a red line, under the lines it read or in their place.
 - [Progress as a percentage](/reference/blocks/#progress): A progress bar can say how far it is as `81%` rather than `81 / 100`.

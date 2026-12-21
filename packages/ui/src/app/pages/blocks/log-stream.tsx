@@ -78,7 +78,7 @@ const useFollowEnd = (on: boolean, lines: number) => {
  * their place.
  */
 export const LogStreamBlock = ({ node, className }: BlockProps) => {
-  const { function: called, query = {}, every = 2, title, emptyText, runningText, box, failure } = propsOf<LogStreamProps>(node)
+  const { function: called, query = {}, every = 2, title, titleLevel = 3, boxLabel, emptyText, runningText, box, failure } = propsOf<LogStreamProps>(node)
   const scope = useValueScope()
   const resource = useLayoutRecord()?.model.name ?? ''
   const filled = useMemo(
@@ -96,7 +96,7 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
   const heading = title === undefined ? undefined : String(title)
   return (
     <section aria-label={heading} className={cn('flex flex-col gap-2', className)}>
-      {heading && <h3 className="text-sm font-medium">{heading}</h3>}
+      {heading && (titleLevel === 2 ? <h2 className="text-base font-semibold tracking-tight">{heading}</h2> : <h3 className="text-sm font-medium">{heading}</h3>)}
       {log.error !== undefined &&
         (failure === 'line' || failure === 'replace' ? (
           <p role="alert" className="text-body text-danger-text">
@@ -109,7 +109,7 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
         <pre
           role="log"
           aria-busy={!log.done}
-          {...(box && { ref: follow.ref, onScroll: follow.onScroll, tabIndex: 0, 'aria-label': heading ?? called })}
+          {...(box && { ref: follow.ref, onScroll: follow.onScroll, tabIndex: 0, 'aria-label': boxLabel ?? heading ?? called })}
           className={cn('whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-muted/60 px-3 py-2 font-mono text-xs text-foreground', box && 'max-h-96 overflow-y-auto overscroll-contain')}
         >
           {log.lines.map(lineOf).map((line, index) => (
@@ -122,8 +122,8 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
             </div>
           ))}
         </pre>
-      ) : log.done ? (
-        // The function's own words for this log, such as one no longer kept, over the block's
+      ) : log.done && log.error === undefined ? (
+        // The function's own words for this log, such as one no longer kept, over the block's; a read that failed says so instead
         (log.emptyText ?? emptyText) !== undefined && <p className="text-sm text-muted-foreground">{String(log.emptyText ?? emptyText)}</p>
       ) : (
         log.error === undefined && <Spinner />
