@@ -54,8 +54,9 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   const account = methods.data?.account
   // An account whose second step is an emailed code confirms with that; one with neither a passkey nor a second step
   // with a confirmation code emailed on request.
-  // An emailed confirmation code only where the app does not leave it out; an emailed second step is the account's own
-  const byEmail = !account ? undefined : account.twoFactor && (!account.authenticatorApp || emailing0 === 'always') ? 'second-step' : emailing0 !== false && methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
+  // An emailed confirmation code only where the app does not leave it out; an emailed second step is the account's own,
+  // and offered beside an authenticator app (`always`) only where the app sends mail, where it could not arrive otherwise
+  const byEmail = !account ? undefined : account.twoFactor && (!account.authenticatorApp || (emailing0 === 'always' && methods.data?.mail)) ? 'second-step' : emailing0 !== false && methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
   const byPassword = withPassword && account !== undefined && account.password && account.passkeys === 0 && !account.twoFactor
   const passwordCheck = useMutation({ mutationFn: (entered: string) => auth!.session.account.confirmWithPassword(entered), onSuccess: onConfirmed })
   const emailCode = useMutation({

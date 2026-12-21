@@ -16,19 +16,20 @@ const base = createStaticSession('story-token', { id: 'story', email: 'story@exa
 
 type Account = { password: boolean; passkeys: number; twoFactor: boolean; authenticatorApp: boolean }
 
-const sessionWith = (account: () => Account): AuthSession => ({
+// `mail`: whether the app sends mail, which an emailed code needs
+const sessionWith = (account: () => Account, mail = false): AuthSession => ({
   ...base,
-  account: { ...base.account, signInMethods: async () => ({ ...(await base.account.signInMethods()), account: account() }) },
+  account: { ...base.account, signInMethods: async () => ({ ...(await base.account.signInMethods()), mail, account: account() }) },
 })
 
 const factors = (props: Parameters<typeof StepUp>[0]) => page('factors', Page({ title: 'Sign-in', children: StepUp({ ...props, children: Text({ children: 'Change how you sign in.' }) }) })).toModel()
 
-const Factors = ({ props, account }: { props: Parameters<typeof StepUp>[0]; account: () => Account }) => {
+const Factors = ({ props, account, mail }: { props: Parameters<typeof StepUp>[0]; account: () => Account; mail?: boolean }) => {
   const [client] = useState(() => {
     const created = fakeApi({ resources: [], views: [], pages: [factors(props)], rows: {} }).client
     return { ...created, strongSignInAt: async () => null } as typeof created
   })
-  const [session] = useState(() => sessionWith(account))
+  const [session] = useState(() => sessionWith(account, mail))
   return (
     <div className="min-h-screen">
       <App client={client} auth={session} initialUrl="/factors" />
@@ -38,12 +39,23 @@ const Factors = ({ props, account }: { props: Parameters<typeof StepUp>[0]; acco
 
 export const EmailToo: StoryObj = {
   name: 'An account with an authenticator app is offered its emailed code too (checks)',
-  render: () => <Factors props={{ byEmail: 'always' }} account={() => ({ password: true, passkeys: 0, twoFactor: true, authenticatorApp: true })} />,
+  render: () => <Factors props={{ byEmail: 'always' }} mail account={() => ({ password: true, passkeys: 0, twoFactor: true, authenticatorApp: true })} />,
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(await canvas.findByRole('textbox', { name: 'Code from your authenticator app' })).toBeVisible()
     expect(canvas.getByRole('button', { name: 'Email me a code' })).toBeVisible()
+  },
+}
+
+export const NoMail: StoryObj = {
+  name: 'On an app that sends no mail, an authenticator app is offered alone (checks)',
+  render: () => <Factors props={{ byEmail: 'always' }} mail={false} account={() => ({ password: true, passkeys: 0, twoFactor: true, authenticatorApp: true })} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('textbox', { name: 'Code from your authenticator app' })).toBeVisible()
+    expect(canvas.queryByRole('button', { name: 'Email me a code' })).toBeNull()
   },
 }
 
