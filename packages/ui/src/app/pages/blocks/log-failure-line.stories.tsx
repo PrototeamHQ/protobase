@@ -14,10 +14,11 @@ export default meta
 
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
 
-const build = page('build', Page({ title: 'Build', children: LogStream({ function: 'build-log', every: 1, title: 'Build log', failure: 'line' }) })).toModel()
+const buildPage = (failure: 'line' | 'replace') => page('build', Page({ title: 'Build', children: LogStream({ function: 'build-log', every: 1, title: 'Build log', failure }) })).toModel()
 
-const Build = () => {
+const Build = ({ failure = 'line' }: { failure?: 'line' | 'replace' }) => {
   const [client] = useState(() => {
+    const build = buildPage(failure)
     const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...build, reads: compileReadPlan(build.tree, { models: {} }).plan }] }).client
     const invoke = async (_name: string, options?: InvokeOptions) => {
       if ((options?.query as { after?: string } | undefined)?.after === undefined) return { lines: ['install done'], next: 1 } satisfies LogPage
@@ -47,3 +48,16 @@ export const Checks: StoryObj = {
 }
 
 export const OnAPhone: StoryObj = { ...Checks, name: "A log's failed read in a line on a phone", tags: ['play', 'phone'] }
+
+export const Replaces: StoryObj = {
+  name: "With replace, a log's failed read takes the place of its lines (checks)",
+  render: () => <Build failure="replace" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const alert = await canvas.findByRole('alert', {}, { timeout: 4000 })
+    expect(alert).toHaveTextContent(/^The build server did not answer$/)
+    expect(canvas.queryByRole('log')).toBeNull()
+    expect(canvas.queryByText('install done')).toBeNull()
+  },
+}
