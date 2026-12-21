@@ -9,7 +9,7 @@ import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from './action-outcome'
 import { useReportRun } from '../state/action-runs'
-import { FlowEnded, reportedFailure, useFlowEnding } from '../dialogs/flow-ended'
+import { FlowEnded, reportedFailure, useFlowEnding, isFlowFailure } from '../dialogs/flow-ended'
 import { maskedFailure } from './action-inputs/secret-mask'
 import { flowSecrets } from './flow-secrets'
 import { useAdminMeta, usePermissions } from '../meta-gate'
@@ -215,10 +215,12 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (made) go(made)
   }
 
+  const reportOn = (action: ActionModel, error: unknown, on: LayoutRecord | undefined) => reportFlowFailure(action, error, (path) => scopeValue(flowScope(on, { form: {}, data: {} }), flowPath(path)))
+
   // A failure for want of a mailbox offers to connect one.
   const fail = (action: ActionModel, error: unknown, on = scope) => {
     // A flow that asks for it reports its failure, however it is then shown, its contexts read from the record it ran on
-    reportFlowFailure(action, error, (path) => scopeValue(flowScope(on, { form: {}, data: {} }), flowPath(path)))
+    reportOn(action, error, on)
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
     report.failed(action.name, reportedFailure(error))
@@ -264,10 +266,10 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // An action with inputs runs from its dialog, which shows a failure under the inputs it is about instead of a toast.
   const submit = async (action: ActionModel, values: Record<string, unknown>) => {
     if (blocked(action)) return
-    // The dialog shows the failure; the page hears it too, but not a step-up the person closed
+    // The dialog shows the failure; the page hears it too, but not a step-up it asks for or the person closed
     await during(action, () =>
       perform(action, scope, answersFor(action.inputs ?? [], values, scope?.record)).catch((error: unknown) => {
-        if (!(error instanceof StepUpDeclined)) report.failed(action.name, reportedFailure(error))
+        if (isFlowFailure(error)) report.failed(action.name, reportedFailure(error))
         throw error
       }),
     )
@@ -277,13 +279,13 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // goes where its go step says and ends as any action does. A failure is the dialog's to show.
   // A flow that started finishes, though its own leading call may have ended its `when`; the API refuses what the person may no longer do.
   const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
-    // The dialog shows the failure; the page hears it too, but not a step-up the person closed
+    // The dialog shows the failure; the page hears it too, but not a step-up it asks for or the person closed
     const reached = await during(action, () =>
       callThenGo(action, calls, scope, answers, last)
         .catch((error: unknown) => refreshStopped(action, error))
         .catch((error: unknown) => {
           // `@action.<name>.error` never holds a secret the dialog was given; the dialog masks what it shows itself
-          if (!(error instanceof StepUpDeclined)) report.failed(action.name, maskedFailure(reportedFailure(error), flowSecrets(action, answers, dialogs)))
+          if (isFlowFailure(error)) report.failed(action.name, maskedFailure(reportedFailure(error), flowSecrets(action, answers, dialogs)))
           throw error
         }),
     )
@@ -315,16 +317,22 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // refused here or by the API.
   const runOnEach = async (action: ActionModel, records: LayoutRecord[], skipped = 0, values?: Record<string, unknown>) => {
     const answers = (on: LayoutRecord) => (values ? answersFor(action.inputs ?? [], values, on.record) : undefined)
-    const refusal = (error: unknown) => error instanceof ApiError && error.status === 403
+    const refusal = (error: unknown) => {
+      const failure = reportedFailure(error)
+      return failure instanceof ApiError && failure.status === 403
+    }
     const outcome = await during(action, () =>
       runEach(records, (on) => verdictOn(action, on), async (on) => {
-        await execute(action, on, answers(on))
+        await execute(action, on, answers(on)).catch((error: unknown) => {
+          if (!refusal(error)) reportOn(action, maskedFailure(reportedFailure(error), secretAnswers(action.inputs ?? [], values ?? {})), on)
+          throw error
+        })
       }, refusal),
     )
     await refresh()
     const refused = outcome.refused.map((on) => quoted(titleOf(on.model, views[resource], on.record, on.key)))
     const title = text('doneOn', { label: action.label, done: outcome.done, skipped: outcome.skipped + skipped, failed: outcome.failed, refused: refused.length })
-    const description = [refused.length > 0 && text('refusedOn', { records: refused.join(', '), count: refused.length }), outcome.failed > 0 && maskSecrets(message(outcome.error), secretAnswers(action.inputs ?? [], values ?? {}))].filter(Boolean).join(' ')
+    const description = [refused.length > 0 && text('refusedOn', { records: refused.join(', '), count: refused.length }), outcome.failed > 0 && maskSecrets(message(reportedFailure(outcome.error)), secretAnswers(action.inputs ?? [], values ?? {}))].filter(Boolean).join(' ')
     const failed = outcome.failed > 0 || refused.length > 0
     // The page hears how the run over them went, with the toast's words, its secret answers masked
     if (failed) report.failed(action.name, description)

@@ -6,7 +6,7 @@ import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from '../pages/action-outcome'
 import { useReportRun } from '../state/action-runs'
-import { FlowEnded, reportedFailure, useFlowEnding } from '../dialogs/flow-ended'
+import { FlowEnded, reportedFailure, useFlowEnding, isFlowFailure } from '../dialogs/flow-ended'
 import { maskedFailure } from '../pages/action-inputs/secret-mask'
 import { flowSecrets } from '../pages/flow-secrets'
 import { MetaContext } from '../../data/meta-context'
@@ -143,8 +143,9 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     report.started(action.name)
     const reached = await call(calls, answers)
       .catch((error: unknown) => {
-        if (!(error instanceof StepUpDeclined)) {
-          void refreshPage()
+        // The earlier calls may have changed what the page shows, whatever stopped this one
+        if (!(error instanceof StepUpDeclined)) void refreshPage()
+        if (isFlowFailure(error)) {
           // `@action.<name>.error` holds the server's words, never a secret the dialog was given
           report.failed(action.name, maskedFailure(reportedFailure(error), flowSecrets(action, answers, dialogs)))
         }

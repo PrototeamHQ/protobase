@@ -1,6 +1,7 @@
 import { fillAddressFrom, fillText, valueText } from '@protobase/schema/internal'
 import { useToast } from '../../toasts'
 import { useAppAddress } from '../use-app-address'
+import { StepUpDeclined } from '../step-up-prompt'
 import { strongSignInMinutes } from '../strong-sign-in'
 import type { CallStep } from './flow-steps'
 
@@ -13,6 +14,9 @@ export class FlowEnded extends Error {
 
 /** A flow's failure as `@action.<name>.error` reads it: the server's own, not the wrapper of a call that ended the flow. */
 export const reportedFailure = (error: unknown) => (error instanceof FlowEnded ? error.failure : error)
+
+/** Whether a flow failed on `error`: not where the server first asks the person to confirm it's them, nor where they closed that question. */
+export const isFlowFailure = (error: unknown) => !(error instanceof StepUpDeclined) && strongSignInMinutes(error) === undefined
 
 type Failing = Extract<CallStep, { call: string }>
 
