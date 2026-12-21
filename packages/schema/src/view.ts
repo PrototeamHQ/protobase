@@ -412,8 +412,8 @@ export class ViewBuilder<R extends {
    * The list page at `/<resource>` is `tree`: a `ListPage` root with the list page's blocks inside it, such as
    * `ListHeader`, `ListFilters` and `ListDisplay`, in any order and among `Row`, `Column`, `Box`, `Text` and `Link`.
    * Each block stands for its part of the list page, so the filters under the display are `<ListFilters />` after
-   * `<ListDisplay />`. The server checks the tree as it starts and expands the named trees in it; `/meta` does not carry
-   * it.
+   * `<ListDisplay />`. The server checks the tree as it starts and expands the named trees in it; `/meta` serves it to each
+   * caller.
    */
   listPage(tree: BlockElementModel) {
     if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error(`View "${this.state.resource}": listPage takes one layout element, a <ListPage>`)
@@ -427,7 +427,7 @@ export class ViewBuilder<R extends {
    * block: `<RecordSection title="Issue" fields={['title']} />` for `l.section`, `<Related ... />` for `l.related`,
    * and `<RecordTabs><RecordTab title="...">...</RecordTab></RecordTabs>` for `l.tab`s. They become the view's layout,
    * which the record page draws as it draws `.layout(...)`, so a view takes them either here or in `.layout(...)`. The
-   * server checks the tree around them as it starts; `/meta` does not carry it. Throws in `toModel` on an item that does
+   * server checks the tree around them as it starts; `/meta` serves it, pruned for each caller. Throws in `toModel` on an item that does
    * not fit.
    */
   recordPage(tree: BlockElementModel) {

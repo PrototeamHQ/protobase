@@ -67,12 +67,20 @@ describe('named trees', () => {
     expect(() => createAdmin({ resources: [orders], pages: [misplaced], db: db(), authenticate: testAuthenticator })).toThrow('Page "home": <Page> › <OrderSummary>: OrderSummary needs a record around it')
   })
 
-  it("expands a list page's named trees at startup, and serves no list page tree, as nothing draws one yet", async () => {
+  it("expands a list page's named trees in the page", async () => {
     const Toolbar = tree('Toolbar', {}, [ListHeader({}), ListFilters({})])
     const arranged = view<typeof orders>('orders').listPage(ListPage({ children: [Toolbar({}), ListDisplay({})] }))
     const app = createAdmin({ resources: [orders], views: [arranged], db: db(), authenticate: testAuthenticator })
     const body = await (await app.request('/api/meta', { headers: as(1, 'admin') })).json()
-    expect(body.views.find((entry: { resource: string }) => entry.resource === 'orders')).not.toHaveProperty('listPage')
+    expect(body.views.find((entry: { resource: string }) => entry.resource === 'orders').listPage).toEqual({
+      type: 'ListPage',
+      props: {},
+      children: [
+        { type: 'ListHeader', props: {}, children: [], from: 'Toolbar' },
+        { type: 'ListFilters', props: {}, children: [], from: 'Toolbar' },
+        { type: 'ListDisplay', props: {}, children: [] },
+      ],
+    })
   })
 
   it('stops startup on a record page whose text names a field the resource does not have', () => {
@@ -85,21 +93,32 @@ describe('named trees', () => {
     expect(() => createAdmin({ resources: [orders], views: [misplaced], db: db(), authenticate: testAuthenticator })).toThrow(/The list pages do not fit:[\s\S]*View "orders" listPage/)
   })
 
-  it("serves a record page's items as the view's layout, pruned, and no record page tree", async () => {
+  it("serves a record page's items as the view's layout, and expands its named trees in the record", async () => {
     const Heading = tree('Heading', {}, [RecordTitle({}), RecordActions({})])
     const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Heading({}), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number', 'margin'] })] })] }))
     const app = createAdmin({ resources: [orders], views: [arranged], db: db(), authenticate: testAuthenticator })
     const served = async (roles: string) => (await (await app.request('/api/meta', { headers: as(1, roles) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders')
     const admin = await served('admin')
-    // The tree names no field it could leak, as `/meta` does not carry it
-    expect(admin).not.toHaveProperty('recordPage')
+    expect(admin.recordPage.children).toEqual([
+      { type: 'RecordTitle', props: {}, children: [], from: 'Heading' },
+      { type: 'RecordActions', props: {}, children: [], from: 'Heading' },
+      { type: 'RecordMain', props: {}, children: [] },
+    ])
     expect(admin.layout[0]).toMatchObject({ kind: 'section', title: 'Order', fields: ['number', 'margin'] })
     // The items are pruned for each caller as the layout always is
     expect((await served('viewer')).layout[0]).toMatchObject({ kind: 'section', fields: ['number'] })
   })
 
-  it('serves no card tree, so no hidden field a card names reaches the caller', async () => {
-    const withCard = view<typeof orders>('orders').list((r, d) => ({ columns: [r.number], displays: [d.cards({ title: r.number }, { card: Column({ children: [Field({ source: 'number' }), Field({ source: 'margin' })] }) })] }))
+  it('prunes a record page tree for each caller, so no hidden field its blocks name reaches them', async () => {
+    const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Text({ children: 'Margin {{margin}}' }), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number'] })] })] }))
+    const app = createAdmin({ resources: [orders], views: [arranged], db: db(), authenticate: testAuthenticator })
+    const served = async (roles: string) => (await (await app.request('/api/meta', { headers: as(1, roles) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders')
+    expect(JSON.stringify((await served('admin')).recordPage)).toContain('margin')
+    expect(JSON.stringify((await served('viewer')).recordPage)).not.toContain('margin')
+  })
+
+  it('prunes a card tree for each caller, so no hidden field a card names reaches them', async () => {
+    const withCard = view<typeof orders>('orders').list((r, d) => ({ columns: [r.number], displays: [d.cards({ title: r.number }, { card: Column({ children: [Field({ source: 'number' }), Field({ source: 'margin' }), Text({ children: 'Margin {{margin}}' })] }) })] }))
     const app = createAdmin({ resources: [orders], views: [withCard], db: db(), authenticate: testAuthenticator })
     const body = await (await app.request('/api/meta', { headers: as(1, 'viewer') })).json()
     expect(JSON.stringify(body)).not.toContain('margin')

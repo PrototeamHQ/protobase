@@ -49,9 +49,6 @@ import { mcpServerInstructions } from './mcp/mcp-server-instructions'
 import { customStepInstructions, workflowInstructions } from './workflows/mcp/workflow-instructions'
 import { checkFlows, dialogOpeners } from './check-flows'
 import { expandConfigTrees } from './named-trees'
-import { checkCardTrees } from './view-card-trees'
-import { checkListPages } from './view-list-pages'
-import { checkRecordPages } from './view-record-pages'
 import { checkMcpWrites, rolesWithoutApproval } from './mcp/mcp-writes'
 import { withoutSessionTokens } from './better-auth/without-session-tokens'
 import { webauthnPath } from './better-auth/origins'
@@ -134,6 +131,9 @@ import { checkLiveReads } from './check-live-reads'
 import { checkPositionAfter } from './check-position-after'
 import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
+import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
+import { checkListPages, withDefaultListPages } from './view-list-pages'
+import { checkRecordPages, withDefaultRecordPages } from './view-record-pages'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
@@ -368,7 +368,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)])),
     dialogOpeners(declaredViews),
   )
-  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: viewModels, documents: documentModels } = expanded
+  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: expandedViews, documents: documentModels } = expanded
+  const viewModels = withDefaultRecordPages(withDefaultListPages(withDefaultCardTrees(expandedViews, registryModels)))
   checkShell(registry, viewModels, userMenuModel, pageModels.map((entry) => entry.name))
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
   checkBottomBars(registry, bottomBarModels, pageModels.map((entry) => entry.name), declaredRoles(auth, options.roles))
