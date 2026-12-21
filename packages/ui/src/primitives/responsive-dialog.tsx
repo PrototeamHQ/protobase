@@ -15,18 +15,20 @@ export type ResponsiveDialogProps = {
   wide?: boolean
   /** An × in the modal's header too, as the sheet has; with `focus`, focus goes to it as it opens. */
   closeButton?: { focus?: boolean }
+  /** Leaves focus where it was as the modal opens. */
+  keepFocus?: boolean
 }
 
 /**
  * A modal centred on the screen from the `md` breakpoint up, and a sheet rising from the bottom on a phone, switching as
  * the viewport does. Both close on Escape and on a press outside, and keep focus inside while open.
  */
-export const ResponsiveDialog = ({ title, description, open, onClose, actions, children, wide, closeButton }: ResponsiveDialogProps) => {
+export const ResponsiveDialog = ({ title, description, open, onClose, actions, children, wide, closeButton, keepFocus }: ResponsiveDialogProps) => {
   const desktop = useIsDesktop()
   if (!open) return null
   if (desktop) {
     return (
-      <Dialog title={title} description={description} onClose={onClose} actions={actions} wide={wide} {...(closeButton && { closeButton })}>
+      <Dialog title={title} description={description} onClose={onClose} actions={actions} wide={wide} {...(closeButton && { closeButton })} {...(keepFocus && { keepFocus })}>
         {children}
       </Dialog>
     )

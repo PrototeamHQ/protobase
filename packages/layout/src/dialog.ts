@@ -47,8 +47,10 @@ export type DialogProps = {
   holdCancel?: boolean
   /** An × in its header that closes it, named Close, as a phone's sheet has. */
   closeButton?: boolean
-  /** `close` puts focus on that × as it opens, in place of its first input; it draws the × too. */
-  initialFocus?: 'close'
+  /** `close` puts focus on that × as it opens, in place of its first input, drawing the × too; `none` leaves focus where it was. */
+  initialFocus?: 'close' | 'none'
+  /** Holds it while its calls run: Esc and a press outside do nothing, and Cancel is held, as a move that must not be left half done. */
+  holdClose?: boolean
   children?: LayoutChildren
 }
 
