@@ -96,6 +96,11 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const { parts, go } = flowParts(steps)
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<FlowAnswers>(led ?? { form: {}, data: {} })
+  // The dialogs shown so far, in order, each with what was answered before it opened and what was answered in it, so
+  // Back opens one again as it was left, and coming forward again finds the later ones as they were left too
+  const [trail, setTrail] = useState<number[]>([0])
+  const [entered, setEntered] = useState<Record<number, FlowAnswers>>(() => ({ 0: led ?? { form: {}, data: {} } }))
+  const [kept, setKept] = useState<Record<number, Record<string, unknown>>>({})
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
   // The button beside the dialog's own whose calls run, by its place
@@ -155,7 +160,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const focusRefused = () => void requestAnimationFrame(() => document.getElementById(formId)?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
 
   const body = (
-    <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
+    <FlowFormProvider key={index} tree={model.tree as LayoutNode} {...(kept[index] && { given: kept[index] })}>
       {(form) => {
         const submit = async () => {
           refused.current = submit
@@ -190,7 +195,11 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               }
               if (at >= parts.length) return onDone()
               // A secret went to this button's calls alone: the later steps never hold it
-              setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
+              const next = { ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) }
+              setKept((before) => ({ ...before, [index]: withoutSecrets(form.values, new Set(secretInputNames(model.tree as LayoutNode))) }))
+              setEntered((before) => ({ ...before, [at]: next }))
+              setTrail((before) => [...before, at])
+              setAnswers(next)
               setIndex(at)
             },
             (error: unknown) => {
@@ -251,6 +260,24 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           setPressing(undefined)
         }
         const busy = running || pressing !== undefined
+        // Back opens the dialog before it, or the earlier one `backTo` names, as it was left, what was answered here kept
+        const backTo = typeof root.props.backTo === 'string' ? root.props.backTo : undefined
+        const target = backTo === undefined ? trail.at(-2) : trail.slice(0, -1).findLast((at) => parts[at]!.dialog === backTo)
+        const back = () => {
+          if (target === undefined) return
+          setKept((before) => ({ ...before, [index]: withoutSecrets(form.values, new Set(secretInputNames(model.tree as LayoutNode))) }))
+          setTrail((before) => before.slice(0, before.indexOf(target) + 1))
+          setAnswers(entered[target] ?? { form: {}, data: {} })
+          setFailure(undefined)
+          setPressed(undefined)
+          setPressFailed(undefined)
+          setIndex(target)
+        }
+        const backButton = typeof root.props.back === 'string' && target !== undefined && (
+          <Button onClick={back} disabled={busy}>
+            {root.props.back}
+          </Button>
+        )
         const drawButton = (at: number) => {
           const button = part.buttons[at]!
           return <FormButton key={at} loading={pressing === at} fallback={pressing === at && button.sending !== undefined ? button.sending : button.label} {...holdsWhen} held={form.blocked || form.busy || busy || stepUp !== undefined} onClick={() => void press(at)} />
@@ -258,7 +285,12 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         // Those that sit at its start come before Cancel, the others beside its own button
         const first = part.buttons.flatMap((button, at) => (button.place === 'start' ? [drawButton(at)] : []))
         const buttons = part.buttons.flatMap((button, at) => (button.place === 'start' ? [] : [drawButton(at)]))
-        const leading = first.length > 0 && <span className="flex flex-wrap gap-2 sm:mr-auto">{first}</span>
+        const leading = (first.length > 0 || backButton) && (
+          <span className="flex flex-wrap gap-2 sm:mr-auto">
+            {backButton}
+            {first}
+          </span>
+        )
         return (
           <AskSurface
             hidden={!opened(form)}
