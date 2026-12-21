@@ -1,6 +1,6 @@
-import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, type LayoutNode } from '@protobase/layout'
+import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
-import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
+import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, FlowStep, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
 import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
@@ -172,28 +172,46 @@ const sectionFields = (model: ResourceModel, writeOnly: ReadonlySet<string>) =>
 const readableLinkText = (model: ResourceModel, { linkText, ...hints }: FieldViewModel): FieldViewModel =>
   linkText === undefined || textPlaceholders(linkText).some((name) => !Object.hasOwn(model.fields, name)) ? hints : { ...hints, linkText }
 
-// A relation's choices show in their detail line only the fields the caller may read of the records offered, and none when they may read none
-const readableDetail = (model: ResourceModel, models: Record<string, ResourceModel>, name: string, { choices, ...hints }: FieldViewModel): FieldViewModel => {
-  if (choices?.detail === undefined) return { ...hints, ...(choices && { choices }) }
-  const { detail, ...rest } = choices
+// The fields an order names, such as `is_default desc, name`
+const orderFields = (orderBy: string) => orderBy.split(',').map((part) => part.trim().split(/\s+/)[0]!).filter((name) => name !== '')
+
+// A relation's choices show in their detail line only the fields the caller may read of the records offered, and none
+// when they may read none; a filter or an order that names a field they cannot read goes, as the read would refuse it
+const readableChoices = (model: ResourceModel, models: Record<string, ResourceModel>, name: string, { choices, ...hints }: FieldViewModel): FieldViewModel => {
+  if (!choices) return hints
+  const { detail, filter, orderBy, ...rest } = choices
   const target = models[model.fields[name]?.relation?.resource ?? '']
-  const readable = detail.filter((shown) => target !== undefined && Object.hasOwn(target.fields, shown))
-  return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }) } }
+  const readable = (detail ?? []).filter((shown) => target !== undefined && Object.hasOwn(target.fields, shown))
+  const filters = filter !== undefined && target !== undefined && sampledFilterErrors(target, filter).length === 0
+  const orders = orderBy !== undefined && target !== undefined && orderFields(orderBy).every((field) => Object.hasOwn(target.fields, field))
+  return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }), ...(filters && { filter }), ...(orders && { orderBy }) } }
 }
 
-// A change rule whose condition or fields the caller cannot read goes, leaving them the plain change it would ask about
-const keptChangeRules = (model: ResourceModel, models: Record<string, ResourceModel>, { onChange, ...hints }: FieldViewModel): FieldViewModel => {
+// A file's siblings come only through the relations the caller may read
+const readableSiblings = (model: ResourceModel, { siblings, ...hints }: FieldViewModel): FieldViewModel => {
+  const kept = (siblings ?? []).filter((field) => Object.hasOwn(model.fields, field))
+  return { ...hints, ...(kept.length > 0 && { siblings: kept }) }
+}
+
+// A change rule whose condition or fields the caller cannot read goes, and one whose `then` reads a field they cannot
+// read or goes where they cannot, leaving them the plain change it would ask about
+const keptChangeRules = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>, { onChange, ...hints }: FieldViewModel): FieldViewModel => {
   if (!onChange) return hints
-  const kept = onChange.filter((rule) => (rule.when === undefined || rootedConditionProblems(rule.when, model.name, rule.root, models).length === 0) && (rule.fields ?? []).every((name) => Object.hasOwn(model.fields, name)))
+  const kept = onChange.filter(
+    (rule) =>
+      (rule.when === undefined || rootedConditionProblems(rule.when, model.name, rule.root, models).length === 0) &&
+      (rule.fields ?? []).every((name) => Object.hasOwn(model.fields, name)) &&
+      (rule.then === undefined || flowReadable(rule.then, model, models, createPages)),
+  )
   return { ...hints, ...(kept.length > 0 && { onChange: kept }) }
 }
 
-const fieldHints = (model: ResourceModel, models: Record<string, ResourceModel>, writeOnly: ReadonlySet<string>) =>
+const fieldHints = (model: ResourceModel, models: Record<string, ResourceModel>, writeOnly: ReadonlySet<string>, createPages: ReadonlySet<string>) =>
   s.map<Record<string, FieldViewModel>>((hints) =>
     Object.fromEntries(
       Object.entries(hints)
         .filter(([name]) => formFields(model, writeOnly)(name))
-        .map(([name, hint]) => [name, keptChangeRules(model, models, readableDetail(model, models, name, readableLinkText(model, hint)))]),
+        .map(([name, hint]) => [name, keptChangeRules(model, models, createPages, readableSiblings(model, readableChoices(model, models, name, readableLinkText(model, hint))))]),
     ),
   )
 
@@ -257,15 +275,16 @@ const aiShape = (model: ResourceModel) =>
 // A flow goes when a call's body or its go step reads a field of the record the caller cannot read, or its go step leads
 // to a resource or page the caller cannot see; whether they may call its functions and open its dialogs `/meta` decides
 // once it knows both.
-const flowShape = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>) =>
-  s.map<Of<ActionRun, 'flow'>>((run) => {
-    const fields = run.steps.flatMap(stepPaths).flatMap((path) => {
-      const parsed = parseTemplatePath(path)
-      return parsed?.kind === 'context' ? parsed.names.slice(0, 1) : parsed?.kind === 'data' && parsed.variable === 'root' ? parsed.names.slice(0, 1) : []
-    })
-    const goes = run.steps.every((step) => !('go' in step) || typeof step.go === 'string' || addressErrors(step.go, { models, createPages, placeholderError: () => undefined }).length === 0)
-    return goes && fields.every((name) => Object.hasOwn(model.fields, name)) ? run : undefined
+const flowReadable = (steps: readonly FlowStep[], model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>) => {
+  const fields = steps.flatMap(stepPaths).flatMap((path) => {
+    const parsed = parseTemplatePath(path)
+    return parsed?.kind === 'context' ? parsed.names.slice(0, 1) : parsed?.kind === 'data' && parsed.variable === 'root' ? parsed.names.slice(0, 1) : []
   })
+  const goes = steps.every((step) => !('go' in step) || typeof step.go === 'string' || addressErrors(step.go, { models, createPages, placeholderError: () => undefined }).length === 0)
+  return goes && fields.every((name) => Object.hasOwn(model.fields, name))
+}
+
+const flowShape = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>) => s.map<Of<ActionRun, 'flow'>>((run) => (flowReadable(run.steps, model, models, createPages) ? run : undefined))
 
 // A create goes when the caller cannot read a field of the record its values read, or may not create a record of its
 // resource with every field it sets; the API would refuse it.
@@ -359,7 +378,7 @@ const viewShape = (
     names: s.data,
     icon: s.data,
     help: s.data,
-    fields: fieldHints(model, models, writeOnly),
+    fields: fieldHints(model, models, writeOnly, createPages),
     list: listShape(resource, model, models, prompted),
     filters: s.list(widgetShape),
     layout: s.list(layoutShape(resource, model, models, writeOnly, creatable)),

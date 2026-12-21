@@ -9,7 +9,7 @@ import { switchStepProblems } from './switch-steps'
 type FlowInput = { models: Record<string, ResourceModel>; dialogs: readonly DialogModel[]; functions: ReadonlySet<string>; pages: ReadonlySet<string>; createPages: ReadonlySet<string>; organizations?: boolean }
 
 // The address's slots are checked with the flow's steps, which know what the dialogs and calls before it answer
-const goErrors = (steps: readonly FlowStep[], input: FlowInput) =>
+export const goErrors = (steps: readonly FlowStep[], input: Pick<FlowInput, 'models' | 'pages' | 'createPages'>) =>
   steps.flatMap((step, index) => ('go' in step && typeof step.go === 'object' ? addressErrors(step.go, { models: input.models, pages: input.pages, createPages: input.createPages, placeholderError: () => undefined }).map((error) => `step ${index + 1}: go: ${error}`) : []))
 
 /**

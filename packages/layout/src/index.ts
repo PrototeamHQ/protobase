@@ -185,6 +185,7 @@ export { pruneToolCalls, toolCallsProblems, toolCallStates, type ToolCallSource,
 export { checkPages, pageFindings, treeFindings, type Findings, type PageCheckInput } from './check-page'
 export { fillComponentReads, fillProps, scopeLookup, scopeValue, type ValueFrame, type ValueScope } from './scope-values'
 export { bareFieldProblem, conditionProblems, conditionReadable, rootedConditionProblems, isFormPath, isParamPath } from './check-condition'
+export { sampledFilterErrors } from './sampled-filter'
 export { prunePage, pruneTree, type CallerAccess } from './prune-page'
 export { readerOnlyHolds } from './reader-show'
 export { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'

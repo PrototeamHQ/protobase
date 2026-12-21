@@ -67,9 +67,30 @@ describe('pruneView', () => {
     const repairsView = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = "x"', detail: ['name', 'id'] }) })).toModel()
     expect(pruneView(repairsView, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['name', 'id'] } } })
     const nameHidden = without({ customers: ['name'] })
-    expect(pruneView(repairsView, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['id'] } } })
+    // The filter names the field they cannot read, which the read of the choices would refuse
+    expect(pruneView(repairsView, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { detail: ['id'] } } })
     const named = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ detail: ['name'] }) })).toModel()
     expect(pruneView(named, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: {} } })
+  })
+
+  it("keeps a relation's choices' filter and order only while they name fields the caller may read", () => {
+    const ordered = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = {{@form.number}}', orderBy: 'id desc' }) })).toModel()
+    expect(pruneView(ordered, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = {{@form.number}}', orderBy: 'id desc' } } })
+    const nameHidden = without({ customers: ['name'] })
+    expect(pruneView(ordered, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { orderBy: 'id desc' } } })
+    const byName = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ orderBy: 'name desc' }) })).toModel()
+    expect(pruneView(byName, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: {} } })
+  })
+
+  it("keeps a file's siblings only through relations the caller may read, and a change rule only while its then may run", () => {
+    const shown = view<typeof repairPhotos>('repair_photos').fields((r) => ({ photo: r.photo.siblings(['repairId']) })).toModel()
+    expect(pruneView(shown, all.repair_photos, all).fields).toEqual({ photo: { siblings: ['repairId'] } })
+    const repairHidden = without({ repair_photos: ['repairId'] })
+    expect(pruneView(shown, repairHidden.repair_photos!, repairHidden).fields).toEqual({ photo: {} })
+    const rule = view<typeof repairs>('repairs').fields((r) => ({ status: r.status.onChange([{ label: 'Tell', then: [{ call: 'tell', body: { cost: '{{costPrice}}' } }] }]) })).toModel()
+    expect(pruneView(rule, all.repairs, all).fields.status?.onChange).toHaveLength(1)
+    const costHidden = without({ repairs: ['costPrice'] })
+    expect(pruneView(rule, costHidden.repairs!, costHidden).fields.status?.onChange).toBeUndefined()
   })
 
   it('leaves out links that read a hidden field or lead where the caller cannot go', () => {
