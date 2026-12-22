@@ -34,7 +34,8 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   const client = useResourceClient(resource)
   const api = useFunctionApi(resource)
   const filled = useMemo(() => queryText(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(query), scope])
-  const read = useQuery({ queryKey: functionReadKey(api, called, filled), queryFn: () => client.invoke<unknown>(called, { query: filled }), placeholderData: keepPreviousData, retry: false })
+  const queryKey = useMemo(() => functionReadKey(api, called, filled), [api, called, JSON.stringify(filled)])
+  const read = useQuery({ queryKey, queryFn: () => client.invoke<unknown>(called, { query: filled }), placeholderData: keepPreviousData, retry: false })
   const current = read.isPlaceholderData ? undefined : read.data
 
   const answered = form?.answered
@@ -44,7 +45,7 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   // hears it before the dialog paints, its answer before it stops reading, so the button never takes an older answer.
   const busy = read.isFetching || read.isPlaceholderData
   // How it stands, which `@read.<name>` reads on the page
-  useReportRead(name, { loading: read.isPending, refreshing: read.isFetching && !read.isPending, failed: read.isError, ...(read.error && { error: failureMessage(read.error) }), value: current })
+  useReportRead(name, { loading: read.isPending, refreshing: read.isFetching && !read.isPending, failed: read.isError, ...(read.error && { error: failureMessage(read.error) }), value: current, queryKey })
   useLayoutEffect(() => {
     if (current !== undefined && !read.error) answered?.(name, current)
   }, [answered, name, current, read.error])
@@ -75,7 +76,7 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
       {/* Its children read the answer as their record and as @data.<name>, and act on the record around it */}
       <RecordScope value={{ item: read.data }} keepsRecord>
         <ReadData answers={{ [name]: read.data }}>
-          <FunctionsAroundProvider called={called}>{children}</FunctionsAroundProvider>
+          <FunctionsAroundProvider name={name} called={called} queryKey={queryKey}>{children}</FunctionsAroundProvider>
         </ReadData>
       </RecordScope>
     </div>

@@ -11,9 +11,9 @@ const page = vi.hoisted(() => ({ until: false, listeners: new Set<() => void>(),
 vi.mock('../use-conditions', () => ({
   useStackConditions: () => [useSyncExternalStore((listen) => (page.listeners.add(listen), () => void page.listeners.delete(listen)), () => page.until)],
 }))
-vi.mock('../record-scope', () => ({ useLayoutRecord: () => undefined, useScopeStack: () => [] }))
+vi.mock('../record-scope', async (actual) => ({ ...(await actual<typeof import('../record-scope')>()), useLayoutRecord: () => undefined, useScopeStack: () => [] }))
 vi.mock('../../record-page-blocks/record-page-context', () => ({ useRecordPageAround: () => undefined }))
-vi.mock('../functions-around', () => ({ useFunctionsAround: () => ['billing'] }))
+vi.mock('../functions-around', () => ({ useFunctionsAround: () => [{ name: 'billing', called: 'billing', queryKey: ['function', '', 'billing', {}] }] }))
 vi.mock('../refresh-status', () => ({ useRefreshStatus: () => status }))
 const status = { report: (_: string, state: unknown) => void (state !== undefined && page.heard.push(state)) }
 

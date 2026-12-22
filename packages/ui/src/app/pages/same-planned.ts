@@ -12,6 +12,7 @@ export const samePlanned = (before: Planned | undefined, next: Planned | undefin
     before.total === next.total &&
     before.labels === next.labels &&
     before.photos === next.photos &&
+    JSON.stringify(before.queryKey) === JSON.stringify(next.queryKey) &&
     before.rows.length === next.rows.length &&
     before.rows.every((row, index) => row === next.rows[index])
   return same ? before : next

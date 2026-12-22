@@ -17,6 +17,8 @@ export type LayoutRecord = {
   planned?: boolean | 'batch'
   /** The names of the records its relations point at, by field, when the read that gave it named them, as a list's does. */
   labels?: Record<string, string>
+  /** The key of the read a card's record came from; a record page's own is its `record` read. */
+  queryKey?: readonly unknown[]
 }
 
 /** An item of a `FieldItems`'s JSON list, which no model describes: an object read by key, or a text read as `this`. */

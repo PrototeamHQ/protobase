@@ -2,12 +2,12 @@ import { useLayoutEffect, useState } from 'react'
 import { createStateStore } from './state-store'
 import { useStateStores } from './state-stores'
 
-/** What `@read.<name>.<state>` reads of a named function read (`state-paths.ts`). */
-export type ReadState = { loading: boolean; refreshing: boolean; failed: boolean; error?: string; value: unknown }
+/** What `@read.<name>.<state>` reads of a named function read (`state-paths.ts`), and the key its answer is kept by, where a query reads it. */
+export type ReadState = { loading: boolean; refreshing: boolean; failed: boolean; error?: string; value: unknown; queryKey?: readonly unknown[] }
 
 export type ReadStates = Readonly<Record<string, ReadState>>
 
-const same = (one: ReadState, other: ReadState) => one.loading === other.loading && one.refreshing === other.refreshing && one.failed === other.failed && one.error === other.error && Object.is(one.value, other.value)
+const same = (one: ReadState, other: ReadState) => one.loading === other.loading && one.refreshing === other.refreshing && one.failed === other.failed && one.error === other.error && Object.is(one.value, other.value) && one.queryKey === other.queryKey
 
 /**
  * A page's store of its named reads, by name. A name two reads draw under, such as one in a dialog opened over the page
@@ -46,11 +46,11 @@ export const createReadStates = () => {
 type OwnReadStates = ReturnType<typeof createReadStates>
 
 /** Tells the page's reads store how the read `name` stands while it draws; it reads as nothing once it no longer draws. */
-export const useReportRead = (name: string, { loading, refreshing, failed, error, value }: ReadState) => {
+export const useReportRead = (name: string, { loading, refreshing, failed, error, value, queryKey }: ReadState) => {
   const store = useStateStores().read as OwnReadStates | undefined
   const [owner] = useState(() => Symbol(name))
   useLayoutEffect(() => {
-    store?.publish(name, owner, { loading, refreshing, failed, ...(error !== undefined && { error }), value })
-  }, [store, name, owner, loading, refreshing, failed, error, value])
+    store?.publish(name, owner, { loading, refreshing, failed, ...(error !== undefined && { error }), value, ...(queryKey && { queryKey }) })
+  }, [store, name, owner, loading, refreshing, failed, error, value, queryKey])
   useLayoutEffect(() => () => store?.withdraw(name, owner), [store, name, owner])
 }

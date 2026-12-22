@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useContext, useEffect, useId, useMemo, useState } from 'react'
-import { parseCondition, walkTree, type LayoutNode, type RefreshProps } from '@protobase/layout'
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { walkTree, type LayoutNode, type RefreshProps } from '@protobase/layout'
 import { useLayoutRecord, useScopeStack } from '../record-scope'
 import { useStackConditions } from '../use-conditions'
 import { FocusRefreshContext } from '../../../data/focus-refresh'
@@ -10,6 +10,8 @@ import { useRecordPageAround } from '../../record-page-blocks/record-page-contex
 import { useFunctionsAround } from '../functions-around'
 import { propsOf, type BlockProps } from './block-props'
 import { useRefreshStatus } from '../refresh-status'
+import { useStateStores } from '../../state/state-stores'
+import { untilQueries, untilReads } from './until-reads'
 import { refreshedFunctions, refreshedResources } from './refreshed-reads'
 
 // Whether the element holds the record page's main column, whose items' reads it then reads again too
@@ -26,12 +28,6 @@ const none: MainReads = { resources: [], functions: [] }
 /** How a `Refresh` with `until` or `times` stands: whether `when` started it, how many reads it made, and how it ended. */
 // `at`: when it started; `fresh`: whether what it holds was read since; `tries`: the reads sent; `lastSent` once the last of `times` went, which ends it as ran out only once it answered
 type Run = { started: boolean; at: number; fresh?: boolean; tries: number; lastSent?: boolean; ended?: 'held' | 'ranOut' }
-
-// Whether a condition reads function reads alone, whose answers then are all it waits for
-const readsFunctionsOnly = (condition: string) => {
-  const parsed = parseCondition(condition)
-  return parsed.ok && parsed.paths.every((path) => path.startsWith('@data.') || path.startsWith('@read.'))
-}
 
 /**
  * Its children, read again every `every` seconds while `when` holds and the tab is in view: every read of the resources
@@ -66,18 +62,24 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
   const reads = useFunctionsAround()
   const main = useMemo(() => (page && holdsMain(node) ? page.mainReads : none), [node, page?.mainReads])
   const resources = useMemo(() => [...new Set([...refreshedResources(node), ...main.resources, ...(around === undefined ? [] : [around])])], [node, main, around])
-  const functions = useMemo(() => [...new Set([...refreshedFunctions(node), ...main.functions, ...reads])], [node, main, reads])
+  const functions = useMemo(() => [...new Set([...refreshedFunctions(node), ...main.functions, ...reads.map((read) => read.called)])], [node, main, reads])
   const queryClient = useQueryClient()
   const focusRefresh = useContext(FocusRefreshContext)
   const key = [...resources, '', ...functions].join('\n')
-  // Its reads the page draws all answered after it started; one that failed still holds the answer from before
+  // What `until` read, all of it answered after it started: another read that fails or is slow holds nothing up
+  const waited = until === undefined ? undefined : untilReads(until, stack, reads)
+  const latest = useRef(waited)
+  latest.current = waited
+  const readStates = useStateStores().read
   useEffect(() => {
     if (until === undefined || !run.started || run.fresh) return
-    const read = new Set(readsFunctionsOnly(until) ? [] : resources)
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = () => {
-      const reads = queryClient.getQueryCache().findAll({ type: 'active', predicate: ({ queryKey }) => readsResource(queryKey, read) || (queryKey[0] === 'function' && functions.includes(queryKey[2] as string)) })
-      if (timer !== undefined || reads.some(({ state }) => state.data !== undefined && state.dataUpdatedAt <= run.at)) return
+      if (timer !== undefined || !latest.current) return
+      // A record a form holds changes of is not read again, so it is not waited for
+      const kept = focusRefresh?.paused() ?? false
+      const queries = untilQueries(queryClient.getQueryCache(), latest.current, (name) => readStates?.get([name, 'queryKey']) as readonly unknown[] | undefined)
+      if (queries.some(({ queryKey, state }) => state.data !== undefined && state.dataUpdatedAt <= run.at && !(kept && queryKey[0] === 'record'))) return
       // Once the page drew those answers, as `until` is read from what it drew
       timer = setTimeout(() => setRun((current) => ({ ...current, fresh: true })), 0)
     }
@@ -87,9 +89,7 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
       stop()
       clearTimeout(timer)
     }
-    // The resources and functions are named by their key
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [until, run.started, run.fresh, run.at, queryClient, key])
+  }, [until, run.started, run.fresh, run.at, queryClient, readStates, focusRefresh])
   useEffect(() => {
     if (!active || (resources.length === 0 && functions.length === 0)) return
     if (run.lastSent) return

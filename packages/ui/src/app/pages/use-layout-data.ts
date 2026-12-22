@@ -42,7 +42,7 @@ export const firstRecordQuery = (client: Client, model: ResourceModel, { filter 
       return { ...scopeOf(model, stored.record), etag: stored.etag, permissions: stored.permissions }
     }
     const page = await client.list(model.name, { filter: filter || undefined, orderBy: sort || undefined, pageSize: 1 })
-    return page.items[0] ? scopeOf(model, page.items[0]) : null
+    return page.items[0] ? { ...scopeOf(model, page.items[0]), queryKey: keys.firstRecord(model.name, filter, sort) } : null
   },
 })
 
@@ -63,7 +63,7 @@ export const useListPage = (model: ResourceModel, { enabled = true, ...request }
 export const plannedRecord = (model: ResourceModel, planned: Planned): { isPending: boolean; error: Error | null; data: LayoutRecord | null | undefined } => ({
   isPending: planned.isPending,
   error: planned.error,
-  data: planned.rows[0] ? { ...scopeOf(model, planned.rows[0]), planned: planned.batched ? ('batch' as const) : true } : planned.isPending ? undefined : null,
+  data: planned.rows[0] ? { ...scopeOf(model, planned.rows[0]), planned: planned.batched ? ('batch' as const) : true, ...(planned.queryKey && { queryKey: planned.queryKey }) } : planned.isPending ? undefined : null,
 })
 
 // The reads of records and of functions a page draws from, by the first part of their keys: not `/meta`, the session or texts
