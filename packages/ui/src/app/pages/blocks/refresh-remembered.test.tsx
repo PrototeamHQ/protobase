@@ -18,15 +18,17 @@ const wait = async (ms: number) => {
 
 // A page waiting for a payment, that remembers `remembered` from `age` ms ago; the server answers its reads in turn, the
 // last of them from then on
-const waitsFor = async (answers: boolean[], { remembered, age = 60_000 }: { remembered?: boolean; age?: number } = {}) => {
+const waitsFor = async (answers: boolean[], { remembered, age = 60_000, times = 4 }: { remembered?: boolean; age?: number; times?: number } = {}) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } })
   if (remembered !== undefined) queryClient.setQueryData(functionReadKey('', 'billing', {}), { active: remembered }, { updatedAt: Date.now() - age })
   let reads = 0
   const client = {
     invoke: async () => ({ active: answers[Math.min(reads++, answers.length - 1)] }),
   } as never
-  const tree = FunctionData({ name: 'billing', function: 'billing', children: Refresh({ every: 0.05, until: '@data.billing.active = true', times: 4, ranOut: Text({ children: 'Ran out' }), children: Text({ children: 'Waiting' }) }) })
+  const tree = FunctionData({ name: 'billing', function: 'billing', children: Refresh({ every: 0.05, until: '@data.billing.active = true', times, ranOut: Text({ children: 'Ran out' }), children: Text({ children: 'Waiting' }) }) })
   const host = document.createElement('div')
+  const drawn = new Set<string>()
+  new MutationObserver(() => drawn.add(host.textContent)).observe(host, { childList: true, subtree: true, characterData: true })
   const root = createRoot(host)
   await act(async () =>
     root.render(
@@ -40,9 +42,8 @@ const waitsFor = async (answers: boolean[], { remembered, age = 60_000 }: { reme
     ),
   )
   await wait(500)
-  const text = host.textContent
   await act(() => root.unmount())
-  return { reads, ranOut: text.includes('Ran out') }
+  return { reads, ranOut: [...drawn].some((text) => text.includes('Ran out')) }
 }
 
 describe('a Refresh drawn on an answer the page remembered', () => {
@@ -56,6 +57,10 @@ describe('a Refresh drawn on an answer the page remembered', () => {
 
   it('reads one too new to read again by itself', async () => {
     expect(await waitsFor([true], { remembered: true, age: 5000 })).toEqual({ reads: 1, ranOut: false })
+  })
+
+  it('never says it ran out when the last read said so', async () => {
+    expect(await waitsFor([false, false, true], { remembered: false, age: 5000, times: 3 })).toEqual({ reads: 3, ranOut: false })
   })
 
   it('runs out when the server never says so', async () => {
