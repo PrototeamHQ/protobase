@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import type { ResourceModel } from '@protobase/schema'
 import { gridPageSize } from '../../data-grid'
 import type { LoadedPage } from '../../live/grid-loader'
-import type { ListDisplay } from './display-context'
+import type { ListDisplay } from './list-display'
 import { displayRow } from './list-displays'
 
 /**

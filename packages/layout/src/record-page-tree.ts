@@ -3,12 +3,15 @@ import { pageTreeProblems } from './page-tree-check'
 import { recordPageBlockTypes } from './record-page-blocks'
 import { label, walkTree } from './walk'
 
+// A `Refresh` reads nothing of its own: it reads the record and the page's blocks inside it again on a schedule
+const recordPageElements: ReadonlySet<string> = new Set([...recordPageBlockTypes, 'Refresh'])
+
 /**
  * What is wrong with a view's own record page (`view.recordPage(tree)`), each with where it is: as a list page's,
- * and one `RecordMain` at most, which the view emptied of the record's items, so what is left in it is no item.
+ * with `Refresh` around its blocks, and one `RecordMain` at most, which the view emptied of the record's items, so what is left in it is no item.
  */
 export const recordPageProblems = (tree: LayoutNode): string[] => {
-  const problems = pageTreeProblems(tree, 'RecordPage', recordPageBlockTypes, 'record page')
+  const problems = pageTreeProblems(tree, 'RecordPage', recordPageElements, 'record page')
   let mains = 0
   walkTree(tree, (node, { path }) => {
     if (node.custom || node.type !== 'RecordMain') return

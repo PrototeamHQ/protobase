@@ -46,12 +46,12 @@ const ChipField = fieldForm('ChipField', (value, { node, options }) => escapeMar
 const NumberField = fieldForm('NumberField', (value, { node, options }) => escapeMarkdown(numberFieldText(value, node.props as NumberFieldProps, options.locale)))
 
 const DateField = fieldForm('DateField', (value, { node, options }) =>
-  escapeMarkdown(dateFieldText(value, node.props as DateFieldProps, { locale: options.locale, now: Date.now(), relative: (seconds) => relativeTimeText(seconds, options.locale) })),
+  escapeMarkdown(dateFieldText(value, node.props as DateFieldProps, { locale: options.locale, now: Date.now(), relative: (seconds, style) => relativeTimeText(seconds, options.locale, style) })),
 )
 
 const DateRangeField = fieldForm('DateRangeField', (value, { node, options }) => {
   const props = node.props as DateRangeFieldProps
-  return escapeMarkdown(dateRangeText(value, sourceValue(props.to, options), props, { locale: options.locale, now: Date.now(), relative: (seconds) => relativeTimeText(seconds, options.locale) }))
+  return escapeMarkdown(dateRangeText(value, sourceValue(props.to, options), props, { locale: options.locale, now: Date.now(), relative: (seconds, style) => relativeTimeText(seconds, options.locale, style) }))
 })
 
 const BooleanField = fieldForm('BooleanField', (value, { node }) => escapeMarkdown(booleanFieldText(value as boolean, node.props as BooleanFieldProps, { yes: 'Yes', no: 'No' })))

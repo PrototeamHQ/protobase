@@ -7,8 +7,8 @@ import { blockPages, type BlockQuery } from '../pages/block-query'
 import { shownTab, splitTabs } from '../record-tabs'
 import { relatedCountQueries, relatedQueries, type RecordReader } from './related-queries'
 
-/** What of the record page the address shows: its key, its tab and the groups it opened. */
-export type RecordShown = { recordKey: string; tab?: string; open?: readonly string[] }
+/** What of the record page the address shows: its key, its tab, by title or by a parameter the view names, and the groups it opened. */
+export type RecordShown = { recordKey: string; tab?: string; params?: Readonly<Record<string, string>>; open?: readonly string[] }
 
 // A related section waits for the record when it matches a field of it (`from`), and lines load once the record has
 const tiedToKey = (item: LayoutItemModel) => item.kind === 'related' && item.from === undefined && !item.lines
@@ -20,9 +20,13 @@ const tiedToKey = (item: LayoutItemModel) => item.kind === 'related' && item.fro
  * field of the record, rather than its key, still reads once the record has loaded, and so does one the read view does
  * not show, or shows only while a condition on the record holds.
  */
-export const recordPageQueries = (reader: RecordReader, model: ResourceModel, layout: LayoutItemModel[], { recordKey, tab, open }: RecordShown): BlockQuery[] => {
+export const recordPageQueries = (reader: RecordReader, model: ResourceModel, layout: LayoutItemModel[], { recordKey, tab, params, open }: RecordShown): BlockQuery[] => {
   const { before, tabs, after } = splitTabs(layout)
-  const shown = [...before, ...(shownTab(tabs, tab)?.items ?? []), ...after]
+  // The tabs show by their own `when`, as the page draws them: one shown only on the form is not among them, and while a
+  // tab waits on a condition of the record, which tab shows is not known yet, so no tab's reads start early
+  const drawn = tabs.filter((each) => isRecordCondition(each.when) || whenShown(each.when, false))
+  const chosen = drawn.some((each) => isRecordCondition(each.when)) ? undefined : shownTab(drawn, { ...(tab !== undefined && { tab }), ...(params && { params }) })
+  const shown = [...before, ...(chosen?.items ?? []), ...after]
   const queries = (item: LayoutItemModel): BlockQuery[] => {
     // An item the page opens without, one shown only on the form or one whose record condition is not known yet, starts
     // nothing: it reads by itself once it draws

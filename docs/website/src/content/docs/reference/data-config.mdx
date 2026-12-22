@@ -8,6 +8,7 @@ import bikeShop from '../../../../../../docs-examples/bike-shop/data.ts?raw'
 import keys from '../../../../../../docs-examples/reference/keys.ts?raw'
 import rollups from '../../../../../../docs-examples/reference/rollups.ts?raw'
 import lookups from '../../../../../../docs-examples/reference/lookups.ts?raw'
+import readerFields from '../../../../../../docs-examples/reference/reader-fields.ts?raw'
 import timeRollups from '../../../../../../docs-examples/reference/time-rollups.ts?raw'
 import timeRollupsPage from '../../../../../../docs-examples/reference/time-rollups-page.tsx?raw'
 import access from '../../../../../../docs-examples/reference/access.ts?raw'
@@ -36,7 +37,7 @@ A **resource** describes one table of a database you already have: its columns a
 | `.links((r) => [r.objective_id, r.task_id])` | Its records link records of two resources, so each side lists the other, and what points at it, at [`/{parent}/{key}/{resource}`](/reference/api/#lists-under-a-record). Two different filterable relations of one column. [`protobase doctor`](/reference/cli/#doctor) asks for the indexes reading either side needs. |
 | `.checks({ tasks_parked_by_hand: { label: '{title} waits for a day.' } })` | The database checks whose refusal the API names, each by its constraint name, with the label the app shows. See [Checks the database makes](#checks-the-database-makes). |
 | `.openExisting((r) => [r.organization_id, r.member_key])` | A unique key of the table whose conflict on create opens the record already holding those values, such as a direct message with the same members. See [Opening an existing record](#opening-an-existing-record). |
-| `.validate((record) => issues)` | A rule over the whole record, run after the field checks on every create and update. It returns `[{ field, message }]` or `undefined`; issues answer `400` with the field named. |
+| `.validate((record) => issues)` | A rule over the whole record, run after the field checks on every create and update. It returns `[{ field, message, path? }]` or `undefined`; issues answer `400` with the field named, and `path`, such as `['name']`, the key inside a JSON field. |
 | `.prepare((values, context) => values)` | Fills in or rewrites a create's or update's values on the server before they are written, inside the write's transaction, such as a generated key or a normalised name. See [Preparing a record](#preparing-a-record). |
 | `.access({ ... })` | Rules per operation. See [Access](#access). |
 | `.events((e, r) => [...])` | What changes of its records mean, such as `orders.created`, captured in the database for every write. See [Events](/reference/events/). |
@@ -170,6 +171,35 @@ first_blocker: f.relation('steps').lookup({
 - A list reads it in one grouped query over the records of its page, after the page; a record reads it the same way for its one record. No query runs per record.
 - It is read when the record is read; nothing is stored. A caller who may not read the linked records, a field `{{name}}` names, or the resource a `related()` term reads, does not have the field.
 
+## Reader fields
+
+- <gap>A reader field cannot be filtered or sorted by because filtering on a value worked out after the read is not implemented.</gap>
+- <gap>A reader field cannot be a file or a relation because reading labels and downloads for a value worked out after the read is not implemented.</gap>
+
+A **reader field** is a value that differs for each person reading and is stored nowhere, such as whether a task is the reader's favourite or the names of a conversation's other members. A TypeScript function on the server works it out for the records a read returns.
+
+<Code code={readerFields} lang="ts" title="docs-examples/reference/reader-fields.ts" />
+
+`.reader(name, { field, reads, compute })`, after `.fields()`, adds it to the resource:
+
+| Key | |
+| --- | --- |
+| `field` | The field it is shown as, such as `f.boolean()`: its type, and so how lists, record pages and `/meta` show it. Read-only and optional. |
+| `reads` | The record's own fields it reads, lookup fields included. A read that asks for the reader field reads them too, and a caller who cannot read one of them does not have the reader field at all. |
+| `compute` | `(records, context) => values`, typed with `ReaderCompute` from `@protobase/schema`: one value per record, in their order. `undefined` is empty. |
+
+`compute` runs once per read, for the whole page of records it returns, never once per record: a list's page, a record read alone, and the record a write returns. It runs only when the read asks for its field, by `fields` or by asking for every field. A function that reads other records reads them for the whole page at once, such as with one `in (...)` query, as the example does. Beside the records it gets:
+
+| | |
+| --- | --- |
+| `caller` | Who reads: `id`, `roles`, `organization` with organizations on, and `anonymous` for a request without a token. |
+| `db` | The app's database, with no access rules or organization scope, so the function keeps to the caller itself. For the record a write returns, it is the write's transaction. |
+| `memberNames(ids)` | The names of these user ids among the members of the caller's organization, by user id, in one read; empty without organizations. |
+
+- It shows in lists, record pages, `/meta` and the API as any read-only field does, and views, sidebar [marks](/reference/sidebar/#marks-per-reader) and [titles per reader](/reference/ui-config/#titles-per-reader) may name it.
+- It is not stored, so the record's ETag, events, history, live updates and the filters of access rules do not see it, as for a [lookup](#lookups). An open page reads it again when it reads its records again.
+- The server does not start while it has the name of another field, reads no field or a sensitive one, or is filterable or sortable.
+
 ## Time rollups
 
 A large events table, such as millions of meter readings, gets a **time rollup**: a table with one row per hour or day and per group, holding how many records fell in it and the sums and greatest values of their numbers. A chart over months then reads a few thousand rows instead of millions. You declare the rollup as a resource over the events resource, and [`protobase migration`](/reference/cli/#migration) records its table, indexes and refresh function in the project's snapshot, and [`protobase migrate`](/reference/cli/#migrate) makes them, with the rollup filled once after their transaction commits. From then on the app keeps it up to date by itself, at most a minute behind. It is plain Postgres: no extension.
@@ -257,7 +287,7 @@ Without such a sign-in, the reveal is refused with `403` `strong-sign-in-require
 
 ### Computed reveals
 
-<gap>The record page cannot show computed reveals because drawing them there is not implemented: an app's own component reveals them with the client's `reveal`.</gap>
+A [`Reveal`](/reference/blocks/#reveal) block shows one on the record page, behind a button. <gap>The record page's own fields cannot show computed reveals because listing them among a view's fields is not implemented; place a `Reveal` block.</gap>
 
 Some secrets are not in the app's database, such as an API key another service keeps, or are built from several values, such as a file of settings. `.reveals()` names values revealed like a sensitive field but made when one is asked for:
 
@@ -433,6 +463,7 @@ end $$;
 ```
 
 - A write the check refuses is a [`400` `invalid-record`](/reference/api/#errors) whose one error is `{ field: '_record', code: '<name>', message: '<label>' }`, built from the config alone: nothing of the database's message, detail or hint. A batch names the operation, as for any refusal.
+- A check about one field names it, `{ label, field: 'title' }`, and with `path: ['name']` a key inside a JSON field: the error is about that field instead of `_record`, so an [action's dialog](/reference/ui-config/#actions-that-create-a-record) shows the label under the input that filled it. A field the resource does not have, or a `path` without a `field`, stops the server at startup.
 - The label is an ICU message whose `{field}` values the admin app fills from the record it shows, such as the card dropped on a board, never from the database. Each value must be a field of the resource, or the server does not start. It is translated as `resources.<resource>.checks.<name>.label` in the app's [texts](/reference/languages/#your-own-texts).
 - A name is declared once across the app, since the error names only the check: a second resource declaring it stops the server at startup. A name cannot be one of the API's own error codes, such as `required`, and is at most 63 bytes, the most of a name Postgres keeps.
 - A check violation naming a check no resource declares keeps the generic refusal, and the server logs a warning with its name only. A plain `raise exception` without these fields is an unexpected error, a `500`, reported to the app's error hook.

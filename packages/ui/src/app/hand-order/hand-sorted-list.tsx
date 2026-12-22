@@ -7,8 +7,7 @@ import { embeddedColumns } from '../embedded-list/embedded-columns'
 import { loadedFields } from '../displays/list-displays'
 import { ErrorBanner } from '../error-banner'
 import { useAdminMeta } from '../meta-gate'
-import { Problem } from '../pages/problem'
-import { useProjectUi } from '../pages/project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { useAppAddress } from '../use-app-address'
 import { useHandOrder } from './use-hand-order'
 import { text } from './messages'
@@ -34,19 +33,17 @@ type Props = {
  */
 export const HandSortedList = ({ model, view, field, filter, columns, sort }: Props) => {
   const { resources, views } = useAdminMeta()
-  const { fields: fieldTypes, dropRules } = useProjectUi()
+  const fieldTypes = builtInFields
   const { go, href } = useAppAddress()
   // The order is the field's, so the headers sort only when they leave it for another
   const sorts = sort !== undefined
   const specs = useMemo(() => embeddedColumns(model, view, columns, { resources, views, fieldTypes }).map((spec) => (sorts ? spec : { ...spec, sortable: false })), [model, view, columns.join(','), resources, views, fieldTypes, sorts])
   const fields = useMemo(() => loadedFields(model, view, specs.map((spec) => spec.id)), [model, view, specs])
-  const ruleName = view?.list?.drag?.rule
-  const rule = ruleName === undefined ? undefined : dropRules?.[ruleName]
-  const order = useHandOrder({ model, view, field, filter, fields, ...(rule && { rule }) })
+  const rule = view?.list?.drag?.rule
+  const order = useHandOrder({ model, view, field, filter, fields, ...(rule !== undefined && { rule }) })
   const rows = order.rows
   const source = useMemo(() => rows && { total: rows.length, rowAt: (index: number) => rows[index]! }, [rows])
 
-  if (ruleName !== undefined && !rule) return <Problem>{text.rich('noRule', { rule: ruleName })}</Problem>
   if (order.loading) return <div className="flex flex-col gap-2">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-4 w-full" />)}</div>
   if (order.error) return <ErrorBanner title={text('couldNotLoad')} error={order.error} />
   if (!source || source.total === 0) return <p className="text-muted-foreground">{text('nothingYet')}</p>

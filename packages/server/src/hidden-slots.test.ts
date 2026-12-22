@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RecordsIterator, ReferenceManyField, Text, type LayoutNode } from '@protobase/layout'
+import { RecordRepeater, RelatedList, Text, type LayoutNode } from '@protobase/layout'
 import { f, resource } from '@protobase/schema'
 import { withoutHiddenSlots } from './hidden-slots'
 
@@ -26,7 +26,13 @@ describe('withoutHiddenSlots', () => {
 
   it("reads a slot inside a list's records against the listed record, not the outer one", () => {
     const readable = { orders: all.orders, lines: without(all.lines, ['secret']) }
-    const tree = ReferenceManyField({ reference: 'lines', target: 'order_id', children: [RecordsIterator({ children: [Text({ children: ['{{title}} {{secret}} {{../secret}}'] })] })] })
+    const tree = RelatedList({ reference: 'lines', target: 'order_id', children: [RecordRepeater({ children: [Text({ children: ['{{title}} {{secret}} {{../secret}}'] })] })] })
     expect(texts(withoutHiddenSlots(tree, 'orders', { all, readable }))).toEqual(['{{title}}  {{../secret}}'])
+  })
+
+  it("empties on a create page the answer of a field the caller may not give and what the form says of it, and keeps the form's own state", () => {
+    const form = { all: new Set(['title', 'margin', 'error']), given: new Set(['title']) }
+    const tree = Text({ children: ['{{@form.title}}|{{@form.margin}}|{{@form.errors.margin}}|{{@form.errors.title}}|{{@form.error}}'] })
+    expect(texts(withoutHiddenSlots(tree, 'orders', { all, readable: all, form }))).toEqual(['{{@form.title}}|||{{@form.errors.title}}|{{@form.error}}'])
   })
 })

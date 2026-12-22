@@ -46,6 +46,12 @@ describe('field components on the web', () => {
   it('format a number and a date as react-admin does, in the reader’s locale', () => {
     expect(html(node('NumberField', { source: 'quote', options: { style: 'currency', currency: 'EUR' } }))).toBe('<span><span class="tabular-nums">€1,200.50</span></span>')
     expect(html(node('DateField', { source: 'due_on' }))).toBe('<span><time dateTime="2026-02-15">15/02/2026</time></span>')
+    // How long ago, in full or in the language's short words
+    const long = html(node('DateField', { source: 'due_on', format: 'relative' }))
+    const short = html(node('DateField', { source: 'due_on', format: 'relative-short' }))
+    expect(long).toMatch(/ago/)
+    expect(short).toMatch(/ago/)
+    expect(short.length).toBeLessThan(long.length)
   })
 
   it('show emptyText for an empty value, and nothing without it', () => {
@@ -68,6 +74,11 @@ describe('field components on the web', () => {
 
   it('show an address that could run code as text, not a link', () => {
     expect(html(node('UrlField', { source: 'manual' }))).toBe('<span>javascript:alert(1)</span>')
+  })
+
+  it('open a web address in a new tab, or in this one when the app says so', () => {
+    expect(html(node('Link', { href: 'https://help.example.com' }, ['Help']))).toContain('target="_blank"')
+    expect(html(node('Link', { href: 'https://help.example.com', sameTab: true }, ['Help']))).not.toContain('target=')
   })
 
   it('draw a Details as HTML’s, closed until opened, its summary one line', () => {

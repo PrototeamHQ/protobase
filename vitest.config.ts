@@ -9,12 +9,13 @@ const testDatabase = 'scripts/test-db/global-setup.ts'
 // Unit tests sit next to the code; tests that start a database, a subprocess or the network live in each package's
 // tests/, and the examples' in tests/examples. Everything in the mobile app's page-scripts folder ships in the app, so
 // their tests sit beside it, in packages/mobile/page-script-tests.
-const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'packages/mobile/page-script-tests/**/*.test.ts', 'commitlint.branch.config.test.ts', 'scripts/release-speed/**/*.test.ts', 'scripts/db/**/*.test.ts', 'scripts/release-commits.test.ts', 'scripts/affected/**/*.test.ts', 'scripts/older-code/**/*.test.ts', 'scripts/release-lint/**/*.test.ts', 'scripts/config-schema/**/*.test.ts', 'scripts/publish/**/*.test.ts', 'scripts/shell-release/**/*.test.ts', 'scripts/play-tests/**/*.test.ts', 'scripts/a11y-tree/**/*.test.ts', 'scripts/docs-agent-files/**/*.test.ts', 'scripts/ui-exports/**/*.test.ts', 'scripts/plugin-network/**/*.test.ts', 'scripts/org-scope-lint/**/*.test.ts', 'scripts/google-recording/**/*.test.ts', 'scripts/apns-recording/**/*.test.ts', 'scripts/fcm-recording/**/*.test.ts', 'docs-examples/**/*.test.ts', 'tests/apps/*/{config,jobs,hooks,emails,seed,map}/**/*.test.ts']
+const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'packages/mobile/page-script-tests/**/*.test.ts', 'commitlint.branch.config.test.ts', 'scripts/release-speed/**/*.test.ts', 'scripts/db/**/*.test.ts', 'scripts/release-commits.test.ts', 'scripts/affected/**/*.test.ts', 'scripts/older-code/**/*.test.ts', 'scripts/release-lint/**/*.test.ts', 'scripts/config-schema/**/*.test.ts', 'scripts/shell-classes/**/*.test.ts', 'scripts/publish/**/*.test.ts', 'scripts/shell-release/**/*.test.ts', 'scripts/play-tests/**/*.test.ts', 'scripts/a11y-tree/**/*.test.ts', 'scripts/docs-agent-files/**/*.test.ts', 'scripts/plugin-network/**/*.test.ts', 'scripts/org-scope-lint/**/*.test.ts', 'scripts/google-recording/**/*.test.ts', 'scripts/apns-recording/**/*.test.ts', 'scripts/fcm-recording/**/*.test.ts', 'docs-examples/**/*.test.ts', 'tests/apps/*/{config,jobs,hooks,emails,seed,map}/**/*.test.ts']
 // Unit tests share one module registry per worker (`isolate: false`), which saves most of their time. These replace a
 // module with `vi.mock`, change a global, the environment or the console without always putting it back, or send the
 // process signals that a handler another file loaded would act on, so each runs in a registry of its own (project
 // `unit-isolated`); a new unit test that does any of these belongs here.
 const mocking = [
+  'packages/frame/src/frame-client.test.ts',
   'docs-examples/email.test.ts',
   'docs-examples/events/subscriptions.test.ts',
   'docs-examples/forms/forms.test.ts',
@@ -51,12 +52,20 @@ const mocking = [
   'packages/server/src/mcp/mcp-server.test.ts',
   'packages/server/src/notifications/senders-of-connect.test.ts',
   'packages/server/src/workflows/workflow-trace-route.test.ts',
+  'packages/ui/src/app/dialogs/flow-dialog-report.test.tsx',
+  'packages/ui/src/app/dialogs/flow-dialog-resume.test.tsx',
+  'packages/ui/src/app/dialogs/flow-report.test.ts',
+  'packages/ui/src/app/frames/frame-actions.test.tsx',
   'packages/ui/src/app/error-reporting.test.ts',
   'packages/ui/src/app/field-types/workflow-status/status-reason.test.ts',
   'packages/ui/src/app/field-types/workflow/use-layout.test.ts',
   'packages/ui/src/app/pages/action-href.test.ts',
   'packages/ui/src/locale/load-texts.test.tsx',
   'packages/workflows/src/run/runner.test.ts',
+  'packages/ui/src/app/file-viewers/built-in-viewers.test.tsx',
+  'packages/ui/src/app/pages/blocks/refresh-ends.test.tsx',
+  'packages/ui/src/app/pages/flow-failures.test.tsx',
+  'packages/ui/src/app/session-recording/session-recording.posthog.test.ts',
 ]
 // Database, subprocess and build tests, and the release and docs scripts': `bun run test:integration`.
 const integration = ['packages/cli/tests/**/*.integration.test.ts', 'packages/client/tests/**/*.relay.test.ts', 'packages/cli/tests/build/deploy-bundle.test.ts', 'tests/release/**/*.test.ts', 'tests/docs/**/*.test.ts']
@@ -106,6 +115,7 @@ const snapshotIsolated = [
   'packages/server/tests/auth-store-hidden.test.ts',
   'packages/server/tests/better-auth.test.ts',
   'packages/server/tests/confirmation-code.test.ts',
+  'packages/server/tests/consent-records.test.ts',
   'packages/server/tests/cors.test.ts',
   'packages/server/tests/encrypted.test.ts',
   'packages/server/tests/first-factor-confirmation.test.ts',

@@ -21,6 +21,12 @@ const htmlPurifier = (window: Window & typeof globalThis) => {
     if ((event.attrName === 'href' || event.attrName === 'src') && /^data:/i.test(event.attrValue.replace(ignoredByBrowsers, ''))) event.keepAttr = false
   })
   purifier.addHook('afterSanitizeAttributes', (node) => {
+    // Markdown's task list boxes, the only input it keeps: a box that shows, never one to fill in
+    if (node.nodeName === 'INPUT') {
+      node.setAttribute('type', 'checkbox')
+      node.setAttribute('disabled', '')
+      return
+    }
     if (node.nodeName !== 'A' || !node.hasAttribute('href')) return
     node.setAttribute('target', '_blank')
     node.setAttribute('rel', 'noopener noreferrer nofollow')
@@ -34,4 +40,18 @@ let purifier: ReturnType<typeof htmlPurifier> | undefined
 export const sanitizeHtml = (source: string) => {
   purifier ??= htmlPurifier(window)
   return purifier.sanitize(source, { ALLOWED_TAGS: htmlTags, ALLOWED_ATTR: htmlAttributes, ALLOWED_URI_REGEXP: allowedAddress, ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false })
+}
+
+// What markdown makes besides what HTML keeps: its task list boxes, a numbered list's first number and lazy images
+const markdownTags = [...htmlTags, 'input']
+const markdownAttributes = [...htmlAttributes, 'checked', 'start', 'loading']
+
+/**
+ * Markdown rendered as HTML (`markdownHtml`), with the HTML written in it, sanitised as an HTML field's (`sanitizeHtml`)
+ * and keeping markdown's own task list boxes and list numbers. `inLink`, for markdown shown inside a link such as a
+ * card, drops links and images, keeping a link's text.
+ */
+export const sanitizeMarkdownHtml = (source: string, { inLink = false }: { inLink?: boolean } = {}) => {
+  purifier ??= htmlPurifier(window)
+  return purifier.sanitize(source, { ALLOWED_TAGS: markdownTags, ALLOWED_ATTR: markdownAttributes, ALLOWED_URI_REGEXP: allowedAddress, ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false, ...(inLink && { FORBID_TAGS: ['a', 'img'] }) })
 }

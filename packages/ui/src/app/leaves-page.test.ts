@@ -15,4 +15,13 @@ describe('leavesPage', () => {
     expect(leavesPage('/app/claims?task=1', '/app/claims?task=2', [{ params: ['task'] }])).toBe(true)
     expect(leavesPage('/app/claims?task=1', '/app/claims', [{ params: [] }, { params: ['task'] }])).toBe(true)
   })
+
+  it("stays between the paths a guard spans, such as a create form's steps, and leaves them for another", () => {
+    const guard = { params: [], within: '/app/tasks/new' }
+    expect(leavesPage('/app/tasks/new', '/app/tasks/new/people', [guard])).toBe(false)
+    expect(leavesPage('/app/tasks/new/people', '/app/tasks/new/dates?title=a', [guard])).toBe(false)
+    expect(leavesPage('/app/tasks/new/people', '/app/tasks', [guard])).toBe(true)
+    expect(leavesPage('/app/tasks/new', '/app/tasks/newer', [guard])).toBe(true)
+    expect(leavesPage('/app/tasks/new', '/app/tasks/new/people', [guard, { params: [] }])).toBe(true)
+  })
 })

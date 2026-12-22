@@ -16,6 +16,8 @@ import type { Effect } from './effects/effect-types'
 import type { EffectModel } from './effects/effect-model'
 import { effectProblems } from './effects/effect-problems'
 import { lookupProblems } from './lookup/lookup-problems'
+import { readerProblems } from './reader/reader-problems'
+import type { ReaderCompute } from './reader/reader-types'
 
 export type ResourceState = {
   name: string
@@ -46,6 +48,8 @@ export type ResourceState = {
   buckets?: BucketsModel
   derived?: DerivedModel[]
   effects?: Effect[]
+  /** Its reader fields (`.reader()`), by name: the field each is shown as, the fields it reads and its code. */
+  readers?: Record<string, { field: AnyField; reads: string[]; compute: ReaderCompute }>
 }
 
 export const parseTable = (table: string) => {
@@ -113,17 +117,25 @@ const fieldModels = (fields: FieldsInput, lookups: boolean) =>
       .map(([key, field]) => [key, fieldModel(key, field)]),
   )
 
+/** The model of reader field `name`: `field` as it is shown, worked out from the record's fields `reads`. */
+export const readerFieldModel = (name: string, field: AnyField, reads: readonly string[]): FieldModel => ({ ...fieldModel(name, field), reader: { reads: [...reads] } })
+
+const readerModels = (state: ResourceState) =>
+  Object.fromEntries(Object.entries(state.readers ?? {}).map(([name, { field, reads }]) => [name, readerFieldModel(name, field, reads)]))
+
 const assembleModel = (state: ResourceState): ResourceModel => {
   const { name, table, fields, primaryKey } = state
   if (!table) throw new Error(`Resource "${name}" has no table`)
   if (!fields) throw new Error(`Resource "${name}" has no fields`)
   if (!primaryKey) throw new Error(`Resource "${name}" has no primary key`)
   const lookups = fieldModels(fields, true)
+  const readers = readerModels(state)
   return {
     name,
     table: parseTable(table),
     fields: fieldModels(fields, false),
     ...(Object.keys(lookups).length > 0 && { lookups }),
+    ...(Object.keys(readers).length > 0 && { readers }),
     primaryKey: [...primaryKey],
     ...(state.softDelete && { softDelete: state.softDelete }),
     ...(state.tenant && { tenant: state.tenant }),
@@ -331,7 +343,7 @@ const liveReadsProblems = (model: ResourceModel) => {
 export const buildResourceModel = (state: ResourceState): ResourceModel => {
   const model = assembleModel(state)
   const events = state.events && buildEventModels(model, state.events)
-  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...effectProblems(model), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...(events?.problems ?? [])]
+  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...effectProblems(model), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...readerProblems(model), ...(events?.problems ?? [])]
   if (problems.length > 0) throw new Error(`Resource "${model.name}": ${problems.join('; ')}`)
   return events && events.events.length > 0 ? { ...model, events: events.events } : model
 }

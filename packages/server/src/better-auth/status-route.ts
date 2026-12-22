@@ -1,12 +1,19 @@
 import { Hono } from 'hono'
+import type { DialogModel, SignInNotice, SignInPrefill } from '@protobase/layout'
+import type { ActionModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
-import type { PluginRef } from '../plugins/plugin-settings'
 import type { AdminAuth } from './create-auth'
 import { signInPasskeyDomains } from './passkey-domain'
 import { readSignInPolicy } from './policy-store'
 import { roleLabels } from './roles/role-labels'
 import { effectiveSignInPolicy } from './sign-in-policy'
 import { hasUsers } from './users'
+
+/**
+ * The sign-in page's options as the status gives them: each code to redeem with the path of the function that trades it,
+ * and each read of a public function the page makes, by name, at its path with its query, which notices' `when` reads.
+ */
+export type SignInStatus = { prefill?: SignInPrefill; redeem?: Array<{ param: string; path: string }>; notices?: SignInNotice[]; data?: Record<string, { path: string; query?: Record<string, string> }>; actions?: ActionModel[]; dialogs?: DialogModel[] }
 
 /**
  * `GET {authBase}/status`: `needsAdmin` while the admin store has no user, so a login page can say how to create one,
@@ -19,12 +26,13 @@ import { hasUsers } from './users'
  * one of the app's hosts, the RP IDs a passkey sign-in can ask for, the passkey domain first; with organizations, who may create them and the roles
  * with their labels, `membership` for those a member can hold, and the roles each one's holders may also give; and
  * `anonymous` when the project's anonymous role reads a resource, so the admin app opens for visitors before anyone signs in; `mcp` when MCP clients can connect, with the `url` of its endpoint, so the account page shows that address and lists the connected clients; `personalAccessTokens` when people may make them, so the account page lists theirs; `personalMail`, the mail providers people may link their mailbox with, each with the sign-in provider it links through, the scopes it needs to send, the optional scopes the app adds to the link (`optionalScopes`) and the authorization parameters of the link, so the account page offers "Link Gmail"; and
- * `plugins`, those the app loads before sign-in (see `PluginOption`); and `locale`, the language `options.locale` puts
+ * `locale`, the language `options.locale` puts
  * the screens in, so the sign-in screens and public forms, which come before `/meta`, are in it too; `appName` and
  * `appIcon`, the app's name and the path of its own icon when it has one, which those screens show as `/meta` names them;
- * and `runsOnNote` when the host has the sign-in page end on the "Runs on Protobase" note (see `readRunsOnNote`).
+ * `runsOnNote` when the host has the sign-in page end on the "Runs on Protobase" note (see `readRunsOnNote`); and
+ * `signIn`, the sign-in page's options the app's shell declares, the same for everyone (see `shell()`).
  */
-export const statusRoute = (auth: AdminAuth, { anonymous = false, plugins = [], locale, firstAdminUrl, appName, appIcon, runsOnNote = false }: { anonymous?: boolean; plugins?: PluginRef[]; locale?: Locale; firstAdminUrl?: string; appName?: string; appIcon?: string; runsOnNote?: boolean } = {}) => {
+export const statusRoute = (auth: AdminAuth, { anonymous = false, locale, firstAdminUrl, appName, appIcon, runsOnNote = false, signIn }: { anonymous?: boolean; locale?: Locale; firstAdminUrl?: string; appName?: string; appIcon?: string; runsOnNote?: boolean; signIn?: SignInStatus } = {}) => {
   const app = new Hono()
   app.get('/status', async (c) => {
     const context = await auth.$context
@@ -59,11 +67,11 @@ export const statusRoute = (auth: AdminAuth, { anonymous = false, plugins = [], 
       ...(auth.mcp && { mcp: { url: auth.mcp.resource } }),
       ...(auth.personalAccessTokens && { personalAccessTokens: true }),
       ...(auth.personalMail.length > 0 && { personalMail: auth.personalMail.map(({ id, name, signInProvider, scopes, addedScopes, linkParams }) => ({ id, name, provider: signInProvider, scopes, ...(addedScopes.length > 0 && { optionalScopes: addedScopes }), params: linkParams })) }),
-      ...(plugins.length > 0 && { plugins }),
       ...(locale && { locale }),
       ...(appName && { appName }),
       ...(appIcon && { appIcon }),
       ...(runsOnNote && { runsOnNote }),
+      ...(signIn && { signIn }),
       ...(auth.organizations && {
         organizations: {
           create: auth.organizations.create,

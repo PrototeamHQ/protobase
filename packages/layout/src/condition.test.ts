@@ -8,6 +8,22 @@ const parsed = (source: string): Condition => {
 }
 
 describe('conditions', () => {
+  it('reads a field named alone as a test that it is true, and NOT as its negation', () => {
+    const lone = parsed('is_favorite')
+    expect(lone.bare).toEqual(['is_favorite'])
+    expect([true, false, null].map((value) => evaluateCondition(lone, { is_favorite: value }))).toEqual([true, false, false])
+    expect([true, false, null].map((value) => evaluateCondition(parsed('NOT is_favorite'), { is_favorite: value }))).toEqual([false, true, true])
+    expect([true, false].map((value) => evaluateCondition(parsed('-is_favorite'), { is_favorite: value }))).toEqual([false, true])
+    expect(evaluateCondition(parsed("is_favorite AND status = 'open'"), { is_favorite: true, status: 'open' })).toBe(true)
+    expect(evaluateCondition(parsed('plan.active OR is_favorite'), { 'plan.active': true, is_favorite: false })).toBe(true)
+    expect(parsed('status = true').bare).toEqual([])
+  })
+
+  it('refuses a text or number that stands alone, which tests nothing', () => {
+    expect(parseCondition('"open"')).toEqual({ ok: false, message: '"open" stands alone, which tests nothing: compare a field with it, as status = "open"' })
+    expect(parseCondition('state = 1 AND 7').ok).toBe(false)
+  })
+
   it('refuses related(), which only a read of the API resolves', () => {
     expect(parseCondition('related(a, b.c, (d = 1))').ok).toBe(false)
     expect(parseCondition('e = 1 AND NOT related(a, b.c)').ok).toBe(false)

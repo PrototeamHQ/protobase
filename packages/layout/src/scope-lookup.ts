@@ -24,8 +24,10 @@ type Context = ScopeContext & { label: string; item?: true; answer?: true }
 export type ScopeResolution =
   | { ok: true; kind: 'field'; context: ScopeContext; names: string[]; shadows?: string }
   | { ok: true; kind: 'record'; context: ScopeContext }
-  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'index' | 'first' | 'last' | 'action' | 'read' | 'dialog' | 'theme'; names: string[] }
-  /** An `ArrayField` item, or a key of one (`names`), which no model describes. */
+  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'now' | 'index' | 'first' | 'last' | 'action' | 'read' | 'reveal' | 'open' | 'dialog' | 'theme'; names: string[] }
+  /** `@local.<format>.<field>`: a date or timestamp field, in a format in the reader's time zone. */
+  | { ok: true; kind: 'moment'; format: string; field: Extract<ScopeResolution, { kind: 'field' }> }
+  /** A `FieldItems` item, or a key of one (`names`), which no model describes. */
   | { ok: true; kind: 'item'; names: string[] }
   | { ok: false; message: string }
 
@@ -81,7 +83,14 @@ const suggestion = (name: string, names: string[]) => {
   return distance(name, near) <= Math.max(2, Math.floor(name.length / 3)) ? `; did you mean ${near}?` : ''
 }
 
-const outside = 'needs a record around it: put it inside a RecordCard, a CardRow or a RecordsIterator'
+// The type of the field a resolved path ends on: the last of its names, through the relations it goes through
+const fieldTypeOf = (models: Models, resolved: Extract<ScopeResolution, { kind: 'field' }>) => {
+  if (resolved.names.length === 1) return models[resolved.context.resource]?.fields[resolved.names[0]!]?.type
+  const through = resolveFieldPath(models, resolved.context.resource, resolved.names.join('.'))
+  return through.ok ? through.steps.at(-1)?.field.type : undefined
+}
+
+const outside = 'needs a record around it: put it inside a RecordCard, a CardRow or a RecordRepeater'
 
 const dataVariable = (path: { variable: TemplateVariable; names: string[] }, text: string, input: LookupInput): ScopeResolution => {
   const { scope, params, models, mode } = input
@@ -96,33 +105,44 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
   if (path.variable === 'params') {
     const [name, ...more] = path.names
     if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @params takes one parameter's name, such as @params.window` }
-    return params.has(name) ? { ok: true, kind: 'data', variable: 'params', names: [name] } : { ok: false, message: `"${text}": no SelectInput source="${name}" on the page sets @params.${name}` }
+    return params.has(name) ? { ok: true, kind: 'data', variable: 'params', names: [name] } : { ok: false, message: `"${text}": no SelectInput source="${name}" on the page sets @params.${name}, and its Page does not read it: <Page params={['${name}']}>` }
   }
   if (path.variable === 'form') {
     const [name, ...more] = path.names
-    if (!scope.form) return { ok: false, message: `"${text}": @form reads a dialog's inputs, and this is no dialog` }
-    // The form's own state, such as @form.valid, or what one of its inputs says, @form.errors.<input>
+    if (!scope.form) return { ok: false, message: `"${text}": @form reads a dialog's inputs or a create page's fields, and this is neither` }
+    // The form's own state, such as @form.valid, or the problem shown under one of its inputs, @form.errors.<input>
     if (isFormState(name)) {
       const problem = statePathProblem('form', path.names, text)
       if (problem) return { ok: false, message: problem }
-      if ((name === 'errors' || name === 'has') && !scope.form.inputs.has(more[0]!)) return { ok: false, message: `"${text}": no input of the dialog is named "${more[0]}"${suggestion(more[0]!, [...scope.form.inputs])}` }
+      if ((name === 'errors' || name === 'has' || name === 'ok') && !scope.form.inputs.has(more[0]!)) return { ok: false, message: `"${text}": no input of the form is named "${more[0]}"${suggestion(more[0]!, [...scope.form.inputs])}` }
       return { ok: true, kind: 'data', variable: 'form', names: path.names }
     }
     if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @form takes one input's name, such as @form.from, or one of ${formStates.join(', ')}` }
-    return scope.form.inputs.has(name) ? { ok: true, kind: 'data', variable: 'form', names: [name] } : { ok: false, message: `"${text}": no input of the dialog is named "${name}"${suggestion(name, [...scope.form.inputs, ...formStates])}` }
+    return scope.form.inputs.has(name) ? { ok: true, kind: 'data', variable: 'form', names: [name] } : { ok: false, message: `"${text}": no input of the form is named "${name}"${suggestion(name, [...scope.form.inputs, ...formStates])}` }
   }
   if (path.variable === 'data') {
     const [name] = path.names
-    if (!scope.form) return { ok: false, message: `"${text}": @data reads a dialog's function reads, and this is no dialog` }
+    if (!scope.form) return { ok: false, message: `"${text}": @data reads the function reads of a dialog or a create page, and this is neither` }
     if (name === undefined) return { ok: false, message: `"${text}": @data takes a function read's name, such as @data.preview.number` }
-    return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> of the dialog is named "${name}"${suggestion(name, [...scope.form.data])}` }
+    return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> or input of the form is named "${name}"${suggestion(name, [...scope.form.data])}` }
   }
   // State the app holds: its shape here, its action's or read's name with the page (`stateNameProblems`)
-  if (path.variable === 'action' || path.variable === 'read' || path.variable === 'dialog' || path.variable === 'theme') {
+  if (path.variable === 'action' || path.variable === 'read' || path.variable === 'reveal' || path.variable === 'open' || path.variable === 'dialog' || path.variable === 'theme') {
     const problem = statePathProblem(path.variable, path.names, text)
     return problem ? { ok: false, message: problem } : { ok: true, kind: 'data', variable: path.variable, names: path.names }
   }
-  if (!scope.stack.some((frame) => frame.repeated)) return { ok: false, message: `"${text}": @${path.variable} counts the rows of a CardRow or RecordsIterator, and this sits in none` }
+  if (path.variable === 'now') return { ok: true, kind: 'data', variable: 'now', names: path.names }
+  if (path.variable === 'local') {
+    const [format, ...field] = path.names
+    const inner = resolveScopePath(field.join('.'), input)
+    if (!inner.ok) return { ok: false, message: `"${text}": ${inner.message}` }
+    if (inner.kind !== 'field') return { ok: false, message: `"${text}": @local writes a date or timestamp field of a record around it in the reader's time zone, and ${field.join('.')} is none` }
+    const type = fieldTypeOf(models, inner)
+    if (type !== 'date' && type !== 'timestamp') return { ok: false, message: `"${text}": @local writes a date or timestamp field in the reader's time zone, and ${field.join('.')} is ${type ?? 'no field'}` }
+    if (type === 'date' && format !== 'date') return { ok: false, message: `"${text}": ${field.join('.')} is a date, which has no time of day; write @local.date.${field.join('.')}` }
+    return { ok: true, kind: 'moment', format: format!, field: inner }
+  }
+  if (!scope.stack.some((frame) => frame.repeated)) return { ok: false, message: `"${text}": @${path.variable} counts the rows of a CardRow or RecordRepeater, and this sits in none` }
   return { ok: true, kind: 'data', variable: path.variable, names: [] }
 }
 

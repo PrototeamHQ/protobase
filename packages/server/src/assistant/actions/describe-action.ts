@@ -39,7 +39,6 @@ const flowDetail = async (target: ActionTarget, ui: boolean, locale: Locale) => 
 const kindDetail = (target: ActionTarget, ui: boolean, locale: Locale) => {
   const { action, read } = target
   const { run } = action
-  if (!run) return { runs: 'browser' }
   if (run.kind === 'link') return { link: linkOf(action, read.record) }
   if (run.kind === 'flow') return flowDetail(target, ui, locale)
   if (run.kind === 'ai') return { writes: run.writes, input_schema: noInputs }
@@ -47,6 +46,7 @@ const kindDetail = (target: ActionTarget, ui: boolean, locale: Locale) => {
   // The server makes every open action a link as it starts (`withOpenLinks`), so a served view has none
   if (run.kind === 'open') throw new Error('An open action is served as a link')
   const inputs = action.inputs ?? []
+  if (run.kind === 'create') return { creates: run.resource, sets: Object.keys(run.values), input_schema: inputsSchema(inputs, read.record, locale), ...(ui && inputs.length > 0 && { ui: { inputs } }) }
   return { sets: Object.keys(run.values), input_schema: inputsSchema(inputs, read.record, locale), ...(ui && inputs.length > 0 && { ui: { inputs } }) }
 }
 

@@ -44,7 +44,7 @@ const articleView = view<typeof article>('article')
   .chart((r) => ({ field: r.createdAt, range: '30d', granularity: 'day' }))
   .saveFeedback('toast')
   .recordWidth('full')
-  .actions((a) => [a.action('publish', { label: 'Publish', icon: 'send', confirm: 'Sure?', bulk: true })])
+  .actions((a) => [a.create('publish', { resource: 'notes', values: {}, label: 'Publish', icon: 'send', confirm: 'Sure?', bulk: true })])
 
 describe('view builder', () => {
   it('builds the expected ViewModel', () => {
@@ -73,7 +73,7 @@ describe('view builder', () => {
       chart: { field: 'createdAt', range: '30d', granularity: 'day' },
       saveFeedback: 'toast',
       recordWidth: 'full',
-      actions: [{ name: 'publish', label: 'Publish', icon: 'send', confirm: 'Sure?', bulk: true }],
+      actions: [{ name: 'publish', label: 'Publish', icon: 'send', confirm: 'Sure?', bulk: true, run: { kind: 'create', resource: 'notes', values: {} } }],
     }
     expect(articleView.toModel()).toEqual(expected)
   })
@@ -109,14 +109,14 @@ describe('view builder', () => {
   it('defaults widget options', () => {
     const model = view<typeof article>('article')
       .filters((r, w) => [w.range(r.price), w.facets(r.status), w.dateRange(r.createdAt)])
-      .actions((a) => [a.action('x', { label: 'X' })])
+      .actions((a) => [a.create('x', { resource: 'notes', values: {}, label: 'X' })])
       .toModel()
     expect(model.filters).toEqual([
       { kind: 'range', field: 'price', histogram: false },
       { kind: 'facets', field: 'status', search: false },
       { kind: 'dateRange', field: 'createdAt', presets: [] },
     ])
-    expect(model.actions).toEqual([{ name: 'x', label: 'X', bulk: false }])
+    expect(model.actions).toEqual([{ name: 'x', label: 'X', bulk: false, run: { kind: 'create', resource: 'notes', values: {} } }])
   })
 
   it('lets an update ask for inputs and write the answers, and refuses a placeholder naming none', () => {
@@ -137,6 +137,7 @@ describe('view builder', () => {
         a.remove('discard', { label: 'Discard', icon: 'trash' }),
         a.link('preview', { label: 'Preview', href: 'https://example.com/a/{{id}}' }),
         a.link('drafts', { label: 'Drafts', to: { kind: 'list', resource: 'article', filter: 'status = "draft"' } }),
+        a.link('edit_page', { label: 'Edit page', to: { kind: 'list', resource: 'article' }, reload: true }),
       ])
       .toModel()
     expect(model.actions).toEqual([
@@ -144,26 +145,8 @@ describe('view builder', () => {
       { name: 'discard', label: 'Discard', bulk: false, icon: 'trash', run: { kind: 'delete' } },
       { name: 'preview', label: 'Preview', bulk: false, run: { kind: 'link', href: 'https://example.com/a/{{id}}' } },
       { name: 'drafts', label: 'Drafts', bulk: false, run: { kind: 'link', to: { kind: 'list', resource: 'article', filter: 'status = "draft"' } } },
+      { name: 'edit_page', label: 'Edit page', bulk: false, run: { kind: 'link', to: { kind: 'list', resource: 'article' } }, reload: true },
     ])
-  })
-
-  it('adds card and custom displays beside the table, field references in props marked', () => {
-    const Board = Object.assign((props: { by: string; columns: number }) => props, { blockName: 'Board', custom: true })
-    const model = view<typeof article>('article')
-      .list((r, d) => ({
-        columns: [r.title, r.price],
-        displays: [d.cards({ subtitle: r.price, badge: r.status, meta: [r.createdAt] }), d.custom(Board, { name: 'board', label: 'Board', icon: 'kanban', fields: [r.title, r.status], props: { by: r.status, columns: 3 } })],
-        default: 'board',
-      }))
-      .toModel(article.toModel())
-    expect(model.list).toEqual({
-      columns: ['title', 'price'],
-      displays: [
-        { kind: 'cards', name: 'cards', subtitle: 'price', badge: 'status', meta: ['createdAt'] },
-        { kind: 'custom', name: 'board', label: 'Board', icon: 'kanban', component: 'Board', fields: ['title', 'status'], props: { by: { $field: 'status' }, columns: 3 } },
-      ],
-      default: 'board',
-    })
   })
 
   it('adds a board by a filterable enum, and refuses one by another field', () => {
@@ -191,7 +174,7 @@ describe('view builder', () => {
         note: f.text().readOnly(),
       })
       .primaryKey((r) => r.id)
-    const board = (drag: { set?: string; columns?: string[] }) =>
+    const board = (drag: { set?: string; columns?: string[] } | { calls: Record<string, { call: string; undo?: string }> }) =>
       view<typeof task>('task')
         .list((r, d) => ({ columns: [r.title], displays: [d.board({ by: r.status })], drag: { board: drag } }))
         .toModel(task.toModel())
@@ -202,6 +185,10 @@ describe('view builder', () => {
     expect(() => board({ set: 'gone' })).toThrow('drag.board sets "gone", which task does not have')
     expect(() => board({ set: 'note' })).toThrow('drag.board sets "note", which is read-only')
     expect(() => board({ columns: ['parked'] })).toThrow('drag.board sets "status", which is read-only')
+    // Calls move cards of a read-only `by`, each column's function deciding what a drop writes
+    expect(board({ calls: { queued: { call: 'queue', undo: 'park' } } }).list?.drag).toEqual({ board: { calls: { queued: { call: 'queue', undo: 'park' } } } })
+    expect(() => board({ calls: { later: { call: 'queue' } } })).toThrow('drag.board calls a function for column "later", which is no value of "status"')
+    expect(() => board({ calls: {} })).toThrow('drag.board calls a function for no column: name at least one')
   })
 
   it('adds a calendar by a filterable date, and refuses one by another type, an unfilterable field or an end of another type', () => {
@@ -251,16 +238,6 @@ describe('view builder', () => {
     expect(displayFields(model.list!.displays![0]!)).toEqual(['price', 'status', 'createdAt'])
   })
 
-  it("draws each card's content with a component of the project or a plugin, given by its name", () => {
-    const ArticleCard = Object.assign(() => null, { blockName: 'ArticleCard', custom: true })
-    const model = view<typeof article>('article')
-      .list((r, d) => ({ columns: [r.title], displays: [d.cards({ title: r.title, meta: [r.price] }, { card: ArticleCard })] }))
-      .toModel(article.toModel())
-    expect(model.list?.displays).toEqual([{ kind: 'cards', name: 'cards', title: 'title', meta: ['price'], card: 'ArticleCard' }])
-    const Built = Object.assign(() => null, { blockName: 'Card', custom: false })
-    expect(() => view<typeof article>('article').list((r, d) => ({ columns: [r.title], displays: [d.cards({}, { card: Built })] }))).toThrow('d.cards card takes a component declared with component(...), not the built-in block Card')
-  })
-
   it("keeps a card's tree of layout blocks as plain data of its own, on cards and on a board, and refuses one that is no layout element", () => {
     const tree = { type: 'Field', props: { source: 'title', label: false }, children: [] }
     const model = view<typeof article>('article')
@@ -273,11 +250,12 @@ describe('view builder', () => {
     expect(() => displays.board({ by: { name: 'status' } as never }, { card: 'title' as never })).toThrow('d.board card takes one layout element, such as <Field source="status" />')
   })
 
-  it('draws the whole record page with a component of the project or a plugin, given by its name', () => {
-    const ChannelChat = Object.assign(() => null, { blockName: 'ChannelChat', custom: true })
-    expect(view<typeof article>('article').record({ component: ChannelChat }).toModel(article.toModel()).record).toEqual({ component: 'ChannelChat' })
-    const Built = Object.assign(() => null, { blockName: 'Card', custom: false })
-    expect(() => view<typeof article>('article').record({ component: Built })).toThrow('record component takes a component declared with component(...), not the built-in block Card')
+  it('fills the whole record page with a frame of the record, and refuses an element that is none', () => {
+    const screen = { type: 'Screen', props: {}, children: [], custom: true as const, frame: { needs: 'record', height: { min: 240 }, phone: 'frame' } }
+    expect(view<typeof article>('article').record({ frame: screen }).toModel(article.toModel()).record).toEqual({ frame: true, tree: screen })
+    const editor = { ...screen, frame: { ...screen.frame, needs: 'form' } }
+    expect(() => view<typeof article>('article').record({ frame: editor })).toThrow(`View "article": record({ frame }) takes an element of a frame declared with needs: 'record' or 'page', such as <Console />`)
+    expect(() => view<typeof article>('article').record({ frame: { type: 'Card', props: {}, children: [] } })).toThrow('record({ frame }) takes an element of a frame')
   })
 
   it("opens another address in place of a record's page, naming only the record's fields", () => {
@@ -403,30 +381,13 @@ describe('view builder', () => {
     expect(map((r, d) => d.map({ latitude: r.lat, longitude: r.lng, exact: r.exact }, { defaultRadius: 0 }))).toThrow('display "map": defaultRadius 0 is not a number of metres above 0')
   })
 
-  it('refuses displays that collide, a default that is none of them, and built-in blocks as components', () => {
+  it('refuses displays that collide, and a default that is none of them', () => {
     const list = (pick: (d: typeof displays) => { displays: ListDisplayModel[]; default?: string }) => () =>
       view<typeof article>('article').list((r, d) => ({ columns: [r.title], ...pick(d) }))
     expect(list((d) => ({ displays: [d.cards({}), d.cards({})] }))).toThrow('View "article": display "cards" is defined twice')
     expect(list((d) => ({ displays: [d.cards({}, { name: 'table' })] }))).toThrow('"table" is the list\'s own display')
     expect(list((d) => ({ displays: [d.cards({})], default: 'board' }))).toThrow('default "board" is not one of the displays (table, cards)')
     expect(list((d) => ({ displays: [d.cards({}, { name: 'Big cards' })] }))).toThrow('display name "Big cards" must start with a lowercase letter')
-    const Card = Object.assign(() => null, { blockName: 'Card', custom: false })
-    expect(list((d) => ({ displays: [d.custom(Card, { name: 'c', label: 'C', fields: [] })] }))).toThrow('d.custom takes a component declared with component(...), not the built-in block Card')
-  })
-
-  it('puts custom components in the record layout, in the main column or the sidebar', () => {
-    const Thread = Object.assign((props: { order: string; limit: number }) => props, { blockName: 'Thread', custom: true })
-    const Plan = Object.assign(() => null, { blockName: 'Plan', custom: true })
-    const model = view<typeof article>('article')
-      .layout((r) => [l.custom(Plan), l.section('Content', [r.title]), l.custom(Thread, { title: 'Comments', props: { order: r.createdAt, limit: 20 }, sidebar: true })])
-      .toModel()
-    expect(model.layout).toEqual([
-      { kind: 'custom', component: 'Plan' },
-      { kind: 'section', title: 'Content', fields: ['title'] },
-      { kind: 'custom', component: 'Thread', title: 'Comments', props: { order: { $field: 'createdAt' }, limit: 20 }, sidebar: true },
-    ])
-    const Card = Object.assign(() => null, { blockName: 'Card', custom: false })
-    expect(() => view<typeof article>('article').layout(() => [l.custom(Card)])).toThrow('l.custom takes a component declared with component(...), not the built-in block Card')
   })
 
   it('puts a tree of layout blocks in a tab of the record layout, and refuses anything but an element', () => {
@@ -434,46 +395,6 @@ describe('view builder', () => {
     const model = view<typeof article>('article').layout(() => [l.tab('Notes', [l.blocks(tree, { when: 'reading' })])]).toModel()
     expect(model.layout).toEqual([{ kind: 'tab', title: 'Notes', items: [{ kind: 'blocks', tree, when: 'reading' }] }])
     expect(() => l.blocks('Thread' as never)).toThrow('l.blocks takes one layout element')
-  })
-
-  it('gives a custom section a fallback of the items that fit where it stands', () => {
-    const Plan = Object.assign(() => null, { blockName: 'Plan', custom: true })
-    const model = view<typeof article>('article')
-      .layout((r) => [
-        l.custom(Plan, { fallback: [l.section('Content', [r.title])] }),
-        l.custom(Plan, { sidebar: true, fallback: [l.map('Where', { latitude: r.price, longitude: r.price, sidebar: true })] }),
-        l.custom(Plan, { fallback: [] }),
-        l.custom(Plan, { fallback: [l.history(), l.thread('Chat', { resource: 'messages', field: 'article_id', sender: 'author', time: 'at', text: 'body' }), l.composer({ resource: 'messages', field: 'article_id', text: 'body' })] }),
-      ])
-      .toModel()
-    expect(model.layout).toEqual([
-      { kind: 'custom', component: 'Plan', fallback: [{ kind: 'section', title: 'Content', fields: ['title'] }] },
-      { kind: 'custom', component: 'Plan', sidebar: true, fallback: [{ kind: 'map', title: 'Where', latitude: 'price', longitude: 'price', sidebar: true }] },
-      { kind: 'custom', component: 'Plan', fallback: [] },
-      {
-        kind: 'custom',
-        component: 'Plan',
-        fallback: [
-          { kind: 'history', title: 'History' },
-          { kind: 'thread', title: 'Chat', resource: 'messages', field: 'article_id', sender: 'author', time: 'at', text: 'body' },
-          { kind: 'composer', resource: 'messages', field: 'article_id', text: 'body' },
-        ],
-      },
-    ])
-    expect(view<typeof article>('article').layout(() => [l.custom(Plan, { fallback: [l.custom(Plan, { fallback: [] })] })]).toModel().layout).toEqual([
-      { kind: 'custom', component: 'Plan', fallback: [{ kind: 'custom', component: 'Plan', fallback: [] }] },
-    ])
-    expect(view<typeof article>('article').layout(() => [l.custom(Plan, { sidebar: true, fallback: [l.custom(Plan, { sidebar: true })] })]).toModel().layout).toEqual([
-      { kind: 'custom', component: 'Plan', sidebar: true, fallback: [{ kind: 'custom', component: 'Plan', sidebar: true }] },
-    ])
-    expect(() => view<typeof article>('article').layout(() => [l.custom(Plan, { fallback: [l.custom(Plan, { sidebar: true })] })])).toThrow('l.custom(Plan) falls back to main-column items, not a sidebar custom component')
-    expect(() => view<typeof article>('article').layout((r) => [l.custom(Plan, { fallback: [l.sidebar([r.title])] })])).toThrow('l.custom(Plan) falls back to main-column items, not sidebar')
-    expect(() => view<typeof article>('article').layout((r) => [l.custom(Plan, { fallback: [l.map('Where', { latitude: r.price, longitude: r.price, sidebar: true })] })])).toThrow(
-      'l.custom(Plan) falls back to main-column items, not a sidebar map',
-    )
-    expect(() => view<typeof article>('article').layout((r) => [l.custom(Plan, { sidebar: true, fallback: [l.section('Content', [r.title])] })])).toThrow(
-      'l.custom(Plan) falls back to sidebar maps and custom components, not section',
-    )
   })
 
   it('puts the record history and the comments in the record layout, under titles of their own', () => {
@@ -500,6 +421,14 @@ describe('view builder', () => {
     expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.confirm(' ') }))).toThrow('Field "featured": .confirm() needs the question to ask')
   })
 
+  it("carries a field's change rules as a hint, and refuses one without a label, asking for the field itself or with a dialog step", () => {
+    const rule = { label: 'Take it live', when: "status = 'live'", confirm: 'It shows on the site at once.', fields: ['title'], then: [{ call: 'announce', body: { id: '{{id}}' } }] }
+    expect(view<typeof article>('article').fields((r) => ({ status: r.status.onChange([rule]) })).toModel().fields).toEqual({ status: { onChange: [rule] } })
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: ' ' }]) }))).toThrow('Field "status": .onChange() rule 1 needs a label')
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: 'Go', fields: ['status'] }]) }))).toThrow('rule 1 asks for the field itself')
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: 'Go', then: [{ dialog: 'x' }] }]) }))).toThrow('rule 1: then takes calls and a go step only')
+  })
+
   it('carries multiline as a field hint', () => {
     const hinted = view<typeof article>('article').fields((r) => ({ title: r.title.multiline().label('Body') })).toModel()
     expect(hinted.fields).toEqual({ title: { multiline: true, label: 'Body' } })
@@ -517,6 +446,37 @@ describe('view builder', () => {
     expect(relinked.fields).toEqual({ title: { format: 'url', linkText: 'Report' } })
     const reformatted = view<typeof article>('article').fields((r) => ({ title: r.title.format('url', { text: 'Report' }).format('code') })).toModel()
     expect(reformatted.fields).toEqual({ title: { format: 'code' } })
+  })
+
+  it("carries a boolean's icon format with its icon and label, and refuses one without them", () => {
+    const iconed = view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'circle-help', label: 'Not shaped yet' }) })).toModel()
+    expect(iconed.fields).toEqual({ featured: { format: 'icon', icon: 'circle-help', iconLabel: 'Not shaped yet' } })
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { label: 'Featured' }) }))).toThrow(`Field "featured": format('icon') needs the icon to show, such as { icon: 'circle-help' }`)
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'heart', label: ' ' }) }))).toThrow(`Field "featured": format('icon') needs a label that says what the icon means`)
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('badge', { icon: 'heart' }) }))).toThrow(`Field "featured": only format('icon') takes an icon and a label`)
+  })
+
+  it("drops an icon format's label on another format, and keeps the icon for the meta row", () => {
+    const reformatted = view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'heart', label: 'Featured' }).format('badge') })).toModel()
+    expect(reformatted.fields).toEqual({ featured: { format: 'badge', icon: 'heart' } })
+  })
+
+  it('carries the bytes format', () => {
+    expect(view<typeof article>('article').fields((r) => ({ id: r.id.format('bytes') })).toModel().fields).toEqual({ id: { format: 'bytes' } })
+  })
+
+  it("carries a relation's choices, and refuses an empty filter or order", () => {
+    const chosen = view<typeof article>('article').fields((r) => ({ title: r.title.choices({ filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' }) })).toModel()
+    expect(chosen.fields).toEqual({ title: { choices: { filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' } } })
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ filter: ' ' }) }))).toThrow(`Field "title": choices() needs a filter that is not empty`)
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ orderBy: '' }) }))).toThrow(`Field "title": choices() needs an orderBy that is not empty`)
+  })
+
+  it("carries the fields of a relation's choices' detail line, and refuses one that names none", () => {
+    const detailed = view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: ['kind', 'bridge'] }) })).toModel()
+    expect(detailed.fields).toEqual({ title: { choices: { detail: ['kind', 'bridge'] } } })
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: [] }) }))).toThrow('Field "title": choices() needs detail to name at least one field, each by name')
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: [' '] }) }))).toThrow('Field "title": choices() needs detail to name at least one field, each by name')
   })
 
   it('carries markdown as a field hint', () => {
@@ -698,6 +658,8 @@ describe('view builder', () => {
     expect(model).toMatchObject({ recordMode: 'read', helpWhen: 'editing', fields: { title: { help: 'Shown in lists', helpWhen: 'always' }, price: { help: 'Without VAT' } } })
     expect(model.layout).toEqual([{ kind: 'section', title: 'Content', fields: ['title'], help: 'Main fields', helpWhen: 'always' }])
     expect(view<typeof article>('article').recordMode('locked').toModel().recordMode).toBe('locked')
+    expect(view<typeof article>('article').tabStrip('underline').toModel().tabStrip).toBe('underline')
+    expect(() => view<typeof article>('article').tabStrip('boxes' as 'pills')).toThrow('.tabStrip() takes pills or underline, not boxes')
   })
 
   it('offers Import on the list page unless turned off', () => {
@@ -780,14 +742,6 @@ describe('view builder', () => {
     expect(() => view<typeof article>('article').titleBadge((r) => r.title).toModel(article.toModel())).toThrow('title badge field "title" is no enum')
     const badged = view<typeof article>('article').fields((r) => ({ title: r.title.format('badge') })).titleBadge((r) => r.title)
     expect(badged.toModel(article.toModel()).titleBadge).toBe('title')
-  })
-
-  it('a title derived by a named rule from the fields it reads', () => {
-    expect(view<typeof article>('article').titleFrom('headline', (r) => [r.title, r.status]).toModel(article.toModel()).titleFrom).toEqual({ rule: 'headline', fields: ['title', 'status'] })
-    const other = resource('other').table('o').fields({ id: f.integer() }).primaryKey((r) => r.id).toModel()
-    expect(() => view<typeof article>('article').titleFrom('headline', (r) => [r.title]).toModel(other)).toThrow('titleFrom field "title" does not exist')
-    expect(() => view<typeof article>('article').titleFrom('', (r) => [r.title])).toThrow('titleFrom needs the name of a rule')
-    expect(() => view<typeof article>('article').titleFrom('headline', () => [])).toThrow('titleFrom "headline" reads no fields')
   })
 
   it('search result title of several fields and a subtitle', () => {

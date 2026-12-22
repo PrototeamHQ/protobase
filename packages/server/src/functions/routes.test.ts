@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { UpgradeWebSocket, WSContext, WSEvents } from 'hono/ws'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { db } from '../../../../test-support/compile-sql'
 import { defineRoles } from '@protobase/schema'
 import { createErrorHandler } from '../error-handler'
@@ -11,6 +12,7 @@ import type { FieldReader } from '../encryption/decrypt-field-types'
 import type { FunctionRecords } from './records'
 import { appScope } from '../organization-scope/app-scope'
 import { resolveNames } from '../better-auth/names/resolve-names'
+import { sealSocketTicket } from './socket-ticket'
 import { functionRoutes } from './routes'
 
 const scope = appScope({ organizations: true, names: resolveNames({ schema: 'auth', modules: ['auth', 'organizations'] }) })
@@ -263,14 +265,16 @@ describe('functionRoutes WebSocket upgrades', () => {
     return user ? authenticate(new Request(request, { headers: { authorization: `Bearer ${user}` } })) : authenticate(request)
   }
 
-  const serveSockets = (functions: Record<string, ApiFunction>) => {
+  const ticketSecret = 'test-secret-test-secret-test-secret-1234'
+
+  const serveSockets = (functions: Record<string, ApiFunction>, spendTicket?: (id: string) => Promise<boolean>) => {
     const upgrades: WSEvents[] = []
     const upgradeWebSocket = vi.fn(async (_c: unknown, events: WSEvents) => {
       upgrades.push(events)
       return new Response(null, { status: 299 })
     }) as unknown as UpgradeWebSocket
     const onUnhandledError = vi.fn()
-    const app = functionRoutes({ basePath: '/api/functions', functions, authenticate, access: {}, db, scope, records, channels, decryptField, onError: createErrorHandler(onUnhandledError), wake: vi.fn(), report: onUnhandledError, upgradeWebSocket, upgradeAuthenticate })
+    const app = functionRoutes({ basePath: '/api/functions', functions, authenticate, access: {}, db, scope, records, channels, decryptField, onError: createErrorHandler(onUnhandledError), wake: vi.fn(), report: onUnhandledError, upgradeWebSocket, upgradeAuthenticate, socketTicketSecret: ticketSecret, ...(spendTicket && { spendTicket }) })
     return { app, upgrades }
   }
 
@@ -418,5 +422,59 @@ describe('functionRoutes WebSocket upgrades', () => {
     visible = false
     await vi.advanceTimersByTimeAsync(60_000)
     expect(watch.raw.close).toHaveBeenCalledWith(1008, 'Not Found')
+  })
+
+  it("opens a frame's socket by the framework's ticket as the page's session, from the sandbox's null origin, and closes it within a minute once that session ends", async () => {
+    vi.useFakeTimers()
+    const handler = vi.fn((_request: Request, context: FunctionContext) => context.acceptWebSocket({}))
+    const { app, upgrades } = serveSockets({ console: defineFunction(handler) })
+    sessions.gus = { user: { id: 'gus', roles: ['sales'] } }
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'gus' }))
+    const frame = await openSocket(app, upgrades, `/api/functions/console?ticket=${ticket}`, { origin: 'null' })
+    expect(handler.mock.calls[0]![1].session).toEqual(sessions.gus)
+    // Another function's socket, or a ticket of the frame's own making, does not open
+    expect((await app.request(`/api/functions/chat?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(404)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(frame.raw.close).not.toHaveBeenCalled()
+    delete sessions.gus
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(frame.raw.close).toHaveBeenCalledWith(1008, 'Unauthorized')
+  })
+
+  it("hands a socket the params its ticket sealed as its query, which the URL cannot add to or change", async () => {
+    const handler = vi.fn((_request: Request, context: FunctionContext & { query: { vm_id: string } }) => context.acceptWebSocket({}))
+    const { app } = serveSockets({ console: defineFunction({ query: z.object({ vm_id: z.string() }) }, handler) })
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'bob' }), { params: { vm_id: 'vm-1' } })
+    expect((await app.request(`/api/functions/console?vm_id=vm-2&ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(299)
+    expect(handler.mock.calls[0]![1].query).toEqual({ vm_id: 'vm-1' })
+    expect(new URL(handler.mock.calls[0]![0].url).search).toBe('?vm_id=vm-1')
+  })
+
+  it('refuses a ticket too old to open a socket, or for another function', async () => {
+    const { app } = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})), logs: defineFunction((_request, context) => context.acceptWebSocket({})) })
+    const old = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }), { now: Date.now() - 120_000 })
+    expect((await app.request(`/api/functions/console?ticket=${old}`, upgrade({ origin: 'null' }))).status).toBe(401)
+    const other = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
+    expect((await app.request(`/api/functions/logs?ticket=${other}`, upgrade({ origin: 'null' }))).status).toBe(401)
+  })
+
+  it("opens its socket once, and only by a GET of its function's own path", async () => {
+    const { app } = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})) })
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
+    expect((await app.request(`/api/functions/console/admin?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(401)
+    expect((await app.request(`/api/functions/console?ticket=${ticket}`, { method: 'POST', ...upgrade({ origin: 'null' }) })).status).toBe(401)
+    expect((await app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(299)
+    expect((await app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(401)
+  })
+
+  it('opens nothing by another spelling of a ticket, and counts its one use where every process counts', async () => {
+    const used = new Set<string>()
+    const shared = async (id: string) => !used.has(id) && Boolean(used.add(id))
+    const one = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})) }, shared)
+    const other = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})) }, shared)
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
+    for (const spelled of [`${ticket}%3D`, `${ticket.slice(0, 20)}!${ticket.slice(20)}`]) expect((await one.app.request(`/api/functions/console?ticket=${spelled}`, upgrade({ origin: 'null' }))).status).toBe(401)
+    expect((await one.app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(299)
+    expect((await other.app.request(`/api/functions/console?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(401)
   })
 })

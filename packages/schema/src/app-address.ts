@@ -32,7 +32,7 @@ export const addressWords = {
   open: 'open',
   /** A record page's shown tab, by title. */
   tab: 'tab',
-  /** A record's standard page, `standard=true`, on a view whose record page is a component of the app's own. */
+  /** A record's standard page, `standard=true`, on a view whose record page is another, such as a conversation. */
   standard: 'standard',
   /** A record page that joins the record's call, `call=join`, as a ring's Accept and a call mark's Join open it. */
   call: 'call',
@@ -42,6 +42,8 @@ export const addressWords = {
   run: 'run',
   /** The panel a focus page opens with, by a name its surface knows. */
   panel: 'panel',
+  /** The related record whose file a focus page's surface shows (`ShownFile`), by its key. */
+  item: 'item',
   /** A record's file field opened in the viewer for its media type, by field name. */
   file: 'file',
   /** A record's document opened in the viewer for its media type, by document name. */
@@ -108,20 +110,42 @@ const recordQuery = (address: Extract<AppAddress, { kind: 'record' }>) => {
   if (address.version !== undefined) query.set(addressWords.version, String(address.version))
   if (address.run) query.set(addressWords.run, address.run)
   if (address.panel) query.set(addressWords.panel, address.panel)
+  if (address.item) query.set(addressWords.item, address.item)
   if (address.file) query.set(addressWords.file, address.file)
   if (address.document) query.set(addressWords.document, address.document)
   if (address.thread) query.set(addressWords.thread, address.thread)
+  for (const [name, value] of Object.entries(address.params ?? {})) if (value !== '') query.set(name, value)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
+/** The words a record's address holds of its own, which no parameter of the page may take. */
+export const recordWords: ReadonlySet<string> = new Set(Object.values(addressWords))
+
+/** The page that holds the signed-in person's own account, which every app has, its own or the standard one. */
+export const accountPageName = 'account'
+
+/** The first segment of the app's own pages, such as its sign-in and account pages: no page or resource is named it. */
+export const ownPagesSegment = '-'
+
+/** Whether `path`, below the base path, is one of the app's own pages, under `/-/`. */
+export const isOwnPagePath = (path: string) => path === `/${ownPagesSegment}` || path.startsWith(`/${ownPagesSegment}/`)
+
+/**
+ * Where the account page sits, under `/-/` beside the app's own pages: a page name starts with a letter, and a resource
+ * would need a table named `-`. Its tabs sit below it, `/-/account/preferences`.
+ */
+export const accountPath = `/${ownPagesSegment}/account`
+
 /** The path of `address` below `basePath` (such as `/admin`), every name and key encoded the one way the app reads them. */
 export const appPath = (address: AppAddress, basePath = ''): string => {
   switch (address.kind) {
+    case 'home':
+      return `${basePath}/`
     case 'page':
-      return `${basePath}/${encodeURIComponent(address.page)}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
+      return `${basePath}${address.page === accountPageName ? accountPath : `/${encodeURIComponent(address.page)}`}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
     case 'create':
-      return `${basePath}/${encodeURIComponent(address.resource)}/${addressWords.create}${valuesQuery(address.values)}`
+      return `${basePath}/${encodeURIComponent(address.resource)}/${addressWords.create}${address.step ? `/${encodeURIComponent(address.step)}` : ''}${valuesQuery(address.values)}`
     case 'record':
       return `${basePath}/${encodeURIComponent(address.resource)}/${encodeURIComponent(encodeKey(address.key))}${recordQuery(address)}`
     case 'list':
@@ -157,9 +181,11 @@ const filterLayout = (value: string | null): FilterLayout | undefined => (value 
 export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): AppAddress | undefined => {
   const url = new URL(pathAndQuery, 'http://app')
   const segments = decodeSegments(url.pathname)
-  if (!segments || segments.length === 0 || segments.length > 2) return undefined
-  const [first, second] = segments as [string, string | undefined]
-  if (first === '-') return undefined
+  if (!segments || segments.length === 0 || segments.length > 3) return undefined
+  const [first, second, third] = segments as [string, string | undefined, string | undefined]
+  // Only a create form takes a third segment: the step of its page's `<Steps>`
+  if (third !== undefined && (second !== addressWords.create || pages.has(first))) return undefined
+  if (first === ownPagesSegment) return undefined
   if (pages.has(first)) {
     // A page's query is its parameters alone, whatever their names, as its own SelectInputs name them
     const params = Object.fromEntries([...url.searchParams].filter(([, value]) => value !== ''))
@@ -167,7 +193,7 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
   }
   if (second === addressWords.create) {
     const values = Object.fromEntries([...url.searchParams].filter(([, value]) => value !== ''))
-    return { kind: 'create', resource: first, ...(Object.keys(values).length > 0 && { values }) }
+    return { kind: 'create', resource: first, ...(Object.keys(values).length > 0 && { values }), ...(third !== undefined && { step: third }) }
   }
   if (second !== undefined) {
     const open = [...new Set(url.searchParams.getAll(addressWords.open).filter((title) => title !== ''))]
@@ -177,9 +203,12 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
     const version = readVersion(url.searchParams.get(addressWords.version))
     const run = url.searchParams.get(addressWords.run) || undefined
     const panel = url.searchParams.get(addressWords.panel) || undefined
+    const item = url.searchParams.get(addressWords.item) || undefined
     const file = url.searchParams.get(addressWords.file) || undefined
     const document = url.searchParams.get(addressWords.document) || undefined
     const thread = url.searchParams.get(addressWords.thread) || undefined
+    // Any other parameter is the page's own, such as the tab of a strip the view names a parameter for
+    const params = Object.fromEntries([...url.searchParams].filter(([name, value]) => !recordWords.has(name) && value !== ''))
     return {
       kind: 'record',
       resource: first,
@@ -192,9 +221,11 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
       ...(version !== undefined && { version }),
       ...(run && { run }),
       ...(panel && { panel }),
+      ...(item && { item }),
       ...(file && { file }),
       ...(document && { document }),
       ...(thread && { thread }),
+      ...(Object.keys(params).length > 0 && { params }),
     }
   }
   const params = url.searchParams

@@ -1,4 +1,5 @@
 import type { Client, LiveChange, RelayLiveHandlers, RelayQueryOptions } from '@protobase/client'
+import type { PresenceFields } from '../../relay/follow-presence'
 
 type QueryFollower = Omit<RelayQueryOptions, 'relay'>
 
@@ -8,9 +9,9 @@ type QueryFollower = Omit<RelayQueryOptions, 'relay'>
  * of the fake API gave (`token`), which names the read's resource; a change to that resource makes it stale, so the
  * list reads its query again, as it does with a change it cannot apply from the rows. `meta` is its part of `/meta`,
  * which turns the relay on for the page, with `noticed`, the resources whose channels' notices tell a member of their
- * changes.
+ * changes, and `presence`, the resource and fields the page reads people's presence from.
  */
-export const fakeRelay = ({ noticed = [] }: { noticed?: string[] } = {}) => {
+export const fakeRelay = ({ noticed = [], presence }: { noticed?: string[]; presence?: PresenceFields } = {}) => {
   const followers = new Set<RelayLiveHandlers>()
   const queries = new Set<QueryFollower>()
   let reads = 0
@@ -35,7 +36,7 @@ export const fakeRelay = ({ noticed = [] }: { noticed?: string[] } = {}) => {
   } as unknown as Client['relay']
   return {
     relay,
-    meta: { resources: noticed },
+    meta: { resources: noticed, ...(presence && { presence }) },
     /** A new live token of a read of `resource`, as each read of the server gives one. */
     token: (resource: string) => `fake:${resource}:${++reads}`,
     push: (changes: LiveChange[]) => {

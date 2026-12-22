@@ -20,7 +20,7 @@ const source = [
   '- [x] Reuse the renderer',
   '- Write the `story`',
   '',
-  'Raw <img src=x onerror="window.__pwned = true"> stays text.',
+  'Raw <b>HTML</b> shows sanitised: <img src=x onerror="window.__pwned = true"> runs nothing.',
 ].join('\n')
 
 export const Rendered: Story = {
@@ -31,8 +31,9 @@ export const Rendered: Story = {
     expect(await canvas.findByRole('heading', { name: 'Plan' })).toBeVisible()
     expect(canvas.getByText('export').tagName).toBe('STRONG')
     expect(canvas.getByRole('link', { name: 'the docs' })).toHaveAttribute('target', '_blank')
-    expect(canvas.getByText(/Raw <img src=x onerror="window.__pwned = true"> stays text\./)).toBeVisible()
-    expect(canvasElement.querySelector('img')).toBeNull()
+    expect(canvas.getByText('HTML').tagName).toBe('B')
+    expect(canvasElement.querySelector('img[onerror]')).toBeNull()
+    expect((window as { __pwned?: boolean }).__pwned).toBeUndefined()
     expect(canvasElement.querySelector('.text-muted-foreground')).toBe(canvas.getByRole('heading', { name: 'Plan' }).parentElement)
   },
 }

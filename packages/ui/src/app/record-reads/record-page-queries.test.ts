@@ -38,4 +38,12 @@ describe('recordPageQueries', () => {
   it('leaves a section the read view does not show, or shows only while a condition holds, to read once it draws', () => {
     expect(keysOf([l.comments('Comments', { when: 'editing' }), l.related('Claims', { resource: 'claims', field: 'task_id', when: "title = 'x'" }), l.history('History', { limit: 5 })], { recordKey: '7' })).toEqual([keys.history('tasks', '7', 5)])
   })
+
+  it("starts the first tab the read view draws by the tab's own when, and none while a tab waits on the record", () => {
+    const formOnly = [l.tab('Work', [l.related('Claims', { resource: 'claims', field: 'task_id' })], { when: 'editing' }), l.tab('Talk', [l.comments()])]
+    expect(keysOf(formOnly, { recordKey: '7' })).toEqual([keys.comments('tasks', '7')])
+    const onRecord = [l.tab('Work', [l.related('Claims', { resource: 'claims', field: 'task_id' })], { when: "title = 'x'" }), l.tab('Talk', [l.comments()])]
+    expect(keysOf(onRecord, { recordKey: '7' })).toEqual([])
+  })
 })
+

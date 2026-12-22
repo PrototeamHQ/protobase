@@ -39,13 +39,13 @@ The data stays online: the installed app reads and writes through the API as the
 - A page always comes from the server while it answers, and from the cache only when the network fails.
 - The files under `/assets`, named by their content, come from the cache once loaded. The page and what it loads first are cached when the worker installs.
 - The theme and the favicon come from the server, with the cached copy used when the network fails.
-- Nothing else is cached by the worker: the API, the plugins and other sites go to the network as without the worker.
+- Nothing else is cached by the worker: the API and other sites go to the network as without the worker.
 
 Each build of the app has its own worker, which replaces the previous one and drops its cache on the next visit. `protobase dev` registers no worker, so the dev server's changes always show.
 
 ## Starting from the last pages seen
 
-The app keeps what someone signed in last saw, from the moment they sign in, and opens on it the next time, in the browser tab, the installed app and the iOS and Android app alike. Before it draws, the app reads this start cache and loads the plugins its `/meta` names, which the browser usually has cached, at most 10 seconds; then its first frame is the whole page, drawn from the cache: a list with its rows, a record with its fields, a page with its blocks, with no skeleton or spinner in place of anything the cache holds. Everything on it is fetched again behind it:
+The app keeps what someone signed in last saw, from the moment they sign in, and opens on it the next time, in the browser tab, the installed app and the iOS and Android app alike. Before it draws, the app reads this start cache; then its first frame is the whole page, drawn from the cache: a list with its rows, a record with its fields, a page with its blocks, with no skeleton or spinner in place of anything the cache holds. Everything on it is fetched again behind it:
 
 - While the cached data is fetched again, a small spinner sits beside the page's title. The page itself stays as it was drawn.
 - When the fresh data lands it replaces the cached data in place, and nothing moves.

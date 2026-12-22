@@ -1,5 +1,9 @@
 import { createContext, useContext, type ReactNode, type RefObject } from 'react'
 import type { PageWidth } from '@protobase/schema'
+import type { RecordForm } from '../create/record-form'
+import type { LayoutRecord } from '../pages/record-scope'
+import type { MainReads } from './main-reads'
+import type { ChangeHost } from '../change-rules/change-host'
 
 /**
  * A record page's state, as its root (`RecordPage`) holds it for the blocks of its tree: the parts of the page drawn
@@ -24,6 +28,14 @@ export type RecordPageValue = {
   summary: ReactNode
   timestamps: ReactNode
   incoming: ReactNode
+  /** The record's form, which a `FieldInput` among the page's blocks draws a field of. */
+  form: RecordForm
+  /** The record, around the page's blocks: what a `Refresh`'s condition reads. */
+  scope: LayoutRecord
+  /** What the main column's items read, which a `Refresh` around the `RecordMain` reads again. */
+  mainReads: MainReads
+  /** Where the fields' change rules write: the form. */
+  changes: ChangeHost
 }
 
 const RecordPageContext = createContext<RecordPageValue | undefined>(undefined)
@@ -37,3 +49,6 @@ export const useRecordPageParts = () => {
   if (!value) throw new Error("A record page's block draws only inside a RecordPage")
   return value
 }
+
+/** The record page around an element, or `undefined` outside one. */
+export const useRecordPageAround = () => useContext(RecordPageContext)

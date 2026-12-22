@@ -6,7 +6,7 @@ const nameOf = (resource: ResourceRef) => (typeof resource === 'string' ? resour
 /**
  * One client over the app's own API and the sources it draws resources from: a call about a resource goes to the API
  * that serves it (`sourceOf` gives a source's client, or `undefined` for the app's own), and `meta`, `invoke`, function sockets, the
- * public forms, the relay, the bridges and the user's devices, notifications and status go to the app's own. A batch goes to the one API all its writes are for; one that writes to two cannot be atomic, so it is
+ * public forms, the relay, the bridges and the user's devices, notifications, status and consent go to the app's own. A batch goes to the one API all its writes are for; one that writes to two cannot be atomic, so it is
  * refused before anything is sent.
  */
 export const routedClient = (own: Client, sourceOf: (resource: string) => Client | undefined): Client => {
@@ -20,6 +20,8 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     remove: (resource, key, options) => to(resource).remove(resource, key, options),
     undelete: (resource, key) => to(resource).undelete(resource, key),
     generate: (resource, key, action) => to(resource).generate(resource, key, action),
+    createFrom: (resource, key, action, inputs) => to(resource).createFrom(resource, key, action, inputs),
+    updateFrom: (resource, key, action, inputs, etag) => to(resource).updateFrom(resource, key, action, inputs, etag),
     reveal: (resource, key, field) => to(resource).reveal(resource, key, field),
     history: (resource, key, options) => to(resource).history(resource, key, options),
     comments: (resource, key, options) => to(resource).comments(resource, key, options),
@@ -38,7 +40,6 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     map: (resource, params) => to(resource).map(resource, params),
     seek: (resource, params) => to(resource).seek(resource, params),
     meta: (etag, options) => own.meta(etag, options),
-    texts: (namespace) => own.texts(namespace),
     fileReadUrl: (resource, file) => to(resource).fileReadUrl(resource, file),
     document: (resource, key, name, options) => to(resource).document(resource, key, name, options),
     invoke: (name, options) => own.invoke(name, options),
@@ -53,6 +54,9 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     devices: own.devices,
     notifications: own.notifications,
     status: own.status,
+    consent: own.consent,
+    strongSignInAt: own.strongSignInAt,
+    socketTicket: own.socketTicket,
     rings: own.rings,
     callGuests: own.callGuests,
     calls: (resource, key) => to(resource).calls(resource, key),

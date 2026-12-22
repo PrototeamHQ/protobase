@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Link, ModalForm, RecordCard, Show, Table } from './blocks'
+import { Action, Link, ModalForm, RecordCard, Show, Table } from './blocks'
+import { Section } from './create-page'
 import { linkPlaceholderError } from './check-page'
 import { pathFindings } from './check-paths'
 import { nested as models } from './testing/models'
@@ -60,6 +61,12 @@ describe('pathFindings', () => {
     expect(findings(Table({ resource: 'claim_steps', title: '{{this.status}} {{../status}}' }), inClaim).warnings).toEqual([])
     expect(findings(ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { claim_id: '{{id}}' } }), inClaim).problems).toEqual([])
   })
+
+  it("takes a form's values of several fields of the record, which it sends rather than reads by", () => {
+    const inClaim: Scope = { stack: [...inTask.stack, { resource: 'task_claims', repeated: true, block: '<CardRow resource="task_claims">' }] }
+    expect(findings(ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { claim_id: '{{id}}', status: '{{status}}' } }), inClaim).problems).toEqual([])
+    expect(findings(ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { claim_id: '{{nope}}' } }), inClaim).problems.join('\n')).toContain('nope')
+  })
 })
 
 describe('slots inside a longer quoted value', () => {
@@ -75,3 +82,25 @@ describe('slots inside a longer quoted value', () => {
     expect(linkPlaceholderError(models, inClaim, new Set())('worker')).toBeUndefined()
   })
 })
+
+describe("the lines and conditions a block's spec draws", () => {
+  it("checks an Action's dialog button and its hold against the record it runs on", () => {
+    expect(findings(Action({ name: 'lock', submitDisabled: 'status = "done"' })).problems).toEqual([])
+    expect(findings(Action({ name: 'lock', submitDisabled: 'NOT @form.valid' })).problems).toEqual([])
+    expect(findings(Action({ name: 'lock', submitDisabled: 'NOT nope' })).problems.join('\n')).toContain('nope')
+    expect(findings(Action({ name: 'lock', submit: [{ when: 'nope > 0', text: 'Lock' }] })).problems.join('\n')).toContain('nope')
+  })
+
+  it("checks every prop its spec draws as lines, not only those named", () => {
+    expect(findings(Section({ title: 'Notes', help: [{ when: 'nope > 0', text: 'Help' }] as never, children: [] })).problems.join('\n')).toContain('nope')
+  })
+})
+
+describe("a block's values from the address", () => {
+  it('take a SelectInput whose choices it gives, and refuse one without, whose text would reach the write', () => {
+    const add = ModalForm({ mode: 'create', label: 'Add', resource: 'claim_steps', fields: ['name'], values: { name: '{{@params.room}}' } })
+    expect(findings(add, inTask, ['room'], ['room']).problems).toEqual([])
+    expect(findings(add, inTask, ['room'], []).problems.join('\n')).toContain('comes from a SelectInput without choices')
+  })
+})
+

@@ -25,14 +25,14 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
   <LinkCard title="Admin over an existing database" href="/guides/existing-database/" description="From an empty folder to signing in to an admin over the Postgres database you have, with every file sign-in needs." />
   <LinkCard title="From a table to an admin" href="/guides/table-to-admin/" description="Pip's bike shop goes from a repairs table to an admin the front desk and the workshop both like, in five steps, with a live story for each." />
   <LinkCard title="Your first composed page" href="/guides/first-composed-page/" description="The sales team's start page in four steps, from four numbers to a row of leads you can add to, with a live story for each." />
-  <LinkCard title="Your first plugin" href="/guides/first-plugin/" description="Build a plugin, serve it, load it into an app and change it without rebuilding the app." />
+  <LinkCard title="Your first plugin" href="/guides/first-plugin/" description="Write a server plugin that adds a page and a reader field to any app that runs it." />
 </CardGrid>
 
 ## Pages of your own
 
 <CardGrid>
-  <LinkCard title="A billing page" href="/guides/billing-page/" description="One page for a customer's plan, billing details, cards and invoices, with forms, actions and a component of your own." />
-  <LinkCard title="A create page of your own" href="/guides/create-page/" description="Replace a resource's create form with a page built from the app's form parts, creating records through an API function." />
+  <LinkCard title="A billing page" href="/guides/billing-page/" description="One page for a customer's plan, billing details, cards and invoices, with forms, actions and blocks." />
+  <LinkCard title="A create page of your own" href="/guides/create-page/" description="Replace a resource's create form with a form of the app's own, its questions in sections and parts that show only for some answers." />
   <LinkCard title="Add a personal setting" href="/guides/personal-setting/" description="A choice each person makes for themselves, such as which emails they get, in a tab of the account page, with no UI code." />
 </CardGrid>
 
@@ -40,8 +40,8 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 
 <CardGrid>
   <LinkCard title="Theming an app" href="/guides/theme-an-app/" description="The app's own colors, corners and font in protobase.theme.css, in light and dark, kept through every release." />
-  <LinkCard title="Adding a field type" href="/guides/field-type/" description="Show and edit a field your own way everywhere the app shows it, with a field type a plugin registers." />
-  <LinkCard title="A custom record card" href="/guides/record-card/" description="Draw each card of a cards display with a component of your own, with the built-in card as its fallback." />
+  <LinkCard title="Showing a field your own way" href="/guides/field-type/" description="Show and edit a field your own way everywhere the app shows it: a format, choices narrowed by the form, or a frame element as its editor." />
+  <LinkCard title="A custom record card" href="/guides/record-card/" description="Draw each card of a cards display from blocks of your own, with its title, its total and customer, and a button." />
 </CardGrid>
 
 ## Data in and out
@@ -66,5 +66,5 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 
 <CardGrid>
   <LinkCard title="Deploy" href="/guides/deploy/" description="Ship a project as one bundle folder and run it with the serve runtime, or deploy it to Protobase Cloud from GitHub." />
-  <LinkCard title="Moving onto the plugin build" href="/guides/plugin-build/" description="What changes for a project whose protobase.ui.tsx was built into the admin app, now that it is a plugin beside a prebuilt app." />
+  <LinkCard title="Moving off client code" href="/guides/plugin-build/" description="Take an app that had a protobase.ui.tsx, or loaded client plugins, to config and server code, piece by piece." />
 </CardGrid>

@@ -92,7 +92,7 @@ export default defineConfig({
 
 A source that is not a Protobase app accepts the app's tokens its own way: they are EdDSA JWTs whose issuer and audience are the app's `url` (`PROTOBASE_URL`), whose keys are at `<that URL>/api/auth/jwks`, which carry the user's id in `sub`, their active role in `role` and live for 15 minutes (see [Tokens and roles](/reference/auth/#tokens-and-roles)).
 
-**What it trusts.** A source sees the person's token, which the app's own API also accepts until it expires, within 15 minutes. List as a source only an API you trust as much as a [plugin](/reference/plugins/), whose code runs in the app with the same rights.
+**What it trusts.** A source sees the person's token, which the app's own API also accepts until it expires, within 15 minutes. List as a source only an API you trust to act as the person in the app.
 
 ## CORS
 
@@ -113,11 +113,11 @@ Everything the app draws for a resource of its own, for a remote resource too:
 | --- | --- |
 | Sidebar | An entry where the source's view places it (`nav.group`, `nav.order`), with its [recent records](/reference/sidebar/#recent-records), read from the source. `nav.hidden` keeps it out. |
 | List page | Its columns, sort, filters, search, displays and chart, at `/<resource>`, with every list state in the address. |
-| Record page | Its sections, related records, sidebar, actions and custom sections, at `/<resource>/<key>`, saved back to the source with its ETag. |
+| Record page | Its sections, related records, sidebar, actions and block sections, at `/<resource>/<key>`, saved back to the source with its ETag. |
 | Create form | At `/<resource>/new`, when the person may create there. |
 | Breadcrumbs | The sidebar group and the list, each a link. |
 | Global search | Its search fields, when it has them and a sidebar entry. |
-| Links and actions | Links to its own records and lists; `a.update` and `a.remove` write to the source; handlers run with the source's client (see [Custom components](#custom-components)). A [flow](/reference/dialogs/#flows) opens the source's dialogs and its function reads and calls go to the source. |
+| Links and actions | Links to its own records and lists; `a.update` and `a.remove` write to the source. A [flow](/reference/dialogs/#flows) opens the source's dialogs and its function reads and calls go to the source. |
 | Files | Uploaded to the source, and downloaded from it. |
 | Texts | Its pages, record page, actions and the dialogs its flows open read only the source's texts, never the app's; the app's own resources read only the app's. A key both have shows each side's own text. |
 
@@ -130,27 +130,13 @@ What leads out of the source is left out, since the app has no such page or has 
 
 A link in a source's [dialog](/reference/dialogs/#flows) that leads to such a resource or to a page looks like any link, but opens nothing: pressing it shows the error `This resource is not available on the remote server.`, which names neither the resource nor the source.
 
-The source's composed pages, user menu, bottom bar, assistant and plugins are its own app's; the app draws only resources. The app's own config cannot name a remote resource either, in its user menu, bottom bar or pages, since it is not there when the server starts.
+The source's composed pages, user menu, bottom bar, assistant and shell are its own app's; the app draws only resources. The app's own config cannot name a remote resource either, in its user menu, bottom bar or pages, since it is not there when the server starts.
 
 A batch write goes to the one API its writes are for. One that writes to the app's own resources and a source's, or to two sources, cannot be atomic and is refused before anything is sent.
 
-## Custom components
+## Pieces of the source's own
 
-A source's view can name [custom components](/reference/custom-components/) like any view: a record section with `l.custom(TicketTimeline)`, a list display, a record card or a field type. The app draws them by name from its [plugins](/reference/plugins/), as it draws its own: a component no loaded plugin provides draws its fallback in its place.
-
-So whoever runs a source ships its components as a plugin, and the app lists the plugin with the source:
-
-```sh
-PROTOBASE_SOURCES='[{"url":"https://desk.example.com/api/v1","label":"Service desk","resources":["tickets"]}]'
-PROTOBASE_PLUGINS='https://desk.example.com/plugins/desk/plugin.json'
-```
-
-```tsx
-// the desk's config: the component its plugin provides
-export const TicketTimeline = component('TicketTimeline', { plugin: 'desk' })
-```
-
-Inside, the component reads its record with `useLayoutRecord()`, and its data with `useList` and `useRecord`, which go to the source for a remote resource like every other call. `useMeta()` gives the app's `/meta` with the sources' resources in it, and how far each source has loaded in `sources`. `useResourceClient(resource)` gives the client of the API that serves a resource, the source's for a remote one, whose `invoke` calls that API's [functions](/guides/api-functions/); `useClient()` sends resource calls where they belong, and `invoke` to the app's own functions. An action handler gets the client of the resource's API as `client`.
+A source's views draw in the app as the source serves them in its `/meta`: their [trees](/reference/layouts/), [card trees](/reference/ui-config/#card-trees) and record page blocks are data of Protobase's own blocks, so the app needs no code of the source's to draw them. Their reads go to the source like every other call for a remote resource.
 
 ## When a source cannot be reached
 
@@ -188,8 +174,4 @@ Each source's `/meta` is read again when the window regains focus, with `If-None
 
 | | |
 | --- | --- |
-| `useResourceClient(resource)` | The client of the API that serves `resource`. |
-| `useClient()` | Below the app's `MetaGate`, the client that sends each resource's calls to its API. |
-| `useMeta()` | Below the app's `MetaGate`, `data` holds the resources of its sources too, and `sources`: each source with how far it has loaded (`loading`, `ready`, `error`). |
-| `ActionContext.client` | The client of the action's resource's API. |
 | `App` `sources` | Ready-made clients of the sources by their `url`, for stories and tests. |

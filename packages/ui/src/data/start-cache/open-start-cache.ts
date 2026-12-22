@@ -1,4 +1,4 @@
-import { protobaseVersion } from '../../plugins/plugin-api'
+import { protobaseVersion } from '../../version'
 import { loadStartCache } from './start-cache'
 import { indexedDbStartCacheStore } from './start-cache-store'
 

@@ -1,7 +1,7 @@
-import { ApiError, type Client, type Meta as ClientMeta, type HistoryChange, type MentionableUser, type RecordComment, type MapLayerModel, type PluginRef, type PublicForm, type ResourcePermissions, type SourceRef, type StoredFile, type UploadOptions, type UploadResult, type RunnerRegistration, type WorkflowRunTrace, type WorkflowTraceHeld, type WorkflowTypeList } from '@protobase/client'
-import { evaluateCondition, parseCondition, type DialogModel, type PageModel } from '@protobase/layout'
+import { ApiError, type Client, type Meta as ClientMeta, type HistoryChange, type MentionableUser, type RecordComment, type MapLayerModel, type PublicForm, type ResourcePermissions, type SourceRef, type StoredFile, type UploadOptions, type UploadResult, type RunnerRegistration, type WorkflowRunTrace, type WorkflowTraceHeld, type WorkflowTypeList } from '@protobase/client'
+import { evaluateCondition, parseCondition, scopeValue, type DialogModel, type PageModel } from '@protobase/layout'
 import { checkFilter, evaluateFilter, parseFilter, printFilter, type BottomBarModel, type CardPhotosModel, type RelatedFilter, type ResourceModel, type SignInViewModel, type ViewModel } from '@protobase/schema'
-import { cardPhotoLimit, encodeKey, matchesSearch, movePlan, splitRelated, workflowTraceRevision } from '@protobase/schema/internal'
+import { cardPhotoLimit, encodeKey, flowBody, matchesSearch, movePlan, splitRelated, updateValues, workflowTraceRevision } from '@protobase/schema/internal'
 import { fakeForms } from './fake-forms'
 import type { FakeRelay } from './fake-relay'
 import { exampleWorkflowTypes } from '../../../../../test-support/workflow-types'
@@ -20,8 +20,6 @@ export type FakeApiInput = {
   account?: PageModel
   rows: Record<string, Row[]>
   permissions?: Record<string, ResourcePermissions>
-  /** The plugins `/meta` names. */
-  plugins?: PluginRef[]
   /** The sources `/meta` names, whose resources another fake API serves (`App`'s `sources`). */
   sources?: SourceRef[]
   /** The map style `/meta` names, and the layers the maps may switch to. */
@@ -36,6 +34,10 @@ export type FakeApiInput = {
   bottomBar?: Omit<BottomBarModel, 'roles'>
   /** The sign-in prompts `/meta` names, as it does for a visitor. */
   signIn?: SignInViewModel[]
+  /** The app's shell `/meta` names, as the server pruned it for the user. */
+  shell?: ClientMeta['shell']
+  /** What `/meta` says of the user, which conditions read as `@user.*` and `@session.*`. */
+  reader?: ClientMeta['reader']
   /** The relay, whose live queries a play pushes changes over (see `fakeRelay`): `/meta` names it, and the client follows it. */
   relay?: FakeRelay
   /** Runs before every create and update with the row as it would be saved; throws an `ApiError` to refuse it, as a write hook would. */
@@ -155,7 +157,7 @@ const exampleRegistration = async (runner: string): Promise<RunnerRegistration> 
   return { token, expires_at: new Date(Date.now() + 3600_000).toISOString(), command: `curl -fsSL https://app.example.test/api/runners/install.sh | sh -s -- --token ${token}`, endpoint: 'https://app.example.test/api/runners/v1' }
 }
 
-export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, account, rows: initial, permissions = {}, plugins, sources, maps, files, documents, document, bottomBar, signIn, relay, beforeWrite, afterWrite, reveal, upload, history: initialHistory = {}, actor = { id: 'story', name: 'Story User' }, comments: initialComments = {}, users = [], forms = [], submitForm, generate, workflowTypes = exampleWorkflowTypes, workflowRunTrace = async () => ({ steps: [] }), runnerRegistration = exampleRegistration }: FakeApiInput) => {
+export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, account, rows: initial, permissions = {}, sources, maps, files, documents, document, bottomBar, signIn, shell, reader, relay, beforeWrite, afterWrite, reveal, upload, history: initialHistory = {}, actor = { id: 'story', name: 'Story User' }, comments: initialComments = {}, users = [], forms = [], submitForm, generate, workflowTypes = exampleWorkflowTypes, workflowRunTrace = async () => ({ steps: [] }), runnerRegistration = exampleRegistration }: FakeApiInput) => {
   const rows: Record<string, Row[]> = structuredClone(initial)
   const models = Object.fromEntries(resources.map((model) => [model.name, model]))
   let version = 0
@@ -302,7 +304,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       const from = kept ? held.after : 0
       return { from, steps: steps.slice(from), revision: await workflowTraceRevision(steps) }
     },
-    meta: async () => ({ status: 'modified' as const, etag: '"fake-meta"', meta: { appName: 'Protobase', resources, views, pages, ...(dialogs && { dialogs }), ...(texts && { texts }), ...(account && { account }), permissions, ...(plugins && { plugins }), ...(sources && { sources }), ...(maps && { maps }), ...(files && { files }), ...(documents && { documents }), ...(bottomBar && { bottomBar }), ...(signIn && { signIn }), ...(relay && { relay: relay.meta }) } }),
+    meta: async () => ({ status: 'modified' as const, etag: '"fake-meta"', meta: { appName: 'Protobase', resources, views, pages, ...(dialogs && { dialogs }), ...(texts && { texts }), ...(account && { account }), permissions, ...(sources && { sources }), ...(maps && { maps }), ...(files && { files }), ...(documents && { documents }), ...(bottomBar && { bottomBar }), ...(signIn && { signIn }), ...(shell && { shell }), ...(reader && { reader }), ...(relay && { relay: relay.meta }) } }),
     list: async (resource: string, params: ListParams = {}) => pageAt(resource, select(resource, params), Number(params.pageToken || 0), params.pageSize ?? 50, params),
     search: async (resource: string, params: ListParams = {}) => pageAt(resource, select(resource, params), Number(params.pageToken || 0), params.pageSize ?? 50, params),
     seek: async (resource: string, params: ListParams & { position: number }) => pageAt(resource, select(resource, params), params.position, params.pageSize ?? 50, params),
@@ -381,6 +383,18 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
     generate: async (resource: string, key: string, action: string) => {
       if (!generate) throw new Error(`Not implemented: the fake API has no model to run the AI action "${action}"`)
       return client.update(resource, key, await generate(resource, key, action))
+    },
+    // As the server runs it: the view's create action, its values filled from the record and the answers
+    createFrom: async (resource: string, key: string, action: string, inputs: Row = {}) => {
+      const run = views.find((view) => view.resource === resource)?.actions.find((entry) => entry.name === action)?.run
+      if (run?.kind !== 'create') throw new ApiError({ type: 'urn:protobase:problem:not-found', title: 'Not Found', status: 404, detail: 'There is no such create action' })
+      return client.create(run.resource, flowBody(run.values, (path) => scopeValue({ stack: [], root: find(resource, key), form: inputs }, path)))
+    },
+    // As the server runs it: the view's update action, its set filled from the answers and the fake's clock
+    updateFrom: async (resource: string, key: string, action: string, inputs: Row) => {
+      const run = views.find((view) => view.resource === resource)?.actions.find((entry) => entry.name === action)?.run
+      if (run?.kind !== 'update') throw new ApiError({ type: 'urn:protobase:problem:not-found', title: 'Not Found', status: 404, detail: 'There is no such update action' })
+      return client.update(resource, key, updateValues(run.values, inputs, new Date()))
     },
     batchWrite: async (ops: BatchOp[]) => {
       const results = []

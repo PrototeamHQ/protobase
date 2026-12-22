@@ -35,7 +35,7 @@ export const things = resource('things').table('things').fields({ id: f.integer(
 const buildTimeout = 120_000
 
 // Each part a build carries beside the app is checked in detail by its own tests (theme.test.ts, app-icons.test.ts,
-// copy-packages.test.ts, bundle-migrations.test.ts, bundle-mobile.test.ts, build-plugin.integration.test.ts, and the
+// copy-packages.test.ts, bundle-migrations.test.ts, bundle-mobile.test.ts, and the
 // shell's in shell-chunks.integration.test.ts); these two builds show that each is wired into the bundle when the
 // project has it, and left out when it has not.
 
@@ -46,7 +46,7 @@ describe('buildDeployBundle of a project with one resource and a page', () => {
   let before = 0
   let manifest: Awaited<ReturnType<typeof buildDeployBundle>>
   beforeAll(async () => {
-    const page = `/** @jsxImportSource @protobase/layout */\nimport { Box, Page, Text, page } from '@protobase/layout'\nexport const home = page('home', <Page title="Home"><Box className="tracking-[0.42em]"><Text>Hi</Text></Box></Page>)\n`
+    const page = `/** @jsxImportSource @protobase/layout */\nimport { Box, Page, Text, page } from '@protobase/layout'\nexport const home = page('home', <Page title="Home"><Box className="tracking-tight"><Text>Hi</Text></Box></Page>)\n`
     projectDir = await createProject({ 'config/index.ts': `${things}export { home } from './home/page'\n`, 'config/home/page.tsx': page })
     outDir = path.join(projectDir, 'dist')
     before = Date.now()
@@ -54,14 +54,13 @@ describe('buildDeployBundle of a project with one resource and a page', () => {
   }, buildTimeout)
   afterAll(() => rm(projectDir, { recursive: true, force: true }))
 
-  it('writes a manifest of the API paths, versions, shell, plugins and change model, naming none of the parts the project lacks', async () => {
+  it('writes a manifest of the API paths, versions, shell and change model, naming none of the parts the project lacks', async () => {
     // When the shell and then the bundle were built, which order the bundle's mobile releases.
-    const shell = { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html', '/assets', '/protobase.sw.js'], builtAt: manifest.shell.builtAt }
+    const shell = { protobase: protobaseVersion, paths: ['/index.html', '/assets', '/protobase.sw.js'], builtAt: manifest.shell.builtAt }
     expect(manifest.shell.builtAt).toBeGreaterThanOrEqual(before)
     expect(manifest.builtAt).toBeGreaterThanOrEqual(manifest.shell.builtAt!)
     expect(manifest.builtAt).toBeLessThanOrEqual(Date.now())
-    const plugins = [{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }]
-    const expected = { version: 3, protobase: protobaseVersion, builtAt: manifest.builtAt, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api', ...oauthWellKnownPaths], plugins, theme: 'protobase.theme.css', shell, icons: { favicon: false, png: [] }, native: pinnedNative, changes: { resources: { things: { table: { schema: null, name: 'things' }, key: ['id'], tenant: null, personal: [] } } }, access: createHash('sha256').update(await readFile(path.join(outDir, 'protobase.config.js'))).digest('hex') }
+    const expected = { version: 3, protobase: protobaseVersion, builtAt: manifest.builtAt, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api', ...oauthWellKnownPaths], theme: 'protobase.theme.css', shell, icons: { favicon: false, png: [] }, native: pinnedNative, changes: { resources: { things: { table: { schema: null, name: 'things' }, key: ['id'], tenant: null, personal: [] } } }, access: createHash('sha256').update(await readFile(path.join(outDir, 'protobase.config.js'))).digest('hex') }
     expect(manifest).toEqual(expected)
     expect(JSON.parse(await readFile(path.join(outDir, 'protobase.bundle.json'), 'utf8'))).toEqual(expected)
     expect(existsSync(path.join(outDir, 'node_modules'))).toBe(false)
@@ -77,10 +76,6 @@ describe('buildDeployBundle of a project with one resource and a page', () => {
     expect(await readFile(path.join(outDir, 'public/protobase.favicon.svg'), 'utf8')).toBe(await readFile(path.join(root, 'packages/ui/src/app/favicon.svg'), 'utf8'))
   })
 
-  it('gives the project, which has no protobase.ui.tsx, a stylesheet of its own for the Tailwind classes its layouts carry', async () => {
-    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { css: string }
-    expect(await readFile(path.join(outDir, 'public/plugins/app', plugin.css), 'utf8')).toContain('.tracking-\\[0\\.42em\\]{')
-  })
 })
 
 // A bundled project outside the repository with nothing of Protobase installed, so the build uses the CLI's packages,
@@ -102,9 +97,7 @@ import { nativeFingerprint } from '@protobase/server/mobile-release'
 import { oauthWellKnownPaths } from '@protobase/server'
 export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'None', writeHooks: ['hash'], jobs: { prune: {} }, mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' } } })
 `,
-      'config/index.ts': `import { component } from '@protobase/layout'\n${things}export const RepairBoard = component<{ by: string }>('RepairBoard')\nexport const PlanCard = component('PlanCard')\n`,
-      'ui/repair-board.tsx': `export const RepairBoard = ({ by }: { by: string }) => <p>Board by {by} 7c1d</p>\n`,
-      'protobase.ui.tsx': `import { defineUi } from '@protobase/ui'\nimport { useState } from 'react'\nexport { RepairBoard } from './ui/repair-board'\nconst PlanCard = () => <p>{useState('Plan 4e2a')[0]}</p>\nexport default defineUi({ components: { PlanCard } })\n`,
+      'config/index.ts': things,
       'hooks/hash.ts': `import { hash } from 'native-hash'\nexport default async () => void hash\n`,
       'jobs/prune.ts': `throw new Error('jobs/prune.ts ran at build time')\nexport default async () => {}\n`,
       'db/migrations/001_things.sql': 'create table things (id integer primary key);\n',
@@ -131,7 +124,7 @@ export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'N
   })
 
   it("names the CLI's version and each part in the manifest, and leaves @protobase packages to the serve runtime", async () => {
-    const parts = { protobase: protobaseVersion, plugins: [{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }], theme: 'protobase.theme.css', icons: { favicon: true, png: ['appleTouch'] }, nodeModules: 'node_modules', migrations: 'migrations', mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' }, push: false } }
+    const parts = { protobase: protobaseVersion, theme: 'protobase.theme.css', icons: { favicon: true, png: ['appleTouch'] }, nodeModules: 'node_modules', migrations: 'migrations', mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' }, push: false } }
     expect(manifest).toMatchObject(parts)
     expect(JSON.parse(await readFile(path.join(outDir, 'protobase.bundle.json'), 'utf8'))).toMatchObject(parts)
     const code = await readFile(path.join(outDir, 'protobase.config.js'), 'utf8')
@@ -148,36 +141,24 @@ export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'N
     expect(await readdir(path.join(outDir, 'migrations'))).toEqual(['001_things.sql'])
   })
 
-  it('builds protobase.ui.tsx as the plugin app on the CLI\'s packages, its components exported by name', async () => {
-    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { entry: string }
-    const code = await readFile(path.join(outDir, 'public/plugins/app', plugin.entry), 'utf8')
-    expect(code).toContain('Board by')
-    expect(code).toContain('Plan 4e2a')
-    expect(code).toMatch(/export\s*\{[^}]*RepairBoard/)
-  })
-
-  it("writes each script of the shell and the plugins with a map beside it carrying the script's debug id", async () => {
+  it("writes each script of the shell with a map beside it carrying the script's debug id", async () => {
     const assets = path.join(outDir, 'public/assets')
     // Chunks of generated code alone, such as the shared modules' re-exports, have no sources to map.
     const maps = (await readdir(assets)).filter((file) => file.endsWith('.js.map'))
     expect(maps).toContainEqual(expect.stringMatching(/^app-[\w-]+\.js\.map$/))
     expect(maps).toContainEqual(expect.stringMatching(/^parse-worker-[\w-]+\.js\.map$/))
     for (const map of maps) await expectDebugIdMap(path.join(assets, map.slice(0, -'.map'.length)))
-    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { entry: string }
-    await expectDebugIdMap(path.join(outDir, 'public/plugins/app', plugin.entry))
   })
 
-  // Last, as it changes the project: a build without the parts, of a theme that is more than tokens. The theme is checked
-  // after the plugins are built, so the stripped project, with neither protobase.ui.tsx nor classes, shows it gets none.
-  it('replaces the node_modules and migrations it wrote, builds no plugin without protobase.ui.tsx or classes, and refuses a theme that sets more than tokens', async () => {
+  // Last, as it changes the project: a build without the parts, of a theme that is more than tokens.
+  it('replaces the node_modules and migrations it wrote, and refuses a theme that sets more than tokens', async () => {
     await writeFile(path.join(projectDir, 'protobase.config.ts'), 'export default {}\n')
     await writeFile(path.join(projectDir, 'config/index.ts'), things)
     await writeFile(path.join(projectDir, 'protobase.theme.css'), '.sidebar { background: red; }\n')
-    for (const file of ['protobase.ui.tsx', 'ui', 'hooks', 'jobs', 'db']) await rm(path.join(projectDir, file), { recursive: true })
+    for (const file of ['hooks', 'jobs', 'db']) await rm(path.join(projectDir, file), { recursive: true })
     await expect(buildDeployBundle({ projectDir, outDir })).rejects.toThrow('protobase.theme.css is not a theme:')
     expect(existsSync(path.join(outDir, 'node_modules'))).toBe(false)
     expect(existsSync(path.join(outDir, 'migrations'))).toBe(false)
-    expect(existsSync(path.join(outDir, 'public/plugins'))).toBe(false)
   }, buildTimeout)
 })
 
@@ -213,18 +194,6 @@ describe('buildDeployBundle refuses', () => {
     const outDir = path.join(projectDir, 'dist')
     await expect(buildDeployBundle({ projectDir, outDir })).rejects.toThrow(
       'View "things": the facets filter uses "district", which is not filterable, so the API refuses it: mark "district" .filterable()',
-    )
-    expect(existsSync(path.join(outDir, 'public'))).toBe(false)
-  }, buildTimeout)
-
-  it('a component the config declares and protobase.ui.tsx does not export', async () => {
-    projectDir = await createProject({
-      'config/index.ts': `import { component } from '@protobase/layout'\n${things}export const PlanCard = component('PlanCard')\n`,
-      'protobase.ui.tsx': `export const Hello = () => <p>Hello</p>\n`,
-    })
-    const outDir = path.join(projectDir, 'dist')
-    await expect(buildDeployBundle({ projectDir, outDir })).rejects.toThrow(
-      "The config declares component('PlanCard'), but protobase.ui.tsx exports no component by that name. Export each from its own file and re-export it, such as: export { PlanCard } from './ui/PlanCard'",
     )
     expect(existsSync(path.join(outDir, 'public'))).toBe(false)
   }, buildTimeout)

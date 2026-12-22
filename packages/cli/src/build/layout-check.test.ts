@@ -12,17 +12,17 @@ describe('layoutProblems', () => {
   it('refuses functions, classes and new values in props, with file and line', () => {
     const code = layout(`export const p = <Table resource="x" onRowClick={() => 1} />\nexport const q = <Card title={(function () { return 'a' })} meta={new Date()} />`)
     expect(layoutProblems(code, 'p.tsx')).toEqual([
-      'p.tsx:3:38: <Table onRowClick> is a function; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, or a custom component for React code.',
-      'p.tsx:4:24: <Card title> is a function; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, or a custom component for React code.',
-      'p.tsx:4:61: <Card meta> is a new Date; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, or a custom component for React code.',
+      'p.tsx:3:38: <Table onRowClick> is a function; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, a named tree() for a piece of your own, or a frame() element for a visual no block draws.',
+      'p.tsx:4:24: <Card title> is a function; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, a named tree() for a piece of your own, or a frame() element for a visual no block draws.',
+      'p.tsx:4:61: <Card meta> is a new Date; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, a named tree() for a piece of your own, or a frame() element for a visual no block draws.',
     ])
   })
 
   it('refuses function children and hooks', () => {
     const code = layout(`const [open] = useState(false)\nexport const p = <Card>{() => 'x'}</Card>`)
     expect(layoutProblems(code, 'p.tsx')).toEqual([
-      'p.tsx:3:16: useState() is a hook; layouts have no state. Put stateful UI in a custom component.',
-      "p.tsx:4:24: a child of <Card> is a function; layout children must be elements or text, or for a RecordCard, CardRow, ReferenceField, RecordsIterator one arrow of its record.",
+      'p.tsx:3:16: useState() is a hook; layouts have no state. Read state with @form, @action and @read in conditions and slots, or draw a visual of your own as a frame() element.',
+      "p.tsx:4:24: a child of <Card> is a function; layout children must be elements or text, or for a RecordCard, CardRow, LinkedRecord, RecordRepeater one arrow of its record.",
     ])
   })
 })

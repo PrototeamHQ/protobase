@@ -16,7 +16,7 @@ npm packages under the `@protobase` scope, all at one version, built from `packa
 - `@protobase/server`: the REST API as a Hono app, with Better Auth sign-in
 - `@protobase/config`: `defineConfig` and the types of `protobase.config.ts`, and the JSON Schema of `protobase.config.json`
 - `@protobase/client`: a typed fetch client for the API
-- `@protobase/ui`: the admin app, and the hooks and components for `protobase.ui.tsx`
+- `@protobase/ui`: the admin app
 - `@protobase/cli`: the `protobase` command (scaffold, doctor, dev, build, serve)
 - `@protobase/mobile`: the Capacitor packages and native plugins that `protobase ios` and `protobase android` build an app's iOS and Android projects with
 

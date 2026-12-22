@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { projectResources } from '../config/project-parts'
 import { bundledConfig, bundleModule } from './load-bundle'
 
@@ -38,3 +40,27 @@ describe('bundledConfig', () => {
     )
   })
 })
+
+describe("a package the bundle's config loads", () => {
+  it('comes from the bundle, else from where the server runs, and says what to do when neither has it', async () => {
+    const config = await bundledConfig(bundleModule(module({}), 'bundle.js'), 'serve', '/srv/app')
+    const files = config.sources.at(-1)!.files
+    expect(await files.package('zod')).toHaveProperty('z')
+    await expect(files.package('@acme/badges-nowhere')).rejects.toThrow('Neither the bundle nor this server carries @acme/badges-nowhere')
+  })
+
+  // A package installed where the server runs whose own dependency is not
+  const broken = path.join(import.meta.dirname, 'node_modules/badges-without-dependency')
+  afterEach(() => rm(path.dirname(broken), { recursive: true, force: true }))
+
+  it('that is installed but misses a dependency of its own fails naming that one', async () => {
+    await mkdir(broken, { recursive: true })
+    await writeFile(path.join(broken, 'package.json'), JSON.stringify({ name: 'badges-without-dependency', type: 'module', main: 'index.js' }))
+    await writeFile(path.join(broken, 'index.js'), "import '@acme/icons-nowhere'\n")
+    const config = await bundledConfig(bundleModule(module({}), 'bundle.js'), 'serve', '/srv/app')
+    const failure = await config.sources.at(-1)!.files.package('badges-without-dependency').catch((error: Error) => error)
+    expect((failure as Error).message).toContain('@acme/icons-nowhere')
+    expect((failure as Error).message).not.toContain('Neither the bundle')
+  })
+})
+

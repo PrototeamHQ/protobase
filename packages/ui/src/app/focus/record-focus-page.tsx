@@ -1,7 +1,9 @@
 import { Check, ListTree, Undo2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactElement } from 'react'
+import type { LayoutNode, ReadPlan } from '@protobase/layout'
 import type { RecordPageModel, ResourceModel } from '@protobase/schema'
+import { recordText } from '@protobase/schema/internal'
 import { useAuth } from '../../auth'
 import { usePauseFocusRefresh } from '../../data/focus-refresh'
 import { keys } from '../../data/query-keys'
@@ -16,8 +18,6 @@ import { fieldMessage } from '../field-errors'
 import { FieldEditor } from '../field-editor'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { CustomBoundary } from '../pages/custom-boundary'
-import { useProjectUi } from '../pages/project-ui'
-import { RecordScope } from '../pages/record-scope'
 import { useRecordActions } from '../pages/record-actions'
 import { can, fieldAccess } from '../permissions'
 import { useNavigationGuard } from '../router'
@@ -25,6 +25,8 @@ import { useRecordTitle } from '../titles/record-titles'
 import { AppLink, useAppAddress } from '../use-app-address'
 import { useRecordEditor } from '../use-record-editor'
 import { ConflictChoices } from './conflict-choices'
+import { FocusBarNamesContext, useFocusBarNamesState } from './focus-bar-names'
+import { FocusTreeSurface } from './focus-tree-surface'
 import { FocusRecordContext, type FocusRecord } from './focus-record'
 import { text } from './messages'
 
@@ -112,11 +114,13 @@ const RecordFocus = ({ model, recordKey, stored, page }: Omit<RecordFocusPagePro
   })
   const startDelete = canDelete ? () => void remove.start({ key: recordKey, title, etag: stored.etag, snapshot: stored.record }) : undefined
   const { actions, prompt } = useRecordActions({ model, stored, recordKey, onDelete: startDelete })
+  // A focus tree's `FocusActions` name the declared actions the bar shows by name
+  const bar = useFocusBarNamesState()
   const details = useMemo(() => ({ kind: 'record' as const, resource: model.name, key: recordKey, standard: true }), [model.name, recordKey])
   // Open details stands before Delete, which stays last
   const danger = actions.filter((action) => action.tone === 'danger')
   const barActions = [
-    ...actions.filter((action) => action.tone !== 'danger'),
+    ...actions.filter((action) => action.tone !== 'danger').map((action) => (action.declared !== undefined && bar.names.has(action.declared) ? { ...action, inBar: true } : action)),
     ...(editor.dirty ? [{ name: text('discardChanges'), icon: Undo2, onRun: () => setAskDiscard(true) }] : []),
     { name: text('detailsOf', { noun }), icon: ListTree, render: ({ className, children, role }: { className: string; children: React.ReactNode; role?: 'menuitem' }) => <AppLink to={details} role={role} className={className}>{children}</AppLink> },
     ...danger,
@@ -158,47 +162,53 @@ const RecordFocus = ({ model, recordKey, stored, page }: Omit<RecordFocusPagePro
   const refusedField = surfaceField ? editor.errors[surfaceField] : undefined
   const surfaceProblem = refusedField && surfaceField ? fieldMessage(model.fields[surfaceField]!, view?.fields[surfaceField]?.label ?? humanize(surfaceField), refusedField) : undefined
   return (
-    <FocusRecordContext.Provider value={record}>
-      {!readOnly && <SaveButton record={record} label={text('save')} />}
-      <SaveState record={record} saved={editor.phase === 'saved'} readOnly={readOnly} />
-      <FocusActions actions={barActions} />
-      {editor.message && !askDiscard && (
-        <FocusNotice level="refused" actions={<AppLink to={details} className="text-body font-medium text-primary-text hover:underline">{text('detailsOf', { noun })}</AppLink>}>
-          <strong className="font-medium">{text('notSaved')}</strong> {surfaceProblem ?? editor.message}
-        </FocusNotice>
-      )}
-      {conflict && (
-        <FocusNotice
-          level="conflict"
-          actions={
-            <ConflictChoices
-              fields={Object.keys(editor.conflicts).map((name) => ({ name, label: view?.fields[name]?.label ?? humanize(name) }))}
-              onKeepMine={editor.keepMine}
-              onUseTheirs={editor.useTheirs}
-            />
-          }
-        >
-          {text('conflict')}
-        </FocusNotice>
-      )}
-      {discardNotice}
-      {editor.restored && !askDiscard && (
-        <FocusNotice
-          level="draft"
-          actions={
-            <>
-              <Button size="sm" onClick={editor.dismissRestored}>{text('keep')}</Button>
-              <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
-            </>
-          }
-        >
-          {text('restored')}
-        </FocusNotice>
-      )}
-      {surfaceField ? <FieldSurface model={model} name={surfaceField} stored={stored} editor={editor} readOnly={readOnly} /> : <ComponentSurface name={(page as { component: string }).component} model={model} stored={stored} recordKey={recordKey} />}
-      {remove.dialogs}
-      {prompt}
-    </FocusRecordContext.Provider>
+    <FocusBarNamesContext.Provider value={bar.register}>
+      <FocusRecordContext.Provider value={record}>
+        {!readOnly && <SaveButton record={record} label={text('save')} />}
+        <SaveState record={record} saved={editor.phase === 'saved'} readOnly={readOnly} />
+        <FocusActions actions={barActions} />
+        {editor.message && !askDiscard && (
+          <FocusNotice level="refused" actions={<AppLink to={details} className="text-body font-medium text-primary-text hover:underline">{text('detailsOf', { noun })}</AppLink>}>
+            <strong className="font-medium">{text('notSaved')}</strong> {surfaceProblem ?? editor.message}
+          </FocusNotice>
+        )}
+        {conflict && (
+          <FocusNotice
+            level="conflict"
+            actions={
+              <ConflictChoices
+                fields={Object.keys(editor.conflicts).map((name) => ({ name, label: view?.fields[name]?.label ?? humanize(name) }))}
+                onKeepMine={editor.keepMine}
+                onUseTheirs={editor.useTheirs}
+              />
+            }
+          >
+            {text('conflict')}
+          </FocusNotice>
+        )}
+        {discardNotice}
+        {editor.restored && !askDiscard && (
+          <FocusNotice
+            level="draft"
+            actions={
+              <>
+                <Button size="sm" onClick={editor.dismissRestored}>{text('keep')}</Button>
+                <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
+              </>
+            }
+          >
+            {text('restored')}
+          </FocusNotice>
+        )}
+        {surfaceField ? (
+          <FieldSurface model={model} name={surfaceField} stored={stored} editor={editor} readOnly={readOnly} />
+        ) : (
+          'tree' in page && <FocusTreeSurface tree={page.tree as LayoutNode} plan={page.reads as ReadPlan | undefined} scope={{ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }} />
+        )}
+        {remove.dialogs}
+        {prompt}
+      </FocusRecordContext.Provider>
+    </FocusBarNamesContext.Provider>
   )
 }
 
@@ -216,28 +226,23 @@ const FieldSurface = ({ model, name, stored, editor, readOnly }: { model: Resour
   )
 }
 
-const ComponentSurface = ({ name, model, stored, recordKey }: { name: string; model: ResourceModel; stored: LiveRecord; recordKey: string }) => {
-  const Component = useProjectUi().components?.[name]
-  if (!Component) throw new Error(`No component is registered as ${name}`)
-  return (
-    <div className="absolute inset-0">
-      <RecordScope value={{ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }}>
-        <Component />
-      </RecordScope>
-    </div>
-  )
+// What the page is named: a focus tree's own label, its `{{field}}`s filled from the record, else the record's title
+const pageLabel = (page: RecordFocusPageProps['page'], record: Record<string, unknown>, title: string) => {
+  const label = 'tree' in page ? page.tree.props.label : undefined
+  return typeof label === 'string' && label !== '' ? recordText(label, record) : title
 }
 
 /**
  * A record's page as a focus page, as `.record(...)` asks: the bar's state, Save and actions, the notices of a save, and
- * the surface, one field or the app's component, with the record's standard form a link away. The form shows instead
- * when the surface throws.
+ * the surface, one field or a tree of blocks, with the record's standard form a link away. The
+ * form shows instead when the surface throws.
  */
 export const RecordFocusPage = ({ model, recordKey, stored, page, standard }: RecordFocusPageProps) => {
   const title = useRecordTitle()(model, useAdminMeta().views[model.name], stored.record, recordKey)
+  const boundary = 'surface' in page ? page.surface : 'FocusPage'
   return (
-    <CustomBoundary name={'surface' in page ? page.surface : page.component} fallback={standard} resetKey={model}>
-      <FocusPage label={title}>
+    <CustomBoundary name={boundary} fallback={standard} resetKey={model}>
+      <FocusPage label={pageLabel(page, stored.record, title)}>
         <RecordFocus model={model} recordKey={recordKey} stored={stored} page={page} />
       </FocusPage>
     </CustomBoundary>

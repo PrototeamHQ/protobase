@@ -3,10 +3,12 @@ title: Composed pages
 description: Pages of your own, built from blocks in a JSX layout.
 ---
 
-- [Composed pages](/reference/layouts/#setup): Pages built from a JSX layout, with their own address, sidebar entry and role limits, reading the API under the same access rules as the lists.
+- [Composed pages](/reference/layouts/#setup): Pages built with Protobase Blocks from a JSX layout, with their own address, sidebar entry and role limits, reading the API under the same access rules as the lists.
 - [Layout checks](/reference/layouts/#what-a-layout-may-hold): The build refuses a layout with code, unknown props or unknown fields, and names the file and place.
 - [Page parameters](/reference/layouts/#page-parameters): A page holds a choice in its address with `SelectInput`, reads it in its layout, and shows the details of a row chosen in a table.
 - [Conditions](/reference/layouts/#conditions): Part of a page shows only while a condition on a record, a count or the time, `now() + 7d`, holds.
+- [Boolean fields in conditions](/reference/layouts/#conditions): A yes-or-no field named alone, `is_favorite` or `NOT is_favorite`, is a condition of its own, the same on the page, in what the server serves and in the page's text.
+- [Conditions on the reader](/reference/layouts/#conditions-on-the-reader): Part of a page shows only to some readers, `@user.roles:"staff"`, or on their own records, `assignee_id = @user.id`, from what the session says, and a part a reader does not get never reaches their browser.
 - [Typed layouts](/reference/layouts/#typed-layouts): `layout()` and `recordLayout()` write a page's tree with the record and the app's tables in hand, so TypeScript checks every resource, column, sort and field against the app, and record blocks take a function of their record.
 - [The condition builder](/reference/layouts/#the-condition-builder): A filter is an arrow, `(f) => f.status.eq('open').and(f.due_at.lt(now().plus('7d')))`, and a condition the same builder's, written as AIP-160 for you.
 - [Paths and scopes](/reference/layouts/#paths-and-scopes): Layout values resolve through the records around them with paths relative to those records, such as `../name`, `this.name` and `@index`; typos and reads that would wait on other reads fail the build, and `Show`, `Switch` and `Match` choose what is drawn.
@@ -14,21 +16,63 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Periods, countries and currencies in text](/reference/layouts/#field-values): `DateRangeField` writes a period from two dates, `TextField` writes a country or currency code as its name or sign, and a number or date takes its currency, unit or time zone from the record.
 - [App addresses](/reference/layouts/#addresses): Links to lists, records, create forms and pages are typed addresses that can carry filters and prefilled values.
 - [Named trees](/reference/layouts/#named-trees): A piece of your own made of blocks, such as a badge, is declared once with the props it takes and used anywhere its record or list is around it, checked where it sits and served to the browser as the blocks it is made of.
-- [Component fallbacks](/reference/custom-components/#fallbacks): A custom component declares what a client that cannot draw it shows instead, or nothing, and the web shows it too when the component is missing or throws.
 - [Text form](/reference/layouts/#text-form): Every layout block renders to Markdown text through one shared function, built up from its children, as the last-resort fallback and for MCP clients and LLMs.
 - [Per-user pages](/reference/layouts/#access): Each user gets the page without the parts, fields and actions they cannot use.
 - [Layout blocks](/reference/blocks/#layout): Pages, responsive grids, cards and links.
 - [Tailwind classes](/reference/layouts/#tailwind-classes): Layouts can carry Tailwind classes, on plain elements and on blocks, for pages too custom for blocks.
 - [Full-width pages](/reference/blocks/#page): A page fills the whole area beside the sidebar instead of a centred column, for a dashboard with many blocks.
 - [Data blocks](/reference/blocks/#data): Counts, tables, single records, rows of cards, field values and progress bars.
-- [Related records](/reference/layouts/#related-records): Layouts repeat over a record's related records, the records a JSON list of keys points at and the items of a JSON list with `ReferenceManyField`, `ReferenceArrayField`, `ArrayField`, `RecordsIterator` and `ReferenceField`, nested as deep as needed, and a table draws such a list.
+- [Related records](/reference/layouts/#related-records): Layouts repeat over a record's related records, the records a JSON list of keys points at and the items of a JSON list with `RelatedList`, `LinkedRecords`, `FieldItems`, `RecordRepeater` and `LinkedRecord`, nested as deep as needed, and a table draws such a list.
 - [Actions in a list](/reference/layouts/#actions-in-a-list): An action placed in a list of related records runs on every loaded record of that list, with one confirmation that counts them.
-- [Read plans](/reference/layouts/#how-a-page-reads-its-data): The build plans one read per data block ahead of time, derives the fields each read needs, and checks every nested read's indexes. Every read of a page's records, card rows, record rows, tables, threads, charts, counts, related lists and the custom components that declare their reads starts at once when it opens, those inside the records of another block included, and a data block's [text form](/reference/layouts/#a-pages-text-with-its-records) lists its records; record rows of favorites or saved searches, record rows inside the records of another block, and custom components that fetch their own data, still load on their own.
+- [Read plans](/reference/layouts/#how-a-page-reads-its-data): The build plans one read per data block ahead of time, derives the fields each read needs, and checks every nested read's indexes. Every read of a page's records, card rows, record rows, tables, threads, charts, counts, and related lists starts at once when it opens, those inside the records of another block included, and a data block's [text form](/reference/layouts/#a-pages-text-with-its-records) lists its records; record rows of favorites or saved searches, and record rows inside the records of another block still load on their own.
 - [Table columns on a phone](/reference/blocks/#columns-on-a-phone): Table blocks choose which columns show at mobile width by priority, with a sensible default, and fall back to a Markdown table.
 - [Rows as a tree](/reference/blocks/#rows-as-a-tree): A table nests its rows under their parent by a parent field, indented and foldable.
 - [Row buttons](/reference/blocks/#row-buttons): A table's rows carry a button labelled by a field of the row, such as its next step; the row decides where it goes: a record tab a field names, a list with a filter built from its fields, a list whose resource and filter its fields hold, or an outside https link a field holds. On mobile width the button sits under the row's first cell.
 - [Record rows](/reference/blocks/#recordrow): A sideways row of cards for a filter, favorites or saved searches, with a count and new-record marks.
+- [Confirm it's you first](/reference/blocks/#stepup): A part of a page, such as the buttons that change how someone signs in, works only once they confirmed it's them with a passkey, their authenticator app or an emailed code, in place, and asks again once that is too long ago.
+- [A page's own actions](/reference/layouts/#a-pages-own-actions): A page acts on rows of an API function's answer, such as a platform's devices, with a Rename, Revoke or Approve per row, and shows a value made once in the dialog after the call that made it.
+- [Function reads on pages](/reference/dialogs/#outside-a-dialog): A page or a record page shows what an API function answers live, such as a key or a plan another system holds, with actions beside it, read once for its block, and read again once a flow on the page ends.
+- [Records as a plain list](/reference/blocks/#cardrow): A card row drawn as lines one under another, each its own tree with a button, such as a to-do list, read in one go with the page.
 - [Record cards](/reference/blocks/#recordcards): Full-width cards with fields and buttons, stacked or in a carousel.
+- [Code blocks](/reference/blocks/#codeblock): A text field in full in a code font that wraps, such as sample data or a log, with a Copy button beside it.
+- [Copy buttons](/reference/blocks/#copybutton): A button that copies a field or a text of the layout, and shows the value to copy by hand where the browser refuses the clipboard.
+- [Menus](/reference/blocks/#menu): A button that opens a list of links and actions, a sheet on a phone, each action asking as its own button would.
+- [Banners](/reference/blocks/#banner): A coloured message across the page, such as a notice that payments are tests.
+- [Address notices](/reference/blocks/#address-notices): A one-time banner for someone who comes back to a page with a query parameter, such as from a payment, which then leaves the address so a reload does not show it again.
+- [Links to server pages and other apps](/reference/blocks/#link): A `Link` loads a page the server serves outside the app, such as `/start`, in the same tab, and opens another app's links, such as an editor's `editor://` install link, once the config declares its scheme.
+- [Reading the address without drawing it](/reference/layouts/#reading-the-address-without-drawing-it): A page reads values from its address, such as which app a link is about or a sign-in token, in its reads, forms, links and conditions, without showing them.
+- [Editing a field in place](/reference/blocks/#editfield): A block edits one field of the record around it and saves at once, such as each file's verdict as buttons on a review page, following its change rules and moving on to the next file.
+- [Connecting another site anywhere](/reference/blocks/#connect): A Connect button, such as for installing an app on a code host, works on a record page and in a dialog as well as on a create page.
+- [Tabs on a record page's blocks](/reference/blocks/#tabs-and-tab): A block tree on a record page holds tabs, their tab in a parameter of the record's address they name.
+- [Tooltips](/reference/blocks/#box-row-column-and-text): A `Text` or a `Link` takes a `title`, a hover hint with the record's values in it, such as what a plan costs beside an Upgrade link.
+- [Refresh](/reference/blocks/#refresh): Part of a page reads its records again every few seconds while a condition holds, such as while a deploy runs, and stops once it no longer does.
+- [Refresh until it holds](/reference/blocks/#refresh): Part of a page reads again until a condition holds or a set number of tries ran out, such as waiting for a payment's confirmation after a checkout, and then says what to do.
+- [A failed read in your words](/reference/dialogs/#outside-a-dialog): A part that reads from a function says in the app's own sentence that it could not read, over what the server said.
+- [A read that loads in your words](/reference/dialogs/#outside-a-dialog): A part that reads from a function can say Loading… in the app's words while it reads, and show a refusal as the server's words alone.
+- [Moments in the reader's time zone](/reference/layouts/#paths-and-scopes): A form's starting value or a link can hold today's date and time, or a record's moment, as the reader's own clock reads it, such as a snapshot's name.
+- [Starting again beside the links](/reference/blocks/#answered): A form's answer can place its button to start again wherever it likes, such as beside a link back to the app.
+- [Preformatted text](/reference/blocks/#box-row-column-and-text): A text can keep its spaces and lines as printed, such as a step's output, without a Copy button.
+- [A form opened from a link](/reference/blocks/#open-and-close): A page can open a form in place of a link, such as "Change address", which Cancel or Save closes back to the link.
+- [A link that gives way to its form](/reference/blocks/#open-and-close): The link that opens a form can be a plain button that says nothing of being open, when it gives way to the form it opens.
+- [A live log in a box of its own](/reference/blocks/#logstream): A followed log can scroll in a box of its own that keeps to its newest line, unless the reader scrolls up.
+- [Log lines with their time and step](/reference/blocks/#logstream): A followed log can show each line's time and step in grey before what it says.
+- [A log headed as a part of its own](/reference/blocks/#logstream): A followed log can take a level-2 title and give its box a name of its own, such as a build's Log.
+- [A log while it runs](/reference/blocks/#logstream): A followed log can say so under its lines until it ends, and its function can word a log that ended empty, such as one no longer kept.
+- [A log that fails in a line](/reference/blocks/#logstream): A followed log whose read fails can say only what the server said, in a red line, under the lines it read or in their place.
+- [Progress as a percentage](/reference/blocks/#progress): A progress bar can say how far it is as `81%` rather than `81 / 100`.
+- [A bar that failed](/reference/blocks/#progress): A progress bar turns red while a condition says what it measures failed, such as a move that stopped.
+- [A bar named apart from its text](/reference/blocks/#progress): A progress bar can show one text over it, such as a move's phase, while a screen reader hears it by another name, such as Move progress.
+- [A span of time in words](/reference/ui-config/#names-and-columns): A number of milliseconds can read as a person says it, such as a pause `for 1.8 s`.
+- [Seconds and decimal sizes](/reference/ui-config/#names-and-columns): A span of time can read in seconds alone, such as `125.0 s`, and a size in bytes in decimal units, such as `12 MB`.
+- [A span of time in a sentence](/reference/layouts/#field-values): A number in a line of text can read as milliseconds in seconds or a size in bytes, such as `Saving paused for 125.0 s`, without changing how its list shows it.
+- [An enum in words](/reference/blocks/#field): A field can show an enum's value as its label's words in place of its badge, such as a workspace's status on a card.
+- [Notes with a tooltip](/reference/blocks/#box-row-column-and-text): A box can be a note named in the app's words, with a tooltip saying what it means, such as a test-payments mark in the top bar.
+- [A refusal that stays](/reference/blocks/#forms-on-a-page): A page form can keep the server's refusal in view while the person corrects their answers, until they send again.
+- [A form in one row](/reference/blocks/#forms-on-a-page): A page form can lay out its inputs and its button in one row, such as NAME, a value and Save, and Ctrl or Cmd with Enter in a box of several lines sends it.
+- [Reads the page already holds](/reference/dialogs/#function-reads): A function read in a page's part draws at once from the same read the top bar made, its query filled the same way, with no spinner first.
+- [Moments in words](/reference/layouts/#paths-and-scopes): A form's starting value or a link can write a moment as `20 Dec, 14:02`, in the reader's time zone.
+- [A record page that reads again](/reference/ui-config/#arranging-the-record-page): A view's own record page holds a `Refresh` around its blocks, so the record and what its main column shows read again every few seconds while a condition on the record holds.
+- [Log streams](/reference/blocks/#logstream): A log an API function serves, such as a build's output, followed line by line by a cursor until the function says it ended.
 - [Diff block](/reference/blocks/#diff): A `Diff` block shows a unified patch the record holds, side by side on wide screens and in one column on a phone; it shows stored patches and does not compute them. Inside a related list it draws its records, such as review comments, under the lines they name.
 - [Image block](/reference/blocks/#image): A picture one of the app's API functions draws for the reader, such as a system map, at the size and theme the client asks, refreshed on a timer; a client that draws no images shows its alt text, or nothing.
 - [Chart block](/reference/blocks/#chart): Counts, sums or averages by value or by date, as bars, lines or a donut, and over time split by a second field.
@@ -39,5 +83,25 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Buttons and forms](/reference/blocks/#behaviour): Buttons for named actions, and create or edit forms in a dialog.
 - [Settings block](/reference/blocks/#settings): Each person's own settings from a resource with one record per person, saved as they change, with defaults until the first save.
 - [Users block](/reference/blocks/#users): User management on any page: find users, set roles, block them and invite by email.
-- [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a dialog's form, an action's runs and a read's progress by name, and a change of that state draws again only the blocks that name it.
-- [Named trees](/reference/layouts/#named-trees): A piece of your own made of blocks, such as a due badge, declared once with its props and used on pages, record pages and dialogs like a block, checked where it sits as the server starts.
+- [Lists without rules](/reference/blocks/#cardrow): A card row drawn as a list can part its lines by space alone, or draw a rule only above the lines a condition picks.
+- [What a form made, and where](/reference/blocks/#form): A page form's screen after can link each record it made with the record it is about, such as each operation and the host it runs on.
+- [Records the server works out](/reference/blocks/#form): A page form that makes a record for each item picked can have an API function work out each record's fields from the item and the answers, in one call.
+- [Menus in groups](/reference/blocks/#menu): A menu's links and actions can be parted into groups by lines, such as chat apps, editors and the menu's own settings.
+- [Logos in the text colour](/reference/blocks/#link): A link's or an action's one-colour logo can be drawn in the text's colour, so it follows dark mode.
+- [Wordmark links](/reference/blocks/#link): A link can show another app's wordmark alone, its name there for screen readers.
+- [Links that load in full](/reference/blocks/#link): A link to a page of the app can load it in full, as a new visit, instead of opening it in place.
+- [Corner notices](/reference/blocks/#banner): A notice for a page opened back from a payment can pass in the corner like a toast, spin while its reads wait, close with its ×, and go by itself once settled.
+- [Choices the page holds alone](/reference/layouts/#page-parameters): A page's select can change what the page shows without writing its choice into the address.
+- [Pages in their address's organization](/reference/blocks/#page): A page opened from a link that names an organization, such as an app's Upgrade link, works in it at once, or says it is not one of the person's.
+- [Rows as a table](/reference/blocks/#datatable-and-datacolumn): A function's rows, or any list on a page, can be drawn as a real table, with each row's own actions.
+- [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a form's state, an action's runs and a read's progress by name, such as a button held until its form is filled, and a change of that state draws again only the blocks that name it.
+- [Reads that show nothing first](/reference/dialogs/#function-reads): A function read can draw nothing while it first reads, and other blocks wait on it with `NOT @read.<name>.loading`.
+- [Boxes marked current, read as one line](/reference/blocks/#box-row-column-and-text): A tile can be marked as the current one, and a drawing of several texts read out as one sentence.
+- [More of the app's state in blocks](/reference/state/): Conditions compare two paths of the scope, read whether a secret holds text, a read's refusal, a reveal and a dialog button's run, and an action's disable rules read the scope.
+- [Steps of a piece of work](/reference/blocks/#progresssteps): A page can show the steps of a longer piece of work, each done, running, failed or waiting, read out as they change.
+- [Plain menus](/reference/blocks/#menu): A menu's button can go without its chevron, and a short menu can open beside it on a phone instead of as a sheet.
+- [Every text follows state](/reference/state/#text-that-follows-state): Every text a block shows, such as a button's label or a card's title, can say one thing while an action runs and another after.
+- [Copy buttons named in full](/reference/blocks/#copybutton): A short Copy button can tell a screen reader what it copies.
+- [Copy and reveal in the app's words](/reference/blocks/#copybutton): A copy button can say Copied and a refused copy in the app's own words, keeping its screen-reader name, and a reveal its busy word, such as Revealing.
+- [Forms read out as they answer](/reference/blocks/#form): A form's answer can be read out by a screen reader as it replaces the form, and a choice of cards can be a group named by its legend.
+- [Forms that go for one answer and stay for another](/reference/blocks/#form): A form can open what it made for one answer and stay with an alert for another, send a kept file only for some answers, and a connection already made can show its fields at once and read again on the way back.

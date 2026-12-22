@@ -2,7 +2,7 @@ import type { JsonValue } from './model'
 import { isRef } from './refs'
 
 /**
- * A field named inside free-form data, such as a custom component's props: `{ $field: 'status' }`, or a path through
+ * A field named inside free-form data, such as a frame element's props: `{ $field: 'status' }`, or a path through
  * relations (`plan.name`) on a page. Marked, so that the walker leaving out hidden fields finds it wherever it is.
  */
 export type FieldRefValue = {
@@ -10,7 +10,7 @@ export type FieldRefValue = {
   readonly $field: string
 }
 
-/** A field reference for a layout's custom component props, such as `<UsageChart field={fieldRef('total')} />`. */
+/** A field reference for a frame element's props, such as `<OrderMap by={fieldRef('region')} />`. */
 export const fieldRef = (path: string): FieldRefValue => ({ $field: path })
 
 export const isFieldRef = (value: unknown): value is FieldRefValue =>
@@ -26,7 +26,7 @@ export const markFieldRefs = (value: unknown): JsonValue => {
   return value as JsonValue
 }
 
-/** Props as a custom component gets them: every field reference as its field's name. */
+/** Props as a frame element gets them: every field reference as its field's name. */
 export const unmarkFieldRefs = <T>(value: T): T => {
   if (isFieldRef(value)) return value.$field as T
   if (Array.isArray(value)) return value.map(unmarkFieldRefs) as T

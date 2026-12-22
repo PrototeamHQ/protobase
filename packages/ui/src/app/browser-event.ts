@@ -2,17 +2,20 @@ import type { ErrorEvent, EventHint } from '@sentry/browser'
 import { FailedCall, isSessionEnded } from '@protobase/client'
 import { redactSecrets } from '@protobase/schema/internal'
 
-/** What the error tracker's SDK collects in the first place: no user, cookies, headers, bodies, URL queries or local variables. */
-export const browserDataCollection = {
+/**
+ * What the error tracker's SDK collects in the first place: no user, cookies, headers, bodies or local variables, and
+ * no URL query parameters unless the app keeps them (`urlQueries`).
+ */
+export const browserDataCollection = (urlQueries: boolean) => ({
   userInfo: false,
   cookies: false,
   httpHeaders: false,
   httpBodies: [],
-  urlQueryParams: false,
+  urlQueryParams: urlQueries,
   stackFrameVariables: false,
   graphQL: { document: false, variables: false },
   genAI: { inputs: false, outputs: false },
-}
+})
 
 // The keys whose value is a URL: the request's, and a breadcrumb's fetch or navigation
 const urlKey = /^(url|from|to)$/
@@ -36,13 +39,15 @@ const withFailedCall = (event: ErrorEvent, error: unknown): ErrorEvent => (error
 /**
  * What the admin app's error report sends: nothing for a session that ended; otherwise the event with a failed call's
  * method and path, without its credentials (see `redactSecrets`), without the request's cookies, body and query string,
- * and with the query and fragment of its URL fields (the request's, and a breadcrumb's `url`, `from` and `to`) dropped.
+ * and with every URL's query and fragment dropped unless the app keeps them (`urlQueries`), which `redactSecrets` then
+ * still filters by name.
  */
-export const browserEvent = (event: ErrorEvent, hint: EventHint): ErrorEvent | null => {
+export const browserEvent = (event: ErrorEvent, hint: EventHint, urlQueries: boolean): ErrorEvent | null => {
   // A session that ended asks the person to sign in again, no fault of the app's; another API's 401 is reported
   if (isSessionEnded(hint.originalException)) return null
-  const shown = withoutQueries(redactSecrets(withFailedCall(event, hint.originalException)), 0) as ErrorEvent
+  const scrubbed = redactSecrets(withFailedCall(event, hint.originalException))
+  const shown = (urlQueries ? scrubbed : withoutQueries(scrubbed, 0)) as ErrorEvent
   if (!shown.request) return shown
-  const { cookies: _cookies, data: _data, query_string: _query, ...request } = shown.request
-  return { ...shown, request }
+  const { cookies: _cookies, data: _data, query_string: query, ...request } = shown.request
+  return { ...shown, request: { ...request, ...(urlQueries && query !== undefined && { query_string: query }) } }
 }

@@ -116,11 +116,30 @@ const checkNode = (ctx: CheckContext, node: FilterExpr): CheckedFilter | undefin
     case 'related':
       ctx.errors.push(relatedRefused(node.span))
       return undefined
+    case 'reader':
+      return checkReader(ctx, node)
   }
 }
 
-export const checkAgainstModel = (model: ResourceModel, ast: FilterExpr, row?: ResourceModel) => {
-  const ctx: CheckContext = { model, errors: [], ...(row && { row }) }
+// Before anyone reads it, `field = @user.id` is checked as its field compared with some value: one the field can be
+// filtered by, with that operator. It stands as the field's presence, which reads the same column.
+const checkReader = (ctx: CheckContext, node: Extract<FilterExpr, { kind: 'reader' }>): CheckedFilter | undefined => {
+  if (!ctx.sampleReader) {
+    ctx.errors.push(filterError('unsupported', `@user.${node.name} is filled in from the session`, 'Only the API reads it, filling it in before it checks the filter', node.span))
+    return undefined
+  }
+  const field = resolveField(ctx, node.field, 'filterable')
+  if (!field) return undefined
+  const allowed = node.op === 'in' ? !isOpaque(field.type) : compareOps(field.type).includes(node.op)
+  if (!allowed) {
+    operatorError(ctx, `Operator "${node.op}" is not supported for ${field.type} fields`, 'Compare @user with a field of a type it can be compared with', node.span)
+    return undefined
+  }
+  return { kind: 'present', field, span: node.span }
+}
+
+export const checkAgainstModel = (model: ResourceModel, ast: FilterExpr, row?: ResourceModel, sampleReader?: boolean) => {
+  const ctx: CheckContext = { model, errors: [], ...(row && { row }), ...(sampleReader && { sampleReader }) }
   const filter = checkNode(ctx, ast)
   if (!filter || ctx.errors.length > 0) {
     return { ok: false, errors: [...ctx.errors].sort((a, b) => a.span.start - b.span.start) } as const

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { Action, CardRow, Chart, Field, Page, RecordCard, RecordCards, Show, Stat, Table } from './blocks'
-import { component } from './component'
+import { Action, Card, CardRow, Chart, Field, Page, Progress, RecordCard, RecordCards, Show, Stat, Table } from './blocks'
+import { Box, Text } from './elements'
+import { ProgressSteps } from './progress-steps'
+import { FunctionData, Input } from './form-inputs'
+import { Form } from './page-form'
+import { customElement as component } from './testing/custom-element'
 import { compileReadPlan } from './compile-read-plan'
 import { elementAt } from './element-at'
-import { RecordsIterator, ReferenceArrayField, ReferenceField, ReferenceManyField } from './list-blocks'
+import { RecordRepeater, LinkedRecords, LinkedRecord, RelatedList } from './list-blocks'
 import { TextField } from './inline-fields'
 import { field, model, nested } from './testing/models'
 import type { LayoutNode } from './node'
@@ -31,13 +35,40 @@ describe('compileReadPlan', () => {
     ])
   })
 
+  it("plans a tree that starts in a row of a read, as a page action's dialog does, the same as one that starts in none", () => {
+    const tree = Page({ title: 'Task', children: RecordCard({ resource: 'tasks', recordKey: '1', children: [Field({ source: 'title' }), RelatedList({ reference: 'task_claims', target: 'task_id', children: RecordRepeater({ children: Field({ source: 'claimed_at' }) }) })] }) })
+    const inRow = compileReadPlan(tree, { models, item: true })
+    expect(inRow.problems).toEqual([])
+    expect(inRow.plan.reads.map((read) => read.fields)).toEqual(plan(tree).plan.reads.map((read) => read.fields))
+    expect(inRow.plan.reads[0]!.fields).toEqual(['id', 'title'])
+  })
+
+  it("reads the fields of a Progress's failed state, a Box marked current, a text line's condition and a ProgressSteps", () => {
+    const card = (child: LayoutNode) => reads(Page({ title: 'Task', children: RecordCard({ resource: 'tasks', recordKey: '1', children: child }) }))[0]!.fields
+    expect(card(Progress({ value: 'owner_id', failed: "status = 'failed'" }))).toEqual(['id', 'owner_id', 'status'])
+    expect(card(Box({ current: "status = 'open'", children: Text({ children: 'x' }) }))).toEqual(['id', 'status'])
+    expect(card(Card({ title: [{ when: "status = 'open'", text: 'Open' }, { text: 'Done' }], children: Text({ children: 'x' }) }))).toEqual(['id', 'status'])
+    expect(card(ProgressSteps({ source: 'waits' }))).toEqual(['id', 'waits'])
+    // What holds a form and its inputs, and what it leaves out, reads the record around it too
+    const input = Input({ name: 'note', label: 'Note', disabled: "title = 'x'" })
+    expect(card(Form({ call: 'move', submit: 'Move', submitDisabled: "status = 'open' OR @form.note = 'x'", children: input }))).toEqual(['id', 'status', 'title'])
+    expect(card(Form({ call: 'move', submit: 'Move', body: { note: '{{@form.note}}' }, leaveOut: { note: 'owner_id = 1' }, children: Input({ name: 'note', label: 'Note' }) }))).toEqual(['id', 'owner_id'])
+    // Another block's prop of such a name is text, whose fields are read as any text's
+    expect(card(FunctionData({ name: 'moves', function: 'moves', failed: [{ text: 'Could not read the moves of {{title}}' }] }))).toEqual(['id', 'title'])
+  })
+
+  it("reads what a CardRow's rules read of each of its lines' records", () => {
+    const tree = Page({ title: 'Tasks', children: CardRow({ resource: 'tasks', layout: 'list', rules: "status != 'waiting'", children: Field({ source: 'title' }) }) })
+    expect(reads(tree)[0]!.fields).toEqual(['id', 'status', 'title'])
+  })
+
   it('derives the fields each read draws in its scope, its key included', () => {
     const tree = Page({ title: 'Tasks', children: [openTasks(Field({ source: 'title' }), TextField({ source: 'status', emptyText: 'Owner {{owner_id}}' }))] })
     expect(reads(tree)[0]!.fields).toEqual(['id', 'owner_id', 'status', 'title'])
   })
 
-  it('ties a ReferenceManyField under a list to it with related() and reads perPage per record', () => {
-    const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: Field({ source: 'claimed_at' }) }) }))] })
+  it('ties a RelatedList under a list to it with related() and reads perPage per record', () => {
+    const tree = Page({ title: 'Tasks', children: [openTasks(RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordRepeater({ children: Field({ source: 'claimed_at' }) }) }))] })
     expect(reads(tree)[1]).toEqual({
       block: '/children/0/children/0',
       kind: 'list',
@@ -53,7 +84,7 @@ describe('compileReadPlan', () => {
   })
 
   it('reads every record with no page anywhere when complete, as a document draws them all', () => {
-    const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: Field({ source: 'claimed_at' }) }) }))] })
+    const tree = Page({ title: 'Tasks', children: [openTasks(RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordRepeater({ children: Field({ source: 'claimed_at' }) }) }))] })
     const [tasks, claims] = compileReadPlan(tree, { models, complete: true }).plan.reads
     expect(tasks).not.toHaveProperty('pageSize')
     expect(claims).toMatchObject({ kind: 'list', filter: `related(task_id, tasks.id, (status = "open"))` })
@@ -62,8 +93,8 @@ describe('compileReadPlan', () => {
   })
 
   it('reads every record of a complete list of one per page, and of the list inside it', () => {
-    const steps = ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', children: RecordsIterator({ children: Field({ source: 'name' }) }) })
-    const claims = ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 1, children: RecordsIterator({ children: steps }) })
+    const steps = RelatedList({ reference: 'claim_steps', target: 'claim_id', children: RecordRepeater({ children: Field({ source: 'name' }) }) })
+    const claims = RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 1, children: RecordRepeater({ children: steps }) })
     const plan = compileReadPlan(claims, { models, root: 'tasks', complete: true }).plan
     expect(plan.reads.map((read) => read.resource)).toEqual(['task_claims', 'claim_steps'])
     for (const read of plan.reads) expect(read).not.toHaveProperty('pageSize')
@@ -71,13 +102,13 @@ describe('compileReadPlan', () => {
   })
 
   it('nests related() two levels deep, reading all the middle records of the outer ones', () => {
-    const steps = ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', children: RecordsIterator({ children: Field({ source: 'name' }) }) })
-    const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: steps }) }))] })
+    const steps = RelatedList({ reference: 'claim_steps', target: 'claim_id', children: RecordRepeater({ children: Field({ source: 'name' }) }) })
+    const tree = Page({ title: 'Tasks', children: [openTasks(RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordRepeater({ children: steps }) }))] })
     expect(reads(tree)[2]!.filter).toBe(`related(claim_id, task_claims.id, ${taskClaims})`)
   })
 
-  it('plans a ReferenceField by the key a record holds and a ReferenceArrayField by its list of keys', () => {
-    const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceField({ source: 'owner_id', reference: 'workers', children: Field({ source: 'name' }) }), ReferenceArrayField({ source: 'waits', reference: 'tasks', perPage: 3, children: RecordsIterator({ children: Field({ source: 'title' }) }) }))] })
+  it('plans a LinkedRecord by the key a record holds and a LinkedRecords by its list of keys', () => {
+    const tree = Page({ title: 'Tasks', children: [openTasks(LinkedRecord({ source: 'owner_id', reference: 'workers', children: Field({ source: 'name' }) }), LinkedRecords({ source: 'waits', reference: 'tasks', perPage: 3, children: RecordRepeater({ children: Field({ source: 'title' }) }) }))] })
     const [tasks, owner, waits] = reads(tree)
     expect(tasks!.fields).toEqual(['id', 'owner_id', 'waits'])
     expect(owner).toMatchObject({ resource: 'workers', filter: 'related(id, tasks.owner_id, (status = "open"), "id desc", 10)', pageSize: 10, fields: ['id', 'name'] })
@@ -87,8 +118,8 @@ describe('compileReadPlan', () => {
   })
 
   it('names the read a nested read splits on, and the path its value comes from', () => {
-    const steps = ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', children: RecordsIterator({ children: Field({ source: 'name' }) }) })
-    const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: steps }) }))] })
+    const steps = RelatedList({ reference: 'claim_steps', target: 'claim_id', children: RecordRepeater({ children: Field({ source: 'name' }) }) })
+    const tree = Page({ title: 'Tasks', children: [openTasks(RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordRepeater({ children: steps }) }))] })
     expect(reads(tree).map((read) => read.split)).toEqual([undefined, { field: 'task_id', source: 'this.id', parent: '/children/0' }, { field: 'claim_id', source: 'this.id', parent: '/children/0/children/0' }])
   })
 
@@ -147,7 +178,7 @@ describe('compileReadPlan', () => {
   })
 
   it('asks for ETags of a list an Action in it runs on, not of the record around the list', () => {
-    const claims = ReferenceManyField({ reference: 'task_claims', target: 'task_id', children: [Action({ name: 'approve' }), RecordsIterator({ children: Field({ source: 'claimed_at' }) })] })
+    const claims = RelatedList({ reference: 'task_claims', target: 'task_id', children: [Action({ name: 'approve' }), RecordRepeater({ children: Field({ source: 'claimed_at' }) })] })
     const [task, list] = reads(Page({ title: 'Task', children: [RecordCard({ resource: 'tasks', recordKey: '7', children: [Field({ source: 'title' }), claims] })] }))
     expect(task).toMatchObject({ etag: false })
     expect(list).toMatchObject({ resource: 'task_claims', etag: true })
@@ -208,11 +239,11 @@ describe('compileReadPlan', () => {
   })
 
   it('warns when the records around a nested list times its page are more than one read holds', () => {
-    const steps = ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', children: RecordsIterator({ children: Field({ source: 'name' }) }) })
-    const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: steps }) }))] })
+    const steps = RelatedList({ reference: 'claim_steps', target: 'claim_id', children: RecordRepeater({ children: Field({ source: 'name' }) }) })
+    const tree = Page({ title: 'Tasks', children: [openTasks(RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordRepeater({ children: steps }) }))] })
     const { plan: planned, warnings } = plan(tree)
     expect(planned.reads[2]).toMatchObject({ pageSize: 500, limitPer: { field: 'claim_id', count: 25 } })
-    expect(warnings).toEqual(['<ReferenceManyField reference="claim_steps">: 50 records around it × 25 each is more than the 500 records one read holds, so some may show fewer; lower its limit or the one around it'])
+    expect(warnings).toEqual(['<RelatedList reference="claim_steps">: 50 records around it × 25 each is more than the 500 records one read holds, so some may show fewer; lower its limit or the one around it'])
     expect(plan(Page({ title: 'Tasks', children: [openTasks(Field({ source: 'title' }))] })).warnings).toEqual([])
   })
 

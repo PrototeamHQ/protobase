@@ -8,9 +8,9 @@ describe('markdownHtml', () => {
     )
   })
 
-  it('shows raw HTML as text, inline and as a block', () => {
-    expect(markdownHtml('Hi <img src=x onerror="alert(1)"> there')).toBe('<p>Hi &lt;img src=x onerror=&quot;alert(1)&quot;&gt; there</p>\n')
-    expect(markdownHtml('<script>alert(1)</script>')).toBe('<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>')
+  it('keeps raw HTML as markup, inline and as a block, for the page to sanitise', () => {
+    expect(markdownHtml('Hi <b>there</b>')).toBe('<p>Hi <b>there</b></p>\n')
+    expect(markdownHtml('<table><tr><td>Cell</td></tr></table>')).toBe('<table><tr><td>Cell</td></tr></table>')
   })
 
   it('opens a link in a new tab without handing it the page', () => {

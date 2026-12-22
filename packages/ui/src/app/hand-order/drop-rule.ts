@@ -1,12 +1,12 @@
 import { arrayMove } from '@dnd-kit/sortable'
+import type { Client } from '@protobase/client'
+import type { KeyValue } from '@protobase/schema'
+import { text } from './messages'
 
 /** A record dropped while re-ranking: the records as the API gives them, in the order the drop leaves them, and its place among them, 0 the first. */
 export type Drop = { record: Record<string, unknown>; order: Record<string, unknown>[]; index: number }
 
-/**
- * Where a re-ranked record may land, a view's `drag.rule`: why `drop.record` may not be at `drop.index`, in the app's own
- * words, or nothing when it may.
- */
+/** Where a re-ranked record may land: why `drop.record` may not be at `drop.index`, or nothing when it may. */
 export type DropRule = (drop: Drop) => string | undefined
 
 /**
@@ -22,4 +22,19 @@ export const allowedDrop = (records: Record<string, unknown>[], from: number, to
     reason ??= refused
   }
   return { to: from, reason: reason! }
+}
+
+/** What a list's drop rule is asked: the dropped record's key, the keys of the list in its order before the drop, and the place it was dropped at, 0 the first. */
+export type RuleQuestion = { key: KeyValue | readonly KeyValue[]; keys: Array<KeyValue | readonly KeyValue[]>; index: number }
+
+/**
+ * Where the list's drop rule, the API function its `drag.rule` names, lets a record land: one call with the drop, whose
+ * answer is the place it may land at, the place it was dropped at or another, and why when another. An answer without a
+ * whole `index` in the list is refused.
+ */
+export const ruledPlace = async (client: Client, rule: string, question: RuleQuestion): Promise<{ index: number; reason?: string }> => {
+  const answer = await client.invoke<{ index?: unknown; reason?: unknown }>(rule, { method: 'POST', body: question })
+  const { index, reason } = answer ?? {}
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= question.keys.length) throw new Error(text('ruleAnsweredNowhere'))
+  return { index, ...(typeof reason === 'string' && { reason }) }
 }

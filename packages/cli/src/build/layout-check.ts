@@ -25,7 +25,7 @@ const what = (expression: ts.Expression): string | undefined => {
 }
 
 // The blocks whose children may be a function of the record each draws its children in
-const recordChildBlocks = new Set(['RecordCard', 'CardRow', 'ReferenceField', 'RecordsIterator'])
+const recordChildBlocks = new Set(['RecordCard', 'CardRow', 'LinkedRecord', 'RecordRepeater'])
 
 // The props that may be one arrow: a filter's or a condition's of the block's records, and a graph's `node`, of the
 // record each node draws in
@@ -56,14 +56,14 @@ export const layoutProblems = (code: string, file: string): string[] => {
   const visit = (node: ts.Node) => {
     if (ts.isJsxAttribute(node) && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
       const kind = isArrowProp(node) && isExpressionArrow(node.initializer.expression) ? undefined : what(node.initializer.expression)
-      if (kind) problems.push(`${at(node)}: <${elementName(node)} ${node.name.getText()}> is ${kind}; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, or a custom component for React code.`)
+      if (kind) problems.push(`${at(node)}: <${elementName(node)} ${node.name.getText()}> is ${kind}; layout props must be static data, a filter or condition may be one arrow of the builder, the node of a Graph one arrow of its record. Use <Action name="..."> for behaviour, a named tree() for a piece of your own, or a frame() element for a visual no block draws.`)
     }
     if (ts.isJsxExpression(node) && node.expression && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))) {
       const recordChild = ts.isJsxElement(node.parent) && recordChildBlocks.has(node.parent.openingElement.tagName.getText().replace(/<.*$/, '')) && isExpressionArrow(node.expression)
       const kind = recordChild ? undefined : what(node.expression)
       if (kind) problems.push(`${at(node)}: a child of <${ts.isJsxElement(node.parent) ? node.parent.openingElement.tagName.getText() : ''}> is ${kind}; layout children must be elements or text, or for a ${[...recordChildBlocks].join(', ')} one arrow of its record.`)
     }
-    if (isHookCall(node)) problems.push(`${at(node)}: ${(node as ts.CallExpression).expression.getText()}() is a hook; layouts have no state. Put stateful UI in a custom component.`)
+    if (isHookCall(node)) problems.push(`${at(node)}: ${(node as ts.CallExpression).expression.getText()}() is a hook; layouts have no state. Read state with @form, @action and @read in conditions and slots, or draw a visual of your own as a frame() element.`)
     ts.forEachChild(node, visit)
   }
   visit(source)

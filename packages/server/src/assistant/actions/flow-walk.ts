@@ -3,17 +3,23 @@ import type { DialogModel } from '@protobase/layout'
 import { walkDialog, type DialogRead, type DialogValues, type FailedRead, type WalkedDialog } from './dialog-walk'
 import type { ActionCatalog } from './tool-actions'
 
-type CallStep = Extract<FlowStep, { call: string }>
+type CallStep = Extract<FlowStep, { call: string }> | Extract<FlowStep, { switchOrganization: string }>
+type GoStep = Extract<FlowStep, { go: unknown }>
 
-/** A flow cut at its dialogs: the calls before the first, and each dialog with the calls its button runs, as the browser runs them. */
+/**
+ * A flow cut at its dialogs: the calls before the first, and each dialog with the calls its button runs, as the browser
+ * runs them, and the go step that ends it, if any.
+ */
 export const flowParts = (steps: readonly FlowStep[]) => {
   const lead: CallStep[] = []
-  const parts: Array<{ dialog: string; calls: CallStep[] }> = []
+  const parts: Array<{ dialog: string; calls: CallStep[]; when?: string }> = []
+  let go: GoStep | undefined
   for (const step of steps) {
-    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [] })
+    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [], ...(step.when !== undefined && { when: step.when }) })
+    else if ('go' in step) go = step
     else (parts.at(-1)?.calls ?? lead).push(step)
   }
-  return { lead, parts }
+  return { lead, parts, go }
 }
 
 /** The dialog `/api/meta` serves the caller on `resource`, which serves no flow without its dialogs. */

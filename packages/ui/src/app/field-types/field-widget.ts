@@ -16,8 +16,8 @@ export type FieldWidgetEditorProps<V = unknown, P = Record<string, JsonValue>> =
 }
 
 /**
- * A field type a plugin registers in `definePlugin({ fields: { rating: ... } })`, which a view chooses for a field with
- * `r.score.widget('rating', props)`: the storage types it shows (`of`), how it shows a value on record pages, cards and
+ * A field type the admin app brings, such as `members`, which a view chooses for a field with
+ * `r.members.widget('members', props)`: the storage types it shows (`of`), how it shows a value on record pages, cards and
  * page blocks (`display`), how it edits one on forms (`editor`; else the built-in input), in a table (`cell`; else
  * `display`) and in a sidebar row (`row`; else as plain text). On a field of another storage type, and when it throws, the field shows as it would without it.
  */

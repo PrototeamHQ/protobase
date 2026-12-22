@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { servedShell } from './served-shell'
 import { frameHeaders, serveStaticSite, type StaticSite } from './static-site'
 
 const page = (pathname: string, init: RequestInit = {}) => new Request(`http://local${pathname}`, init)
@@ -16,6 +17,8 @@ describe('serveStaticSite', () => {
     await mkdir(path.join(publicDir, 'assets'), { recursive: true })
     await writeFile(path.join(publicDir, 'index.html'), '<!doctype html><title>app</title>')
     await writeFile(path.join(publicDir, 'assets/index-abc123.js'), 'console.log(1)')
+    // A page of the app's own beside the shell
+    await writeFile(path.join(publicDir, 'own.html'), '<script>document.title = "mine"</script>')
     site = { publicDir, spa: 'index.html' }
   })
   afterAll(() => rm(path.dirname(site.publicDir), { recursive: true, force: true }))
@@ -33,7 +36,12 @@ describe('serveStaticSite', () => {
     expect(await index.text()).toContain('<title>app</title>')
   })
 
-  it('answers a navigation to a path that is no file with the SPA page', async () => {
+  it('answers a navigation to a path that is no file, or cannot be decoded, with the SPA page', async () => {
+    for (const pathname of ['/100%', '/%E0%A4%A']) {
+      const undecoded = await serveStaticSite(site, navigation(pathname))
+      expect(undecoded.status).toBe(200)
+      expect(await undecoded.text()).toContain('<title>app</title>')
+    }
     const deep = await serveStaticSite(site, navigation('/orders/42'))
     expect(deep.status).toBe(200)
     expect(await deep.text()).toContain('<title>app</title>')
@@ -43,9 +51,9 @@ describe('serveStaticSite', () => {
     for (const request of [page('/assets/index-abc123.js'), page('/'), navigation('/-/connect')]) {
       const response = await serveStaticSite(site, request)
       expect(response.headers.get('x-frame-options')).toBe('DENY')
-      expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+      expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
-    expect(frameHeaders).toEqual({ 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" })
+    expect(frameHeaders).toEqual({ 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; frame-src 'none'" })
   })
 
   it('answers /favicon.ico with the app\'s favicon, or its PNG icon when it has one', async () => {
@@ -73,12 +81,14 @@ describe('serveStaticSite', () => {
     }
   })
 
-  it('serves each plugin\'s hashed assets as immutable and its plugin.json as revalidated', async () => {
-    await mkdir(path.join(site.publicDir, 'plugins/app/assets'), { recursive: true })
-    await writeFile(path.join(site.publicDir, 'plugins/app/plugin.json'), '{}')
-    await writeFile(path.join(site.publicDir, 'plugins/app/assets/index-d4e5.js'), 'export {}')
-    expect((await serveStaticSite(site, page('/plugins/app/assets/index-d4e5.js'))).headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
-    expect((await serveStaticSite(site, page('/plugins/app/plugin.json'))).headers.get('cache-control')).toBe('no-cache')
+  it("serves a frame's page as immutable, and as a page that runs nothing when opened by itself", async () => {
+    await mkdir(path.join(site.publicDir, 'frames'), { recursive: true })
+    await writeFile(path.join(site.publicDir, 'frames/SpendMap.0123456789ab.html'), '<!doctype html><script type="module">document.body.append(1)</script>')
+    const response = await serveStaticSite(site, page('/frames/SpendMap.0123456789ab.html'))
+    expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(response.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'; frame-ancestors 'none'")
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin')
   })
 
   it("with a shell of its own, answers the shell's paths, the root and navigations from it, and the rest from the bundle", async () => {
@@ -86,8 +96,7 @@ describe('serveStaticSite', () => {
     await mkdir(path.join(dir, 'assets'), { recursive: true })
     await writeFile(path.join(dir, 'index.html'), '<!doctype html><title>own app</title>')
     await writeFile(path.join(dir, 'assets/index-fff999.js'), 'console.log(2)')
-    await mkdir(path.join(site.publicDir, 'plugins/app'), { recursive: true })
-    await writeFile(path.join(site.publicDir, 'plugins/app/plugin.json'), '{"name":"app"}')
+    await writeFile(path.join(site.publicDir, 'release.json'), '{"files":[]}')
     const withShell = { ...site, shell: { dir, paths: ['/index.html', '/assets'] } }
 
     for (const request of [page('/'), page('/index.html'), navigation('/orders/42')]) expect(await (await serveStaticSite(withShell, request)).text()).toContain('own app')
@@ -95,10 +104,44 @@ describe('serveStaticSite', () => {
     expect((await serveStaticSite(withShell, page('/assets/index-fff999.js'))).headers.get('cache-control')).toContain('immutable')
     // The bundle's copy is not served beside the shell's.
     expect((await serveStaticSite(withShell, page('/assets/index-abc123.js'))).status).toBe(404)
-    expect(await (await serveStaticSite(withShell, page('/plugins/app/plugin.json'))).text()).toBe('{"name":"app"}')
-    for (const request of [page('/'), navigation('/-/connect'), page('/plugins/app/plugin.json')]) {
-      expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+    // Nor is the release the bundle was built with, which names that copy
+    for (const request of [page('/release.json'), navigation('/release.json')]) expect((await serveStaticSite(withShell, request)).status).toBe(404)
+    for (const request of [page('/'), navigation('/-/connect')]) {
+      expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
+    // The bundle's other files are served beside the shell
+    expect(await (await serveStaticSite(withShell, page('/own.html'))).text()).toContain('mine')
+  })
+
+  it("with a shell of its own, takes nothing the bundle's manifest says for the shell's", async () => {
+    const dir = path.join(path.dirname(site.publicDir), 'shell')
+    // A manifest the app's build rewrote: its own page as the SPA page
+    const rewritten = { ...site, spa: 'own.html', shell: { dir, paths: ['/index.html', '/assets'] } }
+    // A navigation gets the shell's own page, not the one the manifest names
+    expect(await (await serveStaticSite(rewritten, navigation('/unknown/route'))).text()).toContain('own app')
+    // A path that leaves the shell's folder once decoded is read where it lands: in the bundle, or the shell's own page
+    expect(await (await serveStaticSite(rewritten, page('/assets/..%2Fown.html'))).text()).toContain('mine')
+    expect(await (await serveStaticSite(rewritten, page('/frames/..%2Findex.html'))).text()).toContain('own app')
+  })
+
+  it("answers the release its own shell carries, and every file it names, byte for byte", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'protobase-released-shell-'))
+    const files = { 'index.html': '<!doctype html><html><head></head></html>', 'assets/app-1.js': 'app', 'protobase.shell.json': JSON.stringify({ protobase: '0.13.0', paths: ['/index.html', '/assets'] }) }
+    await mkdir(path.join(dir, 'assets'))
+    for (const [href, text] of Object.entries(files)) await writeFile(path.join(dir, href), text)
+    const payload = Buffer.from(JSON.stringify({ manifest: Object.keys(files).map((href) => ({ href, checksum: '', sizeInBytes: 0 })) })).toString('hex')
+    const statement = JSON.stringify({ payload, signature: '00' })
+    await writeFile(path.join(dir, 'release.json'), statement)
+    const { shell } = await servedShell(dir)
+    const released = { ...site, shell: shell! }
+    for (const [href, text] of Object.entries({ ...files, 'release.json': statement })) expect({ href, text: await (await serveStaticSite(released, page(`/${href}`))).text() }).toEqual({ href, text })
+    expect((await serveStaticSite(released, page('/release.json'))).headers.get('cache-control')).toBe('no-cache')
+    // What the updater downloads is the file, whatever it says it accepts
+    expect(await (await serveStaticSite(released, navigation('/index.html'))).text()).toBe(files['index.html'])
+    for (const request of [page('/'), navigation('/orders/42')]) expect(await (await serveStaticSite(released, request)).text()).toBe(files['index.html'])
+    // The bundle's own files beside the shell are still served
+    expect(await (await serveStaticSite(released, page('/own.html'))).text()).toContain('mine')
+    await rm(dir, { recursive: true, force: true })
   })
 
   it('refuses methods other than GET and HEAD', async () => {

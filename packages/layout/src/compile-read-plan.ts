@@ -1,9 +1,10 @@
 import type { ResourceModel } from '@protobase/schema'
 import { isScopeField } from './check-condition'
+import { shownFileFields } from './shown-file'
 import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import { blockDrafts, type BlockDrafts } from './plan-block'
 import { finalRead, reads, type Draft, type PlanContext, type Rows } from './plan-draft'
-import { changesRecord, conditionPaths, readScopeFields, readTextFields } from './plan-fields'
+import { changesRecord, conditionPaths, readRowRuleFields, readScopeFields, readTextFields } from './plan-fields'
 import { pageInputs } from './page-params'
 import { pointerOf } from './element-at'
 import { newSlots } from './plan-slots'
@@ -20,6 +21,10 @@ export type ReadPlanInput = {
   root?: string
   /** Each read holds every record it finds, its block's `perPage` or `limit` aside, as a document draws them all. */
   complete?: boolean
+  /** The reads around the tree, such as the shell's, that `@data.<name>` reads. */
+  data?: readonly string[]
+  /** The tree sits in a row no model describes, such as a dialog a page's action opens on a row of a function's answer. */
+  item?: boolean
 }
 
 const elementsOf = (value: LayoutValue): LayoutNode[] => {
@@ -29,7 +34,7 @@ const elementsOf = (value: LayoutValue): LayoutNode[] => {
 
 // The read holding the record an element pushes: its own, the row its `select` chose, or one of the list around it
 const pushedRead = (node: LayoutNode, made: BlockDrafts, scope: Scope, list: Draft | undefined) => {
-  if (node.type === 'RecordsIterator') return scope.list?.items ? undefined : list
+  if (node.type === 'RecordRepeater' || node.type === 'DataColumn' || node.type === 'ShownFile') return scope.list?.items ? undefined : list
   return made.chosen ?? made.own
 }
 
@@ -61,7 +66,7 @@ const functionRead = (node: LayoutNode, block: string): FunctionRead => ({
  * problems that keep a block from being planned and the warnings of reads that may hold fewer records than drawn. A `{{path}}` of a record around a block becomes a `related()` term
  * carrying the read of that record; the fields each read asks for are those drawn in its scope.
  */
-export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: ReadPlanInput): { plan: ReadPlan; problems: string[]; warnings: string[] } => {
+export const compileReadPlan = (tree: LayoutNode, { models, root, complete, data, item = false }: ReadPlanInput): { plan: ReadPlan; problems: string[]; warnings: string[] } => {
   const context: PlanContext = { models, params: new Set(pageInputs(tree).keys()), slots: newSlots(), problems: [], warnings: [], ...(complete && { complete }) }
   const drafts: Array<{ draft: Draft; at: string }> = []
   const counts = new Map<string, Draft>()
@@ -88,6 +93,8 @@ export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: Re
     readScopeFields(node, scope, rows, context)
     countsOf(node, scope, pointer)
     drawList(node, list)
+    // A shown file reads its file, name, detail and what `next` compares from the list's records
+    if (list?.fields) for (const name of shownFileFields(node)) list.fields.add(name)
     drawNotes(node, list)
     const nearest = rows.at(-1)
     // An Action in a list runs on each of its records, so the list's read asks for their ETags
@@ -99,6 +106,7 @@ export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: Re
     const pushed = inner.stack.length > scope.stack.length
     const innerRows = pushed ? [...rows, pushedRead(node, made, scope, list)] : rows
     const innerList = pushed ? undefined : inner.list !== scope.list ? made.own : list
+    readRowRuleFields(node, inner, innerRows, context)
     const walk = (child: LayoutChild, childScope: Scope, childRows: Rows, childList: Draft | undefined, childPointer: string, place: string) => {
       // A text child's `{{path}}`s read the records around it, as a prop's do
       if (typeof child !== 'string') visit(child, childScope, childRows, childList, childPointer, place)
@@ -116,7 +124,8 @@ export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: Re
     node.fallback?.forEach((child, index) => walk(child, scope, rows, list, pointerOf(pointer, 'fallback', index), typeof child === 'string' ? at : `${at} fallback={${label(child)}}`))
   }
 
-  visit(tree, treeScope(tree, root), [], undefined, '', label(tree))
+  // The rows go with the scope's stack, one per frame: a dialog on a row of a read starts in that row, which it reads none of
+  visit(tree, treeScope(tree, root, data, item), item ? [undefined] : [], undefined, '', label(tree))
   const planned = [...drafts.map(({ draft, at }) => finalRead(draft, context, at)), ...[...counts.values()].map((draft) => finalRead(draft, context, label(tree)))]
   return { plan: { reads: planned, ...(functions.length > 0 && { functions }), outside }, problems: context.problems, warnings: context.warnings }
 }

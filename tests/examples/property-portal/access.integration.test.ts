@@ -7,6 +7,7 @@ import * as config from '../../apps/property-portal/config'
 import { roles } from '../../apps/property-portal/config/roles'
 import { createDb } from '../../apps/property-portal/db/kysely'
 import { databaseSeeded } from './seeded'
+import { functions } from './functions'
 
 const seeded = await databaseSeeded()
 const db = createDb(4)
@@ -14,7 +15,7 @@ afterAll(async () => { await db.destroy() })
 
 const secret = new TextEncoder().encode('property-portal-access-test-secret-1234')
 const { resources, views, pages } = configExports(config)
-const app = createAdmin({ resources, views, pages, db, files: { secret: 'property-portal-files-test', sharp }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
+const app = createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
 
 // The seeded demo members (seed/builders/member.ts), and a visitor, who sends no token.
 const members = { anna: 'seed-anna', bram: 'seed-bram' } as const
@@ -37,6 +38,21 @@ const firstId = async (table: string, userId: string) =>
   (await sql<{ id: string }>`select id::text as id from ${sql.table(table)} where user_id = ${userId} order by id limit 1`.execute(db)).rows[0]!.id
 
 const ownTables = [['notes', 'members.notes'], ['favorites', 'members.favorites'], ['saved_searches', 'members.saved_searches'], ['alerts', 'members.alerts']] as const
+
+describe.skipIf(!seeded)("a listing's favorite for the member reading it", () => {
+  it("says which listings are the reader's favorites, and remove-favorite takes one off theirs alone", async () => {
+    const saved = (await sql<{ id: string }>`select listing_id::text as id from members.favorites where user_id = ${members.anna} order by id limit 1`.execute(db)).rows[0]!.id
+    const bramSaved = async () => Number((await sql<{ n: string }>`select count(*)::text as n from members.favorites where user_id = ${members.bram} and listing_id = ${saved}::bigint`.execute(db)).rows[0]!.n)
+    const bramBefore = await bramSaved()
+    expect((await call('anna', `/listings/${saved}?fields=id,is_favorite`)).json).toMatchObject({ is_favorite: true })
+    expect((await call('bram', `/listings/${saved}?fields=id,is_favorite`)).json).toMatchObject({ is_favorite: bramBefore > 0 })
+    expect((await call('anna', '/api/functions/remove-favorite', { method: 'POST', body: { listing_id: saved } })).status).toBe(200)
+    expect((await call('anna', `/listings/${saved}?fields=id,is_favorite`)).json).toMatchObject({ is_favorite: false })
+    expect(await bramSaved()).toBe(bramBefore)
+    expect((await call('anna', '/favorites', { method: 'POST', body: { listing_id: saved } })).status).toBe(201)
+    expect((await call('anna', `/listings/${saved}?fields=id,is_favorite`)).json).toMatchObject({ is_favorite: true })
+  })
+})
 
 describe.skipIf(!seeded)('a member\'s own data through the API', () => {
   it.each(ownTables)('lists only the asking member\'s %s, all of them', async (resource, table) => {

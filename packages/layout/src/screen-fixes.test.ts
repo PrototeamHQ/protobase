@@ -5,7 +5,7 @@ import { CardTitle } from './card-blocks'
 import { cardTreeFields, cardTreeFindings } from './card-tree'
 import { Text } from './elements'
 import { ListFilters, ListPage, ListSearch, ListTable } from './list-page-blocks'
-import { ReferenceManyField } from './list-blocks'
+import { RelatedList } from './list-blocks'
 import { RecordMain, RecordPage, Timestamps } from './record-page-blocks'
 import { renderText } from './text/render-text'
 import { field, model } from './testing/models'
@@ -29,7 +29,7 @@ describe('cards, their batches and the screens as text', () => {
   })
 
   it("batch a list in a Show's fallback, and tie a count by a boolean", () => {
-    const tree = Show({ when: 'state = "open"', fallback: ReferenceManyField({ reference: 'notes', target: 'ticket_id', perPage: 3 }), children: Text({ children: 'x' }) })
+    const tree = Show({ when: 'state = "open"', fallback: RelatedList({ reference: 'notes', target: 'ticket_id', perPage: 3 }), children: Text({ children: 'x' }) })
     expect(pageBatches(tree, models).map((batch) => batch.block)).toEqual(['/props/fallback'])
     expect(batchValues({ kind: 'count', block: '', resource: 'notes', by: 'ticket_id', source: 'flag' }, [{ flag: false }, { flag: true }])).toEqual([false, true])
   })

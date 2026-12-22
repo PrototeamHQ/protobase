@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card, Field, Image, Link, Progress, Show, Switch, Match } from './blocks'
 import { cardText, cardTreeFields, cardTreeFindings, pruneCardTree } from './card-tree'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { Box, Column, Row, Text } from './elements'
 import { ChipField, DateRangeField } from './inline-fields'
 import { field, model } from './testing/models'
@@ -44,7 +44,7 @@ describe('cardTreeFindings', () => {
 
   it('refuses a block that does not fit a card, naming those that do', () => {
     const Avatar = component<{ source: string }>('Avatar')
-    expect(findings(Card({ children: Field({ source: 'title' }) })).problems[0]).toMatch(/^<Card>: <Card> does not fit a card, which holds only <Field>, <TextField>, .* <Action>, <CardTitle>, .* <CardDots>, <ReferenceManyField>, <ReferenceArrayField>, <RecordsIterator>, <Stat> and text$/)
+    expect(findings(Card({ children: Field({ source: 'title' }) })).problems[0]).toMatch(/^<Card>: <Card> does not fit a card, which holds only <Field>, <TextField>, .* <Action>, <CardTitle>, .* <CardDots>, <RelatedList>, <LinkedRecords>, <RecordRepeater>, <Stat> and text$/)
     expect(findings(Row({ children: Avatar({ source: 'title' }) })).problems[0]).toMatch(/^<Row> › <Avatar source="title">: <Avatar> does not fit a card/)
   })
 

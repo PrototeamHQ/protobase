@@ -65,10 +65,10 @@ export const datedTie = (model: ResourceModel, by: string) => ['date', 'timestam
 const batchOf = (node: LayoutNode, block: string, models: Readonly<Record<string, ResourceModel>>): PageBatch | undefined => {
   if (node.custom) return
   const { props } = node
-  if (node.type === 'ReferenceManyField' || node.type === 'ReferenceArrayField') {
+  if (node.type === 'RelatedList' || node.type === 'LinkedRecords') {
     const model = models[String(props.reference)]
     if (!model) return
-    const many = node.type === 'ReferenceManyField'
+    const many = node.type === 'RelatedList'
     const by = many ? String(props.target) : model.primaryKey[0]!
     // A source of a record further out, such as `../id`, is no value of the page's records: the block reads by itself
     const source = ownName(text(props.source) ?? (many ? defaultSource : ''))

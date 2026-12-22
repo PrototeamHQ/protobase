@@ -5,7 +5,7 @@ description: Build, check and ship a Protobase admin app on Postgres (data.ts, u
 
 # Protobase
 
-Protobase is a config-driven admin on an existing Postgres database. `config/index.ts` exports the resources, `config/<resource>/data.ts` describes a table and `ui.ts` its views, `functions/` holds the app's API functions, and `protobase.config.ts` in the project root describes the rest of the app as one object of data (sign-in, jobs, files, the API's settings), whose code Protobase finds by its path, such as `jobs/<name>.ts`. The app's own React code (components, field types, actions) is a plugin in `protobase.ui.tsx`.
+Protobase is a config-driven admin on an existing Postgres database. `config/index.ts` exports the resources, `config/<resource>/data.ts` describes a table and `ui.ts` its views, `functions/` holds the app's API functions, and `protobase.config.ts` in the project root describes the rest of the app as one object of data (sign-in, jobs, files, the API's settings), whose code Protobase finds by its path, such as `jobs/<name>.ts`. An app ships no code to the browser: the admin app draws every app from its config.
 
 Run the CLI as the project does: `npx protobase <command>`, or `bun run protobase <command>`. These pages describe the Protobase version installed in the project.
 
@@ -33,7 +33,6 @@ A project moved from Supabase with `protobase import supabase` has what the impo
 
 - Records live at the framework's standard addresses and API; give a resource another look through its views, layouts or a plugin, not a page with routes of its own.
 - A `.filterable()` or `.sortable()` field, a search and an owner column need an index; doctor fails without one.
-- Plugins keep working as Protobase moves on; the bundle is built again for a new minor version below 1.0.
 - Check the `@protobase` package versions before trusting an example: below 1.0 a minor version may change the config.
 
 ## When you need more
@@ -49,11 +48,11 @@ Guides:
 - When building a page from layouts and blocks → read [Your first composed page](references/guides/first-composed-page.md)
 - When giving customers a page for their plan, cards and invoices → read [A billing page](references/guides/billing-page.md)
 - When adding endpoints of your own beside the REST API → read [Your own API functions](references/guides/api-functions.md)
-- When writing React code of your own → read [Your first plugin](references/guides/first-plugin.md)
+- When writing a server plugin that adds a page and a reader field to any app → read [Your first plugin](references/guides/first-plugin.md)
 - When changing colors, corners or font → read [Theming an app](references/guides/theme-an-app.md)
-- When showing or editing a field your own way → read [Adding a field type](references/guides/field-type.md)
-- When drawing the cards of a list yourself → read [A custom record card](references/guides/record-card.md)
-- When a project built its UI into the admin app and must move to the plugin build → read [Moving onto the plugin build](references/guides/plugin-build.md)
+- When showing or editing a field your own way, by a format, choices or a frame element → read [Showing a field your own way](references/guides/field-type.md)
+- When drawing the cards of a list from blocks of your own → read [A custom record card](references/guides/record-card.md)
+- When an app that had a `protobase.ui.tsx` or loaded client plugins moves to config and server code → read [Moving off client code](references/guides/plugin-build.md)
 - When showing another Protobase app's records → read [Showing another app's records](references/guides/remote-resources.md)
 - When letting users save a list as Excel or CSV → read [Exporting a list](references/guides/export-a-list.md)
 - When importing records from a spreadsheet → read [Importing records from a spreadsheet](references/guides/import-records.md)
@@ -70,7 +69,7 @@ Reference:
 - When setting the app's name, URL, secret, language, time zone or mobile build in the config → read [App options](references/reference/config/app.md)
 - When setting `auth` or `authenticate` in the config → read [Sign-in options](references/reference/config/sign-in.md)
 - When setting the API's keys, CORS, limits, write hooks, MCP tools or remote resources in the config → read [API options](references/reference/config/api.md)
-- When setting the assistant, maps or plugins in the config → read [Admin app options](references/reference/config/admin-app.md)
+- When setting the assistant, maps or link schemes in the config → read [Admin app options](references/reference/config/admin-app.md)
 - When setting `jobs`, `events`, `history`, `webhooks` or `notifications` in the config → read [Jobs and events options](references/reference/config/jobs-and-events.md)
 - When setting `files` in the config → read [Files options](references/reference/config/files.md)
 - When defining resources, fields, keys, relations, rollups, formulas, lookups and validation → read [Data config](references/reference/data-config.md)
@@ -106,13 +105,15 @@ Reference:
 - When setting roles, capabilities and row filters → read [Access](references/reference/access.md)
 - When configuring sign-in, tokens and the auth schema → read [Login with Better Auth](references/reference/auth.md)
 - When a script or integration calls the app's API as a person with a long-lived token, or turning `auth.personalAccessTokens` on → read [Personal access tokens](references/reference/personal-access-tokens.md)
-- When using the typed client and hooks → read [Client and live UI](references/reference/client.md)
+- When calling the API from a backend or a script with the typed client → read [Client and live UI](references/reference/client.md)
 - When writing composed pages in JSX → read [Layouts](references/reference/layouts.md)
 - When looking for a built-in layout block and its props → read [Blocks](references/reference/blocks.md)
 - When an action asks in a dialog or calls API functions without UI code → read [Dialogs and flows](references/reference/dialogs.md)
-- When a block's condition or text must follow a dialog's form, an action's runs or a read's progress, such as a line that says what a form still needs → read [Precise re-rendering with Protobase Blocks](references/reference/state.md)
-- When using components and action handlers of your own in layouts → read [Custom components](references/reference/custom-components.md)
-- When building or loading plugins → read [Plugins](references/reference/plugins.md)
+- When a block's condition or text must follow a form's, an action's or a read's state, such as a button held until its form is filled → read [Precise re-rendering with Protobase Blocks](references/reference/state.md)
+- When an app needs a look or a piece of its own, with no code in the browser: named trees, card and page trees, frames → read [App pieces](references/reference/custom-components.md)
+- When drawing a heavy interactive visual of your own, such as a canvas or a remote console, in a sandboxed frame → read [Frame elements](references/reference/frames.md)
+- When sharing pieces across apps, run on the server and added to each app's config → read [Plugins](references/reference/plugins.md)
+- When writing a server plugin that adds pages, actions, functions, reader fields or shell parts to any app → read [Server plugins](references/reference/server-plugins.md)
 - When using resources another Protobase API serves → read [Remote resources](references/reference/remote-resources.md)
 - When a signed-in user's page must reach a TCP service only the app's server can reach, such as one on the private network → read [TCP bridges](references/reference/tcp-bridges.md)
 - When an app keeps tables its users add in its own database (`userTables`) → read [User tables](references/reference/user-tables.md)
@@ -122,6 +123,7 @@ Reference:
 - When installing the app on a phone or computer, or asking what it does offline → read [Installable app](references/reference/installable-app.md)
 - When grouping sidebar entries or listing recent records → read [Sidebar](references/reference/sidebar.md)
 - When changing the user menu → read [User menu](references/reference/user-menu.md)
+- When adding to the top bar or a banner, the app's own top-bar actions, the sign-in page's options or session facts such as `@session.guest` → read [App shell](references/reference/shell.md)
 - When adding tabs along the bottom of a phone → read [Bottom bar](references/reference/bottom-bar.md)
 - When configuring the chat beside the admin → read [Assistant](references/reference/assistant.md)
 - When letting AI clients read the app's data over MCP, adding MCP tools of the app's own (`mcp/tools.ts`), or building an MCP server of your own → read [MCP](references/reference/mcp.md)

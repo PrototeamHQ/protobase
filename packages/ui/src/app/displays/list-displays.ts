@@ -25,9 +25,6 @@ export type ListDisplayRow = {
   batched?: Batched | typeof pendingBatches
 }
 
-/** What a card component of a cards display (`d.cards(..., { card })`) gets: the record it draws, of the display's fields. */
-export type RecordCardProps = { row: ListDisplayRow }
-
 /** One choice of the list's display switch: the table first, then the view's displays. */
 export type DisplayChoice = { name: string; label: string; icon?: string }
 
@@ -146,7 +143,7 @@ export const mapCards = (view: ViewModel | undefined, display: Extract<ListDispl
 
 /** Every field a display shows, the fields its rows are loaded and labelled for. */
 export const shownFields = (model: ResourceModel, view: ViewModel | undefined, display: ListDisplayModel): string[] => {
-  if (display.kind === 'custom') return display.fields
+  if (display.kind === 'frame') return display.fields
   if (display.kind === 'map') return [display.latitude, display.longitude, ...shownFields(model, view, mapCards(view, display))]
   if (display.kind === 'board') return [display.by, ...shownFields(model, view, boardCard(model, view, display))]
   if (display.kind === 'calendar') return [display.start, display.end, display.title ?? recordTitleField(model, view)].filter((name): name is string => name !== undefined)

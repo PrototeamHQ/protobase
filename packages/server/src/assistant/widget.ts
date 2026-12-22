@@ -19,9 +19,9 @@ const isJson = (value: unknown): boolean => {
 export type WidgetOptions = { id?: string; fallback?: AssistantWidgetPart['fallback'] }
 
 /**
- * A widget part for `show`: the app's component `name` draws it with `props`, fetching what it shows itself. A name
- * that is not PascalCase, or props that are not a JSON object of at most 2 KB, throw, so a tool cannot keep state in
- * the chat by accident. Without an `id`, the part gets a new one; show a part with the same id again to replace it.
+ * A widget part for `show`, named `name` with `props`: the admin app draws its `fallback` card, and a client of the
+ * chat that knows the name may draw it its own way, fetching what it shows itself. A name that is not PascalCase, or
+ * props that are not a JSON object of at most 2 KB, throw, so a tool cannot keep state in the chat by accident. Without an `id`, the part gets a new one; show a part with the same id again to replace it.
  */
 export const widget = (name: string, props: Record<string, unknown>, options: WidgetOptions = {}): AssistantWidgetPart => {
   if (!componentName.test(name)) throw new Error(`Widget name "${name}" must be PascalCase, such as TaskProposal`)

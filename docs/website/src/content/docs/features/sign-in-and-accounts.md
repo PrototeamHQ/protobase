@@ -3,8 +3,12 @@ title: Sign-in and accounts
 description: Sign-in methods, users, roles, organizations and tokens.
 ---
 
+- [Confirming it's you in the app's words](/reference/blocks/#stepup): A step-up asks with the app's own words for its passkey button, code fields and refusals.
+- [A sign-in notice of several lines, or in a bar](/reference/shell/): The sign-in page's notice can run over several lines with parts in bold, or sit in a bar across the top of the page with its button beside it.
+- [A notice on every signed-out page](/reference/shell/#the-sign-in-page): A sign-in notice can show on every page someone signed out sees, such as Forgot password, the sign-up steps and an invitation link, not on the sign-in step alone.
 - [Built-in sign-in](/reference/auth/): Password sign-in, sessions and short-lived tokens, with no separate identity service.
 - [Sign-in page](/reference/client/#the-admin-app): The app signs people in at its own address, where the browser's Back returns to the step before, and signing in comes back to the page they were on.
+- [Back to a server page after signing in](/reference/client/#the-admin-app): Signing in comes back to a page the server serves outside the app, such as an identity provider's that sent the person to sign in, with a full page load.
 - [First admin](/reference/auth/#first-run): No account can be made over the web while the app has no users. You create the first admin from the terminal, and the last active admin cannot be deleted, demoted or blocked.
 - [Users from a script](/reference/auth/#first-run): A seed or another script of the project creates and lists users, and mints their tokens, on the app's own sign-in.
 - [Versioned sign-in tables](/reference/auth/#migrations): The sign-in tables come from numbered steps that ship with Protobase, one chain per sign-in module, which the project's snapshot records and `protobase migrate` applies. Turning a feature off keeps, archives or deletes its tables, as you choose, and turning it on again goes on from kept ones.
@@ -18,6 +22,9 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [Emailed sign-in codes](/reference/auth/#emailed-sign-in-codes): People sign in with a code sent to their email. An address with no account is emailed that it has none, so the person tries the one they signed up with. An app can have the sign-in page lead with the code and put the password behind "Use a password".
 - [Changing the address](/reference/auth/#changing-the-address): People move their account to a new email address from the account page, once they enter the code sent there.
 - [Deleting the account](/reference/auth/#deleting-the-account): People delete their own account from the account page, after confirming it, in the web app and the mobile app. On by default; an app whose accounts an organization's admins manage turns it off.
+- [Session recording](/reference/auth/#session-recording): The app records how people who consented use it, in your PostHog project, on the web and in the mobile app, without password inputs or sensitive values, and the account page links to your own page where they manage their consent.
+- [Consent records](/reference/auth/#consent-records): The app keeps every choice your cookie banner records as proof, in a table the database refuses to change or empty, and links a visitor's choice to them once they sign in.
+- [A consent provider](/reference/auth/#a-consent-provider): Apps a platform runs read each person's choice from the platform's central app as a short-lived signed token, keeping no records of their own, and the platform turns analytics on for them with environment variables alone.
 - [Open sign-up](/reference/auth/#open-sign-up): Anyone can create an account after confirming an emailed code.
 - [Sign-up with the address only](/reference/auth/#sign-up-with-the-address-only): Open sign-up can ask for nothing but the address, so the emailed sign-in code makes a new person's account on the spot; an invited address still gets the roles it was invited with.
 - [Sign-up for email domains](/reference/auth/#sign-up-for-email-domains): Open sign-up can take only addresses at your company's email domains, so colleagues make their own account and everyone else still needs an invitation.
@@ -28,6 +35,10 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [Sign-in policy](/reference/auth/#sign-in-policy): Admins choose which sign-in methods are on, off or required, and the server refuses a policy that would lock people out.
 - [GitHub and social sign-in](/reference/auth/#sign-in-with-github): People sign in with GitHub or another social provider.
 - [Sign-in links](/reference/auth/#sign-in-links-and-connected-accounts): A link signs someone in with a sign-in provider at once, without the sign-in page.
+- [Sign-in page options](/reference/shell/#the-sign-in-page): The app or a server plugin fills the sign-in form in, such as with a demo app's shared account, and adds a line with links above it.
+- [A shell dialog from the sign-in page](/reference/shell/#the-sign-in-page): A sign-in notice's button opens one of the shell's dialogs for someone not signed in, such as the steps to use a template.
+- [Sign-in notices that follow the platform](/reference/shell/#the-sign-in-page): A line above the sign-in form shows only while a public function's answer says so, such as while a demo is open.
+- [One-time link codes](/reference/shell/#the-sign-in-page): A code in a link's address signs someone in: the page takes it out of the address and trades it once with the app's function, so a link preview never spends it.
 - [Connected accounts](/reference/auth/#sign-in-links-and-connected-accounts): People link GitHub or another sign-in provider to their account from the account page.
 - [SAML sign-in](/reference/auth/#sign-in-with-saml): People sign in through any SAML provider.
 - [OpenID Connect providers](/reference/auth/#platform-sign-in-providers): A host adds OpenID Connect providers for people who already have an account, each with its own id, name and ways to sign in.
@@ -55,3 +66,4 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [OAuth tokens for the API](/reference/auth/#oauth-tokens-for-the-api): A phone, watch or other app of your own signs people in through the app's own sign-in and calls the API as them with a bearer token, until they disconnect it.
 - [Several origins](/reference/auth/#several-origins): One app works on several domains, such as its own address and a custom domain.
 - [Sign-in rate limits](/reference/auth/#client-addresses): Sign-in and code requests are limited per client address, also behind a proxy, and every instance serving the app counts the same tries.
+- [Step-up in the app's own words](/reference/blocks/#stepup): A step-up asks in the app's own words, and under what it guards, such as below a Password section.

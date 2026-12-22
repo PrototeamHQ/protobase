@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { localeTranslations, translations } from '@protobase/layout'
-import { f, resource } from '@protobase/schema'
-import { namespaceTexts, translatedResource } from './meta-texts'
+import { f, resource, view } from '@protobase/schema'
+import { translatedResource, translatedView } from './meta-texts'
 
 const tasks = resource('tasks')
   .table('tasks')
@@ -26,15 +26,14 @@ describe('translatedResource', () => {
   })
 })
 
-describe('namespaceTexts', () => {
-  const namespaced = localeTranslations({ nl: { translation: { today: 'Vandaag' }, invoices: { send: 'Verstuur', paid: 'Betaald' } } })
-
-  it("gives every message of one namespace in a language, the default namespace's by their bare keys", () => {
-    expect(namespaceTexts(namespaced, 'nl', 'invoices')).toEqual({ locale: 'nl', messages: { 'invoices:send': 'Verstuur', 'invoices:paid': 'Betaald' } })
-    expect(namespaceTexts(namespaced, 'nl', 'translation')).toEqual({ locale: 'nl', messages: { today: 'Vandaag' } })
-  })
-
-  it('gives nothing for a namespace the texts lack', () => {
-    expect(namespaceTexts(namespaced, 'nl', 'orders')).toBeUndefined()
+describe('translatedView', () => {
+  it("gives an icon format's label in the reader's language, and leaves one the translations lack as written", () => {
+    const shaped = resource('tasks').table('tasks').fields({ id: f.integer(), unshaped: f.boolean(), waiting: f.boolean() }).primaryKey((r) => r.id)
+    const shown = view<typeof shaped>('tasks')
+      .fields((r) => ({ unshaped: r.unshaped.format('icon', { icon: 'circle-help', label: 'Not shaped yet' }), waiting: r.waiting.format('icon', { icon: 'bell', label: 'Waiting' }) }))
+      .toModel()
+    const dutch = translations({ nl: { resources: { tasks: { fields: { unshaped: { iconLabel: 'Nog niet gevormd' } } } } } })
+    expect(translatedView(shown, dutch, 'nl').fields).toMatchObject({ unshaped: { iconLabel: 'Nog niet gevormd' }, waiting: { iconLabel: 'Waiting' } })
   })
 })
+

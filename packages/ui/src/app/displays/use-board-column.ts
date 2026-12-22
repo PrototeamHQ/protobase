@@ -3,7 +3,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { useLiveRows } from '../../live/use-live-rows'
 import { useAdminMeta } from '../meta-gate'
 import { columnFilter } from './board-columns'
-import type { ListDisplay } from './display-context'
+import type { ListDisplay } from './list-display'
 import { useDisplayRows } from './use-display-rows'
 
 export type BoardColumnParams = {

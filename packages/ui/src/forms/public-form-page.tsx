@@ -45,7 +45,7 @@ const LoadedForm = ({ form }: { form: PublicForm }) => {
   const { resource: model, view } = form
   const title = form.title ?? view.names?.singular ?? humanize(view.resource)
   useDocumentTitle(title)
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(model, [{ title, fields: form.fields }]))
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(model, form.fields))
   const [errors, setErrors] = useState<Record<string, ProblemError>>({})
   const [failure, setFailure] = useState<unknown>()
   const [sending, setSending] = useState(false)

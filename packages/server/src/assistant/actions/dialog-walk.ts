@@ -15,7 +15,7 @@ export type DialogValues = { record: Record<string, unknown>; form?: Record<stri
 export type DialogInput = {
   name: string
   block: 'Input' | 'Select' | 'Segmented'
-  type: 'text' | 'email' | 'number'
+  type: 'text' | 'email' | 'number' | 'date'
   label: string
   help?: string
   required: boolean
@@ -49,7 +49,7 @@ type At = { frames: ValueFrame[]; unknown: boolean; when: string[]; hidden: bool
 type Walk = { values: DialogValues; texts?: ReaderTexts; read: DialogRead; inputs: DialogInput[]; failed: FailedRead[] }
 
 // The blocks whose children draw inside a record of their own, which the walk does not read.
-const recordBlocks = new Set(['RecordCard', 'CardRow', 'ReferenceField', 'ReferenceManyField', 'ReferenceArrayField', 'ArrayField', 'RecordsIterator'])
+const recordBlocks = new Set(['RecordCard', 'CardRow', 'LinkedRecord', 'RelatedList', 'LinkedRecords', 'FieldItems', 'RecordRepeater'])
 
 // Props that are filters or conditions: kept as written, as the browser fills them with its own escaping.
 const conditionProps = new Set(['filter', 'when', 'working', 'edgeFilter', 'animated', 'dashed', 'dotted', 'query'])
@@ -94,7 +94,7 @@ const transText = (node: LayoutNode, walk: Walk, at: At) => {
 const textOf = (value: LayoutValue | undefined) => (typeof value === 'string' ? value : value === undefined || value === null ? undefined : valueText(value))
 
 const inputOf = (node: LayoutNode, props: Record<string, LayoutValue>, walk: Walk, at: At): DialogInput => {
-  const type = node.type === 'Input' && (props.type === 'email' || props.type === 'number') ? props.type : 'text'
+  const type = node.type === 'Input' && (props.type === 'email' || props.type === 'number' || props.type === 'date') ? props.type : 'text'
   const help = textOf(props.help)
   const choices = node.type === 'Input' ? undefined : props.choices
   const written = node.props.defaultValue

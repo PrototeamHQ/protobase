@@ -23,9 +23,9 @@ A host app around the page can take the edge whenever the page declares `none`, 
 
 ## The logo
 
-The sidebar's top shows the app's logo, Protobase's or a plugin's [`shell.logo`](/reference/custom-components/#shell-slots). It has no action of its own. A tap on it dispatches a cancelable `protobase:logo-tap` event on `window` (`logoTapEvent` of `@protobase/ui`), so a plugin, or a host app that embeds the shell, can take the tap: it calls `preventDefault()` and does its own thing, such as opening a switcher. When the page is shown in a frame, the shell also posts `{ type: 'protobase:logo-tap' }` to the page that frames it.
+The sidebar's top shows the built-in logo. It has no action of its own. A tap on it dispatches a cancelable `protobase:logo-tap` event on `window` (`logoTapEvent` of `@protobase/ui`), so a host app that embeds the shell can take the tap: it calls `preventDefault()` and does its own thing, such as opening a switcher. When the page is shown in a frame, the shell also posts `{ type: 'protobase:logo-tap' }` to the page that frames it.
 
-On a phone the sidebar is a drawer over the page. A host or a plugin closes it by dispatching a `protobase:close-sidebar` event on `window` (`closeSidebarEvent` of `@protobase/ui`), such as an app that opens its own switcher on a tap on the logo: `window.dispatchEvent(new Event('protobase:close-sidebar'))`. Where the sidebar sits beside the page, the event does nothing. A tap on the logo alone never closes it.
+On a phone the sidebar is a drawer over the page. A host app closes it by dispatching a `protobase:close-sidebar` event on `window` (`closeSidebarEvent` of `@protobase/ui`), such as an app that opens its own switcher on a tap on the logo: `window.dispatchEvent(new Event('protobase:close-sidebar'))`. Where the sidebar sits beside the page, the event does nothing. A tap on the logo alone never closes it.
 
 ```ts
 window.addEventListener('protobase:logo-tap', (event) => {
@@ -97,8 +97,6 @@ export const directMessagesView = view<typeof directMessages>('direct_messages')
 
 ## Recent records
 
-<gap>A marks hook that throws stops the whole sidebar, not only its own group.</gap>
-
 An entry can list a few of its records under it, each with a status dot, so the ones that need attention are one click away:
 
 ```ts
@@ -129,7 +127,7 @@ export const channelsView = view<typeof channels>('channels').nav({ recent: { or
 | `filter` | Which records qualify, as AIP-160 text, exactly as `?filter=` on the list API. Use it to leave out finished or inactive records, or to keep them while they are recent: `status != "stopped" OR updated_at > now() - 7d`. |
 | `orderBy` | AIP-132 order, as `?order_by=`; the list's `sort` when omitted. |
 | `limit` | How many records, 1 to 20; 3 when omitted. |
-| `marks` | The name of a hook in the UI config's `marks` that marks each record for the person reading, such as an unread conversation in bold with a count. See [Marks per reader](#marks-per-reader). Optional. |
+| `marks` | Marks each record for the person reading, such as an unread conversation in bold with a count: `{ strong, count, label, person }`, the fields of the record each part reads, such as reader fields. See [Marks per reader](#marks-per-reader). Optional. |
 | `typing` | `true`: "typing…" beside a record while someone else types in it, from the [realtime relay](/reference/realtime-relay/#pages). Needs the view's conversation page with `typing`. See [Typing and unread from the relay](#typing-and-unread-from-the-relay). Optional. |
 | `unread` | `true`: a record bold with the count of its unread messages, from the view's conversation page and its `readPosition`, kept by the realtime relay. See [Typing and unread from the relay](#typing-and-unread-from-the-relay). Optional. |
 | `row` | A tree of layout blocks each record's row shows after its title, drawn with that record. See [Row content](#row-content). Optional. |
@@ -141,11 +139,11 @@ The entry then works like this:
 - "View all" ends the list and opens the full list, like the label.
 - Only text sidebars (`text-large`, `text-small`, and the phone drawer) show the records; icon sidebars keep a plain entry.
 
-The records come from the list API with the caller's token, so they follow the same access rules as the list page: row filters such as `.own` apply, and when the list is refused the group says it could not load. Any write to the resource made in the admin refreshes them, and so does returning to the window, unless a record has unsaved changes, so statuses changed elsewhere show up. A record read anew, by its record page or by project code refetching `useRecord`, refreshes its group too when it shows another status or title than the group's row.
+The records come from the list API with the caller's token, so they follow the same access rules as the list page: row filters such as `.own` apply, and when the list is refused the group says it could not load. Any write to the resource made in the admin refreshes them, and so does returning to the window, unless a record has unsaved changes, so statuses changed elsewhere show up. A record read anew by its record page refreshes its group too when it shows another status or title than the group's row.
 
 ### Typing and unread from the relay
 
-With the app's [realtime relay](/reference/realtime-relay/#pages), a group of conversations needs no hook of its own for typing and unread messages:
+With the app's [realtime relay](/reference/realtime-relay/#pages), a group of conversations shows typing and unread messages with no fields of its own for them:
 
 ```ts
 view<typeof conversations>('conversations')
@@ -160,11 +158,11 @@ view<typeof conversations>('conversations')
 
 - With the conversation page's [`notifications`](/reference/ui-config/#notification-settings) and its `muted` field, `unread` draws a conversation the reader muted dimmed and never bold, and leaves out its count of unread messages; with `unreads` it keeps the count of its mentions. The group reads the reader's own settings of the conversations it lists in one request, and again after the conversation's bell changes one.
 
-Both mark the group's own records over a `marks` hook's, so a direct message's row can still name its person.
+Both mark the group's own records over its `marks`, so a direct message's row can still name its person.
 
 ### Row content
 
-`row` takes a small tree of [layout blocks](/reference/layouts/), written in JSX as a page's, that each record's row shows after its title. It draws once per row, with that row's record as `@root`, so its bare names read the record's fields. A chat's direct messages show the other people's presence and status with the [`members` field type](/reference/plugins/#members):
+`row` takes a small tree of [layout blocks](/reference/layouts/), written in JSX as a page's, that each record's row shows after its title. It draws once per row, with that row's record as `@root`, so its bare names read the record's fields. A chat's direct messages show the other people's presence and status with the built-in [`members` field type](/reference/ui-config/#names-and-columns):
 
 ```tsx
 // config/direct_messages/ui.tsx
@@ -184,32 +182,23 @@ export const directMessagesView = view<typeof directMessages>('direct_messages')
 
 - It holds only blocks that fit on one line of a link: `Field`, `Show`, `Text`, `Row` and text with `{{field}}` slots.
 - It reads only the record's own stored fields: no relation, no `<resource>.count` and no other record. The group's list read selects the fields it reads, so its rows read nothing of their own.
-- A `Field` shows its value alone, without a label: as its [field type's `row` part](/reference/plugins/#field-types), else as plain text, and nothing when it is empty.
+- A `Field` shows its value alone, without a label: as its field type shows it in a row, such as `members`, else as plain text, and nothing when it is empty.
 - The row stays one link to the record. What the tree draws describes it for screen readers, after its title.
 - Only text sidebars show it, as with the records themselves.
 
-`createAdmin` refuses to start when the tree holds another block or a component, reads beyond the record's own fields, or names a field the resource does not have. `/meta` prunes it for each caller as a [record page's blocks](/reference/layouts/#record-pages): a `Field` of a field they cannot read is left out, and the whole tree when nothing of it is left. <gap>A row tree cannot hold translated text because translating it for the reader is not implemented, so `<Trans>` is refused there.</gap>
+`createAdmin` refuses to start when the tree holds another block, reads beyond the record's own fields, or names a field the resource does not have. `/meta` prunes it for each caller as a [record page's blocks](/reference/layouts/#record-pages): a `Field` of a field they cannot read is left out, and the whole tree when nothing of it is left. <gap>A row tree cannot hold translated text because translating it for the reader is not implemented, so `<Trans>` is refused there.</gap>
 
 ### Marks per reader
 
-A record can stand out for the person reading, such as a channel with messages they have not read: in bold, with a count at the end of its row. The group names a hook under `marks` in `protobase.ui.tsx`, and the sidebar calls it with the resource's name while it shows the records. It returns each record's mark by the record's key as its address carries it, or `undefined` while it loads, so it can read the API as the reader with `useList`, `useClient` or live updates, and its marks follow them:
+A record can stand out for the person reading, such as a channel with messages they have not read: in bold, with a count at the end of its row.
 
-```tsx
-// protobase.views.ts
-view<typeof channels>('channels').nav({ recent: { orderBy: 'name asc', limit: 20, marks: 'unread' } })
+The group names the fields of the record each part of the mark reads, usually [reader fields](/reference/data-config/#reader-fields), which the server works out for the reader as the group's list read returns the records; the read asks for them like the group's other fields:
 
-// protobase.ui.tsx
-import { defineUi, useList } from '@protobase/ui'
-
-const useUnreadMarks = () => {
-  // unread_channels: a resource of the project's own, one row per channel the reader has unread messages in
-  const unread = useList('unread_channels', { pageSize: 100 })
-  if (unread.isPending) return
-  return Object.fromEntries(unread.items.map((row) => [String(row.channel_id), { strong: true, count: Number(row.mentions), label: `${row.mentions} mentions` }]))
-}
-
-export default defineUi({ marks: { unread: useUnreadMarks } })
+```ts
+view<typeof channels>('channels').nav({ recent: { orderBy: 'name asc', limit: 20, marks: { strong: 'is_unread', count: 'mentions', label: 'mention_text', person: 'other_member' } } })
 ```
+
+`strong` reads a boolean field, `count` a number field, `label` a text or enum field and `person` a field of user ids; an empty value marks nothing. A mark read from fields is as current as the group's read of its records, which the sidebar reads again after a write to the resource or a record page reads one anew.
 
 | Mark | Meaning |
 | --- | --- |
@@ -218,22 +207,13 @@ export default defineUi({ marks: { unread: useUnreadMarks } })
 | `label` | Added to the record's name for screen readers and its tooltip, such as "3 mentions". |
 | `person` | The user id of the one person the record stands for, such as the other person in a direct message. The row shows their online or away dot, from the app's [presence](/reference/status/#in-the-app), and their busy or do-not-disturb mark beside its title, and adds them and their status text to its name and tooltip. |
 
-A direct message's mark names the other person:
+A direct message's mark names the other person with `person`, such as a reader field that gives the other member's id.
 
-```tsx
-const useConversationMarks = () => {
-  // conversation_partners: a resource of the project's own, the other person in each of the reader's direct messages
-  const partners = useList('conversation_partners', { pageSize: 100 })
-  if (partners.isPending) return
-  return Object.fromEntries(partners.items.map((row) => [String(row.conversation_id), { person: String(row.user_id) }]))
-}
-```
-
-A row shows one person's presence; a row for a group names no one and shows none. The records keep the group's order. A mark is presentation only: it is no field, filter or sort key, and the server computes nothing for it; what it counts comes from the requests the hook makes as the reader. Icon sidebars show no records, so no marks either. A group whose name no UI config registers, such as a plugin's that is turned off, shows its records unmarked. <gap>A marks hook that throws cannot be confined to its own group because an error boundary around a group's marks is not implemented, so it stops the sidebar as a throwing component would.</gap>
+A row shows one person's presence; a row for a group names no one and shows none. The records keep the group's order. A mark is presentation only: it is no filter or sort key. Icon sidebars show no records, so no marks either.
 
 ### Checks
 
-`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` without a name, a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax), or a [`row`](#row-content) tree that does not fit a row. `view.toModel(resourceModel)` runs the same checks, except the `row` tree's, which only `createAdmin` runs.
+`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` with a field the resource lacks or of another type, a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax), or a [`row`](#row-content) tree that does not fit a row. `view.toModel(resourceModel)` runs the same checks, except the `row` tree's, which only `createAdmin` runs.
 
 `/meta` drops the group, and keeps the rest of `nav`, for a caller who cannot read a field in its filter or order, and lists the records without dots for one who cannot read its status field, so it never names a hidden field.
 

@@ -65,13 +65,3 @@ describe("the app's texts in /meta", () => {
   })
 })
 
-describe('one namespace of the app\'s texts', () => {
-  const namespaced = mergeTranslations([texts, localeTranslations({ en: { invoices: { send: { title: 'Send {number}' } } }, nl: { invoices: { send: { title: 'Verstuur {number}' } } } })])!
-  const app = () => createAdmin({ resources: [tasks], translations: namespaced, db, authenticate: testAuthenticator })
-
-  it("serves every message of the namespace in the reader's language, and 404 for one the texts lack", async () => {
-    const answer = await app().request('/api/meta/texts/invoices', { headers: { ...as(1, 'admin'), 'accept-language': 'nl' } })
-    expect(await answer.json()).toEqual({ locale: 'nl', messages: { 'invoices:send.title': 'Verstuur {number}' } })
-    expect((await app().request('/api/meta/texts/orders', { headers: as(1, 'admin') })).status).toBe(404)
-  })
-})

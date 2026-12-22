@@ -17,7 +17,7 @@ import type { BundleUi } from '../serve/bundle-ui'
  * `blockingForeignKeys`). `report` is what the admin does with an unhandled error.
  */
 export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string, foreignKeys?: ForeignKey[]) => {
-  const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, subscriptions } = configExports(project.config)
+  const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, shell, subscriptions } = configExports(project.config)
   const unhandled = project.options?.onUnhandledError ?? ((error: unknown) => console.error(error))
   const report = (error: unknown, request?: Request) => {
     reporter?.report(error, request)
@@ -35,6 +35,7 @@ export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, repor
     ...(project.documentRenderers && { documentRenderers: project.documentRenderers }),
     ...(userMenu && { userMenu }),
     bottomBars,
+    ...(shell && { shell }),
     db,
     authenticate: project.authenticate,
     ...(project.secret && { secret: project.secret }),
@@ -57,7 +58,8 @@ export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, repor
     jobs: project.jobs,
     ...(project.derived && { derived: project.derived }),
     subscriptions,
-    ...(ui && { bundlePlugins: ui.plugins, fieldTypes: ui.fieldTypes }),
+    ...(ui?.frames && { frames: ui.frames }),
+    ...(project.serverPlugins && { serverPlugins: project.serverPlugins }),
     ...(upgradeWebSocket && { upgradeWebSocket }),
     ...(foreignKeys && { foreignKeys }),
     ...(replica && { replica }),

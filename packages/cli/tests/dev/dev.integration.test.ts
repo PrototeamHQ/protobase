@@ -151,22 +151,6 @@ describe.skipIf(!reachable || !hasApp)('protobase dev in a project with real aut
 
   // The page's tests go last: fetching the page has Vite transform the whole admin app in the background, in the process
   // that also forwards the API's requests, which on a busy machine holds those up for seconds.
-  it('names the modules it shares with plugins in the page\'s import map, each a module exporting its names', async () => {
-    const page = await (await fetch(`http://localhost:${port}/`, { headers: { accept: 'text/html' } })).text()
-    const [, json] = /<script type="importmap">(.*?)<\/script>/.exec(page) ?? []
-    const { imports } = JSON.parse(json!) as { imports: Record<string, string> }
-    expect(imports).toEqual({
-      react: '/@id/__x00__protobase-shared:react',
-      'react/jsx-runtime': '/@id/__x00__protobase-shared:react/jsx-runtime',
-      'react-dom': '/@id/__x00__protobase-shared:react-dom',
-      '@protobase/ui': '/@id/__x00__protobase-shared:@protobase/ui',
-    })
-    expect(page.indexOf('type="importmap"')).toBeLessThan(page.indexOf('type="module"'))
-    const react = await fetch(`http://localhost:${port}${imports.react}`)
-    expect(react.headers.get('content-type')).toMatch(/javascript/)
-    expect(await react.text()).toMatch(/export const \{[^}]*\buseState\b/)
-  })
-
   it("links the project's theme after the app's stylesheets, checked and minified as the build writes it", async () => {
     const page = await (await fetch(`http://localhost:${port}/`, { headers: { accept: 'text/html' } })).text()
     expect(page).toContain('<link rel="stylesheet" href="/protobase.theme.css">')

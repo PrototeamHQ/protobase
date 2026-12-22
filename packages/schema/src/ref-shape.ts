@@ -9,7 +9,7 @@ export type RefShape =
   | { kind: 'data' }
   /** A field's name: left out when hidden. */
   | { kind: 'field' }
-  /** Free-form data, such as a custom component's props, with field references (`{ $field }`) anywhere: left out when one is hidden. */
+  /** Free-form data, such as a frame element's props, with field references (`{ $field }`) anywhere: left out when one is hidden. */
   | { kind: 'refs' }
   /** An object keyed by field names, such as field hints: hidden keys are left out, or with `all` the whole object. */
   | { kind: 'keys'; all: boolean }

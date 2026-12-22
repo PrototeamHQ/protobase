@@ -7,6 +7,7 @@ import { Text } from './elements'
 import { Errors, FunctionData, Input, Segmented, Select } from './form-inputs'
 import { page } from './page'
 import { scopeValue } from './scope-values'
+import type { LayoutChildren } from './node'
 import { Trans } from './translations'
 import { models, restricted } from './testing/models'
 
@@ -37,6 +38,22 @@ const send = dialog(
 ).toModel()
 
 describe('dialog()', () => {
+  it('keeps a secret of several lines as it keeps one of one line', () => {
+    const lines = (children: LayoutChildren, defaultValue?: string) => () => dialog('set_env', <Dialog title="Set the env"><Input name="env" type="secret-multiline" label="Variables" {...(defaultValue !== undefined && { defaultValue })} />{children}</Dialog>)
+    expect(lines(<Text>Typed, kept from view.</Text>)).not.toThrow()
+    expect(lines(<Text>{'You typed {{@form.env}}'}</Text>)).toThrow('@form.env reads the secret input "env", whose value only the calls of the dialog\'s button get')
+    expect(lines(<Text>Typed</Text>, 'A=1')).toThrow('the secret input "env" takes no defaultValue')
+  })
+
+  it('refuses a secret input with a default, or whose value the dialog shows or reads', () => {
+    const secret = (children: LayoutChildren) => () => dialog('set_key', <Dialog title="Set the key"><Input name="value" type="secret" label="Value" />{children}</Dialog>)
+    expect(secret(<Text>Typed, kept from view.</Text>)).not.toThrow()
+    expect(secret(<Text>{'You typed {{@form.value}}'}</Text>)).toThrow('@form.value reads the secret input "value", whose value only the calls of the dialog\'s button get')
+    expect(secret(<Show when="@form.value = 'x'"><Text>Same</Text></Show>)).toThrow('@form.value reads the secret input "value"')
+    expect(secret(<FunctionData name="check" function="check-key" query={{ key: '{{@form.value}}' }} />)).toThrow('@form.value reads the secret input "value"')
+    expect(() => dialog('set_key', <Dialog title="Set the key"><Input name="value" type="secret" label="Value" defaultValue="abc" /></Dialog>)).toThrow('the secret input "value" takes no defaultValue')
+  })
+
   it('keeps the tree as data', () => {
     expect(send.name).toBe('send_invoice')
     expect(send.tree.type).toBe('Dialog')
@@ -45,9 +62,11 @@ describe('dialog()', () => {
   it('refuses a root that is no Dialog, a name not taken, inputs and reads named twice, and its blocks outside a dialog', () => {
     expect(() => dialog('Send', <Dialog title="x" />)).toThrow('Dialog name "Send" must start with a lowercase letter')
     expect(() => dialog('x', <Page title="x" />)).toThrow('the root element is <Page>, it must be <Dialog>')
-    expect(() => dialog('x', <Dialog title="x"><Input name="a" label="A" /><Input name="a" label="B" /></Dialog>)).toThrow('two inputs are named "a"; @form.a reads one')
+    expect(() => dialog('x', <Dialog title="x"><Input name="a" label="A" /><Input name="a" label="B" /></Dialog>)).toThrow('two inputs are named "a" where both can show; @form.a reads one')
+    // One in each branch of a Show asks for one answer, as only one draws
+    expect(() => dialog('x', <Dialog title="x"><Input name="kind" label="Kind" /><Show when="@form.kind = 'a'" fallback={<Input name="model" label="Other model" />}><Input name="model" label="Model" /></Show></Dialog>)).not.toThrow()
     expect(() => dialog('x', <Dialog title="x"><Select name="a" label="A" choices="{{a}} or {{b}}" /></Dialog>)).toThrow('"choices" must be a list of choices')
-    expect(() => page('p', <Page title="x"><Input name="a" label="A" /></Page>)).toThrow("<Input> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)")
+    expect(() => page('p', <Page title="x"><Input name="a" label="A" /></Page>)).toThrow("<Input> sits only in a dialog or a page's <Form>: write it in a dialog('<name>', <Dialog>...</Dialog>) or a <Form>")
   })
 })
 
@@ -65,8 +84,8 @@ describe('dialog checks', () => {
     )
     expect(dialogFindings(dialog('x', tree).toModel(), 'invoices', input).problems).toEqual([
       '<Dialog> › <FunctionData name="preview">: query: "idd" is no field of invoices (@root); did you mean id?',
-      '<Dialog> › <FunctionData name="preview">: query: "@form.form": no input of the dialog is named "form"; did you mean from?',
-      '<Dialog> › <FunctionData name="preview">: query: "@data.preveiw.number": no <FunctionData> of the dialog is named "preveiw"; did you mean preview?',
+      '<Dialog> › <FunctionData name="preview">: query: "@form.form": no input of the form is named "form"; did you mean from?',
+      '<Dialog> › <FunctionData name="preview">: query: "@data.preveiw.number": no <FunctionData> or input of the form is named "preveiw"; did you mean preview?',
       '<Dialog> › <FunctionData name="preview">: no function "send-previw"; add functions/send-previw.ts',
     ])
   })
@@ -142,5 +161,23 @@ describe('@form and @data values', () => {
     expect(scopeValue(scope, '@data.preview')).toEqual({ number: '2026-001' })
     expect(scopeValue(scope, '@form.to')).toBeUndefined()
     expect(scopeValue({ stack: [] }, '@form.from')).toBeUndefined()
+  })
+})
+
+describe("a dialog's own button and when it stays open", () => {
+  const lock = (props: Partial<Parameters<typeof Dialog>[0]>) => dialog('lock', Dialog({ title: 'Lock', ...props, children: Input({ name: 'note', label: 'Note' }) })).toModel()
+  const problems = (props: Partial<Parameters<typeof Dialog>[0]>) => dialogFindings(lock(props), 'invoices', { models, actions: () => new Set() }).problems.join('\n')
+
+  it('read the record, the form and what the calls answered, each name checked', () => {
+    expect(problems({ button: "status = 'open'", stays: '@data.lock.key:* AND @form.note:*' })).toBe('')
+    expect(problems({ button: 'nope > 0' })).toContain('button: "nope" is no field of invoices')
+    expect(problems({ stays: 'nope:*' })).toContain('stays: "nope" is no field of invoices')
+    expect(problems({ submit: [{ text: 'Lock {{nope}}' }] })).toContain('submit 1: "nope" is no field of invoices')
+  })
+
+  it('leave the dialog out for a caller who cannot read what they name', () => {
+    const access = { models: restricted({ invoices: ['total', 'memo'] }), permissions: {}, actions: () => new Set<string>() }
+    for (const props of [{ button: 'total > 0' }, { stays: 'memo:*' }]) expect(pruneDialog(lock(props), 'invoices', access)).toBeUndefined()
+    expect(pruneDialog(lock({ button: "status = 'open'" }), 'invoices', access)).toBeDefined()
   })
 })

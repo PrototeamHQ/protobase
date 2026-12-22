@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createAuthSession, createClient, type AuthSession, type AuthUser, type PersonalMailLink, type PlatformSignIn, type PluginRef, type SamlSignIn, type SetupStatus, type SignInMethod, type SignInResult, type TwoFactorMethod, type WorkflowConnection } from '@protobase/client'
+import { createAuthSession, createClient, type AuthSession, type AuthUser, type PersonalMailLink, type PlatformSignIn, type SamlSignIn, type SetupStatus, type SignInMethod, type SignInResult, type SignInStatus, type TwoFactorMethod, type WorkflowConnection } from '@protobase/client'
 import type { Locale } from '@protobase/schema/internal'
 import { nativeAuthFetch, type NativeBridge } from '../app/native-auth-fetch'
 import { nativeSignInBridge } from './native-sign-in'
@@ -14,8 +14,16 @@ import { startCacheStep } from './start-session'
 
 export type { AuthState } from './auth-state'
 
+/**
+ * How the session the page opened with from the start cache stands: `unchecked` until the server answers, `ended` when
+ * the server found it over, and `settled` in any other case, such as confirmed, signed out of or a check that failed,
+ * and where the page opened with none.
+ */
+export type CachedSession = 'unchecked' | 'ended' | 'settled'
+
 export type AuthApi = {
   state: AuthState
+  cachedSession: CachedSession
   session: AuthSession
   /** The ways to sign in the server's policy leaves on. */
   signInMethods: SignInMethod[]
@@ -84,8 +92,12 @@ export type AuthApi = {
   browse?: () => void
   /** Reads the setup status and session again, for "Check again" and after setting up a required method. */
   recheck: () => void
-  /** The plugins the app loads before anyone signs in, as the setup status names them. */
-  beforeSignIn: PluginRef[]
+  /** The sign-in page's options the app's shell declares: the form filled in, codes in the address to redeem, notices (see `SignInStatus`). */
+  signInOptions: SignInStatus
+  /** Trades a one-time code from the address with the function at `path`, resolving to where to go next (see `AuthSession['redeem']`). */
+  redeem: (path: string, code: string, at: string) => Promise<string>
+  /** Reads a public function the sign-in page reads (`signInOptions.data`), without a session. */
+  readPublic: (path: string, query?: Record<string, string>) => Promise<unknown>
   /** The language the app sets for everyone, as the setup status names it, for the screens before `/meta`. */
   locale?: Locale
   /** The app's name and own icon, and whether the sign-in page ends on the "Runs on Protobase" note, for the screens before `/meta`. */
@@ -113,7 +125,7 @@ const none: string[] = []
 const noMail: PersonalMailLink[] = []
 const noSaml: SamlSignIn[] = []
 const noPlatform: PlatformSignIn[] = []
-const noPlugins: PluginRef[] = []
+const noSignInOptions: SignInStatus = {}
 
 export const useAuth = () => {
   const api = useContext(AuthContext)
@@ -147,6 +159,8 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const startCache = useStartCache()
   const [cached] = useState(() => startCache?.session())
   const [state, setState] = useState<AuthState>(() => (cached ? { kind: 'signed-in', user: cached.user } : { kind: 'loading' }))
+  const [cachedSession, setCachedSession] = useState<CachedSession>(cached ? 'unchecked' : 'settled')
+  const endCachedSession = useCallback(() => setCachedSession((current) => (current === 'unchecked' ? 'ended' : current)), [])
   const [status, setStatus] = useState<SetupStatus | undefined>(cached?.status)
   const signInMethods = status?.signInMethods ?? defaultSignInMethods
   const signInFirst = status?.signInFirst ?? 'password'
@@ -168,7 +182,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const organizations = status?.organizations
   // Whether visitors may browse without signing in; signing out then goes back to browsing.
   const anonymous = Boolean(status?.anonymous)
-  const beforeSignIn = status?.plugins ?? noPlugins
+  const signInOptions = status?.signIn ?? noSignInOptions
   const locale = status?.locale
   const identity = useMemo<AuthIdentity>(() => ({ ...(status?.appName && { appName: status.appName }), ...(status?.appIcon && { appIcon: status.appIcon }), runsOnNote: Boolean(status?.runsOnNote) }), [status])
   const signedOutState = useCallback((): AuthState => (anonymous ? { kind: 'visitor' } : { kind: 'signed-out' }), [anonymous])
@@ -179,8 +193,9 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const markSignedOut = useCallback(() => {
     generation.current += 1
     void forgetPush.current()
+    endCachedSession()
     setState((current) => (current.kind === 'signed-in' ? { kind: 'signed-out' } : current))
-  }, [])
+  }, [endCachedSession])
   const signedOut = useRef(markSignedOut)
   signedOut.current = markSignedOut
   const session = useMemo(() => {
@@ -220,6 +235,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
     async (user: AuthUser, asked = generation.current) => {
       const [{ missing }, staff] = await Promise.all([session.account.signInMethods(), session.staff.current()])
       if (generation.current !== asked) return
+      setCachedSession('settled')
       setState(missing.length > 0 ? { kind: 'setup-required', user, missing } : { kind: 'signed-in', user, ...(staff && { staff }) })
       if (missing.length === 0) void push.adopt({ id: user.id, own: !staff })
     },
@@ -252,12 +268,14 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       if (user) return enter(user, asked)
       // A provider sent the browser back to take the second step before signing in.
       const methods = readSecondStep(window.location.href)
+      endCachedSession()
       setState(methods ? { kind: 'two-factor', methods } : { kind: status.anonymous ? 'visitor' : 'signed-out' })
     }).catch((error: unknown) => {
       if (generation.current !== asked) return
+      setCachedSession('settled')
       setState((current) => (current.kind === 'signed-in' ? current : { kind: 'error', ...(error instanceof Error && { message: error.message }) }))
     })
-  }, [session, enter])
+  }, [session, enter, endCachedSession])
 
   useEffect(recheck, [recheck])
 
@@ -272,6 +290,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const api = useMemo<AuthApi>(
     () => ({
       state,
+      cachedSession,
       session,
       signInMethods,
       signInFirst,
@@ -291,7 +310,9 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       ...(organizations && { organizations }),
       markSignedOut,
       recheck,
-      beforeSignIn,
+      signInOptions,
+      redeem: (path: string, code: string, at: string) => session.redeem(path, code, at),
+      readPublic: (path: string, query?: Record<string, string>) => session.readPublic(path, query),
       locale,
       identity,
       adoptSession: async () => {
@@ -331,6 +352,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       },
       stopStaffSession: async () => {
         generation.current += 1
+        setCachedSession('settled')
         await push.forget()
         await session.staff.stop()
         setState(signedOutState())
@@ -338,6 +360,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       // Push goes first, while the token can still remove the device; it waits only briefly, then the session ends.
       signOut: async () => {
         generation.current += 1
+        setCachedSession('settled')
         await push.turnOff()
         await session.signOut()
         setState(signedOutState())
@@ -346,12 +369,13 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       deleteAccount: async (password) => {
         await session.deleteAccount(password)
         generation.current += 1
+        setCachedSession('settled')
         await push.forget()
         setState(signedOutState())
       },
       push,
     }),
-    [push, state, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, beforeSignIn, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
+    [push, state, cachedSession, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
   )
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>
 }

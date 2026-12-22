@@ -1,12 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession } from '@protobase/client'
+import { createStaticSession, type InvokeOptions } from '@protobase/client'
 import { f, resource, view, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { tasks, tasksView } from '../../../../../docs-examples/reference/ranked-board'
 import { App } from '../app'
-import type { DropRule } from '../hand-order/drop-rule'
-import { defineUi, type ProjectUi } from '../pages/project-ui'
 import { fakeApi } from '../testing/fake-api'
 
 const meta = { title: 'List page/Ranked board', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -29,12 +27,13 @@ const rows = () => ({
 type Api = ReturnType<typeof fakeApi>
 
 // With `meanwhile`, someone else changes the tasks once, after the board loaded and before the first drop saves.
-type TeamProps = { meanwhile?: (api: Api) => Promise<unknown>; start?: string; teamView?: { toModel(): ViewModel }; ui?: ProjectUi; models?: ResourceModel[]; data?: Record<string, Record<string, unknown>[]> }
-const Team = ({ meanwhile, start = '/tasks', teamView = tasksView, ui, models = [tasks.toModel()], data = rows() }: TeamProps) => {
+type TeamProps = { meanwhile?: (api: Api) => Promise<unknown>; start?: string; teamView?: { toModel(): ViewModel }; functions?: (api: Api) => (name: string, options?: InvokeOptions) => Promise<unknown>; models?: ResourceModel[]; data?: Record<string, Record<string, unknown>[]> }
+const Team = ({ meanwhile, start = '/tasks', teamView = tasksView, functions, models = [tasks.toModel()], data = rows() }: TeamProps) => {
   const [api] = useState(() => fakeApi({ resources: models, views: [teamView.toModel()], rows: data }))
   const [changed] = useState(() => ({ done: !meanwhile }))
   const client = {
     ...api.client,
+    ...(functions && { invoke: functions(api) as typeof api.client.invoke }),
     batchWrite: async (ops: Parameters<typeof api.client.batchWrite>[0]) => {
       if (!changed.done) {
         changed.done = true
@@ -45,7 +44,7 @@ const Team = ({ meanwhile, start = '/tasks', teamView = tasksView, ui, models = 
   }
   return (
     <div className="h-screen">
-      <App client={client} auth={session} initialUrl={start} {...(ui && { ui })} workspace="Pip's bike shop" />
+      <App client={client} auth={session} initialUrl={start} workspace="Pip's bike shop" />
     </div>
   )
 }
@@ -178,10 +177,16 @@ export const TableDragChecks: StoryObj = {
 
 // A task that waits for another may not be ranked above it
 const waitsFor: Record<string, string> = { 'Order brake pads': 'Fix the stand clamp' }
-const afterWhatItWaitsFor: DropRule = ({ record, order, index }) => {
-  const waited = waitsFor[record.title as string]
-  if (waited === undefined || order.slice(0, index).some((task) => task.title === waited)) return undefined
-  return `${String(record.title)} waits for ${waited}.`
+// The list's drop rule, an API function: a task dropped above the one it waits for lands just below it
+const afterWhatItWaitsFor = (api: Api) => async (_name: string, { body }: InvokeOptions = {}) => {
+  const { key, keys, index } = body as { key: number; keys: number[]; index: number }
+  const titles = new Map((await api.client.list('tasks', { pageSize: 100 })).items.map((task) => [String(task.id), String(task.title)]))
+  const title = titles.get(String(key))!
+  const waited = waitsFor[title]
+  const others = keys.filter((each) => String(each) !== String(key))
+  const at = others.findIndex((each) => titles.get(String(each)) === waited)
+  if (waited === undefined || at < index) return { index }
+  return { index: at + 1, reason: `${title} waits for ${waited}.` }
 }
 const ruledView = view<typeof tasks>('tasks')
   .title((r) => r.title)
@@ -190,7 +195,7 @@ const ruledView = view<typeof tasks>('tasks')
 export const TableRuleChecks: StoryObj = {
   name: 'The table in rank order, a drop its rule moves down (checks)',
   tags: ['play', '!dev'],
-  render: () => <Team teamView={ruledView} ui={defineUi({ dropRules: { afterWhatItWaitsFor } })} />,
+  render: () => <Team teamView={ruledView} functions={afterWhatItWaitsFor} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const grid = await canvas.findByRole('grid')

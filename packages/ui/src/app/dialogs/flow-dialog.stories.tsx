@@ -22,8 +22,8 @@ const readOnly = { read: true, create: false, update: false, delete: false, cond
 
 const notDraft = new ApiError({ type: 'urn:protobase:problem:not-draft', title: 'Refused', status: 409, detail: 'The invoice is no draft' })
 
-// An app with no UI plugin: the dialog, its preview and the send are all the server's. `held` keeps the preview of
-// one From, or of none, from answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it;
+// The dialog, its preview and the send are all the server's. `held` keeps the preview of one From, or of none, from
+// answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it;
 // `sending` holds each send until it resolves. `alone` leaves Prepare and send the only thing a reader may do with an invoice.
 const FlowApp = ({ held, prepare, sending, alone }: { held?: { from?: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse'; sending?: Promise<void>; alone?: boolean }) => {
   const [sent, setSent] = useState<unknown>()

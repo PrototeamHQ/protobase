@@ -130,47 +130,19 @@ A call that is left rejects the join, or ends a joined call, with its reason in 
 
 ## Call view and ringing
 
-`@protobase/ui` draws a call for you: put a call view beside your own content, show a record's call with Join, and ring the people you name wherever they are in the app. A missed call stays in the bell.
+The app draws a call for you: a [`Call` block](/reference/blocks/#call) in a record's layout, or a [conversation page](/reference/ui-config/#calls) with `call`, shows the record's call with Join and the call view, and the people you name are rung wherever they are in the app. A missed call stays in the bell.
 
 ### The call view
 
-`RecordCall` shows the record's call while the page joins it, and nothing otherwise, so you place it beside the record's own content, such as a conversation's messages on a [full-area record page](/reference/custom-components/#full-area-record-pages). `url` is your function's socket, as `joinCall` takes it:
+The call view shows the record's call while the page joins it, at the record's address that joins its call, `/{resource}/{key}?call=join`. It joins through your function's socket, the `function` and `query` of the `Call` block.
 
-```tsx
-import { CallMark, RecordCall, useMembers } from '@protobase/ui'
-
-export const Conversation = ({ id }: { id: string }) => {
-  const { member } = useMembers()
-  return (
-    <div className="flex h-full">
-      <Messages conversation={id} />
-      <RecordCall resource="conversations" recordKey={id} url={`/api/functions/call?conversation=${id}`} nameOf={(user) => member(user)?.name ?? user} className="w-1/2" />
-    </div>
-  )
-}
-```
-
-The view checks the microphone and camera first, with a preview of the camera, and joins after Join. In the call, everyone shows at the same size, the one speaking ringed, or a screen share large with the people beside it, or under it on a phone. Its controls turn the microphone, the camera and a screen share on and off, the share with the tab's sound where the browser offers it, and Leave goes back to the record. Each person's tile marks a muted microphone and a poor connection, and says when the browser cannot connect to them; the view says Reconnecting while its link to the server is restored, and says in plain words when the call is full, when a microphone or camera is blocked, or when the call ended. It fills its parent, at a desktop's width or a phone's.
-
-| | |
-| --- | --- |
-| `resource`, `recordKey` | The record whose call it is. |
-| `url` | Your function's socket, which admits the member. |
-| `nameOf` | A person's name by the member your function admits them as, such as a user id; the member itself by default. |
-
-A [conversation page](/reference/ui-config/#calls) with `call` places the call view and the call mark for you.
-
-`CallView` is the view on its own, with `leave`, where Leave goes, in place of the record: for a call you place without the record's address.
+The view checks the microphone and camera first, with a preview of the camera, and joins after Join. In the call, everyone shows at the same size, the one speaking ringed, or a screen share large with the people beside it, or under it on a phone. Its controls turn the microphone, the camera and a screen share on and off, the share with the tab's sound where the browser offers it, and Leave goes back to the record. Each person's tile marks a muted microphone and a poor connection, and says when the browser cannot connect to them; the view says Reconnecting while its link to the server is restored, and says in plain words when the call is full, when a microphone or camera is blocked, or when the call ended. It fills its place, at a desktop's width or a phone's. Each person shows by the name the block's `names` and `others` give the member your function admits them as.
 
 ### A record's call
 
-`CallMark` shows a record's call where you put it, such as a conversation's header: Start call while there is none, and "Call in progress · 3 · Join" while one goes on, live. Start call and Join open the record's page joining its call, `/{resource}/{key}?call=join`, which shows `RecordCall`.
+The call mark shows a record's call: Start call while there is none, and "Call in progress · 3 · Join" while one goes on, live. Start call and Join open the record's page joining its call, `/{resource}/{key}?call=join`, which shows the call view.
 
-```tsx
-<CallMark resource="conversations" recordKey={id} />
-```
-
-The mark reads the record's calls again as the server says on its [record channel](/reference/channels/) that they changed, and each time it joins it, on the one socket a page shares for all its channels, so a page that holds a channel already, such as for typing, opens no other connection for it. The message carries no calls: a visitor joins the channel of a record that is public, yet reads no calls, which the calls endpoint checks. In an app with the [realtime relay](/reference/realtime-relay/#pages), the mark of a record of a channel resource with members does the same on the record's relay channel, and joins no record channel, so the app's server holds no socket for it; the mark of any other record, such as one on an open channel, which visitors join, follows its record channel as without the relay. `useRecordCalls(resource, key)` gives you the same calls, live, for a mark of your own.
+The mark reads the record's calls again as the server says on its [record channel](/reference/channels/) that they changed, and each time it joins it, on the one socket a page shares for all its channels, so a page that holds a channel already, such as for typing, opens no other connection for it. The message carries no calls: a visitor joins the channel of a record that is public, yet reads no calls, which the calls endpoint checks. In an app with the [realtime relay](/reference/realtime-relay/#pages), the mark of a record of a channel resource with members does the same on the record's relay channel, and joins no record channel, so the app's server holds no socket for it; the mark of any other record, such as one on an open channel, which visitors join, follows its record channel as without the relay.
 
 ### Ringing
 

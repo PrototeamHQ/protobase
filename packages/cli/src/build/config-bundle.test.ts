@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pdfText } from '../../../../test-support/pdf-text'
 import { prebuildifyFiles, writePackage } from '../../tests/support/packages'
 import { projectResources } from '../config/project-parts'
+import { projectServerPlugins } from '../config/server-plugins'
 import { loadBundle } from '../serve/load-bundle'
 import { buildConfigBundle } from './config-bundle'
 
@@ -131,6 +132,20 @@ export const thingsView = view('things').names({ singular: 'Thing 😀', plural:
     expect(Object.keys(await projectResources(config))).toEqual(['things'])
     expect(config.statementTimeoutMs).toBe(5000)
     expect(await config.jobs.nightly!.files.module('jobs/nightly.ts')!()).toHaveProperty('default')
+  })
+
+  it('carries a server plugin the config names by its package, so the bundle loads it where it serves', async () => {
+    projectDir = await createProject({
+      'protobase.config.ts': `export default { serverPlugins: [{ package: 'review-tools' }] }\n`,
+      'config/index.ts': things,
+    })
+    await writePackage(projectDir, { name: 'review-tools', type: 'module' }, {
+      'index.js': `import { defineServerPlugin } from '@protobase/server'\nexport default defineServerPlugin({ name: 'review-tools', contribute: () => ({}) })\n`,
+    })
+    const outFile = path.join(projectDir, 'dist/protobase.config.js')
+    await buildConfigBundle({ projectDir, outFile })
+    const plugins = await projectServerPlugins(await loadBundle(outFile), {})
+    expect(plugins.map(({ plugin, source }) => ({ name: plugin.name, source }))).toEqual([{ name: 'review-tools', source: 'review-tools' }])
   })
 
   it('takes a JSON config as it takes TypeScript', async () => {

@@ -4,10 +4,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { ApiError, createStaticSession, type ResourcePermissions } from '@protobase/client'
 import { f, resource, view, type ViewModel } from '@protobase/schema'
 import { App } from '../app'
-import { defineUi } from '../pages/project-ui'
 import { fakeApi } from '../testing/fake-api'
-import type { FileViewerProps } from './file-viewer'
-import { useFileText } from './use-file-text'
 
 const meta = { title: 'Record page/Documents', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -28,40 +25,54 @@ const invoicesView: ViewModel = view<typeof invoices>('invoices')
 
 const permissions: Record<string, ResourcePermissions> = { invoices: { read: true, create: false, update: false, delete: false, conditional: [] } }
 
-const TextViewer = ({ file }: FileViewerProps) => <p className="p-6">{useFileText(file).data ?? 'Reading…'}</p>
-const ui = defineUi({ fileViewers: { 'application/pdf': { component: TextViewer } } })
+// A type the app has no viewer of, so its page offers the file to download, or one it shows, a PNG
+const unviewed = { type: 'application/x-invoice', extension: 'inv' }
+const png = { type: 'image/png', extension: 'png' }
 
-const Invoice = ({ path, document }: { path: string; document: (resource: string, key: string, name: string) => Promise<Blob> }) => {
+const Invoice = ({ path, document, file = unviewed }: { path: string; document: (resource: string, key: string, name: string) => Promise<Blob>; file?: typeof unviewed }) => {
   const [api] = useState(() =>
     fakeApi({
       resources: [invoices.toModel()],
       views: [invoicesView],
       rows: { invoices: [{ id: 7, number: 'INV-7' }] },
       permissions,
-      documents: { invoices: [{ name: 'pdf', type: 'application/pdf', extension: 'pdf', filename: '{{number}}.pdf' }] },
+      documents: { invoices: [{ name: 'pdf', ...file, filename: `{{number}}.${file.extension}` }] },
       document,
     }),
   )
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl={path} ui={ui} />
+      <App client={api.client} auth={session} initialUrl={path} />
     </div>
   )
 }
 
-/** The action opens the record's document in the viewer for its type; the file is read by the app's client, with its token. */
+/** The action opens the record's document on a page of its own; the file is read by the app's client, with its token, and downloads where no viewer shows its type. */
 export const OpensInItsViewer: StoryObj = {
   tags: ['play'],
-  render: () => <Invoice path="/invoices/7" document={async (resource, key, name) => new Blob([`${resource} ${key} ${name}`], { type: 'application/pdf' })} />,
+  render: () => <Invoice path="/invoices/7" document={async (resource, key, name) => new Blob([`${resource} ${key} ${name}`], { type: 'application/x-invoice' })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('link', { name: 'Invoice PDF' }))
-    expect(await canvas.findByText('invoices 7 pdf')).toBeVisible()
-    const download = canvas.getByRole('link', { name: 'Download' })
-    expect(download).toHaveAttribute('download', 'INV-7.pdf')
+    const download = (await canvas.findAllByRole('link', { name: 'Download' }))[0]!
+    expect(download).toHaveAttribute('download', 'INV-7.inv')
     expect(download.getAttribute('href')).toMatch(/^blob:/)
     await userEvent.click(canvas.getByRole('link', { name: 'Back to the record' }))
     expect(await canvas.findByRole('link', { name: 'Invoice PDF' })).toBeVisible()
+  },
+}
+
+// A one-pixel PNG
+const pixel = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='), (char) => char.charCodeAt(0))
+
+/** A document of a type the app shows opens in its viewer, here an image, with its download beside it. */
+export const ShowsInTheViewer: StoryObj = {
+  tags: ['play'],
+  render: () => <Invoice path="/invoices/7?document=pdf" file={png} document={async () => new Blob([pixel], { type: 'image/png' })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('img', { name: 'INV-7.png' })).toBeVisible()
+    expect((await canvas.findAllByRole('link', { name: 'Download' }))[0]).toHaveAttribute('download', 'INV-7.png')
   },
 }
 

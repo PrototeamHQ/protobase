@@ -18,9 +18,13 @@ export type QueryPersistence = {
 const metaHash = JSON.stringify(keys.meta)
 
 // A `/meta` frozen at another Protobase version (see `keepOnVersionChange`), and a cached answer whose refetch failed
-// (see `keepCachedOnFailure`), are not saved: the answer saved before is kept.
+// (see `keepCachedOnFailure`), are not saved: the answer saved before is kept. A query whose answer must be read anew on
+// each page load, such as the person's consent, says so with `meta: { startCache: false }` and is never saved.
 const savable = (query: Query) =>
-  query.state.status === 'success' && query.state.fetchFailureCount === 0 && !(query.queryHash === metaHash && (query.state.data as MetaData | undefined)?.versionChange)
+  query.state.status === 'success' && query.state.fetchFailureCount === 0 && kept(query) && !(query.queryHash === metaHash && (query.state.data as MetaData | undefined)?.versionChange)
+
+/** Whether the start cache may keep a query's answer: all but those that say otherwise (`meta: { startCache: false }`). */
+const kept = (query: { meta?: Record<string, unknown> }) => query.meta?.startCache !== false
 
 /** When each saved query was last used, by query hash. */
 export type Uses = Record<string, number>
@@ -56,7 +60,8 @@ export const keptQueries = (
 export const createQueryPersistence = ({ cache, owner }: { cache: StartCache; owner: string }): QueryPersistence => {
   const restored = cache.queries(owner)
   let used: Uses = { ...restored?.used }
-  let saved = restored?.state.queries ?? []
+  // What a version before saved of a query it may not keep is neither restored nor saved again
+  let saved = (restored?.state.queries ?? []).filter(kept)
   // Each answer is measured once: its size, by the answer itself, for as long as something holds that answer
   const sizes = new WeakMap<object, number>()
   const sizeOf = (data: unknown) => {
@@ -70,7 +75,7 @@ export const createQueryPersistence = ({ cache, owner }: { cache: StartCache; ow
   return {
     restore: (client) => {
       if (!restored) return
-      hydrate(client, restored.state)
+      hydrate(client, { ...restored.state, queries: saved })
       void client.invalidateQueries({ refetchType: 'none' })
     },
     subscribe: (client) => {

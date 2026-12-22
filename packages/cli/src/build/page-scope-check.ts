@@ -13,7 +13,7 @@ export const checkPageScopes = (pages: PageModel[], models: ResourceModel[], { s
   const input = { models: byName, actions: () => new Set<string>() }
   const warnings = [
     ...pages.flatMap((page) => pageFindings(page, input).warnings.map((warning) => `Page "${page.name}": ${warning}`)),
-    ...recordBlocksOf(views, input).warnings,
+    ...recordBlocksOf(views, input, []).warnings,
   ]
   if (strict && warnings.length > 0) throw new Error(`The pages read shadowed names, which --strict refuses:\n${warnings.map((warning) => `  - ${warning}`).join('\n')}`)
   for (const warning of warnings) onWarning?.(warning)

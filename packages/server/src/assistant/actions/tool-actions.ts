@@ -31,4 +31,9 @@ export type ToolActions = {
    * a record that changed since `etag`.
    */
   generate: (resource: string, key: RecordKeyInput, action: string, etag: string) => Promise<ToolRecord>
+  /**
+   * Runs the create action `action` on a record as the caller with the answers to its inputs, as
+   * `POST /{resource}/{key}:create` does: the resource it created in and the record it wrote.
+   */
+  create: (resource: string, key: RecordKeyInput, action: string, inputs: Record<string, unknown>) => Promise<ToolRecord & { resource: string }>
 }

@@ -7,13 +7,11 @@ import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 import type { BundleShell } from '../bundle/manifest'
 import { adminAppDir, uiEntry, uiPackageDir } from '../project/admin-app'
-import { projectUiPlugin } from '../project/project-ui'
-import { sharedModulesPlugin } from '../project/shared-modules'
 import { faviconLink } from '../project/favicon-link'
 import { themeLink } from '../project/theme-link'
 import { serviceWorker } from '../project/service-worker'
 import { serviceWorkerFile } from './service-worker-code'
-import { readPackageJson, type PackageJson } from './packages/package-dir'
+import { readPackageJson } from './packages/package-dir'
 import { moveSourceMaps } from './source-maps'
 import { shellCodeSplitting } from './shell-chunks'
 import { pinnedNative } from '../mobile/pinned-packages'
@@ -41,21 +39,17 @@ export const prebuiltShellDir = path.join(uiPackageDir, 'dist', 'shell')
  */
 export const prebuiltShellSourceMapsDir = path.join(uiPackageDir, 'dist', 'shell-source-maps')
 
-type UiPackageJson = PackageJson & { protobase?: { pluginApi?: number } }
-
-// The Protobase version and plugin API of the @protobase/ui the CLI builds the shell from, built now.
+// The Protobase version of the @protobase/ui the CLI builds the shell from, built now.
 const shellIdentity = async (): Promise<BundleShell> => {
-  const ui = (await readPackageJson(uiPackageDir)) as UiPackageJson
-  if (!ui.version || ui.protobase?.pluginApi === undefined) throw new Error(`${uiPackageDir} names no version or plugin API`)
-  return { protobase: ui.version, pluginApi: ui.protobase.pluginApi, paths: shellPaths, builtAt: Date.now() }
+  const ui = await readPackageJson(uiPackageDir)
+  if (!ui.version) throw new Error(`${uiPackageDir} names no version`)
+  return { protobase: ui.version, paths: shellPaths, builtAt: Date.now() }
 }
 
 /**
  * The admin app as a production build, the same for every project: index.html and content-hashed files under assets/,
  * with protobase.shell.json saying which version it is and the native packages it runs on. Asset URLs are absolute, so index.html works as the answer to
- * any deep link. It calls /api on its own origin and loads the project's UI, like every plugin, from what `/meta`
- * names, and links the project's theme at /protobase.theme.css and its favicon at /protobase.favicon.svg, and registers its service worker. The modules plugins share with it have entries of
- * their own, which index.html's import map names. With `sourceMapsDir`, each script ends with a `//# debugId=` comment
+ * any deep link. It calls /api on its own origin, draws the project from what `/meta` serves, and links the project's theme at /protobase.theme.css and its favicon at /protobase.favicon.svg, and registers its service worker. With `sourceMapsDir`, each script ends with a `//# debugId=` comment
  * and names no map, and its source map, carrying the same debug id, goes to the same place under `sourceMapsDir`. The
  * start loads react, vendor and app chunks and the pages load lazily (./shell-chunks), so an update mostly downloads only the app's code.
  */
@@ -72,7 +66,7 @@ export const buildShell = async (outDir: string, sourceMapsDir?: string) => {
     mode: 'production',
     publicDir: false,
     logLevel: 'warn',
-    plugins: [sharedModulesPlugin(), projectUiPlugin(undefined), themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
+    plugins: [themeLink(), faviconLink(), serviceWorker(), react(), tailwindcss(), firstPartyCode()],
     // Web workers are builds of their own, which take the source maps from `build` but not the output's debug ids.
     worker: { rolldownOptions: { output: { sourcemapDebugIds: sourceMaps } } },
     build: { outDir, emptyOutDir: true, chunkSizeWarningLimit: 4096, sourcemap: sourceMaps && 'hidden', rolldownOptions: { output: { sourcemapDebugIds: sourceMaps, codeSplitting: shellCodeSplitting } } },

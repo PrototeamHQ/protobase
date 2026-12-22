@@ -42,8 +42,8 @@ const folders: string[] = []
 const createBundle = async (migrations: Record<string, string> | undefined, versions = { protobase: protobaseVersion, shell: protobaseVersion }, access?: string) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-bundle-'))
   folders.push(dir)
-  const shell = { protobase: versions.shell, pluginApi: 1, paths: ['/index.html'] }
-  const manifest = { version: 3, protobase: versions.protobase, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell }
+  const shell = { protobase: versions.shell, paths: ['/index.html'] }
+  const manifest = { version: 3, protobase: versions.protobase, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell }
   await writeFile(path.join(dir, manifestFile), JSON.stringify({ ...manifest, ...(migrations && { migrations: 'migrations' }), ...(access && { access }) }))
   await writeFile(path.join(dir, 'protobase.config.js'), "export const own = { config: { url: 'http://localhost:1', auth: false }, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n")
   if (!migrations) return dir

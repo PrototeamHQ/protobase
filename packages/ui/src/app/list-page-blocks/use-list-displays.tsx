@@ -12,7 +12,7 @@ import type { useExportFlow } from '../export/use-export-flow'
 import { ListCards } from '../displays/list-cards'
 import { MapDisplay } from '../displays/map-display'
 import { BoardDisplay, CalendarDisplay, TimelineDisplay } from '../displays/lazy-displays'
-import { CustomDisplay } from '../displays/custom-display'
+import { FrameListDisplay } from '../displays/frame-list-display'
 import { displayRow, firstCardsDisplay } from '../displays/list-displays'
 import type { useDisplayRows } from '../displays/use-display-rows'
 import { HandSortedList } from '../hand-order/hand-sorted-list'
@@ -133,7 +133,7 @@ export const useListDisplays = ({ model, view, address, display, rows, loaded, l
     if (display.kind === 'board') return <BoardDisplay model={model} view={view} display={display} fields={loaded} filter={loadFilter} orderBy={orderBy} />
     if (display.kind === 'calendar') return <CalendarDisplay model={model} view={view} display={display} fields={loaded} filter={loadFilter} at={address.calendar} linkTo={(calendar) => listTo({ calendar })} />
     if (display.kind === 'timeline') return <TimelineDisplay model={model} view={view} display={display} fields={loaded} filter={loadFilter} at={address.timeline} linkTo={(timeline) => listTo({ timeline })} />
-    return <CustomDisplay display={display} list={displayRows} />
+    return <FrameListDisplay model={model} display={display} list={displayRows} />
   }
   const handSorted = (
     <div className="flex flex-col gap-3">

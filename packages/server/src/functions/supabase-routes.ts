@@ -29,7 +29,7 @@ export type SupabaseFunctionRoutesInput = {
  * The functions with `supabase: true` again at `/api/sb/functions/v1/<name>`, as Supabase serves Edge Functions. A
  * protected one lets in a request its app's keys admit, as Supabase's `verify_jwt` does, the publishable key alone
  * included, and a public one anyone. Either gets the key-made caller, not the app's session, so neither may have
- * `roles` or `capability`: that stops startup. As on Supabase, the function sees the path from its name on,
+ * `roles`, `capability` or `strongSignIn`: that stops startup. As on Supabase, the function sees the path from its name on,
  * `/<name>/more/parts`, and a CORS preflight, which carries no key, reaches it unchecked. Every other function is a 404
  * here, and none of its code runs.
  */
@@ -47,8 +47,8 @@ export const supabaseFunctionRoutes = ({ functions, db, scope, keys, caller, liv
       continue
     }
     // Any value counts, `roles: []` and `capability: ''` too, and on a public function forced past the types.
-    const { roles, capability } = options as ProtectedFunctionOptions
-    const gated = roles !== undefined ? 'roles' : capability !== undefined ? 'a capability' : undefined
+    const { roles, capability, strongSignIn } = options as ProtectedFunctionOptions
+    const gated = roles !== undefined ? 'roles' : capability !== undefined ? 'a capability' : strongSignIn !== undefined ? 'strongSignIn' : undefined
     if (gated) throw new Error(`The function "${name}" has supabase: true and ${gated}, which /api/sb/functions/v1 cannot check: drop one`)
     if (options.cors) app.use(`/${name}/*`, cors(options.cors))
     // As background work, with the long queries a function asked for; a query the database stopped names the call.

@@ -1,6 +1,6 @@
 ---
 title: Admin app options
-description: The config keys of what the admin app draws besides the resources, the assistant, the maps and the plugins, with their types, defaults and environment variables, and the file of the assistant's own tools.
+description: The config keys of what the admin app draws besides the resources, the assistant and the maps, with their types, defaults and environment variables, and the file of the assistant's own tools.
 ---
 
 The keys of what the admin app draws besides the resources, at the top level of [`protobase.config.ts`](/reference/config/). The app's language is [`locale`](/reference/config/app/#locale).
@@ -29,6 +29,19 @@ export default defineConfig(({ env }) => ({
 
 The built-in assistant's own tools are the default export of `assistant/tools.ts`, an array of `defineTool(...)`, offered after its own; with [extensions](/reference/config/#extensions), the extensions' come first. See [The app's own tools](/reference/assistant/#the-apps-own-tools).
 
+## linkSchemes
+
+- **Type:** `string[]`
+- **Default:** none
+
+The schemes of other apps a [`Link`](/reference/blocks/#link)'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, which every link may use, such as `editor` for an editor's `editor://` install link in a dialog's steps. Each is the scheme's name alone, in lower case. A link with another scheme stops the server at startup, naming where it is, and one whose `href` a record filled with such a scheme shows as text, so it cannot run code in the page. `javascript`, `vbscript`, `data`, `blob`, `file`, `about` and `filesystem` cannot be declared.
+
+```ts
+export default defineConfig({
+  linkSchemes: ['editor', 'myapp'],
+})
+```
+
 ## maps
 
 - **Type:** `{ style?: string; layers?: { id: string; label: string; tiles: string; attribution: string; bounds?: [number, number, number, number]; maxzoom?: number }[] } | false`
@@ -43,19 +56,5 @@ export default defineConfig({
     style: 'https://tiles.example.com/style.json',
     layers: [{ id: 'aerial', label: 'Aerial', tiles: 'https://tiles.example.com/aerial/{z}/{x}/{y}.jpg', attribution: '© Example' }],
   },
-})
-```
-
-## plugins
-
-- **Type:** `{ url: string; settings?: Record<string, JsonValue>; roles?: string[]; beforeSignIn?: boolean }[] | false`
-- **Default:** none, and those the environment variables list
-- **Environment variables:** `PROTOBASE_PLUGINS` and `PROTOBASE_PLUGINS_BEFORE_SIGN_IN`, plugin.json URLs separated by commas, loaded after the config's
-
-The plugins the admin app loads at runtime. `url` names a plugin's `plugin.json`, on another origin or this one (`/plugins/...`); the plugin reads `settings` with `usePlugin()`; with `roles`, only callers holding one of them load it; with `beforeSignIn`, the app loads it before anyone signs in, which cannot go with `roles`. `false` turns off all but the plugins the app's own bundle carries. See [Loading](/reference/plugins/#loading).
-
-```ts
-export default defineConfig({
-  plugins: [{ url: 'https://plugins.example.com/maps/plugin.json', settings: { zoom: 12 }, roles: ['admin'] }],
 })
 ```

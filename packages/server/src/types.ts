@@ -10,7 +10,8 @@ import type { RealtimePrune } from './realtime/realtime-prune'
 
 export type TenantValue = string | number
 
-export type User = { id: string | number; roles: string[] }
+/** The person a request is for: their key and roles, and the address their token names, when it names one. */
+export type User = { id: string | number; roles: string[]; email?: string }
 
 /**
  * The organization a request works in, with organizations on: the same value as `tenant`, and the caller's organization

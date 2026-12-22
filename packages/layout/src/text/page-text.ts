@@ -37,7 +37,7 @@ const tableOf = (node: LayoutNode, rows: Record<string, unknown>[], labels: Page
   const own = typeof node.props.resource === 'string' ? labels?.[node.props.resource] : undefined
   const timeline = node.type === 'Timeline'
   const names = timeline ? timelineFields(node) : ((node.props.columns as TableColumn[] | undefined)?.map(columnName) ?? Object.keys(rows[0] ?? {}))
-  const columns = names.map((name) => ({ name, label: own?.[name]?.label ?? name, ...(own?.[name]?.valueLabels && { valueLabels: own[name].valueLabels }) }))
+  const columns = names.map((name) => ({ name, label: own?.[name]?.label ?? name, ...(own?.[name]?.valueLabels && { valueLabels: own[name].valueLabels }), ...(own?.[name]?.format && { format: own[name].format }), ...(own?.[name]?.iconLabel !== undefined && { iconLabel: own[name].iconLabel }) }))
   const tree = timeline ? undefined : treeFields(node.props, model)
   if (tree) {
     const nested = treeRows(rows, (row) => row[tree.key], (row) => row[tree.parent])

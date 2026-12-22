@@ -1,6 +1,6 @@
-import type { AppTexts, DeleteBlockers, MapLayerModel, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
+import type { AppTexts, DeleteBlockers, MapLayerModel, MetaFrame, MetaShell, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
 import type { DialogModel, PageModel } from '@protobase/layout'
-import type { BottomBarModel, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
+import type { BottomBarModel, ReaderValues, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
 
 export type MetaData = {
@@ -29,6 +29,8 @@ export type MetaData = {
   deleteBlockers?: Record<string, DeleteBlockers>
   /** How many operations one batch write takes, sent with `deleteBlockers`: the most records one delete removes with the record. */
   maxBatchOperations?: number
+  /** The app's shell for the user: top-bar and banner trees and the app's own actions (see `ShellSlots`). */
+  shell?: MetaShell
   userMenu?: UserMenuModel
   /** For a visitor, the resources they could use once signed in, by name, with what to tell them (see `SignInPrompt`). */
   signIn?: Record<string, SignInViewModel>
@@ -39,7 +41,11 @@ export type MetaData = {
   /** The runtime updates endpoint, when the app has one and the user has the admin role. */
   runtime?: { url: string }
   /** The error tracker the app sends its errors to, when the app reports them (see `startErrorReporting`). */
-  errorReporting?: { dsn: string; environment?: string }
+  errorReporting?: { dsn: string; environment?: string; release?: string; tags?: Record<string, string> }
+  /** The schemes of other apps a link may open, such as `cursor`, which the app declares. */
+  linkSchemes?: string[]
+  /** Session recording for people who consented, and the deployment's consent page, for someone signed in (see `useSessionRecording`). */
+  analytics?: { posthog: { key: string; host: string }; consentUrl?: string }
   /** The map style the app's maps are drawn with, and the layers they may switch to, when the app has one (see `MapSection`). */
   maps?: { style: string; layers?: MapLayerModel[] }
   /** Whether the top bar draws the notification bell: the app has notifications and their `ui` is not false (see `ShellBell`). */
@@ -56,18 +62,20 @@ export type MetaData = {
   relay?: { resources: string[]; calls?: string[]; presence?: { resource: string; user: string; status: string; at: string } }
   /** The language the app's screens are in for everyone, when it sets one (see `AppLocale`). */
   locale?: Locale
+  /** What the session says of the user, which conditions read as `@user.id`, `@user.roles` and `@user.organization_id` (see `useStackConditions`). */
+  reader?: ReaderValues
   /** The app's own texts in the user's language, the messages their pages' `<Trans>` elements name (see `AppTexts`). */
   texts?: { locale: string; messages: Record<string, string> }
   /** The hosts besides the app's own whose images are drawn with the page's referrer (see `FileImage`). */
   files?: { trustedHosts: string[] }
   /** The documents of the resources the user may read, by resource, which a record's `?document=` opens (see `viewedDocument`). */
   documents?: Record<string, Array<{ name: string; type: string; extension: string; filename?: string }>>
-  /** The plugins the app loads for the user (see `PluginGate`). */
-  plugins?: PluginRef[]
   /** On a read replica, how its replication stands, which `/meta` is read again for (see `ReplicaNotice`). */
   replica?: ReplicaState
   /** The other APIs the app draws resources from for the user, and how far their `/meta` has loaded (see `withSources`). */
   sources?: SourceStatus[]
+  /** The pages of the frame elements the user's pages and views draw, by name (see `FrameElement`). */
+  frames?: Record<string, MetaFrame>
 }
 
 /**

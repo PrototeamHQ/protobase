@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
 import { createStaticSession, type Client } from '@protobase/client'
-import { CardTitle, Column, RecordsIterator, ReferenceManyField, Stat, Text } from '@protobase/layout'
+import { CardTitle, Column, RecordRepeater, RelatedList, Stat, Text } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -22,7 +22,7 @@ const claims = resource('claims')
 const card = Column({
   children: [
     CardTitle({ source: 'title' }),
-    ReferenceManyField({ reference: 'claims', target: 'task_id', perPage: 2, sort: ['id desc'], children: RecordsIterator({ children: Text({ className: 'text-xs', children: 'Claimed by {{who}}' }) }) }),
+    RelatedList({ reference: 'claims', target: 'task_id', perPage: 2, sort: ['id desc'], children: RecordRepeater({ children: Text({ className: 'text-xs', children: 'Claimed by {{who}}' }) }) }),
     Stat({ label: 'Open claims', resource: 'claims', filter: 'task_id = {{id}} AND open = true' }),
   ],
 })

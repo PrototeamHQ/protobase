@@ -8,6 +8,7 @@ import {
   Bookmark,
   Calendar,
   Camera,
+  CircleHelp,
   Copy,
   Cpu,
   DoorOpen,
@@ -82,6 +83,7 @@ const byName: Record<string, LucideIcon> = {
   wrench: Wrench,
   plus: Plus,
   table: Table2,
+  'circle-help': CircleHelp,
 }
 
 /** The icon a name stands for, or nothing for a name the app does not know. */

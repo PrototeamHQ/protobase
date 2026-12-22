@@ -8,18 +8,11 @@ import type { relayAppPart } from '../relay/app-entry'
 export const manifestFile = 'protobase.bundle.json'
 
 /**
- * A plugin the bundle carries under `public`: the project's own UI (`app`) or an `--extend` folder's. `path` is its
- * plugin.json inside `public`; `api` is the plugin API it is built for, `protobase` the Protobase versions its author
- * names, if any, and `fields` the field types it provides with the storage types each shows.
+ * The prebuilt app the bundle's `public` holds a copy of: the Protobase version it is, the paths that are its
+ * files, and when it was built (ms; a shell built before it names none). A host that has a shell of its own serves
+ * those paths from it instead.
  */
-export type BundlePlugin = { name: string; path: string; api: number; protobase?: string; fields?: Record<string, string[]> }
-
-/**
- * The prebuilt app the bundle's `public` holds a copy of: the Protobase version and plugin API it is, and the paths
- * that are its files, and when it was built (ms; a shell built before it names none). A host that has a shell of its
- * own serves those paths from it instead, when every plugin of the bundle loads in it.
- */
-export type BundleShell = { protobase: string; pluginApi: number; paths: string[]; builtAt?: number }
+export type BundleShell = { protobase: string; paths: string[]; builtAt?: number }
 
 // `appId` is the app id the binaries are built with, which a signed release's statement binds; a bundle built before it
 // names none, and a host that takes it from here offers such a bundle no signed release. `push` is whether the app has
@@ -41,14 +34,12 @@ export type BundleManifest = {
   builtAt?: number
   // The config module for the serve runtime, relative to the bundle.
   server: string
-  // The app and its plugins, relative to the bundle.
+  // The app, relative to the bundle.
   public: string
   // Paths the server answers: a path is under a prefix when it equals it or continues it with `/`.
   api: string[]
   // The page, inside `public`, that a navigation to any other path that is no file gets.
   spa: string
-  // The plugins the app loads first, in this order.
-  plugins: BundlePlugin[]
   // The project's theme inside `public`, which the app links after its own stylesheets; empty without one.
   theme: string
   shell: BundleShell
@@ -77,7 +68,15 @@ export type BundleManifest = {
   // tokens given under the config before when the database holds another (`rotateLiveAccess`). A bundle built before it
   // names none.
   access?: string
+  // The frame elements the config draws, by name: each one's page inside `public`, named by its hash, and its SHA-256,
+  // which `/meta` names and the app checks a page by before it draws it. Only in a bundle that has some.
+  frames?: Record<string, BundleFrame>
 }
+
+export type BundleFrame = { file: string; sha256: string }
+
+const isFrames = (value: unknown): value is Record<string, BundleFrame> =>
+  isObject(value) && Object.values(value).every((frame) => isObject(frame) && typeof frame.file === 'string' && typeof frame.sha256 === 'string' && /^[0-9a-f]{64}$/.test(frame.sha256))
 
 export const isApiPath = (api: readonly string[], pathname: string) =>
   api.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
@@ -100,18 +99,8 @@ const isStringList = (value: unknown): value is string[] => Array.isArray(value)
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isFieldTypes = (value: unknown): value is Record<string, string[]> => isObject(value) && Object.values(value).every(isStringList)
-
-const isPlugin = (value: unknown): value is BundlePlugin =>
-  isObject(value) &&
-  typeof value.name === 'string' &&
-  typeof value.path === 'string' &&
-  Number.isInteger(value.api) &&
-  (value.protobase === undefined || typeof value.protobase === 'string') &&
-  (value.fields === undefined || isFieldTypes(value.fields))
-
 const isShell = (value: unknown): value is BundleShell =>
-  isObject(value) && typeof value.protobase === 'string' && Number.isInteger(value.pluginApi) && isStringList(value.paths) && (value.builtAt === undefined || isTime(value.builtAt))
+  isObject(value) && typeof value.protobase === 'string' && isStringList(value.paths) && (value.builtAt === undefined || isTime(value.builtAt))
 
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
@@ -143,12 +132,11 @@ export type BundleLayout = Omit<BundleManifest, 'protobase'>
 export const parseManifest = (value: unknown, file: string): BundleLayout => {
   const manifest = value as Partial<BundleManifest> | null
   if (manifest?.version !== 3) throw new Error(`${file} is not a version 3 bundle manifest; rebuild it with \`protobase build\``)
-  const { builtAt, server, public: publicDir, api, spa, plugins, theme, shell, icons, native, mobile, nodeModules, migrations, realtime, changes, access } = manifest
+  const { builtAt, server, public: publicDir, api, spa, theme, shell, icons, native, mobile, nodeModules, migrations, realtime, changes, access, frames } = manifest
   if (typeof server !== 'string' || typeof publicDir !== 'string' || typeof spa !== 'string' || typeof theme !== 'string' || !isStringList(api)) {
     throw new Error(`${file} needs server, public, spa and theme paths and an api list`)
   }
-  if (!Array.isArray(plugins) || !plugins.every(isPlugin)) throw new Error(`${file} needs a plugins list, each with a name, path and api`)
-  if (!isShell(shell)) throw new Error(`${file} needs a shell with its protobase version, pluginApi and paths`)
+  if (!isShell(shell)) throw new Error(`${file} needs a shell with its protobase version and paths`)
   if (builtAt !== undefined && !isTime(builtAt)) throw new Error(`${file} has a builtAt that is no time in ms`)
   if (icons !== undefined && !isIcons(icons)) throw new Error(`${file} has icons that are not a favicon flag and a list of PNG icons`)
   if (native !== undefined && !isVersions(native)) throw new Error(`${file} has a native that is not a map of package names to versions`)
@@ -160,6 +148,7 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
   if (realtime !== undefined && !isRealtime(realtime)) throw new Error(`${file} has a realtime that is not { client_events, open_channels, presence } with its channels, open prefixes and budget, and a presence path and grace`)
   if (changes !== undefined && !isChanges(changes)) throw new Error(`${file} has a changes that is not { resources } with each resource's table, key, tenant and personal columns`)
   if (access !== undefined && (typeof access !== 'string' || !/^[0-9a-f]{64}$/.test(access))) throw new Error(`${file} has an access that is no SHA-256 in hex`)
+  if (frames !== undefined && !isFrames(frames)) throw new Error(`${file} has frames that are not each { file, sha256 } with a path and a SHA-256 in hex`)
   return {
     version: 3,
     ...(builtAt !== undefined && { builtAt }),
@@ -167,7 +156,6 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
     public: publicDir,
     api,
     spa,
-    plugins,
     theme,
     shell,
     ...(icons && { icons }),
@@ -178,6 +166,7 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
     ...(realtime && { realtime }),
     ...(changes && { changes }),
     ...(access !== undefined && { access }),
+    ...(frames && { frames }),
   }
 }
 

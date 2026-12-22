@@ -2,74 +2,69 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { Dialog, Input, Show, Text, compileReadPlan, dialog, type DialogModel } from '@protobase/layout'
-import type { ActionModel } from '@protobase/schema'
+import { Action, FunctionData, Page, Show, Text, compileReadPlan, page } from '@protobase/layout'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
-import { salesResources, salesRows, salesViews } from '../pages/guide/sales-domain'
 
-const meta = { title: 'Record page/Blocks reading state', parameters: { layout: 'fullscreen' } } satisfies Meta
+const meta = { title: 'Composed pages/Blocks reading state', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
 
-const session = createStaticSession('story-token', { id: 'story', email: 'sam@veldhuis.example', name: 'Sam Veldhuis', role: 'admin' })
-const models = Object.fromEntries(salesResources.map((model) => [model.name, model]))
+const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
 
-// Rename: its lines follow the form's own state, what it holds and how its send goes, with no prop of their own
-const renameTree = dialog(
-  'rename_invoice',
-  Dialog({
-    title: 'Rename invoice',
+// A promotion page whose lines follow its read and its action: what reads, what runs, and what the run answered
+const promote = page(
+  'promote',
+  Page({
+    title: 'Promote',
     children: [
-      Input({ name: 'reference', label: 'Reference', required: true }),
-      Show({ when: '@form.filled = false', children: Text({ children: 'A reference is needed to rename it.' }) }),
-      Show({ when: '@form.dirty = false', children: Text({ children: 'Nothing changed yet.' }) }),
-      Show({ when: '@form.sending = true', children: Text({ children: 'Renaming…' }) }),
-      // The rail's run of the action, which the record page holds around the dialog it opens
-      Show({ when: '@action.rename.running = true', children: Text({ children: 'Saving the new reference.' }) }),
+      FunctionData({ name: 'checks', function: 'checks', children: Text({ children: 'Checks: {{state}}' }) }),
+      Show({ when: '@read.checks.loading', children: Text({ children: 'Reading the checks…' }) }),
+      Action({ name: 'merge', spinner: false }),
+      Show({ when: '@action.merge.running', children: Text({ children: 'Merging…' }) }),
+      Show({ when: '@action.merge.ran', children: Text({ children: 'Merged #{{@action.merge.answer.merge.number}}' }) }),
+      Show({ when: '@action.merge.failed', children: Text({ children: 'Not merged: {{@action.merge.error}}' }) }),
     ],
   }),
-).toModel().tree
-const dialogs: DialogModel[] = [{ name: 'rename_invoice', resource: 'invoices', tree: renameTree, reads: compileReadPlan(renameTree, { models, root: 'invoices' }).plan }]
-const rename: ActionModel = { name: 'rename', label: 'Rename', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'rename_invoice' }, { call: 'rename-invoice', body: { id: '{{id}}', reference: '{{@form.reference}}' } }] } }
-const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view, actions: [...view.actions, rename] } : view))
+  { actions: (a) => [a.flow('merge', { label: 'Merge', quiet: true, steps: [{ call: 'merge', name: 'merge' }] })] },
+).toModel()
 
-let release: () => void = () => {}
+let readChecks: () => void = () => {}
+let merge: (ok: boolean) => void = () => {}
 
-const Invoices = () => {
+const Promote = () => {
   const [client] = useState(() => {
-    const base = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs }).client
-    const invoke = () => new Promise((done) => (release = () => done({ ok: true })))
-    return { ...base, invoke } as typeof base
+    const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...promote, reads: compileReadPlan(promote.tree, { models: {} }).plan }] }).client
+    const invoke = (name: string) =>
+      name === 'checks'
+        ? new Promise((done) => (readChecks = () => done({ state: 'green' })))
+        : new Promise((done, fail) => (merge = (ok) => (ok ? done({ number: 42 }) : fail(new Error('The checks are red')))))
+    return { ...base, invoke } as unknown as typeof base
   })
   return (
-    <div className="h-screen">
-      <App client={client} auth={session} initialUrl="/invoices/7" workspace="Veldhuis Supply" />
+    <div className="min-h-screen">
+      <App client={client} auth={session} initialUrl="/promote" />
     </div>
   )
 }
 
-export const FormState: StoryObj = {
-  name: "A dialog's lines follow its form's state (checks)",
-  render: () => <Invoices />,
+export const Follows: StoryObj = {
+  name: 'Lines follow a read and an action (checks)',
+  render: () => <Promote />,
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Rename' }))
-    const body = within(await within(document.body).findByRole('dialog', { name: 'Rename invoice' }))
-    expect(body.getByText('A reference is needed to rename it.')).toBeVisible()
-    expect(body.getByText('Nothing changed yet.')).toBeVisible()
-    const reference = body.getByRole('textbox', { name: /Reference/ })
-    // Typed and cleared again, it is as it started
-    await userEvent.type(reference, 'x')
-    await waitFor(() => expect(body.queryByText('Nothing changed yet.')).toBeNull())
-    await userEvent.clear(reference)
-    expect(await body.findByText('Nothing changed yet.')).toBeVisible()
-    await userEvent.type(reference, 'INV-1107-B')
-    await waitFor(() => expect(body.queryByText('A reference is needed to rename it.')).toBeNull())
-    expect(body.queryByText('Saving the new reference.')).toBeNull()
-    await userEvent.click(body.getByRole('button', { name: 'Rename' }))
-    expect(await body.findByText('Renaming…')).toBeVisible()
-    expect(await body.findByText('Saving the new reference.')).toBeVisible()
-    release()
-    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Rename invoice' })).toBeNull())
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByText('Reading the checks…')).toBeVisible())
+    readChecks()
+    await waitFor(() => expect(canvas.getByText('Checks: green')).toBeVisible())
+    await waitFor(() => expect(canvas.queryByText('Reading the checks…')).toBeNull())
+    await userEvent.click(canvas.getByRole('button', { name: 'Merge' }))
+    await waitFor(() => expect(canvas.getByText('Merging…')).toBeVisible())
+    merge(false)
+    await waitFor(() => expect(canvas.getByText('Not merged: The checks are red')).toBeVisible())
+    expect(canvas.queryByText('Merging…')).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Merge' }))
+    merge(true)
+    await waitFor(() => expect(canvas.getByText('Merged #42')).toBeVisible())
+    expect(canvas.queryByText(/Not merged/)).toBeNull()
   },
 }

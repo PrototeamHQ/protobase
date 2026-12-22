@@ -7,7 +7,7 @@ import { Code } from '@astrojs/starlight/components'
 import StoryFrame from '../../../components/StoryFrame.astro'
 import erpPage from '../../../../../../tests/apps/erp/config/overview/page.tsx?raw'
 
-Protobase Blocks is how Protobase draws the pages and dialogs a server describes: a tree of blocks, each of the units below, whose conditions and slots read the app's [state](/reference/state/). Blocks are imported from `@protobase/layout`. Every block also takes [`className`](/reference/layouts/#tailwind-classes), Tailwind classes for its outer element. "Record" below means the record of the `RecordCard`, `CardRow` card or `RecordsIterator` entry around a block (see [Data](/reference/layouts/#data)); `filter` is AIP-160, as in the list API, or the [builder's arrow](/reference/layouts/#the-condition-builder), and `sort` a list of fields, each with `asc` or `desc` if it likes, as the list API's `order_by`. The ERP example's sales overview uses `Page`, `Grid`, `Card`, `Stat`, `Table`, `RecordCard`, `CardRow`, `Field`, `Chart`, `Action`, `ModalForm` and `Show`; of the others, the property portal's home uses `RecordRow`, and the [Users page](/reference/auth/#users-page) `Users`:
+Protobase Blocks is how Protobase draws the pages, dialogs and forms a server describes: a tree of blocks, each of the units below, whose conditions and slots read the app's [state](/reference/state/). Blocks are imported from `@protobase/layout`. Every block also takes [`className`](/reference/layouts/#tailwind-classes), Tailwind classes for its outer element. "Record" below means the record of the `RecordCard`, `CardRow` card or `RecordRepeater` entry around a block (see [Data](/reference/layouts/#data)); `filter` is AIP-160, as in the list API, or the [builder's arrow](/reference/layouts/#the-condition-builder), and `sort` a list of fields, each with `asc` or `desc` if it likes, as the list API's `order_by`. The ERP example's sales overview uses `Page`, `Grid`, `Card`, `Stat`, `Table`, `RecordCard`, `CardRow`, `Field`, `Chart`, `Action`, `ModalForm` and `Show`; of the others, the property portal's home uses `RecordRow`, and the [Users page](/reference/auth/#users-page) `Users`:
 
 <Code code={erpPage} lang="tsx" title="tests/apps/erp/config/overview/page.tsx" />
 
@@ -23,6 +23,8 @@ The root of every page, and only the root.
 | `description` | A line under the title. |
 | `actions` | Elements beside the title, such as a `ModalForm`. |
 | `width` | `column`, the default, keeps the page in a centred column about 1200px wide; `full` fills the content pane beside the sidebar, for a dashboard with many blocks. On a phone both look the same. |
+| `params` | Query parameters of the page's address it reads without drawing them, as `@params.<name>`; see [Reading the address without drawing it](/reference/layouts/#reading-the-address-without-drawing-it). |
+| `organization` | `{ param, notMember }`: as the page opens, switches the session to the organization its address names in `param`, one of its `params`, by its id or slug, such as an app's Upgrade link with `?workspace=acme`, and reads afresh, with a spinner meanwhile; for one the person is no member of, it shows `notMember` in place of what it holds. Without the parameter, or without the app's own sign-in, it draws as it is. |
 
 ```tsx
 <Page title="Today" width="full">
@@ -62,9 +64,40 @@ A box with a heading. Text and `Link`s inside it run together as paragraphs.
 <Card title="No orders yet">Create the first order from Orders; this page fills up as the team sells.</Card>
 ```
 
+### Banner
+
+A message across its place, coloured and marked by its `tone`, under its `title`, its children what it says, such as a notice that an app takes only test payments. A `warning` or `danger` banner is an alert a screen reader announces as it shows; the others are a status.
+
+| Prop | |
+| --- | --- |
+| `tone` | `info` (the default), `success`, `warning` or `danger`. |
+| `title` | Its title, above what it says. |
+| `param` | Makes it an address notice: see below. |
+| `value` | With `param`: the value the parameter must have. |
+| `corner` | A passing notice in the page's corner, as the app's toasts are, rather than across its place, such as on a page opened back from a payment: a spinner while a [`Refresh`](#refresh) with `until` or `times` inside it reads again, its line following what each read finds, a × to close it, and gone by itself `closesAfter` seconds after its `Refresh`es end because their `until` held, or after it shows when it holds none. One whose `Refresh` ran out stays, with its `ranOut`, such as advice to reload later. |
+| `closesAfter` | With `corner`, the seconds it stays once settled. Default 6. |
+
+```tsx
+<Banner tone="warning" title="Test payments">
+  <Text>Cards are not charged on this app.</Text>
+</Banner>
+```
+
+#### Address notices
+
+With `param`, a banner is a one-time message for someone who just came back to the page, such as from a payment: it shows only when the page opens at an address holding that query parameter, with `value` when it names one, such as `/apps/7?checkout=done`. As it shows, it takes the parameter out of the address in place, so a reload, Back or a link someone copies from the address bar does not show it again; it stays until the page is left. Without the parameter it shows nothing.
+
+```tsx
+<Banner tone="success" title="Payment received" param="checkout" value="done">
+  <Text>Your plan is active from today.</Text>
+</Banner>
+```
+
+In the [text form](/reference/layouts/#text-form) a banner reads as a quote under its title in bold; an address notice reads as nothing, as a text has no one coming back to the page.
+
 ### Link
 
-A link in text: `to` an address in the app, or an `href` that leaves it (`https:` opens in a new tab, `mailto:` in the mail app). It shows its children inline, text, `Text as="span"`s and [field components](#field-components), or without them where it leads. It cannot hold another `Link` or a `UrlField`. With [`className`](/reference/layouts/#tailwind-classes) it drops its own look for those classes.
+A link in text: `to` an address in the app, or an `href` that leaves it (`https:` opens in a new tab, `mailto:` in the mail app) or loads a page the server serves outside the app, such as `/start`, in this tab. It shows its children inline, text, `Text as="span"`s and [field components](#field-components), or without them where it leads. It cannot hold another `Link` or a `UrlField`. With [`className`](/reference/layouts/#tailwind-classes) it drops its own look for those classes.
 
 ```tsx
 <Link to={{ kind: 'list', resource: 'invoices', filter: "status = 'overdue'" }}>Overdue invoices</Link>
@@ -73,8 +106,15 @@ A link in text: `to` an address in the app, or an `href` that leaves it (`https:
 | Prop | |
 | --- | --- |
 | `to` | An [address](/reference/layouts/#addresses). `{{path}}` in it is the value of that [path](/reference/layouts/#paths-and-scopes) through the records around the link, and `{{@params.window}}` a [page parameter](/reference/layouts/#page-parameters), so `{ kind: 'page', page: 'payouts', params: { window: '{{@params.window}}' } }` carries the choice to another page. |
-| `href` | A link that leaves the app. A path in the app is refused when the config loads: give it as `to`. |
+| `href` | A link that leaves the app: an `https:`, `http:`, `mailto:` or `tel:` URL, or one of another app whose scheme the config declares in [`linkSchemes`](/reference/config/admin-app/#linkschemes), such as `editor://`; or a path on the app's own origin that the server serves outside the app's routes, such as `/start`, which loads in full in the same tab. A path one of the app's pages or resources holds is refused as the server starts, as is a scheme the config does not declare: give a page of the app as `to`. `{{path}}` in an `href` is filled from the records around the link, a dialog's inputs and answers, and the [shell's reads](/reference/shell/#function-reads), each value percent-encoded into it, such as `https://chat.example/new?workspace={{@data.workspace.slug}}`; an `href` that is a lone `{{path}}` is the URL that value holds, as it is. An `href` a record fills shows as text when its scheme is none of these. The check takes the app as served at its origin's root. |
 | `variant` | `primary`, `secondary`, `danger` or `ghost`: drawn as a button of that variant, still a link. `className` adds to it, such as `w-full`. |
+| `title` | A tooltip, shown as the pointer rests on the link, such as what a plan costs beside an Upgrade link. `{{path}}` in it is filled as in `to`. |
+| `logo` | A small picture before what it shows, such as another app's logo in a [`Menu`](#menu): an `https:` URL or a path on the app's own origin. |
+| `logoTint` | `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark, such as a chat app's, follows dark mode. |
+| `logoAlone` | Shows the logo alone, as wide as it is, such as an app's wordmark in a menu, its children naming the link only for screen readers. It needs a `logo`. |
+| `reload` | With `to`, loads the page in full, as a new visit does, instead of opening it in place, such as **Back to the app** on leaving a flow for good. It is still a real link to the page. |
+| `sameTab` | With an `https:` or `http:` `href`, opens it in this tab instead of a new one, such as an app's own console it hands over to. |
+| `via` | `{ function, body? }`: pressed, it first posts to that API function, `body` filled where it draws, and goes where the answer's `url` says, an `https:` URL or a path on the app's origin, such as an app's signed-in address once its opening is recorded; to its own `to` or `href` when the call fails or answers no such `url`. It opens in this tab, and a press that opens a new tab, or a copy of the link, only follows it. A caller who may not call the function gets the link without the call; the server stops at startup on a function the app has not. |
 
 One of the two is required. A link to a resource or field the user cannot see is left out of their page.
 
@@ -84,10 +124,10 @@ Plain elements for a page too custom for the blocks, drawn by their [Tailwind cl
 
 | Element | |
 | --- | --- |
-| `Box` | An element of its own, such as a panel or a banner. No look of its own. |
+| `Box` | An element of its own, such as a panel or a banner. No look of its own. `current`, a [condition](/reference/state/), marks it as the current one to a screen reader while it holds, `aria-current`, such as the plan the app is on; `label`, its `{{…}}` filled, reads it out as that one line in place of the texts it draws, such as a card on file as `Card ending in 4242, expires 12/2030`. `note` reads it as a note named by its `label`, its own texts still read, such as **Test mode** in the top bar named *Test payments*; `title`, its `{{…}}` filled, is a tooltip on hover. |
 | `Row` | Its children side by side: `flex`. |
 | `Column` | Its children one under another: `flex flex-col`. |
-| `Text` | Text, `Link`s, `Trans`es, inline `Text`s and [field components](#field-components) in it, nothing else, run as one line. `as` makes it `p` (the default), `span`, `strong`, `em`, or a heading `h1` to `h4`; `span`, `strong` and `em` run inline. |
+| `Text` | Text, `Link`s, `Trans`es, inline `Text`s and [field components](#field-components) in it, nothing else, run as one line. `as` makes it `p` (the default), `span`, `strong`, `em`, or a heading `h1` to `h4`; `span`, `strong` and `em` run inline. `title` is a tooltip, shown as the pointer rests on it, with `{{path}}`s filled as in its text. `as="pre"` keeps its text as printed, its spaces and lines in a code font that wraps, such as a failed step's output, with no Copy as a [`CodeBlock`](#codeblock) has; its text form is a fenced block. |
 
 ```tsx
 <Row className="items-center gap-3">
@@ -95,6 +135,8 @@ Plain elements for a page too custom for the blocks, drawn by their [Tailwind cl
   <Text as="span" className="font-medium">All systems running</Text>
 </Row>
 ```
+
+A tooltip (`title` on a `Text` or a `Link`) is the browser's own, which a screen reader reads too. A touch screen has no pointer to rest, so on a phone it does not show: what a phone reader needs goes in the text itself. The [text form](/reference/layouts/#text-form) is the text without it.
 
 ### Trans
 
@@ -124,6 +166,8 @@ A line that opens to show the rest and closes again, drawn as HTML's [`<details>
 | Prop | |
 | --- | --- |
 | `open` | `Details` only: starts open. |
+| `name` | `Details` only: keeps whether it is open in the page's address under this name, `true` while open, so a reload or a link opens it as it was, such as a create form's **Advanced options**: a composed page's parameter, or on a create page with `keepAnswers` one of the answers it keeps. |
+| `openText` | `Summary` only: the text it shows while its `Details` is open, such as "Hide advanced options". |
 
 ### Tabs and Tab
 
@@ -147,6 +191,8 @@ A line that opens to show the rest and closes again, drawn as HTML's [`<details>
 </Page>
 ```
 
+In a [record page's block tree](/reference/layouts/#record-pages) the address is the record's, so `Tabs` names the query parameter of it that holds the shown tab, `param`: `<Tabs param="view">` shows its `history` tab at `/apps/7?view=history`, the first at the record's address without it, and keeps the address's other parameters, such as the record page's own tab. There it may sit anywhere in the tree, more than once, each with a parameter of its own, which no word of the record's address such as `tab` or `edit` may be.
+
 A tab whose every element a user may not see is left out of their page, and so are tabs left with none. An address with a tab name the page has no tab for (or not for this user) shows the tabs and says so.
 
 ## Data
@@ -161,7 +207,7 @@ One number or value with a label. Exactly one of `value`, `resource` and `field`
 | `value` | A fixed value. |
 | `resource`, `filter` | Counts the matching records the user can see; the card links to that filtered list. |
 | `field` | A field of the record, through relations (`plan.name`). |
-| `format` | Instead of the view's [format](/reference/ui-config/#names-and-columns), such as `badge`. |
+| `format` | Instead of the view's [format](/reference/ui-config/#names-and-columns), such as `badge`, or `text`, which shows an enum as words in place of its badge: its label from the view's `valueLabels`, else its value as stored. |
 | `description` | A line under the value. |
 | `span` | Width in a grid. |
 
@@ -175,7 +221,7 @@ The first records of a list, drawn the way the resource's list page draws them: 
 
 | Prop | |
 | --- | --- |
-| `resource`, `filter`, `sort` | Which records, in which order; `sort` defaults to the list's. Without `resource`, inside a [`ReferenceManyField`](#referencemanyfield) or `ReferenceArrayField`, it draws that list's records and reads none of its own, so it takes no `filter`, `sort`, `limit`, `display` or `bulk`. |
+| `resource`, `filter`, `sort` | Which records, in which order; `sort` defaults to the list's. Without `resource`, inside a [`RelatedList`](#relatedlist) or `LinkedRecords`, it draws that list's records and reads none of its own, so it takes no `filter`, `sort`, `limit`, `display` or `bulk`. |
 | `columns` | Field names for the table, or `{ name, priority }` for a column that matters on a phone, 1 the most important; default the view's list columns. See [Columns on a phone](#columns-on-a-phone). |
 | `button` | A [button on each row](#row-buttons) to an address the row's fields name, or to the outside page a field holds; a list of these gives each row the first whose fields it holds. |
 | `bulk` | `true`: rows can be selected, and the view's `bulk` actions run on the selected rows, as on the list page; see [signing several records off](#signing-several-records-off). |
@@ -302,15 +348,29 @@ One record and what is inside it: the one `recordKey` names (the key as the reco
 
 ### CardRow
 
-Up to `limit` records side by side, each a small card made from the children, which work on that card's record. The heading's `actions` do not have a record: use them for a `ModalForm mode="create"`.
+Up to `limit` records side by side, each a small card made from the children, which work on that card's record. With `layout="list"` they are lines of a plain list instead, one under another and parted by rules, such as a to-do list with a button on each line; the page scrolls them as it does any content, and a phone draws them the same way, a line across its width. The heading's `actions` do not have a record: use them for a `ModalForm mode="create"`.
 
 | Prop | |
 | --- | --- |
 | `resource`, `filter`, `sort` | Which records, in which order. `resource` is required. |
+| `layout` | `row` (default), small cards side by side, or `list`, lines one under another. |
+| `rules` | With `layout="list"`, where rules part its lines: `false` parts them by space alone, for lines that read as one group, such as the steps that unlock later, and a condition over each line's record draws the rule above that line only while it holds, such as `"kind != 'waiting'"` for rules between the steps and none above the line of what waits. The first line has none above it. |
 | `limit` | How many; default 12. |
 | `title`, `description`, `actions` | The heading. |
 | `empty` | Text when nothing matches. |
 | `span` | Width in a grid. |
+
+```tsx
+<CardRow title="To do" resource="todos" filter="done = false" sort={['rank']} layout="list" empty="Nothing to do.">
+  <Row className="items-start gap-3">
+    <Details className="min-w-0 flex-1">
+      <Summary>{'{{text}}'}</Summary>
+      <LinkedRecord source="task_id" reference="tasks" />
+    </Details>
+    <Action name="sign_off" variant="secondary" />
+  </Row>
+</CardRow>
+```
 
 ### RecordRow
 
@@ -380,12 +440,15 @@ A label over a value of the record, formatted as on the record page: statuses as
 
 ### Progress
 
-A bar for `value` out of `max`, with both numbers. It turns amber from 90%.
+A bar for `value` out of `max`, with both numbers. It turns amber from 90%, and red while its `failed` holds.
 
 | Prop | |
 | --- | --- |
 | `value` | A number, or the name of a field of the record. Required. |
 | `max` | A number or a field; default 100. |
+| `failed` | A [condition](/reference/state/), such as `state = 'failed'`: while it holds the bar is red, as a move that stopped where it failed. |
+| `show` | `percent` writes how far it is as a share, `81%`, beside the bar and to a screen reader, in place of `81 / 100`; its text form says the same. |
+| `barLabel` | The bar's name to a screen reader in place of `label`, which then shows only as text over it, such as `Move progress` while `label` shows the move's phase; with no `label` it names the bar alone. Its text form names it when there is no `label`. |
 | `label`, `span` | |
 
 ```tsx
@@ -402,7 +465,7 @@ A unified patch the record holds in a text field, as `diff -u` and `git diff` wr
 | --- | --- |
 | `source` | The text field holding the patch, a [path](/reference/layouts/#paths-and-scopes) as a [field component](#field-components)'s `source` is. Required. |
 | `emptyText` | Shown when the field is empty; nothing is shown without it. |
-| `notes` | Notes at lines of the patch, such as review comments: the records of the list around it, read by the fields this names. Inside a `ReferenceManyField` or `ReferenceArrayField`. |
+| `notes` | Notes at lines of the patch, such as review comments: the records of the list around it, read by the fields this names. Inside a `RelatedList` or `LinkedRecords`. |
 
 ```tsx
 <RecordCard resource="changes" recordKey="42" title="Proposed change">
@@ -426,9 +489,9 @@ A note at a line the patch does not show, without a line or with a side other th
 
 ```tsx
 <RecordCard resource="pull_requests" recordKey="42" title="Review">
-  <ReferenceManyField reference="review_comments" target="pull_request_id">
+  <RelatedList reference="review_comments" target="pull_request_id">
     <Diff source="patch" notes={{ path: 'file_path', line: 'line', side: 'side', author: 'author', text: 'body' }} />
-  </ReferenceManyField>
+  </RelatedList>
 </RecordCard>
 ```
 
@@ -437,6 +500,109 @@ In the [text form](/reference/layouts/#text-form) it reads as the patch in a fen
 <gap>A Diff block cannot compare two versions of a field because computing a diff is not implemented; it shows a patch the record already holds.</gap>
 
 <gap>A Diff block cannot show a renamed file's old name because a second name in the diff view's heading is not implemented; it shows the new name.</gap>
+
+### CodeBlock
+
+A text field of the record around it in full, such as sample data, an error or a log, in a code font that wraps its long lines, so the page scrolls rather than a box of its own, with **Copy** beside it, or under it on a phone. **Copy** says Copied for a moment; where the browser refuses the clipboard, such as on a page that is not `https:`, it says so, and the text stays shown to select.
+
+| Prop | |
+| --- | --- |
+| `source` | The text field, a [path](/reference/layouts/#paths-and-scopes) as a [field component](#field-components)'s `source` is. Required. |
+| `emptyText` | Shown when the field is empty; nothing is shown without it. |
+
+```tsx
+<CodeBlock source="sample_data" emptyText="No sample data yet" />
+```
+
+In the [text form](/reference/layouts/#text-form) it reads as the text in a fenced code block, its fence longer than any run of backticks the text holds. A reader who cannot read the field gets the page without the block.
+
+### CopyButton
+
+A button that copies a value: a field of the record around it, or a text of the layout, its `{{path}}` slots filled where it draws, such as a [function's answer](/reference/dialogs/#function-reads) in a dialog. It says Copied for a moment; where the browser refuses the clipboard, it shows the value to select and copy by hand. While the value is empty it is not shown.
+
+| Prop | |
+| --- | --- |
+| `source` | The field to copy, a [path](/reference/layouts/#paths-and-scopes). |
+| `value` | A text to copy instead, such as `npx protobase link {{slug}}`. One of `source` and `value` is required. |
+| `label` | The button's text, **Copy** by default. |
+| `name` | What a screen reader calls it, longer than what it shows, such as `Copy the message` beside a **Copy** it reads; it keeps that name once it copied. |
+| `variant` | The button's look: `secondary` (default), `primary`, `danger` or `ghost`. |
+| `copied` | Its text for a moment once it copied, **Copied** by default. |
+| `refused` | Its text where the browser refuses the clipboard, such as `Select it to copy` beside a value the page shows already, in place of showing the value to select. |
+
+```tsx
+<Row>
+  <Text>Address: {'{{address}}'}</Text>
+  <CopyButton source="address" label="Copy address" />
+</Row>
+```
+
+In the [text form](/reference/layouts/#text-form) it reads as what it copies, as code, or as its label where the text has no record.
+### Reveal
+
+A secret of the record around it behind a button, such as an app's API key or settings file: its sensitive `field`, or a [computed reveal](/reference/data-config/#computed-reveals) of its resource, which the server makes when asked. It shows masked until the button is pressed; then the block asks the server for it, which audits each reveal, and where the secret needs a [recent strong sign-in](/reference/data-config/#recent-strong-sign-in) it first asks the person to confirm it's them, in place. The secret then shows with **Copy** and **Hide**. It is held only while it shows: **Hide** or leaving the page drops it, and the next press asks the server, and audits, again.
+
+| Prop | |
+| --- | --- |
+| `field` | A sensitive field of the record. |
+| `reveal` | A computed reveal of its resource instead; the server stops at startup when the resource has no such reveal. One of `field` and `reveal` is required. |
+| `label` | The button's text; by default "Show" and the field's label. |
+| `masked` | What it shows before the press, its `{{…}}` filled from the record, such as `{{key_prefix}}••••`, in place of a row of dots, which a screen reader reads out; `""` shows the button alone. |
+| `busy` | Its button's text while it asks the server, such as `Revealing`, beside the spinner. |
+| `stepUp` | The app's words for the confirmation it asks for, `{ title?, why?, words?, look?, resend?, byEmail? }`, as a [`StepUp`](#stepup)'s. |
+| `copy` | The shown secret's Copy button in the app's words, `{ label?, copied?, refused? }`, such as `{ label: 'Copy', copied: 'Copied', refused: 'Select it to copy' }`, in place of Protobase's Copy and Hide of the field's label. |
+| `hide` | Its Hide button's text, such as `Hide`. |
+| `failure` | `line`: a refusal shows as the server's words alone, in red. |
+
+Its children show with the secret, between it and **Hide**, such as a hint on where it goes. Once it shows, the page reads again, its function reads too, so a line of when it was last revealed reads the reveal just audited; `@reveal.<name>.shown` follows it in the page's [state](/reference/state/).
+
+```tsx
+<Reveal field="secret_key" />
+<Reveal reveal="env" label="Reveal the .env file" />
+```
+
+The server stops at startup on a `field` that is not sensitive, since the record holds its value: show that with a [`Field`](#field). A reader who cannot read the field gets the page without the block; a computed reveal's own `read` rule refuses the press of one it leaves out. On a phone, Copy and Hide sit under the secret. In the [text form](/reference/layouts/#text-form) it reads as its label alone: a text never holds the secret.
+
+### Open and Close
+
+A part of the page opened from a link and closed back to it, such as a form under "Change address" that its Cancel closes: `<Open name label>` is a link-styled button that opens it, `@open.<name>` in a [condition](/reference/state/) shows what it opened, and `<Close name label>`, a button, closes it again. A `Form` with `closes="<name>"` closes it once sent too, and the page reads again, so the link shows over what the form changed. The `Open` says to a screen reader whether it is open (`aria-expanded`); `expanded={false}` makes it a plain button that says nothing of it, for one that gives way to the part it opens, as the link above does. The server stops at startup on a `Close`, a `closes` or an `@open.<name>` with no `Open` of that name on the page, and on a `closes` beside `go`, `openMade`, `again` or an `Answered`. Each reads as its label in the [text form](/reference/layouts/#text-form).
+
+```tsx
+<Text>{'{{label}}'}.example.app</Text>
+<Show when="NOT @open.address"><Open name="address" label="Change address" /></Show>
+<Show when="@open.address">
+  <Form submit="Save" call="set-address" closes="address" beside={<Close name="address" label="Cancel" />}>
+    <Input name="label" label="Address" required />
+  </Form>
+</Show>
+```
+
+### StepUp
+
+What it holds, usable only once the person confirmed it's them in the last `minutes` (15 by default), such as the buttons that change their passkeys and two-step sign-in on a security tab. Until then it asks for that above what it holds, which shows but takes no press or typing: with a passkey, the code from their authenticator app, or an emailed code, whichever their account has, as a flow's [step-up](/reference/dialogs/#step-up) does. Once they confirm, a line says for how long what follows works, and when that runs out it asks again, with no reload. It reads when their own sign-in last proved a passkey or a second step from `GET /api/strong-sign-in`, `{ at }`, which staff signed in as them never have.
+
+| Prop | |
+| --- | --- |
+| `minutes` | How recent the confirmation must be, at most 1440; default 15. |
+| `title`, `why` | Its confirmation's own words in place of **Confirm it's you** and the line under it, `{minutes}` being how recent it must be. |
+| `confirmed` | The line once confirmed, in place of how long it holds, `{minutes}` its minutes. |
+| `place` | `after` asks under what it holds, such as below a Password section, in place of above it. |
+| `words` | The app's own words for what it asks with, each in place of Protobase's: `usePasskey`, `authenticatorCode`, `emailCode`, `emailNewCode`, `codeSent` (`{minutes}` how long the code works), `emailedCode`, `confirm`, `emailing` (the email buttons' text while they send), and what it says when a passkey or a code does not work, `passkeyRefused` and `codeRefused`, or an authenticator's and an emailed code apart, `authenticatorRefused` and `emailedRefused`, such as `{ usePasskey: 'Use your passkey', emailNewCode: 'Send another', passkeyRefused: 'That passkey did not work.' }`. Startup stops on another name. |
+| `look` | `line`: one plain line, its title alone, in place of a named box with a why line. |
+| `resend` | `first`: **Send another** right after the line that a code was sent, before the code. |
+| `byEmail` | `false`: no emailed confirmation code is offered, so an account without a passkey or an authenticator is asked nothing. `always`: where the app sends mail, an account with two-step sign-in is offered its emailed code ("Email me a code") even when it has an authenticator app too. |
+| `rereads` | Reads whether the person confirmed, and what their account confirms with, again every so many seconds, such as `10`, so a passkey or an authenticator app added elsewhere on the page asks without a reload. |
+
+A `StepUp` that holds nothing asks where it stands and blocks nothing: what follows it stays usable, and the server refuses what needs a recent strong sign-in without one.
+
+```tsx
+<StepUp minutes={15}>
+  <Passkeys />
+  <TwoFactor />
+</StepUp>
+```
+
+It guards nothing on the server: what its actions call must ask for a recent strong sign-in itself, as a function's [`strongSignIn`](/guides/api-functions/#recent-strong-sign-in) does, so a request that skips the page is refused too. On a phone the confirmation sits above what it holds, across the width. In the [text form](/reference/layouts/#text-form) it reads as a line that asks to confirm first, then what it holds.
 
 ### Image
 
@@ -483,6 +649,62 @@ export default defineFunction({ roles: ['admin', 'support'] }, async (request, {
 
 The function reads records as the caller, so the picture shows only what they may see. A reader the function's `roles` or `capability` leave out gets the page without the block. So does a visitor without a token, unless the function is public, since only a public function takes a call without one. A client that draws no images, such as one that shows text only, shows `alt` in its place, or nothing without it; the admin app does the same when the function refuses, answers no image or one the browser cannot draw, also when a later request fails after an earlier one drew a picture. <gap>An Image cannot ask for a sharper picture on high-density screens because a scale in its query is not implemented.</gap>
 
+### Call
+
+The [call](/reference/calls/) of the record around it, with no component of the app's own: **Start call** while there is none, and "Call in progress · 2 · Join" while one goes on, live, as a [record's call mark](/reference/calls/#a-records-call) shows it. Start call and Join are links to the record's address that joins its call, `/{resource}/{key}?call=join`, and on that address the block shows the [call view](/reference/calls/#the-call-view) under the mark: the check of the microphone and camera, then the call. It needs a record around it, such as a record page's own.
+
+| Prop | |
+| --- | --- |
+| `function` | The API function whose socket admits the member, as in `functions/<function>.ts`; the server stops at startup when the app has no such function. Required. |
+| `query` | The socket's query parameters, their `{{path}}` slots filled from the record around it, such as `{ meeting: '{{id}}' }`. |
+| `names` | Names by the member the function admits them as, such as `{ caller: 'Caller' }`. |
+| `others` | The name of any other member. The signed-in person reads as their own name; without `others`, another member reads as the member itself, such as a user id. |
+
+```tsx
+<Show when="status != 'ended'">
+  <Call function="phone-call" query={{ phone_call: '{{id}}' }} names={{ caller: 'Caller' }} others="Staff member" />
+</Show>
+```
+
+A reader who may not call the function gets the page without the block. The call view fits a phone's width as a desktop's, its people stacked under a shared screen on a phone. In the [text form](/reference/layouts/#text-form) it reads as **Call** alone: a text cannot join a call, nor follow whether one goes on.
+### LogStream
+
+A log an [API function](/guides/api-functions/) serves, followed as it grows, such as a build's output: the block calls `GET /api/functions/<function>` with `query` and the reader's token, then again every `every` seconds while the browser tab is in view, each time with `after` set to the cursor the answer before gave, and adds the lines it answers, until one answers `done: true`. The lines show in a code font that wraps, under its `title`, and the page grows with them; on a phone they wrap the same way. With `box`, they sit in a box of their own instead: the one place a block scrolls inside the page, as a live log the page scrolled would jump on every new line. The box takes focus, so the keyboard scrolls it too.
+
+| Prop | |
+| --- | --- |
+| `function` | The function's name, as in `functions/<function>.ts`; the server stops at startup when the app has no such function. Required. |
+| `query` | Its query parameters, their `{{path}}` slots filled from the record around it, such as `{ build: '{{id}}' }`. |
+| `every` | Every how many seconds it asks for more, 2 by default. |
+| `title` | The log's title, above it, a level-3 heading. |
+| `titleLevel` | `2` makes the title a level-2 heading, for a log that heads a part of the page of its own, such as a build's `Log`. |
+| `emptyText` | Shown when the log ended without a line, not after a read that failed; an answer's own `emptyText` takes its place, such as `No log is kept for this build any more.` |
+| `runningText` | A line under the log from its first answer until it ends, such as `Building: new lines appear as they come.`; a spinner alone shows before the first answer. |
+| `box` | `true` draws the lines in a box of their own, capped in height, that scrolls by itself and follows the newest line, unless the reader scrolled up, where it stays. |
+| `boxLabel` | The box's name to a screen reader, such as `build-log`; without it, the title, else the function's name. |
+| `failure` | A read that fails says only what the server said, in a red line, in place of a box titled "Could not load" and the log's title: `line` under the lines read before it, `replace` in their place. |
+
+The function answers JSON: `lines`, each a text or `{ text, tone?, time?, step? }` with `tone` `error` or `muted`, and `time` and `step` the moment and the step it came at, such as `12:04:31` and `install`, drawn grey before its text; `next`, the cursor the next request sends as `after`; `done`, true once the log has ended, such as when the build finished; and `emptyText`, the words for a log that ended with no line, in place of the block's, such as for a log no longer kept.
+
+```tsx
+<LogStream function="build-log" query={{ build: '{{id}}' }} title="Build log" emptyText="The build printed nothing." />
+```
+
+```ts
+// functions/build-log.ts
+import { defineFunction } from '@protobase/server'
+
+export default defineFunction({ roles: ['admin'] }, async (request, { records }) => {
+  const query = new URL(request.url).searchParams
+  const after = Number(query.get('after') ?? 0)
+  const { items } = await records.list('build_lines', { filter: `build_id = ${Number(query.get('build'))} AND line > ${after}`, order_by: 'line asc', page_size: 200 })
+  const { record: build } = await records.get('builds', query.get('build')!)
+  return Response.json({ lines: items.map((item) => item.text), next: items.at(-1)?.line ?? after, done: build.status !== 'building' })
+})
+```
+
+A reader the function's `roles` or `capability` leave out gets the page without the block, and a failed read shows its problem and stops. In the [text form](/reference/layouts/#text-form) it reads as its title alone: a text does not call the function. A log a field of the record holds is a [`CodeBlock`](#codeblock) inside a [`Refresh`](#refresh).
+
 ### Chart
 
 Counts, sums or averages of the records that match `filter`, per value of a field or per hour, day, week, month or year of a date field, in a card. It reads [`:aggregate`](/reference/api/#routes), so only what the user may see is counted, and the grouped field needs an index ([scan guard](/reference/api/#safety)).
@@ -526,7 +748,7 @@ Records of `resource` that match `filter` as a timeline, a Gantt chart for proje
 
 ```tsx
 <Timeline title="Where the time went" resource="phases" lane="project" bar="task_id" start="started_at" end="ended_at" color="phase" select="task">
-  <ReferenceField source="task_id" reference="tasks" />
+  <LinkedRecord source="task_id" reference="tasks" />
 </Timeline>
 ```
 
@@ -599,11 +821,11 @@ Its [text form](/reference/layouts/#text-form) lists each group with its nodes a
 
 ## Related records
 
-The blocks that repeat over a record's related records, as [related records](/reference/layouts/#related-records) explains, with the names, props and defaults of react-admin's components. `ReferenceManyField`, `ReferenceArrayField` and `ArrayField` hold a list and draw nothing of their own; a `RecordsIterator` or a `Table` without `resource` inside one draws it. Each sits inside a record, whose field it reads.
+The blocks that repeat over a record's related records, as [related records](/reference/layouts/#related-records) explains, with the props and defaults of react-admin's components under names that say what each does. `RelatedList`, `LinkedRecords` and `FieldItems` hold a list and draw nothing of their own; a `RecordRepeater` or a `Table` without `resource` inside one draws it. Each sits inside a record, whose field it reads.
 
-### ReferenceManyField
+### RelatedList
 
-The records of `reference` whose `target` holds the record's `source`, as [react-admin's ReferenceManyField](https://marmelab.com/react-admin/ReferenceManyField.html).
+The records of `reference` whose `target` holds the record's `source`, as react-admin's [ReferenceManyField](https://marmelab.com/react-admin/ReferenceManyField.html).
 
 | Prop | |
 | --- | --- |
@@ -617,48 +839,48 @@ The records of `reference` whose `target` holds the record's `source`, as [react
 | `empty` | Text instead of the children when no record matches. |
 
 ```tsx
-<ReferenceManyField reference="task_claims" target="task_id" filter="status = 'open'" sort={['claimed_at desc']} pagination="more">
+<RelatedList reference="task_claims" target="task_id" filter="status = 'open'" sort={['claimed_at desc']} pagination="more">
   <Table title="Open claims" columns={['worker_id', 'claimed_at']} />
-</ReferenceManyField>
+</RelatedList>
 ```
 
-### ReferenceArrayField
+### LinkedRecords
 
-The records of `reference` whose keys the record's `source`, a JSON list of keys, holds, as [react-admin's ReferenceArrayField](https://marmelab.com/react-admin/ReferenceArrayField.html).
+The records of `reference` whose keys the record's `source`, a JSON list of keys, holds, as react-admin's [ReferenceArrayField](https://marmelab.com/react-admin/ReferenceArrayField.html).
 
 | Prop | |
 | --- | --- |
 | `source` | A JSON field of the record holding the keys. Required. |
 | `reference` | The resource the keys belong to. Required. |
-| `filter`, `sort` | As `ReferenceManyField`'s. |
+| `filter`, `sort` | As `RelatedList`'s. |
 | `perPage` | How many records it reads; default and at most 500, the API's largest page. |
 | `empty` | Text instead of the children when no record matches. |
 
-### ArrayField
+### FieldItems
 
-The items of the record's `source`, a JSON list, as [react-admin's ArrayField](https://marmelab.com/react-admin/ArrayField.html). An object item is read by its keys, and a text item as `this`: `<Field source="this" />`.
+The items of the record's `source`, a JSON list, as react-admin's [ArrayField](https://marmelab.com/react-admin/ArrayField.html). An object item is read by its keys, and a text item as `this`: `<Field source="this" />`.
 
 | Prop | |
 | --- | --- |
 | `source` | A JSON field of the record. Required. |
 
-<gap>An `ArrayField` cannot filter, sort or page its items because react-admin's `filter`, `sort` and `perPage` on it are not implemented.</gap>
+<gap>A `FieldItems` cannot filter, sort or page its items because react-admin's `filter`, `sort` and `perPage` on it are not implemented.</gap>
 
-### RecordsIterator
+### RecordRepeater
 
-Its children once per entry of the list around it, each inside that record or item, with nothing drawn around them, as [react-admin's RecordsIterator](https://marmelab.com/react-admin/RecordsIterator.html). It takes no props.
+Its children once per entry of the list around it, each inside that record or item, with nothing drawn around them, as react-admin's [RecordsIterator](https://marmelab.com/react-admin/RecordsIterator.html). It takes no props.
 
 ```tsx
-<ArrayField source="labels">
-  <RecordsIterator>
+<FieldItems source="labels">
+  <RecordRepeater>
     <Field source="this" label={false} />
-  </RecordsIterator>
-</ArrayField>
+  </RecordRepeater>
+</FieldItems>
 ```
 
-### ReferenceField
+### LinkedRecord
 
-The record of `reference` the record's `source` points at, as [react-admin's ReferenceField](https://marmelab.com/react-admin/ReferenceField.html): its children inside that record, or without children its title, as a link to the record's page.
+The record of `reference` the record's `source` points at, as react-admin's [ReferenceField](https://marmelab.com/react-admin/ReferenceField.html): its children inside that record, or without children its title, as a link to the record's page.
 
 | Prop | |
 | --- | --- |
@@ -742,14 +964,97 @@ A text box that grows with its text: Enter or the send button creates a record o
 
 ### Action
 
-A button for a [named action](/reference/layouts/#named-actions) of the view, on the record around it, or, directly in a `ReferenceManyField` or `ReferenceArrayField`, on every record of that list ([actions in a list](/reference/layouts/#actions-in-a-list)).
+A button for a [named action](/reference/layouts/#named-actions) of the view, on the record around it, or, directly in a `RelatedList` or `LinkedRecords`, on every record of that list ([actions in a list](/reference/layouts/#actions-in-a-list)).
 
 | Prop | |
 | --- | --- |
 | `name` | The action's name in the view. Required. |
 | `resource` | Outside a record and a list: the resource whose view declares it. |
-| `label` | Default: the action's label. |
+| `label` | Default: the action's label. Its `{{…}}` slots read the record or row around it, such as `Approve route {{subnet}}`. |
+| `size` | `md` draws its button full size, such as a page's main action or a plan tile's; small (`sm`) by default. |
+| `spinner` | `false` only holds its button while it runs, greyed, with no spinner. |
+| `pressable` | `true` keeps its button pressable while it runs, with no spinner and nothing new for a screen reader, such as a **Try again** pressed again before its call answers; in an `ActionGroup`, with `hold="none"`. |
 | `variant` | `primary`, `secondary` (default), `danger` or `ghost`. |
+| `logo` | A small picture before its label, such as another app's logo in a [`Menu`](#menu): an `https:` URL or a path on the app's own origin. |
+| `logoTint` | `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark, such as a chat app's, follows dark mode. |
+| `count` | In a list, `false` for its label alone, **Approve**, instead of counting the records it applies to, **Approve (3)**. |
+| `title` | The title of the dialog it opens, its `{{…}}` read from the record around it, such as `title="{{text}}"` for the step a list of records sits on. Default: its label. |
+| `disable` | Conditions under which this button shows its action disabled, whatever the view allows: a list of `{ when, reason, offer?, looksEnabled? }`, `when` an AIP-160 condition over the record it runs on, `reason` why, its `{{field}}` slots filled from that record, `offer` another action of the view to do instead, and `looksEnabled` for a condition that only explains: the button looks as it does when it may be pressed, and its dialog shows **Cancel** and the action's own button, disabled, in place of **Close**, or **Close** beside the actions it offers when it offers some. The reasons read in muted words. See [disabled on the block](/reference/layouts/#disabled-on-the-block). |
+| `all` | In a list, `true` to run only once every record is ready, as all or none, instead of on the ready ones. |
+| `intro` | The line under its dialog's title, its `{{…}}` read from the record around it, instead of the action's `confirm`; `false` for none. |
+| `inputs` | Its dialog's wording of the action's inputs, by input name: `label`, `false` for none shown and no lone required mark, such as over a checklist whose boxes say what each covers, `help`, and for a checklist `empty`, the note shown when the records hold nothing to tick. |
+| `submit` | Its dialog's own button, the one that runs the action, such as **Done** where the button that opens it says **Mark done**; its label by default. As lines, the first whose `when` holds, such as `[{ when: '@form.sending', text: 'Saving…' }, { text: 'Save' }]`. |
+| `initialFocus` | `cancel` puts focus on its dialog's **Cancel** (or **Close**) as it opens, rather than on the first input. |
+| `submitDisabled` | A condition over its dialog's form while which its dialog's button is held, such as `NOT @form.valid` for **Approve** until each box of a sign-off is ticked; see [state](/reference/state/). |
+| `failure` | `below` shows a failure of its button's run under the button, in place of a toast, until it is pressed again, such as a call the server refuses; `before` shows it beside the button, on its left, in the button's line. A failure inside its dialog stays the dialog's to show. |
+| `report` | Sends each failure of its button's run to the app's [error tracking](/reference/config/api/#errorreporting) too. |
+| `ran` | A line beside its button once its run succeeded, in place of the done toast, its `{{…}}` filled from the record around it and from what its flow's named calls answered, `@data.<name>`, such as `Adding the sample data…` for work that goes on after the call; until it is pressed again. As lines, `[{ when, text }, …]`, it says the first whose `when` holds, a line without `when` always holding, such as `[{ when: '@data.merge.merged', text: 'Merged' }, { text: 'Not merged' }]`. |
+| `ask` | `popover` asks its flow's dialogs in a small panel dropped from its button on a wide screen, over the page and moving nothing, instead of a modal, such as "Cancel plan?" with **Cancel plan** and **Keep plan**; a phone keeps its sheet. A call with no dialog open around it that needs a [recent strong sign-in](/reference/dialogs/#step-up) asks for it there too, beside its button, such as Download archive's passkey or code. |
+| `keep` | The label of the button that closes what it asks and keeps things as they are, such as `Keep plan`; **Cancel** by default. |
+
+In a list, whose toast says how the action went on each record, the server stops at startup on `failure`, `report`, `ran`, `ask` or `keep`. <gap>An action that asks with its `confirm` or `inputs` rather than a flow's dialog cannot ask in a popover because only a flow's dialogs are drawn there; it keeps its dialog.</gap> <gap>A failure cannot show in place of the part its button belongs to, such as a whole section, because a failure that replaces a block other than the button is not implemented.</gap>
+
+### ActionGroup
+
+Its `Action`s as one part, such as a pull request's **Merge and promote** and **Cancel promotion**, or the approvals of a page. While one of them runs, every other button of it is held; with `hold="answered"` they stay held from the first answer on. What an `Action` of it says none of itself, its failure or that it ran, shows in one line the part shares, in place of a toast: under it, or with `line="top"` above it, such as over every card of a page. A [`quiet`](/reference/dialogs/#flows) flow's success says nothing there, yet counts as an answer for `hold="answered"`. Its text form is what it holds.
+
+| Prop | |
+| --- | --- |
+| `hold` | `running` (default): the others are held while one runs. `answered`: they stay held once one answered. `none`: none is held, such as a `pressable` Try again, or a refusal line under buttons that each run alone. |
+| `line` | `bottom` (default) or `top`: where the line it shares shows. `replace`: a failure shows in place of all the part holds, its buttons and text too, such as Try again's refusal, and its success under it. |
+| `lineClassName` | Tailwind classes for the line in place of its own look, small and red for a failure, such as `text-[13px]` for one plain look whatever it says. |
+
+```tsx
+<ActionGroup hold="answered">
+  <Action name="merge" />
+  <Action name="cancel_promotion" />
+</ActionGroup>
+```
+
+### ProgressSteps
+
+The steps of a longer piece of work, such as a promotion's, from the list `source` the record around it holds, such as a function's answer that a `Refresh` reads again: each row's `label` field (default `label`) and its `state` field (default `state`), `done`, `running` or `failed`, anything else being a step still waiting. Each draws its icon before its label, and a screen reader hears its label and how far it is, as the list is a live region that announces each change. Its text form is a list of the labels, each with its state.
+
+```tsx
+<FunctionData name="promotion" function="promotion">
+  <ProgressSteps source="steps" label="name" state="status" />
+</FunctionData>
+```
+
+### DataTable and DataColumn
+
+The list around it, such as the rows of a function's answer that a `FieldItems` gives, or a `RelatedList`'s records, as an HTML table: a row each, with a column for each `DataColumn`. The table keeps its own column widths, and a screen reader moves through it as a table. Each `DataColumn` has a `label` over it, and its children draw once in each row, as a `RecordRepeater`'s do, such as a field and the row's own actions. On a phone each row is a block of its columns' labels beside their values. Its text form is a Markdown table.
+
+```tsx
+<FieldItems source="devices">
+  <DataTable>
+    <DataColumn label="Name"><TextField source="name" /></DataColumn>
+    <DataColumn label="Status"><ChipField source="status" /></DataColumn>
+    <DataColumn label="Actions"><Action name="revoke" label="Revoke {{name}}" /></DataColumn>
+  </DataTable>
+</FieldItems>
+```
+
+### Menu
+
+A button labelled `label` that opens a list of `Link`s and `Action`s beside it, or in the sheet that rises from the bottom on a phone, as the record's own menu does. Each link is a real link, which opens in a new tab and shows where it leads; each action runs on the record around the menu, or names its `resource`, and asks first as its button would, its dialog over the page once the menu has closed. An action the person cannot run is left out, or shown disabled with its reason, as on the record page; a menu left with no item is left out. A `<MenuDivider />` among them is a line across the list that parts its items into groups, such as the chat apps from the editors; the text form leaves it out.
+
+| Prop | |
+| --- | --- |
+| `label` | The button's text. Required. |
+| `variant` | The button's look: `primary`, `secondary` (default), `danger` or `ghost`. |
+| `chevron` | `false` draws its button without the chevron after its label, such as a button that is a name. |
+| `sheet` | `false` opens it beside its button on a phone too, in place of the sheet that rises from the bottom, such as a short menu of two links. |
+
+```tsx
+<Menu label="Connect AI">
+  <Link href="https://example.com/docs/mcp">Read the setup</Link>
+  <Action name="connect_assistant" />
+  <Action name="connect_other" />
+</Menu>
+```
+
+In the [shell's](/reference/shell/#a-menu-of-the-shells-actions) top bar its `Action`s are the shell's own. It holds only `Link`s and `Action`s; the config does not load with anything else in it, or with an action that would run on each record of a list around it. In the [text form](/reference/layouts/#text-form) it reads as its label in bold over a list of its items.
 
 ### ModalForm
 
@@ -801,6 +1106,39 @@ Its children while [`when`](/reference/layouts/#conditions) holds, else its `fal
   <Card title="No orders yet">...</Card>
 </Show>
 ```
+
+### Refresh
+
+Its children, read again every `every` seconds while `when` holds and the browser tab is in view, such as a deploy's status while it runs, so the page follows what the server changes without a [live resource](/reference/live/) pushing it. It reads again every read of the resources the blocks inside it read, and the record around it, whose new values tell when `when` stops holding; a picture's own `refresh` is the [`Image`](#image)'s.
+
+| Prop | |
+| --- | --- |
+| `every` | Every how many seconds, a whole number. Required. |
+| `when` | A [condition](/reference/layouts/#conditions), as a `Show`'s, on the records around it, such as `status = 'building'`. Without it, it reads again for as long as it is shown. |
+| `until` | A condition that stops it once it holds on what it read, such as `@data.billing.subscribed = true` inside the function read it reads again. Only an answer read after it started counts, so where the page already drew the answer, it reads once more. |
+| `times` | How many times at most it reads again, then stops. |
+| `ranOut` | Elements it shows once it read `times` times and `until` never held, such as a line to reload later. |
+
+```tsx
+<Refresh every={5} when="status = 'building'">
+  <Field source="status" />
+  <CodeBlock source="output" />
+</Refresh>
+```
+
+With `until` or `times`, `when` only starts it: it goes on reading after `when` stops holding, until `until` holds or its tries run out. So a page back from a payment, `?upgrade=done`, waits for the payment provider's word a set number of times, though its [address notice](#address-notices) takes the parameter out at once, as a [page parameter it reads](/reference/layouts/#reading-the-address-without-drawing-it) keeps the value the page opened with. Inside a [`FunctionData`](/reference/dialogs/#outside-a-dialog) it reads that function again too, whose answer `until` reads as `@data.<name>.<key>`:
+
+```tsx
+<Page title="Billing" params={['upgrade']}>
+  <FunctionData name="billing" function="workspace-billing">
+    <Refresh every={2} when="@params.upgrade = 'done'" until="@data.billing.subscribed = true" times={15} ranOut={<Text>Not confirmed yet. Reload in a minute.</Text>}>
+      <Show when="@data.billing.subscribed = true"><Text>Your plan is active.</Text></Show>
+    </Refresh>
+  </FunctionData>
+</Page>
+```
+
+A reader who cannot read a field its condition names gets the page without it and what it holds, as with a `Show`. In a view's own [record page](/reference/ui-config/#arranging-the-record-page) it may hold the page's blocks, and there such a reader gets what it holds, read once. It draws nothing of its own, on a phone as on a desktop, and in the [text form](/reference/layouts/#text-form) reads as what it holds.
 
 ### Switch and Match
 
@@ -883,9 +1221,313 @@ The blocks a [record page](/reference/ui-config/#the-record-page-as-a-tree) is d
 | `RecordSidebar` | The column beside the main one, which stays in view while the page scrolls. |
 | `SaveControls` | Save and Cancel while the form shows, on a wider screen. |
 | `RecordActions` | The record's actions the caller may use: Edit, Delete and the view's own, a menu on a phone. |
-| `RecordSummary` | The Summary card of the `l.sidebar` items' fields, with the sidebar's maps and components in their places. |
+| `RecordSummary` | The Summary card of the `l.sidebar` items' fields, with the sidebar's maps in their places. |
 | `Timestamps` | When the record was created and last changed, but for what the Summary shows already. |
 | `IncomingRecords` | How many records of each resource point at this one, each linking to them. |
+## Forms
+
+A resource's create form at `/<resource>/new` is a tree of these blocks, which the view names with [`.createPage(tree)`](/reference/ui-config/#create-forms-as-trees). `CreatePage`, `Steps`, `FileInput`, `Connect`, `CreateCount` and `Created` sit only there; a `FieldInput` sits there and in a [record page's blocks](/reference/ui-config/#the-record-page); `Section` anywhere.
+
+<StoryFrame id="create-page-as-a-tree--as-a-tree" title="A create form in steps, its hardware's defaults from the server" height={640} />
+
+### CreatePage
+
+The create form's root: "New &lt;singular&gt;", **Create** and **Cancel**, a failure that belongs to no field, and what it holds. With no children it draws the default form, the view's sections of the fields a new record takes, keeping its own props. Its text form is its title over what it asks.
+
+| Prop | |
+| --- | --- |
+| `title` | The heading. Default "New &lt;singular&gt;". |
+| `submit` | The button that creates. Default "Create &lt;singular&gt;". `{ one, other }` gives a text for one record and one for more, `one` also while none is asked for, `#` the number its `CreateCount` asks for: `{ one: 'Create VM', other: 'Create # VMs' }`. |
+| `errorTitle` | The title of a failure to create, in its toast or above the form, such as "The VM was not created". Default "Could not save". |
+| `cancel` | `false` leaves out **Cancel**. |
+| `defaults` | An [API function](/guides/api-functions/) the form reads as it opens, whose answer, an object by field, fills each field nobody gave, such as `{ password: 'k3f9-tq8w-zx2p' }`. A value the address or the person gave stays. |
+| `defaultsQuery` | The function's query, read again whenever it changes: `{ os_type: '{{@form.os_type}}' }` gives the OS type's defaults. A slot reads what was given, never what the function answered. |
+| `defaultsSeed` | The query parameter of `defaults` that carries a random text the page makes once per visit, such as `seed`. A function that derives what it makes up from it, a password or a name's random end, answers the same however often the query changes, so they stay for the visit until the person asks a `FieldInput`'s `regenerate` for a new one. |
+| `call` | An [API function](/guides/api-functions/) **Create** posts the form's fields to instead of creating the record, such as one that sets an app up or makes a one-time join command. A `422` answer's `errors` show under the fields they name. The form then shows its `Created` part, `@data.<answer>` reading the answer, or goes where `go` says. A caller who may call the function gets the form, and the list's **New**, whatever the resource's `create` access; one who may not gets neither. |
+| `answer` | What `@data` reads the function's answer under. Default `answer`. |
+| `go` | Where the person goes once the function answers: an address, such as `{ kind: 'record', resource: 'apps', key: '{{@data.answer.id}}' }`, or an `https:` or `mailto:` URL, its slots reading the answer and the form. |
+| `newTab` | Opens `go` in a new tab. |
+| `validate` | An [API function](/guides/api-functions/) the form posts its answers to as they change, once typing pauses, as **Create** would send them, with how many it makes under its `CreateCount`'s name. Its answer's `errors`, `{ name: 'Use letters, digits and -' }` or a list of `{ field, message }`, show under each field as soon as that field is answered, and the rest at the form's top once **Create** is pressed; **Create** sends nothing while it answers any. The server still checks the record when it is made. A caller who may not call the function gets the form without it. |
+| `clearHidden` | Sends a field no `Show` or `Switch` lets show when **Create** is pressed as empty, `null`, or `false` for a boolean, rather than what it held when it was hidden, such as a cloud-init user once cloud-init is off again; a field that cannot be empty is left out, so its default applies. A field in a step not shown, with no condition over it, is sent as it is. |
+| `keepAnswers` | Keeps what the person gives in the page's address as they give it, `/<resource>/new?name=web&vcpus=4`, and how many it makes, so a reload, a step's link or a copied link opens the form as it stood. A default the server fills in stays out, so it keeps following the form, and so does a sensitive field's value. |
+
+### FieldInput
+
+One field of the record the form makes, labelled, drawn by its field type's own editor, as the default form draws it: a relation as its picker, an enum as its choices, a file as its upload. `@form.<field>` reads what it holds. A field may be asked in two places that never show together, the branches of a `Show` (its children and its `fallback`) or of a `Switch`, such as with other help for each OS type: it stays one value, which shows in either. On a record page's blocks it shows the field's value, and its editor while the record is edited, saved with the page's **Save**. The server refuses a field a new record cannot take, read-only, the tenant, left off with `.notOnCreate()`, or JSON without a field type, and leaves out of a caller's form a field they may not create, with what reads it. Its text form is its label, with its value where the text has a record.
+
+| Prop | |
+| --- | --- |
+| `source` | The field's name. Required. |
+| `label` | Default: the view's label for the field. |
+| `help` | Default: the view's help for the field. |
+| `required` | On a create page, refuses the field empty when **Create** is pressed, under the field, while it shows: always with `true`, or while a condition over the form holds, such as `"@form.os_type = 'desktop'"` for an installer only a desktop needs. Its label is marked required while it is. A condition here or in `disabled` that reads a field the caller may not give goes whole for that caller, whatever else it reads: `/api/meta` serves them the field without it. A `Created` whose `when` reads such a field is left out for them, its children too. So a rule that must hold for everyone belongs in the resource's `.validate()`. A record page's `FieldInput` keeps the field's own rules and takes none. |
+| `clears` | On a create page, the fields this one empties when the person changes it, back to what fills them by default, such as a template and a VM to copy, which each rule the other out: `clears={['source_vm_id']}`. Each must be asked by a `FieldInput` of the form. |
+| `disabled` | On a create page, a condition over the form while which the field shows its empty value, with no control, and is sent empty, `false` for a boolean: Secure Boot with `disabled="@form.firmware != 'uefi'"`. |
+| `regenerate` | On a create page with `defaults`, a button of this text beside the field, such as **New password**: the function is read again with `regenerate` set to the field's name and a new `defaultsSeed`, and the field takes the answer's value for it as if typed. |
+| `plain` | Types a text field, a sensitive one too, in a plain monospace box that shows its value and is never offered to save or spell-checked, such as a password made up for someone to copy; a sensitive value still stays out of session recordings. |
+| `control` | `segmented` offers an enum's values side by side in one row of buttons, in their value labels, and a boolean as **Yes** and **No**, instead of a select or a switch, for a choice of two or three short values. The server refuses it on a field of another type. |
+
+### Section
+
+A titled part of a form, its fields beside each other on a wide screen and one under the other on a phone, as the default form's sections are. A section left with no element for a caller is left out. Its text form is its title, its help, and what it holds.
+
+| Prop | |
+| --- | --- |
+| `title` | Required. |
+| `help` | Text under the title. |
+| `columns` | `2` (default), or `1` for one field under the other on every screen. |
+
+### Steps and Step
+
+The form in steps, one `Step` shown at a time at its own address, `/<resource>/new/<step>`, the first at `/new`, the address's values kept on every step. The steps are listed as links on top, which on a phone is a line saying "Step 2 of 3", with **Back** and **Next** links under the step. What is typed stays as the person moves between steps, which leave the page with no question; **Create** sends every step's fields, and a create the server turns down opens the first step that holds a field to put right, marked in the list. A form holds one `Steps`, and a `Step` sits directly in it. Its text form is each step under its label, in order.
+
+| Prop | |
+| --- | --- |
+| `Step name` | The step's address segment: a lowercase letter, then letters, digits and `-`. Required. |
+| `Step label` | What the list calls it. Required. |
+
+```tsx
+<CreatePage>
+  <Steps>
+    <Step name="machine" label="The machine">
+      <FieldInput source="name" />
+      <FieldInput source="os_type" />
+    </Step>
+    <Step name="access" label="Access">
+      <FieldInput source="password" />
+    </Step>
+  </Steps>
+</CreatePage>
+```
+
+### CreateCount
+
+How many records the form makes at once, from 1 to `max`, with the same answers each, such as several machines from one template. A number out of range says so under the input, and the form sends nothing until it is in range. With more than one, **Create** makes them all in one [batch write](/reference/api/#batch-writes), one transaction, so either all are made or none, and each text field `numbered` names ends in the record's number: `web` makes `web-1`, `web-2` and `web-3`. `@form.<name>` reads the number, which is 1 while a `Show` hides the input, so `<Show when="@form.template_id:*"><CreateCount … /></Show>` offers several only from a template. Without a `Created`, the form opens the record it made, or the list when it made several. A form holds one; the server refuses a `name` that is a field, a `max` above 100 and a `numbered` field no `FieldInput` asks for or that is no text. Its text form is its label.
+
+| Prop | |
+| --- | --- |
+| `name` | What `@form` reads the number under; no field of the resource. Required. |
+| `label` | Required. |
+| `max` | The most it makes at once, from 2 to 100. Required. |
+| `numbered` | The text fields that end in each record's number when it makes several. |
+| `help` | Text under the input. |
+
+### Created
+
+What the page shows once its records are made, in place of the form, instead of opening them: its children, which sit in the answer as an [`Answered`](#answered)'s do, the first record made or what the form's `call` answered, so `{{command}}`, a `CodeBlock`'s `source="command"` or a `DateField`'s `source="expires_at"` reads a key of it, and whose `@form.<field>` reads what the form sent for the first record, and a link to each record made. It shows a value the server keeps to itself only this once, such as a password it stores as a hash: nothing keeps it, so leaving the page forgets it. It sits directly in `CreatePage`, one at most. Its text form is its title over its children.
+
+| Prop | |
+| --- | --- |
+| `title` | The heading, its `{{@form.<field>}}` slots filled from what was sent. Default "&lt;Singular&gt; created", or "3 &lt;plural&gt; created". `{ one, other }` gives a text for one record and one for more, `#` the number: `{ one: '{{@form.name}} is being created', other: '# VMs are being created' }`. |
+| `when` | A condition over what was sent, such as `@form.password:*`, while which it shows; otherwise the page opens what it made, as without a `Created`, so it shows only when there is something to show once. |
+| `open` | One button that opens the record made, or the list when it made several, in place of a link to each: `{ one: 'Open the VM', other: 'Open the VMs' }`. |
+
+```tsx
+<CreatePage>
+  <FieldInput source="name" />
+  <FieldInput source="password" />
+  <CreateCount name="count" label="How many" max={20} numbered={['name']} />
+  <Created>
+    <Text>{'Sign in with {{@form.password}}. This is the only time it shows.'}</Text>
+    <CopyButton value="{{@form.password}}" label="Copy the password" />
+  </Created>
+</CreatePage>
+```
+
+<StoryFrame id="create-page-several-at-once--makes-several-then-shows-once" title="Three machines from one form, then their password once" height={520} />
+
+### FileInput
+
+A file the person picks, sent as it is to an API function: the file is the request's body, with its type as `Content-Type` and its name in `Content-Disposition`. The function's JSON answer is `@data.<name>`, and the children draw with it as their record, to preview what the file holds; its `values`, an object by field, fill the form as an address's values do. A caller who may not call the function gets no input. Its text form is its label.
+
+| Prop | |
+| --- | --- |
+| `name` | What `@data` reads its answer under. Required. |
+| `function` | The API function that reads the file. Required. |
+| `label` | Required. |
+| `help` | Text under the input. |
+| `accept` | The types the picker offers, as the HTML attribute takes them, such as `.csv,.xlsx`. |
+| `query` | In a page's `Form`: the query the file is read with, its slots filled from the form, read again with the same file as they change. |
+| `required` | In a page's `Form`: holds the form's button until a file is picked and read. |
+| `send` | In a page's `Form`: `{ function, path?, query?, when? }`, where the form posts the file, as it is, once its call answered; with `when`, a condition over that answer, only while it holds, such as an app that is set up. |
+
+```tsx
+<FileInput name="import" function="read_machine_export" label="From an export" accept=".xml">
+  <Text>{'{{count}} machines in {{file}}'}</Text>
+</FileInput>
+```
+
+#### In a page's form
+
+A `FileInput` sits in a page's [`Form`](#form) too. The form keeps the file picked: it reads it with `query`, again whenever a value the query holds changes, such as a sheet picked under it, and with `send` it posts the file to that function once the form's call answered, as the request's body again. The slots of `send`'s `path` and `query` read that answer as `@data.<answer>` and the form, as the form's `go` does, filled as it is sent and unchecked at startup. Its `go` or `Answered` part follows once every file went. A file that does not go shows its problem with a button that sends it again, without calling the form's function twice. With `send`'s `failed`, `{ text, link?, to? }`, the form ends there instead, in the app's words: `text`, its slots reading the answer and the form, then what the server said, and a link `link` to `to`, such as `{ text: '{{@form.name}} is created, but its spreadsheet was not imported', link: 'Open its page', to: { kind: 'record', resource: 'apps', key: '{{@data.answer.id}}' } }`, the line and its link read as one alert. A read the server refuses shows in the form's error box; with `failure="line"` it shows under the input instead, the server's words alone as an alert, in place of what the input shows. While a read runs, the input says "Reading the file…", or its `readingText`, and keeps what it showed of the last read, greyed, unless `keepsPreview` is `false`. A caller who may not call `function` or `send`'s function gets no input.
+
+```tsx
+<Form submit="Create" call="create-app">
+  <Input name="name" label="Name" required />
+  <FileInput name="preview" function="preview-sheet" label="Spreadsheet" accept=".xlsx,.csv" required
+    query={{ sheet: '{{@form.sheet}}' }}
+    send={{ function: 'app-spreadsheet', path: '/{{@data.answer.id}}', query: { sheet: '{{@form.sheet}}' } }}>
+    <Select name="sheet" label="Sheet" choices="{{sheets}}" />
+    <Text>{'{{rows}} rows in {{sheet}}'}</Text>
+  </FileInput>
+</Form>
+```
+
+<gap>A create page's `FileInput` cannot keep its file and send it after the record is made, because `send` there is not implemented; the server stops at startup on `query`, `required` or `send` there.</gap>
+
+### Connect
+
+A button that connects another site, such as an app installed on a code host. The API function is read with `query` and `return_to`, the form's own address with its draft and a mark of the connection, and answers `{ url }`, an `https:` address, or one on the app's own origin. The site opens in a popup, or in the page when the browser blocks one, and sends the person back to `return_to` with what it adds, such as `installation_id`: its values fill the form, and `@data.<name>` holds them for the children, which draw once it is connected. A popup's page hands the values back to the form on the app's own origin only and closes. A sensitive field, such as a password, is never in the address. Its text form is its label.
+
+It connects outside a create page too. In a [record page's block tree](/reference/layouts/#record-pages) `return_to` is the record's address with the mark, its `name` then a parameter of that address, which no word of it such as `tab` may be; a blocked popup opens the site in the page, and the record page starts from what it comes back with. In a dialog or a page's `Form`, `return_to` is the page's address with the mark. In a dialog the popup is the only way, as leaving the page would close it: when the browser blocks it, it asks for pop-ups to be allowed. A page's `Form` opens the site in the page instead, keeping its answers but its secrets in the tab's session storage, not the address, and takes them back once on its return. Once taken, the mark and what the site added after it leave the address, the page's own parameters staying, so a reload starts afresh. A file a `FileInput` kept is not kept across it. There `@data.<name>` holds the site's values for the children alone, as no form of a record takes them. Anywhere else, the config does not load.
+
+| Prop | |
+| --- | --- |
+| `name` | What `@data` reads under, and the mark in `return_to`; no field of the resource. Required. |
+| `function` | The API function that answers the site's address. Required. |
+| `label` | The button. Required. |
+| `help` | Text under it. |
+| `query` | The function's query, its `{{@form.<field>}}` slots filled from the form. |
+| `connected` | A condition while which it is connected already, such as `@read.host.value.connected = true`: its children draw at once, under `connectedLabel` and `connectedHelp` on a quieter button, such as **Add an account or repository**. |
+| `rereads` | `true` reads the page again when the person comes back from the site's window, which may send nothing back, such as a code host's settings where repositories are added. |
+| `failure` | `line`: a refusal to connect says the server's words alone, as an alert line under its button, in place of a box titled **Not connected**. |
+## Forms on a page
+
+A form on any page, such as an invitation, an import or a sign-in to another service, asks for the inputs a [dialog](/reference/dialogs/) asks for, `Input` (text, email, number, date, several lines or a secret), `Select` (choices of its own or from a function), `Segmented`, `Checklist`, `TypedConfirm` and `RecordInput` (one record or several, searched), with `FunctionData` and `Errors`, and sends them with no code of the app's own.
+
+### Form
+
+| Prop | |
+| --- | --- |
+| `submit` | The button's text. Required. `{ one, other }` gives a text for one record and one for more, `one` also while nothing is picked, `#` the number of items `each` makes one for: `{ one: 'Add storage pool', other: 'Add to # hosts' }`. As lines, the first whose `when` holds over its answers and its [state](/reference/state/): `[{ when: '@form.sending', text: 'Adding…' }, { when: '@form.myself = true', text: 'Add yourself' }, { text: 'Add user' }]`. |
+| `submitDisabled` | A condition while which its button is held, rather than saying what is missing when pressed, such as `NOT @form.valid`, or `NOT @form.dirty` for one that sends nothing unchanged. |
+| `leaveOut` | Keys of `body` it leaves out while a [condition](/reference/state/) holds, by key: `{ email: '@form.myself = true', self: 'NOT @form.myself = true' }` sends `{ self: true, role }` for the person themself and `{ email, role }` for anyone else. A key that is not in `body` stops the server at startup. |
+| `density` | `compact` draws its fields a step smaller and closer together: labels and values at 13px, help at 11px and 12px between fields; a `Select`'s radio cards with 16px above their label, shorter and 8px apart, with a 13px radio; and 8px between its button and what sits beside it. |
+| `call` | An API function it posts `body` to. |
+| `create` | A resource it makes records of, with `body` as their fields, as the caller, through the resource's access rules. One of `call` and `create` is required. |
+| `body` | What it sends, its `{{@form.<input>}}`, `{{@params.<name>}}` and `{{field}}` slots filled as it is sent: a secret input's value goes to it too, and nowhere else. A call without one sends every input by name. |
+| `each` | With `create`, the input whose items, such as the boxes ticked in a `Checklist`, each make one record, `{{@form.<each>}}` reading that one item, all in one transaction: either all are made or none. |
+| `answer` | What `@data` reads the function's answer, or the record made, under. Default `answer`. |
+| `go` | Where the person goes once it is sent: an address or an `https:` or `mailto:` URL, its slots reading the answer, in a new tab with `newTab`. |
+| `goWhen` | A condition over what the call answered, such as `@data.answer.plan_ok = true`, while which it goes to `go`; otherwise it stays and shows its `Answered` part, such as an app made whose payment was declined. |
+| `validate` | An [API function](/guides/api-functions/) the form posts its answers to as they change, once typing pauses, a secret input's left out. Its answer's `errors`, `{ name: 'Use letters, digits, ., _ and -' }` or a list of `{ field, message }`, show under each input once it holds a value, and every one once the button is pressed; the button is held while there are any. A caller who may not call the function gets the form without it. |
+| `validateEmpty` | With `validate`, shows its problems at once, an empty input's too, such as "Give the repository a name" before anything is typed. |
+| `madeWith` | With `create`, a relation field of the records made whose record each link names too, such as an operation's host: "Add storage pool on rack-1", each a link to its own page. |
+| `clearHidden` | Sends only the inputs that show when it is sent: an input a `Show` hides is left out, rather than sent with what it held when it was hidden, such as an NFS server typed before a local directory was picked. |
+| `again` | Once sent, empties its inputs and stays for the next entry, and the page reads again, so what it sent shows at once, such as a list of a record's variables that a NAME, value and **Add variable** under it add to. It takes no `go`, `openMade` or `Answered`. |
+| `announce` | `true` puts the form in a polite live region, so a screen reader reads its answer, such as its `Answered` part, as it replaces the form. |
+| `keepRefusal` | `true` keeps a refusal of its send, and `@form.failed`, while the person changes their answers, until the next send, in place of clearing it on the first change. |
+| `row` | `true` lays its inputs and its button out side by side in one row from the `sm` breakpoint (640px) up, the inputs sharing the width and the button level with their foot, such as NAME, a value and **Save**; on a phone they stack as without it. Its problems show under the row. |
+| `failure` | `line`: a refusal that names no input shows as a red line right above its button, the server's words alone, in place of a box at its top. One that names an input still shows under it. |
+| | `group`: in an [`ActionGroup`](#actiongroup), such as a part's **Save** beside its **Deploy** and **Discard**, a refusal that names no input shows in the group's one line with the actions' own, and a send holds the group's other buttons. |
+| `beside` | Elements in its button's row, after it, such as `<Link to={{ kind: 'page', page: 'network' }}>Cancel</Link>`; on a phone they wrap under it. |
+| `bodiesFrom` | With `create` and `each`, an [API function](/guides/api-functions/) that works out the records' fields in place of `body`, for what slots cannot say, such as a list of a VM's NICs or a note added on a condition: it is posted `{ items, answers }` once, the items of `each` and the form's answers but a secret input's, and answers `{ bodies }`, one record's fields for each item in their order. `oneByOne`, `openMade` and `madeWith` work as with a `body`. A caller who may not call it does not get the form. |
+| `oneByOne` | With `each`, makes the records one after another instead of in one transaction, so those made stay when a later one is refused, such as VMs imported from another host: the form then shows the refusal under its `errorTitle` with a link to each record made, and the rest are not tried. |
+| `errorTitle` | The title over a failure that belongs to no input, such as "Not every VM was imported". |
+| `openMade` | Once sent, opens the record it made, or its resource's list when it made several, in place of `go` or `Answered`. It goes with `create`, and not beside `go`. |
+| `keepAnswers` | Keeps its inputs' values in the page's address as they change, and starts from them, so a reload or a copied link opens the form as it stood: `/add-pool?name=fast&host_ids=1,2`. A checklist's ids go as one text split by commas; from an address each is text again until the choice it names is read, when it becomes that choice's own id, so one on a later page of a function's choices is sent as text, `[1, "7"]`, until **More** read its page; a secret input's value never goes there. On a resource's create page, [`.create({ page })`](/reference/ui-config/#create-forms-as-trees), the page's address is `/<resource>/new`, and its values are the page's parameters. |
+
+A refusal shows under the inputs a `422` answer's `errors` name, the rest at the form's top or its `Errors`. Once sent, the form goes where `go` says, or shows its `Answered` part in its place, with a link to each record it made. A caller who may not call its function, or create its records, does not get it. The server refuses a form with both `call` and `create` or neither, a function or resource the app does not have, a `body` field the resource does not have, and an `each` that names no input. Its text form is its inputs over its button's text.
+
+### Answered
+
+What a `Form` shows once it is sent, in place of its inputs, such as a one-time command to copy: its `title` over its children, which sit in the answer as a `FunctionData`'s children do, so `{{command}}` or a `CodeBlock`'s `source="command"` reads a key of it, and read it as `@data.<answer>` and what was sent as `@form.<input>`. It sits directly in its `Form`. Its text form is its title over its children.
+
+`alert` draws it as an alert, so a screen reader reads it at once as it replaces the form, such as `<Show when="@data.answer.plan_ok = false"><Answered alert>…</Answered></Show>` for an app whose payment was declined.
+
+`again` adds a button under it that starts the form again, its inputs empty, such as `again="Add another user"`. To place that button among its own parts, such as beside a link back in one row, write `<AnswerAgain label="Add another user" />` there instead: it sits anywhere inside the `Answered`, and the server stops at startup on one outside it. Its text form is its label in bold. `focus` moves the focus to its title as it shows, so a screen reader reads what the form did first; a condition does so only while it holds, such as `focus="@data.answer.self = true"` for the person who added themself.
+
+```tsx
+<Answered title="They are now a user">
+  <Row className="items-center gap-3">
+    <Link to={{ kind: 'home' }}>Back to the app</Link>
+    <AnswerAgain label="Add another user" />
+  </Row>
+</Answered>
+```
+
+```tsx
+<Page title="Add host">
+  <Form submit="Show install command" call="host_join_tokens">
+    <Input name="name" label="Name" required />
+    <Input name="manager_url" label="Manager address" required />
+    <Answered title="Install command">
+      <CodeBlock source="command" />
+      <CopyButton value="{{@data.answer.command}}" />
+    </Answered>
+  </Form>
+</Page>
+```
+
+```tsx
+<Form submit="Add" create="operations" each="host_ids" body={{ kind: 'storage.pool_add', host_id: '{{@form.host_ids}}', name: '{{@form.name}}' }}>
+  <Input name="name" label="Name" required />
+  <Checklist name="host_ids" label="Hosts" choices="{{@data.hosts}}" required />
+  <Answered title="Asked the hosts" />
+</Form>
+```
+
+<StoryFrame id="composed-pages-form--calls-and-shows-the-answer" title="An invitation refused for its email, then answered with a command to copy" height={560} />
+
+## Focus pages
+
+A record's [focus page](/reference/ui-config/#focus-pages) drawn from blocks: `.record({ focus: true, tree })` takes a tree whose root is a `FocusPage`. Its children are the surface; the parts below fill the bar, the notice strip and the side panels from wherever they sit in it. The framework adds what every focus page has: the record's state and Save, the notices of a save, the view's [actions](/reference/layouts/#named-actions) behind "..." and a link to the record's form. A tree never lists actions of its own: the bar draws the view's declared actions the caller may use, and `FocusActions` only says which of them show by name.
+
+```tsx
+view<typeof gos>('gos').record({
+  focus: true,
+  tree: (
+    <FocusPage label="{{item}}">
+      <FocusActions names={['request_changes', 'approve']} />
+      <Show when="state = 'met'"><FocusNotice level="info">Decided. Nothing else to do.</FocusNotice></Show>
+      <Field source="reason" />
+      <FocusPanel name="files" title="Files" opener="mode">
+        <SearchPicker resource="go_files" filter="go_id = {{@root.id}}" label="name" detail="verdict" />
+      </FocusPanel>
+      <FocusPanel name="note" title="Add a note" opener="secondary">
+        <InPlaceForm resource="go_notes" submit="Add note" fields={['body']} values={{ go_id: '{{id}}' }} />
+      </FocusPanel>
+    </FocusPage>
+  ),
+})
+```
+
+<StoryFrame id="record-page-focus-page-from-blocks--focus-tree" title="A go reviewed on a focus page of blocks" height={560} />
+
+The tree sits in the page's own record, as a record page's [block tree](/reference/layouts/#record-pages) does, and is checked, pruned for each caller and planned the same way when the server starts. The parts that fill a focus page sit only in a focus tree, and a `FocusPage` only at its root.
+
+| Block | Props | |
+| --- | --- | --- |
+| `FocusPage` | `label` | The root: its children are the surface, which scrolls on its own when it holds more than fits, since the page does not. `label`, with `{{field}}` slots filled from the record, names the page, its hidden heading; the record's title when omitted. |
+| `FocusSlot` | `zone`, `fallback` | Its children in a zone of the bar: `mode` says what shows, `controls` holds tools for the surface, `state` says how the work stands, `secondary` and `primary` the page's own buttons, such as an [`Action`](#action). A `primary` of the tree's moves Save to `secondary`, a `state` replaces the framework's, and `fallback` shows it only while nothing else fills the zone. |
+| `FocusActions` | `names` | The view's declared actions it names show by name in the bar, at most two, while there is room; the others stay behind "...". A name the view does not declare stops the server at startup, and one the caller may not use is left out for them. |
+| `FocusNotice` | `level`, `actions` | A strip under the bar that pushes the surface down. One shows at a time, in the order `refused`, `conflict`, `draft`, `info`, the framework's own among them; put it in a `Show` to say when. `actions` are its buttons, at its end. |
+| `FocusPanel` | `name`, `title`, `side`, `opener` | A panel beside the surface, `end` by default, open while the record's address names it, `?panel=<name>`, so it is a link away and stays open on reload. Its X and Escape go to the address without it. `opener` puts a link that opens and closes it in that zone of the bar, named after its `title`. |
+| `ShownFile` | `source`, `label`, `detail`, `next`, `siblings` | Inside a `RelatedList` or `LinkedRecords`, one of its records at a time, such as the files a go waits on: its file field `source` fills the surface in the viewer for its media type, or a [file frame](/reference/frames/#a-field-or-a-file), and its children sit in that record, so an `Action` in a `FocusSlot` among them acts on it. The `mode` zone gets Previous, Next and a menu of every record, named by `label` (the file's name by default) with its `detail` in its value labels, each a real link to the record's address with `?item=<key>`, the record it shows. Without one it opens on the first where `next`, a condition over the records such as `isNull(verdict)`, holds, else the first. An action on a record where `next` held when it was first shown, or a change an [`EditField`](#editfield) among its children saved, moves on to the next one after it where `next` holds, and a notice says so until the next action; none moves when no other is left. `siblings`, relation fields of the records such as `['go_id', 'task_id']`, are where a file finds the files it names, nearest first, as a view's [`.siblings([...])`](/reference/files/#sibling-files) of `source` says, over it: the go's files, then the task's. The [text form](/reference/layouts/#text-form) reads every record: its file's name and detail over its children. |
+| `SearchPicker` | `resource`, `filter`, `sort`, `limit`, `label`, `detail`, `search`, `to` | A searchable list of the records `filter` finds, up to `limit` (50), each its `label` field over its `detail`, in their [value labels](/reference/ui-config/#names-and-columns). Each is a real link to `to`, its `{{field}}`s filled from the record, or to the record's own page, so picking one opens it; the record whose page it is on is marked. The arrow keys move through what the search finds, and Enter follows the link. It reads in one planned read, and works on any page. |
+| `InPlaceForm` | `submit`, `fields`, `resource`, `values` | A form that creates a record of `resource`, by default the record around it's, where it is drawn: the `fields` of the view's create form, its failure and a `submit` button, with `values` sent with each create, such as the record's key. It starts empty again once the record is made. It is left out for a caller who may not create, and keeps only the fields they may write, as `ModalForm` does. |
+
+**On a phone**, the bar keeps what must stay: the state, Save and "...", where the actions shown by name go too. A `FocusSlot` in `mode` or `primary` moves to a bar at the bottom of the page, in reach of the thumb, while the bar is narrow. A panel covers the screen, a notice's buttons wrap under its text, and the picker's rows are a finger's height.
+
+**In the [text form](/reference/layouts/#text-form)**, a focus page reads as its `label`'s heading over its surface and parts in order: a panel as a section under its `title`, open or not, a notice as a quote, a picker as a list of links to its records with their detail, from the records the caller read, and a form as its `submit` label. `FocusActions` reads as nothing: the actions are the record's, which its text lists with its actions.
+
+### EditField
+
+One field of the record around it, the nearest one, such as the verdict of the file a `ShownFile` shows or of each row of a `RecordRepeater`, edited in place by its field type's editor and saved at once with that record's ETag, without Edit or Save. It follows the field's [change rules](/reference/ui-config/#changes-that-ask-first): a rule's dialog fields save in the same write, and Cancel keeps the value it had. A refused save puts the value back and says why. A saved change reads the page again, so a record the same write changed, such as the go a last verdict decides, shows at once. What it saved stays with its record: the next one a `ShownFile` shows starts from its own value and ETag. A caller who may not change the record sees the value alone; one who cannot read the field gets no block.
+
+| Prop | |
+| --- | --- |
+| `source` | The field, of the record around it itself. Required. |
+| `label` | Default: the view's label of the field. |
+| `control` | `segmented`: an enum's or a boolean's values side by side, as buttons. |
+
+```tsx
+<ShownFile source="file" detail="verdict" next="isNull(verdict)">
+  <FocusSlot zone="primary"><EditField source="verdict" control="segmented" /></FocusSlot>
+</ShownFile>
+```
+
+The server stops at startup on one outside a record, on a field that record does not have or that is read-only, and on a control that does not fit the field. Its [text form](/reference/layouts/#text-form) is the field's label and value.
 
 ## Accounts
 
@@ -901,7 +1543,7 @@ Everyone who can sign in, for admins: find them by address, tick their roles, bl
 
 ### Account blocks
 
-`Profile`, `Password`, `Passkeys`, `TwoFactor`, `ConnectedAccounts`, `PersonalMail`, `Connections`, `Devices`, `ConnectedApps`, `PersonalAccessTokens` and `DeleteAccount` are the parts of the signed-in person's own account: their name and address (which they can change, the address with an [emailed code](/reference/auth/#changing-the-address)), their [password](/reference/auth/#name-password-and-devices) (changed, or set for the first time), their [passkeys](/reference/auth/#passkeys), [two-factor authentication](/reference/auth/#two-factor-authentication), the sign-in providers they linked, the [mailbox](/reference/email/#from-someones-own-mailbox) they linked for the app to send mail from, the [accounts they connected](/reference/workflows/#connecting-an-account) for their workflows, the devices signed in as them (each one but this one to [sign out](/reference/auth/#name-password-and-devices)), the apps such as MCP clients they allowed to act as them, below the app's MCP address to connect one, their [personal access tokens](/reference/personal-access-tokens/) for scripts, and the [deletion of their account](/reference/auth/#deleting-the-account). Each takes no props or children, reads its own data, and leaves itself out where it does not apply: `ConnectedAccounts` without an OAuth sign-in provider, `PersonalMail` without `auth.personalMail`, `Connections` when no workflow plugin declares a connection, `ConnectedApps` without MCP, `PersonalAccessTokens` without `auth.personalAccessTokens`, `DeleteAccount` with `auth.accountDeletion: false`. They act on whoever is signed in, so they are allowed on the page named `account` alone; anywhere else stops the config. That page is the [account page](/reference/auth/#account-page) at `/-/account`, which `accountTabs` helps build from the standard tabs.
+`Profile`, `Password`, `Passkeys`, `TwoFactor`, `ConnectedAccounts`, `PersonalMail`, `Connections`, `Devices`, `ConnectedApps`, `PersonalAccessTokens`, `AnalyticsConsent` and `DeleteAccount` are the parts of the signed-in person's own account: their name and address (which they can change, the address with an [emailed code](/reference/auth/#changing-the-address)), their [password](/reference/auth/#name-password-and-devices) (changed, or set for the first time), their [passkeys](/reference/auth/#passkeys), [two-factor authentication](/reference/auth/#two-factor-authentication), the sign-in providers they linked, the [mailbox](/reference/email/#from-someones-own-mailbox) they linked for the app to send mail from, the [accounts they connected](/reference/workflows/#connecting-an-account) for their workflows, the devices signed in as them (each one but this one to [sign out](/reference/auth/#name-password-and-devices)), the apps such as MCP clients they allowed to act as them, below the app's MCP address to connect one, their [personal access tokens](/reference/personal-access-tokens/) for scripts, the link to your page where they manage their [consent to analytics](/reference/auth/#session-recording), and the [deletion of their account](/reference/auth/#deleting-the-account). Each takes no props or children, reads its own data, and leaves itself out where it does not apply: `ConnectedAccounts` without an OAuth sign-in provider, `PersonalMail` without `auth.personalMail`, `Connections` when no workflow plugin declares a connection, `ConnectedApps` without MCP, `PersonalAccessTokens` without `auth.personalAccessTokens`, `AnalyticsConsent` without `auth.analytics.consentUrl`, `DeleteAccount` with `auth.accountDeletion: false`. They act on whoever is signed in, so they are allowed on the page named `account` alone; anywhere else stops the config. That page is the [account page](/reference/auth/#account-page) at `/-/account`, which `accountTabs` helps build from the standard tabs.
 
 ```tsx
 export const account = page('account',

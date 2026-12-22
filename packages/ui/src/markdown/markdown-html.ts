@@ -15,8 +15,8 @@ const parser = ({ inLink = false }: MarkdownHtmlOptions) =>
     // A line break in the text is one on the page, as in a comment on GitHub
     breaks: true,
     renderer: {
-      // Raw HTML shows as the text it is, never as markup
-      html: ({ text, block }: Tokens.HTML | Tokens.Tag) => (block ? `<p>${escapeHtml(text)}</p>` : escapeHtml(text)),
+      // Raw HTML stays markup, which the page sanitises as an HTML field's (`sanitizeMarkdownHtml`)
+      html: ({ text }: Tokens.HTML | Tokens.Tag) => text,
       link({ href, title, tokens }: Tokens.Link) {
         const text = this.parser.parseInline(tokens)
         const address = inLink ? null : safeAddress(href, linkSchemes)
@@ -34,9 +34,9 @@ const parser = ({ inLink = false }: MarkdownHtmlOptions) =>
 const parsers = { inLink: parser({ inLink: true }), page: parser({}) }
 
 /**
- * Markdown as HTML (GitHub's flavour, line breaks kept): raw HTML escaped, links and images only to http(s), mailto and
- * tel addresses or relative ones, links opening in a new tab and headings below `headingsUnder`. The page sanitises the
- * result again before showing it.
+ * Markdown as HTML (GitHub's flavour, line breaks kept): raw HTML kept as markup, links and images only to http(s),
+ * mailto and tel addresses or relative ones, links opening in a new tab and headings below `headingsUnder`. It is not
+ * safe as it is: the page sanitises it as an HTML field's (`sanitizeMarkdownHtml`) before showing it.
  */
 export const markdownHtml = (source: string, { inLink = false, headingsUnder = 0 }: MarkdownHtmlOptions = {}) => {
   const markdown = inLink ? parsers.inLink : parsers.page

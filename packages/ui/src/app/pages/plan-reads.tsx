@@ -8,7 +8,7 @@ import { useAdminMeta } from '../meta-gate'
 import { usePageParamValues } from './page-params'
 import { planQueries } from './plan-queries'
 import type { Planned } from './planned'
-import { useProjectUi } from './project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { samePlanned } from './same-planned'
 import { batchedPlanned, useBatched } from './batched-reads'
 import { rootRecordOf, useScopeStack, valueScopeOf } from './record-scope'
@@ -17,7 +17,7 @@ import { rootRecordOf, useScopeStack, valueScopeOf } from './record-scope'
 // condition says and however deep a block sits. A block then draws from its read, a block inside the records of
 // another the rows of its record, and reads nothing itself.
 
-type Running = { read: PlanRead; query: UseQueryResult<PlannedPage> }
+type Running = { read: PlanRead; queryKey: readonly unknown[]; query: UseQueryResult<PlannedPage> }
 
 const PlanReadsContext = createContext<ReadonlyMap<string, Running>>(new Map())
 
@@ -26,14 +26,14 @@ export const PlanReadsProvider = ({ tree, plan, children }: { tree: LayoutNode; 
   const client = useClient()
   const queryClient = useQueryClient()
   const { resources, views } = useAdminMeta()
-  const fieldTypes = useProjectUi().fields
+  const fieldTypes = builtInFields
   const xs = useIsXs()
   const params = usePageParamValues()
   // On a record page, the page's own record fills the `{{@root.…}}` slots
   const root = rootRecordOf(useScopeStack())
   const planned = useMemo(() => planQueries({ client, queryClient, resources, views, fieldTypes, xs, params, ...(root && { root }) }, tree, plan), [client, queryClient, resources, views, fieldTypes, xs, params, root, tree, plan])
   const queries = useQueries({ queries: planned.map(({ queryKey, queryFn }) => ({ queryKey, queryFn })) })
-  const running = new Map(planned.map(({ read }, index) => [planReadId(read), { read, query: queries[index]! }]))
+  const running = new Map(planned.map(({ read, queryKey }, index) => [planReadId(read), { read, queryKey, query: queries[index]! }]))
   return <PlanReadsContext.Provider value={running}>{children}</PlanReadsContext.Provider>
 }
 
@@ -41,14 +41,14 @@ export const PlanReadsProvider = ({ tree, plan, children }: { tree: LayoutNode; 
 const plannedAt = (running: ReadonlyMap<string, Running>, stack: ReturnType<typeof useScopeStack>, params: Readonly<Record<string, string>>, id: string | undefined): Planned | undefined => {
   const found = id === undefined ? undefined : running.get(id)
   if (!found) return
-  const { read, query } = found
+  const { read, queryKey, query } = found
   // A record the page's plan did not read, such as one of a list's later pages or one a batched read gave, has no rows
   // in a nested read: the block reads its own
   const nearest = stack.at(-1)
   if (read.split && !(nearest && 'model' in nearest && nearest.planned === true)) return
   const rows = query.data ? plannedRows(read, query.data.rows, { ...valueScopeOf(stack), params }) : []
   const { total, labels, photos } = query.data ?? {}
-  return { isPending: query.isPending, error: query.error, rows, ...(total !== undefined && { total }), ...(labels && { labels }), ...(photos && { photos }) }
+  return { isPending: query.isPending, error: query.error, rows, queryKey, ...(total !== undefined && { total }), ...(labels && { labels }), ...(photos && { photos }) }
 }
 
 /**

@@ -3,7 +3,7 @@ import { HttpProblem, notFound } from '../problem'
 import type { Session } from '../types'
 import { invokeFunction, type ApiFunction } from './define-function'
 import { protectedContext, publicContext, runCall, type FunctionContextInput } from './function-context'
-import { functionGate, requireGate } from './function-gate'
+import { functionGate, requireCaller } from './function-gate'
 import type { FunctionRecords } from './records'
 import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
 
@@ -39,7 +39,7 @@ export const functionCalls = (input: FunctionCallsInput): FunctionCalls => {
     return runCall(fn, `${request.method} ${name}`, input.wake, async () => {
       const caller = { session, records: input.records(session), documents: (input.documents ?? noDocuments)(session) }
       if (fn.options.public) return invokeFunction(name, fn, request, await publicContext(input, name, async () => caller, noSocket))
-      requireGate(name, gates[name]!, session)
+      await requireCaller(name, gates[name]!, fn.options, session)
       return invokeFunction(name, fn, request, await protectedContext(input, name, caller, request.headers, noSocket))
     })
   }

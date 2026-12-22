@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
+import { releaseStatementFile } from '@protobase/schema/internal'
 import { siteRoot, type StaticSite } from './static-site'
 
 const filesIn = async (dir: string) =>
@@ -9,10 +10,11 @@ const filesIn = async (dir: string) =>
 
 /**
  * Every file the site serves: its path inside the app's files, such as `assets/index-abc123.js`, and the file on disk,
- * from the folder `serveStaticSite` serves that path from, so a server of its own shell lists the shell's.
+ * from the folder `serveStaticSite` serves that path from, so a server of its own shell lists the shell's, and not the
+ * release of the bundle's copy.
  */
 export const siteFiles = async (site: StaticSite) => {
   const roots = [site.publicDir, ...(site.shell ? [site.shell.dir] : [])]
   const listed = await Promise.all(roots.map(async (root) => (await filesIn(root)).filter((href) => siteRoot(site, `/${href}`) === root).map((href) => ({ href, file: path.join(root, href) }))))
-  return listed.flat()
+  return listed.flat().filter(({ file }) => !site.shell || file !== path.join(site.publicDir, releaseStatementFile))
 }

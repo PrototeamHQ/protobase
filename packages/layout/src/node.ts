@@ -1,3 +1,5 @@
+import type { FrameRead, FrameSpec } from './frame-spec'
+
 /** A static value a layout prop may hold: what survives `JSON.stringify` unchanged, plus elements (also plain data). */
 export type LayoutValue = string | number | boolean | null | LayoutValue[] | { [key: string]: LayoutValue }
 
@@ -7,29 +9,40 @@ export type LayoutValue = string | number | boolean | null | LayoutValue[] | { [
  * nothing of its own. `fields` is a prop, or several, each holding a field name or a list of them. `select` is the
  * prop naming the page parameter that holds the key of the record chosen among them, inside which its children draw.
  */
-export type BlockReads = { resource: string; filter?: string; sort?: string; fields?: string | string[]; limit?: string; select?: string }
+export type BlockReads = {
+  resource: string
+  filter?: string
+  sort?: string
+  fields?: string | string[]
+  limit?: string
+  /** The prop that, `true`, makes the read hold every record it finds, page after page, instead of one page. */
+  all?: string
+  select?: string
+}
 
 /**
- * What a custom component reads: one read, or several, each named by the prop of its resource (`nodes`, `edges`), as
- * the page's plan names them.
+ * What an element that is no built-in block, a frame element, reads: one read, or several, each named by the prop of
+ * its resource (`nodes`, `edges`), as the page's plan names them.
  */
 export type ComponentReads = BlockReads | BlockReads[]
 
 /** One element of a layout tree. Plain data: it is sent to the browser as JSON and rendered there. */
 export type LayoutNode = {
-  /** A built-in block (`Table`) or a custom component's registered name. */
+  /** A built-in block (`Table`), or a frame element's or named tree's name. */
   type: string
   props: Record<string, LayoutValue>
   children: LayoutChild[]
-  /** Set on custom components, which the app renders with the React component registered under `type`. */
+  /** Set on an element that is no built-in block, such as a frame element, which the app draws in a sandboxed frame. */
   custom?: true
   /**
-   * What a client draws in place of a custom component it does not have, or that fails to draw: elements and text,
-   * or none to draw nothing. Absent when the component declares no fallback.
+   * What a client draws in place of such an element where it does not draw it, such as a frame without its page:
+   * elements and text, or none to draw nothing. Absent when the element declares no fallback.
    */
   fallback?: LayoutChild[]
-  /** Which of a custom component's props name what it reads, as its `component()` declares, so the page's plan reads it. */
+  /** Which of its props name what it reads, as its `frame()` declares, so the page's plan reads it. */
   reads?: ComponentReads
+  /** Set on frame elements (`frame()`): the app's bundle drawn in a sandboxed frame, and what the host lets it do. */
+  frame?: FrameSpec
   /**
    * The named tree an element of type `Component` uses, as `tree()` declares it, which the server expands in place as it
    * starts: never served.
@@ -39,7 +52,7 @@ export type LayoutNode = {
   from?: string
 }
 
-/** The context a named tree must sit in: a record's, a list's, a dialog form's, or any place on a page. */
+/** The context a named tree must sit in: a record's, a list's, a form's (a dialog's or a create page's), or any place on a page. */
 export type TreeNeeds = 'record' | 'list' | 'form' | 'page'
 
 /** What a named tree's prop holds: text, a number, a boolean, a field's name, an AIP-160 condition, or elements. */
@@ -69,6 +82,8 @@ export type Block<P> = ((props: P) => LayoutNode) & {
   readonly custom: boolean
   readonly fallback?: LayoutChild[]
   readonly reads?: ComponentReads
+  readonly frame?: FrameSpec
+  readonly frameReads?: Record<string, FrameRead>
   /** Set on a named tree, whose uses are elements of type `Component`. */
   readonly tree?: NamedTreeModel
 }

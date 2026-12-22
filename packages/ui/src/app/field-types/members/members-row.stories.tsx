@@ -6,6 +6,7 @@ import { Field } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
+import { fakeRelay } from '../../testing/fake-relay'
 
 const meta = { title: 'Plugins/Field types/Members in a sidebar row', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -13,7 +14,8 @@ export default meta
 // Direct messages whose sidebar rows draw their members field: the other people's presence, never the reader's
 const directMessages = resource('direct_messages')
   .table('direct_messages')
-  .fields({ id: f.integer().filterable().sortable(), member_ids: f.json(), created_at: f.timestamp().filterable().sortable() })
+  // `member_ids_names` is the reader field the server adds for the `members` title and works out for each reader, here Sanne
+  .fields({ id: f.integer().filterable().sortable(), member_ids: f.json(), member_ids_names: f.text().readOnly().optional(), created_at: f.timestamp().filterable().sortable() })
   .primaryKey((r) => r.id)
 
 const directMessagesView = view<typeof directMessages>('direct_messages')
@@ -45,21 +47,32 @@ const session: AuthSession = (() => {
   }
 })()
 
+// The app's presence, as the relay reads it: Bo online, Jan away, Sanne herself online
+const presence = resource('presence')
+  .table('presence')
+  .fields({ user_id: f.text().filterable(), status: f.enum(['online', 'away', 'offline']), at: f.timestamp() })
+  .primaryKey((r) => r.user_id)
+
 const rows = {
+  presence: [
+    { user_id: 'u-bo', status: 'online', at: '2026-12-02T09:00:00Z' },
+    { user_id: 'u-jan', status: 'away', at: '2026-12-02T09:00:00Z' },
+    { user_id: 'u-sanne', status: 'online', at: '2026-12-02T09:00:00Z' },
+  ],
   direct_messages: [
-    { id: 1, member_ids: ['u-sanne', 'u-bo'], created_at: '2026-12-02T09:00:00Z' },
-    { id: 2, member_ids: ['u-sanne', 'u-bo', 'u-jan'], created_at: '2026-12-01T09:00:00Z' },
+    { id: 1, member_ids: ['u-sanne', 'u-bo'], member_ids_names: 'Bo Jansen', created_at: '2026-12-02T09:00:00Z' },
+    { id: 2, member_ids: ['u-sanne', 'u-bo', 'u-jan'], member_ids_names: 'Bo Jansen, Jan Smit', created_at: '2026-12-01T09:00:00Z' },
   ],
 }
 
-// The app's presence: Bo online, Jan away, Sanne herself online
-const ui = { presence: () => ({ 'u-bo': 'online', 'u-jan': 'away', 'u-sanne': 'online' }) as const }
 
 const Workspace = () => {
-  const [api] = useState(() => fakeApi({ resources: [directMessages.toModel()], views: [directMessagesView.toModel()], rows }))
+  const [api] = useState(() =>
+    fakeApi({ resources: [directMessages.toModel(), presence.toModel()], views: [directMessagesView.toModel()], rows, relay: fakeRelay({ presence: { resource: 'presence', user: 'user_id', status: 'status', at: 'at' } }) }),
+  )
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/direct_messages" ui={ui} workspace="Acme" />
+      <App client={api.client} auth={session} initialUrl="/direct_messages" workspace="Acme" />
     </div>
   )
 }
@@ -102,6 +115,7 @@ export const OnAPhoneChecks: StoryObj = {
   tags: ['play', 'phone', '!dev'],
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Open navigation' }))
-    await checkRows(canvasElement.ownerDocument.body)
+    // The drawer is modal: the page under it, whose list draws the same records as cards, is not read while it is open
+    await checkRows(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Navigation' }))
   },
 }

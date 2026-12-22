@@ -64,7 +64,7 @@ export const RecordLines = ({ lines, editable, saving }: RecordLinesProps) => {
             stored={line.stored?.[name]}
             relationLabel={chosen === undefined ? undefined : (picked[`${line.id}/${name}`] ?? data.labels[name]?.[chosen])}
             relationTo={pickable && chosen !== undefined ? { kind: 'record', resource: pickable.name, key: chosen } : undefined}
-            relationPicker={pickable && { target: pickable, view: views[pickable.name] }}
+            relationPicker={pickable && { target: pickable, view: views[pickable.name], form: (other) => draft.value(line.id, other) }}
             locked={!writable(line)}
             problem={rejected(line)?.fields[name]}
             onChange={(next) => {

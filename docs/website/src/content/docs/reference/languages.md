@@ -62,7 +62,7 @@ A key of a namespace is written `<ns>:<key>`, `invoices:send.title`, or as `send
 
 ### Labels
 
-A view's labels take their key from where they sit, under `resources.<resource>` of the default namespace: `names.singular` and `names.plural`, `help`, `fields.<field>.label`, `.help` and `.values.<value>`, `layout.<index>.title`, `.help` and `.empty` (a tab's items under `layout.<index>.items.<index>`), and `actions.<action>.label` and `.confirm`; a resource's [checks](/reference/data-config/#checks-the-database-makes) take `checks.<name>.label`, whose values the app fills from the record. A label the translations leave out shows as the view writes it.
+A view's labels take their key from where they sit, under `resources.<resource>` of the default namespace: `names.singular` and `names.plural`, `help`, `fields.<field>.label`, `.help`, `.iconLabel` and `.values.<value>`, `layout.<index>.title`, `.help` and `.empty` (a tab's items under `layout.<index>.items.<index>`), and `actions.<action>.label` and `.confirm`; a resource's [checks](/reference/data-config/#checks-the-database-makes) take `checks.<name>.label`, whose values the app fills from the record. A label the translations leave out shows as the view writes it.
 
 ```json title="locales/nl/translation.json"
 {
@@ -77,7 +77,7 @@ A view's labels take their key from where they sit, under `resources.<resource>`
 
 ### The reader's language
 
-Each reader gets the app's own `locale` when it sets one the translations have, else the first of their browser's languages the translations have, by its tag or its language (`nl-BE` reads `nl`), else English, else the first language. A language may be any BCP 47 tag, such as `de` or `pt-BR`, while the built-in screens stay in English or Dutch. `/meta` serves the reader's language and only the messages their pages name, as `texts: { locale, messages }`, with the page titles and labels already in it. The app's own components read a namespace with [`useTranslation`](/reference/custom-components/#texts), which reads all of it from `GET /api/meta/texts/<ns>` in the same language.
+Each reader gets the app's own `locale` when it sets one the translations have, else the first of their browser's languages the translations have, by its tag or its language (`nl-BE` reads `nl`), else English, else the first language. A language may be any BCP 47 tag, such as `de` or `pt-BR`, while the built-in screens stay in English or Dutch. `/meta` serves the reader's language and only the messages their pages name, as `texts: { locale, messages }`, with the page titles and labels already in it.
 
 The config fails to load when a message is not ICU, a language lacks a key another has or a key is given twice, and the server refuses to start when a layout names a key no language has, leaves out a value its message formats in some language, or has a tag with no element in `components`, naming the page or view.
 
@@ -95,7 +95,7 @@ export const texts = translations({ en, nl })
 
 ## What is translated
 
-Every built-in screen is translated: the shell with its sidebar, top bar, search, notification bell, profile menu and bottom bar; the list page with all its displays (table, cards, board, calendar, timeline and map), filters, search, sort, imports and exports; the record page with its actions, related lists, history, comments, gallery, saving, conflicts and deleting; the create page and composed pages; saved searches and favorites; the sign-in, sign-up and two-factor screens, the account and sign-in policy pages, and the organization, people and invitation pages; public forms; the assistant's dock and a record's [lines](/reference/ui-config/#record-lines); the notice naming a plugin that is off and why; and the messages, toasts and confirmations around them. The parts `@protobase/ui` gives your own components, such as the [form parts](/reference/custom-components/#form-parts), the [chat parts](/reference/custom-components/#chat-parts) and the markdown editor, come in the app's language too. So are counts, relative times ("5 minutes ago"), yes, no and the other values the app writes itself, and the notices shown while the app loads.
+Every built-in screen is translated: the shell with its sidebar, top bar, search, notification bell, profile menu and bottom bar; the list page with all its displays (table, cards, board, calendar, timeline and map), filters, search, sort, imports and exports; the record page with its actions, related lists, history, comments, gallery, saving, conflicts and deleting; the create page and composed pages; saved searches and favorites; the sign-in, sign-up and two-factor screens, the account and sign-in policy pages, and the organization, people and invitation pages; public forms; the assistant's dock and a record's [lines](/reference/ui-config/#record-lines); and the messages, toasts and confirmations around them. So are counts, relative times ("5 minutes ago"), yes, no and the other values the app writes itself, and the notices shown while the app loads.
 
 The screens where people add [tables of their own](/reference/user-tables/#in-the-admin-app) are translated too: the tables list, a table's page with its fields, and the forms that make a table and a field, with the names of the field types. So are the other lists Protobase adds beside your resources, failed jobs, activity and comments, with their record pages, sections and actions.
 
@@ -103,4 +103,4 @@ Protobase's [own emails](/reference/email/#protobases-own-mail) are translated t
 
 The approvals an AI client asks for over [MCP](/reference/mcp/#writes) are translated too, with their buttons and the refusal for a client that cannot ask: in the app's `locale`, or else in the language the client's request accepts.
 
-The other texts a plugin or the server writes itself, such as an error message the API sends back, show as they are written.
+The other texts the server or a [server plugin](/reference/server-plugins/) writes itself, such as an error message the API sends back, show as they are written.

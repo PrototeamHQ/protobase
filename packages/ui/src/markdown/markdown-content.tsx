@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import DOMPurify from 'dompurify'
 import { cn } from '../lib/cn'
 import { useHeadingLevel } from '../lib/heading-level'
+import { sanitizeMarkdownHtml } from '../html/sanitize-html'
 import { markdownHtml } from './markdown-html'
 
 // The parts markdown makes, in the theme's colours; code and tables wrap rather than scroll inside
@@ -31,11 +31,11 @@ export type MarkdownContentProps = {
 }
 
 /**
- * Markdown rendered, sanitised before it reaches the page: raw HTML shows as text, links open in a new tab and headings
- * sit below the heading the markdown is under, such as a record page section's.
+ * Markdown rendered, sanitised before it reaches the page: HTML in it shows as an HTML field's does, links open in a
+ * new tab and headings sit below the heading the markdown is under, such as a record page section's.
  */
 export const MarkdownContent = ({ source, inLink: insideLink = false, className }: MarkdownContentProps) => {
   const headingsUnder = useHeadingLevel()
-  const html = useMemo(() => DOMPurify.sanitize(markdownHtml(source, { inLink: insideLink, headingsUnder }), { ADD_ATTR: ['target'] }), [source, insideLink, headingsUnder])
+  const html = useMemo(() => sanitizeMarkdownHtml(markdownHtml(source, { inLink: insideLink, headingsUnder }), { inLink: insideLink }), [source, insideLink, headingsUnder])
   return <div className={cn(insideLink ? inLink : page, className)} dangerouslySetInnerHTML={{ __html: html }} />
 }

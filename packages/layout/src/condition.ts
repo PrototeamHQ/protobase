@@ -1,9 +1,12 @@
 import { evaluateFilter, parseFilter, type Arg, type Call, type Expr, type Literal } from 'aip-parsers/filter'
+import { misplacedReaderPaths, readerPathProblem, withReaderValues } from './condition-reader'
 
 // `<Show when="...">` conditions: AIP-160 text over named values, such as `status = 'active'` (a field of the record
-// around it), `plan.name = "Pro"` (through a relation) or `billing_profiles.count > 1` (how many records a resource has).
+// around it), `plan.name = "Pro"` (through a relation), `billing_profiles.count > 1` (how many records a resource has)
+// or `@user.roles:"admin"` (what the session says of the person reading).
 
-export type Condition = { ast: Expr | undefined; paths: string[] }
+/** A parsed condition: its tree, every value it names, and those it names alone, `is_favorite`, which test that they are true. */
+export type Condition = { ast: Expr | undefined; paths: string[]; bare: string[] }
 
 export type ConditionParse = ({ ok: true } & Condition) | { ok: false; message: string }
 
@@ -60,6 +63,27 @@ const calls = (node: unknown): string[] => {
   return [...own, ...Object.values(node).flatMap(calls)]
 }
 
+type Global = { kind: 'global'; value: Arg; span: Expr['span'] }
+
+const isGlobal = (node: unknown): node is Global => typeof node === 'object' && node !== null && (node as Global).kind === 'global'
+
+// A value named alone, `is_favorite`, which AIP-160 reads as a search of every field, tests that it is true: it becomes
+// `is_favorite = true`, and `NOT is_favorite` its negation. A text or number alone is no test, so it stays, and is refused.
+const truthTests = (node: unknown): unknown => {
+  if (isGlobal(node) && isMember(node.value)) return { kind: 'compare', op: '=', left: node.value, right: { kind: 'boolean', value: true, span: node.span }, span: node.span }
+  if (Array.isArray(node)) return node.map(truthTests)
+  if (typeof node !== 'object' || node === null) return node
+  return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, truthTests(value)]))
+}
+
+// The values named alone, and the first text or number that stands alone, which is no test
+const alone = (node: unknown, source: string): { members: string[]; literal?: string } => {
+  if (isGlobal(node)) return isMember(node.value) ? { members: [node.value.path.join('.')] } : { members: [], literal: source.slice(node.span.start, node.span.end) }
+  if (typeof node !== 'object' || node === null) return { members: [] }
+  const found = Object.values(node).map((value) => alone(value, source))
+  return { members: found.flatMap((entry) => entry.members), ...(found.find((entry) => entry.literal !== undefined) ?? {}) }
+}
+
 // As the API's filters read them, so `now() + 7d` is a time a week ahead
 const parseOptions = { extensions: { arithmetic: 'now-offset' as const, durationUnits: true } }
 
@@ -67,9 +91,16 @@ export const parseCondition = (source: string): ConditionParse => {
   const parsed = parseFilter(source, parseOptions)
   if (!parsed.ok) return { ok: false, message: parsed.errors.map((error) => error.message).join('; ') }
   if (!parsed.ast) return { ok: false, message: 'the condition is empty' }
+  const lone = alone(parsed.ast, source)
+  if (lone.literal !== undefined) return { ok: false, message: `${lone.literal} stands alone, which tests nothing: compare a field with it, as status = ${lone.literal}` }
   const refused = calls(parsed.ast).find((name) => !evaluable.has(name))
   if (refused !== undefined) return { ok: false, message: `${refused}() only works in a list's filter, which the API reads; a condition can call isNull(), in() and now()` }
-  return { ok: true, ast: parsed.ast, paths: [...new Set(memberPaths(parsed.ast))] }
+  const paths = [...new Set(memberPaths(parsed.ast))]
+  const unknown = paths.map(readerPathProblem).find((problem) => problem !== undefined)
+  if (unknown !== undefined) return { ok: false, message: unknown }
+  const misplaced = misplacedReaderPaths(parsed.ast)[0]
+  if (misplaced !== undefined) return { ok: false, message: `${misplaced} cannot stand there: compare a field with it, as assignee_id = @user.id, or ask whether the roles hold one, as @user.roles:"admin"` }
+  return { ok: true, ast: truthTests(parsed.ast) as Expr, paths, bare: [...new Set(lone.members)] }
 }
 
 const durationMs = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 } as const
@@ -87,9 +118,12 @@ const timed = (node: unknown, at: number): unknown => {
   return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, timed(value, at)]))
 }
 
-/** True when the condition holds for `values`, keyed by the dotted paths in `condition.paths`; `now()` is the time `at`, the current one by default. */
+/**
+ * True when the condition holds for `values`, keyed by the dotted paths in `condition.paths`, `@user.<name>` included
+ * (`readerConditionValues`); `now()` is the time `at`, the current one by default.
+ */
 export const evaluateCondition = (condition: Condition, values: Record<string, unknown>, at = Date.now()) =>
-  condition.ast !== undefined && evaluateFilter(folded(expanded(timed(condition.ast, at))) as Expr, values)
+  condition.ast !== undefined && evaluateFilter(folded(expanded(withReaderValues(timed(condition.ast, at), values))) as Expr, values)
 
 /** The resource a path counts (`billing_profiles.count`), when it is not a field of the record around it. */
 export const countedResource = (path: string, isField: (name: string) => boolean): string | undefined => {

@@ -110,11 +110,11 @@ export default defineConfig({ scanGuard: { mode: 'warn' } })
 
 ## errorReporting
 
-- **Type:** `{ dsn?: string; environment?: string } | false`
-- **Default:** the DSN in `PROTOBASE_SENTRY_DSN`, when set
-- **Environment variable:** `PROTOBASE_SENTRY_DSN`
+- **Type:** `{ dsn?: string; environment?: string; release?: string; tags?: Record<string, string>; browser?: { dsn?: string; tags?: Record<string, string>; urlQueries?: boolean } | false } | false`
+- **Default:** the DSN in `PROTOBASE_SENTRY_DSN`, when set, and the release in `PROTOBASE_SENTRY_RELEASE`
+- **Environment variables:** `PROTOBASE_SENTRY_DSN`, `PROTOBASE_SENTRY_RELEASE`, `PROTOBASE_BROWSER_SENTRY_DSN`
 
-Where the app's errors go: the server's `500`s, stopped queries and crashes, and the admin app's errors in the browser. `dsn` is a project's DSN in Sentry or a tracker that speaks its protocol, such as Bugsink or GlitchTip; `environment` names the deployment there. `false` turns it off. A DSN without a public key or a project id stops the app at start. See [Error reporting](/reference/api/#error-reporting).
+Where the app's errors go: the server's `500`s, stopped queries and crashes, and the admin app's errors in the browser. `dsn` is a project's DSN in Sentry or a tracker that speaks its protocol, such as Bugsink or GlitchTip; `environment` names the deployment there; `release` the version deployed, such as its commit; and `tags` go on every error, such as `{ app: 'console' }`. `false` turns it off. A DSN without a public key or a project id stops the app at start, and so does a secret key in the DSN the browser gets, as `/api/meta` gives that one to every browser. `browser` sends the admin app's errors to a project of their own: its `dsn`, else `PROTOBASE_BROWSER_SENTRY_DSN`, else the server's, with its `tags` besides the shared ones, such as `{ page: 'console' }`; `browser: false` keeps the browser from reporting while the server does. A browser report leaves out every URL's query and fragment, which can hold an OAuth code or a one-time code; `urlQueries: true` keeps them, their credential parameters still filtered by name. See [Error reporting](/reference/api/#error-reporting).
 
 ```ts
 export default defineConfig(({ command }) => ({
@@ -211,6 +211,20 @@ export default defineConfig(({ env }) => ({
 
 ```ts
 export default defineConfig({ userTables: true })
+```
+
+## serverPlugins
+
+- **Type:** `{ package: string; settings?: Record<string, JsonValue> }[]`
+- **Default:** none, and those the environment variable lists
+- **Environment variable:** `PROTOBASE_SERVER_PLUGINS`, package names or absolute module paths separated by commas, run after the config's
+
+The server plugins the app runs. `package` names a package of the project whose default export is a `defineServerPlugin(...)`, or the absolute path of such a module; the plugin gets `settings`, which its own schema checks at startup. Each runs once, where it is first listed. A `protobase build` bundle carries the packages `serverPlugins` names; where it serves, a package `PROTOBASE_SERVER_PLUGINS` names is one of those, or else one installed where the server runs, as a host installs the plugins it runs in every app. See [Server plugins](/reference/server-plugins/).
+
+```ts
+export default defineConfig({
+  serverPlugins: [{ package: '@acme/review-tools', settings: { tone: 'green' } }],
+})
 ```
 
 ## Code of the API

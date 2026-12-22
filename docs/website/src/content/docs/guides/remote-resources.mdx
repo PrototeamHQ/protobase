@@ -171,18 +171,11 @@ Stop the desk and reload the shop. The orders work as before. The tickets stay i
 
 Start the desk again and press **Try again**: the tickets are back. The same happens when the desk answers but does not accept the shop's sign-in, for instance when its `apps` does not list the shop, with the desk's own reason.
 
-## Custom sections
+## The desk's own sections
 
-The desk's views can name [custom components](/reference/custom-components/), such as a timeline of the ticket with `l.custom(TicketTimeline)`. The shop draws them by name from its [plugins](/reference/plugins/), so the desk ships them as a plugin, built with `protobase build-plugin` and served wherever the shop's browser can load it, and the shop lists it with the source, for instance:
-
-```sh
-PROTOBASE_PLUGINS='http://localhost:4720/plugins/desk/plugin.json'
-```
-
-Inside, the component reads the ticket with `useLayoutRecord()`, and `useList` and `useRecord` read the desk for the desk's resources. Without the plugin, the shop draws the component's fallback in its place and everything else of the ticket.
+The desk's views can arrange a ticket their own way, such as a timeline of the ticket as an `l.blocks` tree of [blocks](/reference/blocks/). The shop draws them from the desk's `/meta`, as data of Protobase's own blocks, so the desk ships no code to the shop, and their reads go to the desk.
 
 ## Where to go from here
 
 - [Remote resources](/reference/remote-resources/): how it works, the contract between an app and its sources, and the API.
-- [Your first plugin](/guides/first-plugin/): build the plugin a source's views need.
 - [Access](/reference/access/): what the role you give another app's users may do.

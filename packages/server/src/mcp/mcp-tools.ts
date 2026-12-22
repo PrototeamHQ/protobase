@@ -11,6 +11,7 @@ import { checkedTools } from '../assistant/checked-tools'
 import { getActionTool } from '../assistant/actions/get-action-tool'
 import { runActionTool } from '../assistant/actions/run-action-tool'
 import { pageTextTool } from '../assistant/page-text/page-text-tool'
+import type { SessionFact } from '../shell/session-facts'
 import type { Session } from '../types'
 import type { McpWrites } from './mcp-writes'
 import { workflowReadTools, type WorkflowCatalog } from '../workflows/mcp/workflow-read-tools'
@@ -46,6 +47,8 @@ export type McpToolsInput = {
   own?: AssistantTool[]
   /** The app's own texts, which `page_text` reads a screen's `<Trans>` elements in. */
   translations?: Translations
+  /** The app's session facts, which `page_text` reads a screen's conditions on `@session.<name>` with. */
+  sessionFacts?: Readonly<Record<string, SessionFact>>
 }
 
 const writeTools = (input: WriteRecordToolsInput) => [...writeRecordTools(input), batchWriteTool(input), runActionTool(input)]
@@ -71,9 +74,9 @@ const checkedOwnTools = (db: Db, own: AssistantTool[]) => {
  * tools are built once and only chosen per session: the MCP server compiles each tool's schema, and a schema object made
  * per request would be compiled again.
  */
-export const mcpTools = ({ db, sql, writes, commented = [], workflows, own = [], translations }: McpToolsInput) => {
+export const mcpTools = ({ db, sql, writes, commented = [], workflows, own = [], translations, sessionFacts }: McpToolsInput) => {
   const ownTools = checkedOwnTools(db, own)
-  const read = [...readRecordTools(), getActionTool(), pageTextTool(translations)]
+  const read = [...readRecordTools(), getActionTool(), pageTextTool(translations, sessionFacts)]
   const limits = writes === false ? false : writes === true || !writes.resources ? {} : { resources: writes.resources }
   const write = limits === false ? [] : writeTools(limits)
   const comments = commentTools({ commented }, limits)

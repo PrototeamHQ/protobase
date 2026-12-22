@@ -1,9 +1,9 @@
 import type { Styled } from './block-props'
 import type { LayoutChildren, LayoutNode } from './node'
 
-// The blocks that put a list of records in context, and the one that draws its children once per record, after
-// react-admin's ReferenceManyField, ReferenceArrayField, ArrayField, RecordsIterator and ReferenceField: the same
-// names, props and defaults. https://marmelab.com/react-admin/ReferenceManyField.html
+// The blocks that put a list of records in context, and the one that draws its children once per record, with the
+// props and defaults of react-admin's ReferenceManyField, ReferenceArrayField, ArrayField, RecordsIterator and
+// ReferenceField under names that say what each does. https://marmelab.com/react-admin/ReferenceManyField.html
 
 /** One sort field, as react-admin writes it. */
 export type SortObject = { field: string; order: 'ASC' | 'DESC' }
@@ -24,9 +24,9 @@ type ListShape = {
 
 /**
  * The records of `reference` whose `target` holds this record's `source` (default `id`), as a list its children draw,
- * such as a `RecordsIterator` or a `Table`.
+ * such as a `RecordRepeater` or a `Table`.
  */
-export type ReferenceManyFieldProps = ListShape & {
+export type RelatedListProps = ListShape & {
   reference: string
   target: string
   source?: string
@@ -36,16 +36,16 @@ export type ReferenceManyFieldProps = ListShape & {
 }
 
 /** The records of `reference` whose keys the record's `source`, a JSON list of keys, holds, as a list its children draw; `perPage` defaults to 500. */
-export type ReferenceArrayFieldProps = ListShape & { source: string; reference: string; children?: LayoutChildren }
+export type LinkedRecordsProps = ListShape & { source: string; reference: string; children?: LayoutChildren }
 
 /** The items of the record's `source`, a JSON list, as a list its children draw; a text item is read as `this`. */
-export type ArrayFieldProps = { source: string; children?: LayoutChildren }
+export type FieldItemsProps = { source: string; children?: LayoutChildren }
 
 /** Its children once per record of the list around it, each inside that record, with nothing around them. */
-export type RecordsIteratorProps = { children?: LayoutChildren }
+export type RecordRepeaterProps = { children?: LayoutChildren }
 
 /**
  * The record of `reference` the record's `source` points at: its children inside that record, or its title without
  * children. `link` (default `edit`) links it to the record's page; `false` does not.
  */
-export type ReferenceFieldProps = { source: string; reference: string; link?: 'edit' | 'show' | false; /** Shown when the field holds no key. */ empty?: string; children?: LayoutChildren }
+export type LinkedRecordProps = { source: string; reference: string; link?: 'edit' | 'show' | false; /** Shown when the field holds no key. */ empty?: string; children?: LayoutChildren }

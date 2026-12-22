@@ -18,6 +18,8 @@ type WidgetPartProps = {
 // The part's element, or undefined when the field type has no such part.
 const partOf = ({ shown, part, field, value, onChange, invalid = false }: Omit<WidgetPartProps, 'fallback'>) => {
   const { widget, props } = shown
+  // A frame edits the field on forms, and elsewhere it shows as it would without one
+  if (shown.frame && part !== 'editor') return undefined
   const shared = { field, value: value ?? null, props }
   if (part === 'row') return widget.row && <widget.row {...shared} />
   if (part !== 'editor') {

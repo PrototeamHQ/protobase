@@ -76,13 +76,6 @@ describe('the first admin', () => {
     expect(await (await app.request(`${origin}/api/auth/status`)).json()).not.toHaveProperty('anonymous')
   })
 
-  it('names the plugins the app loads before sign-in, and no others', async () => {
-    const plugins = [{ url: '/plugins/board/plugin.json' }, { url: 'https://cloud.example.com/cloud/plugin.json', settings: { region: 'eu' }, beforeSignIn: true }]
-    const early = createAdmin({ resources: allResources, db: fixture.db, authenticate: betterAuthAuthenticator({ auth, tenant: 1 }), auth, options: { plugins } })
-    expect(await (await early.request(`${origin}/api/auth/status`)).json()).toMatchObject({ plugins: [{ url: 'https://cloud.example.com/cloud/plugin.json', settings: { region: 'eu' } }] })
-    expect(await (await app.request(`${origin}/api/auth/status`)).json()).not.toHaveProperty('plugins')
-  })
-
   it('lists users without secrets, and later users get the requested role', async () => {
     const second = await createUser(auth, { email: 'later@example.com', password })
     expect(second.role).toBe('user')
@@ -437,7 +430,7 @@ describe('a WebSocket opened with the session cookie', () => {
 
     const own = await upgrade({ cookie, origin })
     expect(own.status).toBe(200)
-    expect(await own.json()).toEqual({ user: { id: user.id, roles: ['user'] }, tenant: 1, signIn: { session: expect.any(String), staff: false } })
+    expect(await own.json()).toEqual({ user: { id: user.id, roles: ['user'], email: 'socket@example.com' }, tenant: 1, signIn: { session: expect.any(String), staff: false } })
     expect((await upgrade({ cookie, origin: 'https://evil.example' })).status).toBe(403)
     expect((await upgrade({ origin })).status).toBe(401)
     expect(handler).toHaveBeenCalledTimes(1)

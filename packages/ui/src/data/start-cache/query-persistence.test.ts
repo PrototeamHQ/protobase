@@ -65,6 +65,24 @@ describe('the queries kept between starts', () => {
     stop()
   })
 
+  it('never saves nor restores a query whose answer must be read anew on each page load, such as consent', async () => {
+    const { cache, saves } = fakeCache()
+    const client = newClient()
+    const stop = createQueryPersistence({ cache, owner: 'user:u1' }).subscribe(client)
+    observe(client, ['list', 'tasks'], async () => ({ rows: [1] }))
+    const consent = new QueryObserver(client, { queryKey: ['consent', 'own'], queryFn: async () => ({ analytics: true, id: '41' }), meta: { startCache: false } })
+    const unsubscribe = consent.subscribe(() => {})
+    await vi.advanceTimersByTimeAsync(saveDelayMs)
+    expect(hashes(saves.at(-1))).toEqual(['["list","tasks"]'])
+    unsubscribe()
+    stop()
+    // One an earlier version saved is not restored either
+    const stored: CachedQueries = { owner: 'user:u1', used: {}, state: { mutations: [], queries: [{ queryKey: ['consent', 'own'], queryHash: '["consent","own"]', meta: { startCache: false }, state: client.getQueryCache().find({ queryKey: ['consent', 'own'] })!.state, dehydratedAt: 0 }] } }
+    const next = newClient()
+    createQueryPersistence({ cache: fakeCache(stored).cache, owner: 'user:u1' }).restore(next)
+    expect(next.getQueryData(['consent', 'own'])).toBeUndefined()
+  })
+
   it('keeps answers no longer on screen while the cache stays within its soft limit', async () => {
     const { cache, saves } = fakeCache()
     const client = newClient()

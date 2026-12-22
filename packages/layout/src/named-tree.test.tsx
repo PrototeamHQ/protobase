@@ -4,7 +4,7 @@ import { Card, Page, RecordCard, Show } from './blocks'
 import { Text } from './elements'
 import { expandTrees, treeRegistry } from './expand-trees'
 import { ChipField, DateField } from './inline-fields'
-import { RecordsIterator, ReferenceManyField } from './list-blocks'
+import { RecordRepeater, RelatedList } from './list-blocks'
 import { tree } from './named-tree'
 import { field, model } from './testing/models'
 
@@ -114,11 +114,11 @@ describe('expandTrees', () => {
   it('checks a use where it sits: the record its tree needs, and the fields that record has', () => {
     expect(expand(<Page title="Home"><DueBadge /></Page>).problems).toEqual(['<Page> › <DueBadge>: DueBadge needs a record around it'])
     const inNotes = (
-      <ReferenceManyField reference="notes" target="ticket_id">
-        <RecordsIterator>
+      <RelatedList reference="notes" target="ticket_id">
+        <RecordRepeater>
           <DueBadge />
-        </RecordsIterator>
-      </ReferenceManyField>
+        </RecordRepeater>
+      </RelatedList>
     )
     expect(expand(inNotes, 'tickets').problems).toEqual([
       expect.stringContaining('<DueBadge>: DueBadge reads "due_at": '),

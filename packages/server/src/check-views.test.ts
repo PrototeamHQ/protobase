@@ -20,6 +20,13 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [conditioned('nope = 1')])).toThrow('View "payments": section "Bank": unknown field "nope" on payments')
   })
 
+  it("checks a tab's record condition, and refuses two tabs that open at one address", () => {
+    const tabs = (when: string, value = 'bank') => view<typeof payments>('payments').layout((r) => [l.tab('Payment', [l.section('Payment', [r.method])]), l.tab('Bank', [l.section('Bank', [r.reference])], { when, param: 'view', value }), l.tab('Again', [l.section('Again', [r.reference])], { param: 'view', value: 'again' })]).toModel()
+    expect(() => checkViews(registry, [tabs("method = 'bank_transfer'")])).not.toThrow()
+    expect(() => checkViews(registry, [tabs('nope = 1')])).toThrow('View "payments": tab "Bank": unknown field "nope" on payments')
+    expect(() => checkViews(registry, [tabs("method = 'ideal'", 'again')])).toThrow('View "payments": tab "Again" opens at ?view=again, as another tab does')
+  })
+
   it('takes labels for values of an enum', () => {
     const labelled = view<typeof payments>('payments').fields((r) => ({ method: r.method.valueLabels({ ideal: 'iDEAL' }) }))
     expect(() => checkViews(registry, [labelled.toModel()])).not.toThrow()
@@ -30,6 +37,15 @@ describe('checkViews', () => {
     stale.fields = { method: { valueLabels: { cash: 'Cash' } }, reference: { valueLabels: { x: 'X' } } }
     expect(() => checkViews(registry, [stale])).toThrow('value label "cash" is not a value of "method"')
     expect(() => checkViews(registry, [stale])).toThrow('value labels of "reference" need an enum field')
+  })
+
+  it('takes descriptions for values of an enum, and refuses descriptions for values it does not have or on another field', () => {
+    const described = view<typeof payments>('payments').fields((r) => ({ method: r.method.valueDescriptions({ ideal: 'Paid at once from a Dutch bank' }) }))
+    expect(() => checkViews(registry, [described.toModel()])).not.toThrow()
+    const stale = view<typeof payments>('payments').toModel()
+    stale.fields = { method: { valueDescriptions: { cash: 'In the shop' } }, reference: { valueDescriptions: { x: 'X' } } }
+    expect(() => checkViews(registry, [stale])).toThrow('value description "cash" is not a value of "method"')
+    expect(() => checkViews(registry, [stale])).toThrow('value descriptions of "reference" need an enum field')
   })
 
   it('takes colours for values of an enum, and refuses colours for values it does not have or on another field', () => {
@@ -58,6 +74,28 @@ describe('checkViews', () => {
     const wrong = view<typeof priced>('prices').fields((r) => ({ change: r.change.currency('EUR'), note: r.note.format('signed') }))
     expect(() => checkViews(prices, [wrong.toModel()])).toThrow('currency of "change" needs a decimal field, not integer')
     expect(() => checkViews(prices, [wrong.toModel()])).toThrow(`format('signed') of "note" needs an integer field, not text`)
+  })
+
+  it('takes the text format on an enum only', () => {
+    const states = resource('states').table('states').fields({ id: f.integer(), status: f.enum(['active', 'on_hold']), note: f.text() }).primaryKey((r) => r.id)
+    const registry = { entries: [{ name: 'states', model: states.toModel() }] } as unknown as Registry
+    expect(() => checkViews(registry, [view<typeof states>('states').fields((r) => ({ status: r.status.format('text') })).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof states>('states').fields((r) => ({ note: r.note.format('text') })).toModel()])).toThrow(`format('text') of "note" shows an enum in words, and "note" is text`)
+  })
+
+  it('takes the duration format on a number field of milliseconds only', () => {
+    const moves = resource('moves').table('moves').fields({ id: f.integer(), paused_ms: f.integer(), took: f.decimal({ precision: 10, scale: 1 }), note: f.text() }).primaryKey((r) => r.id)
+    const registry = { entries: [{ name: 'moves', model: moves.toModel() }] } as unknown as Registry
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ paused_ms: r.paused_ms.prefix('for ').format('duration'), took: r.took.format('duration') })).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ note: r.note.format('duration') })).toModel()])).toThrow(`format('duration') of "note" needs a number field of milliseconds, not text`)
+  })
+
+  it('takes the seconds format on a number field and decimal bytes on an integer field only', () => {
+    const moves = resource('moves').table('moves').fields({ id: f.integer(), paused_ms: f.integer(), lag_bytes: f.bigint(), took: f.decimal({ precision: 10, scale: 1 }), note: f.text() }).primaryKey((r) => r.id)
+    const registry = { entries: [{ name: 'moves', model: moves.toModel() }] } as unknown as Registry
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ paused_ms: r.paused_ms.format('seconds'), lag_bytes: r.lag_bytes.format('decimal-bytes') })).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ note: r.note.format('seconds') })).toModel()])).toThrow(`format('seconds') of "note" needs a number field of milliseconds, not text`)
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ took: r.took.format('decimal-bytes') })).toModel()])).toThrow(`format('decimal-bytes') of "took" needs an integer field, not decimal`)
   })
 
   it('leaves an optional field off the create form, and refuses that for a field a create needs', () => {
@@ -115,21 +153,25 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [written])).toThrow('View "payments": "reference" is markdown or HTML, not both')
   })
 
-  it("refuses a field type of the app's plugins on a field of a storage type it does not show, and trusts unknown ones", () => {
-    const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('iban', { mask: true }), method: r.method.widget('chips') })).toModel()
-    expect(() => checkViews(registry, [shown], [], { iban: ['text'] })).not.toThrow()
-    expect(() => checkViews(registry, [shown], [], { iban: ['text'], chips: ['text', 'integer'] })).toThrow('View "payments": field "method" is enum, and its field type "chips" shows only text, integer')
+  it('refuses a field type that is none of the built-in ones', () => {
+    const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('iban', { mask: true }) })).toModel()
+    expect(() => checkViews(registry, [shown])).toThrow('View "payments": field "reference" names field type "iban", which is none of the built-in ones')
   })
 
   it('refuses a derived title that reads a sensitive field', () => {
-    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom('account', (r) => [r.reference]).toModel()])).not.toThrow()
-    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom('account', (r) => [r.iban]).toModel()])).toThrow('sensitive field "iban" cannot be in the title')
+    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom((r) => r.reference).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom((r) => r.iban).toModel()])).toThrow('sensitive field "iban" cannot be in the title')
   })
 
-  it('refuses the built-in members field type on a field that is no JSON, unless a plugin registers its own', () => {
+  it('refuses a reader field as the title, which a relation label cannot ask for', () => {
+    const readable = { entries: [{ name: 'payments', model: { ...payments.toModel(), fields: { ...payments.toModel().fields, label: { type: 'text', reader: { reads: ['reference'] } } } } }] } as unknown as Registry
+    const titled = { ...view<typeof payments>('payments').toModel(), title: 'label' }
+    expect(() => checkViews(readable, [titled])).toThrow('View "payments": the title "label" is a reader field, which no list pointing at the record can ask for; derive the title from it with .titleFrom((r) => r.label)')
+  })
+
+  it('refuses the built-in members field type on a field that is no JSON', () => {
     const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('members') })).toModel()
     expect(() => checkViews(registry, [shown])).toThrow('View "payments": field "reference" is text, and its field type "members" shows only json')
-    expect(() => checkViews(registry, [shown], [], { members: ['text'] })).not.toThrow()
   })
 
   it('wants links to go to addresses the app has, or out of it', () => {
@@ -151,14 +193,21 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [opens([{ kind: 'record', resource: 'payments', key: '{{id}}' }, { kind: 'page', page: 'refunds' }])])).toThrow('View "payments": recordOpens choice 2: unknown page "refunds"')
   })
 
-  it('wants action inputs to fit: a handler to get them, and a choice of records to pick from a resource the app has', () => {
-    const asked = view<typeof payments>('payments').actions((a) => [a.action('refund', { label: 'Refund', inputs: (i) => [i.choice('to', { label: 'To', resource: 'payments' })] })]).toModel()
+  it("checks the condition under which a record's page opens elsewhere, on the record's own fields", () => {
+    const opens = (when: string) => view<typeof payments>('payments').recordOpens({ kind: 'record', resource: 'payments', key: '{{reference}}' }, { when }).toModel()
+    expect(() => checkViews(registry, [opens("method = 'ideal'")])).not.toThrow()
+    expect(() => checkViews(registry, [opens('nope = 1')])).toThrow('View "payments": recordOpens when: unknown field "nope" on payments')
+    expect(() => checkViews(registry, [opens('reference = @user.id')])).toThrow('View "payments": recordOpens when: "@user.id" is no field of payments itself; it reads only the record\'s own fields')
+  })
+
+  it('wants action inputs to fit: an update or a create to take them, and a choice of records to pick from a resource the app has', () => {
+    const asked = view<typeof payments>('payments').actions((a) => [a.create('refund', { resource: 'payments', values: {}, label: 'Refund', inputs: (i) => [i.choice('to', { label: 'To', resource: 'payments' })] })]).toModel()
     expect(() => checkViews(registry, [asked])).not.toThrow()
     const written = structuredClone(asked)
-    written.actions = [{ name: 'refund', label: 'Refund', bulk: false, inputs: [{ name: 'to', kind: 'choice', label: 'To', required: true, resource: 'accounts' }] }]
+    written.actions = [{ name: 'refund', label: 'Refund', bulk: false, run: { kind: 'create', resource: 'payments', values: {} }, inputs: [{ name: 'to', kind: 'choice', label: 'To', required: true, resource: 'accounts' }] }]
     expect(() => checkViews(registry, [written])).toThrow('View "payments": action "refund": input "to" picks from resource "accounts", which the app does not have')
     written.actions = [{ name: 'paid', label: 'Paid', bulk: false, run: { kind: 'delete' }, inputs: [{ name: 'x', kind: 'text', label: 'X', required: true }, { name: 'x', kind: 'text', label: 'X', required: true }] }]
-    expect(() => checkViews(registry, [written])).toThrow('action "paid": inputs need a handler, and a delete action has none')
+    expect(() => checkViews(registry, [written])).toThrow('action "paid": inputs are for an update or a create, and a delete action takes none')
     expect(() => checkViews(registry, [written])).toThrow('action "paid": input "x" is declared twice')
   })
 
@@ -182,6 +231,14 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [written])).toThrow('action "note": set "id" names input "nope", which it does not ask for')
   })
 
+  it('wants an update to write {{@now}} only into a timestamp field', () => {
+    const hosts = resource('hosts').table('hosts').fields({ id: f.integer().readOnly(), name: f.text(), maintenance_since: f.timestamp().optional() }).primaryKey((r) => r.id)
+    const hostRegistry = { entries: [{ name: 'hosts', model: hosts.toModel() }] } as unknown as Registry
+    const stamping = (field: 'maintenance_since' | 'name') => view<typeof hosts>('hosts').actions((a) => [a.update('maintenance', { label: 'Maintenance', set: { [field]: '{{@now}}' } })]).toModel()
+    expect(() => checkViews(hostRegistry, [stamping('maintenance_since')])).not.toThrow()
+    expect(() => checkViews(hostRegistry, [stamping('name')])).toThrow('View "hosts": action "maintenance": set "name" is {{@now}}, which only a timestamp field takes')
+  })
+
   it('wants an AI action to write a text or enum field the API writes, from a prompt that reads fields the resource has', () => {
     const tickets = resource('tickets').table('tickets').fields({ id: f.integer().readOnly(), title: f.text(), priority: f.enum(['low', 'high']), secret: f.text().sensitive() }).primaryKey((r) => r.id)
     const ticketRegistry = { entries: [{ name: 'tickets', model: tickets.toModel() }] } as unknown as Registry
@@ -199,6 +256,23 @@ describe('checkViews', () => {
     expect(ai('{{title}}', 'id')).toThrow('action "triage": it writes "id", which is readOnly()')
     expect(ai('{{secret}}', 'title')).toThrow('sensitive field "secret" cannot be in an action')
     expect(ai('{{title}}', 'secret')).toThrow('sensitive field "secret" cannot be in an action')
+  })
+
+  it('wants a create action to set fields another resource may be created with, from fields of the record and its inputs', () => {
+    const refunds = resource('refunds').table('refunds').fields({ id: f.integer().readOnly(), payment_id: f.relation('payments'), reason: f.text(), note: f.text() }).primaryKey((r) => r.id)
+    const both = { entries: [...registry.entries, { name: 'refunds', model: refunds.toModel() }] } as unknown as Registry
+    const create = (target: string, values: Record<string, unknown>) => {
+      const written = view<typeof payments>('payments').toModel()
+      written.actions = [{ name: 'refund', label: 'Refund', bulk: false, inputs: [{ name: 'note', kind: 'text', label: 'Note', required: false }], run: { kind: 'create', resource: target, values } }]
+      return () => checkViews(both, [written])
+    }
+    expect(create('refunds', { payment_id: '{{id}}', reason: 'Paid by {{method}}', note: '{{@form.note}}' })).not.toThrow()
+    expect(create('credits', { payment_id: '{{id}}' })).toThrow('View "payments": action "refund": it creates a record of resource "credits", which the app does not have')
+    expect(create('refunds', { amount: 1 })).toThrow('action "refund": it sets field "amount", which refunds does not have')
+    expect(create('refunds', { id: 1 })).toThrow('action "refund": it sets "id", which is readOnly()')
+    expect(create('refunds', { payment_id: '{{nope}}' })).toThrow('action "refund": its values name field "nope", which payments does not have')
+    expect(create('refunds', { note: '{{@form.why}}' })).toThrow('action "refund": "{{@form.why}}" names input "why", which it does not ask for')
+    expect(create('refunds', { note: '{{iban}}' })).toThrow('sensitive field "iban" cannot be in an action')
   })
 
   it('wants a create page to be a page of the app', () => {
@@ -254,8 +328,7 @@ describe('checkViews', () => {
   })
 
   it('wants list displays to show fields the resource has, none of them sensitive', () => {
-    const Board = Object.assign((props: { by: string }) => props, { blockName: 'Board', custom: true })
-    const shown = view<typeof payments>('payments').list((r, d) => ({ columns: [r.reference], displays: [d.cards({ badge: r.method }), d.custom(Board, { name: 'board', label: 'Board', fields: [r.reference], props: { by: r.iban } })] }))
+    const shown = view<typeof payments>('payments').list((r, d) => ({ columns: [r.reference], displays: [d.cards({ badge: r.method, meta: [r.iban] })] }))
     expect(() => checkViews(registry, [shown.toModel()])).toThrow('View "payments": sensitive field "iban" cannot be in a list display')
     const stale = view<typeof payments>('payments').toModel()
     stale.list = { columns: ['reference'], displays: [{ kind: 'cards', name: 'cards', meta: ['paidOn'] }] }
@@ -374,12 +447,6 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [thread])).toThrow('View "payments": comments "Notes" needs .comments() on resource "payments"')
     const commented = { entries: [{ name: 'payments', model: payments.comments().toModel() }] } as unknown as Registry
     expect(() => checkViews(commented, [thread])).not.toThrow()
-  })
-
-  it('wants a custom section to name fields the resource has', () => {
-    const stale = view<typeof payments>('payments').toModel()
-    stale.layout = [{ kind: 'custom', component: 'Receipt', props: { amount: { $field: 'amount' }, currency: 'EUR' } }]
-    expect(() => checkViews(registry, [stale])).toThrow('View "payments": custom section Receipt names field "amount", which payments does not have')
   })
 
   it('wants a map to read a position from number fields, never sensitive ones', () => {

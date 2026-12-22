@@ -74,7 +74,7 @@ const mapResult = (name: string) => json({
 // The operation each documented method needs; methods the caller may not use are left out of their document.
 const needs: Record<string, 'list' | 'read' | 'create' | 'update' | 'delete'> = {
   list: 'list', search: 'list', facets: 'list', batchAggregates: 'list', aggregate: 'list', series: 'list', histogram: 'list', map: 'list', seek: 'list',
-  get: 'read', reveal: 'read', create: 'create', update: 'update', undelete: 'update', generate: 'update', delete: 'delete',
+  get: 'read', reveal: 'read', createFrom: 'read', create: 'create', update: 'update', updateFrom: 'update', undelete: 'update', generate: 'update', delete: 'delete',
 }
 
 const withoutDenied = (paths: Record<string, Record<string, any>>, access: RequestAccess) =>
@@ -97,7 +97,10 @@ export const resourcePaths = (access: RequestAccess) => {
   const keyErrors = { 400: error('BadRequest'), ...auth, 404: error('NotFound') }
   // A computed reveal's own read rule is checked when it is revealed; its name is listed for every reader.
   const sensitive = [...Object.values(access.readable.fields).filter((field) => field.sensitive).map((field) => field.name), ...Object.keys(entry.source.computedReveals ?? {})]
-  const aiActions = (pickView(access.deps.views, access.session.user.roles, entry.name)?.actions ?? []).filter((action) => action.run?.kind === 'ai').map((action) => action.name)
+  const viewActions = pickView(access.deps.views, access.session.user.roles, entry.name)?.actions ?? []
+  const aiActions = viewActions.filter((action) => action.run?.kind === 'ai').map((action) => action.name)
+  const createActions = viewActions.filter((action) => action.run?.kind === 'create').map((action) => action.name)
+  const updateActions = viewActions.filter((action) => action.run?.kind === 'update').map((action) => action.name)
 
   const paths = {
     [`/${entry.name}`]: {
@@ -194,6 +197,32 @@ export const resourcePaths = (access: RequestAccess) => {
           parameters: [param('key')],
           requestBody: { required: true, content: json({ type: 'object', required: ['action'], properties: { action: { type: 'string', enum: aiActions } }, additionalProperties: false }) },
           responses: { 200: record(name, entry), ...keyErrors, 403: error('Forbidden'), 412: error('PreconditionFailed') },
+        },
+      },
+    }),
+    ...(createActions.length > 0 && {
+      [`/${entry.name}/{key}:create`]: {
+        post: {
+          operationId: `createFrom_${entry.name}`,
+          tags: tag,
+          summary: `Run a create action on a ${entry.name} record`,
+          description: 'Creates a record of the action\'s resource as the caller, its values filled from this record and the answers to the action\'s inputs, through that resource\'s create rules. The caller must be able to read the fields the values name; a record the action\'s condition does not hold for is a 409.',
+          parameters: [param('key')],
+          requestBody: { required: true, content: json({ type: 'object', required: ['action'], properties: { action: { type: 'string', enum: createActions }, inputs: { type: 'object', description: 'The answers to the action\'s inputs, by name' } }, additionalProperties: false }) },
+          responses: { 201: { description: 'The record it created; Location and ETag headers', content: json({ type: 'object' }) }, ...keyErrors, 403: error('Forbidden'), 409: error('Conflict') },
+        },
+      },
+    }),
+    ...(updateActions.length > 0 && {
+      [`/${entry.name}/{key}:update`]: {
+        post: {
+          operationId: `updateFrom_${entry.name}`,
+          tags: tag,
+          summary: `Run an update action on a ${entry.name} record`,
+          description: 'Writes the action\'s values as the caller, through the record\'s update rules: an input\'s answer where a value names it, and the moment it runs where a value is {{@now}}. A record the action\'s condition does not hold for is a 409.',
+          parameters: [param('key'), param('ifMatch')],
+          requestBody: { required: true, content: json({ type: 'object', required: ['action'], properties: { action: { type: 'string', enum: updateActions }, inputs: { type: 'object', description: 'The answers to the action\'s inputs, by name' } }, additionalProperties: false }) },
+          responses: { 200: record(name, entry), ...keyErrors, 403: error('Forbidden'), 409: error('Conflict'), 412: error('PreconditionFailed') },
         },
       },
     }),

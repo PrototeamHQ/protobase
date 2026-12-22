@@ -7,7 +7,6 @@ import { importProjectFiles } from '../project/import-project-file'
 import { hostModuleIds } from '../serve/host-module-ids'
 import { extensionImports, type Extension } from '../project/extensions'
 import { bundleRealtime, type ConfigFolder } from './bundle-relay'
-import { collectComponents } from './component-names'
 import { bundleEntryCode } from './entry-code'
 import { layoutCheck } from './layout-check'
 import { hostPackages } from './packages/host-packages'
@@ -77,8 +76,6 @@ export type ConfigBundleInput = {
   outFile: string
   bun?: boolean
   extensions?: Extension[]
-  /** Collects the custom components the config declares with `component('Name')`. */
-  components?: Set<string>
 }
 
 // The project's config and the extensions' configs, with the code their conventions find, as one module (see
@@ -88,14 +85,17 @@ export type ConfigBundleInput = {
 // CLI with the other packages the runtime supplies. Returns the packages with native add-ons it imports, which the bundle has to carry (see
 // copyPackages), the merged config's mobile section, unchecked, whether it has `notifications()`, and with `realtime.relay`
 // the app's part of its Realtime entry from the config folder the view check loads (see `bundleRealtime`).
-export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions = [], components = new Set() }: ConfigBundleInput) => {
+export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions = [] }: ConfigBundleInput) => {
   if (process.versions.bun !== undefined) provideCliModules()
   const cli = cliPackages()
   const packages = { ...cli, dedupe: [...new Set([...cli.dedupe, ...cliProtobaseIds().map((id) => packageName(id)!)])] }
   const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: (files) => importProjectFiles(files, projectDir, packages) })
   const file = path.join(projectDir, 'protobase-bundle-entry.js')
   const native = new Map<string, NativeImport>()
-  const plugins = [layoutCheck(), collectComponents(components), extensionImports(projectDir, extensions), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? [])]))]
+  // The packages the config names, which the serve runtime loads by name: a server plugin given by its path is loaded from there
+  const serverPluginPackages = (config.serverPlugins ?? []).map((entry) => entry.package.trim()).filter((name) => !name.startsWith('/'))
+  const named = [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? []), ...serverPluginPackages]
+  const plugins = [layoutCheck(), extensionImports(projectDir, extensions), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, named))]
   await viteBundle({ root: projectDir, entry: file, outFile, bun, plugins })
   return { native: [...native.values()], mobile: config.mobile as unknown, notifications: Boolean(config.notifications), realtime: (folder: ConfigFolder) => bundleRealtime(config, folder) }
 }

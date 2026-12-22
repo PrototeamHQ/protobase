@@ -1,6 +1,6 @@
 import type {
-  BlockElementModel,
   ActionModel,
+  BlockElementModel,
   AppAddress,
   CreateModel,
   ExportModel,
@@ -14,6 +14,7 @@ import type {
   SortSpec,
   NamedListModel,
   NavModel,
+  NavMarksModel,
   NavRecentModel,
   ListDisplayModel,
   ListDragModel,
@@ -30,14 +31,14 @@ import { isMenuHref } from './menu-href'
 import { viewOfList } from './named-list'
 import { recordPageItems } from './record-page-items'
 import { navRecentErrors } from './nav-recent'
-import { membersTitle, recordPageErrors } from './record-page'
+import { membersRule, membersTitle, membersTitleFrom, recordPageErrors } from './record-page'
 import { navStartErrors } from './nav-start'
 import { createRefs, ref, type FieldRefs, type Ref } from './refs'
 import { actions } from './view-actions'
 import { chartModel, type ChartInput } from './view-chart'
 import { formModel, type FormInput } from './view-form'
 import { columns as listColumns, isListColumn, type ListColumn } from './view-columns'
-import { boardErrors, customComponent, datesErrors, displayErrors, displayFields, displays, type ComponentRef } from './view-displays'
+import { boardErrors, datesErrors, displayErrors, displayFields, displays } from './view-displays'
 import { FieldView } from './view-field'
 import { widgets } from './view-widgets'
 
@@ -60,12 +61,15 @@ const searchesOfErrors = (searches: SearchesOfModel, resource: ResourceModel) =>
 }
 
 /**
- * `nav(...)` with `recent.status` limited to the resource's fields, and `recent.pulse` only beside a status.
+ * `nav(...)` with `recent.status` and the fields of `recent.marks` limited to the resource's fields, and `recent.pulse`
+ * only beside a status.
  *
  * @inline
  */
 type NavInput<R extends { readonly $fields: unknown }> = Omit<NavModel, 'recent'> & {
-  recent?: Omit<NavRecentModel, 'status' | 'pulse'> & ({ status: keyof FieldsOf<R> & string; pulse?: string[] } | { status?: never; pulse?: never })
+  recent?: Omit<NavRecentModel, 'status' | 'pulse' | 'marks'> & {
+    marks?: { [K in keyof NavMarksModel]?: keyof FieldsOf<R> & string }
+  } & ({ status: keyof FieldsOf<R> & string; pulse?: string[] } | { status?: never; pulse?: never })
 }
 
 /** The `r` of `.fields((r) => ...)`: a field view per field of the resource, to give hints such as `.label()`. */
@@ -111,15 +115,28 @@ export class ViewBuilder<R extends {
   }
 
   /**
-   * A title derived per reader in the browser, in place of `title`: `rule` names a function of the project's UI
-   * `titles`, which gets the record with the `fields` picked and the signed-in reader, such as the names of the members
-   * other than the reader. The record's key shows while it returns nothing. Throws when a field does not exist.
+   * A title derived per reader, in place of `title`. Given one field, a reader field of the resource (`.reader()`), the
+   * title is that field's value, which the server works out for each reader. The built-in `members` rule is the reader
+   * field naming the record after the people of the one field picked other than the reader, which the server adds. The
+   * record's key shows while it is empty. Throws when a field does not exist, or on another rule.
+   *
+   * @example
+   * ```ts
+   * .titleFrom((r) => r.display_title)
+   * .titleFrom('members', (r) => [r.member_ids])
+   * ```
    */
-  titleFrom(rule: string, pick: (r: FieldRefs<FieldsOf<R>>) => Ref[]) {
-    const fields = pick(this.refs()).map((ref) => ref.name)
-    if (rule === '') throw new Error(`View "${this.state.resource}": titleFrom needs the name of a rule`)
-    if (fields.length === 0) throw new Error(`View "${this.state.resource}": titleFrom "${rule}" reads no fields`)
-    return this.next({ titleFrom: { rule, fields } })
+  titleFrom(pick: (r: FieldRefs<FieldsOf<R>>) => Ref): ViewBuilder<R>
+  titleFrom(rule: typeof membersRule, pick: (r: FieldRefs<FieldsOf<R>>) => Ref[]): ViewBuilder<R>
+  titleFrom(rule: typeof membersRule | ((r: FieldRefs<FieldsOf<R>>) => Ref), pick?: (r: FieldRefs<FieldsOf<R>>) => Ref[]) {
+    if (typeof rule === 'function') {
+      const reader = rule(this.refs()).name
+      return this.next({ titleFrom: { reader, fields: [reader] } })
+    }
+    if (rule !== membersRule) throw new Error(`View "${this.state.resource}": titleFrom takes a reader field or the "${membersRule}" rule, not "${String(rule)}": work a title out on the server with .reader()`)
+    const fields = pick!(this.refs()).map((ref) => ref.name)
+    if (fields.length !== 1) throw new Error(`View "${this.state.resource}": titleFrom "${membersRule}" reads one field of user ids`)
+    return this.next({ titleFrom: membersTitleFrom(fields[0]!) })
   }
 
   /**
@@ -161,7 +178,7 @@ export class ViewBuilder<R extends {
 
   /**
    * The list: its table's `columns`, fields or columns of related records (`c.related`), `sort`, `search` and a `filter` it opens with, the
-   * columns that are `editable` in their cell, and other `displays` to switch to (`d.cards`, `d.map`, `d.board`, `d.calendar`, `d.timeline`, `d.custom`), one of which
+   * columns that are `editable` in their cell, and other `displays` to switch to (`d.cards`, `d.map`, `d.board`, `d.calendar`, `d.timeline`, `d.frame`), one of which
    * may be the `default` the list opens in, and what `drag` lets a user change by dragging, nothing unless it says.
    * Throws when display or column names collide, `default` names none or an editable field is not among the columns. See
    * [Editing in the list](docs/website/src/content/docs/reference/ui-config.mdx#editing-in-the-list).
@@ -243,7 +260,7 @@ export class ViewBuilder<R extends {
   }
 
   /**
-   * The record page, as items of `l` in order: sections, sidebar cards, related records, maps and custom components.
+   * The record page, as items of `l` in order: sections, sidebar cards, related records, maps and block trees.
    * Without it the page shows one section with every field.
    */
   layout(build: (r: FieldRefs<FieldsOf<R>>) => LayoutItemModel[]) {
@@ -278,6 +295,15 @@ export class ViewBuilder<R extends {
    */
   recordMode(recordMode: RecordMode) {
     return this.next({ recordMode })
+  }
+
+  /**
+   * How the record page draws its tabs (`l.tab`): `pills`, the default, side by side in a box, or `underline`, words
+   * over a rule under the one shown, as a composed page's `Tabs` are.
+   */
+  tabStrip(tabStrip: 'pills' | 'underline') {
+    if (tabStrip !== 'pills' && tabStrip !== 'underline') throw new Error(`.tabStrip() takes pills or underline, not ${String(tabStrip)}`)
+    return this.next({ tabStrip })
   }
 
   /**
@@ -323,7 +349,7 @@ export class ViewBuilder<R extends {
 
   /**
    * The named actions of the record page's action rail, which composed pages can put on buttons too: `a.update`,
-   * `a.remove` and `a.link` need no code, `a.action` runs a handler the app registers.
+   * `a.create`, `a.remove`, `a.link`, `a.ai` and `a.flow`, none of which needs code in the browser.
    */
   actions(build: (a: typeof actions) => ActionModel[]) {
     return this.next({ actions: build(actions) })
@@ -386,26 +412,37 @@ export class ViewBuilder<R extends {
   }
 
   /**
-   * The record page at `/<resource>/<key>` is `component`, a component of the app's own declared with `component(...)`
-   * and exported from `protobase.ui.tsx`, filling the content area beside the sidebar and under the top bar, where the
-   * page does not scroll. It reads the record with `useLayoutRecord()`. The standard record page stays at the record's
-   * address with `standard: true`, which the component links to; it shows instead while the component is missing or
-   * when it throws. Throws when `component` is a built-in block. See
-   * [Full-area record pages](docs/website/src/content/docs/reference/ui-config.mdx#full-area-record-pages).
+   * The record page at `/<resource>/<key>`, in place of the standard one, which stays at the record's address with
+   * `standard: true`.
    *
-   * `focus: true` draws it on a focus page, with the bar's state, Save, the record's actions and panels; the form
-   * `(r) => ({ surface: r.body })` needs no component: the surface is one field, drawn by its field type. See
+   * `(r) => ({ surface: r.body })` draws a focus page whose surface is one field, drawn by its field type, with the
+   * bar's state, Save, the record's actions and panels. See
    * [Focus pages](docs/website/src/content/docs/reference/ui-config.mdx#focus-pages).
    *
-   * `conversation` makes the page the record's conversation, filling the area with no component of the app's own: a
+   * `{ focus: true, tree }` draws the focus page from blocks, rooted in a `FocusPage` from `@protobase/layout`: its
+   * surface, and the `FocusSlot`s, `FocusActions`, `FocusNotice`s and `FocusPanel`s that fill the page. The server
+   * checks the tree as it starts. See
+   * [Focus page blocks](docs/website/src/content/docs/reference/blocks.mdx#focus-pages).
+   *
+   * `{ frame: <Console /> }` fills the page with a frame element declared with `needs: 'record'` (or `'page'`), the
+   * record's own visual, such as a remote console, drawn as tall as the area; the frame links to the standard page with
+   * `standard: true`. Its fallback draws where it does not run. See
+   * [Full-area frames](docs/website/src/content/docs/reference/frames.md#a-record-page).
+   *
+   * `conversation` makes the page the record's conversation, filling the area: a
    * header, the messages that point at the record and a box that sends one. A conversation with `members` titles its
    * record after them for each reader, as `.titleFrom('members', ...)` does, unless the view sets its own. See
    * [Conversation pages](docs/website/src/content/docs/reference/ui-config.mdx#conversation-pages).
    */
-  record(options: { component: ComponentRef<never>; focus?: boolean } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
+  record(options: { focus: true; tree: BlockElementModel } | { frame: BlockElementModel } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
     if (typeof options === 'function') return this.next({ record: { surface: options(this.refs()).surface.name } })
     if ('conversation' in options) return this.next({ record: { conversation: structuredClone(options.conversation) } })
-    return this.next({ record: { component: customComponent(options.component, 'record component'), ...(options.focus && { focus: true }) } })
+    if ('frame' in options) {
+      const needs = typeof options.frame?.frame === 'object' && options.frame.frame !== null ? (options.frame.frame as { needs?: unknown }).needs : undefined
+      if (needs !== 'record' && needs !== 'page') throw new Error(`View "${this.state.resource}": record({ frame }) takes an element of a frame declared with needs: 'record' or 'page', such as <Console />`)
+      return this.next({ record: { frame: true, tree: structuredClone(options.frame) } })
+    }
+    return this.next({ record: { focus: true, tree: structuredClone(options.tree) } })
   }
 
   /**
@@ -441,13 +478,27 @@ export class ViewBuilder<R extends {
    * of addresses opens the first whose `{{field}}`s all have a value in the record, as a row button's choices do: a
    * message opens in its channel, else in its direct message. Links that know the record's fields, such as the top bar's
    * search results, point at it too. A caller who cannot see where a choice leads skips it, and a record no choice fits
-   * gets its own page. Throws on an empty list. See
+   * gets its own page. With `when`, a condition on the record's own fields such as `parent_id:*`, only a record it holds
+   * for opens elsewhere: a branch app's page opens its parent's on the branch's tab. Throws on an empty list. See
    * [Open elsewhere](docs/website/src/content/docs/reference/ui-config.mdx#open-elsewhere).
    */
-  recordOpens(to: AppAddress | readonly AppAddress[]) {
+  recordOpens(to: AppAddress | readonly AppAddress[], o: { when?: string } = {}) {
     const choices = Array.isArray(to) ? [...to] : [to as AppAddress]
     if (choices.length === 0) throw new Error(`View "${this.state.resource}": recordOpens needs at least one address`)
-    return this.next({ recordOpens: structuredClone(choices) })
+    return this.next({ recordOpens: structuredClone(choices), ...(o.when !== undefined && { recordOpensWhen: o.when }) })
+  }
+
+  /**
+   * The create form at `/<resource>/new` is `tree`, a `CreatePage` of `@protobase/layout`'s blocks: `FieldInput`s draw
+   * the fields each by its field type's own editor, in `Section`s, `Steps` and conditions over `@form.<field>`, and
+   * `<CreatePage />` with no children draws the default form, from the view's sections. Its `defaults` name an API
+   * function whose answer fills the fields nobody gave, such as a generated password. The server checks the tree as it
+   * starts. Throws on a tree that is no `CreatePage`, and beside `.create({ page })`. See
+   * [Create forms as trees](docs/website/src/content/docs/reference/ui-config.mdx#create-forms-as-trees).
+   */
+  createPage(tree: BlockElementModel) {
+    if (tree.custom || tree.type !== 'CreatePage') throw new Error(`View "${this.state.resource}": createPage takes a <CreatePage> tree, not <${tree.type}>`)
+    return this.next({ createPage: structuredClone(tree) })
   }
 
   /**
@@ -501,7 +552,9 @@ export class ViewBuilder<R extends {
     if (resource && titleBadge !== undefined && resource.fields[titleBadge]!.type !== 'enum' && this.state.fields[titleBadge]?.format !== 'badge') {
       throw new Error(`View "${this.state.resource}": title badge field "${titleBadge}" is no enum and has no .format('badge'), so it would not fit a badge`)
     }
-    const unknownTitleField = resource ? titleFrom?.fields.find((name) => !Object.hasOwn(resource.fields, name)) : undefined
+    // The built-in members reader field is the server's to add, so only the field of user ids it reads is the resource's
+    const titleReads = titleFrom && 'members' in titleFrom && titleFrom.members !== undefined ? [titleFrom.members] : titleFrom?.fields
+    const unknownTitleField = resource ? titleReads?.find((name) => !Object.hasOwn(resource.fields, name)) : undefined
     if (unknownTitleField !== undefined) throw new Error(`View "${this.state.resource}": titleFrom field "${unknownTitleField}" does not exist on the resource`)
     const missing = resource ? [...(searchResult?.title ?? []), ...(searchResult?.subtitle ? [searchResult.subtitle] : [])].filter((name) => !Object.hasOwn(resource.fields, name)) : []
     if (missing.length > 0) throw new Error(`View "${this.state.resource}": search result field "${missing[0]}" does not exist on the resource`)
@@ -556,6 +609,7 @@ export class ViewBuilder<R extends {
     if (resource && nav?.tenant === 'current' && !tenantField?.filterable) {
       throw new Error(`View "${this.state.resource}": nav.tenant opens the list on the current tenant, so the resource needs .tenant() on a .filterable() field`)
     }
+    if (this.state.create && this.state.createPage) throw new Error(`View "${this.state.resource}": .create({ page }) and .createPage(tree) both say what /${this.state.resource}/new shows; keep one`)
     if (typeof nav?.create === 'object' && nav.create.label.trim() === '') throw new Error(`View "${this.state.resource}": nav.create needs a label, or true for "New <singular>"`)
     const recentErrors = resource && nav?.recent ? navRecentErrors(nav.recent, resource) : []
     if (recentErrors.length > 0) throw new Error(`View "${this.state.resource}": nav.recent ${recentErrors.join('; ')}`)

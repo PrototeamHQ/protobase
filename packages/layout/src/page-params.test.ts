@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Field, Page, Table } from './blocks'
+import { Field, Page, Show, Table } from './blocks'
+import { Text } from './elements'
+import { FunctionData } from './form-inputs'
 import { pageProblems } from './check-page'
 import { structureProblems } from './check-structure'
 import type { LayoutNode } from './node'
@@ -91,5 +93,24 @@ describe('page parameters as text', () => {
     const tree = page(Table({ resource: 'task_claims', select: 'claim', children: Field({ source: 'status', label: 'Status' }) }))
     expect(renderText(tree, { records: () => [{ id: 3, status: 'open' }] })).toContain('**Status**: open')
     expect(renderText(tree)).not.toContain('Status')
+  })
+})
+
+describe('parameters a page reads without drawing them', () => {
+  const read = (children: LayoutNode | LayoutNode[], params = ['app', 'login']) => Page({ title: 'Add a user', params, children })
+
+  it('are @params in its function reads, slots and conditions, filled as the address gives them', () => {
+    const tree = read([FunctionData({ name: 'app', function: 'app-of', query: { app: '{{@params.app}}', login: '{{@params.login}}' }, children: Text({ children: 'Adding to {{name}}' }) }), Show({ when: "@params.app != ''", children: Text({ children: 'An app is chosen' }) })])
+    expect(problems(tree)).toEqual([])
+    expect(pageParamValues(tree, { app: '7', login: 'secret-token', other: 'x' })).toEqual({ app: '7', login: 'secret-token' })
+    // It draws none of them
+    expect(renderText(tree, {})).not.toContain('secret-token')
+  })
+
+  it('refuses one that is no name, twice, or set by a SelectInput, and a slot for one not read', () => {
+    expect(structureProblems(read([], ['the app']))).toContain('<Page>: "params" names a page parameter, such as window, and "the app" is none')
+    expect(structureProblems(read([], ['app', 'app']))).toContain('<Page>: params names "app" twice')
+    expect(structureProblems(read(SelectInput({ source: 'app', choices: [{ id: '1', name: 'One' }] }), ['app']))[0]).toMatch(/the page parameter "app" is one the Page reads from its address without drawing it/)
+    expect(problems(read(Text({ children: '{{@params.base}}' })))[0]).toMatch(/no SelectInput source="base" on the page sets @params.base, and its Page does not read it/)
   })
 })

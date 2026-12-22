@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { fieldRef, type FieldRefValue, type RowButtonModel } from '@protobase/schema'
-import { Card, Chart, Composer, Image, Link, Page, RecordCard, RecordCards, Show, Tab, Table, Tabs, Thread } from './blocks'
-import { component } from './component'
+import { Action, Card, Chart, Composer, Image, Link, Page, RecordCard, RecordCards, Show, Tab, Table, Tabs, Thread } from './blocks'
+import { Menu, MenuDivider } from './menu'
+import { customElement as component } from './testing/custom-element'
 import { Text } from './elements'
 import { NumberField, TextField } from './inline-fields'
 import type { LayoutNode } from './node'
@@ -33,6 +34,13 @@ const find = (page: PageModel | undefined, type: string) => {
 }
 
 describe('prunePage', () => {
+  it('leaves out a menu whose every item went, though a divider is left', () => {
+    const away = (name: string) => Link({ to: { kind: 'list', resource: name }, children: name })
+    const menu = (children: LayoutNode['children']) => ({ name: 'p', title: 'p', tree: Page({ title: 'p', children: Menu({ label: 'More', children }) }) }) as PageModel
+    expect(find(prunePage(menu([away('secrets'), MenuDivider({}), away('vaults')]), [], access()), 'Menu')).toBeUndefined()
+    expect(find(prunePage(menu([away('secrets'), MenuDivider({}), away('invoices')]), [], access()), 'Menu')).toBeDefined()
+  })
+
   it('keeps everything for a caller who may use everything', () => {
     const { reads, ...page } = prunePage(billing.toModel(), [], access())!
     expect(page).toEqual(billing.toModel())
@@ -299,5 +307,28 @@ describe('placeholders', () => {
 
   it('leaves out an element whose slot reads a field the caller cannot read', () => {
     expect(types(prunePage(invoicesOf(`status = '{{status}}'`), [], access({ models: restricted({ subscriptions: ['status'] }) })))).not.toContain('Table')
+  })
+
+  // On a subscription's card, an Action whose disable reads its status, and a Card whose title, given as lines, names it
+  const onCard = (child: LayoutNode): PageModel => ({ name: 'p', title: 'P', tree: Page({ title: 'P', children: RecordCard({ resource: 'subscriptions', children: child }) }) })
+  const hidingStatus = access({ models: restricted({ subscriptions: ['status'] }) })
+
+  it('leaves out an Action whose disable the caller cannot read, rather than drawing it enabled', () => {
+    const cancel = Action({ name: 'cancel', disable: [{ when: "status = 'past_due'", reason: 'It is {{status}}' }] })
+    expect(types(prunePage(onCard(cancel), [], access()))).toContain('Action:cancel')
+    expect(types(prunePage(onCard(cancel), [], hidingStatus))).not.toContain('Action:cancel')
+  })
+
+  it('keeps an Action whose disable offers an action the caller does not have, without that offer', () => {
+    const cancel = Action({ name: 'cancel', disable: [{ when: "status = 'past_due'", reason: 'Past due', offer: 'upgrade' }] })
+    const kept = find(prunePage(onCard(cancel), [], access({ actions: (resource) => new Set(resource === 'subscriptions' ? ['cancel'] : []) })), 'Action')
+    expect(kept?.props.disable).toEqual([{ when: "status = 'past_due'", reason: 'Past due' }])
+    expect(find(prunePage(onCard(cancel), [], access()), 'Action')?.props.disable).toEqual([{ when: "status = 'past_due'", reason: 'Past due', offer: 'upgrade' }])
+  })
+
+  it('leaves out an element whose text, given as lines, names a field the caller cannot read', () => {
+    const card = Card({ title: [{ when: "status = 'active'", text: 'Active' }, { text: 'Now {{status}}' }], children: Text({ children: 'x' }) })
+    expect(types(prunePage(onCard(card), [], access()))).toContain('Card')
+    expect(types(prunePage(onCard(card), [], hidingStatus))).not.toContain('Card')
   })
 })

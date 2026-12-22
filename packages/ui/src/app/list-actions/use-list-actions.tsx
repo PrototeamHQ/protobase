@@ -10,6 +10,7 @@ import { useRecordTitle } from '../titles/record-titles'
 import { useAdminMeta } from '../meta-gate'
 import { useAppAddress } from '../use-app-address'
 import { text } from '../list-messages'
+import { askedOver } from './asked-over'
 import { rowRecord } from './row-record'
 
 // What runs once the action's question is answered: the action on one row, or on each of a selection.
@@ -55,8 +56,9 @@ export const useListActions = (model: ResourceModel) => {
     const run = action.run
     const blocked = (row: GridRow) => runner.blockedOn(action, rowRecord(model, row))
     const available = (row: GridRow) => shown(row) !== undefined
-    if (run?.kind === 'link') return { ...base, available, blocked, link: (row) => actionLink(run, rowRecord(model, row).record, app) }
-    return { ...base, available, blocked, onSelect: (row) => void start({ action, row: rowRecord(model, row) }) }
+    if (run?.kind === 'link') return { ...base, available, blocked, link: (row) => actionLink(run, rowRecord(model, row).record, app, action.reload === true) }
+    // Run as it shows on the row, so one whose `confirmWhen` does not hold there runs without asking
+    return { ...base, available, blocked, onSelect: (row) => void start({ action: shown(row) ?? action, row: rowRecord(model, row) }) }
   })
 
   const bulkActions = named
@@ -67,7 +69,7 @@ export const useListActions = (model: ResourceModel) => {
       available: (row) => runner.verdictOn(action, rowRecord(model, row)) !== 'skip',
       onRun: async (rows, skipped) => {
         const selection = rows.map((row) => rowRecord(model, row))
-        const open = await start({ action, selection, skipped })
+        const open = await start({ action: askedOver(action, selection), selection, skipped })
         return rows.filter((_, index) => open.includes(selection[index]!))
       },
     }))

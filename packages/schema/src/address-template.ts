@@ -7,16 +7,17 @@ export type PathLookup = (path: string) => unknown
 const names = templatePlaceholders
 
 /** The path a link's address takes its resource from, when its `resource` is only `{{path}}`, as `'{{name}}'`. */
-export const resourceField = (to: AppAddress) => (to.kind === 'page' ? undefined : wholePlaceholder(to.resource))
+export const resourceField = (to: AppAddress) => (to.kind === 'page' || to.kind === 'home' ? undefined : wholePlaceholder(to.resource))
 
 /** The path a list address takes its whole filter from, when its `filter` is only `{{path}}`, as `'{{lever_filter}}'`: the record holds the filter's text. */
 export const filterField = (to: AppAddress) => (to.kind === 'list' && to.filter !== undefined ? wholePlaceholder(to.filter) : undefined)
 
-// The parts of an address a `{{path}}` may stand in: a page's tab and parameters, the resource, the record key, tab, run and panel, the list's filter and order, a create form's values.
+// The parts of an address a `{{path}}` may stand in: a page's tab and parameters, the resource, the record key, tab, run, panel and parameters, the list's filter and order, a create form's values.
 const templated = (to: AppAddress): string[] => {
   if (to.kind === 'page') return [...(to.tab === undefined ? [] : [to.tab]), ...Object.values(to.params ?? {})]
+  if (to.kind === 'home') return []
   const resource = resourceField(to) === undefined ? [] : [to.resource]
-  if (to.kind === 'record') return [...resource, ...(Array.isArray(to.key) ? to.key : [to.key]).filter((part): part is string => typeof part === 'string'), ...[to.tab, to.run, to.panel].filter((part) => part !== undefined)]
+  if (to.kind === 'record') return [...resource, ...(Array.isArray(to.key) ? to.key : [to.key]).filter((part): part is string => typeof part === 'string'), ...[to.tab, to.run, to.panel].filter((part) => part !== undefined), ...Object.values(to.params ?? {})]
   if (to.kind === 'list') return [...resource, ...[to.filter, to.orderBy].filter((part): part is string => part !== undefined)]
   return [...resource, ...Object.values(to.values ?? {})]
 }
@@ -68,10 +69,11 @@ export const fillFilter = (filter: string, lookup: PathLookup) =>
  */
 export const fillAddressFrom = (to: AppAddress, lookup: PathLookup): AppAddress => {
   if (to.kind === 'page') return { ...to, ...(to.tab !== undefined && { tab: fill(to.tab, lookup) }), ...(to.params && { params: Object.fromEntries(Object.entries(to.params).map(([name, value]) => [name, fill(value, lookup)])) }) }
+  if (to.kind === 'home') return to
   const resource = resourceField(to) === undefined ? to.resource : fill(to.resource, lookup)
   if (to.kind === 'record') {
     const part = (value: string | number) => (typeof value === 'string' ? fill(value, lookup) : value)
-    return { ...to, resource, key: Array.isArray(to.key) ? to.key.map(part) : part(to.key as string | number), ...(to.tab !== undefined && { tab: fill(to.tab, lookup) }), ...(to.run !== undefined && { run: fill(to.run, lookup) }), ...(to.panel !== undefined && { panel: fill(to.panel, lookup) }) }
+    return { ...to, resource, key: Array.isArray(to.key) ? to.key.map(part) : part(to.key as string | number), ...(to.tab !== undefined && { tab: fill(to.tab, lookup) }), ...(to.run !== undefined && { run: fill(to.run, lookup) }), ...(to.panel !== undefined && { panel: fill(to.panel, lookup) }), ...(to.params && { params: Object.fromEntries(Object.entries(to.params).map(([name, value]) => [name, fill(value, lookup)])) }) }
   }
   if (to.kind === 'create') return { ...to, resource, ...(to.values && { values: Object.fromEntries(Object.entries(to.values).map(([name, value]) => [name, fill(value, lookup)])) }) }
   return { ...to, resource, ...(to.filter !== undefined && { filter: fillFilter(to.filter, lookup) }), ...(to.orderBy !== undefined && { orderBy: fill(to.orderBy, lookup) }) }
@@ -103,6 +105,20 @@ export const leavesApp = (href: string) => /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(hr
 /** Why an href cannot be a link's `href`: it points inside the app, which takes an address in `to`. */
 export const appHrefError = (href: string) =>
   leavesApp(href) ? undefined : `href "${href}" points inside the app; give the link \`to\` instead, an address such as { kind: 'record', resource: 'orders', key: '{{order_id}}' }`
+
+/** Whether an href is a path on the app's own origin, such as `/start`, which the server serves outside the app's routes. */
+export const ownOriginPath = (href: string) => href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/\\')
+
+/**
+ * Why an href cannot be a `Link`'s `href`: it is neither a URL that leaves the app, a path on the app's own origin, nor
+ * a lone `{{path}}`, a URL a record or an answer holds.
+ * A path one of the app's routes holds goes in `to`, which the server checks as it starts, knowing the routes.
+ */
+export const linkHrefError = (href: string) => {
+  // Without its scheme, as `//cdn.example/x`, a Link shows the address as text, as it does any other origin's path
+  if (/^[/\\][/\\]/.test(href)) return `href "${href}" names another site without its scheme, which a link shows as text; write it whole, such as https:${href.replace(/^[/\\]+/, '//')}`
+  return leavesApp(href) || ownOriginPath(href) || hrefField(href) !== undefined ? undefined : `href "${href}" is neither a URL nor a path on the app's own origin such as /start; give a page of the app as \`to\`, an address such as { kind: 'record', resource: 'orders', key: '{{order_id}}' }`
+}
 
 /** The path an action's href is made of alone, `{{field}}`: the record's value is the whole URL, as it is stored. */
 export const hrefField = wholePlaceholder

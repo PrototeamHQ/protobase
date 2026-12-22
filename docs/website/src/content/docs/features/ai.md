@@ -8,7 +8,7 @@ description: Fields and actions filled by a model, the assistant beside the admi
 - [Assistant](/reference/assistant/): A chat beside the admin that answers questions about the app, reads its data and proposes changes for approval; a conversation and its approvals carry on on any instance serving the app.
 - [Choice of model](/reference/assistant/#which-backend): The assistant runs on OpenRouter or any OpenAI-compatible endpoint, also a local one.
 - [Assistant tools](/reference/assistant/#the-apps-own-tools): Your own tools for the assistant, acting on records as the user.
-- [Assistant widgets](/reference/assistant/#widget-parts): Your own React components in the chat, showing a record as it is now and taking decisions on it, from last month's chat too.
+- [Assistant widgets](/reference/assistant/#widget-parts): A part of the chat that names a record and shows its fallback card, from last month's chat too.
 - [Assistant backend of your own](/reference/assistant/#another-backend): The chat beside the admin talks to a backend elsewhere, with its own prompt and tools, built from the same pieces as the built-in one.
 - [MCP server](/reference/mcp/#the-tools): AI clients connect to the app over MCP as the signed-in person: they list the resources in a small first call, describe one resource's fields when they need them, and find and read records within that person's access, soft-deleted ones too when asked.
 - [MCP read fields](/reference/mcp/#reading-only-what-is-needed): AI clients read only the fields they name, a plain list returns the columns of the app's table, and the server tells clients how to keep reads small.

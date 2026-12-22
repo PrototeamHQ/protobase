@@ -27,15 +27,30 @@ export const bundleModule = (module: Record<string, unknown>, file: string): Bun
   return module as unknown as BundleModule
 }
 
+// Whether the package a specifier names is installed where the server runs: one that is, but misses a dependency of its
+// own, fails to load in its own words
+const installed = (name: string) => {
+  try {
+    import.meta.resolve(name)
+    return true
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== 'ERR_MODULE_NOT_FOUND') throw error
+    return false
+  }
+}
+
 const projectFiles = ({ resources, functions, modules }: BundleFiles, packages: BundleModule['packages']): ProjectFiles => ({
   ...(resources && { resources }),
   functions,
   module: (file) => modules[file],
   folder: (folder) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`) && !file.slice(folder.length + 1).includes('/')).sort(),
+  // A package the bundle carries, or else one installed where the server runs, such as a server plugin a host names in
+  // PROTOBASE_SERVER_PLUGINS for every app it serves
   package: async (name) => {
     const load = packages[name]
-    if (!load) throw new AppError(`The bundle carries no ${name}; build it again`)
-    return load()
+    if (load) return load()
+    if (!installed(name)) throw new AppError(`Neither the bundle nor this server carries ${name}: name it in the config and build again, or install it where the server runs; a server plugin may give its absolute path instead`)
+    return import(/* @vite-ignore */ name)
   },
 })
 

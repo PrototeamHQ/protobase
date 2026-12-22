@@ -40,9 +40,13 @@ describe('navRecentErrors', () => {
     expect(navRecentErrors(recent({ tones: { running: 'green' as StatusTone } }), model)).toEqual(['tone "green" for "running" is not one of neutral, info, success, warning, danger'])
   })
 
-  it('takes marks by the name of a hook in the project UI, and refuses one without a name', () => {
-    expect(navRecentErrors(recent({ marks: 'unread' }), model)).toEqual([])
-    expect(navRecentErrors(recent({ marks: '' }), model)).toEqual(["marks needs the name of a hook in the project UI's marks"])
+  it('takes marks by fields of the record of the type each part reads, and refuses an unknown or mistyped one', () => {
+    const marked = service.reader('unread', { field: f.boolean(), reads: (r) => [r.id], compute: () => [] }).reader('mentions', { field: f.integer(), reads: (r) => [r.id], compute: () => [] })
+    const readable = { ...model, fields: { ...model.fields, ...marked.toModel().readers } }
+    expect(navRecentErrors(recent({ marks: { strong: 'unread', count: 'mentions', label: 'notes' } }), readable)).toEqual([])
+    expect(navRecentErrors(recent({ marks: {} }), readable)).toEqual(['marks names no field'])
+    expect(navRecentErrors(recent({ marks: { strong: 'starred' } }), readable)).toEqual(['marks strong field "starred" does not exist'])
+    expect(navRecentErrors(recent({ marks: { count: 'notes' } }), readable)).toEqual(['marks count field "notes" is a text field, not integer or bigint or decimal'])
   })
 
   it('rejects limits outside 1 to 20', () => {
@@ -53,6 +57,10 @@ describe('navRecentErrors', () => {
     expect(navRecentErrors(recent({ filter: 'notes = "x"' }), model)).toEqual([expect.stringMatching(/^filter: .*notes/)])
     expect(navRecentErrors(recent({ filter: 'status = ' }), model)).toEqual([expect.stringMatching(/^filter: /)])
     expect(navRecentErrors(recent({ orderBy: 'status desc' }), model)).toEqual([expect.stringMatching(/^orderBy: .*status/)])
+  })
+
+  it('takes the reader in its filter, which the server fills as it reads the list', () => {
+    expect(navRecentErrors(recent({ filter: 'name = @user.id' }), model)).toEqual([])
   })
 })
 
@@ -67,14 +75,13 @@ describe('view nav.recent', () => {
   it('keeps a group without a status, and types pulse only beside one', () => {
     const built = view<typeof service>('services').nav({ recent: { orderBy: 'name asc', limit: 20 } }).toModel(model)
     expect(built.nav).toEqual({ recent: { orderBy: 'name asc', limit: 20 } })
-    expect(view<typeof service>('services').nav({ recent: { orderBy: 'name asc', marks: 'unread' } }).toModel(model).nav).toEqual({ recent: { orderBy: 'name asc', marks: 'unread' } })
     // @ts-expect-error pulse needs a status
     view<typeof service>('services').nav({ recent: { pulse: ['deploying'] } })
   })
 
   it('throws from toModel when the group does not fit the resource', () => {
     expect(() => view<typeof service>('services').nav({ recent: { status: 'status', tones: {}, orderBy: 'notes asc' } }).toModel(model)).toThrow(/View "services": nav.recent orderBy: /)
-    expect(() => view<typeof service>('services').nav({ recent: { marks: '' } }).toModel(model)).toThrow(/View "services": nav.recent marks needs the name of a hook/)
+    expect(() => view<typeof service>('services').nav({ recent: { marks: 'unread' as never } }).toModel(model)).toThrow(/View "services": nav.recent marks names the fields a mark reads/)
   })
 
   it('takes typing and unread as true, from a conversation page that has typing and read positions', () => {

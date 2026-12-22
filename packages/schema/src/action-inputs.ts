@@ -26,23 +26,27 @@ const input = (name: string, kind: ActionInputKind, o: InputOptions<JsonValue>, 
 
 /** The builders `inputs: (i) => [...]` gets, one per kind of answer. */
 export const inputs = {
-  /** A line of text, or several with `multiline`; `max` is the most characters it may have. */
-  text: (name: string, o: InputOptions<string> & { multiline?: boolean; max?: number }) =>
-    input(name, 'text', o, { ...(o.multiline && { multiline: true }), ...(o.max !== undefined && { max: o.max }) }),
-  /** A whole number; the handler gets a number. */
+  /**
+   * A line of text, or several with `multiline`; `max` is the most characters it may have. `from` names the field of the
+   * record it starts with, such as the note saved last time, and `draft` keeps what is typed while the dialog is closed
+   * and opened again on the record, for the browser tab, until the action ran.
+   */
+  text: (name: string, o: InputOptions<string> & { multiline?: boolean; max?: number; from?: string; draft?: boolean }) =>
+    input(name, 'text', o, { ...(o.multiline && { multiline: true }), ...(o.max !== undefined && { max: o.max }), ...(o.from !== undefined && { from: o.from }), ...(o.draft && { draft: true }) }),
+  /** A whole number; its answer is a number. */
   integer: (name: string, o: InputOptions<number>) => input(name, 'integer', o),
-  /** A number with decimals; the handler gets its text, as the API gives decimals, so no digit is lost. */
+  /** A number with decimals; its answer is its text, as the API gives decimals, so no digit is lost. */
   decimal: (name: string, o: InputOptions<string>) => input(name, 'decimal', o),
-  /** A switch; the handler gets `true` or `false`, so it is never required. */
+  /** A switch; its answer is `true` or `false`, so it is never required. */
   boolean: (name: string, o: { label: string; help?: string; when?: string; default?: boolean }) => input(name, 'boolean', o),
   /**
    * A secret, such as an API key, in a masked field that browsers and password managers do not offer to save or fill.
-   * It takes no default and no `when` reads it; the handler gets its text, and no update writes it.
+   * It takes no default and no `when` reads it; its answer is its text, which only the action's own calls get, and no update writes it.
    */
   secret: (name: string, o: { label: string; help?: string; optional?: boolean; when?: string }) => input(name, 'secret', o),
   /** A date as `YYYY-MM-DD`. */
   date: (name: string, o: InputOptions<string>) => input(name, 'date', o),
-  /** One of `options`, each a value with its label, or a record of `resource`, whose key the handler gets. */
+  /** One of `options`, each a value with its label, or a record of `resource`, whose key is its answer. */
   choice: (name: string, o: InputOptions<string> & ({ options: Array<{ value: string; label: string }> } | { resource: string })) =>
     input(name, 'choice', o, 'options' in o ? { options: o.options.map(({ value, label }) => ({ value, label })) } : { resource: o.resource }),
   /**
@@ -52,15 +56,9 @@ export const inputs = {
    */
   checklist: (name: string, o: { label: string; help?: string; when?: string } & ({ items: string[] } | { from: string })) =>
     input(name, 'checklist', o, { ...('items' in o && { items: [...o.items] }), ...('from' in o && { from: o.from }) }),
-  /**
-   * What a project component edits, registered in `defineUi({ components })` under `component`: it gets the answer as
-   * `value`, `onChange`, whether the answer is refused (`invalid`) and `props`.
-   */
-  custom: (name: string, o: InputOptions<JsonValue> & { component: string; props?: Record<string, JsonValue> }) =>
-    input(name, 'custom', o, { component: o.component, ...(o.props !== undefined && { props: o.props }) }),
 }
 
-const filterTypes: Record<ActionInputKind, FieldType> = { text: 'text', integer: 'integer', decimal: 'decimal', boolean: 'boolean', date: 'date', choice: 'text', secret: 'text', checklist: 'json', custom: 'json' }
+const filterTypes: Record<ActionInputKind, FieldType> = { text: 'text', integer: 'integer', decimal: 'decimal', boolean: 'boolean', date: 'date', choice: 'text', secret: 'text', checklist: 'json' }
 
 const inputField = (entry: ActionInputModel): FieldModel => ({
   name: entry.name,
@@ -68,7 +66,7 @@ const inputField = (entry: ActionInputModel): FieldModel => ({
   type: entry.options ? 'enum' : filterTypes[entry.kind],
   nullable: true,
   readOnly: false,
-  filterable: entry.kind !== 'custom' && entry.kind !== 'checklist' && entry.kind !== 'secret',
+  filterable: entry.kind !== 'checklist' && entry.kind !== 'secret',
   sortable: false,
   aliases: [],
   ...(entry.options && { enumValues: entry.options.map((option) => option.value) }),
@@ -92,9 +90,12 @@ const checkedWhen = (entries: ActionInputModel[], index: number): CheckedFilter 
   return checked.ok ? checked.filter : checked.errors.map((error) => error.message).join('; ')
 }
 
-// A checklist has its boxes in `items`, at least one, or in a field of the record, never both.
+// A checklist has its boxes in `items`, at least one, or in a field of the record, never both; a text starts from a
+// field or its default, not both, and only a text keeps a draft.
 const checklistErrors = (entry: ActionInputModel) => {
-  if (entry.kind !== 'checklist') return []
+  if (entry.kind === 'text' && entry.from !== undefined && entry.default !== undefined) return [`input "${entry.name}": a text starts from "from" or its default, not both`]
+  if (entry.draft && entry.kind !== 'text') return [`input "${entry.name}": only a text keeps a draft`]
+  if (entry.kind !== 'checklist') return entry.from !== undefined && entry.kind !== 'text' ? [`input "${entry.name}": only a checklist or a text takes "from"`] : []
   if ((entry.items === undefined) === (entry.from === undefined)) return [`input "${entry.name}": a checklist takes either "items" or "from"`]
   if (entry.items && entry.items.length === 0) return [`input "${entry.name}": a checklist needs at least one item`]
   return []

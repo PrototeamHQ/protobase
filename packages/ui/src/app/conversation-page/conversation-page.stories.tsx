@@ -19,7 +19,8 @@ const channels = resource('channels')
 
 const directMessages = resource('direct_messages')
   .table('direct_messages')
-  .fields({ id: f.integer().readOnly().filterable().sortable(), member_ids: f.json() })
+  // `member_ids_names` is the reader field the server adds for the `members` title and works out for each reader, here Maya
+  .fields({ id: f.integer().readOnly().filterable().sortable(), member_ids: f.json(), member_ids_names: f.text().readOnly().optional() })
   .primaryKey((r) => r.id)
 
 const messages = resource('messages')
@@ -93,7 +94,7 @@ const today = (hours: number, minutes: number) => {
 
 const rows = () => ({
   channels: [{ id: 1, name: 'general', topic: 'Company-wide news' }],
-  direct_messages: [{ id: 1, member_ids: ['u-maya', 'u-sam'] }],
+  direct_messages: [{ id: 1, member_ids: ['u-maya', 'u-sam'], member_ids_names: 'Sam Okafor' }],
   messages: [
     { id: 1, channel_id: 1, author_id: 'u-sam', body: 'Morning all', mentions: [], sent_at: today(9, 0), edited_at: null },
     { id: 2, channel_id: 1, author_id: 'u-sam', body: 'The release is out', mentions: [], sent_at: today(9, 2), edited_at: null },

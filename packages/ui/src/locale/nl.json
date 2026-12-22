@@ -242,6 +242,9 @@
     "addToClaude": "Toevoegen aan Claude",
     "deleteAccount": "Account verwijderen",
     "deleteAccountDescription": "Verwijder je account en log overal uit. Je kunt er daarna niet meer mee inloggen, en dit kan niet ongedaan worden gemaakt.",
+    "analyticsConsent": "Analyse",
+    "analyticsConsentDescription": "Beheer of deze app vastlegt hoe je hem gebruikt, op de pagina waar je toestemming gaf.",
+    "manageAnalyticsConsent": "Analysetoestemming beheren",
     "deleteAccountStaff": "Een medewerker die als iemand anders is ingelogd, kan diens account niet verwijderen.",
     "deleteAccountQuestion": "Je account verwijderen?",
     "deleteAccountWarning": "Je account, je inlogmethoden en elk apparaat dat ermee is ingelogd worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
@@ -300,8 +303,9 @@
     "admin": "Beheer",
     "new": "Nieuw",
     "loadingRecord": "Record laden",
-    "noComponent": "Er is geen component geregistreerd als {component}. Exporteer die uit protobase.ui.tsx, of laad de plug-in die haar levert.",
     "choose": "Kiezen...",
+    "yes": "Ja",
+    "no": "Nee",
     "noValue": "Geen waarde",
     "fileMissing": "Het bestand ontbreekt in de opslag",
     "chooseFileFor": "Kies een bestand voor {label}",
@@ -364,7 +368,8 @@
     "stopStaffSession": "Sessie van medewerker stoppen",
     "open": "Openen",
     "openLabel": "{label} openen",
-    "opensNewTab": "(opent in een nieuw tabblad)"
+    "opensNewTab": "(opent in een nieuw tabblad)",
+    "copy": "{label} kopiëren"
   },
   "app-shell": {
     "navigation": "Navigatie",
@@ -685,6 +690,7 @@
     "mail.feedback.layout.1.title": "Bericht"
   },
   "app/change-confirm": {
+    "failed": "{label} is niet afgerond",
     "title": "{label} wijzigen?",
     "change": "Wijzigen",
     "cancel": "Annuleren"
@@ -715,6 +721,7 @@
     "noComments": "Nog geen opmerkingen."
   },
   "app/confirm-sign-in": {
+    "cancel": "Annuleren",
     "confirmTitle": "Bevestig dat jij het bent",
     "confirmWhy": "Dit tonen vraagt dat je in de laatste {minutes} minuten bevestigt dat jij het bent.",
     "confirmWhyChange": "Deze wijziging vraagt dat je in de laatste {minutes} minuten bevestigt dat jij het bent.",
@@ -726,7 +733,9 @@
     "codeSent": "We hebben je een code gemaild. Hij werkt {minutes} minuten.",
     "emailedCode": "Code uit de e-mail",
     "emailNewCode": "Mail een nieuwe code",
-    "nothingToConfirmWith": "Voeg eerst een passkey of een authenticator-app toe op je accountpagina."
+    "nothingToConfirmWith": "Voeg eerst een passkey of een authenticator-app toe op je accountpagina.",
+    "confirmWhyFollowing": "Wat volgt vraagt dat je in de laatste {minutes} minuten bevestigt dat jij het bent.",
+    "confirmedFor": "Je hebt bevestigd dat jij het bent: wat volgt werkt tot {minutes} minuten daarna."
   },
   "app/conversation": {
     "couldNotLoad": "Kon de berichten niet laden",
@@ -804,10 +813,37 @@
     "notSaved": "Niet bewaard",
     "cancel": "Annuleren",
     "setByDatabase": "Ingevuld door de database",
+    "requiredField": "Verplicht",
+    "countRange": "Van 1 tot en met {max}",
     "details": "Details",
     "otherFields": "Overige velden",
     "notAllowed": "Niet toegestaan",
-    "cannotCreate": "Je mag geen {plural} aanmaken."
+    "cannotCreate": "Je mag geen {plural} aanmaken.",
+    "outsideCreate": "{type} staat alleen op een pagina die iets aanmaakt.",
+    "outsideForm": "Het veld {name} staat alleen op een pagina die iets aanmaakt of op die van een record.",
+    "steps": "Stappen",
+    "stepOf": "Stap {number} van {count}: {label}",
+    "stepRefused": "Heeft een veld om te verbeteren",
+    "noStep": "Dit formulier heeft geen stap {name}.",
+    "back": "Vorige",
+    "next": "Volgende",
+    "readingFile": "Het bestand wordt gelezen…",
+    "fileNotRead": "Het bestand is niet gelezen",
+    "fileNotSent": "Het bestand is niet verstuurd",
+    "sendFileAgain": "Verstuur het bestand opnieuw",
+    "pickFile": "Kies een bestand voor {label}.",
+    "connectNoUrl": "De functie {function} gaf geen https:-adres om mee te verbinden.",
+    "notConnected": "Niet verbonden",
+    "connectedClosing": "Verbonden. Dit venster sluit nu.",
+    "connectPopupBlocked": "Je browser hield het venster om te verbinden tegen. Sta pop-ups toe voor deze site en probeer het opnieuw.",
+    "outsideConnect": "{type} staat alleen op een pagina die iets aanmaakt, in een dialoog, een formulier of op de pagina van een record.",
+    "defaultsNotRead": "Standaardwaarden niet gelezen",
+    "created": "{count, plural, one {{noun} aangemaakt} other {# {collection} aangemaakt}}",
+    "open": "{title} openen",
+    "createdLinks": "Aangemaakt",
+    "madeOn": "{made} op {related}",
+    "sent": "Klaar",
+    "bodiesNotWorkedOut": "De functie {function} gaf niet voor elk van de {count} items een record"
   },
   "app/delete": {
     "confirmTitle": "{title} verwijderen?",
@@ -858,8 +894,26 @@
   },
   "app/dialogs": {
     "inputRequired": "{label} is verplicht",
+    "inputRequiredUnnamed": "Verplicht",
     "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
-    "inputNumber": "Vul een getal in"
+    "inputNumber": "Vul een getal in",
+    "inputDate": "Vul een datum in als JJJJ-MM-DD",
+    "inputNotTyped": "Typ precies {text} om verder te gaan.",
+    "inputNotAllTicked": "Vink elk vakje aan om verder te gaan.",
+    "searchChoices": "{label} zoeken",
+    "moreChoices": "Meer",
+    "outsideForm": "{type} staat alleen in een dialoog of in een formulier op een pagina.",
+    "itemsShown": "{count, plural, one {# getoond} other {# getoond}}",
+    "itemsOf": "{count} van {total}",
+    "includeItem": "Meenemen",
+    "yes": "Ja",
+    "no": "Nee",
+    "inputPattern": "Vul het in zoals aangegeven",
+    "inputTooShort": "Gebruik ten minste {count} tekens",
+    "inputUnchanged": "Wijzig het eerst",
+    "pictureOf": "{name}, {number} van {count}",
+    "noOrganizationSwitch": "Alleen de eigen aanmelding van de app wisselt de organisatie waarin iemand werkt.",
+    "noOrganizationNamed": "De flow noemt geen organisatie om naar te wisselen."
   },
   "app/displays": {
     "table": "Tabel",
@@ -877,8 +931,6 @@
     "noValue": "Geen <lower>{label}</lower>",
     "somethingWrong": "Er ging iets mis",
     "showMore": "Meer tonen",
-    "noDrop": "Er is geen bordactie geregistreerd als {drop}. Geef die in boardDrops in protobase.ui.tsx, of laad de plug-in die haar levert.",
-    "noComponent": "Er is geen component geregistreerd als {component}. Exporteer die uit protobase.ui.tsx, of laad de plug-in die haar levert.",
     "pickedUp": "{title} opgepakt.",
     "isOver": "{title} is boven {over}.",
     "putBack": "{title} is teruggezet.",
@@ -1473,7 +1525,10 @@
     "backToRecord": "Terug naar het record",
     "couldNotShow": "{name} kan hier niet worden getoond. Download het om het te openen.",
     "noPreview": "Er is hier geen voorbeeld van {name}.",
-    "loading": "{name} wordt geladen"
+    "loading": "{name} wordt geladen",
+    "pdfPage": "Pagina {number} van {count}",
+    "actualSize": "Ware grootte",
+    "imageDimensions": "{width} × {height} pixels"
   },
   "app/gallery": {
     "couldNotLoad": "Kon de foto’s niet laden",
@@ -1501,7 +1556,7 @@
     "notSaved": "{title} is niet verplaatst",
     "orderChangedThere": "De volgorde is veranderd waar je hem neerzette. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde: verplaats hem opnieuw als je hem daar nog wilt hebben.",
     "orderChangedSince": "De volgorde is intussen veranderd. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde.",
-    "noRule": "Er is geen sleepregel geregistreerd als {rule}. Geef die in dropRules in protobase.ui.tsx, of laad de plug-in die haar levert."
+    "ruleAnsweredNowhere": "Deze plek kon niet worden gecontroleerd. Probeer het later opnieuw."
   },
   "app/history": {
     "create": "maakte dit",
@@ -1663,7 +1718,8 @@
   },
   "app/list-edit": {
     "changedBySomeoneElse": "Gewijzigd door iemand anders",
-    "couldNotSave": "Kon niet bewaren"
+    "couldNotSave": "Kon niet bewaren",
+    "noAnswer": "De server antwoordde niet, dus misschien is het wel opgeslagen: kijk voordat je het opnieuw probeert."
   },
   "app/map": {
     "mapLayer": "Kaartlaag",
@@ -1689,8 +1745,8 @@
     "tabs": "Tabbladen",
     "noTab": "Deze pagina heeft geen tabblad met de naam {name}.",
     "cancel": "Annuleren",
+    "close": "Sluiten",
     "couldNotDraw": "{name} kon niet worden getekend.",
-    "noComponent": "Er is geen component geregistreerd als {component}. Exporteer die uit protobase.ui.tsx, of laad de plug-in die haar levert.",
     "unknownBlock": "{type} is geen blok dat deze versie van de app kent.",
     "notOnRemoteServer": "Dit onderdeel is niet beschikbaar op de externe server.",
     "somethingWrong": "Er ging iets mis",
@@ -1698,8 +1754,6 @@
     "cannotChange": "Je kunt dit record niet wijzigen",
     "cannotDelete": "Je kunt dit record niet verwijderen",
     "doesNotApply": "Geldt niet voor dit record",
-    "noHandler": "De app heeft geen handler voor \"{name}\"",
-    "noInputComponent": "De app heeft geen component \"{component}\" voor invoer \"{input}\"",
     "done": "{label}: klaar",
     "doneOn": "{label}: klaar voor {done}{skipped, plural, =0 {} other {, # overgeslagen waarvoor het niet geldt}}{refused, plural, =0 {} other {, # geweigerd}}{failed, plural, =0 {} other {, mislukt voor #}}",
     "refusedOn": "Niet gedaan voor {records}: je mag {count, plural, one {dit record} other {deze records}} niet wijzigen.",
@@ -1727,7 +1781,18 @@
     "timelineNow": "nu",
     "timelinePoint": "Wijs een balk aan om de tijden te zien.",
     "noDialog": "Het venster {name} ontbreekt.",
-    "readFailed": "Kon {name} niet laden"
+    "goRefused": "Het zou naar een plek gaan die geen https:- of mailto:-adres of pagina van de app is, dus het ging er niet heen.",
+    "readFailed": "Kon {name} niet laden",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "copyRefused": "De browser liet de pagina het niet kopiëren: selecteer het en kopieer het zelf.",
+    "closeNotice": "Melding sluiten",
+    "groupDone": "{label}: klaar",
+    "stepDone": "klaar",
+    "stepRunning": "bezig",
+    "stepFailed": "mislukt",
+    "stepPending": "wacht",
+    "organizationNotFound": "De organisatie van deze pagina kon niet worden geopend."
   },
   "app/rank-after": {
     "dependsOn": "{record} hangt af van {other}."
@@ -1767,7 +1832,9 @@
     "relatedRecords": "Gerelateerde records",
     "lineNumber": "Regel {place}",
     "lineField": "{label}, regel {place}",
-    "tooManyLines": "Dit record heeft meer dan {limit} regels, dus ze staan hier alleen ter inzage."
+    "tooManyLines": "Dit record heeft meer dan {limit} regels, dus ze staan hier alleen ter inzage.",
+    "noAnswer": "De server antwoordde niet, dus er is niets opgeslagen; probeer het opnieuw.",
+    "noAnswerToSave": "De server antwoordde niet, dus misschien is het wel opgeslagen: kijk voordat je het opnieuw probeert."
   },
   "app/record-chart": {
     "range": "Periode",
@@ -1909,7 +1976,6 @@
     "empty": "Stel een vraag over deze app of de gegevens ervan.",
     "noAnswer": "De assistent antwoordde niet",
     "backendNoAnswer": "De backend van de assistent antwoordde niet",
-    "couldNotDraw": "Dit kon niet worden getekend.",
     "cannotShowLive": "Deze versie van de app kan dit niet live tonen."
   },
   "auth": {
@@ -1961,6 +2027,8 @@
     "repeatPassword": "Nieuw wachtwoord herhalen",
     "setPassword": "Nieuw wachtwoord instellen",
     "signingInWith": "Inloggen met {name}",
+    "redeeming": "Je wordt ingelogd…",
+    "redeemNowhere": "Deze link kon niet worden gebruikt: de app gaf geen adres terug waar hij heen mag.",
     "takingYouTo": "Je gaat naar {name}…",
     "providerNotOffered": "Inloggen met {name} kan hier niet. Log op een andere manier in.",
     "turnOnTwoFactor": "Tweestapsverificatie aanzetten",
@@ -2011,7 +2079,9 @@
     "useAuthenticator": "De authenticator-app gebruiken",
     "emailCodeInstead": "Mail me liever een code",
     "useBackupCode": "Een back-upcode gebruiken",
-    "admin": "Beheerder"
+    "admin": "Beheerder",
+    "redeemRefused": "Deze link kon niet worden gebruikt.",
+    "redeemNoAnswer": "Deze link kon niet worden gebruikt: de app antwoordde niet. Open hem opnieuw om het nog eens te proberen."
   },
   "auth/errors": {
     "tooManyRequests": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
@@ -2193,7 +2263,13 @@
     "minutesAgo": "{count} min geleden",
     "hoursAgo": "{count} u geleden",
     "daysAgo": "{count} d geleden",
-    "justNow": "zojuist"
+    "justNow": "zojuist",
+    "agoYesterday": "gisteren",
+    "agoDays": "{count, plural, one {# dag geleden} other {# dagen geleden}}",
+    "inMinutes": "over {count} min",
+    "inHours": "over {count} u",
+    "agoTomorrow": "morgen",
+    "inDays": "{count, plural, one {over # dag} other {over # dagen}}"
   },
   "forms": {
     "loading": "Laden",
@@ -2416,47 +2492,6 @@
     "tryAgain": "Opnieuw proberen",
     "close": "Sluiten"
   },
-  "plugins": {
-    "loading": "Laden",
-    "pluginsOff": "Plug-ins uit",
-    "pluginOff": "De plug-in {plugin} staat uit: {reason}.",
-    "dismiss": "Sluiten",
-    "answered": "de plugin.json antwoordde {status}",
-    "couldNotLoad": "hij kon niet worden geladen: {reason}",
-    "notObject": "de plugin.json is geen object",
-    "noName": "de plugin.json noemt geen plug-in",
-    "noApi": "de plugin.json noemt geen plug-in-API",
-    "badVersions": "de plugin.json noemt Protobase-versies die geen tekst zijn",
-    "noUses": "de plugin.json zegt niet wat hij van Protobase gebruikt; bouw hem opnieuw met protobase build-plugin",
-    "noModule": "de plugin.json noemt geen module",
-    "badStylesheet": "de plugin.json noemt een stylesheet die geen URL is",
-    "badVersion": "de plugin.json heeft een versie die geen tekst is"
-  },
-  "primitives": {
-    "close": "Sluiten",
-    "loading": "Laden",
-    "remove": "{label} verwijderen",
-    "previous": "Terug in {label}",
-    "next": "Verder in {label}",
-    "dragToClose": "Sleep omlaag om te sluiten"
-  },
-  "record-view": {
-    "headingCount": "({count, plural, one {# <lower>{singular}</lower>} other {# <lower>{plural}</lower>}})",
-    "headingCountRecords": "({count, plural, one {# record} other {# records}})",
-    "savedDifferent": "{name} bewaarde een andere waarde",
-    "example": "Voorbeeld:",
-    "savedThis": "bewaarde dit {ago}:",
-    "keepMine": "Mijn waarde houden",
-    "useTheirs": "Hun waarde gebruiken",
-    "actions": "Acties",
-    "saving": "Bewaren...",
-    "savedAgo": "Bewaard {ago}",
-    "notSavedRetrying": "Niet bewaard, opnieuw proberen",
-    "lastEditedBy": "Laatst bewerkt door",
-    "lastUpdated": "Laatst bijgewerkt {ago}",
-    "viewing": "{count} kijken mee",
-    "tabs": "Tabbladen"
-  },
   "roles": {
     "couldNotReadRoles": "Kon je rollen niet lezen",
     "couldNotSwitch": "Kon niet van rol wisselen"
@@ -2522,6 +2557,14 @@
   "focus-page": {
     "tools": "Paginagereedschap",
     "more": "Meer"
+  },
+  "shown-file": {
+    "previous": "Vorig bestand",
+    "next": "Volgend bestand",
+    "position": "{index} van {count}",
+    "item": "{index} · {name}",
+    "itemWith": "{index} · {name} · {detail}",
+    "moved": "{action}: {done}. Nu {next}, {index} van {count}."
   },
   "search-picker": {
     "search": "Zoeken",

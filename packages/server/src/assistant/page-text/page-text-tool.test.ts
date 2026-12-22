@@ -1,4 +1,4 @@
-import { ListPage, Text, Trans, translations, type LayoutNode } from '@protobase/layout'
+import { Action, ListPage, RecordPage, Text, Trans, translations, type LayoutNode } from '@protobase/layout'
 import { f, l, resource, view, type BlockElementModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { describe, expect, it } from 'vitest'
 import { forbidden } from '../../problem'
@@ -66,6 +66,23 @@ describe('page_text', () => {
     expect(reads).toEqual([])
     const open = view<typeof ticketsResource>('tickets').title((r) => r.title).layout((r) => [l.section('Open', [r.title], { when: 'title = "Broken lift"' })]).toModel(tickets)
     expect(await pageTextTool().run({ path: '/tickets/7' }, contextWith([], { views: [open] }))).toBe(['# Broken lift', '## Open', '**title**: Broken lift'].join('\n\n'))
+  })
+
+  it('reads an action disabled for the caller as disabled, and as their button for one it is not', async () => {
+    const recordPage = RecordPage({ children: Action({ name: 'close', label: 'Close', disable: [{ when: 'NOT @user.roles:"admin"', reason: 'Admins only' }, { when: '@session.guest = true', reason: 'No guests' }] }) }) as unknown as BlockElementModel
+    const views = [{ ...ticketsView, recordPage }]
+    const read = (roles: string[], guest = false) => pageTextTool(undefined, { guest: () => guest }).run({ path: '/tickets/7' }, { ...contextWith([], { views }), session: { user: { id: 1, roles } } as never })
+    expect(await read(['staff'])).toBe('Close (disabled: Admins only)')
+    expect(await read(['admin'])).toBe('Close')
+    expect(await read(['admin'], true)).toBe('Close (disabled: No guests)')
+  })
+
+  it('reads no tab whose condition does not hold for the record, as the page shows none', () => {
+    const tabbed = view<typeof ticketsResource>('tickets')
+      .title((r) => r.title)
+      .layout((r) => [l.tab('Issue', [l.section('Issue', [r.title])]), l.tab('Closed', [l.section('Closed', [r.state])], { when: 'state = "done"' })])
+      .toModel(tickets)
+    return expect(pageTextTool().run({ path: '/tickets/7' }, contextWith([], { views: [tabbed] }))).resolves.not.toContain('Closed')
   })
 
   it('reads a related list the caller may not read as its heading, and the rest of the page', async () => {

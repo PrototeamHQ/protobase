@@ -117,7 +117,7 @@ type SharedOptions = {
   longQueries?: boolean
   /**
    * Also answers at `/api/sb/functions/v1/<name>`, as Supabase's `verify_jwt` does, where the app's publishable key alone
-   * admits a caller. For functions moved from Supabase; not together with `roles` or `capability`.
+   * admits a caller. For functions moved from Supabase; not together with `roles`, `capability` or `strongSignIn`.
    */
   supabase?: boolean
 }
@@ -134,6 +134,13 @@ export type ProtectedFunctionOptions = SharedOptions & {
    * 403 problem. Needs the app's `roles`; not together with `roles` here.
    */
   capability?: Capability
+  /**
+   * The call needs a sign-in that proved a passkey or a second step in the last `minutes` (15 by default), or, for an
+   * account with neither, an emailed confirmation code, as a field's `.strongSignIn()` does; otherwise it is a 403
+   * `strong-sign-in-required` problem carrying `minutes`, before the function runs. A flow that calls it asks the person
+   * to confirm it's them, then calls it again.
+   */
+  strongSignIn?: true | { minutes?: number }
 }
 
 export type FunctionOptions = PublicFunctionOptions | ProtectedFunctionOptions

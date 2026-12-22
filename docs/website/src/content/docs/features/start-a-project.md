@@ -14,7 +14,7 @@ description: Start a new app, or an admin over an existing Postgres database, an
 - [App options](/reference/config/app/): The app's name, public URL, secret, language, time zone, install colours and mobile build, each with its type, default and environment variable.
 - [Sign-in options](/reference/config/sign-in/): Every key of `auth` and `authenticate`, from roles and organizations to sign-in providers and tokens of an auth server elsewhere.
 - [API options](/reference/config/api/): The REST API's path, keys, CORS, access defaults, query limits, error reporting, write hooks and MCP tools.
-- [Admin app options](/reference/config/admin-app/): The assistant, the maps and the plugins the admin app loads.
+- [Admin app options](/reference/config/admin-app/): The assistant, the maps and the link schemes the admin app takes.
 - [Jobs and events options](/reference/config/jobs-and-events/): Each job's retries, timeout and schedule, and the settings of events, history, webhooks and notifications.
 - [Files options](/reference/config/files/): The file providers, retention, signing, the Storage API and the image library.
 - [Scaffold from a database](/reference/cli/#scaffold): Reads your Postgres tables and writes the data config for them, with field types, keys, relations, enums, soft delete, tenants and search filled in, and with `--ui` a first view of each.

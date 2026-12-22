@@ -1,29 +1,31 @@
+import type { MetaFrame } from './meta-frames'
 import type { DocumentRegistry } from './documents/check-documents'
 import type { ForeignKey } from './blocking-constraints'
 import type { MailTemplate } from './mail/template/define-template'
 import type { Translations } from '@protobase/layout'
-import type { DialogModel, PageModel } from '@protobase/layout'
+import type { DialogModel, PageModel, ShellModel } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { Limiter } from './limits/limiter'
 import type { BottomBarModel, ResolveOptions, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
-import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
+import type { AnalyticsSettings } from './consent/consent-settings'
+import type { BrowserReportingSettings } from './error-reporting/error-reporting-settings'
 import type { CommentUsers } from './comments/comment-users'
 import type { mentionJob } from './comments/mention-job'
 import type { ModelSettings } from './assistant/chat-completions'
 import type { EncryptionRuntime } from './encryption/runtime'
 import type { FilesRuntime } from './files/runtime'
 import type { MapSettings } from './maps/map-settings'
-import type { PluginOption } from './plugins/plugin-settings'
 import type { Registry } from './registry'
 import type { SourceOption } from './sources/source-settings'
 import type { ScanGuard } from './scan-guard'
-import type { AuditQueue, Session, WriteCheck } from './types'
+import type { AuditQueue, Session, TenantValue, WriteCheck } from './types'
 import type { ScopedHook } from './hook-scope'
 import type { CallsService } from './calls/calls-service-type'
 import type { MailSender } from './personal-mail/mail-sender'
 import type { LiveTokens } from './live/token/live-tokens'
 import type { ReplicaWatch } from './replica/watch-replica'
+import type { SessionFact } from './shell/session-facts'
 
 /** Everything a route needs, built once by `createAdmin` and passed down explicitly. */
 export type Deps = {
@@ -35,6 +37,10 @@ export type Deps = {
   userMenu?: UserMenuModel
   /** The bottom bars, in config order. */
   bottomBars: BottomBarModel[]
+  /** The app's shell and its plugins', joined, with named trees expanded (see `shell()`). */
+  shell?: ShellModel
+  /** The facts conditions read as `@session.<name>`, worked out from each caller's session (see `SessionFact`). */
+  sessionFacts?: Readonly<Record<string, SessionFact>>
   pages: PageModel[]
   /** The dialogs flows open, each with the resources whose flows open it, whose records it opens on. */
   dialogs?: Array<{ dialog: DialogModel; resources: string[] }>
@@ -58,6 +64,8 @@ export type Deps = {
   functionGates?: Record<string, (session: Session) => boolean>
   /** The resources the pages' `Settings` blocks show: every caller, an admin too, reads and writes only their own records. */
   settingsResources: ReadonlySet<string>
+  /** The names of user ids among an organization's members, for reader fields (`ReaderContext.memberNames`); none without organizations. */
+  memberNames?: (organization: TenantValue, ids: readonly string[]) => Promise<Record<string, string>>
   /** Where reveals of sensitive fields are published. */
   audit: AuditQueue
   /** Gets the errors of work that runs after a request's response is decided, such as a committed write's file cleanup. */
@@ -69,7 +77,11 @@ export type Deps = {
   /** The URL of the runtime updates endpoint that `/meta` names to admins. */
   runtime?: string
   /** Where the admin app sends its errors, which `/meta` names to everyone. */
-  errorReporting?: ErrorReportingSettings
+  errorReporting?: BrowserReportingSettings
+  /** The schemes of other apps a link may open, which the app declares (`AdminOptions['linkSchemes']`). */
+  linkSchemes?: readonly string[]
+  /** Session recording for people who consented (`auth.analytics`), which `/meta` names to signed-in callers. */
+  analytics?: AnalyticsSettings
   /** The map style the admin app draws maps with and the layers they may switch to, which `/meta` names to everyone. */
   maps?: MapSettings
   /** Whether the shell draws the notification bell: notifications are on and their `ui` is not false. */
@@ -86,12 +98,14 @@ export type Deps = {
   translations?: Translations
   /** The app's email templates, which the workflow step `Send email` lists and sends. */
   templates: MailTemplate<object>[]
-  /** The plugins `/meta` names to the callers they are for. */
-  plugins: PluginOption[]
   /** The other APIs whose resources `/meta` names to the callers they are for. */
   sources: SourceOption[]
   /** Providers, signing and scheduled deletes, when a resource has a file field. */
   files?: FilesRuntime
+  /** The built pages of the app's frame elements, by name; in development, none, and `protobase dev` serves them. */
+  frames?: Record<string, MetaFrame>
+  /** The pages of the frame elements the server plugins add, by name, built by each plugin and served in development too. */
+  pluginFrames?: Record<string, MetaFrame>
   /** The keys encrypted fields are sealed and revealed with, when a resource has one. */
   encryption?: EncryptionRuntime
   /** The transaction setting that tells the change capture who writes, when a resource has events or history (`changes.actor`). */

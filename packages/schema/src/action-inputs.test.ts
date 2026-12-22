@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionInputErrors, shownInputs } from './action-inputs'
+import { actionInputErrors, inputs, shownInputs } from './action-inputs'
 import { actions } from './view-actions'
 
 const starts = [
@@ -8,8 +8,17 @@ const starts = [
 ]
 
 describe('action inputs', () => {
+  it('starts a text from a field or keeps its draft, and refuses both elsewhere', () => {
+    expect(inputs.text('note', { label: 'Note', from: 'verdict_note', draft: true })).toMatchObject({ kind: 'text', from: 'verdict_note', draft: true })
+    expect(actionInputErrors([inputs.text('note', { label: 'Note', from: 'verdict_note', default: 'x' })])).toEqual(['input "note": a text starts from "from" or its default, not both'])
+    expect(actionInputErrors([{ ...inputs.date('on', { label: 'On' }), draft: true }])).toEqual(['input "on": only a text keeps a draft'])
+    expect(actionInputErrors([{ ...inputs.date('on', { label: 'On' }), from: 'due' }])).toEqual(['input "on": only a checklist or a text takes "from"'])
+  })
+
   it('builds each kind of input, required unless optional, a boolean never', () => {
-    const action = actions.action('createApp', {
+    const action = actions.create('createApp', {
+      resource: 'notes',
+      values: {},
       label: 'New app',
       inputs: (i) => [
         i.text('name', { label: 'Name', max: 100 }),
@@ -20,7 +29,6 @@ describe('action inputs', () => {
         i.date('starts_on', { label: 'Starts on' }),
         i.choice('start', { label: 'Start from', options: starts, default: 'erp' }),
         i.choice('plan', { label: 'Plan', resource: 'plans' }),
-        i.custom('repository', { label: 'Repository', component: 'RepositoryInput', props: { org: 'acme' }, when: "start = 'github'" }),
       ],
     })
     expect(action.inputs).toEqual([
@@ -32,26 +40,25 @@ describe('action inputs', () => {
       { name: 'starts_on', kind: 'date', label: 'Starts on', required: true },
       { name: 'start', kind: 'choice', label: 'Start from', required: true, default: 'erp', options: starts },
       { name: 'plan', kind: 'choice', label: 'Plan', required: true, resource: 'plans' },
-      { name: 'repository', kind: 'custom', label: 'Repository', required: true, when: "start = 'github'", component: 'RepositoryInput', props: { org: 'acme' } },
     ])
   })
 
   it('leaves inputs out of an action without them', () => {
-    expect(actions.action('x', { label: 'X' })).toEqual({ name: 'x', label: 'X', bulk: false })
+    expect(actions.create('x', { resource: 'notes', values: {}, label: 'X' })).toEqual({ name: 'x', label: 'X', bulk: false, run: { kind: 'create', resource: 'notes', values: {} } })
   })
 
   it('refuses a name given twice, a default that is no option and a when over no input before it', () => {
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.text('x', { label: 'X' }), i.text('x', { label: 'Y' })] })).toThrow('Action "a": input "x" is declared twice')
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.choice('x', { label: 'X', options: starts, default: 'nope' })] })).toThrow('default "nope" is not one of its options')
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.text('x', { label: 'X', when: "y = 'a'" }), i.text('y', { label: 'Y' })] })).toThrow('input "x": "when" is not a valid condition')
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.choice('x', { label: 'X', options: starts }), i.text('y', { label: 'Y', when: "x = 'svn'" })] })).toThrow('input "y"')
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.text('x', { label: 'X', when: 'x = (' })] })).toThrow('input "x"')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.text('x', { label: 'X' }), i.text('x', { label: 'Y' })] })).toThrow('Action "a": input "x" is declared twice')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.choice('x', { label: 'X', options: starts, default: 'nope' })] })).toThrow('default "nope" is not one of its options')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.text('x', { label: 'X', when: "y = 'a'" }), i.text('y', { label: 'Y' })] })).toThrow('input "x": "when" is not a valid condition')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.choice('x', { label: 'X', options: starts }), i.text('y', { label: 'Y', when: "x = 'svn'" })] })).toThrow('input "y"')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.text('x', { label: 'X', when: 'x = (' })] })).toThrow('input "x"')
   })
 
   it('builds a secret with no default, which no when reads and no update writes', () => {
-    const built = actions.action('connect', { label: 'Connect', inputs: (i) => [i.secret('api_key', { label: 'API key', help: 'From the settings page.' })] })
+    const built = actions.create('connect', { resource: 'notes', values: {}, label: 'Connect', inputs: (i) => [i.secret('api_key', { label: 'API key', help: 'From the settings page.' })] })
     expect(built.inputs).toEqual([{ name: 'api_key', kind: 'secret', label: 'API key', required: true, help: 'From the settings page.' }])
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.secret('key', { label: 'Key' }), i.text('y', { label: 'Y', when: "key = 'x'" })] })).toThrow('input "y": "when" is not a valid condition')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.secret('key', { label: 'Key' }), i.text('y', { label: 'Y', when: "key = 'x'" })] })).toThrow('input "y": "when" is not a valid condition')
     expect(actionInputErrors([{ name: 'key', kind: 'secret', label: 'Key', required: true, default: 'sk-1' }])).toEqual(['input "key": a secret takes no default'])
     expect(actionInputErrors([{ name: 'key', kind: 'secret', label: 'Key', required: true, default: 'sk-1', options: [{ value: 'a', label: 'A' }] }]).join()).not.toContain('sk-1')
     expect(() => actions.update('a', { label: 'A', inputs: (i) => [i.secret('key', { label: 'Key' })], set: { token: '{{key}}' } })).toThrow('set "token" names secret input "key", which an update never writes')
@@ -67,13 +74,15 @@ describe('action inputs', () => {
       { name: 'checked', kind: 'checklist', label: 'Checked', required: true, items: ['Tests pass', 'Docs read'] },
       { name: 'own', kind: 'checklist', label: 'Own', required: true, from: 'checklist' },
     ])
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.checklist('x', { label: 'X', items: [] })] })).toThrow('input "x": a checklist needs at least one item')
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [{ ...i.checklist('x', { label: 'X', items: ['A'] }), from: 'list' }] })).toThrow('a checklist takes either "items" or "from"')
-    expect(() => actions.action('a', { label: 'A', inputs: (i) => [i.checklist('x', { label: 'X', items: ['A'], from: 'list' })] })).toThrow('a checklist takes either "items" or "from"')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.checklist('x', { label: 'X', items: [] })] })).toThrow('input "x": a checklist needs at least one item')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [{ ...i.checklist('x', { label: 'X', items: ['A'] }), from: 'list' }] })).toThrow('a checklist takes either "items" or "from"')
+    expect(() => actions.create('a', { resource: 'notes', values: {}, label: 'A', inputs: (i) => [i.checklist('x', { label: 'X', items: ['A'], from: 'list' })] })).toThrow('a checklist takes either "items" or "from"')
   })
 
   it('shows an input while its when holds, reading an input that does not show as empty', () => {
-    const { inputs } = actions.action('createApp', {
+    const { inputs } = actions.create('createApp', {
+      resource: 'notes',
+      values: {},
       label: 'New app',
       inputs: (i) => [
         i.choice('start', { label: 'Start from', options: starts }),
@@ -88,7 +97,9 @@ describe('action inputs', () => {
   })
 
   it('compares numbers and booleans as such', () => {
-    const { inputs } = actions.action('a', {
+    const { inputs } = actions.create('a', {
+      resource: 'notes',
+      values: {},
       label: 'A',
       inputs: (i) => [i.integer('seats', { label: 'Seats' }), i.boolean('invoice', { label: 'Invoice' }), i.text('vat', { label: 'VAT', when: 'seats > 10 AND invoice = true' })],
     })

@@ -3,7 +3,6 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { protobaseFolder } from '../project/protobase-folder'
-import { appPluginsCommand, appPluginsHooks } from './app-plugins-hook'
 import { protobaseVersion } from '../version/version'
 import { checkLocalPins, isUnmet, localPins } from './local-pins'
 import { isLocalSpec } from './local-spec'
@@ -20,13 +19,12 @@ const fromSource = path.extname(import.meta.url) === '.ts'
 export const mobileSpec = (source = fromSource) => (source ? `file:${fileURLToPath(new URL('../../../mobile', import.meta.url))}` : protobaseVersion)
 
 /**
- * The workspace's package.json: @protobase/mobile, the project's extra plugins and the hooks that keep the app's UI
- * plugins. The native packages @protobase/mobile pins are listed at the root at their pinned versions too, so a
- * plugin's open peer range, such as `@capacitor/core: >=8.0.0`, resolves to the pin rather than npm's newest.
+ * The workspace's package.json: @protobase/mobile and the project's extra native plugins. The native packages
+ * @protobase/mobile pins are listed at the root at their pinned versions too, so a plugin's open peer range, such as
+ * `@capacitor/core: >=8.0.0`, resolves to the pin rather than npm's newest.
  */
 export const workspacePackageJson = ({ mobileSpec, plugins = {} }: { mobileSpec: string; plugins?: Record<string, string> }) => ({
   private: true,
-  scripts: Object.fromEntries(appPluginsHooks.map((hook) => [hook, appPluginsCommand])),
   dependencies: { '@protobase/mobile': mobileSpec, ...nativeDependencies, ...plugins },
 })
 

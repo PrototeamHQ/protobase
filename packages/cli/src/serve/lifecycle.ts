@@ -25,7 +25,7 @@ export type ServeOptions = {
   openDb?: (url: string) => AppDatabase
   // The bundle's UI, for `protobase serve <dir>`; the runtime on the host serves the API alone.
   site?: ServedSite
-  // The plugins the bundle carries, which `/meta` names.
+  // The bundle's icons, access and frames, which `/meta` names.
   ui?: BundleUi
   // When the bundle was built (ms): its recurring jobs run on the newest version's schedules (StartJobsOptions.builtAt).
   builtAt?: number

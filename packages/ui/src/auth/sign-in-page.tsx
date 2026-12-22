@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AuthError } from '@protobase/client'
 import { authMessage, signInMessage } from './auth-messages'
 import { useAuth } from './auth-provider'
+import { useSignedOutNotices } from './signed-out-notices'
 import { buttonProviders } from './provider-link'
 import { SignInForm, type SignInFormProps } from './sign-in-form'
 
@@ -15,7 +16,10 @@ export type SignInPageProps = Pick<SignInFormProps, 'workspace' | 'notice' | 'fo
 }
 
 export const SignInPage = ({ workspace, notice, forgotPassword, signUp, onBrowse, onCodeSent, error: initialError }: SignInPageProps) => {
-  const { identity, signIn, signInSocial, signInProviders, signInMethods, signInFirst, passkeyDomains, sendSignInCode, signInWithPasskey } = useAuth()
+  const { identity, signInOptions, signIn, signInSocial, signInProviders, signInMethods, signInFirst, passkeyDomains, sendSignInCode, signInWithPasskey } = useAuth()
+  // The page's frame draws the notices shown everywhere, as on every other page someone signed out sees
+  const held = useSignedOutNotices()
+  const notices = held?.notices.filter((line) => line.everywhere !== true) ?? []
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(initialError)
 
@@ -37,6 +41,9 @@ export const SignInPage = ({ workspace, notice, forgotPassword, signUp, onBrowse
       error={error}
       workspace={workspace}
       notice={notice}
+      {...(signInOptions.prefill && { prefill: signInOptions.prefill })}
+      {...(notices.length > 0 && { notices })}
+      {...(held && { actionButton: held.actionButton })}
       methods={signInMethods}
       first={signInFirst}
       forgotPassword={forgotPassword}

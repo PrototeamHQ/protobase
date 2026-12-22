@@ -20,11 +20,14 @@ import { SignUpPage } from './sign-up-page'
 import { readStaffLink, withoutStaffLink, type StaffLink } from './staff-link'
 import { StaffSignInPage } from './staff-sign-in-page'
 import { TwoFactorPage } from './two-factor-page'
+import { SignInReturnScope, useSignInReturn } from './sign-in-return'
 import { useSignInAddress } from './use-sign-in-address'
 import { readInvitationLink, withoutInvitationLink } from '../organizations/invitation-link'
 import { InvitationPage } from '../organizations/invitation-page'
 import { HoldSplash } from '../app/splash-hold'
-import { BeforeSignIn } from '../plugins/before-sign-in'
+import { InternalBeforeSignIn } from '../internal/before-sign-in'
+import { SignedOutNoticesProvider } from './signed-out-notices'
+import { RedeemCode } from './redeem-code'
 import { text } from './messages'
 
 type AuthPage =
@@ -62,17 +65,41 @@ const Redirect = ({ to }: { to: string }) => {
   return null
 }
 
+/** As `Redirect`, after signing in: it marks the page it comes back to, which the app loads in full when no route of its holds it. */
+const SignedInReturn = ({ to }: { to: string }) => {
+  const { navigate } = useRouter()
+  const mark = useSignInReturn()?.mark
+  useEffect(() => {
+    mark?.(to)
+    navigate(to, { replace: true })
+  }, [mark, navigate, to])
+  return null
+}
+
 /**
  * Shows the app when the user is signed in (or the server has no login), or to a visitor when the project lets them
  * browse, and the right page otherwise: the step of the sign-in route the address names, or the page an emailed reset
  * link, an invitation link or a staff link opened. Someone signed out without a visitor's browsing goes to the sign-in
  * route, and signing in comes back to the page the route was opened from. An invited person with an account signs in
- * first and comes back to the invitation. The plugins the app loads before sign-in draw around what someone signed
- * out sees (see `BeforeSignIn`), while the gate keeps its state.
+ * first and comes back to the invitation. A one-time code the address holds is redeemed first (see `RedeemCode`).
  */
 export const AuthGate = ({ workspace, children }: { workspace?: string; children: ReactNode }) => {
+  return (
+    <SignInReturnScope>
+      <GatedPage workspace={workspace}>{children}</GatedPage>
+    </SignInReturnScope>
+  )
+}
+
+const GatedPage = ({ workspace, children }: { workspace: string | undefined; children: ReactNode }) => {
   const page = useAuthPage(workspace, children)
-  return <BeforeSignIn>{page}</BeforeSignIn>
+  return (
+    <RedeemCode>
+      <SignedOutNoticesProvider>
+        <InternalBeforeSignIn>{page}</InternalBeforeSignIn>
+      </SignedOutNoticesProvider>
+    </RedeemCode>
+  )
 }
 
 // What the gate shows, by the sign-in state and the page the address or a link opened.
@@ -150,7 +177,7 @@ const useAuthPage = (workspace: string | undefined, children: ReactNode): ReactN
       return <FirstRunPage firstAdminUrl={state.firstAdminUrl} onCheckAgain={recheck} />
   }
   // Signed in on the sign-in route: on to the page it was opened from.
-  if (state.kind === 'signed-in' && address) return <Redirect to={next ?? '/'} />
+  if (state.kind === 'signed-in' && address) return <SignedInReturn to={next ?? '/'} />
   if (page.kind === 'reset-password') {
     return (
       <ResetPasswordPage

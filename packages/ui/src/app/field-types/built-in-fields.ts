@@ -11,5 +11,5 @@ const workflowStatusField = lazyWidget({ of: [...builtInFieldTypes.workflow_stat
 const customStepContainerField = lazyWidget({ of: [...builtInFieldTypes.custom_step_container], wide: true, editor: true, cell: true }, () => import('./custom-step-container/custom-step-container-field').then((module) => module.customStepContainerField))
 const runnerInstallField = lazyWidget({ of: [...builtInFieldTypes.runner_install], editor: false, cell: true }, () => import('./runner-install/runner-install-field').then((module) => module.runnerInstallField))
 
-/** The field types Protobase brings, which a view chooses by name like a plugin's; a plugin's of the same name wins. */
+/** The field types Protobase brings, which a view chooses by name. */
 export const builtInFields: Readonly<Record<string, FieldWidget>> = { json: jsonField, members: membersField, workflow: workflowField, workflow_run: workflowRunField, workflow_status: workflowStatusField, custom_step_container: customStepContainerField, runner_install: runnerInstallField }

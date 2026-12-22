@@ -155,6 +155,10 @@ const version = validate(z.coerce.number().int().positive(), request.headers.get
 
 In an app with [roles](/reference/access/) (`config/roles.ts`), a function with neither is closed like a resource without a rule: only callers whose roles hold `*`, such as `admin: ['*']`, may call it, unless `defaultAccess` is `allow`. A function for everyone signed in says so with its roles. In an app without roles, every signed-in caller may call it. A `capability` needs the app's roles, and a function takes `roles` or `capability`, not both: the server refuses to start otherwise.
 
+### Recent strong sign-in
+
+A function that does something sensitive, such as rotating an app's keys, can ask for more than a role: `defineFunction({ roles: ['owner'], strongSignIn: true }, handler)` lets in only a caller whose sign-in proved a passkey or a second step in the last 15 minutes, or `strongSignIn: { minutes: 5 }` in the minutes you give, or, for an account with neither, an [emailed confirmation code](/reference/auth/#emailed-confirmation-code), as a field's [`.strongSignIn()`](/reference/data-config/#recent-strong-sign-in) does. Anyone else gets a `403 strong-sign-in-required` problem carrying `minutes`, before the handler runs; staff [signed in as someone](/reference/auth/#staff-sign-in) and an outside app acting as them, such as an MCP client, always do. A [flow](/reference/dialogs/#step-up) that calls it asks the person to confirm it's them in its dialog, then calls it again.
+
 ## Public functions and webhooks
 
 <Code code={paymentWebhook} lang="ts" title="functions/payment-webhook.ts" />
@@ -181,7 +185,7 @@ chat.onmessage = (event) => console.log(event.data)
 chat.onopen = () => chat.send('Truing stand is free')
 ```
 
-A client that is no browser sends `Authorization: Bearer <token>` with its upgrade instead. The events:
+A client that is no browser sends `Authorization: Bearer <token>` with its upgrade instead, and a [frame](/reference/frames/#socket-tickets), which holds neither, a socket ticket the app makes for it, as `?ticket=`, which keeps the socket bound to the session that asked and gives it the params the ticket sealed as its query. The events:
 
 | | |
 | --- | --- |
@@ -254,7 +258,7 @@ export default defineFunction((_request, { session }) => {
 
 <Code code={notifyCustomer} lang="ts" title="functions/notify-customer.ts" />
 
-`requireEnv(name)` returns an environment variable, or throws when it is not set. The call then fails as a `500` that the app reports, and the request goes nowhere. `protobase dev` and `protobase serve` read the nearest `.env` file. In production the serve runtime takes the host's environment as it is, so set the secret where the host keeps its settings. Keep secrets in functions, never in `protobase.ui.tsx`, which runs in the browser.
+`requireEnv(name)` returns an environment variable, or throws when it is not set. The call then fails as a `500` that the app reports, and the request goes nowhere. `protobase dev` and `protobase serve` read the nearest `.env` file. In production the serve runtime takes the host's environment as it is, so set the secret where the host keeps its settings. Keep secrets in functions and the server's environment, never in a `VITE_` variable or anything the browser gets.
 
 ## In the API reference
 
@@ -266,22 +270,17 @@ The details come from the schema library's [Standard JSON Schema](https://standa
 
 ## Calling a function
 
-From the admin UI, an [action handler](/reference/custom-components/#action-handlers) gets a `client` that carries the user's token. `client.invoke` calls a function the way `supabase.functions.invoke` does:
+From the admin UI, a button calls a function with a [flow](/reference/dialogs/#flows): its `call` step posts `body` to the function with the user's token, `{{field}}` filled from the record, and a `go` step after it can open what the function answered:
 
-```tsx
-// protobase.ui.tsx
-import { defineUi } from '@protobase/ui'
-
-export default defineUi({
-  actions: {
-    readyForPickup: async ({ client, record }) => {
-      await client.invoke('ready-for-pickup', { body: { repairId: record?.id } })
-    },
-  },
-})
+```ts
+view<typeof repairs>('repairs').actions((a) => [
+  a.flow('ready', { label: 'Ready for pickup', steps: [{ call: 'ready-for-pickup', body: { repairId: '{{id}}' } }] }),
+])
 ```
 
-`invoke(name, { method?, body?, path?, query?, headers?, cache? })` sends a `GET`, or a `POST` with a JSON `body`; `cache` is the browser's fetch cache mode other than `only-if-cached`, such as `no-store` for an answer only its caller may see. It resolves to the parsed JSON, to text for a `text/*` answer or one without a content type, to a `Blob` of any other type, or to `undefined` for a `204`. A function sends a file, such as a PDF, as a plain `Response` with its type and name: `new Response(bytes, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="invoice.pdf"' } })`, and `invoke` gives the caller that `Blob`, with its `type`. A problem rejects with an `ApiError`, as any call of the client does. Outside the admin, `createClient` from `@protobase/client` gives the same `invoke`, or you can call the URL with `fetch` and an `Authorization: Bearer` header.
+A dialog's [`FunctionData`](/reference/dialogs/#function-reads) reads a function's answer before it asks anything, and a [frame element](/reference/frames/) may ask the app for a ticket from one.
+
+From code of your own, `createClient` from `@protobase/client` gives `invoke`, which calls a function the way `supabase.functions.invoke` does, with the user's token. `invoke(name, { method?, body?, path?, query?, headers?, cache? })` sends a `GET`, or a `POST` with a JSON `body`; `cache` is the browser's fetch cache mode other than `only-if-cached`, such as `no-store` for an answer only its caller may see. It resolves to the parsed JSON, to text for a `text/*` answer or one without a content type, to a `Blob` of any other type, or to `undefined` for a `204`. A function sends a file, such as a PDF, as a plain `Response` with its type and name: `new Response(bytes, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="invoice.pdf"' } })`, and `invoke` gives the caller that `Blob`, with its `type`. A problem rejects with an `ApiError`, as any call of the client does. You can also call the URL with `fetch` and an `Authorization: Bearer` header.
 
 ## Hono apps
 
@@ -343,7 +342,7 @@ export default defineFunction({ longQueries: true }, async (request, { db }) => 
 [`protobase import supabase`](/reference/cli/#import-supabase) converts `supabase/functions` into `functions/`. A converted function keeps Supabase's shape, `defineFunction({ supabase: true }, { fetch })`, and keeps working with `@supabase/server` and supabase-js:
 
 - **At `/api/sb/functions/v1/<name>` too,** so `supabase.functions.invoke` callers do not change, once [`supabaseApi`](/reference/supabase-rest/#turning-it-on) is on: the import turns it on, and without it a function with `supabase: true` stops the app at start. Only a function with `supabase: true` answers there, and any other function answers `404`. There a protected function lets in a request with the app's publishable or secret key in the `apikey` header, and a user token of [`/api/sb/auth/v1`](/reference/auth/#supabase-js-and-supabasessr) as the bearer, if any, as Supabase's `verify_jwt` does. A public function lets in anyone. The keys are the app's [API keys](/reference/supabase-rest/#keys-and-roles): without them, only public functions answer there. As on Supabase, the request's path starts at the function's name (`/<name>/more/parts`), and a CORS preflight reaches the function, which answers it.
-- **Its context there** is `{ name, db, caller() }`, where `caller()` resolves to who the key and token make the request: `{ role: 'anon' }` for the publishable key alone, `{ role: 'app' }` for the secret key, or `{ role: 'authenticated', claims }`. There is no `session` and no `records`. The publishable key alone lets callers in, so give `supabase: true` only to functions written for Supabase's `verify_jwt`. Together with `roles` or `capability`, which the address cannot check, it stops startup.
+- **Its context there** is `{ name, db, caller() }`, where `caller()` resolves to who the key and token make the request: `{ role: 'anon' }` for the publishable key alone, `{ role: 'app' }` for the secret key, or `{ role: 'authenticated', claims }`. There is no `session` and no `records`. The publishable key alone lets callers in, so give `supabase: true` only to functions written for Supabase's `verify_jwt`. Together with `roles`, `capability` or `strongSignIn`, which the address cannot check, it stops startup.
 - **Supabase's variables:** `protobase dev` sets `SUPABASE_URL` to the app's address with `/api/sb`, where supabase-js finds it, `SUPABASE_ANON_KEY` and `SUPABASE_PUBLISHABLE_KEY` to the publishable key and `SUPABASE_PUBLISHABLE_KEYS` to `{"default":<publishable key>}`, `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_SECRET_KEY` to the secret key and `SUPABASE_SECRET_KEYS` to `{"default":<secret key>}`, each only when the app has that key and `supabaseApi` is on, `SUPABASE_JWKS_URL` to the key set of `/api/sb/auth/v1` when the app has sign-in and `supabaseApi` is on, and `SUPABASE_DB_URL` to the database. A variable set in `.env` wins. Under `protobase serve`, set them where the host keeps its settings.
 - **[`waitUntil(promise)`](#work-after-the-response)** from `@protobase/server` takes the place of `EdgeRuntime.waitUntil`.
 

@@ -18,6 +18,8 @@ export type SheetProps = {
    * as it does beside its button on a desktop; `title` then names the sheet for a screen reader only.
    */
   header?: 'title' | 'handle'
+  /** Focus goes to its Close as it opens. */
+  focusClose?: boolean
 }
 
 /**
@@ -28,7 +30,7 @@ export type SheetProps = {
  * panel, which stops short of the top so the screen behind stays in sight. It is drawn at the document's root, so it has
  * the page's colours wherever it opens from, such as a brand-coloured bar, and its content ends above the bottom bar.
  */
-export const Sheet = ({ title, open, onClose, children, inset = 'sides', header: top = 'title' }: SheetProps) => {
+export const Sheet = ({ title, open, onClose, children, inset = 'sides', header: top = 'title', focusClose = false }: SheetProps) => {
   const panel = useRef<HTMLDivElement>(null)
   const backdrop = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -44,7 +46,7 @@ export const Sheet = ({ title, open, onClose, children, inset = 'sides', header:
           {top === 'title' && (
             <>
               <h2 className="text-base font-semibold">{title}</h2>
-              <button type="button" aria-label={text('close')} onClick={dismiss} className="-mr-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted">
+              <button type="button" aria-label={text('close')} onClick={dismiss} {...(focusClose && { 'data-autofocus': '' })} className="-mr-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted">
                 <X className="size-5" />
               </button>
             </>

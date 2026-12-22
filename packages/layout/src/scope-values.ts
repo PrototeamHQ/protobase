@@ -1,4 +1,4 @@
-import { fillFilter, fillText, parseTemplatePath, templatePlaceholders, valueText, wholePlaceholder, type PathLookup } from '@protobase/schema/internal'
+import { fillFilter, fillText, formatFieldMoment, formatMoment, localFormats, parseTemplatePath, readerTimeZone, templatePlaceholders, valueText, wholePlaceholder, type MomentFormat, type PathLookup } from '@protobase/schema/internal'
 import { intlProps } from './inline-fields'
 import { intlTakes } from './intl-options'
 import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
@@ -9,8 +9,8 @@ import { isFormState } from './state-paths'
 // build checks with: a bare name from the nearest record that has it, `../` and `this` from one record only.
 
 /**
- * One record of the stack, or an item of an `ArrayField`'s list, which may be any JSON value, and its place among its
- * rows when it is one of a `CardRow`'s or a `RecordsIterator`'s.
+ * One record of the stack, or an item of a `FieldItems`'s list, which may be any JSON value, and its place among its
+ * rows when it is one of a `CardRow`'s or a `RecordRepeater`'s.
  */
 export type ValueFrame = { record: unknown; row?: { index: number; count: number } }
 
@@ -24,6 +24,8 @@ export type ValueScope = {
   params?: Readonly<Record<string, string>>
   form?: Readonly<Record<string, unknown>>
   data?: Readonly<Record<string, unknown>>
+  /** The moment and time zone `@now` and `@local` fill in; the browser's clock and zone without it. */
+  clock?: { now: () => Date; timeZone: string }
   /** State the app holds, by its whole path, such as `@form.valid` or `@action.merge.running` (`state-paths.ts`). */
   state?: (path: string) => unknown
 }
@@ -41,11 +43,19 @@ export const scopeValue = (scope: ValueScope, path: string): unknown => {
     if (parsed.variable === 'root') return scope.root === undefined ? undefined : readRest(scope.root, parsed.names)
     // Its own values only, so a parameter named `constructor` with no value reads none, not the object's
     if (parsed.variable === 'params') return scope.params && Object.hasOwn(scope.params, parsed.names[0]!) ? scope.params[parsed.names[0]!] : undefined
-    if (parsed.variable === 'action' || parsed.variable === 'read' || parsed.variable === 'dialog' || parsed.variable === 'theme' || (parsed.variable === 'form' && isFormState(parsed.names[0]))) return scope.state?.(path)
+    if (parsed.variable === 'action' || parsed.variable === 'read' || parsed.variable === 'reveal' || parsed.variable === 'open' || parsed.variable === 'dialog' || parsed.variable === 'theme' || (parsed.variable === 'form' && isFormState(parsed.names[0]))) return scope.state?.(path)
     if (parsed.variable === 'form' || parsed.variable === 'data') {
       const values = scope[parsed.variable]
       const [name, ...rest] = parsed.names
       return values && Object.hasOwn(values, name!) ? readRest(values[name!], rest) : undefined
+    }
+    if (parsed.variable === 'now') return formatMoment(scope.clock?.now() ?? new Date(), parsed.names[0] as MomentFormat, scope.clock?.timeZone ?? readerTimeZone())
+    if (parsed.variable === 'local') {
+      const [format, ...field] = parsed.names
+      const value = scopeValue(scope, field.join('.'))
+      // A timestamp holds its offset, a date its day alone: the startup check made sure it is one of the two
+      const type = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : 'timestamp'
+      return formatFieldMoment(value, type, format as (typeof localFormats)[number], scope.clock?.timeZone ?? readerTimeZone())
     }
     const row = scope.stack.findLast((frame) => frame.row !== undefined)?.row
     if (!row) return
@@ -78,7 +88,7 @@ const fillObject = (object: Record<string, LayoutValue>, lookup: PathLookup) =>
 const textProps = ['title', 'description', 'empty', 'label', 'recordKey']
 
 /** Props that are filters or conditions, where a quoted `'{{path}}'` is escaped so any text stays one value. */
-export const filterProps = ['filter', 'when', 'working', 'edgeFilter', 'animated', 'dashed', 'dotted']
+export const filterProps = ['filter', 'when', 'working', 'until', 'edgeFilter', 'animated', 'dashed', 'dotted']
 
 const fillValues = (value: LayoutValue, lookup: PathLookup): LayoutValue => {
   if (typeof value === 'string') return fillText(value, (path) => valueText(lookup(path)))

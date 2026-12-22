@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card, ConnectedAccounts, ConnectedApps, DeleteAccount, Devices, Field, Grid, Link, ModalForm, Page, Passkeys, Password, Profile, Progress, RecordCard, RecordCards, RecordRow, Show, Stat, Table, TwoFactor } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { isPageDefinition, page } from './page'
 import { billing } from './testing/billing'
 import type { LayoutNode, LayoutValue } from './node'
@@ -15,6 +15,13 @@ const problems = (tree: LayoutNode) => {
 }
 
 describe('page', () => {
+  it('wants the organization a page works in to be one of the parameters it reads', () => {
+    const organization = { param: 'workspace', notMember: 'Not yours' }
+    expect(problems(Page({ title: 'Plans', organization }))).toEqual(['<Page>: organization: its param is one the page reads, so name it in params too'])
+    expect(problems(Page({ title: 'Plans', params: ['workspace'], organization }))).toEqual([])
+    expect(problems(Page({ title: 'Plans', params: ['workspace'], organization: { param: 'workspace' } as never })).length).toBe(1)
+  })
+
   it('compiles a .tsx layout through @protobase/layout/jsx-runtime into a model', () => {
     const model = billing.toModel()
     expect(isPageDefinition(billing)).toBe(true)
@@ -45,7 +52,7 @@ describe('page', () => {
     expect(problems(tree)).toEqual([
       '<Page> › <Table>: unknown prop "colums"; it takes resource, filter, sort, title, description, actions, columns, button, bulk, limit, display, empty, span, select, parent, parentKey, className',
       '<Page> › <Table>: "limit" must be a positive whole number',
-      '<Page> › <Table>: "resource" is required, or put it inside a ReferenceManyField, ReferenceArrayField or ArrayField to draw that list',
+      '<Page> › <Table>: "resource" is required, or put it inside a RelatedList, LinkedRecords or FieldItems to draw that list',
     ])
   })
 
@@ -135,7 +142,7 @@ describe('page', () => {
 
   it('refuses children on blocks that take none, and unknown blocks', () => {
     const tree: LayoutNode = { type: 'Page', props: { title: 'x' }, children: [{ type: 'Stat', props: { label: 'a', value: 1 }, children: ['b'] }, { type: 'Sparkline', props: {}, children: [] }] }
-    expect(problems(tree)).toEqual(['<Page> › <Stat>: takes no children', "<Page> › <Sparkline>: <Sparkline> is not a block; custom components are declared with component('Sparkline')"])
+    expect(problems(tree)).toEqual(['<Page> › <Stat>: takes no children', "<Page> › <Sparkline>: <Sparkline> is not a block: write a piece of your own as a named tree(), or a visual no block draws as a frame() element"])
   })
 
   it('wants a record around elements that show its fields', () => {
@@ -153,11 +160,11 @@ describe('page', () => {
       ],
     })
     expect(problems(tree)).toEqual([
-      '<Page> › <Field source="a">: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator',
-      '<Page> › <Stat>: with "field" needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator',
-      '<Page> › <Progress>: with a field name needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator',
-      '<Page> › <ModalForm>: in edit mode needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator, or name "resource" and "recordKey"',
-      '<Page> › <Action name="go">: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator, or in a ReferenceManyField or ReferenceArrayField to run on its records, or name "resource"',
+      '<Page> › <Field source="a">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater',
+      '<Page> › <Stat>: with "field" needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater',
+      '<Page> › <Progress>: with a field name needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater',
+      '<Page> › <ModalForm>: in edit mode needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or name "resource" and "recordKey"',
+      '<Page> › <Action name="go">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or in a RelatedList or LinkedRecords to run on its records, or name "resource", or declare it with page(..., { actions })',
     ])
   })
 
@@ -169,7 +176,7 @@ describe('page', () => {
         { type: 'CardRow', props: { resource: 'plans', actions: Action({ name: 'add' }) }, children: [] },
       ],
     })
-    expect(problems(tree)).toEqual(['<Page> › <CardRow resource="plans"> actions={<Action name="add">}: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator, or in a ReferenceManyField or ReferenceArrayField to run on its records, or name "resource"'])
+    expect(problems(tree)).toEqual(['<Page> › <CardRow resource="plans"> actions={<Action name="add">}: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or in a RelatedList or LinkedRecords to run on its records, or name "resource", or declare it with page(..., { actions })'])
   })
 
   it('wants exactly one source for a Stat, and parsable conditions', () => {
@@ -185,13 +192,16 @@ describe('page', () => {
       children: [
         Link({ to: { kind: 'list', resource: 'invoices' }, children: 'Invoices' }),
         Link({ href: 'mailto:billing@example.com' }),
-        Link({ href: '/invoices?filter=x' }),
+        Link({ href: 'invoices?filter=x' }),
+        Link({ href: '//cdn.example/x' }),
         { type: 'Link', props: {}, children: [] },
         { type: 'Link', props: { to: 'invoices' }, children: [] },
       ],
     })
     expect(problems(tree)).toEqual([
-      expect.stringMatching(/^<Page> › <Link>: href "\/invoices\?filter=x" points inside the app; give the link `to` instead/),
+      expect.stringMatching(/^<Page> › <Link>: href "invoices\?filter=x" is neither a URL nor a path on the app's own origin such as \/start; give a page of the app as `to`/),
+      // A site without its scheme, which a link draws as text, as safeFieldUrl does
+      '<Page> › <Link>: href "//cdn.example/x" names another site without its scheme, which a link shows as text; write it whole, such as https://cdn.example/x',
       '<Page> › <Link>: takes exactly one of "to" (an address in the app) and "href" (a link that leaves it)',
       "<Page> › <Link>: \"to\" must be an address, such as { kind: 'list', resource: 'orders' }",
     ])
@@ -218,7 +228,7 @@ describe('page', () => {
 
   it('reports every problem at once, under the page name', () => {
     expect(() => page('broken', Page({ title: 'x', children: [Field({ source: 'a' }), Table({ resource: 'r', limit: 1.5 })] }))).toThrow(
-      'Page "broken" is not a valid layout:\n  - <Page> › <Field source="a">: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator\n  - <Page> › <Table resource="r">: "limit" must be a positive whole number',
+      'Page "broken" is not a valid layout:\n  - <Page> › <Field source="a">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater\n  - <Page> › <Table resource="r">: "limit" must be a positive whole number',
     )
   })
 })

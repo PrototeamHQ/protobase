@@ -15,7 +15,10 @@ import { sseSocket } from './relay/sse-socket'
 import { bridgesClient } from './bridges'
 import type { SocketLike } from './channel-connection'
 import { devicesClient } from './devices'
+import { consentClient } from './consent'
 import { statusClient } from './status'
+import { socketTicket as socketTicketOf } from './socket-ticket'
+import { strongSignInAt as strongSignInAtOf } from './strong-sign-in'
 import { workflowRunTraceClient } from './workflow-trace'
 import { workflowTypesClient } from './workflow-types'
 import { runnerRegistrationClient } from './runner-registration'
@@ -75,6 +78,8 @@ export type InvokeOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** Sent as JSON. */
   body?: unknown
+  /** Sent as it is instead of a JSON `body`, such as a file someone picked, with its type and, for a `File`, its name as `Content-Disposition`. */
+  raw?: Blob
   /** Below the function, such as `/42` for `/api/functions/<name>/42`. */
   path?: string
   query?: Record<string, string>
@@ -190,6 +195,21 @@ export const createClient = (options: ClientOptions = {}) => {
    */
   const generate = async <R extends ResourceRef>(resource: R, key: KeyValue | readonly KeyValue[], action: string): Promise<Stored<RecordOf<R>>> =>
     storedOf(await send({ method: 'POST', path: `${keyPath(resource, key)}:generate`, body: { action } }), origin)
+
+  /**
+   * Runs the record's create action `action` (`a.create`) with the answers to its `inputs`: the server fills the action's
+   * values from the record and makes a record of the action's resource as the caller. Resolves to the record it made.
+   */
+  /**
+   * Runs the record's update action `action` (`a.update`) with the answers to its `inputs`, on the version `etag` names
+   * (`*` for any): the server writes the action's `set` as the caller, `{{@now}}` as the moment it runs. Resolves to the
+   * record as written; a stale `etag` rejects with `PreconditionFailedError`.
+   */
+  const updateFrom = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], action: string, inputs: Record<string, unknown>, etag: string): Promise<Stored<Record<string, unknown>>> =>
+    storedOf(await send({ method: 'POST', path: `${keyPath(resource, key)}:update`, body: { action, inputs }, headers: { 'if-match': etag } }), origin)
+
+  const createFrom = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], action: string, inputs: Record<string, unknown> = {}): Promise<Stored<Record<string, unknown>>> =>
+    storedOf(await send({ method: 'POST', path: `${keyPath(resource, key)}:create`, body: { action, inputs } }), origin)
 
   /** A page of a record's changes, newest first, for a resource with `.history()`; `pageToken` is the previous page's `nextPageToken`. */
   const history = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], { pageSize, pageToken }: { pageSize?: number; pageToken?: string } = {}): Promise<HistoryPage> => {
@@ -360,24 +380,21 @@ export const createClient = (options: ClientOptions = {}) => {
     return { status: 'modified', meta: (await response.json()) as Meta, etag: etagOf(response) }
   }
 
-  /** One namespace of the app's texts, every message in the reader's language, as `useTranslation(ns)` reads them. */
-  const texts = async (namespace: string): Promise<AppTexts> => {
-    const response = await send({ method: 'GET', path: `/meta/texts/${encodeURIComponent(namespace)}`, system: true })
-    return (await response.json()) as AppTexts
-  }
-
   /**
    * Calls one of the app's API functions, `/api/functions/<name>`, with the user's token. Resolves to its answer: parsed
    * JSON, text for `text/*` or no content type, a `Blob` of any other type (a PDF, an image), or `undefined` for a 204.
    * A problem rejects as from any other call.
    */
-  const invoke = async <T = unknown>(name: string, { method, body, path = '', query, headers, cache }: InvokeOptions = {}): Promise<T> => {
+  const invoke = async <T = unknown>(name: string, { method, body, raw, path = '', query, headers, cache }: InvokeOptions = {}): Promise<T> => {
+    const fileName = raw && 'name' in raw && typeof raw.name === 'string' ? raw.name : undefined
+    const rawHeaders = raw && { ...(raw.type && { 'content-type': raw.type }), ...(fileName && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}` }) }
     const response = await send({
-      method: method ?? (body === undefined ? 'GET' : 'POST'),
+      method: method ?? (body === undefined && raw === undefined ? 'GET' : 'POST'),
       path: `/functions/${encodeURIComponent(name)}${path}`,
       query: query ? `?${new URLSearchParams(query)}` : '',
       body,
-      headers,
+      ...(raw && { raw }),
+      headers: { ...rawHeaders, ...headers },
       system: true,
       ...(cache && { cache }),
     })
@@ -472,6 +489,15 @@ export const createClient = (options: ClientOptions = {}) => {
   /** People's own status, and that of those who share an organization with the signed-in person (see `statusClient`). */
   const status = statusClient(send)
 
+  /** A ticket that opens one function's socket as the person, for a frame (see `socketTicket`). */
+  const socketTicket = socketTicketOf(send)
+
+  /** When the person's own sign-in last proved a passkey or a second step (see `strongSignInAt`). */
+  const strongSignInAt = strongSignInAtOf(send)
+
+  /** People's consent choices: the signed-in person's latest, and recording one (see `consentClient`). */
+  const consent = consentClient(send)
+
   /** The app's workflow trigger and step types, each with its input's JSON Schema (see `workflowTypesClient`). */
   const workflowTypes = workflowTypesClient(send)
 
@@ -497,7 +523,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
     (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
 
-  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
+  return { list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, socketTicket, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>

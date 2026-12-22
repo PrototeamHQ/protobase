@@ -1,15 +1,36 @@
-import { flowStepProblems, pruneDialog, type CallerAccess, type DialogModel } from '@protobase/layout'
-import type { ResourceModel, ViewModel } from '@protobase/schema'
+import { callableButtons, flowStepProblems, pruneDialog, type CallerAccess, type DialogModel } from '@protobase/layout'
+import type { FlowStep, ResourceModel, ViewModel } from '@protobase/schema'
+
+// Its fields' change rules without those whose `then` calls a function the caller may not call
+const servedChangeRules = (view: ViewModel, model: ResourceModel | undefined, own: readonly DialogModel[], functions: (name: string) => boolean): ViewModel => {
+  const runs = (then: readonly FlowStep[] | undefined) => then === undefined || (model !== undefined && flowStepProblems(then, model, own, functions).length === 0)
+  if (Object.values(view.fields).every((hints) => (hints.onChange ?? []).every((rule) => runs(rule.then)))) return view
+  const fields = Object.fromEntries(
+    Object.entries(view.fields).map(([name, { onChange, ...hints }]) => {
+      const kept = (onChange ?? []).filter((rule) => runs(rule.then))
+      return [name, { ...hints, ...(kept.length > 0 && { onChange: kept }) }]
+    }),
+  )
+  return { ...view, fields }
+}
 
 /**
  * The view without the flows its caller cannot run: one whose dialog the caller does not get on this resource, whose
  * call names a function they may not call, or whose call body reads an input or function read their dialog was served
- * without. The API refuses the call anyway; the button is left out so it never fails.
+ * without; its dialogs without the buttons whose functions they may not call; and its change rules without those whose
+ * `then` they cannot run. The API refuses the call anyway; the button is left out so it never fails.
  */
-export const withServedFlows = (view: ViewModel, model: ResourceModel | undefined, dialogs: readonly DialogModel[], functions: (name: string) => boolean): ViewModel => {
-  const own = dialogs.filter((dialog) => dialog.resource === view.resource)
-  const runs = view.actions.filter(({ run }) => run?.kind !== 'flow' || (model !== undefined && flowStepProblems(run.steps, model, own, functions).length === 0))
-  return runs.length === view.actions.length ? view : { ...view, actions: runs }
+export const withServedFlows = (whole: ViewModel, model: ResourceModel | undefined, dialogs: readonly DialogModel[], functions: (name: string) => boolean): ViewModel => {
+  const own = dialogs.filter((dialog) => dialog.resource === whole.resource)
+  const view = servedChangeRules(whole, model, own, functions)
+  const served = view.actions.flatMap((action) => {
+    const { run } = action
+    if (run?.kind !== 'flow') return [action]
+    const steps = callableButtons(run.steps, functions)
+    if (model === undefined || flowStepProblems(steps, model, own, functions).length > 0) return []
+    return [steps.every((step, index) => step === run.steps[index]) ? action : { ...action, run: { ...run, steps } }]
+  })
+  return served.length === view.actions.length && served.every((action, index) => action === view.actions[index]) ? view : { ...view, actions: served }
 }
 
 /**

@@ -13,4 +13,6 @@ export type Planned = {
   photos?: RecordPhotos
   /** Whether it came from a page of records' batched read, not the page's plan, so the plan's reads hold no rows inside its rows. */
   batched?: true
+  /** The key the read's answer is kept by. */
+  queryKey?: readonly unknown[]
 }

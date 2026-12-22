@@ -38,7 +38,6 @@ describe('the built shell', () => {
   let chunks: Map<string, Chunk>
   // What index.html's script loads before the app draws, and what @protobase/ui's entry adds for an app with plugins
   let start: Set<string>
-  let withPlugins: Set<string>
 
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-shell-chunks-'))
@@ -46,8 +45,6 @@ describe('the built shell', () => {
     chunks = await readChunks(path.join(dir, 'assets'))
     const html = await readFile(path.join(dir, 'index.html'), 'utf8')
     start = loadedWith([...html.matchAll(/<script type="module"[^>]*src="\/assets\/([^"]+\.js)"/g)].map((match) => match[1]!), chunks)
-    const sharedUi = /"@protobase\/ui":"\/assets\/([^"]+\.js)"/.exec(html)![1]!
-    withPlugins = loadedWith([...start, sharedUi], chunks)
   }, 120_000)
 
   afterAll(() => rm(dir, { recursive: true, force: true }))
@@ -57,16 +54,10 @@ describe('the built shell', () => {
     for (const file of start) if (named(file, 'react') || named(file, 'vendor')) expect(chunks.get(file)!.imports.filter((imported) => !thirdParty(imported))).toEqual([])
   })
 
-  it('adds no chunk but its own entry for the plugins’ @protobase/ui', () => {
-    const added = [...withPlugins].filter((file) => !start.has(file))
-    expect(added).toHaveLength(1)
-    expect(named(added[0]!, 'shared-protobase-ui')).toBe(true)
-  })
-
   it('loads the pages, the libraries only they use and the texts of each language as they are needed', () => {
-    for (const lazy of ['list-page', 'record-page', 'composed-page', 'lib-recharts', 'lib-ajv', 'lib-jsonata', 'lib-zod', 'en', 'nl', 'workflows']) {
+    for (const lazy of ['list-page', 'record-page', 'composed-page', 'lib-recharts', 'lib-ajv', 'lib-jsonata', 'lib-zod', 'lib-pdfjs-dist', 'en', 'nl', 'workflows']) {
       expect([...chunks.keys()].some((file) => named(file, lazy)), lazy).toBe(true)
-      expect([...withPlugins].filter((file) => named(file, lazy)), lazy).toEqual([])
+      expect([...start].filter((file) => named(file, lazy)), lazy).toEqual([])
     }
   })
 
@@ -75,6 +66,19 @@ describe('the built shell', () => {
     const record = loadedWith([[...chunks.keys()].find((file) => named(file, 'record-page'))!], chunks)
     expect([...list].filter((file) => named(file, 'lib-recharts') || named(file, 'lib-ajv'))).toEqual([])
     expect([...record].filter((file) => named(file, 'workflows') || named(file, 'lib-ajv') || named(file, 'lib-jsonata'))).toEqual([])
+  })
+
+  it("opens PDF files and images with viewers of their own chunks, pdf.js's worker and decoders files of the build", async () => {
+    for (const viewer of ['pdf-view', 'image-view', 'markdown-viewer']) {
+      expect([...chunks.keys()].some((file) => named(file, viewer)), viewer).toBe(true)
+      expect([...start].filter((file) => named(file, viewer)), viewer).toEqual([])
+    }
+    const assets = await readdir(path.join(dir, 'assets'))
+    const worker = assets.find((file) => /^pdf\.worker\.min-[\w-]+\.mjs$/.test(file))
+    expect(worker).toBeDefined()
+    const codes = await Promise.all([...chunks.keys()].map((file) => readFile(path.join(dir, 'assets', file), 'utf8')))
+    expect(codes.some((code) => code.includes(worker!))).toBe(true)
+    expect(assets.some((file) => /^openjpeg-[\w-]+\.wasm$/.test(file))).toBe(true)
   })
 
   it('has no chunk of a library that imports a chunk of first-party code, so it changes only with its package', () => {
@@ -119,20 +123,4 @@ describe('the built shell', () => {
     expect(precache).toEqual(expect.arrayContaining(['/index.html', `/assets/${script}`, `/assets/${style}`, '/protobase.theme.css', '/protobase.favicon.svg']))
   })
 
-  it('names the modules it shares with plugins in an import map, ahead of every module, each an entry exporting its names', async () => {
-    const index = await readFile(path.join(dir, 'index.html'), 'utf8')
-    const [, json] = /<script type="importmap">(.*?)<\/script>/.exec(index) ?? []
-    const { imports } = JSON.parse(json!) as { imports: Record<string, string> }
-    expect(Object.keys(imports)).toEqual(['react', 'react/jsx-runtime', 'react-dom', '@protobase/ui'])
-    expect(index.indexOf('type="importmap"')).toBeLessThan(index.indexOf('type="module"'))
-    expect(index.indexOf('type="importmap"')).toBeLessThan(index.indexOf('modulepreload'))
-    const exported = async (url: string) => {
-      const code = await readFile(path.join(dir, url), 'utf8')
-      return (/export\s*\{([^}]*)\}\s*;?\s*$/.exec(code)?.[1] ?? '').split(',').map((item) => item.trim().split(/\s+as\s+/).at(-1))
-    }
-    expect(await exported(imports.react!)).toEqual(expect.arrayContaining(['default', 'useState', 'createContext']))
-    expect(await exported(imports['react/jsx-runtime']!)).toEqual(expect.arrayContaining(['jsx', 'jsxs', 'Fragment']))
-    expect(await exported(imports['react-dom']!)).toEqual(expect.arrayContaining(['createPortal']))
-    expect(await exported(imports['@protobase/ui']!)).toEqual(expect.arrayContaining(['useClient', 'useList', 'defineUi']))
-  })
 })

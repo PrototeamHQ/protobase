@@ -18,6 +18,10 @@ import { mentionable } from '../comments/mentionable'
 import { postComment } from '../comments/post-comment'
 import { readComments } from '../comments/read-comments'
 import { generateField } from '../ai/generate-route'
+import { actionBody } from '../action-body'
+import { runCreateAction } from '../create-action'
+import { runUpdateAction } from '../update-action'
+import { createdLocation } from './created-location'
 import { readRecordCalls, watchRecordCalls } from '../calls/record-calls'
 
 export const recordRoutes = (deps: Deps) => {
@@ -65,6 +69,17 @@ export const recordRoutes = (deps: Deps) => {
     if (c.req.param('key').endsWith(':generate')) {
       const generated = await generateField(deps, entry, c.get('session'), keyFromPath(c, entry, ':generate'), await c.req.json(), c.req.raw.signal)
       return c.json({ ...generated.record, etag: generated.etag }, 200, { ETag: generated.etag })
+    }
+    // POST /{resource}/{key}:create with `{ "action": "<name>", "inputs": { ... } }`: the create action's record, made as the caller
+    if (c.req.param('key').endsWith(':create')) {
+      const created = await runCreateAction(deps, entry, c.get('session'), keyFromPath(c, entry, ':create'), actionBody(await c.req.json(), 'create'))
+      return c.json({ ...created.record, etag: created.etag }, 201, { Location: createdLocation(deps, created.entry, created.record), ETag: created.etag })
+    }
+    // POST /{resource}/{key}:update with `{ "action": "<name>", "inputs": { ... } }` and If-Match: the update action's write, as the caller
+    if (c.req.param('key').endsWith(':update')) {
+      const key = keyFromPath(c, entry, ':update')
+      const updated = await runUpdateAction(deps, entry, c.get('session'), key, actionBody(await c.req.json(), 'update'), c.req.header('if-match') ?? null)
+      return c.json({ ...updated.record, etag: updated.etag }, 200, { ETag: updated.etag })
     }
     if (!c.req.param('key').endsWith(':undelete')) throw notFound('There is no such method')
     const restored = await runWrite(deps, entry, c.get('session'), {

@@ -15,6 +15,12 @@ describe('functionAnswer', () => {
     expect(answer).toEqual({ ok: false, slug: 'name-mismatch', message: 'The name does not match', errors: [{ field: 'name', code: 'name-mismatch', params: { name: 'Shop' }, message: 'Type Shop' }] })
   })
 
+  it("is a plain 422 that names its inputs' messages as an invalid-input problem, each message by its input", async () => {
+    const answer = await functionAnswer('verify', Response.json({ errors: { pin: 'Wrong PIN', phone: 'Unknown number' } }, { status: 422 }))
+    expect(answer).toEqual({ ok: false, slug: 'invalid-input', message: 'Wrong PIN; Unknown number', errors: [{ field: 'pin', message: 'Wrong PIN' }, { field: 'phone', message: 'Unknown number' }] })
+    expect(await functionAnswer('verify', Response.json({ errors: { pin: 3 } }, { status: 422 }))).toMatchObject({ slug: 'status-422', errors: [] })
+  })
+
   it('throws a failure at 500 or above, which the server reports rather than shows', async () => {
     await expect(functionAnswer('send', problem(500, { detail: 'secret stack' }))).rejects.toThrow('The function "send" failed with status 500')
   })

@@ -8,8 +8,12 @@ import { layoutItems } from '@protobase/schema/internal'
 /** The reader's language of the app's translations: the app's fixed one, else the best of theirs, else English or the first. */
 export const textsLanguage = (translations: Translations | undefined, preferred: readonly string[], fixed?: string) => (translations ? readerLanguage(Object.keys(translations.languages), preferred, fixed) : undefined)
 
-/** The block trees of a view's record page, its tabs' too. */
-export const blockTrees = (view: ViewModel) => layoutItems(view.layout).flatMap((item) => (item.kind === 'blocks' ? [item.tree as PageModel['tree']] : []))
+/** The block trees of a view's record page, its tabs' too, its focus tree and its create page's. */
+export const blockTrees = (view: ViewModel) => [
+  ...layoutItems(view.layout).flatMap((item) => (item.kind === 'blocks' ? [item.tree as PageModel['tree']] : [])),
+  ...(view.record && 'tree' in view.record ? [view.record.tree as PageModel['tree']] : []),
+  ...(view.createPage ? [view.createPage as PageModel['tree']] : []),
+]
 
 /**
  * The messages a reader's pages, account page, record pages' blocks and dialogs name, in their language; with a dialog,
@@ -20,12 +24,6 @@ export const readerTexts = (translations: Translations, language: string, pages:
   const errorKeys = dialogs.length > 0 ? Object.keys(messages).filter((key) => key.startsWith('errors.')) : []
   const keys = new Set([...pages.flatMap((page) => transKeys(page.tree)), ...views.flatMap((view) => blockTrees(view).flatMap(transKeys)), ...dialogs.flatMap((dialog) => transKeys(dialog.tree)), ...errorKeys])
   return { locale: language, messages: Object.fromEntries([...keys].flatMap((key) => (Object.hasOwn(messages, key) ? [[key, messages[key]!]] : []))) }
-}
-
-/** Every message of one namespace in a language, which the app's own components read; `undefined` when it has none. */
-export const namespaceTexts = (translations: Translations, language: string, namespace: string): ReaderTexts | undefined => {
-  const own = Object.entries(translations.languages[language] ?? {}).filter(([key]) => inNamespace(namespace, key))
-  return own.length > 0 ? { locale: language, messages: Object.fromEntries(own) } : undefined
 }
 
 /** A page with its title in the reader's language, when the tree's title is a `<Trans>`, so the sidebar names it so too. */
@@ -52,7 +50,7 @@ export const translatedResource = (model: ResourceModel, translations: Translati
 
 /**
  * A view with the labels the app's translations give it in the reader's language, keyed by its resource:
- * `resources.<name>.names.singular` and `.plural`, `.help`, `.fields.<field>.label`, `.help` and `.values.<value>`,
+ * `resources.<name>.names.singular` and `.plural`, `.help`, `.fields.<field>.label`, `.help`, `.iconLabel`, `.values.<value>` and `.descriptions.<value>`,
  * `.layout.<index>.title`, `.help` and `.empty` (a tab's own items under `.layout.<index>.items.<index>`), and `.actions.<action>.label` and `.confirm`. A label the
  * translations leave out stays as the config writes it.
  */
@@ -63,7 +61,9 @@ export const translatedView = (view: ViewModel, translations: Translations, lang
     ...hints,
     ...(hints.label !== undefined && { label: text(`${prefix}.label`, hints.label) }),
     ...(hints.help !== undefined && { help: text(`${prefix}.help`, hints.help) }),
+    ...(hints.iconLabel !== undefined && { iconLabel: text(`${prefix}.iconLabel`, hints.iconLabel) }),
     ...(hints.valueLabels && { valueLabels: Object.fromEntries(Object.entries(hints.valueLabels).map(([value, label]) => [value, text(`${prefix}.values.${value}`, label)])) }),
+    ...(hints.valueDescriptions && { valueDescriptions: Object.fromEntries(Object.entries(hints.valueDescriptions).map(([value, description]) => [value, text(`${prefix}.descriptions.${value}`, description)])) }),
   })
   const item = (prefix: string, shown: LayoutItemModel): LayoutItemModel => {
     const texts = shown as { title?: string; help?: string; empty?: string; items?: LayoutItemModel[] }

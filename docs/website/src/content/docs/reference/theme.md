@@ -3,7 +3,7 @@ title: Theme
 description: protobase.theme.css sets the values of the app's tokens, colors, radius and fonts, for light and dark, and keeps working on every release.
 ---
 
-A project themes its admin app with one file, `protobase.theme.css` at its root, beside `protobase.config.ts`. It sets the values of the app's tokens, the CSS variables every part of the app and every plugin draws with, for light and for dark, and nothing else:
+A project themes its admin app with one file, `protobase.theme.css` at its root, beside `protobase.config.ts`. It sets the values of the app's tokens, the CSS variables every part of the app draws with, for light and for dark, and nothing else:
 
 ```css
 /* protobase.theme.css */
@@ -28,13 +28,13 @@ A project themes its admin app with one file, `protobase.theme.css` at its root,
 
 ## Why values only
 
-A stylesheet that reaches into the app with selectors, `.sidebar a` or `button.primary`, depends on the app's markup, which every release may change; it breaks quietly, and only on the screens it touched. A theme that sets token values depends on nothing but the token names, which are a promise like the [plugin API](/reference/plugins/#how-a-plugin-stays-working):
+A stylesheet that reaches into the app with selectors, `.sidebar a` or `button.primary`, depends on the app's markup, which every release may change; it breaks quietly, and only on the screens it touched. A theme that sets token values depends on nothing but the token names, which are a promise:
 
-- The app reads every color, its radii and its fonts from these tokens, and so do plugins, whose utilities read them too (`bg-primary` is `background-color: var(--primary)`).
+- The app reads every color, its radii and its fonts from these tokens, and so do the classes an app's trees use (`bg-primary` is `background-color: var(--primary)`).
 - Tokens are only added. A token that is renamed keeps its old name as well, so a theme never stops applying.
 - A token the theme leaves out keeps the app's value, and a value the app no longer reads is ignored, so a theme written for one release works on the next with nothing rebuilt.
 
-Changing how one part of the app looks, beyond its tokens, is not a theme's job: replace that part with a [plugin](/reference/plugins/#extension-points) instead, such as a record card or a field type.
+Changing how one part of the app looks, beyond its tokens, is not a theme's job: arrange that part with a tree instead, such as a [card tree](/reference/ui-config/#card-trees) or a [record page tree](/reference/ui-config/#arranging-the-record-page).
 
 ## The file
 
@@ -122,7 +122,7 @@ The list is `packages/ui/src/tokens.css`, and a test fails when one of its token
 
 ## Text size
 
-The app's text follows the reader's text size: every size is in `rem`, so all of it grows with the root size, except the mobile top bar's controls described below. In a browser that is the browser's own text size; in the [iOS app](/guides/mobile-app/) the phone's text size, Dynamic Type included, and in the Android app the phone's font size. The base size is 0.875rem, 14px at a browser's default. A plugin's text follows it too when its sizes are in `rem`, such as Tailwind's `text-xs`, rather than pixels.
+The app's text follows the reader's text size: every size is in `rem`, so all of it grows with the root size, except the mobile top bar's controls described below. In a browser that is the browser's own text size; in the [iOS app](/guides/mobile-app/) the phone's text size, Dynamic Type included, and in the Android app the phone's font size. The base size is 0.875rem, 14px at a browser's default. A tree's text follows it too, as every size class of the shell's stylesheet, such as `text-xs`, is in `rem`.
 
 On a phone the top bar's buttons and icons grow with the text only as far as the screen's width allows, as a native app's bar does, so the menu, back, search and record-menu buttons all fit at the largest accessibility sizes, about three times the default; its text keeps growing and the back button's label shortens with an ellipsis. Its search field grows the same way, so it and its focus ring stay inside the bar. These caps are in pixels and screen width, since a size in `rem` alone would grow past the screen; the bar's spacing is on the spacing scale.
 
@@ -130,10 +130,11 @@ On a phone the top bar's buttons and icons grow with the text only as far as the
 
 ## Logo and favicon
 
-The sidebar's logo is the project's own favicon, or without one the app's initial when it has a name of its own and Protobase's mark when it keeps Protobase's, beside the app's [name](/reference/app-identity/#the-name), with the organization the user works in under it, and the icon alone when the sidebar shows only icons. An app that keeps Protobase's name and has no favicon of its own shows Protobase's wordmark beside the mark. A project draws something else with `shell.logo` in `protobase.ui.tsx`, a component drawn in its place ([Shell slots](/reference/custom-components/#shell-slots)); it draws with these tokens like the rest of the app.
+The sidebar's logo is the project's own favicon, or without one the app's initial when it has a name of its own and Protobase's mark when it keeps Protobase's, beside the app's [name](/reference/app-identity/#the-name), with the organization the user works in under it, and the icon alone when the sidebar shows only icons. An app that keeps Protobase's name and has no favicon of its own shows Protobase's wordmark beside the mark.
 
 The browser tab shows a neutral mark. A project shows its own with a `protobase.favicon.svg` at its root, beside `protobase.theme.css`: the app's `index.html` links `/protobase.favicon.svg`, which `protobase build` writes to the bundle's `public/`, the project's file or the neutral mark without one, and which `protobase dev` serves the same way. An SVG can follow the system's light or dark with a `prefers-color-scheme` media query inside it, as the neutral mark does. PNGs beside it serve the platforms that take no SVG, such as an iPhone's home screen ([App identity](/reference/app-identity/#the-icons)).
 
-## In a plugin
+## In a tree
 
-A plugin's utilities read the same tokens, with Tailwind's default as the fallback where an app sets none: `bg-primary` is `var(--primary)`, `rounded-md` is `var(--radius, 6px)` and `font-sans` is `var(--font, ...)`. So a plugin follows the theme of every app that loads it, without knowing it. Write classes such as `bg-primary`, `text-muted-foreground` and `border-border` rather than fixed colors, and the plugin looks at home in light and dark alike. Text takes the app's base size, 0.875rem, without a class; `text-body` restates it where a parent sets another. Where a plugin needs a value of its own for dark, a `dark:` class such as `dark:bg-muted` follows the theme the user picked, not only their system's.
+A tree's `className` takes only the classes of the shell's own stylesheet (see [The look](/reference/custom-components/#the-look)), and those read the same tokens: `bg-primary` is `var(--primary)`, `rounded-md` reads `--radius` and `font-sans` reads `--font`. So a tree follows the app's theme in light and dark alike. Write classes such as `bg-primary`, `text-muted-foreground` and `border-border` rather than fixed colors. Text takes the app's base size, 0.875rem, without a class.
+

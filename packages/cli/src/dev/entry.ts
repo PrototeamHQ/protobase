@@ -69,8 +69,9 @@ setMissing(process.env, supabaseEnv({
 // With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its sockets are
 // upgraded by run.ts's `apiWebSockets`.
 const reporter = await projectErrorReporter(config, process.env, appFilesIn(projectDir))
-// The plugins come from Vite here, not a bundle; the icons are the project's files, which the dev server answers.
-const ui = { plugins: [], fieldTypes: {}, icons: projectIcons(projectDir) }
+// The icons are the project's files, which the dev server answers, and so are the frames' pages, built as they are
+// asked for.
+const ui = { icons: projectIcons(projectDir) }
 const { admin, jobs } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket)
 
 // The project's jobs and the delivery of its events, run in this server unless `--no-jobs` turned them off, on the jobs

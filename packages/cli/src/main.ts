@@ -133,10 +133,10 @@ devServerOptions(program.command('dev').description('Serve the admin app and API
 
 program
   .command('build')
-  .description('Build the deploy bundle of the project in the current directory: its config module, the admin app with the project\'s UI as a plugin, and the manifest')
+  .description('Build the deploy bundle of the project in the current directory: its config module, the admin app and the manifest')
   .option('--out <dir>', 'output folder', 'dist')
   .option('--bun', "have Bun's bundler write the config module, for a bundle only Bun serves (needs bun on PATH)", false)
-  .option('--extend <dir>', 'merge the protobase.config.ts and protobase.ui.tsx in this folder before the project\'s, repeatable', collect, [])
+  .option('--extend <dir>', 'merge the protobase.config.ts in this folder before the project\'s, repeatable', collect, [])
   .option('--source-maps', 'end each script with a //# debugId= comment and write its source map, carrying the same id, beside it', false)
   .option('--strict', 'fail on what it otherwise warns of in the pages, such as a name a nearer record shadows', false)
   .action(async (opts) => {
@@ -152,8 +152,7 @@ program
     const onWarning = (message: string) => process.stderr.write(`warning: ${message}\n`)
     const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env) })
     const packages = manifest.nodeModules ? `, ${manifest.nodeModules}/` : ''
-    const plugins = manifest.plugins.length > 0 ? ` with plugins ${manifest.plugins.map((plugin) => plugin.name).join(', ')}` : ''
-    out(`built ${opts.out}: ${manifest.server}${packages}, ${manifest.public}/${plugins} and ${manifestFile} (api ${manifest.api.join(', ')})\n`)
+    out(`built ${opts.out}: ${manifest.server}${packages}, ${manifest.public}/ and ${manifestFile} (api ${manifest.api.join(', ')})\n`)
   })
 
 program
@@ -178,22 +177,6 @@ program
   })
 
 program
-  .command('build-plugin')
-  .description('Build a plugin the admin app loads at runtime: its protobase.ui.tsx as one ES module, its stylesheet and plugin.json')
-  .argument('[dir]', 'the plugin folder, holding protobase.ui.tsx', '.')
-  .option('--out <dir>', 'output folder (default: dist in the plugin folder)')
-  .option('--name <name>', "the plugin's name (default: its package.json name)")
-  .option('--source-maps', 'end each script with a //# debugId= comment and write its source map, carrying the same id, beside it', false)
-  .action(async (dir: string, opts) => {
-    const pluginDir = path.resolve(dir)
-    const outDir = path.resolve(opts.out ?? path.join(dir, 'dist'))
-    const { buildPlugin, pluginManifestFile } = await import('./build/plugin-build')
-    const manifest = await buildPlugin({ pluginDir, outDir, sourceMaps: opts.sourceMaps, ...(opts.name && { name: opts.name }) })
-    const shown = path.relative(process.cwd(), outDir)
-    out(`built ${shown.startsWith('..') ? outDir : shown || '.'}: ${pluginManifestFile}, ${manifest.entry} and ${manifest.css} (${manifest.name}, plugin API ${manifest.api}${manifest.protobase ? `, Protobase ${manifest.protobase}` : ''})\n`)
-  })
-
-program
   .command('build-shell', { hidden: true })
   .description("Build the admin app every bundle shares, as @protobase/ui's package and the protobase image ship it")
   .argument('<out>', 'output folder')
@@ -201,7 +184,7 @@ program
   .action(async (outDir: string, opts) => {
     const { buildShell } = await import('./build/shell')
     const shell = await buildShell(path.resolve(outDir), opts.sourceMaps && path.resolve(opts.sourceMaps))
-    out(`built ${outDir}: the shell of Protobase ${shell.protobase} (plugin API ${shell.pluginApi})\n`)
+    out(`built ${outDir}: the shell of Protobase ${shell.protobase}\n`)
   })
 
 program

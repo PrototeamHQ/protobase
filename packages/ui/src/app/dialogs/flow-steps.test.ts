@@ -7,14 +7,25 @@ describe('flowParts', () => {
     expect(flowParts(steps)).toEqual({
       lead: [{ call: 'a' }],
       parts: [
-        { dialog: 'one', calls: [{ call: 'b' }, { call: 'c' }] },
-        { dialog: 'two', calls: [{ call: 'd' }] },
+        { dialog: 'one', calls: [{ call: 'b' }, { call: 'c' }], buttons: [] },
+        { dialog: 'two', calls: [{ call: 'd' }], buttons: [] },
       ],
     })
   })
 
+  it("gives each dialog the buttons beside its own, apart from the calls its own button runs", () => {
+    const test = { label: 'Send test email', calls: [{ call: 'test-mail' }] }
+    expect(flowParts([{ dialog: 'mail', buttons: [test] }, { call: 'set-mail' }]).parts).toEqual([{ dialog: 'mail', calls: [{ call: 'set-mail' }], buttons: [test] }])
+  })
+
   it('runs a flow without a dialog as leading calls alone', () => {
     expect(flowParts([{ call: 'a' }, { call: 'b' }])).toEqual({ lead: [{ call: 'a' }, { call: 'b' }], parts: [] })
+  })
+
+  it('ends with its go step, after the calls of the last dialog or the leading calls', () => {
+    const go = { go: '{{@data.signin.url}}', newTab: true }
+    expect(flowParts([{ dialog: 'one' }, { call: 'a', name: 'signin' }, go])).toEqual({ lead: [], parts: [{ dialog: 'one', calls: [{ call: 'a', name: 'signin' }], buttons: [] }], go })
+    expect(flowParts([{ call: 'a', name: 'signin' }, go])).toEqual({ lead: [{ call: 'a', name: 'signin' }], parts: [], go })
   })
 })
 

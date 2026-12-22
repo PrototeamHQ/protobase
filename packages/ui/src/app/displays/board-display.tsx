@@ -1,16 +1,15 @@
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type Announcements, type DragEndEvent, type DragStartEvent, type Over } from '@dnd-kit/core'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { listHandOrder } from '../hand-order/hand-order'
 import { usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { BoardColumnView } from './board-column'
 import { columnsAllowed } from './board-allowed'
-import { Problem } from '../pages/problem'
-import { useProjectUi } from '../pages/project-ui'
 import { boardCard, boardColumns, boardRank, type BoardColumn, type BoardDisplayModel } from './board-columns'
 import { cardCoordinates, collision, columnId } from './board-dnd'
 import type { BoardPlace } from './board-place'
+import { callsDrop } from './board-drop'
 import { boardSet, boardTakes, readsSet } from './board-takes'
 import type { ListDisplayRow } from './list-displays'
 import { RecordCard } from './record-card'
@@ -53,10 +52,8 @@ export const BoardDisplay = ({ model, view, display, fields, filter, orderBy, li
   const columns = columnsAllowed(filter, display.by, every)
   const card = boardCard(model, view, display)
   const permissions = usePermissions(model.name)
-  const { boardDrops } = useProjectUi()
   const drag = view?.list?.drag
-  const dropName = typeof drag?.board === 'string' ? drag.board : undefined
-  const drop = dropName === undefined ? undefined : boardDrops?.[dropName]
+  const drop = useMemo(() => (typeof drag?.board === 'object' && 'calls' in drag.board ? callsDrop(drag.board) : undefined), [drag?.board])
   const set = boardSet(drag?.board, display.by)
   const columnTakes = boardTakes(model, display.by, drag?.board, drop)
   const takes = (value: string | null) => can(permissions, 'update') && columnTakes(value)
@@ -79,8 +76,6 @@ export const BoardDisplay = ({ model, view, display, fields, filter, orderBy, li
     // Enter opens the card's record, so only Space picks a card up
     useSensor(KeyboardSensor, { keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] }, coordinateGetter: cardCoordinates }),
   )
-  if (dropName !== undefined && !drop) return <Problem>{text.rich('noDrop', { drop: dropName })}</Problem>
-
   const columnOf = (id: unknown) => columns.find((column) => columnId(column.value) === id)
   const valueOf = (row: ListDisplayRow) => (row.record[display.by] ?? null) as string | null
   const crosses = (row: ListDisplayRow, to: BoardColumn) => takes(valueOf(row)) && takes(to.value)

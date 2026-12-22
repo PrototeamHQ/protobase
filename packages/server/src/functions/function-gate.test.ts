@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defineRoles } from '@protobase/schema'
 import type { Session } from '../types'
-import { functionGate, shownGate } from './function-gate'
+import { functionGate, requireCaller, shownGate } from './function-gate'
 
 const roles = defineRoles<'vms' | 'console'>({
   admin: ['*'],
@@ -53,5 +53,27 @@ describe('shownGate', () => {
 
   it('shows a signed-in caller what the gate admits', () => {
     expect(allowed(shownGate(functionGate('map', { roles: ['operator'] }, { roles }), { roles: ['operator'] }))).toEqual(['operator'])
+  })
+})
+
+describe('requireCaller', () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000)
+  const signedIn = (strong: Date | undefined, more: Partial<Session> = {}): Session => ({ user: { id: 1, roles: ['admin'] }, signIn: { staff: false, strongAt: async () => strong }, ...more })
+  const gate = functionGate('rotate', {}, {})
+  const code = (promise: Promise<void>) => promise.then(() => 'called', (problem: { slug?: string; extras?: { minutes?: number } }) => `${problem.slug}:${problem.extras?.minutes}`)
+
+  it('lets in a strongSignIn function a caller whose sign-in proved a passkey or second step recently enough', async () => {
+    expect(await code(requireCaller('rotate', gate, { strongSignIn: true }, signedIn(minutesAgo(5))))).toBe('called')
+    expect(await code(requireCaller('rotate', gate, { strongSignIn: { minutes: 30 } }, signedIn(minutesAgo(20))))).toBe('called')
+  })
+
+  it('refuses it to one whose strong sign-in is older, missing, or no sign-in of their own, with the minutes it needs', async () => {
+    expect(await code(requireCaller('rotate', gate, { strongSignIn: true }, signedIn(minutesAgo(20))))).toBe('strong-sign-in-required:15')
+    expect(await code(requireCaller('rotate', gate, { strongSignIn: { minutes: 5 } }, signedIn(undefined)))).toBe('strong-sign-in-required:5')
+    expect(await code(requireCaller('rotate', gate, { strongSignIn: true }, signedIn(minutesAgo(1), { client: { id: 'mcp', scopes: [] } })))).toBe('strong-sign-in-required:15')
+  })
+
+  it('asks nothing more of a function without it', async () => {
+    expect(await code(requireCaller('rotate', gate, {}, signedIn(undefined)))).toBe('called')
   })
 })

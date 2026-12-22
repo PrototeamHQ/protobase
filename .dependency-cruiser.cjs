@@ -61,10 +61,10 @@ module.exports = {
     },
     {
       name: 'ui-browser-only',
-      comment: '@protobase/ui imports only schema, layout, client and workflows, whose check the editor runs: never query, server or cli.',
+      comment: '@protobase/ui imports only schema, layout, client, workflows and frame (the frame protocol, browser-only and without dependencies), whose check the editor runs: never query, server or cli.',
       severity: 'error',
       from: { path: '^packages/ui/' },
-      to: { path: '^packages/', pathNot: '^packages/(ui|schema|layout|client|workflows)/' },
+      to: { path: '^packages/', pathNot: '^packages/(ui|schema|layout|client|workflows|frame)/' },
     },
     {
       name: 'server-imports',

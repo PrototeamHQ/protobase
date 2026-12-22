@@ -26,4 +26,10 @@ describe('actionLink', () => {
   it('refuses a link whose record has no URL, which is never shown', () => {
     expect(() => actionLink({ kind: 'link', href: '{{website}}' }, { website: null }, addresses())).toThrow()
   })
+
+  it('leaves an address of the app that loads its page in full to the browser', () => {
+    const app = addresses()
+    const link = actionLink({ kind: 'link', to: { kind: 'page', page: 'add-user', params: { app: '{{id}}' } } }, { id: 7 }, app, true)
+    expect(link).toEqual({ href: `/base${appPath({ kind: 'page', page: 'add-user', params: { app: '7' } })}` })
+  })
 })

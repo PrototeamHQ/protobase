@@ -92,13 +92,13 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     expect(token).toBeTruthy()
   })
 
-  it("serves /api/meta to the token, naming the plugin of the bundle's own UI, and refuses everyone else", async () => {
+  it("serves /api/meta to the token, naming no plugins, as a bundle ships no client code, and refuses everyone else", async () => {
     const meta = await fetch(`${base}/api/meta`, { headers: { authorization: `Bearer ${token}` } })
     expect(meta.status).toBe(200)
     expect(meta.headers.get('x-meta-version')).toBeTruthy()
     const body = await meta.json()
     expect(body.resources).toBeDefined()
-    expect(body.plugins).toEqual([{ url: '/plugins/app/plugin.json' }])
+    expect(body).not.toHaveProperty('plugins')
     expect((await fetch(`${base}/api/meta`)).status).toBe(401)
   })
 

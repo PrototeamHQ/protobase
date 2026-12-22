@@ -113,9 +113,33 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
         ...(body.mcp && { mcp: { url: body.mcp.url } }),
         ...(body.personalAccessTokens && { personalAccessTokens: true }),
         ...(body.personalMail && body.personalMail.length > 0 && { personalMail: body.personalMail }),
-        ...(body.plugins && body.plugins.length > 0 && { plugins: body.plugins }),
         ...(isLocale(body.locale) && { locale: body.locale }),
+        ...(body.signIn && { signIn: body.signIn }),
       }
+    },
+
+    /**
+     * Trades a one-time code from the page's address with the function at `path` that the status's `signIn.redeem` names,
+     * without a session: posts `{ code, path: at }`, `at` the page it was opened on without the code, and resolves to
+     * where the function's answer says to go next, its `url`; rejects with `AuthError` when it refuses the code.
+     */
+    redeem: async (path: string, code: string, at: string): Promise<string> => {
+      const response = await doFetch(`${origin}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, path: at }) })
+      if (!response.ok) throw new AuthError('The link could not be used', response.status)
+      const body = (await response.json()) as { url?: unknown }
+      if (typeof body.url !== 'string') throw new AuthError('The link was used, but the app said nowhere to go', response.status)
+      return body.url
+    },
+
+    /**
+     * Reads a public function the status's `signIn.data` names, at `path` with `query`, without a session, for the
+     * sign-in page's notices to decide on; resolves to its JSON answer, rejects with `AuthError` when it fails.
+     */
+    readPublic: async (path: string, query: Record<string, string> = {}): Promise<unknown> => {
+      const search = new URLSearchParams(query).toString()
+      const response = await doFetch(`${origin}${path}${search ? `?${search}` : ''}`, { headers: { accept: 'application/json' } })
+      if (!response.ok) throw new AuthError('The sign-in page could not read what it shows', response.status)
+      return response.json()
     },
 
     /** The signed-in user from the session cookie, or `undefined`. */

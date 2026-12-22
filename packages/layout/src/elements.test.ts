@@ -48,6 +48,17 @@ describe('plain elements', () => {
     expect(problems(Page({ title: 'x', children: Text({ children: Text({ children: 'a' }) }) }))).toEqual(['<Page> › <Text>: holds text, <Link>s, <Text as="span">s and field components such as <TextField> only; put other elements beside it in a <Row> or <Column>'])
   })
 
+  it('give a Link an href a record holds, and a logo that is a picture of the web or of the app', () => {
+    expect(problems(Page({ title: 'x', children: [Link({ href: '{{website}}', logo: '/logos/site.svg', children: 'Site' }), Link({ href: 'https://example.com/{{slug}}', logo: 'https://example.com/logo.png', children: 'Page' })] }))).toEqual([])
+    expect(problems(Page({ title: 'x', children: Link({ href: 'https://example.com', logo: 'logo.png', children: 'Site' }) }))).toEqual(['<Page> › <Link>: "logo" must be an https: URL or a path on the app\'s own origin, such as /logo.svg'])
+  })
+
+  it('give a Text and a Link a tooltip, only text', () => {
+    expect(problems(Page({ title: 'x', children: [Text({ title: 'Test cards only', children: 'Test payments' }), Link({ href: 'https://example.com', title: 'Pro, 20 a month', children: 'Upgrade' })] }))).toEqual([])
+    const tree: LayoutNode = { type: 'Page', props: { title: 'x' }, children: [{ type: 'Text', props: { title: 3 }, children: ['a'] }] }
+    expect(problems(tree)).toEqual(['<Page> › <Text>: "title" must be text'])
+  })
+
   it('refuse a link inside a link, through a Text span too, naming where the inner one is', () => {
     const tree = Page({
       title: 'x',
@@ -77,7 +88,7 @@ describe('plain elements', () => {
     const tree = Page({ title: 'x', children: [Text({ children: [Box({})] }), { type: 'Text', props: { as: 'div' }, children: ['a'] }] })
     expect(problems(tree)).toEqual([
       '<Page> › <Text>: holds text, <Link>s, <Text as="span">s and field components such as <TextField> only; put other elements beside it in a <Row> or <Column>',
-      '<Page> › <Text>: "as" must be p, span, strong, em, h1, h2, h3, h4',
+      '<Page> › <Text>: "as" must be p, span, strong, em, h1, h2, h3, h4, pre',
     ])
   })
 })

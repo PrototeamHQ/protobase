@@ -100,7 +100,7 @@ const ModalFormDialog = ({ model, record, mode, label, title, fields, values, on
                 value={isChosen(value) ? value.key : value}
                 stored={record?.record[name]}
                 relationLabel={isChosen(value) ? value.label : undefined}
-                relationPicker={target ? { target, view: views[target.name] } : undefined}
+                relationPicker={target ? { target, view: views[target.name], form: (other) => draft[other] } : undefined}
                 invalid={Boolean(errors[name])}
                 resource={model.name}
                 onChange={(next) => {

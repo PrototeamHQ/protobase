@@ -42,7 +42,7 @@ export const firstRecordQuery = (client: Client, model: ResourceModel, { filter 
       return { ...scopeOf(model, stored.record), etag: stored.etag, permissions: stored.permissions }
     }
     const page = await client.list(model.name, { filter: filter || undefined, orderBy: sort || undefined, pageSize: 1 })
-    return page.items[0] ? scopeOf(model, page.items[0]) : null
+    return page.items[0] ? { ...scopeOf(model, page.items[0]), queryKey: keys.firstRecord(model.name, filter, sort) } : null
   },
 })
 
@@ -63,8 +63,21 @@ export const useListPage = (model: ResourceModel, { enabled = true, ...request }
 export const plannedRecord = (model: ResourceModel, planned: Planned): { isPending: boolean; error: Error | null; data: LayoutRecord | null | undefined } => ({
   isPending: planned.isPending,
   error: planned.error,
-  data: planned.rows[0] ? { ...scopeOf(model, planned.rows[0]), planned: planned.batched ? ('batch' as const) : true } : planned.isPending ? undefined : null,
+  data: planned.rows[0] ? { ...scopeOf(model, planned.rows[0]), planned: planned.batched ? ('batch' as const) : true, ...(planned.queryKey && { queryKey: planned.queryKey }) } : planned.isPending ? undefined : null,
 })
+
+// The reads of records and of functions a page draws from, by the first part of their keys: not `/meta`, the session or texts
+const dataReads = new Set(['plan', 'batches', 'function', 'list', 'page', 'first-page', 'first-record', 'record', 'record-preview', 'count', 'aggregate', 'series', 'histogram', 'map', 'facets', 'labels', 'related-label', 'title-row', 'picked-labels', 'path-value', 'image'])
+
+/**
+ * Refetches every read of records and functions the page draws now, whatever it reads, after a flow ended: its
+ * planned reads, its function reads, its related lists and what the shell shows, so nothing on it stays as it was
+ * before the flow's calls. Reads of pages no longer shown refetch when they draw again.
+ */
+export const useRefreshPage = () => {
+  const queryClient = useQueryClient()
+  return useCallback(() => queryClient.invalidateQueries({ type: 'active', predicate: (query) => dataReads.has(query.queryKey[0] as string) }), [queryClient])
+}
 
 /** Refetches everything shown of the resources after a write: lists, counts, records, labels and the page's planned reads. */
 export const useRefreshResource = () => {

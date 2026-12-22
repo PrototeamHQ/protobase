@@ -1,7 +1,7 @@
-import { conditionReadable, resolveFieldPath } from '@protobase/layout'
+import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
-import type { RecordPageModel, ActionInputModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, CustomSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
-import { addressErrors, bodyPaths, parseTemplatePath, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
+import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, FlowStep, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
+import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, templatePlaceholders, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
 import { pruneThreadSection } from './view-conversation'
@@ -14,6 +14,10 @@ import { searchesOfFor } from './view-saved-search'
 import { actionWhenFields } from './view-action-when'
 
 type Of<U, K extends string> = Extract<U, { kind: K }>
+
+// Where a view's links, go steps and rules may lead the caller: the resources whose view opens a create page for them,
+// and the pages their roles give them, whose names go unchecked without them
+type Leads = { createPages: ReadonlySet<string>; pages?: ReadonlySet<string> }
 
 // Columns narrow to what the caller can read; a section whose resources, fields, filter or sort they cannot use goes.
 // An `open` the caller cannot use goes; the rows then open their own records. So does a `button` choice they cannot follow, and
@@ -109,7 +113,6 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             flags: s.list(s.field),
             // Names related columns, which `tidyList` narrows
             dots: s.data,
-            card: s.data,
             // Pruned for each caller as the rest of their /meta is built (`withCardTrees`)
             cardTree: s.data,
             photos: s.map<CardPhotosModel>((photos) => (cardPhotosErrors(photos, resource, models).length === 0 ? photos : undefined)),
@@ -140,10 +143,8 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
           ),
           calendar: s.object<Of<ListDisplayModel, 'calendar'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, start: s.field, end: s.field, title: s.field }, { requires: ['start'] }),
           timeline: s.object<Of<ListDisplayModel, 'timeline'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, start: s.field, end: s.field, group: s.field, title: s.field }, { requires: ['start'] }),
-          custom: s.object<Of<ListDisplayModel, 'custom'>>(
-            { kind: s.data, name: s.data, label: s.data, icon: s.data, component: s.data, fields: s.list(s.field), props: s.refs },
-            { requires: ['props'] },
-          ),
+          // The caller gets the rows of the fields they may read, as a frame does
+          frame: s.object<Of<ListDisplayModel, 'frame'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, frame: s.data, fields: s.list(s.field) }),
         }),
       ),
       filter: s.data,
@@ -175,8 +176,55 @@ const sectionFields = (model: ResourceModel, writeOnly: ReadonlySet<string>) =>
 const readableLinkText = (model: ResourceModel, { linkText, ...hints }: FieldViewModel): FieldViewModel =>
   linkText === undefined || textPlaceholders(linkText).some((name) => !Object.hasOwn(model.fields, name)) ? hints : { ...hints, linkText }
 
-const fieldHints = (model: ResourceModel, writeOnly: ReadonlySet<string>) =>
-  s.map<Record<string, FieldViewModel>>((hints) => Object.fromEntries(Object.entries(hints).filter(([name]) => formFields(model, writeOnly)(name)).map(([name, hint]) => [name, readableLinkText(model, hint)])))
+// The fields an order names, such as `is_default desc, name`
+const orderFields = (orderBy: string) => orderBy.split(',').map((part) => part.trim().split(/\s+/)[0]!).filter((name) => name !== '')
+
+// A relation's choices show in their detail line only the fields the caller may read of the records offered, and none
+// when they may read none; a filter or an order that names a field they cannot read goes, as the read would refuse it
+const readableChoices = (model: ResourceModel, models: Record<string, ResourceModel>, name: string, writeOnly: ReadonlySet<string>, { choices, ...hints }: FieldViewModel): FieldViewModel => {
+  if (!choices) return hints
+  const { detail, filter, orderBy, ...rest } = choices
+  const target = models[model.fields[name]?.relation?.resource ?? '']
+  const readable = (detail ?? []).filter((shown) => target !== undefined && Object.hasOwn(target.fields, shown))
+  // A filter that reads a field the caller may not read of the records offered, or one their form does not hold, is not
+  // theirs to have: they are offered none, never every record
+  const formSlots = filter === undefined ? [] : templatePlaceholders(filter).flatMap((path) => (path.startsWith('@form.') ? [path.split('.')[1]!] : []))
+  const filters = filter !== undefined && target !== undefined && sampledFilterErrors(target, filter).length === 0 && formSlots.every(formFields(model, writeOnly))
+  const orders = orderBy !== undefined && target !== undefined && orderFields(orderBy).every((field) => Object.hasOwn(target.fields, field))
+  return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }), ...(filters && { filter }), ...(filter !== undefined && !filters && { unavailable: true as const }), ...(orders && { orderBy }) } }
+}
+
+// A file's siblings come only through the relations the caller may read
+const readableSiblings = (model: ResourceModel, { siblings, ...hints }: FieldViewModel): FieldViewModel => {
+  const kept = (siblings ?? []).filter((field) => Object.hasOwn(model.fields, field))
+  return { ...hints, ...(kept.length > 0 && { siblings: kept }) }
+}
+
+// A change rule whose condition or fields the caller cannot read goes, and one whose calls read a field they cannot,
+// leaving them the plain change it would ask about. A go step they cannot follow goes alone: what the rule asks first and
+// calls is still theirs.
+const keptChangeRules = (model: ResourceModel, models: Record<string, ResourceModel>, leads: Leads, { onChange, ...hints }: FieldViewModel): FieldViewModel => {
+  if (!onChange) return hints
+  const kept = onChange.flatMap(({ then, ...rule }) => {
+    const readable =
+      (rule.when === undefined || rootedConditionProblems(rule.when, model.name, rule.root, models).length === 0) &&
+      (rule.fields ?? []).every((name) => Object.hasOwn(model.fields, name)) &&
+      flowReadable((then ?? []).filter((step) => !('go' in step)), model, models, leads)
+    if (!readable) return []
+    const steps = then?.filter((step) => !('go' in step) || flowReadable([step], model, models, leads))
+    return [{ ...rule, ...(steps && steps.length > 0 && { then: steps }) }]
+  })
+  return { ...hints, ...(kept.length > 0 && { onChange: kept }) }
+}
+
+const fieldHints = (model: ResourceModel, models: Record<string, ResourceModel>, writeOnly: ReadonlySet<string>, leads: Leads) =>
+  s.map<Record<string, FieldViewModel>>((hints) =>
+    Object.fromEntries(
+      Object.entries(hints)
+        .filter(([name]) => formFields(model, writeOnly)(name))
+        .map(([name, hint]) => [name, keptChangeRules(model, models, leads, readableSiblings(model, readableChoices(model, models, name, writeOnly, readableLinkText(model, hint))))]),
+    ),
+  )
 
 // A composer creates its messages, so it needs the caller to create them with both its fields, not only update them.
 // Startup checked its fields against the full models; the caller need not read them, as a write-only text is still sent.
@@ -211,22 +259,19 @@ const layoutShape = (resource: string, model: ResourceModel, models: Record<stri
     composer: s.map<ComposerSectionModel>((item) => (creates(item, creatable) ? item : undefined)),
     // A block tree is pruned and planned as a composed page's once the caller's actions are known (`withRecordBlocks`)
     blocks: s.data,
-    // A custom section falls back to any main-column item, another custom section included, so its shape, set below, holds these cases, itself included.
-    // A fallback the caller can see none of stays, empty, so the client still draws nothing in the component's place.
-    custom: s.data,
   }
-  main.custom = s.object<CustomSectionModel>({ kind: s.data, component: s.data, title: s.data, sidebar: s.data, when: s.data, props: s.refs, fallback: s.list(s.oneOf<CustomFallbackItemModel>(main)) }, { requires: ['props'] })
   return s.oneOf<LayoutItemModel>({
     ...main,
     sidebar: s.object<Of<LayoutItemModel, 'sidebar'>>({ kind: s.data, fields: s.list(s.field, { nonEmpty: true }), when }, { requires: ['fields', 'when'] }),
-    tab: s.object<TabModel>({ kind: s.data, title: s.data, items: s.list(s.oneOf<TabItemModel>(main), { nonEmpty: true }) }, { requires: ['items'] }),
+    // A tab whose record condition names what the caller cannot see goes, as a section does
+    tab: s.object<TabModel>({ kind: s.data, title: s.data, items: s.list(s.oneOf<TabItemModel>(main), { nonEmpty: true }), when, param: s.data, value: s.data, gone: s.data }, { requires: ['items', 'when'] }),
   })
 }
 
 // A link goes when it reads a hidden field, or leads to a resource or field the caller cannot see.
-const linkShape = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>) =>
+const linkShape = (model: ResourceModel, models: Record<string, ResourceModel>, leads: Leads) =>
   s.map<Of<ActionRun, 'link'>>((run) => {
-    const followable = 'to' in run ? addressErrors(run.to, { models, source: model, createPages }).length === 0 : hrefPlaceholders(run.href).every((name) => Object.hasOwn(model.fields, name))
+    const followable = 'to' in run ? addressErrors(run.to, { models, source: model, ...leads }).length === 0 : hrefPlaceholders(run.href).every((name) => Object.hasOwn(model.fields, name))
     return followable ? run : undefined
   })
 
@@ -238,15 +283,27 @@ const aiShape = (model: ResourceModel) =>
     return readable ? { kind: 'ai', writes: run.writes } : undefined
   })
 
-// A flow goes when a call's body reads a field of the record the caller cannot read; whether they may call its
-// functions and open its dialogs `/meta` decides once it knows both.
-const flowShape = (model: ResourceModel) =>
-  s.map<Of<ActionRun, 'flow'>>((run) => {
-    const fields = run.steps.flatMap((step) => ('call' in step ? bodyPaths(step.body) : [])).flatMap((path) => {
-      const parsed = parseTemplatePath(path)
-      return parsed?.kind === 'context' ? parsed.names.slice(0, 1) : parsed?.kind === 'data' && parsed.variable === 'root' ? parsed.names.slice(0, 1) : []
-    })
-    return fields.every((name) => Object.hasOwn(model.fields, name)) ? run : undefined
+// A flow goes when a call's body or its go step reads a field of the record the caller cannot read, or its go step leads
+// to a resource or page the caller cannot see; whether they may call its functions and open its dialogs `/meta` decides
+// once it knows both.
+const flowReadable = (steps: readonly FlowStep[], model: ResourceModel, models: Record<string, ResourceModel>, leads: Leads) => {
+  const fields = steps.flatMap(stepPaths).flatMap((path) => {
+    const parsed = parseTemplatePath(path)
+    return parsed?.kind === 'context' ? parsed.names.slice(0, 1) : parsed?.kind === 'data' && parsed.variable === 'root' ? parsed.names.slice(0, 1) : []
+  })
+  const goes = steps.every((step) => !('go' in step) || typeof step.go === 'string' || addressErrors(step.go, { models, ...leads, placeholderError: () => undefined }).length === 0)
+  return goes && fields.every((name) => Object.hasOwn(model.fields, name))
+}
+
+const flowShape = (model: ResourceModel, models: Record<string, ResourceModel>, leads: Leads) => s.map<Of<ActionRun, 'flow'>>((run) => (flowReadable(run.steps, model, models, leads) ? run : undefined))
+
+// A create goes when the caller cannot read a field of the record its values read, or may not create a record of its
+// resource with every field it sets; the API would refuse it.
+const createShape = (model: ResourceModel, creatable: Readonly<Record<string, readonly string[]>>) =>
+  s.map<Of<ActionRun, 'create'>>((run) => {
+    const readable = createValueFields(run.values).every((name) => Object.hasOwn(model.fields, name))
+    const writable = creatable[run.resource] !== undefined && Object.keys(run.values).every((name) => creatable[run.resource]!.includes(name))
+    return readable && writable ? run : undefined
   })
 
 // An action whose choice picks records of a resource the caller cannot read goes, and so does one whose checklist reads its
@@ -259,13 +316,15 @@ const inputsShape = (model: ResourceModel, models: Record<string, ResourceModel>
 // An action whose condition reads a field the caller cannot read goes: the app could not tell where it applies.
 const actionWhenShape = (model: ResourceModel) => s.map<string>((when) => (actionWhenFields(when).every((name) => Object.hasOwn(model.fields, name)) ? when : undefined))
 
-const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>) =>
+const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>, leads: Leads, creatable: Readonly<Record<string, readonly string[]>>) =>
   s.object<ActionModel>(
     {
       name: s.data,
       label: s.data,
       icon: s.data,
       confirm: s.data,
+      // One the caller cannot read the fields of goes, so its question is always asked
+      confirmWhen: actionWhenShape(model),
       bulk: s.data,
       when: actionWhenShape(model),
       otherwise: s.data,
@@ -273,15 +332,20 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
       variant: s.data,
       run: s.oneOf<ActionRun>({
         update: s.object<Of<ActionRun, 'update'>>({ kind: s.data, values: s.keys({ all: true }) }, { requires: ['values'] }),
+        create: createShape(model, creatable),
         delete: s.data,
-        link: linkShape(model, models, createPages),
+        link: linkShape(model, models, leads),
         ai: aiShape(model),
-        flow: flowShape(model),
+        flow: flowShape(model, models, leads),
         // The server makes every open action a link as it starts (`withOpenLinks`), so a served view has none
         open: s.data,
       }),
       inputs: inputsShape(model, models),
       mailbox: s.data,
+      quiet: s.data,
+      stepUp: s.data,
+      reload: s.data,
+      report: s.data,
     },
     { requires: ['run', 'inputs', 'when'] },
   )
@@ -307,7 +371,7 @@ const viewShape = (
   model: ResourceModel,
   models: Record<string, ResourceModel>,
   prompted: ReadonlySet<string>,
-  createPages: ReadonlySet<string>,
+  leads: Leads,
   writeOnly: ReadonlySet<string>,
   creatable: Readonly<Record<string, readonly string[]>>,
 ) => {
@@ -319,23 +383,24 @@ const viewShape = (
     roles: s.data,
     title: s.field,
     // A derived title reading a field the caller cannot read titles their records by the key, naming none of its fields
-    titleFrom: s.map<TitleFromModel>((from) => (from.fields.every((name) => Object.hasOwn(model.fields, name)) ? from : { rule: from.rule, fields: [], unreadable: true })),
+    titleFrom: s.map<TitleFromModel>((from) => (from.fields.every((name) => Object.hasOwn(model.fields, name)) ? from : { fields: [], unreadable: true })),
     searchResult: s.object<SearchResultModel>({ title: s.list(s.field, { nonEmpty: true }), subtitle: s.field }),
     nav,
     names: s.data,
     icon: s.data,
     help: s.data,
-    fields: fieldHints(model, writeOnly),
+    fields: fieldHints(model, models, writeOnly, leads),
     list: listShape(resource, model, models, prompted),
     filters: s.list(widgetShape),
     layout: s.list(layoutShape(resource, model, models, writeOnly, creatable)),
     chart,
     recordMode: s.data,
+    tabStrip: s.data,
     helpWhen: s.data,
     saveFeedback: s.data,
     recordWidth: s.data,
     titleBadge: s.field,
-    actions: s.list(actionShape(model, models, createPages)),
+    actions: s.list(actionShape(model, models, leads, creatable)),
     listOf: s.field,
     signIn: s.data,
     // The button stays for a caller who can see the searches' resource, or a visitor it asks to sign in
@@ -344,30 +409,35 @@ const viewShape = (
     import: s.data,
     export: s.data,
     create: s.data,
+    // Its tree is served pruned to what the caller may create, or as the default form of their fields (`withCreatePage`)
+    createPage: s.data,
     // A caller who cannot read the field a focus page draws gets the form, and one who cannot read a conversation's messages the standard page
     record: s.map<RecordPageModel>((page) => recordPageFor(page, resource, model, models)),
     // A caller skips the choices of where a record's page leads that they cannot follow, and without one gets the record's own page
-    recordOpens: s.map<AppAddress[]>((choices) => nonEmpty(choices.filter((to) => addressErrors(to, { models, source: model, createPages }).length === 0))),
-    createOpens: s.map<AppAddress>((to) => (addressErrors(to, { models, source: model, createPages }).length === 0 ? to : undefined)),
+    recordOpens: s.map<AppAddress[]>((choices) => nonEmpty(choices.filter((to) => addressErrors(to, { models, source: model, ...leads }).length === 0))),
+    // Read with `recordOpens` below: a caller who cannot read it gets the record's own page
+    recordOpensWhen: s.data,
+    createOpens: s.map<AppAddress>((to) => (addressErrors(to, { models, source: model, ...leads }).length === 0 ? to : undefined)),
     // Public forms have a route of their own, which serves each to anyone; `/meta` never carries them
     forms: s.map<FormModel[]>(() => undefined),
     // A list page holds no record, so its blocks name no field; the list it draws is the pruned view's
     listPage: s.data,
-    // Pruned for each caller as the rest of their /meta is built (`withRecordPage`)
-    recordPage: s.data,
+    // Its blocks name no field either, but for a Refresh's condition, which gives way to what it holds for a caller who cannot read it; its main column draws the pruned layout
+    recordPage: s.map<BlockElementModel>((tree) => recordPageForCaller(tree as LayoutNode, resource, models) as BlockElementModel),
     lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted), filters: s.list(widgetShape), chart })),
   })
 }
 
 /**
  * The view with every reference to a field the caller cannot read removed: list columns, sort, search and displays,
- * field hints, filter widgets, record sections, maps, galleries and custom components' props, the chart, title, derived title and search result, the
+ * field hints, filter widgets, record sections, maps, galleries and frame elements' props, the chart, title, derived title and search result, the
  * actions that set or read one, and the sidebar's `recent` group. Nothing in it may name a hidden field. Related sections, charts of related records, related list columns
  * and links are checked against `models`, the caller's view of every resource, and so are `searchesOf`, cards' favorite
  * buttons and the "Save search" button; the buttons stay for a visitor when their resource is one of `prompted`, those
  * that ask the visitor to sign in. A create link may give values of any name to a resource of `createPages`, whose view
  * for the caller opens a create page. The caller's `writeOnly` fields stay in record sections and field hints only.
  * `creatable` names, per resource, the fields the caller may create a record of it with; a composer needs both of its.
+ * An action or change rule that leads to a page outside `pages`, those the caller's roles give them, goes.
  */
 export const pruneView = (
   view: ViewModel,
@@ -377,9 +447,15 @@ export const pruneView = (
   createPages: ReadonlySet<string> = new Set(),
   writeOnly: ReadonlySet<string> = new Set(),
   creatable: Readonly<Record<string, readonly string[]>> = {},
+  pages?: ReadonlySet<string>,
 ): ViewModel => {
-  const pruned = pruneByShape(view, viewShape(view.resource, model, models, prompted, createPages, writeOnly, creatable), (name) => Object.hasOwn(model.fields, name))
+  const pruned = pruneByShape(view, viewShape(view.resource, model, models, prompted, { createPages, ...(pages && { pages }) }, writeOnly, creatable), (name) => Object.hasOwn(model.fields, name))
   if (!pruned) throw new Error(`The view of ${view.resource} is not an object`)
+  // Where the record's page opens goes with its condition: one the caller cannot read leaves them the record's own page
+  if (pruned.recordOpensWhen !== undefined && (pruned.recordOpens === undefined || !conditionReadable(pruned.recordOpensWhen, view.resource, models))) {
+    const { recordOpens: _opens, recordOpensWhen: _when, ...own } = pruned
+    return own
+  }
   return pruned
 }
 

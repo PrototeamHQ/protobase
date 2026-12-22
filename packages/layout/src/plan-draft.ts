@@ -17,7 +17,7 @@ export type PlanContext = {
   complete?: boolean
 }
 
-/** The read of each record of the stack, by its place in it; `undefined` for an `ArrayField` item, which no read holds. */
+/** The read of each record of the stack, by its place in it; `undefined` for a `FieldItems` item, which no read holds. */
 export type Rows = ReadonlyArray<Draft | undefined>
 
 /** Adds `name` to what `draft` reads, unless it reads every field. */

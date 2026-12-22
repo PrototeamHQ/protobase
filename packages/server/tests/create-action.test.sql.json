@@ -1,0 +1,53 @@
+{
+  "(hooks)": {
+    "(hooks)#0": [
+      {"sql":"create table machines (id integer primary key, name text not null, status text not null, host_id integer not null);\n    create table operations (id integer generated always as identity primary key, kind text not null, machine_id integer not null, host_id integer, note text);\n    insert into machines values (1, 'web-1', 'stopped', 4), (2, 'web-2', 'running', 4)","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":2,"columns":[],"rows":[]}]}
+    ]
+  },
+  "a create action > creates the record of its resource as the caller, its values filled from the record": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"status\" as \"status\", \"host_id\" as \"host_id\" from \"machines\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["status",25],["host_id",23]],"rows":[["1","web-1","stopped","4"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"ann\",\"roles\":[\"operator\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"operations\" (\"kind\", \"machine_id\", \"host_id\") values ($1, $2, $3) returning *) select \"id\" as \"id\", \"kind\" as \"kind\", \"machine_id\" as \"machine_id\", \"host_id\" as \"host_id\", \"note\" as \"note\" from written as t","params":["machine.start","1","4"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["kind",25],["machine_id",23],["host_id",23],["note",25]],"rows":[["1","machine.start","1","4",null]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "a create action > fills its values from the answers to its inputs, and refuses an answer it does not ask for": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"status\" as \"status\", \"host_id\" as \"host_id\" from \"machines\" as t where \"id\" = $1 limit 1","params":["2"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["status",25],["host_id",23]],"rows":[["2","web-2","running","4"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"ann\",\"roles\":[\"operator\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"operations\" (\"kind\", \"machine_id\", \"note\") values ($1, $2, $3) returning *) select \"id\" as \"id\", \"kind\" as \"kind\", \"machine_id\" as \"machine_id\", \"host_id\" as \"host_id\", \"note\" as \"note\" from written as t","params":["machine.note","2","Patched on web-2"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["kind",25],["machine_id",23],["host_id",23],["note",25]],"rows":[["2","machine.note","2",null,"Patched on web-2"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "a create action > refuses a record its condition does not hold for, and an action the view does not have": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"status\" as \"status\", \"host_id\" as \"host_id\" from \"machines\" as t where \"id\" = $1 limit 1","params":["2"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["status",25],["host_id",23]],"rows":[["2","web-2","running","4"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "a create action > leaves the decision to the created resource's access rules, and to the fields the caller may read": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"status\" as \"status\", \"host_id\" as \"host_id\" from \"machines\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["status",25],["host_id",23]],"rows":[["1","web-1","stopped","4"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"status\" as \"status\" from \"machines\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["status",25]],"rows":[["1","web-1","stopped"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  }
+}

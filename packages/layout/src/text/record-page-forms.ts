@@ -35,9 +35,6 @@ const itemText = (item: LayoutItemModel, screen: RecordScreenText, options: Text
       return screen.comments ? blocks([heading(level, title), screen.comments.length > 0 ? list(screen.comments) : escapeMarkdown(words.noComments)]) : ''
     case 'sidebar':
       return ''
-    // A component reads as what a client without it shows, its fallback
-    case 'custom':
-      return item.sidebar ? '' : blocks([heading(level, title), inner(item.fallback ?? [])])
     case 'map':
       return item.sidebar ? '' : heading(level, title)
     // Blocks of the record read as their own text, in the record; their reads are their own plan's, not the page's

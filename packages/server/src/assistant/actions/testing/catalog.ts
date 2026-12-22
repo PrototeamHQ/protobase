@@ -30,7 +30,8 @@ export const actionsOfInvoices: ActionModel[] = [
   { name: 'view_site', label: 'View on {{host}}', bulk: false, run: { kind: 'link', href: '{{website}}' } },
   { name: 'transfer', label: 'Transfer', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'pick_owner' }, { call: 'reserve', body: { owner: '{{@form.owner}}' } }, { dialog: 'confirm_owner' }, { call: 'transfer', body: { owner: '{{@form.owner}}', note: '{{@form.note}}' } }] } },
   { name: 'refresh', label: 'Refresh', bulk: false, run: { kind: 'flow', steps: [{ call: 'refresh', body: { id: '{{id}}' } }] } },
-  { name: 'print', label: 'Print', bulk: false },
+  { name: 'portal', label: 'Open portal', bulk: false, run: { kind: 'flow', steps: [{ call: 'portal-link', name: 'portal', body: { id: '{{id}}' } }, { go: '{{@data.portal.url}}', newTab: true }] } },
+  { name: 'credit', label: 'Credit', bulk: false, inputs: [{ name: 'reason', kind: 'text', label: 'Reason', required: true }], run: { kind: 'create', resource: 'credit_notes', values: { invoice_id: '{{id}}', reason: '{{@form.reason}}' } } },
 ]
 
 export const sendInvoice: DialogModel = {
@@ -57,7 +58,7 @@ export const catalog: ActionCatalog = {
 /** A context whose invoice 7 is a draft, whose functions answer `answers` by name, and whose user approves. */
 export const actionContext = (answers: Record<string, FunctionAnswer> = {}, record: Record<string, unknown> = { id: 7, number: 'F-7', status: 'draft' }) => {
   const call = vi.fn(async (name: string, _request: FunctionRequest): Promise<FunctionAnswer> => answers[name] ?? { ok: true, value: null })
-  const actions: ToolActions = { catalog: async () => catalog, call, generate: vi.fn(async () => ({ record: { ...record, summary: 'Short' }, etag: '"v2"' })) }
+  const actions: ToolActions = { catalog: async () => catalog, call, generate: vi.fn(async () => ({ record: { ...record, summary: 'Short' }, etag: '"v2"' })), create: vi.fn(async () => ({ resource: 'credit_notes', record: { id: 9 }, etag: '"c1"' })) }
   const records = {
     get: vi.fn(async () => ({ record, etag: '"v1"' })),
     update: vi.fn(async () => ({ record, etag: '"v2"' })),

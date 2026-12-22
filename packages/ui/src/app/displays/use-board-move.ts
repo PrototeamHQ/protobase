@@ -39,7 +39,7 @@ type Options = {
   rank?: string | undefined
   /** The list's filter, its search included, which a column narrows to its records. */
   filter: string
-  /** The board's own writes for a card dropped on another column, in place of saving `by`. */
+  /** The board's own writes for a card dropped on another column, in place of saving `by`: the columns' function calls. */
   drop?: BoardDrop | undefined
   /** The field a card dropped on another column saves the column's value in, after which the record is read again, as with `drop`. */
   set?: string | undefined
@@ -54,7 +54,7 @@ type Options = {
  * with, as a named update action sends, so the resource's access rules and `validate` decide. On a ranked board a drop
  * at a place is one batch instead, that update when the column changes and a `move` by `rank` among the column's cards,
  * anchored to the card above where it was dropped (see `placeOps`).
- * With the board's `drop`, a card dropped on another column runs that column's write instead, and then reads the record
+ * With the board's `drop`, a card dropped on another column calls that column's function instead, and then reads the record
  * again to say which column it is in now. With `set`, it is one update of that field with the column's value, and the
  * record read again the same way, whose ETag its **Undo** sends while it still holds the value saved, since the
  * database's triggers may have written the record again after the update (see `setUndo`). The card shows in its new
@@ -88,8 +88,7 @@ export const useBoardMove = ({ model, view, by, rank, filter, drop, set, labelOf
     const write = drop && dropWrite(drop, to.value)
     if (!write) throw new Error(`The column ${to.label} takes no cards`)
     const key = recordKey(model, row.record) as KeyValue
-    const etag = typeof row.record.etag === 'string' ? row.record.etag : '*'
-    const undoing = await write({ resource: model.name, record: row.record, recordKey: key, etag, to: to.value!, client })
+    const undoing = await write({ recordKey: key, to: to.value!, client })
     const stored = await client.get(model.name, key)
     return { landed: (stored.record[by] ?? null) as string | null, ...(undoing && { undo: undoing }) }
   }

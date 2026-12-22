@@ -9,14 +9,14 @@ import { humanize } from '../../live/naming'
 import type { RouteTarget } from '../../primitives/route-link'
 import { Skeleton } from '../../primitives/skeleton'
 import { CardsDisplay } from '../displays/cards-display'
-import { CustomDisplay } from '../displays/custom-display'
+import { FrameListDisplay } from '../displays/frame-list-display'
 import { MapDisplay } from '../displays/map-display'
 import { BoardDisplay, CalendarDisplay, TimelineDisplay } from '../displays/lazy-displays'
 import { DisplaySwitch } from '../displays/display-controls'
-import type { ListDisplay } from '../displays/display-context'
+import type { ListDisplay } from '../displays/list-display'
 import { displayRow, shownDisplay } from '../displays/list-displays'
 import { ErrorBanner } from '../error-banner'
-import { useProjectUi } from '../pages/project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { defaultOrderBy, parseSort, sortToOrderBy } from '../list-order'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
@@ -88,7 +88,7 @@ const Loading = () => <div className="flex flex-col gap-2">{Array.from({ length:
 export const EmbeddedList = ({ model, view, filter, sort, columns, limit, display, empty, row = false, viewAll, link = true, opens, button, bulk = false, phoneColumns, rowTo, chosenKey, planned, tree }: EmbeddedListProps) => {
   const { resources, views } = useAdminMeta()
   const canUpdate = can(usePermissions(model.name), 'update')
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   const { go, href } = useAppAddress()
   const xs = useIsXs()
   const narrow = !useIsDesktop()
@@ -180,7 +180,7 @@ export const EmbeddedList = ({ model, view, filter, sort, columns, limit, displa
       ) : shown.kind === 'timeline' ? (
         <TimelineDisplay model={model} view={view} display={shown} fields={fields} filter={filter} />
       ) : (
-        <CustomDisplay display={shown} list={list} />
+        <FrameListDisplay model={model} display={shown} list={list} />
       )}
       {named.prompt}
       {note && link ? (
