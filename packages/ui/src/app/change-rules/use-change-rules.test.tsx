@@ -64,6 +64,18 @@ describe("a change rule's dialog", () => {
     await page.unmount()
   })
 
+  it('closes unanswered once another record is edited in its place, and stays closed back on its own', async () => {
+    const page = await mount()
+    await page.change('changes_requested')
+    expect(page.asked()).toBe(true)
+    await page.show(2)
+    expect(page.asked()).toBe(false)
+    await page.show(1)
+    expect(page.asked()).toBe(false)
+    expect(page.writes).toEqual([])
+    await page.unmount()
+  })
+
   it('does not open while the record is held by the change before', async () => {
     const page = await mount()
     page.state.held = true
