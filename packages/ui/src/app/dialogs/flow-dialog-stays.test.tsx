@@ -78,3 +78,30 @@ describe('a flow dialog that opens after its read', () => {
     await unmount()
   })
 })
+
+describe('what a button beside the dialog\'s own said', () => {
+  const steps = [{ dialog: 'mail', buttons: [{ label: 'Send test', failure: 'line', calls: [{ call: 'test-mail' }], ran: 'The server took it.' }] }, { call: 'set-mail' }]
+  const trees = { mail: Dialog({ title: 'Mail server', submit: [{ text: 'Save' }], children: Input({ name: 'to', label: 'To' }) }) }
+  const texts = () => document.body.textContent
+  // Each call is refused in its own words, but one the test lets through
+  const runner = (through: string[] = []) => async (calls: CallStep[], answers: FlowAnswers) => {
+    for (const step of calls) if ('call' in step && !through.includes(step.call)) throw new Error(`${step.call} refused`)
+    return answers
+  }
+
+  it.each([
+    ['its refusal', [], 'test-mail refused'],
+    ['its success', ['test-mail'], 'The server took it.'],
+  ])('goes with a Save, refused or not, and is said again by its next press: %s', async (_, through, said) => {
+    document.body.innerHTML = ''
+    const { unmount } = await mount(flow(steps), trees, runner(through))
+    await press('Send test')
+    expect(texts()).toContain(said)
+    await press('Save')
+    expect(texts()).toContain('set-mail refused')
+    expect(texts()).not.toContain(said)
+    await press('Send test')
+    expect(texts()).toContain(said)
+    await unmount()
+  })
+})

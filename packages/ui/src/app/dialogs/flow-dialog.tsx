@@ -206,6 +206,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           if (form.busy) return
           refused.current = 'own'
           setFailure(undefined)
+          // What a button beside it said, such as a refused test, was about the press before this one
+          setPressed(undefined)
+          setPressFailed(undefined)
           if (mailbox.blocked) return
           if (!form.check()) return focusRefused()
           // A read's refusal, such as of a file, holds a ChoiceButton's press as it holds the dialog's own button
