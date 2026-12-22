@@ -116,7 +116,8 @@ const decidingFiles = view<typeof goFiles>('go_files').fields((r) => ({
   verdict: r.verdict.valueLabels({ approved: 'Approved', changes_requested: 'Changes requested' }).onChange([{ label: 'Approve the last file', root: 'gos', when: "verdict = 'approved' AND @root.undecided = 1", confirm: 'Approving the last file starts the go.' }]),
 }))
 
-const DecidingPage = () => {
+// Once the fake server took a write, its reads take `slowReads` milliseconds, as on a slow connection
+const DecidingPage = ({ slowReads = 0 }: { slowReads?: number }) => {
   const [api] = useState(() => {
     const all = { gos: decidingGos.toModel(), go_files: goFiles.toModel() }
     const planned = decidingView.toModel()
@@ -134,7 +135,15 @@ const DecidingPage = () => {
       },
     })
     stored = created.rows
-    return created
+    let wrote = false
+    const wait = () => new Promise((resolve) => setTimeout(resolve, wrote ? slowReads : 0))
+    const list: typeof created.client.list = async (...args) => wait().then(() => created.client.list(...args))
+    const get: typeof created.client.get = async (...args) => wait().then(() => created.client.get(...args))
+    const update: typeof created.client.update = (...args) => {
+      wrote = true
+      return created.client.update(...args)
+    }
+    return { ...created, client: { ...created.client, list, get, update } }
   })
   return (
     <div className="h-screen">
@@ -160,6 +169,27 @@ export const Deciding: StoryObj = {
     await userEvent.click(asked.getByRole('button', { name: 'Approve the last file' }))
     await waitFor(() => expect(file(2).verdict).toBe('approved'))
     expect(await canvas.findByText('The go is decided.')).toBeVisible()
+  },
+}
+
+export const Hurried: StoryObj = {
+  name: 'A second press while the go is slowly read again writes nothing, and the last approval still asks first (checks)',
+  render: () => <DecidingPage slowReads={800} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const approved = async () => (await canvas.findAllByRole('button', { name: 'Approved' }))[0]!
+    await userEvent.click(await approved())
+    await waitFor(() => expect(file(1).verdict).toBe('approved'))
+    // The go still says two files are undecided: the verdict waits for it to be read again, and so does moving on
+    await userEvent.click(await approved())
+    await waitFor(() => expect(canvasElement.querySelector('iframe[title="notes.md"]')).not.toBeNull(), { timeout: 4000 })
+    expect(file(2).verdict).toBeNull()
+    await waitFor(async () => expect((await approved()).closest('[aria-busy="true"]')).toBeNull())
+    await userEvent.click(await approved())
+    const asked = within(await within(document.body).findByRole('dialog', { name: 'Approve the last file' }))
+    await userEvent.click(asked.getByRole('button', { name: 'Approve the last file' }))
+    await waitFor(() => expect(file(2).verdict).toBe('approved'))
   },
 }
 

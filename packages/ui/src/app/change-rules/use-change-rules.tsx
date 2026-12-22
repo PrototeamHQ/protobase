@@ -21,6 +21,7 @@ type ChangeRulesParams = { field: FieldModel; hints?: FieldViewModel; onChange: 
  * its dialog, whose submit writes the new value and its fields together where the field's record is edited, and Cancel
  * drops, keeping the field's value; a rule that asks nothing writes at once. The host runs the rule's calls and go step
  * once the write saved. Without a rule that holds, or outside a record's form or list, the change goes on as it is.
+ * A change while the host is held is dropped.
  */
 export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hintsOf }: ChangeRulesParams) => {
   const host = useChangeHost()
@@ -32,6 +33,7 @@ export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hi
   const [asking, setAsking] = useState<{ rule: FieldChangeRule; next: unknown; drafts: Record<string, unknown> }>()
 
   const change = (next: unknown) => {
+    if (host?.held?.()) return
     const rule = host && pickRule(hints?.onChange, host.record, field.name, next, root, readerValues)
     if (!rule) return onChange(next)
     if (!asksFirst(rule)) return void host.write({ [field.name]: next }, rule)
@@ -40,9 +42,10 @@ export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hi
 
   const cancel = () => setAsking(undefined)
   const submit = () => {
-    const { rule, next, drafts } = asking!
+    if (!asking || !host) return
+    const { rule, next, drafts } = asking
     setAsking(undefined)
-    void host!.write({ ...drafts, [field.name]: next }, rule)
+    void host.write({ ...drafts, [field.name]: next }, rule)
   }
 
   const dialog = asking && host && (
