@@ -44,7 +44,7 @@ export type PageCheckInput = {
   /** The names of the inputs of a resource's action, which an `Action` block may word; its wording goes unchecked without them. */
   actionInputs?: (resource: string, action: string) => ReadonlySet<string>
   /** What a resource's action asks and answers in its dialogs and calls, which its `Action` block reads; unchecked without. */
-  actionReads?: (resource: string, action: string) => ActionReads
+  actionReads?: (resource: string, action: string) => ActionReads | undefined
   /** The composed pages' names, which links may go to; `checkPages` fills them in. */
   pages?: ReadonlySet<string>
   /** The resources whose view opens a create page, which a create link may give values of any name. */

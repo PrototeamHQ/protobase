@@ -1,3 +1,4 @@
+import type { ActionReads } from './check-action-paths'
 import { treeFindings, type Findings, type PageCheckInput } from './check-page'
 import { structureProblems } from './check-structure'
 import type { LayoutNode } from './node'
@@ -9,12 +10,15 @@ import type { ReadPlan } from './read-plan'
 
 /**
  * What is wrong with a block tree on the record page of `resource`, and the names in it a nearer record shadows; with
- * `focus`, the tree of its focus page (`.record({ focus: true, tree })`), rooted in a `FocusPage`.
+ * `focus`, the tree of its focus page (`.record({ focus: true, tree })`), rooted in a `FocusPage`. `own` names the tree's
+ * own actions, and `ownReads` says what one of them asks and answers, which goes unchecked without.
  */
-export const recordBlocksFindings = (tree: LayoutNode, resource: string, input: PageCheckInput, { focus = false, own = [] }: { focus?: boolean; own?: readonly string[] } = {}): Findings => {
+export const recordBlocksFindings = (tree: LayoutNode, resource: string, input: PageCheckInput, { focus = false, own = [], ownReads }: { focus?: boolean; own?: readonly string[]; ownReads?: (name: string) => ActionReads } = {}): Findings => {
   const structure = structureProblems(tree, { stack: [], root: resource }, { focus })
   if (structure.length > 0) return { problems: structure, warnings: [] }
-  return treeFindings(tree, { ...input, root: resource, actions: withOwn(input.actions, resource, own) })
+  // An own action runs for its `Action` whatever the view calls by that name
+  const actionReads = (at: string, name: string) => (at === resource && own.includes(name) ? ownReads?.(name) : input.actionReads?.(at, name))
+  return treeFindings(tree, { ...input, root: resource, actions: withOwn(input.actions, resource, own), actionReads })
 }
 
 // A tree's own actions (`l.blocks(tree, { actions })`) are the record's there, beside its view's

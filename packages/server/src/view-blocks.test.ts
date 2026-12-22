@@ -23,14 +23,14 @@ const framed = view<typeof tasks>('tasks').record({ frame: NoteMap({}) }).toMode
 
 describe('checkRecordBlocks', () => {
   it("accepts a tree that reads the page's record, and fails on one that names a field it does not have", () => {
-    expect(checkRecordBlocks([tasksView(Card({ title: '{{@root.title}}', children: notes }))], input)).toEqual([])
-    expect(() => checkRecordBlocks([tasksView(Field({ source: 'titel' }))], input)).toThrow('View "tasks" blocks: <Field source="titel">: "titel" is no field of tasks (@root); did you mean title?')
+    expect(checkRecordBlocks([tasksView(Card({ title: '{{@root.title}}', children: notes }))], input, [])).toEqual([])
+    expect(() => checkRecordBlocks([tasksView(Field({ source: 'titel' }))], input, [])).toThrow('View "tasks" blocks: <Field source="titel">: "titel" is no field of tasks (@root); did you mean title?')
   })
 
   it("accepts a record page's frame of the record, and refuses a page frame that is no frame", () => {
-    expect(checkRecordBlocks([framed], input)).toEqual([])
+    expect(checkRecordBlocks([framed], input, [])).toEqual([])
     const written = { ...framed, record: { frame: true as const, tree: Card({ title: 'x' }) } }
-    expect(() => checkRecordBlocks([written], input)).toThrow('View "tasks" record frame: <Card> is no frame of a record or a page')
+    expect(() => checkRecordBlocks([written], input, [])).toThrow('View "tasks" record frame: <Card> is no frame of a record or a page')
   })
 })
 

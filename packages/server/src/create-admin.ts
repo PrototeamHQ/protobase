@@ -438,7 +438,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkChangeRules(viewModels, { models: resourceModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages })
   checkBlockActions(viewModels, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), functions: pageCheck.functions })
-  checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
+  checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) }, dialogModels)
   checkNavRows(viewModels, pageCheck)
   checkDragFunctions(viewModels, new Set(Object.keys(apiFunctions)))
   checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, { ...pageCheck, ...(frames && { built: new Set([...Object.keys(frames), ...Object.keys(plugged.frames)]) }) })

@@ -1,4 +1,4 @@
-import { isFrameNode, pruneRecordBlocks, recordBlocksFindings, type CallerAccess, type Findings, type LayoutNode, type PageCheckInput } from '@protobase/layout'
+import { actionReads, isFrameNode, pruneRecordBlocks, recordBlocksFindings, type CallerAccess, type DialogModel, type Findings, type LayoutNode, type PageCheckInput } from '@protobase/layout'
 import type { ActionModel, LayoutItemModel, TabItemModel, ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
 
@@ -6,14 +6,15 @@ import { layoutItems } from '@protobase/schema/internal'
 // (`.record({ frame })`) are checked as composed pages are when the server starts, and pruned and planned for each
 // caller in /meta, inside the page's own record.
 
-/** What is wrong with the block trees of every view's record page, and the names in them a nearer record shadows. */
-export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInput): Findings => {
+/** What is wrong with the block trees of every view's record page, and the names in them a nearer record shadows; `dialogs` are those the trees' own actions ask in. */
+export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInput, dialogs: readonly DialogModel[]): Findings => {
   const problems: string[] = []
   const warnings: string[] = []
   for (const view of views) {
     for (const item of layoutItems(view.layout)) {
       if (item.kind !== 'blocks') continue
-      const found = recordBlocksFindings(item.tree as LayoutNode, view.resource, input, { own: (item.actions ?? []).map((action) => action.name) })
+      const own = item.actions ?? []
+      const found = recordBlocksFindings(item.tree as LayoutNode, view.resource, input, { own: own.map((action) => action.name), ownReads: (name) => actionReads(own.filter((action) => action.name === name), dialogs) })
       problems.push(...found.problems.map((problem) => `View "${view.resource}" blocks: ${problem}`))
       warnings.push(...found.warnings.map((warning) => `View "${view.resource}" blocks: ${warning}`))
     }
@@ -34,8 +35,8 @@ export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInpu
  * Throws one error listing every problem of the views' block trees, and with `strict` every shadowed name too.
  * Returns the warnings of shadowed names otherwise.
  */
-export const checkRecordBlocks = (views: readonly ViewModel[], input: PageCheckInput): string[] => {
-  const { problems, warnings } = recordBlocksOf(views, input)
+export const checkRecordBlocks = (views: readonly ViewModel[], input: PageCheckInput, dialogs: readonly DialogModel[]): string[] => {
+  const { problems, warnings } = recordBlocksOf(views, input, dialogs)
   const failing = input.strict ? [...problems, ...warnings] : problems
   if (failing.length > 0) throw new Error(`The record pages' blocks do not match the resources:\n${failing.map((problem) => `  - ${problem}`).join('\n')}`)
   return warnings
