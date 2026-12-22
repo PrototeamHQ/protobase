@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const box = (this as HTMLElement).dataset?.box
     if (box !== undefined) {
-      const bottom = box === 'window' ? window.innerHeight : Number(box)
+      const bottom = box.startsWith('window') ? window.innerHeight + Number(box.slice(6)) : Number(box)
       return { top: 0, bottom, height: bottom } as DOMRect
     }
     return { top: this === document.body ? 8 : 0, height: this === document.documentElement ? page.root : 0 } as DOMRect
@@ -131,6 +131,77 @@ describe('the height a frame reports', () => {
     document.body.append('Less')
     await Promise.resolve()
     expect(heights).toEqual([600, 100])
+    stop()
+  })
+
+  // The host makes the frame as tall as each report, which the page hears as a resize of its window
+  const sized = () => {
+    vi.stubGlobal('innerHeight', 150)
+    const heights: number[] = []
+    const stop = reportHeight((height) => heights.push(height))
+    const settle = async () => {
+      for (let i = 0; i < 40; i++) {
+        await Promise.resolve()
+        const next = Math.max(150, heights.at(-1)!)
+        if (next === window.innerHeight) return
+        vi.stubGlobal('innerHeight', next)
+        window.dispatchEvent(new Event('resize'))
+      }
+    }
+    return { heights, stop, settle }
+  }
+
+  it.each([
+    ['parked under the window', 'window48'],
+    ['a little below its bottom', 'window20'],
+  ])('is not grown again and again by a box %s, while the page redraws', async (_, box) => {
+    Object.assign(page, { root: 100, body: 0 })
+    document.body.innerHTML = `<p></p><div data-box="${box}" style="position:absolute"></div>`
+    const { heights, stop, settle } = sized()
+    await settle()
+    for (let i = 0; i < 20; i++) {
+      document.querySelector('p')!.textContent = `${i}`
+      await settle()
+    }
+    expect(heights.at(-1)).toBe(100)
+    expect(heights.length).toBeLessThan(5)
+    stop()
+  })
+
+  it('follows a popover that grows row by row, as far each time as the window did', async () => {
+    Object.assign(page, { root: 60, body: 0 })
+    document.body.innerHTML = '<div data-box="190" style="position:absolute"></div>'
+    const { heights, stop, settle } = sized()
+    await settle()
+    for (let bottom = 230; bottom <= 1030; bottom += 40) {
+      document.querySelector('div')!.dataset.box = `${bottom}`
+      await settle()
+    }
+    expect(heights.at(-1)).toBe(1030)
+    stop()
+  })
+
+  it('lets go of a popover closed with visibility, and holds it again once it shows', async () => {
+    Object.assign(page, { root: 60, body: 0 })
+    document.body.innerHTML = '<div data-box="360" style="position:absolute"></div>'
+    const { heights, stop, settle } = sized()
+    await settle()
+    for (const visibility of ['hidden', 'visible']) {
+      document.querySelector('div')!.style.visibility = visibility
+      await settle()
+    }
+    expect(heights).toEqual([360, 60, 360])
+    stop()
+  })
+
+  it('holds a shown popover in a wrapper that hides, and looks at nothing inside one that is not drawn', async () => {
+    Object.assign(page, { root: 60, body: 0 })
+    document.body.innerHTML = '<div style="visibility:hidden"><div data-box="360" style="position:absolute;visibility:visible"></div></div><div style="display:none"><i></i></div>'
+    const styles = vi.spyOn(globalThis, 'getComputedStyle')
+    const { heights, stop, settle } = sized()
+    await settle()
+    expect(heights).toEqual([360])
+    expect(styles.mock.calls.some(([element]) => element.localName === 'i')).toBe(false)
     stop()
   })
 
