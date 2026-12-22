@@ -54,7 +54,7 @@ const useItems = (node: BlockProps['node'], scope: ValueScope) => {
   if (!from) {
     const listed = filledValue(scope, node.props.items, wholePlaceholder)
     // What the list belongs to, where the block says so (`listKey`); without it only a list that grew is still the same
-    return { items: Array.isArray(listed) ? listed.filter(isItem) : [], readOf: JSON.stringify([filledValue(scope, node.props.listKey, wholePlaceholder) ?? null]), growsOnly: node.props.listKey === undefined }
+    return { held: listed, items: Array.isArray(listed) ? listed.filter(isItem) : [], readOf: JSON.stringify([filledValue(scope, node.props.listKey, wholePlaceholder) ?? null]), growsOnly: node.props.listKey === undefined }
   }
   const pages = read.data?.pages ?? []
   // Which read the items come from: another query reads other items
@@ -73,7 +73,7 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   const texts = useAppTexts()
   const form = useFlowForm()
   const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, fallback: undefined })
-  const { items, total, more, loading, error, readOf, growsOnly = false } = useItems(node, scope)
+  const { items, total, more, loading, error, readOf, growsOnly = false, held } = useItems(node, scope)
   // Which items are ticked, by their place, and which cannot be
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
   const [blocked, setBlocked] = useState<ReadonlySet<number>>(new Set())
@@ -88,19 +88,20 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   // can be ticked each row says itself, from its own item.
   const listed = JSON.stringify(items.map((item) => JSON.stringify(props.itemKey === undefined ? item : (item[props.itemKey] ?? item))))
   const keys = JSON.parse(listed) as string[]
-  const before = useRef<{ keys: string[]; of: string; leaving: boolean }>({ keys: [], of: readOf, leaving: false })
+  const before = useRef<{ keys: string[]; of: string; held: unknown; leaving: boolean }>({ keys: [], of: readOf, held, leaving: false })
   useLayoutEffect(() => {
-    const { keys: known, of, leaving } = before.current
-    const same = keys.length === known.length && keys.every((key, at) => known[at] === key)
+    const { keys: known, of, held: was, leaving } = before.current
     const grown = known.every((key, at) => keys[at] === key)
-    const other = readOf !== of || (leaving && !same) || (growsOnly && !grown)
-    // The `listKey` may change before the list it names is read, so what is ticked until then is still the old list's
-    before.current = { keys, of: readOf, leaving: same && (readOf !== of || leaving) }
+    // The `listKey` may change before the slot holds the list it names, which is there once the slot holds another array:
+    // what is ticked until then is still the old list's. A function's items change with its query, so it has none to wait for.
+    const arrived = leaving && held !== was
+    const other = readOf !== of || arrived || (growsOnly && !grown)
+    before.current = { keys, of: readOf, held, leaving: !arrived && held === was && held !== undefined && (leaving || readOf !== of) }
     const places = placesBefore(other ? [] : known, keys)
     if (other) setList((current) => current + 1)
     if (other || !grown) moveAnswers(places)
     setTicked((known) => new Set(places.flatMap((from, at) => ((from === undefined ? props.ticked === true : known.has(from)) ? [at] : []))))
-  }, [listed, readOf])
+  }, [listed, readOf, held])
   // What was answered in each item goes with it to its place now, and goes with an item that left
   const moveAnswers = (places: ReadonlyArray<number | undefined>) => {
     const answers = Object.entries(form?.chosen ?? {})

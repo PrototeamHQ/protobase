@@ -108,11 +108,13 @@ const hostPage = (own: Record<string, unknown>) => [
   ).toModel(),
 ]
 
-const mountHosts = async (own: Record<string, unknown>, hosts: Record<string, Guest[]>) => {
+const mountHosts = async (own: Record<string, unknown>, hosts: Record<string, Guest[] | Promise<Guest[]>>, more: Record<string, Guest[]> = {}) => {
   const sent: Array<{ vms?: Array<Record<string, unknown>> }> = []
   const app = await mountApp('/import-vms', { pages: hostPage(own) }, async (name: string, options?: InvokeOptions) => {
     if (name === 'import') sent.push(options?.body as (typeof sent)[number])
-    return { items: hosts[String(options?.query?.host)] ?? [] }
+    const host = String(options?.query?.host)
+    if (options?.query?.page_token) return { items: more[host] }
+    return { items: (await hosts[host]) ?? [], ...(more[host] && { next_page_token: 'next' }) }
   })
   const imported = async () => {
     await press('Import')
@@ -171,6 +173,74 @@ describe('an ItemsInput of a list one slot holds', () => {
     hosts.h1 = [{ id: 2, source_name: 'db' }, { id: 1, source_name: 'web', power: 'on' }]
     await lookAgain()
     expect(await page.imported()).toEqual([])
+    await page.unmount()
+  })
+
+  const web1 = { id: 1, source_name: 'web' }
+  const mail1 = { id: 1, source_name: 'mail' }
+
+  it.each<[string, Guest[]]>([
+    ['grew', [mail1, { id: 2, source_name: 'dns' }]],
+    ['moved', [{ id: 3, source_name: 'ntp' }, mail1]],
+  ])('keeps a tick given after the switch to a list of the same keys, once that list %s', async (_, after) => {
+    const hosts = { h1: [web1], h2: [mail1] }
+    const page = await mountHosts(keyed, hosts)
+    await shown(() => button('Yes'))
+    await press('Second host')
+    await shown(() => (document.body.textContent?.includes('mail') ? true : undefined))
+    await settle()
+    await tick(0)
+    await type('Name', 'mail-copy')
+    hosts.h2 = after
+    await lookAgain()
+    expect(await page.imported()).toEqual([{ ...mail1, name: 'mail-copy' }])
+    await page.unmount()
+  })
+
+  it('keeps it once that list lost another item', async () => {
+    const hosts = { h1: [web1, { id: 2, source_name: 'db' }], h2: [mail1, { id: 2, source_name: 'dns' }] }
+    const page = await mountHosts(keyed, hosts)
+    await shown(() => button('Yes'))
+    await press('Second host')
+    await shown(() => (document.body.textContent?.includes('mail') ? true : undefined))
+    await settle()
+    await tick(0)
+    hosts.h2 = [mail1]
+    await lookAgain()
+    expect(await page.imported()).toEqual([mail1])
+    await page.unmount()
+  })
+
+  it('takes a tick given while the next list is on its way for the old list', async () => {
+    const hosts: Record<string, Guest[] | Promise<Guest[]>> = { h1: [web1] }
+    let answer = (_: Guest[]) => {}
+    hosts.h2 = new Promise((resolve) => (answer = resolve))
+    const page = await mountHosts(keyed, hosts)
+    await shown(() => button('Yes'))
+    await press('Second host')
+    await settle()
+    await tick(0)
+    await act(async () => answer([mail1]))
+    await shown(() => (document.body.textContent?.includes('mail') ? true : undefined))
+    await settle()
+    expect(await page.imported()).toEqual([])
+    await page.unmount()
+  })
+
+  it("keeps a tick on a function's list, read before under another query with the same keys, once More reads on", async () => {
+    const items = { function: 'host_vms', query: { host: '{{@form.host}}' } }
+    const page = await mountHosts({ items, itemKey: 'id' }, { h1: [web1], h2: [mail1] }, { h1: [{ id: 2, source_name: 'dns' }] })
+    await shown(() => button('Yes'))
+    await press('Second host')
+    await shown(() => (document.body.textContent?.includes('mail') ? true : undefined))
+    await press('First host')
+    await shown(() => (document.body.textContent?.includes('web') ? true : undefined))
+    await settle()
+    await tick(0)
+    await press('More')
+    await shown(() => (document.body.textContent?.includes('dns') ? true : undefined))
+    await settle()
+    expect(await page.imported()).toEqual([web1])
     await page.unmount()
   })
 
