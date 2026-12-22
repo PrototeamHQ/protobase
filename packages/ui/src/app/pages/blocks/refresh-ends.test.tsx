@@ -51,6 +51,7 @@ describe('a Refresh whose tries run out', () => {
       for (let turn = 0; turn < 10; turn++) await Promise.resolve()
       page.until = true
       page.listeners.forEach((listen) => listen())
+      await vi.advanceTimersByTimeAsync(1)
     })
     expect(shown.drawn.filter((each) => each.includes('Ran out'))).toEqual([])
     expect(page.heard).not.toContain('ranOut')
@@ -61,7 +62,7 @@ describe('a Refresh whose tries run out', () => {
   it('says so when the last read left `until` not holding', async () => {
     vi.useFakeTimers()
     const shown = await mount()
-    await act(async () => void vi.advanceTimersByTime(2000))
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2001)))
     expect(shown.host.textContent).toContain('Ran out')
     expect(page.heard.at(-1)).toBe('ranOut')
     await shown.unmount()

@@ -1115,7 +1115,7 @@ Its children, read again every `every` seconds while `when` holds and the browse
 | --- | --- |
 | `every` | Every how many seconds, a whole number. Required. |
 | `when` | A [condition](/reference/layouts/#conditions), as a `Show`'s, on the records around it, such as `status = 'building'`. Without it, it reads again for as long as it is shown. |
-| `until` | A condition that stops it once it holds on what it read, such as `@data.billing.subscribed = true` inside the function read it reads again. |
+| `until` | A condition that stops it once it holds on what it read, such as `@data.billing.subscribed = true` inside the function read it reads again. Only an answer read after it started counts, not one the page remembered or drew before, so it reads at least once more. |
 | `times` | How many times at most it reads again, then stops. |
 | `ranOut` | Elements it shows once it read `times` times and `until` never held, such as a line to reload later. |
 

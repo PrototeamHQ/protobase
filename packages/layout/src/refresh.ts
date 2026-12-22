@@ -12,7 +12,7 @@ export type RefreshProps = Styled & {
   when?: string
   /**
    * Stops it once this condition holds on what it read, such as `@data.billing.subscribed = true` inside the function
-   * read it reads again; with it, or with `times`, `when` only starts it, and it goes on once `when` stops holding.
+   * read it reads again: only an answer read after it started counts; with it, or with `times`, `when` only starts it, and it goes on once `when` stops holding.
    */
   until?: string
   /** Reads again at most this many times, then stops, showing `ranOut` when `until` never held. */
