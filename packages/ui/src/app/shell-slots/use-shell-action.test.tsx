@@ -31,6 +31,7 @@ const mount = async (answer: () => Promise<unknown>) => {
     }
     return new Promise((resolve, reject) => reads.push({ answer: () => resolve({}), fail: () => reject(new Error('No answer')) }))
   }
+  const runs = createActionRuns()
   let flow: ReturnType<typeof useShellFlow> | undefined
   const Probe = () => {
     useQuery({ queryKey: keys.record('orders', '1'), queryFn: read })
@@ -38,7 +39,7 @@ const mount = async (answer: () => Promise<unknown>) => {
     return null
   }
   const Tree = () => {
-    const stores = useMemo(() => ({ action: createActionRuns() }), [])
+    const stores = useMemo(() => ({ action: runs }), [])
     return (
       <StateStoresProvider stores={stores}>
         <Probe />
@@ -66,6 +67,8 @@ const mount = async (answer: () => Promise<unknown>) => {
     // Pressed, and its call answered: what is left is the page reading again
     press: () => act(async () => void flow!.run()),
     running: () => flow!.running,
+    // What `@action.archive.running` reads
+    runRunning: () => runs.get(['archive', 'running']),
     settle: (end: (read: Read) => void) => act(async () => reads.splice(0).forEach(end)),
     waiting: () => reads.length,
     unmount: () => act(async () => root.unmount()),
@@ -85,6 +88,8 @@ describe('a flow on no record, once its calls answered', () => {
     await page.press()
     expect(page.waiting()).toBe(1)
     expect(page.running()).toBe(true)
+    // Its run ended with its calls: a line that follows it shows how it went at once
+    expect(page.runRunning()).toBe(false)
     await page.settle((read) => read.answer())
     expect(page.running()).toBe(false)
     await page.unmount()

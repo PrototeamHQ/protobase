@@ -62,6 +62,10 @@ export const Follows: StoryObj = {
     merge(false)
     await waitFor(() => expect(canvas.getByText('Not merged: The checks are red')).toBeVisible())
     expect(canvas.queryByText('Merging…')).toBeNull()
+    // The page reads its checks again after the run, and the button waits for them, though the run's own lines do not
+    expect(canvas.getByRole('button', { name: 'Merge' })).toBeDisabled()
+    readChecks()
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Merge' })).toBeEnabled())
     await userEvent.click(canvas.getByRole('button', { name: 'Merge' }))
     merge(true)
     await waitFor(() => expect(canvas.getByText('Merged #42')).toBeVisible())
