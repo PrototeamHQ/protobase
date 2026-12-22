@@ -6,6 +6,7 @@ import { Button } from '../../primitives/button'
 import { Dialog } from '../../primitives/dialog'
 import { text } from '../change-confirm/messages'
 import { toFieldDraft } from '../../live/field-values'
+import { recordId } from '../../live/model-helpers'
 import { humanize } from '../../live/naming'
 import { useChangeHost } from './change-host'
 import { rootRecordOf, useScopeStack } from '../pages/record-scope'
@@ -21,6 +22,7 @@ type ChangeRulesParams = { field: FieldModel; hints?: FieldViewModel; onChange: 
  * its dialog, whose submit writes the new value and its fields together where the field's record is edited, and Cancel
  * drops, keeping the field's value; a rule that asks nothing writes at once. The host runs the rule's calls and go step
  * once the write saved. Without a rule that holds, or outside a record's form or list, the change goes on as it is.
+ * A change while the host is held is dropped, and a dialog closes unanswered once another record is edited here.
  */
 export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hintsOf }: ChangeRulesParams) => {
   const host = useChangeHost()
@@ -29,20 +31,27 @@ export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hi
   // What the session says of the person, which a rule's `@user.<name>` and `@session.<name>` read
   const reader = useContext(MetaContext)?.reader
   const readerValues = useMemo(() => readerConditionValues(reader), [reader])
-  const [asking, setAsking] = useState<{ rule: FieldChangeRule; next: unknown; drafts: Record<string, unknown> }>()
+  // The record edited here, which a dialog is opened on
+  const of = host && recordId(host.model, { ...host.record })
+  const [opened, setAsking] = useState<{ of: string; rule: FieldChangeRule; next: unknown; drafts: Record<string, unknown> }>()
+  // A dialog asks about the record it opened on: on another, such as the next file a `ShownFile` shows, its answer would be written to the wrong one
+  const asking = opened?.of === of ? opened : undefined
+  if (opened && !asking) setAsking(undefined)
 
   const change = (next: unknown) => {
+    if (host?.held?.()) return
     const rule = host && pickRule(hints?.onChange, host.record, field.name, next, root, readerValues)
     if (!rule) return onChange(next)
     if (!asksFirst(rule)) return void host.write({ [field.name]: next }, rule)
-    setAsking({ rule, next, drafts: Object.fromEntries((rule.fields ?? []).map((name) => [name, toFieldDraft(host.model.fields[name]!, host.record[name])])) })
+    setAsking({ of: of!, rule, next, drafts: Object.fromEntries((rule.fields ?? []).map((name) => [name, toFieldDraft(host.model.fields[name]!, host.record[name])])) })
   }
 
   const cancel = () => setAsking(undefined)
   const submit = () => {
-    const { rule, next, drafts } = asking!
+    if (!asking || !host) return
+    const { rule, next, drafts } = asking
     setAsking(undefined)
-    void host!.write({ ...drafts, [field.name]: next }, rule)
+    void host.write({ ...drafts, [field.name]: next }, rule)
   }
 
   const dialog = asking && host && (

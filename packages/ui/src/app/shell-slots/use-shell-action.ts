@@ -16,6 +16,7 @@ import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/
 import { useFlowGo } from '../dialogs/flow-go'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
 import { text } from '../pages/messages'
+import { readsEnded } from '../pages/reads-ended'
 import { useRefreshPage } from '../pages/use-layout-data'
 import { StepUpDeclined, useStepUp, withStepUp } from '../step-up-prompt'
 import { markRefusedAt } from '../dialogs/refused-calls'
@@ -31,7 +32,8 @@ const none: FlowAnswers = { form: {}, data: {} }
  * from the dialogs' answers, what the calls before it answered (`{{@data.<name>.<key>}}`) and, for a page's action
  * placed in an item, that item (`around`). A failure before the first dialog stops the flow and shows as an action's
  * failure does; one in a dialog is the dialog's to show. A flow that ends on neither a call nor a go step says nothing
- * as it ends, as its last dialog only showed something.
+ * as it ends, as its last dialog only showed something. Its run ends with its calls, as `@action.<name>.running` says;
+ * its button stays held until the page read again what they changed.
  */
 export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: [] }) => {
   const client = useClient()
@@ -97,28 +99,32 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   }
 
   // After the last calls: the page reads again what they may have changed, then the flow goes where its go step says,
-  // or says it is done when something ran
+  // or says it is done when something ran. Gives the page's reading again, which its button waits for
   const end = (answers: FlowAnswers) => {
     report.ran(action.name, answers.data)
     // A flow that ends by loading the page in full has nothing left to read again nor to say
-    if (action.reload) return reloadPage()
-    if (lastCalls.length > 0 || lead.length > 0) void refreshPage()
-    if (go) return goFlow(go, (path) => scopeValue({ ...around, form: answers.form, data: answers.data }, path))
+    if (action.reload) {
+      reloadPage()
+      return
+    }
+    const reads = lastCalls.length > 0 || lead.length > 0 ? readsEnded(refreshPage()) : undefined
+    if (go) goFlow(go, (path) => scopeValue({ ...around, form: answers.form, data: answers.data }, path))
     // An `Action` block that says itself it ran takes the news
-    if (lastCalls.length > 0 && !outcome.ran({ label: action.label, quiet: action.quiet === true, answers }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    else if (lastCalls.length > 0 && !outcome.ran({ label: action.label, quiet: action.quiet === true, answers }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    return reads
   }
 
   // Someone who closed the step-up chose not to go on; nothing failed
   // An `Action` block that shows its own failure takes it
   const fail = (error: unknown) => {
     if (error instanceof StepUpDeclined) return
-    // A flow that stopped midway may have changed what its earlier calls reach: the page reads again
-    void refreshPage()
+    // A flow that stopped midway may have changed what its earlier calls reach: the page reads again, which its button waits for
+    const reads = readsEnded(refreshPage())
     // A flow that asks for it reports its failure, however it is then shown
     reportFlowFailure(action, error, (path) => scopeValue({ ...around, form: {}, data: {} }, path))
     report.failed(action.name, reportedFailure(error))
-    if (error instanceof FlowEnded || outcome.failed(error)) return
-    toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
+    if (!(error instanceof FlowEnded) && !outcome.failed(error)) toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
+    return reads
   }
 
   // The calls before its first dialog, with none open around them, ask the person to confirm it's them over the page when the server wants it
@@ -128,14 +134,16 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     outcome.busy(true)
     report.started(action.name)
     // A failure of its ending, such as a go step the app refuses, is its failure too, and the run ends either way
-    await call(lead, none, true)
-      .then((answers) => (parts.length > 0 ? setOpened(answers) : end(answers)))
-      .catch(fail)
-      .finally(() => {
-        setRunning(false)
-        outcome.busy(false)
-        report.ended(action.name)
-      })
+    const ended = await call(lead, none, true)
+      // In an object, so the run ends here and not with the reads
+      .then((answers) => ({ reads: parts.length > 0 ? setOpened(answers) : end(answers) }))
+      .catch((error: unknown) => ({ reads: fail(error) }))
+      .finally(() => report.ended(action.name))
+    // The button, and an `ActionGroup` around it, wait for the page to show what the calls changed
+    await Promise.resolve(ended.reads).finally(() => {
+      setRunning(false)
+      outcome.busy(false)
+    })
   }
 
   /** Runs a dialog's calls with what was answered; after the last dialog's, ends the flow. A failure it throws keeps the dialog open. */
@@ -152,7 +160,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
         throw error
       })
       .finally(() => report.ended(action.name))
-    if (last) end(reached)
+    if (last) await end(reached)
     return reached
   }
 

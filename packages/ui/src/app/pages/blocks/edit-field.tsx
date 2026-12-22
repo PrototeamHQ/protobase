@@ -3,6 +3,7 @@ import { isApiError } from '@protobase/client'
 import type { EditFieldProps } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { useClient } from '../../../data/api-provider'
+import { cn } from '../../../lib/cn'
 import { differs, isEditable, toFieldDraft, toPatchValue } from '../../../live/field-values'
 import { inChangeConfirm } from '../../change-confirm/use-change-confirm'
 import { recordKey } from '../../../live/model-helpers'
@@ -16,7 +17,9 @@ import { text } from '../../list-edit/messages'
 import { isLostAnswer } from '../../lost-answer'
 import { useAdminMeta } from '../../meta-gate'
 import { useActionRan } from '../action-ran'
+import { readsEnded } from '../reads-ended'
 import { useLayoutRecord } from '../record-scope'
+import { useHeld } from '../use-held'
 import { useRefreshPage, useRefreshResource } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
 import { etagToSend, keepSaved, queueSave, useRecordSaves } from './record-saves'
@@ -25,8 +28,10 @@ import { etagToSend, keepSaved, queueSave, useRecordSaves } from './record-saves
  * An `EditField` block: a field of the record around it, edited in place by its field type's editor and saved with that
  * record's ETag, as a list cell saves: a built-in switch or choice as it changes, any other on Enter or as the focus
  * leaves it, each save after the one before it answered, with the ETag that one gave, following the field's change rules, whose dialog's fields save in the same write. A saved
- * change counts as one done on the record, so a `ShownFile` around it moves on as it does after an action. A refused
- * save puts the value back and says why; a caller who may not change the record sees the value alone.
+ * change counts as one done on the record, so a `ShownFile` around it moves on as it does after an action, once the
+ * record and the page read again. A field a press changes, or one with change rules, is held from the press until then,
+ * so a second press never acts on what the page showed before; a typed one keeps taking what is typed. A refused save
+ * puts the value back and says why; a caller who may not change the record sees the value alone.
  */
 export const EditFieldBlock = ({ node, className }: BlockProps) => {
   const { source, label, control } = propsOf<EditFieldProps>(node)
@@ -47,6 +52,7 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
   const shownEtag = useRef<string | undefined>(undefined)
   shownEtag.current = scope?.etag
   const box = useRef<HTMLDivElement>(null)
+  const { held, holding, hold, gone } = useHeld()
   // The server refuses one outside a record as it starts
   if (!scope) return null
   const { model } = scope
@@ -73,9 +79,6 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
       const stored = await client.update(model.name, recordKey(model, scope.record), values, etag)
       keepSaved(saves, { shown, sent: etag, given: stored.etag })
       setSaved({ of, ...(from && { from }), values: Object.fromEntries(Object.keys(values).map((name) => [name, stored.record[name]])), ...(stored.etag && { etag: stored.etag }) })
-      // The same write may change the page's own record, such as a go its last verdict decides, so the page reads again too
-      void Promise.all([refresh(model.name), refreshPage()])
-      heard?.({ name: `edit_${source}`, label: shownLabel, bulk: false, run: { kind: 'update', values } } satisfies ActionModel, scope)
       return stored.record as Record<string, unknown>
     } catch (error) {
       setSaved({ of, values: {} })
@@ -98,11 +101,25 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
   }
   // A save waits for the record's saves before it, so each sends the ETag the one before it gave
   const queued = (values: Record<string, unknown>) => queueSave(saves, () => save(values))
+  // The same write may change the page's own record, such as a go its last verdict decides, so the page reads again too,
+  // and the save is told once it has: a change rule then reads `@root` as it is, and a `ShownFile` moves on to a page that shows it
+  const saveAndRead = async (values: Record<string, unknown>) => {
+    const stored = await queued(values)
+    if (!stored) return
+    await readsEnded(Promise.all([refresh(model.name), refreshPage()]))
+    if (!gone()) heard?.({ name: `edit_${source}`, label: shownLabel, bulk: false, run: { kind: 'update', values } } satisfies ActionModel, scope)
+    return stored
+  }
   const instant = !hints?.widget && (field.type === 'boolean' || field.type === 'enum')
+  // A change a rule may judge, or one a press makes, waits for the one before it; what is typed never waits
+  const holds = instant || (hints?.onChange?.length ?? 0) > 0
   const shownDraft = draft?.of === of ? draft.value : toFieldDraft(field, record[source])
   const commit = (value: unknown) => {
+    if (holds && holding()) return
     setDraft(undefined)
-    if (differs(field, value, record[source])) void queued({ [source]: toPatchValue(field, value) })
+    if (!differs(field, value, record[source])) return
+    const values = { [source]: toPatchValue(field, value) }
+    void (holds ? hold(() => saveAndRead(values)) : saveAndRead(values))
   }
   const onKeyDown = (event: KeyboardEvent) => {
     // The keys of the question a change asks are its dialog's own, and Enter in a box of several lines starts a line
@@ -116,15 +133,17 @@ export const EditFieldBlock = ({ node, className }: BlockProps) => {
   const patchOf = (drafts: Readonly<Record<string, unknown>>) => Object.fromEntries(Object.entries(drafts).map(([name, draft]) => [name, toPatchValue(model.fields[name]!, draft)]))
 
   return (
-    <div className={className}>
+    <div className={cn(className, held && 'opacity-60')} aria-busy={held || undefined}>
       <ChangeHostProvider
         value={{
           model,
           record,
-          write: async (drafts, rule) => {
-            const stored = await queued(patchOf(drafts))
-            if (stored) await follow(rule, stored)
-          },
+          held: holding,
+          write: (drafts, rule) =>
+            hold(async () => {
+              const stored = await saveAndRead(patchOf(drafts))
+              if (stored) await follow(rule, stored)
+            }),
         }}
       >
         <Field name={source} label={shownLabel} readOnly={!writable}>

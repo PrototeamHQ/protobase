@@ -6,12 +6,13 @@ import { useToast } from '../../toasts'
 import { text } from '../change-confirm/messages'
 import { flowParts } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
+import { readsEnded } from '../pages/reads-ended'
 import { useRefreshPage } from '../pages/use-layout-data'
 
 /**
  * What a change rule does once its write saved: its calls in order, their bodies filled from the record as saved, the
  * dialog's fields included, then its go step; a call that fails stops them and says so. The page reads again what
- * they may have changed.
+ * they may have changed, and it ends once the page has.
  */
 export const useFollowRule = () => {
   const client = useClient()
@@ -28,7 +29,8 @@ export const useFollowRule = () => {
       toast.show({ state: 'error', title: text('failed', { label: rule.label }), description: error instanceof Error ? error.message : undefined })
       return
     }
-    void refreshPage()
+    const reads = readsEnded(refreshPage())
     if (go) goFlow(go, lookup)
+    await reads
   }
 }
