@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const box = (this as HTMLElement).dataset?.box
     if (box !== undefined) {
-      const bottom = box.startsWith('window') ? window.innerHeight + Number(box.slice(6)) : Number(box)
+      const bottom = box.startsWith('window') ? window.innerHeight + Number(box.slice(6)) : box.startsWith('middle') ? window.innerHeight / 2 + Number(box.slice(6)) : Number(box)
       return { top: 0, bottom, height: bottom } as DOMRect
     }
     return { top: this === document.body ? 8 : 0, height: this === document.documentElement ? page.root : 0 } as DOMRect
@@ -178,6 +178,47 @@ describe('the height a frame reports', () => {
       await settle()
     }
     expect(heights.at(-1)).toBe(1030)
+    stop()
+  })
+
+  it('grows to a dialog centred on the page and taller than its window, and stays while the page redraws', async () => {
+    Object.assign(page, { root: 100, body: 0 })
+    document.body.innerHTML = '<p></p><div data-box="middle150" style="position:absolute"></div>'
+    const { heights, stop, settle } = sized()
+    for (let i = 0; i < 20; i++) {
+      document.querySelector('p')!.textContent = `${i}`
+      await settle()
+    }
+    expect(heights.at(-1)).toBe(300)
+    stop()
+  })
+
+  it('holds a popover that grows after the window did and before the page hears of it', async () => {
+    Object.assign(page, { root: 60, body: 0 })
+    document.body.innerHTML = '<div data-box="160" style="position:absolute"></div>'
+    const { heights, stop, settle } = sized()
+    vi.stubGlobal('innerHeight', 160)
+    document.querySelector('div')!.dataset.box = '420'
+    await Promise.resolve()
+    window.dispatchEvent(new Event('resize'))
+    await settle()
+    expect(heights).toEqual([160, 420])
+    stop()
+  })
+
+  it('holds a sheet parked under the window once it opens, as it hid in between', async () => {
+    Object.assign(page, { root: 100, body: 0 })
+    document.body.innerHTML = '<div data-box="window48" style="position:absolute"></div>'
+    const { heights, stop, settle } = sized()
+    await settle()
+    expect(heights.at(-1)).toBe(100)
+    const sheet = document.querySelector('div')!
+    sheet.style.display = 'none'
+    await settle()
+    Object.assign(sheet.dataset, { box: '560' })
+    sheet.style.display = 'block'
+    await settle()
+    expect(heights.at(-1)).toBe(560)
     stop()
   })
 

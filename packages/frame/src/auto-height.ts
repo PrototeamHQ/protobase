@@ -62,38 +62,46 @@ const contentHeight = (root: HTMLElement) => {
   return body ? Math.max(own, body.getBoundingClientRect().top + window.scrollY + body.scrollHeight) : own
 }
 
+// The steps browsers lay boxes out in, by which one that moves with the window may differ
+const layoutUnit = 1 / 60
+
+// The boxes that hold the frame up, each as far past the window as it was measured in, and those that move with it
+type Found = { reaching: Map<Element, { over: number; window: number }>; following: Set<Element> }
+
 // How far down the boxes placed against the page reach: the body's own children and those in its empty wrappers, where
 // popover libraries put theirs. One counts from when it first reaches past the window until it goes or hides. A box
 // placed by the window, such as at its bottom or as tall as it, never holds the frame up: one that is still as far past
-// the window as the window grows moves with it, and counts no more.
+// the window as the window grows moves with it, and counts no more until it goes or hides.
 const placedBoxes = () => {
-  let reaching = new Map<Element, { over: number; window: number }>()
-  const following = new WeakSet<Element>()
+  let { reaching, following }: Found = { reaching: new Map(), following: new Set() }
   const reachOf = (box: Element) => box.getBoundingClientRect().bottom + window.scrollY
-  const overOf = (box: Element) => Math.round(reachOf(box)) - window.innerHeight
-  const lowest = (parent: Element, found: typeof reaching): number => Math.max(0, ...[...parent.children].map((box) => bottomOf(box, found)))
-  const bottomOf = (box: Element, found: typeof reaching): number => {
+  // Unrounded, as a dialog centred on the page comes only half as far closer as the window grows
+  const overOf = (box: Element) => reachOf(box) - window.innerHeight
+  const lowest = (parent: Element, found: Found): number => Math.max(0, ...[...parent.children].map((box) => bottomOf(box, found)))
+  const bottomOf = (box: Element, found: Found): number => {
     const { display, visibility, position, overflowY } = getComputedStyle(box)
     if (display === 'none') return 0
     if (box.getBoundingClientRect().height === 0) return overflowY === 'visible' && position !== 'fixed' ? lowest(box, found) : 0
-    if (position !== 'absolute' || visibility === 'hidden' || following.has(box)) return 0
-    const over = overOf(box)
-    const before = reaching.get(box)
-    if (over <= 0 && !before) return 0
-    // Told by the window's own change alone, as a page that grows may move its popover as far as the window grew
-    found.set(box, before && before.window !== window.innerHeight ? before : { over, window: window.innerHeight })
+    if (position !== 'absolute' || visibility === 'hidden') return 0
+    if (following.has(box)) {
+      found.following.add(box)
+      return 0
+    }
+    if (Math.round(overOf(box)) <= 0 && !reaching.has(box)) return 0
+    // Kept with the window it was measured in: what a box grows before the window's change is told is its own
+    found.reaching.set(box, { over: overOf(box), window: window.innerHeight })
     return reachOf(box)
   }
   return {
     reach: () => {
-      const found: typeof reaching = new Map()
+      const found: Found = { reaching: new Map(), following: new Set() }
       const reach = document.body ? lowest(document.body, found) : 0
-      reaching = found
+      ;({ reaching, following } = found)
       return reach
     },
     /** Tells the boxes that moved with the window from those that stayed; whether one moved. */
     windowChanged: () => {
-      const moved = [...reaching].filter(([box, before]) => box.isConnected && window.innerHeight > before.window && before.over > 0 && overOf(box) >= before.over)
+      const moved = [...reaching].filter(([box, before]) => box.isConnected && window.innerHeight > before.window && Math.round(before.over) > 0 && overOf(box) > before.over - layoutUnit)
       for (const [box] of moved) following.add(box)
       for (const box of reaching.keys()) reaching.set(box, { over: overOf(box), window: window.innerHeight })
       return moved.length > 0
