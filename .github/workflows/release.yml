@@ -349,6 +349,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      generator: ${{ steps.shell.outputs.generator }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -363,6 +365,7 @@ jobs:
           attached=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '
             [.assets[] | select(.state == "uploaded") | .name]
             | (index("protobase-shell-release.tar.gz") != null and index("protobase-shell-release.pem") != null)')
+          echo "generator=true" >> "$GITHUB_OUTPUT"
           echo "attached=$attached" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
         if: steps.shell.outputs.attached == 'false'
@@ -399,7 +402,9 @@ jobs:
   # replace a newer shell. The npm and image jobs do not depend on the site.
   shell-site:
     needs: [release, shell-release]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.shell-release.result == 'success' }}
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.shell-release.result == 'success'
+          && needs.shell-release.outputs.generator == 'true' }}
     concurrency:
       group: release-shell-site
       queue: max
@@ -429,11 +434,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
         run: |
-          gh release download "$TAG" --pattern protobase-shell-release.tar.gz --dir "$RUNNER_TEMP"
+          gh release download "$TAG" --pattern protobase-shell-release.tar.gz --pattern protobase-shell-release.pem \
+            --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/shell-site"
           tar -xzf "$RUNNER_TEMP/protobase-shell-release.tar.gz" -C "$RUNNER_TEMP/shell-site"
-          test -s "$RUNNER_TEMP/shell-site/release.json"
           test -s "$RUNNER_TEMP/shell-site/index.html"
+      - uses: oven-sh/setup-bun@v2
+        if: steps.latest.outputs.current == 'true'
+        with:
+          bun-version: 1.4.4
+      - name: Verify the attached shell release
+        if: steps.latest.outputs.current == 'true'
+        env:
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/shell-release/verify.ts "$RUNNER_TEMP/shell-site" "$RUNNER_TEMP/protobase-shell-release.pem" "${TAG#v}"
       - uses: actions/setup-node@v4
         if: steps.latest.outputs.current == 'true'
         with:
@@ -442,9 +458,13 @@ jobs:
         if: steps.latest.outputs.current == 'true'
         working-directory: ${{ runner.temp }}
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_SHELL_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Set the CLOUDFLARE_SHELL_API_TOKEN repository secret to deploy the shell site."
+            exit 1
+          fi
           npx --yes wrangler@4.177.0 deploy --config "$GITHUB_WORKSPACE/scripts/shell-release/wrangler.jsonc" \
             --assets "$RUNNER_TEMP/shell-site"
       - name: Verify the served shell
