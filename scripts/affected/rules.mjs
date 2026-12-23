@@ -131,6 +131,7 @@ export const edges = [
   { from: ['packages/documents/tests/sample-invoice.test.ts'], reads: ['packages/documents/tests/sample-invoice/*.png'] },
   // The browser clients the e2e tests bundle.
   { from: ['tests/e2e/support/bundle-client.ts'], loads: ['tests/e2e/support/browser-client.ts', 'tests/e2e/support/sources-client.ts'] },
+  { from: ['scripts/shell-release/shell-release.ts'], reads: ['scripts/shell-release/public-key.pem'] },
   // The release scripts the release tests run, and the serve runtime's Dockerfile whose labels one reads.
   { from: ['tests/release/release.test.ts'], starts: ['scripts/release.mjs'] },
   { from: ['tests/release/publish-pack.test.ts'], starts: ['scripts/publish.mjs'] },

@@ -1,7 +1,7 @@
 // The release workflow's clock over a run that published: from its start until npm serves the release's @protobase
 // packages, the moment they can be installed. The publish job waits for that in its npm-wait step (release.yml), and
 // each image leg checks it again after (image.yml), so the earliest of those steps to complete marks it. The images get
-// a figure of their own: from the run's first job to its last but the report job.
+// a figure of their own: from the run's first job to its last, leaving out the shell site and report jobs.
 import { reportJob, runTimings, seconds, type ApiJob, type ApiRun, type RunTimings } from './timings'
 
 /** The step that waits for npm to serve the packages: in the publish job and each image leg, in older runs the legs. */
@@ -24,9 +24,9 @@ export const servedAt = (run: ApiRun, jobs: ApiJob[]) => {
   return ends.sort()[0] as string
 }
 
-/** From a run's first job's creation to its last job's completion, the report job left out. */
+/** From a run's first job's creation to its last job's completion, excluding the shell site and report jobs. */
 export const imagesWall = (run: ApiRun, jobs: ApiJob[]) => {
-  const ran = jobs.filter((job) => job.name !== reportJob)
+  const ran = jobs.filter((job) => job.name !== reportJob && job.name !== 'shell-site')
   const first = ran.map((job) => job.created_at).sort()[0]
   const last = ran.map((job) => job.completed_at ?? run.updated_at).sort().at(-1)
   if (!first || !last) throw new Error(`release run ${run.id} has no jobs`)

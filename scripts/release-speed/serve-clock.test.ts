@@ -15,7 +15,7 @@ const waiting = (name: string, from: number, waitEnd: number, to: number): ApiJo
 const run: ApiRun = { id: 7, event: 'push', run_started_at: at(0), updated_at: at(740), html_url: '' }
 
 // A release that waited 20s for its concurrency group, published at 6m40s, saw npm serve the packages at 10m20s and
-// whose images ended at 12m.
+// whose images ended at 12m, before the shell site.
 const jobs = [
   job('plan', 20, 40),
   job('check / check', 20, 300),
@@ -23,7 +23,8 @@ const jobs = [
   waiting('image / build (linux/amd64, ubuntu-latest)', 625, 650, 690),
   waiting('image-dev / build (linux/arm64, ubuntu-24.04-arm)', 625, 645, 700),
   job('image / manifest', 690, 720),
-  job('release-speed', 721, 730),
+  job('shell-site', 625, 730),
+  job('release-speed', 731, 735),
 ]
 
 // The same release from before the publish job waited, when only each image leg did.
@@ -46,7 +47,7 @@ describe('published', () => {
 })
 
 describe('serveTimings', () => {
-  it("ends at the publish job's npm wait, before the image legs check again, and times the images first job to last", () => {
+  it("ends at the publish job's npm wait and times the images without the later shell site and report", () => {
     expect(serveTimings(run, jobs)).toMatchObject({ wall: 620, queue: 20, run: 600, images: 700 })
   })
 
