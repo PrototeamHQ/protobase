@@ -1,4 +1,4 @@
-import { verify, type KeyObject } from 'node:crypto'
+import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -10,6 +10,9 @@ import { appPageProblem, composeRelease, nativeFingerprint, releaseManifest, typ
  * `HostedReleases` in place of its own (docs/website/src/content/docs/guides/mobile-app.md#in-a-host-apps-own-views).
  */
 export const shellReleaseAppId = 'net.protobase.shell'
+
+/** The public key pinned for publishing Protobase's own shell. */
+export const readShellReleasePublicKey = async () => createPublicKey(await readFile(new URL('./public-key.pem', import.meta.url)))
 
 // The shell's manifest beside its files, which names the native packages it runs on.
 const shellManifest = 'protobase.shell.json'
@@ -57,7 +60,7 @@ export const verifyShellRelease = (files: ReleaseFile[], key: KeyObject, version
   const payloadBytes = Buffer.from(payload, 'hex')
   const signed = Buffer.concat([Buffer.from(releaseStatementContext), payloadBytes])
   if (key.asymmetricKeyType !== 'rsa' || !verify('sha256', signed, key, Buffer.from(signature, 'hex'))) {
-    throw new Error(`${releaseStatementFile} does not verify with the attached shell public key`)
+    throw new Error(`${releaseStatementFile} does not verify with the pinned shell public key`)
   }
   const { appId, manifest } = JSON.parse(decoder.decode(payloadBytes)) as ReleaseBinding
   const shellFiles = files.filter((file) => file.href !== releaseStatementFile)

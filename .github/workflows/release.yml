@@ -434,8 +434,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
         run: |
-          gh release download "$TAG" --pattern protobase-shell-release.tar.gz --pattern protobase-shell-release.pem \
-            --dir "$RUNNER_TEMP"
+          gh release download "$TAG" --pattern protobase-shell-release.tar.gz --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/shell-site"
           tar -xzf "$RUNNER_TEMP/protobase-shell-release.tar.gz" -C "$RUNNER_TEMP/shell-site"
           test -s "$RUNNER_TEMP/shell-site/index.html"
@@ -449,7 +448,7 @@ jobs:
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
         run: |
           bun install --frozen-lockfile
-          bun scripts/shell-release/verify.ts "$RUNNER_TEMP/shell-site" "$RUNNER_TEMP/protobase-shell-release.pem" "${TAG#v}"
+          bun scripts/shell-release/verify.ts "$RUNNER_TEMP/shell-site" "${TAG#v}"
       - uses: actions/setup-node@v4
         if: steps.latest.outputs.current == 'true'
         with:

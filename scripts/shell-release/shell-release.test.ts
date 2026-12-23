@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { releaseStatementContext, releaseStatementFile } from '@protobase/schema/internal'
 import { nativeFingerprint } from '@protobase/server/mobile-release'
-import { readShellFiles, shellRelease, shellReleaseAppId, verifyShellRelease } from './shell-release'
+import { readShellFiles, readShellReleasePublicKey, shellRelease, shellReleaseAppId, verifyShellRelease } from './shell-release'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const native = { '@capacitor/core': '8.5.3', '@protobase/mobile': 'native-20' }
@@ -67,9 +67,12 @@ describe('verifyShellRelease', () => {
     expect(() => verifyShellRelease(signed, publicKey, '0.158.2')).toThrow(/does not name Protobase 0\.158\.2/)
   })
 
-  it('refuses a different key or altered files', () => {
-    const otherKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey
-    expect(() => verifyShellRelease(signed, otherKey, '0.158.1')).toThrow(/does not verify with the attached shell public key/)
+  it('refuses an archive signed with a key other than the pinned shell key', async () => {
+    const pinnedKey = await readShellReleasePublicKey()
+    expect(() => verifyShellRelease(signed, pinnedKey, '0.158.1')).toThrow(/does not verify with the pinned shell public key/)
+  })
+
+  it('refuses altered files', () => {
     const changed = signed.map((file) => (file.href === 'index.html' ? { ...file, content: encode('changed') } : file))
     expect(() => verifyShellRelease(changed, publicKey, '0.158.1')).toThrow(/does not describe the unpacked Protobase shell/)
   })
