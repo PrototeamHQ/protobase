@@ -501,7 +501,7 @@ jobs:
   # itself. It runs for releases of main only, a failed dispatch neither fails nor holds up the release, and the report
   # measures a release up to its last job before this one (scripts/release-speed/timings.ts).
   release-speed:
-    needs: [plan, pack, try, runner, check, commits, release, publish, shell-release, image, image-dev]
+    needs: [plan, pack, try, runner, check, commits, release, publish, shell-release, shell-site, image, image-dev]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     continue-on-error: true
