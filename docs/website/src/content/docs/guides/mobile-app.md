@@ -204,14 +204,14 @@ Each set of files a host serves takes its own `name`, so their releases stay apa
 
 Every Protobase release attaches its shell, signed as a release for host apps, to its [release page](https://github.com/PrototeamHQ/protobase/releases):
 
-- `protobase-shell-release.tar.gz`: the shell of `@protobase/ui` at that version, its files as the package registry serves them, with their `release.json`. The release is bound to the app id `net.protobase.shell`, whichever host app takes it, to the fingerprint of the native packages its `protobase.shell.json` names, and to the time of the release's tagged commit, in ms, as its order. Running the release again for the same tag attaches the same bytes.
+- `protobase-shell-release.tar.gz`: the shell of `@protobase/ui` at that version, its files as the package registry serves them, with their `release.json`. The release is bound to the app id `net.protobase.shell`, whichever host app takes it, to the fingerprint of the native packages its `protobase.shell.json` names, and to the time of the release's tagged commit, in ms, as its order.
 - `protobase-shell-release.pem`: the public key that verifies it, the same for every release.
 
-A host app that serves this shell mirrors the newest release's archive, unpacked as it is, onto a static host of its own, which becomes its release base: each file at its own path, answered with a 200 itself, since the updater follows no redirect, so not from a host that redirects `index.html` to its folder. The binary carries the files of the archive it is built with, pins the public key, and takes the fingerprint and order that archive's `release.json` names:
+Protobase serves the newest shell at `https://shell.protobase.net`. A host app can use that release base directly or serve the unpacked archive from its own static host. Each file, including `index.html`, must answer with a 200 at its own path because the updater follows no redirects. The binary carries the files of the archive it is built with, pins the public key, and takes the fingerprint and order that archive's `release.json` names.
 
 ```swift
 let releases = try HostedReleases.make(
-  HostedReleaseSettings(releaseBase: "https://shell.example.com", publicKey: shellPublicKey, fingerprint: shellFingerprint, builtInOrder: shellOrder),
+  HostedReleaseSettings(releaseBase: "https://shell.protobase.net", publicKey: shellPublicKey, fingerprint: shellFingerprint, builtInOrder: shellOrder),
   builtInFiles: Bundle.main.url(forResource: "shell", withExtension: nil)!,
   appId: "net.protobase.shell"
 ).get()
