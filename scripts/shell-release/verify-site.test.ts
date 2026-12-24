@@ -1,4 +1,7 @@
+import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer, type RequestListener, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -10,12 +13,16 @@ const release = '{"order":2}'
 const signature = 'new-signature'
 const index = '<!doctype html><p>New shell</p>'
 
-const releaseResponse = (body = release, header = signature) =>
-  new Response(body, { headers: { [releaseSignatureHeader]: header } })
-
 describe('verifyShellSite', () => {
   let folder: string
-  let server: Bun.Server<undefined> | undefined
+  let server: Server | undefined
+
+  const startSite = async (handler: RequestListener) => {
+    server = createServer(handler)
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  }
 
   beforeEach(async () => {
     folder = await mkdtemp(path.join(tmpdir(), 'verify-shell-site-'))
@@ -27,7 +34,7 @@ describe('verifyShellSite', () => {
   })
 
   afterEach(async () => {
-    await server?.stop(true)
+    server?.close()
     server = undefined
     await rm(folder, { recursive: true, force: true })
   })
@@ -35,25 +42,22 @@ describe('verifyShellSite', () => {
   it('waits for the release bytes, signature header and index to all match', async () => {
     let releaseRequests = 0
     let indexRequests = 0
-    server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch(request) {
-        switch (new URL(request.url).pathname) {
-          case releasePath:
-            releaseRequests++
-            if (releaseRequests === 1) return releaseResponse('{"order":1}', 'old-signature')
-            if (releaseRequests === 2) return releaseResponse(release, 'old-signature')
-            return releaseResponse()
-          case '/index.html':
-            return new Response(++indexRequests < 4 ? '<p>Old shell</p>' : index)
-          default:
-            return new Response(null, { status: 404 })
-        }
-      },
+    const origin = await startSite((request, response) => {
+      switch (request.url) {
+        case releasePath:
+          releaseRequests++
+          response.setHeader(releaseSignatureHeader, releaseRequests < 3 ? 'old-signature' : signature)
+          response.end(releaseRequests === 1 ? '{"order":1}' : release)
+          break
+        case '/index.html':
+          response.end(++indexRequests < 4 ? '<p>Old shell</p>' : index)
+          break
+        default:
+          response.writeHead(404).end()
+      }
     })
 
-    await verifyShellSite(folder, server.url.href, { intervalMs: 1, timeoutMs: 2_000 })
+    await verifyShellSite(folder, origin, { intervalMs: 1, timeoutMs: 2_000 })
     expect(releaseRequests).toBe(4)
     expect(indexRequests).toBe(4)
   })
@@ -61,34 +65,36 @@ describe('verifyShellSite', () => {
   it.each([
     [
       'stale release bytes',
-      () => releaseResponse('{"order":1}'),
+      200,
+      '{"order":1}',
       "The shell site's /release.json differs from the release archive.",
     ],
     [
       'a redirect',
-      () => new Response(null, { status: 302, headers: { location: '/index.html' } }),
+      302,
+      '',
       'The shell site returned HTTP 302 for /release.json (expected 200).',
     ],
     [
       'a missing release',
-      () => new Response(null, { status: 404 }),
+      404,
+      '',
       'The shell site returned HTTP 404 for /release.json (expected 200).',
     ],
-  ] as const)('reports %s when it persists', async (_name, response, message) => {
+  ] as const)('reports %s when it persists', async (_name, status, body, message) => {
     let releaseRequests = 0
-    server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch(request) {
-        if (new URL(request.url).pathname === releasePath) {
-          releaseRequests++
-          return response()
-        }
-        return new Response(index)
-      },
+    const origin = await startSite((request, response) => {
+      if (request.url === releasePath) {
+        releaseRequests++
+        response.setHeader(releaseSignatureHeader, signature)
+        if (status === 302) response.setHeader('location', '/index.html')
+        response.writeHead(status).end(body)
+        return
+      }
+      response.end(index)
     })
 
-    await expect(verifyShellSite(folder, server.url.href, { intervalMs: 10, timeoutMs: 250 })).rejects.toThrow(message)
+    await expect(verifyShellSite(folder, origin, { intervalMs: 10, timeoutMs: 250 })).rejects.toThrow(message)
     expect(releaseRequests).toBeGreaterThan(1)
   })
 })

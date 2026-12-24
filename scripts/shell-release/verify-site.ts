@@ -12,6 +12,7 @@ export async function verifyShellSite(shellFolder: string, origin: string, { int
   })))
 
   const deadline = AbortSignal.timeout(timeoutMs)
+  let lastFailure: PromiseRejectedResult | undefined
   for (;;) {
     const signal = AbortSignal.any([deadline, AbortSignal.timeout(60_000)])
     const checks = await Promise.allSettled(files.map(async ({ file, url, local }) => {
@@ -20,13 +21,15 @@ export async function verifyShellSite(shellFolder: string, origin: string, { int
         await response.body?.cancel()
         throw new Error(`The shell site returned HTTP ${response.status} for /${file} (expected 200).`)
       }
-      if (!local.equals(Buffer.from(await response.arrayBuffer()))) throw new Error(`The shell site's /${file} differs from the release archive.`)
-      if (file === releaseStatementFile && response.headers.get(releaseSignatureHeader) !== signature) {
-        throw new Error(`The shell site's ${releaseSignatureHeader} differs from the release archive.`)
-      }
+      const bytesMatch = local.equals(Buffer.from(await response.arrayBuffer()))
+      const signatureMatches = file !== releaseStatementFile || response.headers.get(releaseSignatureHeader) === signature
+      if (!bytesMatch) throw new Error(`The shell site's /${file} differs from the release archive.`)
+      if (!signatureMatches) throw new Error(`The shell site's ${releaseSignatureHeader} differs from the release archive.`)
     }))
     const failure = checks.find((check) => check.status === 'rejected')
     if (!failure) return
+    if (deadline.aborted) throw (lastFailure ?? failure).reason
+    lastFailure = failure
 
     try {
       await sleep(intervalMs, undefined, { signal: deadline })
