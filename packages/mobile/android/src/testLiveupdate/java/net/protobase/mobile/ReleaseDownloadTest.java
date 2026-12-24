@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyPair;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Map;
 import org.junit.After;
 import org.junit.Before;
@@ -58,8 +59,27 @@ public class ReleaseDownloadTest {
         assertEquals(release.bundleId, statement.id);
         assertEquals(6, statement.order);
         assertEquals("a(2)", new String(Files.readAllBytes(new File(dir, "assets/a.js").toPath()), StandardCharsets.UTF_8));
+        assertEquals(release.signature, new String(Files.readAllBytes(new File(dir, ReleaseStatement.SIGNATURE_FILE).toPath()), StandardCharsets.US_ASCII));
         BundleCheck.check(dir, release.bundleId, KEY.getPublic(), TestRelease.BINARY);
         assertEquals(Arrays.asList(ReleaseStatement.FILE, "assets/a.js", "assets/b.js", "index.html"), server.asked);
+    }
+
+    @Test
+    public void requiresExactlyOneValidSignatureHeaderOnTheStatementResponse() throws Exception {
+        server.serve(TestRelease.of(KEY, 6, NEW));
+        String signature = server.signature;
+        server.signature = null;
+        refused("has no Protobase-Release-Signature header", () -> download().statement());
+        assertEquals(Collections.singletonList(ReleaseStatement.FILE), server.asked);
+        server.signature = "00";
+        refused("its statement's signature is malformed", () -> download().statement());
+        server.signature = signature;
+        server.duplicateSignature = true;
+        refused("its statement's signature is malformed", () -> download().statement());
+        server.duplicateSignature = false;
+        byte[] changed = (new String(server.answers.get(ReleaseStatement.FILE), StandardCharsets.UTF_8) + " ").getBytes(StandardCharsets.UTF_8);
+        server.answers.put(ReleaseStatement.FILE, changed);
+        refused("not signed with the app's key", () -> download().statement());
     }
 
     @Test

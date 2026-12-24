@@ -29,8 +29,8 @@ describe('writeBundleRelease', () => {
   it("states every public file as built, bound to the build time, the app id and its binaries' fingerprint, signed with the app's key", async () => {
     const folder = publicDir()
     await writeBundleRelease(input(folder))
-    const { payload, signature } = JSON.parse(readFileSync(path.join(folder, 'release.json'), 'utf8')) as { payload: string; signature: string }
-    const bytes = Buffer.from(payload, 'hex')
+    const bytes = readFileSync(path.join(folder, 'release.json'))
+    const signature = readFileSync(path.join(folder, 'release.json.sig'), 'utf8')
     expect(verify('sha256', Buffer.concat([Buffer.from(releaseStatementContext), bytes]), publicKey, Buffer.from(signature, 'hex'))).toBe(true)
     expect(JSON.parse(bytes.toString())).toEqual({
       manifest: [

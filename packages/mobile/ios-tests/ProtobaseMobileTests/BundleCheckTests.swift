@@ -30,6 +30,15 @@ final class BundleCheckTests: XCTestCase {
         XCTAssertEqual(check(), "its folder holds assets/extra.js, which its manifest does not list")
     }
 
+    func testChecksTheStoredSignatureEvenWhenTheStatementIdMatches() throws {
+        let sidecar = dir + "/" + ReleaseStatement.signatureFile
+        let changed = (release.signature.hasPrefix("0") ? "1" : "0") + String(release.signature.dropFirst())
+        app.write(sidecar, bytes(changed))
+        XCTAssertEqual(check(), "its statement is not signed with the app's key")
+        try FileManager.default.removeItem(atPath: sidecar)
+        XCTAssertEqual(check(), "its statement's signature is missing")
+    }
+
     func testRefusesAChangedOrMissingFile() {
         app.write(dir + "/assets/app.js", bytes("2"))
         XCTAssertEqual(check(), "its assets/app.js is not the file its manifest names")

@@ -8,10 +8,10 @@ import Foundation
 enum BundleCheck {
     static func check(_ dir: String, bundleId: String, key: ReleaseKey, binary: ReleaseBinary) throws -> ReleaseStatement {
         if LocalFile.kind(dir) != .folder { throw BundleRefused("it is no bundle folder") }
-        let statement = try ReleaseStatement.verify(LocalFile.read(dir + "/" + ReleaseStatement.file, limit: ReleaseStatement.maxBytes, "its statement"), bundleId: bundleId, key: key)
+        let statement = try ReleaseStatement.read(dir, bundleId: bundleId, key: key)
         try binary.accept(statement)
         let manifest = statement.manifest
-        var expected: Set<String> = [ReleaseStatement.file]
+        var expected: Set<String> = [ReleaseStatement.file, ReleaseStatement.signatureFile]
         for item in manifest.items { expected.insert(item.href) }
         var budget = (expected.count + folders(expected).count) * 2
         try walk(dir, prefix: "", expected: expected, budget: &budget)

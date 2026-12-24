@@ -31,11 +31,13 @@ final class TestRelease {
 
     final String bundleId;
     final byte[] statement;
+    final String signature;
     final Map<String, byte[]> files;
 
-    private TestRelease(byte[] statement, Map<String, byte[]> files) {
+    private TestRelease(byte[] statement, String signature, Map<String, byte[]> files) {
         this.bundleId = Sha256.of(statement).substring(0, 16);
         this.statement = statement;
+        this.signature = signature;
         this.files = files;
     }
 
@@ -79,15 +81,7 @@ final class TestRelease {
         byte[] signed = new byte[context.length + bytes.length];
         System.arraycopy(context, 0, signed, 0, context.length);
         System.arraycopy(bytes, 0, signed, context.length, bytes.length);
-        return withStatement(statementOf(bytes, sign(key.getPrivate(), signed)), files);
-    }
-
-    static byte[] statementOf(byte[] payload, byte[] signature) {
-        return ("{\"payload\":\"" + Hex.encode(payload) + "\",\"signature\":\"" + Hex.encode(signature) + "\"}").getBytes(StandardCharsets.UTF_8);
-    }
-
-    static TestRelease withStatement(byte[] statement, Map<String, byte[]> files) {
-        return new TestRelease(statement, files);
+        return new TestRelease(bytes, Hex.encode(sign(key.getPrivate(), signed)), files);
     }
 
     // A JSON string of `text`, which in these tests holds no control character.
@@ -115,6 +109,7 @@ final class TestRelease {
         File dir = new File(root, id);
         for (Map.Entry<String, byte[]> file : files.entrySet()) write(new File(dir, file.getKey()), file.getValue());
         write(new File(dir, ReleaseStatement.FILE), statement);
+        write(new File(dir, ReleaseStatement.SIGNATURE_FILE), signature);
         return dir;
     }
 

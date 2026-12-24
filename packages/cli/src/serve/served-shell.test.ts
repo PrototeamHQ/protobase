@@ -19,13 +19,12 @@ describe('servedShell', () => {
 
   it("refuses a release that is none, naming its file, and takes one that names its files", async () => {
     const file = path.join(dir, 'release.json')
-    const release = (payload: string) => JSON.stringify({ payload: Buffer.from(payload).toString('hex') })
-    for (const [text, says] of [['{', 'its payload is in no JSON'], ['null', 'it has no payload'], [release('{'), 'its manifest is in no JSON'], [release('{}'), 'its payload names no manifest']] as const) {
+    for (const [text, says] of [['{', 'its manifest is in no JSON'], ['null', 'it names no manifest'], ['{}', 'it names no manifest']] as const) {
       await writeFile(file, text)
       await expect(servedShell(dir)).rejects.toThrow(`${file} is no release: ${says}`)
     }
-    await writeFile(file, release('{"manifest":[{"href":"index.html"}]}'))
-    expect((await servedShell(dir)).shell?.release).toEqual(['/release.json', '/index.html'])
+    await writeFile(file, '{"manifest":[{"href":"index.html"}]}')
+    expect((await servedShell(dir)).shell?.release).toEqual(['/release.json', '/release.json.sig', '/index.html'])
     await rm(file)
   })
 

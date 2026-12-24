@@ -72,7 +72,7 @@ final class ReleaseManifest {
         Object href = entry.get("href");
         Object checksum = entry.get("checksum");
         Object size = entry.get("sizeInBytes");
-        if (!(href instanceof String) || !isRelativePath((String) href) || href.equals(ReleaseStatement.FILE)) {
+        if (!(href instanceof String) || !isRelativePath((String) href) || isReserved((String) href)) {
             throw new BundleRefused("its manifest names a file outside its folder");
         }
         if (!(checksum instanceof String) || !Hex.isHex((String) checksum, 64)) throw new BundleRefused("its manifest names no checksum for " + href);
@@ -80,6 +80,12 @@ final class ReleaseManifest {
             throw new BundleRefused("its manifest names no size for " + href);
         }
         return new Item((String) href, (String) checksum, ((Number) size).longValue());
+    }
+
+    private static boolean isReserved(String href) {
+        int slash = href.indexOf('/');
+        String top = slash < 0 ? href : href.substring(0, slash);
+        return top.equalsIgnoreCase(ReleaseStatement.FILE) || top.equalsIgnoreCase(ReleaseStatement.SIGNATURE_FILE);
     }
 
     // Path components joined by `/`: none empty, `.` or `..`, and no `\` or NUL, so neither an absolute path nor one

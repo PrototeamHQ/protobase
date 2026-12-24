@@ -339,7 +339,7 @@ jobs:
 
   # The shell host apps take as a live update (docs/website/src/content/docs/guides/mobile-app.md#in-a-host-apps-own-views),
   # attached to the tag's GitHub release: the shell of the @protobase/ui npm serves at the tag's version with its
-  # release.json, signed with PROTOBASE_SHELL_SIGNING_KEY and ordered by the tagged commit's time
+  # release.json and its detached signature, signed with PROTOBASE_SHELL_SIGNING_KEY and ordered by the tagged commit's time
   # (scripts/shell-release), as a tar.gz of fixed timestamps, owners and order, and the key's public key. Both come from
   # what the tag fixes. A rerun reuses both attachments when they already exist. A tag from before scripts/shell-release
   # has no shell release, and a run by hand with one attaches none.
@@ -442,7 +442,7 @@ jobs:
         if: steps.latest.outputs.current == 'true'
         with:
           bun-version: 1.4.4
-      - name: Verify the attached shell release
+      - name: Verify the attached shell release and configure its signature header
         if: steps.latest.outputs.current == 'true'
         env:
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
@@ -468,19 +468,7 @@ jobs:
             --assets "$RUNNER_TEMP/shell-site"
       - name: Verify the served shell
         if: steps.latest.outputs.current == 'true'
-        run: |
-          for file in release.json index.html; do
-            status=$(curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/live-$file" \
-              --write-out '%{http_code}' "https://shell.protobase.net/$file")
-            if [ "$status" != 200 ]; then
-              echo "::error::The shell site returned HTTP $status for /$file (expected 200)."
-              exit 1
-            fi
-            if ! cmp -s "$RUNNER_TEMP/live-$file" "$RUNNER_TEMP/shell-site/$file"; then
-              echo "::error::The shell site's /$file differs from the release archive."
-              exit 1
-            fi
-          done
+        run: bun scripts/shell-release/verify-site.ts "$RUNNER_TEMP/shell-site" https://shell.protobase.net
 
   # The images, on GitHub's registry at the release's version (see image.yml), built from the release's @protobase
   # packages as npm serves them: ghcr.io/prototeamhq/protobase, the serve runtime and the shell of @protobase/cli and

@@ -27,6 +27,8 @@ final class ReleaseServer implements AutoCloseable {
     final Map<String, byte[]> answers = Collections.synchronizedMap(new HashMap<>());
     final List<String> asked = Collections.synchronizedList(new ArrayList<>());
     volatile String redirect;
+    volatile String signature;
+    volatile boolean duplicateSignature;
     private final ServerSocket socket;
 
     ReleaseServer(int port) throws IOException {
@@ -68,8 +70,11 @@ final class ReleaseServer implements AutoCloseable {
             return;
         }
         byte[] body = answers.get(key);
+        String value = signature;
+        String headers = key.equals(ReleaseStatement.FILE) && value != null ? ReleaseStatement.SIGNATURE_HEADER + ": " + value + "\r\n" : "";
+        if (duplicateSignature) headers += headers;
         if (body == null) respond(out, "404 Not Found", "", null);
-        else respond(out, "200 OK", "", body);
+        else respond(out, "200 OK", headers, body);
     }
 
     private static void respond(OutputStream out, String status, String headers, byte[] body) throws IOException {
@@ -92,6 +97,8 @@ final class ReleaseServer implements AutoCloseable {
     void serve(TestRelease release) {
         answers.clear();
         answers.put(ReleaseStatement.FILE, release.statement);
+        answers.put(ReleaseStatement.SIGNATURE_FILE, release.signature.getBytes(StandardCharsets.US_ASCII));
+        signature = release.signature;
         answers.putAll(release.files);
     }
 

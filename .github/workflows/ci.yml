@@ -137,6 +137,32 @@ jobs:
           echo "$BASE_VARIABLE=$base" >> "$GITHUB_ENV"
       - run: bun scripts/affected-tests.mjs --project '${{ matrix.suite }}*'
 
+  # The native mobile tests use the iOS Simulator. Run the existing package when a pull request reaches it.
+  ios-tests:
+    if: github.event_name != 'schedule'
+    concurrency:
+      group: ios-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Find changes that reach the iOS tests
+        id: changed
+        if: github.event_name == 'pull_request'
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- packages/mobile .github/workflows/ci.yml packages/schema/src/mobile-release-address.ts packages/server/src/mobile-release; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run iOS unit tests on the simulator
+        if: github.event_name != 'pull_request' || steps.changed.outputs.ios == 'true'
+        working-directory: packages/mobile/ios-tests
+        run: xcodebuild test -scheme ProtobaseMobileTests-Package -destination 'platform=iOS Simulator,name=iPhone 17'
+
   # The integration and end-to-end tests, on Postgres, beside lint, as 2 legs that each run about half of the selected
   # test files (scripts/affected-tests.mjs --shard). `integration-serve` runs the rest of `bun run check:integration`.
   integration:

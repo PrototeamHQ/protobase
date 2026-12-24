@@ -7,7 +7,7 @@ final class ReleaseStatementTests: XCTestCase {
     private lazy var pinned = ReleaseKey.parse(key.pem)!
 
     private func verify(_ release: TestRelease) -> String? {
-        refusal { try binary.accept(ReleaseStatement.verify(release.statement, key: pinned)) }
+        refusal { try binary.accept(ReleaseStatement.verify(release.statement, signature: release.signature, key: pinned)) }
     }
 
     private func release(order: Int64 = 2000, appId: String = TestRelease.appId, fingerprint: String = TestRelease.fingerprint) -> TestRelease {
@@ -17,7 +17,8 @@ final class ReleaseStatementTests: XCTestCase {
     func testTakesWhatTheBuildsComposeReleaseSigned() throws {
         let key = ReleaseKey.parse(ServerReleaseFixture.publicKey)!
         let file = ServerReleaseFixture.file(ReleaseStatement.file)
-        let statement = try ReleaseStatement.verify(file, bundleId: ServerReleaseFixture.bundleId, key: key)
+        let signature = String(decoding: ServerReleaseFixture.file(ReleaseStatement.signatureFile), as: UTF8.self)
+        let statement = try ReleaseStatement.verify(file, signature: signature, key: key)
         XCTAssertEqual(statement.id, ServerReleaseFixture.bundleId)
         XCTAssertEqual(statement.order, ServerReleaseFixture.order)
         XCTAssertEqual(statement.manifest.items.map(\.href), ["assets/app.js", "index.html"])
@@ -33,8 +34,8 @@ final class ReleaseStatementTests: XCTestCase {
     func testTakesAReleaseOfThisBinaryNamedByItsBytes() throws {
         let release = release()
         XCTAssertNil(verify(release))
-        XCTAssertEqual(try ReleaseStatement.verify(release.statement, key: pinned).id, release.bundleId)
-        XCTAssertEqual(try ReleaseStatement.verify(release.statement, key: pinned).bytes, release.statement)
+        XCTAssertEqual(try ReleaseStatement.verify(release.statement, signature: release.signature, key: pinned).id, release.bundleId)
+        XCTAssertEqual(try ReleaseStatement.verify(release.statement, signature: release.signature, key: pinned).bytes, release.statement)
     }
 
     // Security case 1.
@@ -44,9 +45,12 @@ final class ReleaseStatementTests: XCTestCase {
     }
 
     func testRefusesAStatementUnderAnotherId() {
+        let app = TestApp(key: key)
         let a = release()
         let b = release(order: 3000)
-        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(a.statement, bundleId: b.bundleId, key: pinned) }, "its id does not name its statement")
+        let dir = app.bundle(b.bundleId)
+        for (href, data) in a.served { app.write(dir + "/" + href, data) }
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.read(dir, bundleId: b.bundleId, key: pinned) }, "its id does not name its statement")
     }
 
     func testRefusesAPayloadChangedAfterSigning() {
@@ -58,9 +62,8 @@ final class ReleaseStatementTests: XCTestCase {
     }
 
     func testRefusesAStatementWithoutASignature() {
-        let payload = try! JSONSerialization.data(withJSONObject: ["manifest": [] as [Any], "order": 2000, "appId": TestRelease.appId, "fingerprint": TestRelease.fingerprint])
-        let statement = try! JSONSerialization.data(withJSONObject: ["payload": Hex.encode(payload)])
-        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, key: pinned) }, "its statement is malformed")
+        let statement = release().statement
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, signature: nil, key: pinned) }, "its statement has no Protobase-Release-Signature header")
     }
 
     func testRefusesAPayloadThatSaysMoreOrLessOrOtherTypes() {
@@ -88,8 +91,8 @@ final class ReleaseStatementTests: XCTestCase {
         cases.append(("its statement names no app", noApp))
         for (reason, fields) in cases {
             let payload = try! JSONSerialization.data(withJSONObject: fields)
-            let statement = TestRelease.statementOf(payload, key: key)
-            XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, key: pinned) }, reason, "\(fields)")
+            let signature = TestRelease.signatureOf(payload, key: key)
+            XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(payload, signature: signature, key: pinned) }, reason, "\(fields)")
         }
     }
 
@@ -105,6 +108,6 @@ final class ReleaseStatementTests: XCTestCase {
 
     func testRefusesAStatementThatIsTooLarge() {
         let statement = Data(count: ReleaseStatement.maxBytes + 1)
-        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, key: pinned) }, "its statement is too large")
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, signature: nil, key: pinned) }, "its statement is too large")
     }
 }

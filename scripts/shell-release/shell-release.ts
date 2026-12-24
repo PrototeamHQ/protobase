@@ -2,7 +2,7 @@ import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { releaseStatementContext, releaseStatementFile, type ReleaseBinding } from '@protobase/schema/internal'
+import { isReleaseSignature, releaseSignatureEncoding, releaseSignatureFile, releaseSignatureHeader, releaseStatementContext, releaseStatementFile, type ReleaseBinding } from '@protobase/schema/internal'
 import { appPageProblem, composeRelease, nativeFingerprint, releaseManifest, type ReleaseFile } from '@protobase/server/mobile-release'
 
 /**
@@ -48,22 +48,21 @@ export const shellRelease = (files: ReleaseFile[], key: KeyObject, order: number
   return composeRelease(files, { key, order, appId: shellReleaseAppId, fingerprint: nativeFingerprint(native) })
 }
 
-const isHex = (value: unknown): value is string => typeof value === 'string' && /^(?:[0-9a-f]{2})+$/.test(value)
-
 /** Checks the attached shell's signature, its unpacked files and their signed Protobase version before deploying. */
 export const verifyShellRelease = (files: ReleaseFile[], key: KeyObject, version: string) => {
   const statement = files.find((file) => file.href === releaseStatementFile)
   if (!statement) throw new Error(`The shell holds no ${releaseStatementFile}`)
-  const decoder = new TextDecoder()
-  const { payload, signature } = JSON.parse(decoder.decode(statement.content)) as { payload?: unknown; signature?: unknown }
-  if (!isHex(payload) || !isHex(signature)) throw new Error(`Invalid encoding in ${releaseStatementFile}`)
-  const payloadBytes = Buffer.from(payload, 'hex')
-  const signed = Buffer.concat([Buffer.from(releaseStatementContext), payloadBytes])
-  if (key.asymmetricKeyType !== 'rsa' || !verify('sha256', signed, key, Buffer.from(signature, 'hex'))) {
+  const sidecar = files.find((file) => file.href === releaseSignatureFile)
+  if (!sidecar) throw new Error(`The shell holds no ${releaseSignatureFile}`)
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+  const signature = decoder.decode(sidecar.content)
+  if (!isReleaseSignature(signature)) throw new Error(`Invalid encoding in ${releaseSignatureFile}`)
+  const signed = Buffer.concat([Buffer.from(releaseStatementContext), statement.content])
+  if (key.asymmetricKeyType !== 'rsa' || !verify('sha256', signed, key, Buffer.from(signature, releaseSignatureEncoding))) {
     throw new Error(`${releaseStatementFile} does not verify with the pinned shell public key`)
   }
-  const { appId, manifest } = JSON.parse(decoder.decode(payloadBytes)) as ReleaseBinding
-  const shellFiles = files.filter((file) => file.href !== releaseStatementFile)
+  const { appId, manifest } = JSON.parse(decoder.decode(statement.content)) as ReleaseBinding
+  const shellFiles = files.filter((file) => file !== statement && file !== sidecar)
   if (appId !== shellReleaseAppId || !isDeepStrictEqual(manifest, releaseManifest(shellFiles))) {
     throw new Error(`${releaseStatementFile} does not describe the unpacked Protobase shell`)
   }
@@ -71,4 +70,12 @@ export const verifyShellRelease = (files: ReleaseFile[], key: KeyObject, version
   if (!shell) throw new Error(`The shell holds no ${shellManifest}`)
   const { protobase } = JSON.parse(decoder.decode(shell.content)) as { protobase?: unknown }
   if (protobase !== version) throw new Error(`${shellManifest} does not name Protobase ${version}`)
+  return signature
+}
+
+/** The Workers static assets rule for the verified signature of the archive being deployed. */
+export const shellSiteHeaders = (signature: string) => {
+  const header = `  ${releaseSignatureHeader}: ${signature}`
+  if (header.length > 2000) throw new Error('The shell signature exceeds the static asset header line limit')
+  return `/${releaseStatementFile}\n${header}\n`
 }

@@ -4,7 +4,7 @@ import XCTest
 /** Answers the session's requests as the test sets, and records every URL asked for. */
 final class StubProtocol: URLProtocol {
     enum Answer {
-        case ok(Data)
+        case ok(Data, headers: [String: String] = [:])
         case status(Int)
         case redirect(String)
         /** A body that never ends. */
@@ -25,8 +25,8 @@ final class StubProtocol: URLProtocol {
             HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         }
         switch Self.answers[url.absoluteString] ?? .status(404) {
-        case .ok(let data):
-            client?.urlProtocol(self, didReceive: respond(200, [:]), cacheStoragePolicy: .notAllowed)
+        case .ok(let data, let headers):
+            client?.urlProtocol(self, didReceive: respond(200, headers), cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
             client?.urlProtocolDidFinishLoading(self)
         case .status(let status):
@@ -56,19 +56,20 @@ final class StubProtocol: URLProtocol {
 final class ReleaseFetchTests: XCTestCase {
     private let base = "https://shop.example.com"
 
-    private func fetch(_ href: String, limit: Int64 = 1024) -> (data: Data, refusal: String?) {
+    private func fetch(_ href: String, limit: Int64 = 1024) -> (data: Data, signature: String?, refusal: String?) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         let fetch = ReleaseFetch(base: base, configuration: configuration)
         var data = Data()
         var reason: String?
+        var signature: String?
         let done = expectation(description: "fetched")
         DispatchQueue.global().async {
-            reason = refusal { try fetch.fetch(href: href, limit: limit) { data.append($0) } }
+            reason = refusal { signature = try fetch.fetch(href: href, limit: limit) { data.append($0) } }
             done.fulfill()
         }
         wait(for: [done], timeout: 20)
-        return (data, reason)
+        return (data, signature, reason)
     }
 
     override func setUp() {
@@ -81,8 +82,12 @@ final class ReleaseFetchTests: XCTestCase {
         let result = fetch("assets/a b?#&+.js")
         XCTAssertNil(result.refusal)
         XCTAssertEqual(result.data, bytes("x"))
-        StubProtocol.answers[base + "/" + ReleaseStatement.file] = .ok(bytes("{}"))
-        XCTAssertEqual(fetch(ReleaseStatement.file).data, bytes("{}"))
+        let statementUrl = base + "/" + ReleaseStatement.file
+        StubProtocol.answers[statementUrl] = .ok(bytes("{}"), headers: ["protobase-release-signature": "abcd"])
+        let statement = fetch(ReleaseStatement.file)
+        XCTAssertEqual(statement.data, bytes("{}"))
+        XCTAssertEqual(statement.signature, "abcd")
+        XCTAssertEqual(StubProtocol.requested, [base + "/assets/a%20b%3F%23%26%2B.js", statementUrl])
     }
 
     // Security case 7: a redirect is not followed, whatever file it answers for.

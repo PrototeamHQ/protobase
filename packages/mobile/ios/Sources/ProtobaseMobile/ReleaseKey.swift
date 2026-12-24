@@ -4,11 +4,13 @@ import Security
 /**
  * The key releases are signed with, `plugins.LiveUpdate.publicKey`: an RSA public key as base64 SPKI DER, with or
  * without PEM's lines, as the CLI writes it. The SPKI is read here, so a key of another type is refused rather than
- * left to Security; its DER is kept, since a release's id hashes it.
+ * left to Security.
  */
 struct ReleaseKey {
     let key: SecKey
     let spki: Data
+
+    var signatureHexLength: Int { SecKeyGetBlockSize(key) * 2 }
 
     // rsaEncryption, 1.2.840.113549.1.1.1.
     private static let rsaOid: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]

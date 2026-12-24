@@ -64,14 +64,16 @@ describe('createServeApp with a mobile release among its files', () => {
     await mkdir(path.join(publicDir, 'assets'))
     await writeFile(path.join(publicDir, 'index.html'), '<!doctype html><head><title>admin</title></head>')
     await writeFile(path.join(publicDir, 'assets/app-1a2b.js'), 'export {}')
-    await writeFile(path.join(publicDir, 'release.json'), '{"payload":"7b7d","signature":"00"}')
+    await writeFile(path.join(publicDir, 'release.json'), '{ "manifest": [], "order": 1, "appId": "com.example.app", "fingerprint": "0123456789abcdef" }')
+    await writeFile(path.join(publicDir, 'release.json.sig'), '00')
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
   it('serves release.json, never kept by a cache, and every file as built, at their own paths', async () => {
     const app = createServeApp({ admin: projectAdmin(project, db).admin, requestLog: false, site: { publicDir, spa: 'index.html', api: ['/api'] } })
     const statement = await app.request('/release.json')
-    expect(await statement.text()).toBe('{"payload":"7b7d","signature":"00"}')
+    expect(await statement.text()).toBe('{ "manifest": [], "order": 1, "appId": "com.example.app", "fingerprint": "0123456789abcdef" }')
+    expect(statement.headers.get('Protobase-Release-Signature')).toBe('00')
     expect(statement.headers.get('cache-control')).toBe('no-cache')
     expect(await (await app.request('/index.html')).text()).toBe('<!doctype html><head><title>admin</title></head>')
     const asset = await app.request('/assets/app-1a2b.js')

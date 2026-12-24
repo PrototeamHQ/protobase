@@ -252,8 +252,7 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
         String current = bundleIdOf(getBridge().getServerBasePath());
         if (current == null) return builtInOrder;
         try {
-            byte[] statement = Bounded.read(new File(new File(bundles, current), ReleaseStatement.FILE), ReleaseStatement.MAX_BYTES, "the running bundle's statement");
-            return ReleaseStatement.verify(statement, current, publicKey).order;
+            return ReleaseStatement.read(new File(bundles, current), current, publicKey).order;
         } catch (IOException e) {
             throw new BundleRefused("the running bundle's statement could not be read");
         }

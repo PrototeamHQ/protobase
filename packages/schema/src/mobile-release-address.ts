@@ -1,13 +1,15 @@
-/**
- * A mobile app's release, which `protobase build` writes beside the app's public files and a host serves with them at
- * the app's own origin: `{ payload, signature }`, `payload` the lowercase hex of the JSON `ReleaseBinding` and
- * `signature` the lowercase hex of the SHA256withRSA of `releaseStatementContext` followed by those decoded bytes,
- * signed with the app's own key. It is the one file that names the current release; the app's live updater fetches
- * it, and then each file its manifest lists at that file's own path under the origin.
- */
+/** The UTF-8 JSON binding served byte for byte from the release base and kept in the bundle folder. */
 export const releaseStatementFile = 'release.json'
 
-/** What a statement's signature covers ahead of its payload, so no other signed bytes read as a statement. */
+/** The detached signature stored beside the statement, as the same ASCII text sent in its response header. */
+export const releaseSignatureFile = 'release.json.sig'
+export const releaseSignatureHeader = 'Protobase-Release-Signature'
+export const releaseSignatureEncoding = 'hex'
+
+/** Whether text is a nonempty lowercase hex signature, with two digits per byte and no whitespace. */
+export const isReleaseSignature = (value: string) => value.length > 0 && value.length % 2 === 0 && !/[^0-9a-f]/.test(value)
+
+/** The UTF-8 context preceding the exact statement bytes in the RSA PKCS#1 v1.5 signature with SHA-256. */
 export const releaseStatementContext = 'protobase-mobile-release\n'
 
 /** A file of a release: its path in the app's files, its sha256 in lowercase hex and its size in bytes. */

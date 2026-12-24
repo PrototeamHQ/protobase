@@ -122,6 +122,18 @@ public class BundleCheckTest {
     }
 
     @Test
+    public void checksTheStoredSignatureEvenWhenTheStatementIdMatches() throws Exception {
+        TestRelease release = TestRelease.of(KEY, 6, FILES);
+        File dir = release.layOut(root);
+        File sidecar = new File(dir, ReleaseStatement.SIGNATURE_FILE);
+        String changed = (release.signature.startsWith("0") ? "1" : "0") + release.signature.substring(1);
+        TestRelease.write(sidecar, changed);
+        refused("not signed with the app's key", () -> check(release));
+        sidecar.delete();
+        refused("its statement's signature is missing", () -> check(release));
+    }
+
+    @Test
     public void refusesABundleWithoutItsStatement() throws Exception {
         TestRelease release = TestRelease.of(KEY, 1, FILES);
         File dir = release.layOut(root);

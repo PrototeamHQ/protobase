@@ -6,6 +6,9 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **mobile:** `release.json` is now the signed JSON binding. The live updater reads `Protobase-Release-Signature` from the same response and saves its lowercase hex value in `release.json.sig`. Rebuild and distribute the native app, then rebuild the signed bundle with `protobase build` and redeploy it with both release files. Custom hosts and proxies must send the contents of the redeployed `release.json.sig` as `Protobase-Release-Signature` on the matching `release.json` response and preserve the JSON bytes. Apps installed with the old updater take no more updates until they get a new binary.
+
+
 * **layout:** `@form.<name>` reads the form's own state for `filled`, `answered`, `valid`, `dirty`, `sending`, `failed`, `sent`, `error`, `errors`, `has` and `ok` (see [Precise re-rendering with Protobase Blocks](https://docs.protobase.net/reference/state/)), so an input of a dialog or a page's `Form`, or a field a create page asks for, named one of them stops the server at startup, naming it. To upgrade: rename the input or field and each `{{@form.<name>}}` and `@form.<name>` that reads it.
 
 * **layout:** a field named alone in a `when` or `Show` condition, such as `is_favorite`, now holds while the field is true and `NOT is_favorite` while it is not, in the browser, in what the server serves and in the page's text; before, the field alone never held and `NOT` it always did. The config now refuses as it loads a field named alone that is no boolean field, and a text or number that stands alone. To upgrade: compare each field that is no boolean and stands alone in a condition, such as `status = 'open'`, or test that it is set, such as `notes:*`. A boolean field named alone needs no change, but check that what its condition guards now shows where the field is true.

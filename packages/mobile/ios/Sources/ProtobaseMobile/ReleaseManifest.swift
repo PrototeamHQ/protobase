@@ -22,12 +22,16 @@ struct ReleaseManifest {
     static func of(_ entries: [Any]) throws -> ReleaseManifest {
         if entries.count > maxFiles { throw BundleRefused("its manifest lists too many files") }
         var items: [Item] = []
-        var names: Set<String> = [folded(ReleaseStatement.file)]
+        let reserved: Set<String> = [ReleaseStatement.file, ReleaseStatement.signatureFile]
+        var names: Set<String> = []
         var total: Int64 = 0
         for entry in entries {
             let item = try self.item(entry)
             // The volume may ignore case and Unicode normalization, where two such hrefs are one file.
-            if !names.insert(folded(item.href)).inserted { throw BundleRefused("its manifest lists \(item.href) twice, or a name of the updater's") }
+            let name = folded(item.href)
+            // Split by bytes, as the file system sees a slash even before a combining mark.
+            let top = String(decoding: name.utf8.prefix { $0 != UInt8(ascii: "/") }, as: UTF8.self)
+            if reserved.contains(top) || !names.insert(name).inserted { throw BundleRefused("its manifest lists \(item.href) twice, or a name of the updater's") }
             total += item.size
             if total > maxTotalBytes { throw BundleRefused("its files are too large") }
             items.append(item)

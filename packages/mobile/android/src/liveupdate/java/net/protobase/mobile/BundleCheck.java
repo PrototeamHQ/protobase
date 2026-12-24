@@ -18,12 +18,13 @@ final class BundleCheck {
     static ReleaseStatement check(File dir, String bundleId, PublicKey key, ReleaseBinary binary) throws BundleRefused {
         try {
             if (!dir.isDirectory() || BundleRemoval.isLink(dir)) throw new BundleRefused("it is no bundle folder");
-            ReleaseStatement statement = ReleaseStatement.verify(Bounded.read(new File(dir, ReleaseStatement.FILE), ReleaseStatement.MAX_BYTES, "its statement"), bundleId, key);
+            ReleaseStatement statement = ReleaseStatement.read(dir, bundleId, key);
             binary.accept(statement);
             ReleaseManifest manifest = statement.manifest;
             manifest.checkInside(dir);
             Set<String> expected = new HashSet<>();
             expected.add(ReleaseStatement.FILE);
+            expected.add(ReleaseStatement.SIGNATURE_FILE);
             for (ReleaseManifest.Item item : manifest.items) expected.add(item.href);
             walk(dir, "", expected, new int[] { (expected.size() + folders(expected).size()) * 2 });
             for (ReleaseManifest.Item item : manifest.items) {
