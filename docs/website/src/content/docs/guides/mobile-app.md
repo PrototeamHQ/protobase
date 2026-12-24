@@ -240,11 +240,11 @@ Every signed release on iOS and Android has an indented UTF-8 `release.json` wit
 
 The host sends the contents of `release.json.sig` as the `Protobase-Release-Signature` response header on `release.json`. The value is lowercase hex with two digits per signature byte. The updater verifies RSA PKCS#1 v1.5 with SHA-256 over `protobase-mobile-release`, one LF, and the exact response body bytes before parsing the JSON.
 
-`protobase serve` sends the header automatically. On a static host or proxy, generate the header for the `/release.json` route from the sibling signature file during deployment. Publish the header and JSON together, send `Cache-Control: no-cache` on the JSON, and preserve its bytes through the proxy. The updater reads the signature from the same HTTP response as the JSON. For a static host with `_headers` support, generate its rule in the deployed assets directory:
+`protobase serve` sends the header automatically. On a static host or proxy, generate the header for the `/release.json` route from the sibling signature file during deployment. Publish the header and JSON together, send `Cache-Control: no-cache` on the JSON, and preserve its bytes through the proxy. The updater reads the signature from the same HTTP response as the JSON. For a static host with `_headers` support, print the release rule from the deployed assets directory. Merge it into the existing `_headers` file, or create that file if needed. If `/release.json` already has a rule, replace the signature value and preserve its other header settings.
 
 ```sh
 printf '/release.json\n  Protobase-Release-Signature: %s\n  Cache-Control: no-cache\n' \
-  "$(cat release.json.sig)" > _headers
+  "$(cat release.json.sig)"
 ```
 
 To verify a deployed release, save the app's pinned public key as `public-key.pem` (or use `protobase-shell-release.pem` for the shell). Run this in a fresh directory with that key:
