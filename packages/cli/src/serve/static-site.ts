@@ -86,10 +86,10 @@ const fileResponse = async (root: string, file: string) => {
       if (absent.includes(error.code ?? '')) return
       throw error
     })
-    if (signature === undefined || !isReleaseSignature(signature)) {
-      return new Response(`Missing or malformed ${releaseSignatureFile}`, { status: 500 })
+    if (signature !== undefined) {
+      if (!isReleaseSignature(signature)) return new Response(`Malformed ${releaseSignatureFile}`, { status: 500 })
+      headers[releaseSignatureHeader] = signature
     }
-    headers[releaseSignatureHeader] = signature
   }
   return new Response(await readFile(source), {
     headers: {

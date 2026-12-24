@@ -151,14 +151,21 @@ describe('serveStaticSite', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  it('refuses to serve a release with a missing or malformed sidecar', async () => {
+  it('serves ordinary release.json without a signature and refuses a malformed sidecar', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'protobase-unsigned-release-'))
     try {
-      await writeFile(path.join(dir, 'release.json'), '{}')
+      const content = '{"version":"1.0.0"}'
+      await writeFile(path.join(dir, 'release.json'), content)
       const unsigned = { publicDir: dir, spa: 'index.html' }
-      expect((await serveStaticSite(unsigned, page('/release.json'))).status).toBe(500)
+      const ordinary = await serveStaticSite(unsigned, page('/release.json'))
+      expect(ordinary.status).toBe(200)
+      expect(ordinary.headers.get('Protobase-Release-Signature')).toBeNull()
+      expect(await ordinary.text()).toBe(content)
+
       await writeFile(path.join(dir, 'release.json.sig'), '00\n')
-      expect(await (await serveStaticSite(unsigned, page('/release.json'))).text()).toBe('Missing or malformed release.json.sig')
+      const malformed = await serveStaticSite(unsigned, page('/release.json'))
+      expect(malformed.status).toBe(500)
+      expect(await malformed.text()).toBe('Malformed release.json.sig')
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
