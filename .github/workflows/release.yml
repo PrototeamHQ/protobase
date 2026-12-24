@@ -4,10 +4,11 @@ name: release
 # pushed commits follow Conventional Commits, then scripts/release.mjs tags the pushed commit vx.y.z, without a commit
 # to main, the tag is pushed with a GitHub release, and the packages are published to npm and the images to GitHub's
 # registry at the tag's version, which scripts/stamp-version.mjs writes into the package.json files in the runner, and
-# the shell's signed release for host apps is attached to the GitHub release. Run
-# by hand without a tag, it releases main's head as a push does: a push made with GITHUB_TOKEN, such as an auto-merge,
+# the shell's signed release for host apps is attached to the GitHub release and the newest is served at its release base.
+# Run by hand without a tag, it releases main's head as a push does: a push made with GITHUB_TOKEN, such as an auto-merge,
 # starts no workflow, but a dispatch always does. Run by hand with a tag, it publishes the packages at that existing
-# tag, skipping versions npm already has, the images and the shell release, to repeat a missed publish. See
+# tag, skipping versions npm already has, the images and the shell release, to repeat a missed publish.
+# Only the latest GitHub release can update the shell site. See
 # docs/website/src/content/docs/reference/versioning.md.
 on:
   push:
@@ -16,8 +17,8 @@ on:
     inputs:
       tag:
         description: >-
-          An existing release tag to publish again to npm and GitHub's registry, e.g. v0.1.0. Empty releases main's
-          head, as a push to main does.
+          An existing release tag to publish again, e.g. v0.1.0. Only the latest tag updates the shell site.
+          Empty releases main's head, as a push to main does.
         required: false
         default: ''
 
@@ -340,30 +341,46 @@ jobs:
   # attached to the tag's GitHub release: the shell of the @protobase/ui npm serves at the tag's version with its
   # release.json, signed with PROTOBASE_SHELL_SIGNING_KEY and ordered by the tagged commit's time
   # (scripts/shell-release), as a tar.gz of fixed timestamps, owners and order, and the key's public key. Both come from
-  # what the tag fixes, so a run by hand with a tag attaches the same bytes again. A tag from before scripts/shell-release
-# has no shell release, and a run by hand with one attaches none.
+  # what the tag fixes. A rerun reuses both attachments when they already exist. A tag from before scripts/shell-release
+  # has no shell release, and a run by hand with one attaches none.
   shell-release:
     needs: [release, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      generator: ${{ steps.shell.outputs.generator }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ inputs.tag || needs.release.outputs.tag }}
+      - name: Check for the attached shell release
+        id: shell
+        if: ${{ hashFiles('scripts/shell-release/main.ts') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: |
+          attached=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '
+            [.assets[] | select(.state == "uploaded") | .name]
+            | (index("protobase-shell-release.tar.gz") != null and index("protobase-shell-release.pem") != null)')
+          echo "generator=true" >> "$GITHUB_OUTPUT"
+          echo "attached=$attached" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
+        if: steps.shell.outputs.attached == 'false'
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+        if: steps.shell.outputs.attached == 'false'
       # npm's CDN caches per edge, and this runner may reach another edge than publish did (see image.yml).
       - name: Wait for npm to serve the @protobase packages
-        if: ${{ hashFiles('scripts/shell-release/main.ts') != '' }}
+        if: steps.shell.outputs.attached == 'false'
         env:
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
         run: bun scripts/wait-for-npm.mjs "$TAG"
       - name: Write the shell release
-        if: ${{ hashFiles('scripts/shell-release/main.ts') != '' }}
+        if: steps.shell.outputs.attached == 'false'
         env:
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
           PROTOBASE_MOBILE_SIGNING_KEY: ${{ secrets.PROTOBASE_SHELL_SIGNING_KEY }}
@@ -375,11 +392,95 @@ jobs:
           bun scripts/shell-release/main.ts "$shell" "$(( $(git show -s --format=%ct HEAD) * 1000 ))" "$RUNNER_TEMP/protobase-shell-release.pem"
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=a=rX,u+w -C "$shell" -cf - . | gzip -n > "$RUNNER_TEMP/protobase-shell-release.tar.gz"
       - name: Attach it to the GitHub release
-        if: ${{ hashFiles('scripts/shell-release/main.ts') != '' }}
+        if: steps.shell.outputs.attached == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
         run: gh release upload "$TAG" "$RUNNER_TEMP/protobase-shell-release.tar.gz" "$RUNNER_TEMP/protobase-shell-release.pem" --clobber
+
+  # Hold the site group from the latest-tag check through deployment and verification, so an older run cannot
+  # replace a newer shell. The npm and image jobs do not depend on the site.
+  shell-site:
+    needs: [release, shell-release]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.shell-release.result == 'success'
+          && needs.shell-release.outputs.generator == 'true' }}
+    concurrency:
+      group: release-shell-site
+      queue: max
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check whether this is the latest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$TAG" = "$latest" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping shell site for $TAG. The latest release is $latest."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.latest.outputs.current == 'true'
+        with:
+          persist-credentials: false
+      - name: Unpack the attached shell release
+        if: steps.latest.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern protobase-shell-release.tar.gz --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/shell-site"
+          tar -xzf "$RUNNER_TEMP/protobase-shell-release.tar.gz" -C "$RUNNER_TEMP/shell-site"
+          test -s "$RUNNER_TEMP/shell-site/index.html"
+      - uses: oven-sh/setup-bun@v2
+        if: steps.latest.outputs.current == 'true'
+        with:
+          bun-version: 1.4.4
+      - name: Verify the attached shell release
+        if: steps.latest.outputs.current == 'true'
+        env:
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/shell-release/verify.ts "$RUNNER_TEMP/shell-site" "${TAG#v}"
+      - uses: actions/setup-node@v4
+        if: steps.latest.outputs.current == 'true'
+        with:
+          node-version: 24.22.1
+      - name: Deploy the shell files
+        if: steps.latest.outputs.current == 'true'
+        working-directory: ${{ runner.temp }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_SHELL_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Set the CLOUDFLARE_SHELL_API_TOKEN repository secret to deploy the shell site."
+            exit 1
+          fi
+          npx --yes wrangler@4.177.0 deploy --config "$GITHUB_WORKSPACE/scripts/shell-release/wrangler.jsonc" \
+            --assets "$RUNNER_TEMP/shell-site"
+      - name: Verify the served shell
+        if: steps.latest.outputs.current == 'true'
+        run: |
+          for file in release.json index.html; do
+            status=$(curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/live-$file" \
+              --write-out '%{http_code}' "https://shell.protobase.net/$file")
+            if [ "$status" != 200 ]; then
+              echo "::error::The shell site returned HTTP $status for /$file (expected 200)."
+              exit 1
+            fi
+            if ! cmp -s "$RUNNER_TEMP/live-$file" "$RUNNER_TEMP/shell-site/$file"; then
+              echo "::error::The shell site's /$file differs from the release archive."
+              exit 1
+            fi
+          done
 
   # The images, on GitHub's registry at the release's version (see image.yml), built from the release's @protobase
   # packages as npm serves them: ghcr.io/prototeamhq/protobase, the serve runtime and the shell of @protobase/cli and
@@ -419,7 +520,7 @@ jobs:
   # itself. It runs for releases of main only, a failed dispatch neither fails nor holds up the release, and the report
   # measures a release up to its last job before this one (scripts/release-speed/timings.ts).
   release-speed:
-    needs: [plan, pack, try, runner, check, commits, release, publish, shell-release, image, image-dev]
+    needs: [plan, pack, try, runner, check, commits, release, publish, shell-release, shell-site, image, image-dev]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     continue-on-error: true

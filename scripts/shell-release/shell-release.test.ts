@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { releaseStatementContext } from '@protobase/schema/internal'
+import { releaseStatementContext, releaseStatementFile } from '@protobase/schema/internal'
 import { nativeFingerprint } from '@protobase/server/mobile-release'
-import { readShellFiles, shellRelease, shellReleaseAppId } from './shell-release'
+import { readShellFiles, readShellReleasePublicKey, shellRelease, shellReleaseAppId, verifyShellRelease } from './shell-release'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const native = { '@capacitor/core': '8.5.3', '@protobase/mobile': 'native-20' }
@@ -55,5 +55,25 @@ describe('readShellFiles', () => {
     const files = await readShellFiles(folder)
     expect(files.map((file) => file.href).sort()).toEqual(['assets/app-abc.js', 'index.html'])
     expect(new TextDecoder().decode(files.find((file) => file.href === 'assets/app-abc.js')!.content)).toBe('1')
+  })
+})
+
+describe('verifyShellRelease', () => {
+  const files = shell({ native, protobase: '0.158.1' })
+  const signed = [...files, { href: releaseStatementFile, content: shellRelease(files, privateKey, 1) }]
+
+  it('accepts the signed shell only for its own version', () => {
+    expect(() => verifyShellRelease(signed, publicKey, '0.158.1')).not.toThrow()
+    expect(() => verifyShellRelease(signed, publicKey, '0.158.2')).toThrow(/does not name Protobase 0\.158\.2/)
+  })
+
+  it('refuses an archive signed with a key other than the pinned shell key', async () => {
+    const pinnedKey = await readShellReleasePublicKey()
+    expect(() => verifyShellRelease(signed, pinnedKey, '0.158.1')).toThrow(/does not verify with the pinned shell public key/)
+  })
+
+  it('refuses altered files', () => {
+    const changed = signed.map((file) => (file.href === 'index.html' ? { ...file, content: encode('changed') } : file))
+    expect(() => verifyShellRelease(changed, publicKey, '0.158.1')).toThrow(/does not describe the unpacked Protobase shell/)
   })
 })
