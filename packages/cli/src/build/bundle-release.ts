@@ -1,7 +1,7 @@
 import type { KeyObject } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { releaseStatementFile } from '@protobase/schema/internal'
+import { releaseSignatureFile, releaseStatementFile } from '@protobase/schema/internal'
 import { appPageProblem, composeRelease, nativeFingerprint } from '@protobase/server/mobile-release'
 import type { BundleMobile } from '../bundle/manifest'
 
@@ -26,14 +26,15 @@ export type BundleReleaseInput = {
 /**
  * Writes the mobile app's release into the bundle's public folder: `release.json`, the statement of every file there as
  * built, bound to the build time as its order, to the app id and to the native fingerprint of the app's binaries, as
- * `protobase ios` and `android` compute it, signed with the app's key. A host serves the folder
- * as it is, so the app's live updater takes the same files the web gets, at the app's own origin. A page the app cannot
- * name its API origin in stops the build, as every release of it would.
+ * `protobase ios` and `android` compute it. The detached signature sits beside it in `release.json.sig`; the host
+ * sends that value with the statement. A page the app cannot name its API origin in stops the build.
  */
 export const writeBundleRelease = async ({ publicDir, spa, appId, mobile, native, builtAt, signingKey }: BundleReleaseInput) => {
   const files = await Promise.all((await filesIn(publicDir)).map(async (href) => ({ href, content: new Uint8Array(await readFile(path.join(publicDir, href))) })))
   const page = files.find((file) => file.href === spa)
   const problem = page ? appPageProblem(page.content) : `the bundle has no ${spa}`
   if (problem) throw new Error(`The mobile app's release cannot be written: ${problem}`)
-  await writeFile(path.join(publicDir, releaseStatementFile), composeRelease(files, { key: signingKey, order: builtAt, appId, fingerprint: nativeFingerprint(native, mobile.plugins, { push: mobile.push ?? false }) }))
+  const { bytes, signature } = composeRelease(files, { key: signingKey, order: builtAt, appId, fingerprint: nativeFingerprint(native, mobile.plugins, { push: mobile.push ?? false }) })
+  await writeFile(path.join(publicDir, releaseStatementFile), bytes)
+  await writeFile(path.join(publicDir, releaseSignatureFile), signature)
 }

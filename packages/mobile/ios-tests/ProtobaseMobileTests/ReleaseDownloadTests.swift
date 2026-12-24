@@ -20,8 +20,10 @@ final class ReleaseDownloadTests: XCTestCase {
     func testDownloadsTheReleaseTheBaseServesAndNamesIt() throws {
         let release = app.release(v1, order: 2000)
         XCTAssertEqual(try guarded.download(), release.bundleId)
-        XCTAssertEqual(app.tree(app.bundle(release.bundleId)), ["assets", "assets/app.js", "assets/lib.js", "index.html", ReleaseStatement.file].sorted())
+        XCTAssertEqual(app.tree(app.bundle(release.bundleId)), ["assets", "assets/app.js", "assets/lib.js", "index.html", ReleaseStatement.file, ReleaseStatement.signatureFile].sorted())
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: app.bundle(release.bundleId) + "/assets/app.js")), bytes("one"))
+        let sidecar = URL(fileURLWithPath: app.bundle(release.bundleId) + "/" + ReleaseStatement.signatureFile)
+        XCTAssertEqual(try Data(contentsOf: sidecar), bytes(release.signature))
         XCTAssertEqual(app.tree(app.downloads), [])
         XCTAssertEqual(app.source.requests, [ReleaseStatement.file, "assets/app.js", "assets/lib.js", "index.html"])
     }
@@ -70,6 +72,19 @@ final class ReleaseDownloadTests: XCTestCase {
         app.source.serve(old)
         XCTAssertEqual(download(), "it is older than a release the app downloaded")
         assertNothingLeft(old.bundleId)
+    }
+
+    func testRequiresTheMatchingSignatureInTheStatementResponse() {
+        let release = app.release(v1, order: 2000)
+        app.source.signature = nil
+        XCTAssertEqual(download(), "its statement has no Protobase-Release-Signature header")
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file])
+        app.source.signature = release.signature + ", " + release.signature
+        XCTAssertEqual(download(), "its statement's signature is malformed")
+        app.source.signature = release.signature
+        app.source.files[ReleaseStatement.file] = release.statement + bytes(" ")
+        XCTAssertEqual(download(), "its statement is not signed with the app's key")
+        assertNothingLeft(release.bundleId)
     }
 
     // Swap: two signed files of the release answered under each other's href.

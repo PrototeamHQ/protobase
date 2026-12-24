@@ -1,7 +1,7 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { getMimeType } from 'hono/utils/mime'
-import { releaseStatementFile } from '@protobase/schema/internal'
+import { isReleaseSignature, releaseSignatureFile, releaseSignatureHeader, releaseStatementFile } from '@protobase/schema/internal'
 import { faviconIcoFile, faviconIcoPath } from '../build/favicon-ico'
 import { framesFolder } from '../frames/frames-folder'
 
@@ -75,15 +75,32 @@ export const frameHeaders = { 'x-frame-options': 'DENY', 'content-security-polic
  */
 export const framePageHeaders = { 'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' } as const
 
-const fileResponse = async (root: string, file: string) =>
-  new Response(await readFile(file), {
+const fileResponse = async (root: string, file: string) => {
+  const headers: Record<string, string> = {}
+  let source = file
+  if (file === path.join(root, releaseStatementFile)) {
+    // Resolve a deployment symlink once so switching it cannot pair files from different releases.
+    const releaseDir = await realpath(root)
+    source = path.join(releaseDir, releaseStatementFile)
+    const signature = await readFile(path.join(releaseDir, releaseSignatureFile), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (absent.includes(error.code ?? '')) return
+      throw error
+    })
+    if (signature !== undefined) {
+      if (!isReleaseSignature(signature)) return new Response(`Malformed ${releaseSignatureFile}`, { status: 500 })
+      headers[releaseSignatureHeader] = signature
+    }
+  }
+  return new Response(await readFile(source), {
     headers: {
       'content-type': getMimeType(file) ?? 'application/octet-stream',
       'cache-control': cacheControl(root, file),
       ...frameHeaders,
+      ...headers,
       ...(folders(root, file)[0] === framesFolder && framePageHeaders),
     },
   })
+}
 
 const isNavigation = (request: Request) => (request.headers.get('accept') ?? '').includes('text/html')
 
@@ -108,7 +125,7 @@ export const serveStaticSite = async (site: StaticSite, request: Request) => {
   // A path that cannot be decoded, such as `/100%`, names no file: the app's page says it is not found
   if (pathname === undefined) return noFile()
   // The release the bundle was built with names the bundle's copy of the shell, which this site does not serve
-  if (shell && !shell.release && pathname === `/${releaseStatementFile}`) return new Response('Not Found', { status: 404 })
+  if (shell && !shell.release && (pathname === `/${releaseStatementFile}` || pathname === `/${releaseSignatureFile}`)) return new Response('Not Found', { status: 404 })
   const icon = pathname === faviconIcoPath ? faviconIcoFile(publicDir) : undefined
   if (icon) return fileResponse(publicDir, icon)
   const root = siteRoot(site, pathname)

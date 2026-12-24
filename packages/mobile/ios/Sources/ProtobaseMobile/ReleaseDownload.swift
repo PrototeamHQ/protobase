@@ -16,8 +16,8 @@ struct ReleaseDownload {
     /** The statement of the release the base serves now, signed with the key, for this binary. */
     func statement() throws -> ReleaseStatement {
         var file = Data()
-        try source.fetch(href: ReleaseStatement.file, limit: Int64(ReleaseStatement.maxBytes)) { file.append($0) }
-        let statement = try ReleaseStatement.verify(file, key: key)
+        let signature = try source.fetch(href: ReleaseStatement.file, limit: Int64(ReleaseStatement.maxBytes)) { file.append($0) }
+        let statement = try ReleaseStatement.verify(file, signature: signature, key: key)
         try binary.accept(statement)
         return statement
     }
@@ -32,6 +32,7 @@ struct ReleaseDownload {
             if try sink.finish() != item.checksum || sink.size != item.size { throw BundleRefused("its \(item.href) is not the file its manifest names") }
         }
         try LocalFile.create(dir + "/" + ReleaseStatement.file, statement.bytes)
+        try LocalFile.create(dir + "/" + ReleaseStatement.signatureFile, Data(statement.signature.utf8))
         _ = try BundleCheck.check(dir, bundleId: statement.id, key: key, binary: binary)
     }
 }

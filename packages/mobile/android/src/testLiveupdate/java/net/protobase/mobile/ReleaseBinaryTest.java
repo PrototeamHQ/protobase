@@ -11,7 +11,7 @@ public class ReleaseBinaryTest {
 
     private static ReleaseStatement statement(String appId, String fingerprint) throws Exception {
         TestRelease release = TestRelease.of(KEY, 1, TestRelease.files(), "[]", appId, fingerprint);
-        return ReleaseStatement.verify(release.statement, KEY.getPublic());
+        return ReleaseStatement.verify(release.statement, release.signature, KEY.getPublic());
     }
 
     @Test

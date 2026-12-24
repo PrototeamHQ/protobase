@@ -1,8 +1,9 @@
 import Foundation
 
-/** Where a download takes a release's files from: `<base>/<href>`, at most `limit` bytes, in chunks. */
+/** Streams up to `limit` bytes from `<base>/<href>`, returning the signature header from that response if present. */
 protocol ReleaseSource {
-    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws
+    @discardableResult
+    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws -> String?
 }
 
 /** A release could not be fetched: the connection failed or timed out. */
@@ -43,7 +44,8 @@ final class ReleaseFetch: ReleaseSource {
         return URL(string: base + path)
     }
 
-    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
+    @discardableResult
+    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws -> String? {
         guard let url = url(href: href) else { throw BundleRefused("its \(href) has no address") }
         let transfer = Transfer(href: href, limit: limit, sink: sink)
         let queue = OperationQueue()
@@ -53,6 +55,7 @@ final class ReleaseFetch: ReleaseSource {
         transfer.done.wait()
         session.invalidateAndCancel()
         if let failure = transfer.failure { throw failure }
+        return transfer.signature
     }
 }
 
@@ -64,6 +67,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate {
     let done = DispatchSemaphore(value: 0)
     var received: Int64 = 0
     var failure: Error?
+    var signature: String?
 
     init(href: String, limit: Int64, sink: @escaping (Data) throws -> Void) {
         self.href = href
@@ -77,8 +81,12 @@ private final class Transfer: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 200 { return completionHandler(.allow) }
+        let http = response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
+        if status == 200 {
+            signature = http?.value(forHTTPHeaderField: ReleaseStatement.signatureHeader)
+            return completionHandler(.allow)
+        }
         failure = BundleRefused("the server answered \(status) for \(href)")
         completionHandler(.cancel)
     }

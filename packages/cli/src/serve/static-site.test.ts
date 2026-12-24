@@ -96,7 +96,8 @@ describe('serveStaticSite', () => {
     await mkdir(path.join(dir, 'assets'), { recursive: true })
     await writeFile(path.join(dir, 'index.html'), '<!doctype html><title>own app</title>')
     await writeFile(path.join(dir, 'assets/index-fff999.js'), 'console.log(2)')
-    await writeFile(path.join(site.publicDir, 'release.json'), '{"files":[]}')
+    await writeFile(path.join(site.publicDir, 'release.json'), '{"manifest":[]}')
+    await writeFile(path.join(site.publicDir, 'release.json.sig'), 'abcd')
     const withShell = { ...site, shell: { dir, paths: ['/index.html', '/assets'] } }
 
     for (const request of [page('/'), page('/index.html'), navigation('/orders/42')]) expect(await (await serveStaticSite(withShell, request)).text()).toContain('own app')
@@ -105,7 +106,7 @@ describe('serveStaticSite', () => {
     // The bundle's copy is not served beside the shell's.
     expect((await serveStaticSite(withShell, page('/assets/index-abc123.js'))).status).toBe(404)
     // Nor is the release the bundle was built with, which names that copy
-    for (const request of [page('/release.json'), navigation('/release.json')]) expect((await serveStaticSite(withShell, request)).status).toBe(404)
+    for (const request of [page('/release.json'), navigation('/release.json'), page('/release.json.sig'), navigation('/release.json.sig')]) expect((await serveStaticSite(withShell, request)).status).toBe(404)
     for (const request of [page('/'), navigation('/-/connect')]) {
       expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
@@ -129,19 +130,45 @@ describe('serveStaticSite', () => {
     const files = { 'index.html': '<!doctype html><html><head></head></html>', 'assets/app-1.js': 'app', 'protobase.shell.json': JSON.stringify({ protobase: '0.13.0', paths: ['/index.html', '/assets'] }) }
     await mkdir(path.join(dir, 'assets'))
     for (const [href, text] of Object.entries(files)) await writeFile(path.join(dir, href), text)
-    const payload = Buffer.from(JSON.stringify({ manifest: Object.keys(files).map((href) => ({ href, checksum: '', sizeInBytes: 0 })) })).toString('hex')
-    const statement = JSON.stringify({ payload, signature: '00' })
+    const statement = JSON.stringify({ manifest: Object.keys(files).map((href) => ({ href, checksum: '', sizeInBytes: 0 })) }, null, 2) + '\n'
     await writeFile(path.join(dir, 'release.json'), statement)
+    await writeFile(path.join(dir, 'release.json.sig'), '00')
     const { shell } = await servedShell(dir)
     const released = { ...site, shell: shell! }
-    for (const [href, text] of Object.entries({ ...files, 'release.json': statement })) expect({ href, text: await (await serveStaticSite(released, page(`/${href}`))).text() }).toEqual({ href, text })
-    expect((await serveStaticSite(released, page('/release.json'))).headers.get('cache-control')).toBe('no-cache')
+    for (const [href, text] of Object.entries({ ...files, 'release.json': statement, 'release.json.sig': '00' })) expect({ href, text: await (await serveStaticSite(released, page(`/${href}`))).text() }).toEqual({ href, text })
+    for (const method of ['GET', 'HEAD']) {
+      const response = await serveStaticSite(released, page('/release.json', { method }))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-cache')
+      expect(response.headers.get('Protobase-Release-Signature')).toBe('00')
+    }
+    expect((await serveStaticSite(released, page('/index.html'))).headers.get('Protobase-Release-Signature')).toBeNull()
     // What the updater downloads is the file, whatever it says it accepts
     expect(await (await serveStaticSite(released, navigation('/index.html'))).text()).toBe(files['index.html'])
     for (const request of [page('/'), navigation('/orders/42')]) expect(await (await serveStaticSite(released, request)).text()).toBe(files['index.html'])
     // The bundle's own files beside the shell are still served
     expect(await (await serveStaticSite(released, page('/own.html'))).text()).toContain('mine')
     await rm(dir, { recursive: true, force: true })
+  })
+
+  it('serves ordinary release.json without a signature and refuses a malformed sidecar', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'protobase-unsigned-release-'))
+    try {
+      const content = '{"version":"1.0.0"}'
+      await writeFile(path.join(dir, 'release.json'), content)
+      const unsigned = { publicDir: dir, spa: 'index.html' }
+      const ordinary = await serveStaticSite(unsigned, page('/release.json'))
+      expect(ordinary.status).toBe(200)
+      expect(ordinary.headers.get('Protobase-Release-Signature')).toBeNull()
+      expect(await ordinary.text()).toBe(content)
+
+      await writeFile(path.join(dir, 'release.json.sig'), '00\n')
+      const malformed = await serveStaticSite(unsigned, page('/release.json'))
+      expect(malformed.status).toBe(500)
+      expect(await malformed.text()).toBe('Malformed release.json.sig')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('refuses methods other than GET and HEAD', async () => {

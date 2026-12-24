@@ -25,7 +25,7 @@ final class ReleaseManifestTests: XCTestCase {
     }
 
     func testRefusesTheUpdatersOwnNamesAndDuplicatesAsTheVolumeSeesThem() {
-        for href in [ReleaseStatement.file, "RELEASE.json", "Release.JSON"] {
+        for href in [ReleaseStatement.file, "RELEASE.json", "Release.JSON", ReleaseStatement.signatureFile, "Release.JSON.Sig/child"] {
             XCTAssertNotNil(parse([entry(href)]), href)
         }
         XCTAssertNotNil(parse([entry("a.js"), entry("a.js")]))

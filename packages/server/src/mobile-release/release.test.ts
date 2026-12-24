@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, verify } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { releaseStatementContext, releaseStatementFile } from '@protobase/schema/internal'
+import { releaseSignatureFile, releaseStatementContext, releaseStatementFile } from '@protobase/schema/internal'
 import { composeRelease, releaseManifest, type ReleaseSigning } from './release'
 
 const text = (value: string) => new TextEncoder().encode(value)
@@ -11,11 +11,6 @@ const files = [
   { href: 'index.html', content: text('<!doctype html>') },
   { href: 'assets/app-abc.js', content: text('console.log(1)') },
 ]
-const payloadOf = (statement: Uint8Array) => {
-  const { payload, signature } = JSON.parse(new TextDecoder().decode(statement)) as { payload: string; signature: string }
-  return { bytes: Buffer.from(payload, 'hex'), signature: Buffer.from(signature, 'hex') }
-}
-
 describe('releaseManifest', () => {
   it('lists each file by href with its sha256 in hex and its size', () => {
     expect(releaseManifest(files)).toEqual([
@@ -27,22 +22,28 @@ describe('releaseManifest', () => {
 
 describe('composeRelease', () => {
   it('states, signed after the context line, the manifest itself, the order, the app and the fingerprint', () => {
-    const { bytes, signature } = payloadOf(composeRelease(files, signing))
-    expect(verify('sha256', Buffer.concat([Buffer.from(releaseStatementContext), bytes]), publicKey, signature)).toBe(true)
-    expect(verify('sha256', bytes, publicKey, signature)).toBe(false)
+    const { bytes, signature } = composeRelease(files, signing)
+    const decoded = Buffer.from(signature, 'hex')
+    const message = Buffer.concat([Buffer.from(releaseStatementContext), bytes])
+    expect(signature).toMatch(/^[a-f0-9]{512}$/)
+    expect(bytes.toString()).toMatch(/^{\n  "manifest": \[/)
+    expect(verify('sha256', message, publicKey, decoded)).toBe(true)
+    expect(verify('sha256', bytes, publicKey, decoded)).toBe(false)
+    expect(verify('sha256', message.subarray(0, -1), publicKey, decoded)).toBe(false)
     expect(JSON.parse(bytes.toString())).toEqual({ manifest: releaseManifest(files), order: 1_800_000_000_000, appId: 'com.example.shop', fingerprint: '0123456789abcdef' })
   })
 
   it('states the same files in any order alike, and other files, order, app or fingerprint otherwise', () => {
-    const payload = (of: typeof files, changes: Partial<ReleaseSigning> = {}) => payloadOf(composeRelease(of, { ...signing, ...changes })).bytes.toString()
+    const payload = (of: typeof files, changes: Partial<ReleaseSigning> = {}) => composeRelease(of, { ...signing, ...changes }).bytes.toString()
     expect(payload([...files].reverse())).toBe(payload(files))
     const changed = [files[0]!, { href: 'assets/app-abc.js', content: text('console.log(2)') }]
     expect(new Set([payload(files), payload(changed), payload(files, { order: 2 }), payload(files, { appId: 'com.example.other' }), payload(files, { fingerprint: 'fedcba9876543210' })]).size).toBe(5)
   })
 
-  it("refuses an app file with the statement's name in any case, or two files whose names differ only in case", () => {
-    expect(() => composeRelease([{ href: releaseStatementFile, content: text('{}') }], signing)).toThrow(/of release\.json, but for case/)
-    expect(() => composeRelease([{ href: 'Release.JSON', content: text('{}') }], signing)).toThrow(/of release\.json, but for case/)
+  it("reserves both metadata names in any case and refuses two files with the same name", () => {
+    for (const href of [releaseStatementFile, 'Release.JSON', releaseSignatureFile, 'Release.JSON.Sig', 'release.json.sig/child']) {
+      expect(() => composeRelease([{ href, content: text('{}') }], signing)).toThrow(/uses the reserved name/)
+    }
     expect(() => composeRelease([...files, { href: 'Index.html', content: text('<p>') }], signing)).toThrow(/Index\.html has the name of another file/)
   })
 

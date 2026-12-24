@@ -9,6 +9,8 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Takes the release the app's release base serves (ReleaseBase), in place of the stock downloader, which joins a
@@ -35,13 +37,26 @@ final class ReleaseDownload {
 
     /** The statement of the release the base serves now, signed with the key, for this binary. */
     ReleaseStatement statement() throws BundleRefused, IOException {
-        byte[] file;
-        try (InputStream in = open(base + "/" + ReleaseStatement.FILE, ReleaseStatement.FILE)) {
-            file = Bounded.read(in, ReleaseStatement.MAX_BYTES, "its statement");
+        HttpURLConnection connection = open(base + "/" + ReleaseStatement.FILE, ReleaseStatement.FILE);
+        try (InputStream in = connection.getInputStream()) {
+            String signature = signatureHeader(connection);
+            byte[] file = Bounded.read(in, ReleaseStatement.MAX_BYTES, "its statement");
+            ReleaseStatement statement = ReleaseStatement.verify(file, signature, key);
+            binary.accept(statement);
+            return statement;
+        } finally {
+            connection.disconnect();
         }
-        ReleaseStatement statement = ReleaseStatement.verify(file, key);
-        binary.accept(statement);
-        return statement;
+    }
+
+    private static String signatureHeader(HttpURLConnection connection) throws BundleRefused {
+        String signature = null;
+        for (Map.Entry<String, List<String>> header : connection.getHeaderFields().entrySet()) {
+            if (!ReleaseStatement.SIGNATURE_HEADER.equalsIgnoreCase(header.getKey())) continue;
+            if (signature != null || header.getValue().size() != 1) throw new BundleRefused("its statement's signature is malformed");
+            signature = header.getValue().get(0);
+        }
+        return signature;
     }
 
     /** Fills the empty folder `dir` with the release of `statement`, and checks it as a whole (BundleCheck). */
@@ -51,12 +66,20 @@ final class ReleaseDownload {
             File target = new File(dir, item.href);
             File parent = target.getParentFile();
             if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create " + parent);
-            if (!item.checksum.equals(write(open(fileUrl(base, item.href), item.href), target, item.size))) {
-                throw new BundleRefused("its " + item.href + " is not the file its manifest names");
+            HttpURLConnection connection = open(fileUrl(base, item.href), item.href);
+            try {
+                if (!item.checksum.equals(write(connection.getInputStream(), target, item.size))) {
+                    throw new BundleRefused("its " + item.href + " is not the file its manifest names");
+                }
+            } finally {
+                connection.disconnect();
             }
         }
         try (OutputStream out = new FileOutputStream(new File(dir, ReleaseStatement.FILE))) {
             out.write(statement.bytes);
+        }
+        try (OutputStream out = new FileOutputStream(new File(dir, ReleaseStatement.SIGNATURE_FILE))) {
+            out.write(statement.signature.getBytes(StandardCharsets.US_ASCII));
         }
         BundleCheck.check(dir, statement.id, key, binary);
     }
@@ -70,7 +93,7 @@ final class ReleaseDownload {
     }
 
     // What `url` answers with a 200, from the server itself: a redirect is no answer.
-    private static InputStream open(String url, String what) throws BundleRefused, IOException {
+    private static HttpURLConnection open(String url, String what) throws BundleRefused, IOException {
         HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
@@ -81,7 +104,7 @@ final class ReleaseDownload {
             connection.disconnect();
             throw new BundleRefused("the server answered " + status + " for " + what);
         }
-        return connection.getInputStream();
+        return connection;
     }
 
     /** The address of the file `href` under `base`: each segment of the href percent-encoded but for RFC 3986's unreserved characters. */

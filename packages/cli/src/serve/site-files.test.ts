@@ -12,7 +12,7 @@ describe('siteFiles', () => {
   }
   beforeAll(async () => {
     root = await mkdtemp(path.join(tmpdir(), 'protobase-site-files-'))
-    for (const file of ['public/index.html', 'public/assets/old-1.js', 'public/protobase.theme.css', 'public/release.json', 'shell/index.html', 'shell/assets/new-2.js', 'shell/protobase.shell.json']) await write(file)
+    for (const file of ['public/index.html', 'public/assets/old-1.js', 'public/protobase.theme.css', 'public/release.json', 'public/release.json.sig', 'shell/index.html', 'shell/assets/new-2.js', 'shell/protobase.shell.json']) await write(file)
   })
   afterAll(() => rm(root, { recursive: true, force: true }))
 
@@ -24,6 +24,7 @@ describe('siteFiles', () => {
       ['index.html', 'public/index.html'],
       ['protobase.theme.css', 'public/protobase.theme.css'],
       ['release.json', 'public/release.json'],
+      ['release.json.sig', 'public/release.json.sig'],
     ])
   })
 

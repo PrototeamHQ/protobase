@@ -122,6 +122,11 @@ final class LiveUpdateGuardTests: XCTestCase {
         let b = downloaded(3000)
         app.currentPath = app.bundle(a)
         app.nextPath = app.bundle(b)
+        let sidecar = app.bundle(a) + "/" + ReleaseStatement.signatureFile
+        let signature = try Data(contentsOf: URL(fileURLWithPath: sidecar))
+        try FileManager.default.removeItem(atPath: sidecar)
+        XCTAssertEqual(setNext(b), "the running bundle's statement could not be checked: its statement's signature is missing")
+        app.write(sidecar, signature)
         try FileManager.default.removeItem(atPath: app.bundle(a) + "/" + ReleaseStatement.file)
         XCTAssertEqual(setNext(b), "the running bundle's statement could not be checked: its statement is missing")
         app.write(app.bundle(a) + "/" + ReleaseStatement.file, TestRelease.make(["index.html": bytes("x")], order: 1, key: app.key).statement)

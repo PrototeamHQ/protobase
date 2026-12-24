@@ -179,7 +179,7 @@ mobile: {
 },
 ```
 
-Build the binary again. With the key, `protobase build` writes the release beside the app's files, `public/release.json`, signed, and each deploy of the app then reaches it: it downloads the release in the background and runs it at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Releases run on binaries of the same native code; a Protobase release that changes the native code, or a new native plugin, needs a store release. See [the live updater](/reference/cli/#the-live-updater).
+Build the binary again. With the key, `protobase build` writes `public/release.json` and `public/release.json.sig` beside the app's files. [Serve the signed release](#serve-and-verify-a-mobile-release) with each deploy so it reaches the app: it downloads the release in the background and runs it at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Releases run on binaries of the same native code; a Protobase release that changes the native code, or a new native plugin, needs a store release. See [the live updater](/reference/cli/#the-live-updater).
 
 ### In a host app's own views
 
@@ -204,10 +204,10 @@ Each set of files a host serves takes its own `name`, so their releases stay apa
 
 Every Protobase release attaches its shell, signed as a release for host apps, to its [release page](https://github.com/PrototeamHQ/protobase/releases):
 
-- `protobase-shell-release.tar.gz`: the shell of `@protobase/ui` at that version, its files as the package registry serves them, with their `release.json`. The release is bound to the app id `net.protobase.shell`, whichever host app takes it, to the fingerprint of the native packages its `protobase.shell.json` names, and to the time of the release's tagged commit, in ms, as its order.
+- `protobase-shell-release.tar.gz`: the shell of `@protobase/ui` at that version, its files as the package registry serves them, with their `release.json` and `release.json.sig`. The release is bound to the app id `net.protobase.shell`, whichever host app takes it, to the fingerprint of the native packages its `protobase.shell.json` names, and to the time of the release's tagged commit, in ms, as its order.
 - `protobase-shell-release.pem`: the public key that verifies it, the same for every release.
 
-Protobase serves the newest shell at `https://shell.protobase.net`. A host app can use that release base directly or serve the unpacked archive from its own static host. Each file, including `index.html`, must answer with a 200 at its own path because the updater follows no redirects. The binary carries the files of the archive it is built with, pins the public key, and takes the fingerprint and order that archive's `release.json` names.
+Protobase serves the newest shell at `https://shell.protobase.net`. A host app can use that release base directly or serve the unpacked archive from its own static host. Each file, including `index.html`, must answer with a 200 at its own path because the updater follows no redirects. [Configure the signature header](#serve-and-verify-a-mobile-release) when you serve the archive yourself. The binary carries the files of the archive it is built with, pins the public key, and takes the fingerprint and order that archive's `release.json` names.
 
 ```swift
 let releases = try HostedReleases.make(
@@ -218,6 +218,52 @@ let releases = try HostedReleases.make(
 ```
 
 A Protobase release that changes the native packages the shell runs on changes its fingerprint: binaries built before it keep their last release until a store release built with the new shell.
+
+### Serve and verify a mobile release
+
+Every signed release on iOS and Android has an indented UTF-8 `release.json` with this shape:
+
+```json
+{
+  "manifest": [
+    {
+      "href": "index.html",
+      "checksum": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+      "sizeInBytes": 1
+    }
+  ],
+  "order": 1800000000000,
+  "appId": "net.protobase.shell",
+  "fingerprint": "0123456789abcdef"
+}
+```
+
+The host sends the contents of `release.json.sig` as the `Protobase-Release-Signature` response header on `release.json`. The value is lowercase hex with two digits per signature byte. The updater verifies RSA PKCS#1 v1.5 with SHA-256 over `protobase-mobile-release`, one LF, and the exact response body bytes before parsing the JSON.
+
+`protobase serve` sends the header automatically. On a static host or proxy, generate the header for the `/release.json` route from the sibling signature file during deployment. Publish the header and JSON together, send `Cache-Control: no-cache` on the JSON, and preserve its bytes through the proxy. The updater reads the signature from the same HTTP response as the JSON. For a static host with `_headers` support, print the release rule from the deployed assets directory. Merge it into the existing `_headers` file, or create that file if needed. If `/release.json` already has a rule, replace the signature value and preserve its other header settings.
+
+```sh
+printf '/release.json\n  Protobase-Release-Signature: %s\n  Cache-Control: no-cache\n' \
+  "$(cat release.json.sig)"
+```
+
+To verify a deployed release, save the app's pinned public key as `public-key.pem` (or use `protobase-shell-release.pem` for the shell). Run this in a fresh directory with that key:
+
+```sh
+base=https://shell.protobase.net
+status=$(curl --silent --show-error --max-time 60 --dump-header release.headers \
+  --output release.json --write-out '%{http_code}' "$base/release.json")
+if [ "$status" = 200 ]; then
+  awk 'tolower($1) == "protobase-release-signature:" { sub(/\r$/, ""); print $2 }' \
+    release.headers | xxd -r -p > release.signature
+  { printf 'protobase-mobile-release\n'; cat release.json; } > release.signed
+  openssl dgst -sha256 -verify public-key.pem -signature release.signature release.signed
+else
+  printf 'Expected HTTP 200, got %s\n' "$status" >&2
+fi
+```
+
+A matching response prints `Verified OK`. Use the downloaded bytes directly, including whitespace and the final newline.
 
 ## 8. What the stores accept
 

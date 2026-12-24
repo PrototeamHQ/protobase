@@ -34,7 +34,7 @@ public class ReleaseManifestTest {
 
     @Test
     public void refusesAnHrefThatClimbsOutIsAbsoluteIsNoPlainPathOrIsTheStatements() throws Exception {
-        String[] hrefs = { "../outside.txt", "assets/../../outside.txt", "/data/data/x", "a//b", "./a", "a/.", "a\\b", "a\u0000b", "", ReleaseStatement.FILE };
+        String[] hrefs = { "../outside.txt", "assets/../../outside.txt", "/data/data/x", "a//b", "./a", "a/.", "a\\b", "a\u0000b", "", ReleaseStatement.FILE, ReleaseStatement.SIGNATURE_FILE, "Release.JSON.Sig/child" };
         for (String href : hrefs) {
             refused("outside its folder", () -> ReleaseManifest.of(manifest(href)));
         }

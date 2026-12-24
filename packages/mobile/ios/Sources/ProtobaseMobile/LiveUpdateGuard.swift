@@ -100,8 +100,7 @@ final class LiveUpdateGuard {
     private func currentOrder() throws -> Int64 {
         guard let current = bundleIdOf(environment.currentPath()) else { return pins.builtInOrder }
         do {
-            let file = try LocalFile.read(environment.bundles + "/" + current + "/" + ReleaseStatement.file, limit: ReleaseStatement.maxBytes, "its statement")
-            let statement = try ReleaseStatement.verify(file, bundleId: current, key: pins.key)
+            let statement = try ReleaseStatement.read(environment.bundles + "/" + current, bundleId: current, key: pins.key)
             try pins.binary.accept(statement)
             return statement.order
         } catch let refused as BundleRefused {

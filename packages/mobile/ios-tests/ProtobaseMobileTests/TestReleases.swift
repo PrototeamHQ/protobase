@@ -58,6 +58,7 @@ struct TestRelease {
     var served: [String: Data]
 
     var statement: Data { served[ReleaseStatement.file]! }
+    var signature: String { String(decoding: served[ReleaseStatement.signatureFile]!, as: UTF8.self) }
 
     /**
      * The release of `files` signed with `key`; `manifest` and `payload` stand in for what the build would write, and
@@ -68,17 +69,17 @@ struct TestRelease {
         manifest: [[String: Any]]? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil
     ) -> TestRelease {
         let fields: [String: Any] = ["manifest": manifest ?? manifestOf(files), "order": order, "appId": appId, "fingerprint": fingerprint]
-        let signedPayload = try! JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
-        // `payload` changes what the statement carries, not what was signed.
-        let statement = statementOf(payload?(signedPayload) ?? signedPayload, key: signer ?? key, signed: signedPayload)
+        let signed = try! JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys])
+        // `payload` changes the body while keeping the original signature.
+        let statement = payload?(signed) ?? signed
         var served = files
         served[ReleaseStatement.file] = statement
+        served[ReleaseStatement.signatureFile] = bytes(signatureOf(signed, key: signer ?? key))
         return TestRelease(bundleId: idOf(statement), served: served)
     }
 
-    static func statementOf(_ payload: Data, key: TestKey, signed: Data? = nil) -> Data {
-        let signature = key.sign(Data("protobase-mobile-release\n".utf8) + (signed ?? payload))
-        return try! JSONSerialization.data(withJSONObject: ["payload": Hex.encode(payload), "signature": Hex.encode(signature)], options: [.sortedKeys])
+    static func signatureOf(_ body: Data, key: TestKey) -> String {
+        Hex.encode(key.sign(Data("protobase-mobile-release\n".utf8) + body))
     }
 
     static func idOf(_ statement: Data) -> String {
@@ -93,13 +94,15 @@ struct TestRelease {
 /** Serves a release from memory as the app's origin would, its statement and files by href, recording every request. */
 final class FakeSource: ReleaseSource {
     var files: [String: Data] = [:]
+    var signature: String?
     private(set) var requests: [String] = []
 
     func serve(_ release: TestRelease) {
         files = release.served
+        signature = release.signature
     }
 
-    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
+    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws -> String? {
         requests.append(href)
         guard let data = files[href] else { throw BundleRefused("the server answered 404 for \(href)") }
         if Int64(data.count) > limit { throw BundleRefused("its \(href) is larger than \(limit) bytes") }
@@ -110,6 +113,7 @@ final class FakeSource: ReleaseSource {
             try sink(data.subdata(in: at..<end))
             at = end
         }
+        return href == ReleaseStatement.file ? signature : nil
     }
 
     func clearRequests() {
