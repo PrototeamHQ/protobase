@@ -2,6 +2,7 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { resourceEntry } from '../schema-modules/resource-difference'
 import type { ModuleInput, ModuleModel, ResourceEntry, ResourceReplaceable } from '../schema-modules/schema-module'
+import { appPeopleComment, appPeopleTriggersFound, type AppPeopleTables } from './app-people-sql'
 import { accessTokenFunctionComment, accessTokenTriggersFound, type AccessTokenTables } from './access-tokens-sql'
 import { memberFunctionComment, memberTriggersFound, type MemberTable } from './organization-members-sql'
 import { argsOf, membersVersion, realtimeMembersTable, realtimeSchema, rowTrigger, truncateTrigger, type ListedTable } from './realtime-members-sql'
@@ -94,6 +95,23 @@ const readAccessTokens = async (db: Db, accessTokens: ResourceReplaceable, input
   return entries
 }
 
+const readAppPeople = async (db: Db, resource: ResourceReplaceable, input: ModuleInput) => {
+  const given = input.resources[resource.name]?.users
+  const tables = given?.input as AppPeopleTables | undefined
+  const found = await appPeopleTriggersFound(db, tables?.pin?.members)
+  const [rel] = tables ? await regclassText(db, [tables.accounts ?? tables.users]) : []
+  const entries: Record<string, ResourceEntry> = {}
+  for (const trigger of found) {
+    if (given && tables && trigger.table === rel) {
+      const entry = resourceEntry(resource, input.names, given)
+      entries.users = trigger.complete && trigger.comment === appPeopleComment(tables) ? entry : { ...entry, digest: '' }
+    } else {
+      entries[given ? `users on ${trigger.table}` : 'users'] = { version: resource.version, digest: '', table: { schema: trigger.schema, name: trigger.name } }
+    }
+  }
+  return entries
+}
+
 /**
  * The relay's objects as the database has them for `input`: step 1 once `realtime.members` is there, the sessions
  * trigger at its version when it stands on the sessions table with this version's function, the members functions at
@@ -102,7 +120,7 @@ const readAccessTokens = async (db: Db, accessTokens: ResourceReplaceable, input
  * first argument names, so they are dropped; the organization trigger (`readOrganization`) and the access token triggers (`readAccessTokens`). Refuses members
  * functions of a version no step records.
  */
-export const readRelay = (members: ResourceReplaceable, organization: ResourceReplaceable, accessTokens: ResourceReplaceable) => async (db: Db, input: ModuleInput): Promise<ModuleModel | undefined> => {
+export const readRelay = (members: ResourceReplaceable, organization: ResourceReplaceable, accessTokens: ResourceReplaceable, appPeople: ResourceReplaceable) => async (db: Db, input: ModuleInput): Promise<ModuleModel | undefined> => {
   const [state] = (
     await sql<{ table: boolean; comment: string | null }>`select to_regclass(${realtimeMembersTable}) is not null as table,
       (select obj_description(p.oid, 'pg_proc') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = ${realtimeSchema} and p.proname = 'members_kept' and p.pronargs = 0) as comment`.execute(db)
@@ -133,9 +151,11 @@ export const readRelay = (members: ResourceReplaceable, organization: ResourceRe
   }
   const organizationEntries = await readOrganization(db, organization, input)
   const tokenEntries = await readAccessTokens(db, accessTokens, input)
+  const peopleEntries = await readAppPeople(db, appPeople, input)
   const resources = {
     ...(Object.keys(entries).length > 0 && { [members.name]: entries }),
     ...(Object.keys(organizationEntries).length > 0 && { [organization.name]: organizationEntries }),
+    ...(Object.keys(peopleEntries).length > 0 && { [appPeople.name]: peopleEntries }),
     ...(Object.keys(tokenEntries).length > 0 && { [accessTokens.name]: tokenEntries }),
   }
   return {

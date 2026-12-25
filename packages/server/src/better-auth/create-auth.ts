@@ -57,6 +57,8 @@ import { resolvePersonalAccessTokens, type PersonalAccessTokensOptions } from '.
 import { personalAccessTokenPaths, personalAccessTokensPlugin } from './personal-access-tokens/token-plugin'
 import { keptNamesOf, pinOnce, type OrganizationsOff, type PinRead } from './organizations/kept-organizations'
 import { pinnedMembershipPlugin } from './organizations/pinned-membership'
+import { appPeople, type AppPeople } from './organizations/app-people'
+import { appPeoplePlugin } from './organizations/people-endpoint'
 import { pinnedSessionHooks } from './organizations/pinned-sessions'
 import { plainStoreDb } from './store/store-db'
 import { organizationPlugin } from './organizations/organization-plugin'
@@ -414,6 +416,7 @@ const adminImpersonationPaths = ['/admin/impersonate-user', '/admin/stop-imperso
 export const providerTokenPaths = ['/get-access-token', '/refresh-token']
 
 type Resolved = {
+  appPeople?: AppPeople
   /** The rate limits every process serving the app shares (`createLimiter`), which Better Auth's limits and the current-password checks count in. */
   limiter: Limiter
   /** The store's names, from `resolveNames`; default those of `tables`. */
@@ -521,7 +524,7 @@ const pageLoadReads = ['/get-session', '/role/current', '/token']
  * The options `createAuth` gives Better Auth, with the roles, default role, mailer, operator provider and platform
  * sign-in provider already resolved.
  */
-export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = optionsNames(options), pinned: off, limiter, ...plugins }: Resolved) => {
+export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = optionsNames(options), pinned: off, limiter, appPeople: people, ...plugins }: Resolved) => {
   const named = betterAuthNames(names)
   // Organizations off, maybe after being on: the tables they keep, under their kept names, read while the pin holds.
   const kept = off?.kept
@@ -669,6 +672,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       ...(organizations
         ? [organizationPlugin({ resolved: organizations, secret: options.secret, ...(mail && { mail }), context, names: named }), protobaseOrganizationPlugin({ resolved: organizations, mail: Boolean(mailer) }), derivedSlugPlugin()]
         : []),
+      ...(people ? [appPeoplePlugin(people)] : []),
       usersPlugin({
         definitions,
         defaultPolicy: signInPolicy,
@@ -845,7 +849,12 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   // callers without the option, such as tests over a store with every module's tables, keep organizations out of sign-in.
   const kept = options.organizationsOff && !options.organizations ? keptNamesOf(names) : undefined
   const pin = kept && pinOnce(plainStoreDb({ options }), kept, options.organizationsOff!)
-  const authOptions = betterAuthOptions(options, { ...plugins, limiter: createLimiter(() => plainStoreDb({ options })), names, ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
+  let peopleDb: ReturnType<typeof plainStoreDb> | undefined
+  const people = organizations ? undefined : appPeople({
+    names, roles: definitions.names, uuidIds: options.generateUserId === 'uuid', db: () => (peopleDb ??= plainStoreDb({ options })),
+    kept, pinned: pin, tenant: options.organizationsOff?.tenant,
+  })
+  const authOptions = betterAuthOptions(options, { ...plugins, limiter: createLimiter(() => plainStoreDb({ options })), names, ...(people && { appPeople: people }), ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
   // Better Auth merges the plugins' endpoints by key, so a clash would hide one of them without a word.
   assertNoEndpointKeyClashes(authOptions.plugins)
   const auth = betterAuth(authOptions)
@@ -879,6 +888,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     passkeyDomain,
     roles,
     roleDefinitions: definitions,
+    appPeople: people,
     organizations,
     /**
      * The organization everyone works in while organizations are off after being on, `undefined` while they are on or

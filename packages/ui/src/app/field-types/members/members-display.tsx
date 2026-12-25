@@ -10,7 +10,7 @@ const Members = ({ value, line }: FieldWidgetProps & { line: boolean }) => {
   const members = useMembersField()
   const ids = memberIdsOf(value)
   if (ids.length === 0) return <span className="text-muted-foreground">—</span>
-  if (members.needsOrganizations) return <span className="text-muted-foreground">{text('needsOrganizations')}</span>
+  if (!members.hasSignIn) return <span className="text-muted-foreground">{text('needsSignIn')}</span>
   if (members.failed) return <span className="text-muted-foreground">{text('couldNotLoadMembers')}</span>
   if (members.isLoading) return <Skeleton className="h-4 w-24" />
   return (

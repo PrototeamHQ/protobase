@@ -3,11 +3,12 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { qualified } from '../notifications/schema-sql'
 import type { StatusNames } from './options'
+import type { AppPeople } from '../better-auth/organizations/app-people'
 import type { BuiltInTables } from '../better-auth/names/modules'
 import type { ResolvedTable } from '../better-auth/names/resolve-names'
 
 /** Where statuses are read and written: the statuses table, and auth's members table, which says who shares an organization. */
-export type StatusTables = { statuses: StatusNames; members: ResolvedTable<BuiltInTables['member']> }
+export type StatusTables = { statuses: StatusNames; } & ({ members: ResolvedTable<BuiltInTables['member']> } | { people: AppPeople })
 
 type Row = { user_id: string; availability: PersonStatus['availability']; text: string | null; clears_at: Date | null }
 
@@ -24,8 +25,18 @@ export const ownStatus = async (db: Db, tables: StatusTables, userId: string) =>
 }
 
 /** The statuses that hold now of everyone who shares an organization with `viewerId`, their own included when they have one. */
-export const visibleStatuses = async (db: Db, tables: StatusTables, viewerId: string) => {
+export const visibleStatuses = async (db: Db, tables: StatusTables, viewerId: string, ids?: readonly string[], after?: string) => {
   const statuses = sql.raw(qualified(tables.statuses))
+  if ('people' in tables) {
+    const eligible = await tables.people.includes(sql.ref('s.user_id'))
+    const viewer = await tables.people.includes(sql.val(viewerId))
+    if (after !== undefined && !tables.people.acceptsId(after)) return []
+    const selected = ids === undefined ? sql`` : sql`and s.user_id = any(${ids.filter(tables.people.acceptsId)})`
+    const next = after === undefined ? sql`` : sql`and s.user_id > ${after}`
+    const { rows } = await sql<Row>`select s.user_id, s.availability, s.text, s.clears_at from ${statuses} s
+      where ${holds} and ${eligible} and ${viewer} ${selected} ${next} order by s.user_id limit ${ids?.length ?? 51}`.execute(db)
+    return rows.map(statusOf)
+  }
   const { members } = tables
   const { organization_id, user_id } = members.columns
   const { rows } = await sql<Row>`select s.user_id, s.availability, s.text, s.clears_at from ${statuses} s

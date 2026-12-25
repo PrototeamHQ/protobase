@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { Db } from '@protobase/query'
+import { badRequest, forbidden } from '../problem'
 import { ownSignInUser } from '../notifications/caller'
 import { jsonBody, jsonOnly, limitedBody } from '../notifications/history-request'
 import type { AdminEnv, Session } from '../types'
@@ -20,27 +21,42 @@ const viewerOf = (session: Session) => (session.anonymous || session.client ? un
  */
 export const statusRoutes = (db: Db, tables: StatusTables) => {
   const app = new Hono<AdminEnv>()
+  const canSee = (user: string) => 'people' in tables ? tables.people.has(user) : Promise.resolve(true)
+  const own = async (session: Session, action: string) => {
+    const user = ownSignInUser(session, action)
+    if (!(await canSee(user))) throw forbidden('not-in-people-audience', 'Your account cannot set a status')
+    return user
+  }
 
   app.get('/', async (c) => {
     const viewer = viewerOf(c.get('session'))
-    const status = viewer === undefined ? undefined : await ownStatus(db, tables, viewer)
+    const status = viewer === undefined || !(await canSee(viewer)) ? undefined : await ownStatus(db, tables, viewer)
     return c.json({ status: status ?? null }, 200, noStore)
   })
 
   app.put('/', jsonOnly, limitedBody, async (c) => {
-    const userId = ownSignInUser(c.get('session'), 'set their status')
+    const userId = await own(c.get('session'), 'set their status')
     await setStatus(db, tables, userId, statusInput(await jsonBody(c)))
     return c.json({ status: (await ownStatus(db, tables, userId)) ?? null }, 200, noStore)
   })
 
   app.delete('/', async (c) => {
-    await clearStatus(db, tables, ownSignInUser(c.get('session'), 'set their status'))
+    await clearStatus(db, tables, await own(c.get('session'), 'set their status'))
     return c.body(null, 204)
   })
 
   app.get('/people', async (c) => {
     const viewer = viewerOf(c.get('session'))
-    return c.json({ statuses: viewer === undefined ? [] : await visibleStatuses(db, tables, viewer) }, 200, noStore)
+    if (viewer === undefined) return c.json({ statuses: [] }, 200, noStore)
+    const ids = 'people' in tables ? c.req.queries('id') : undefined
+    const after = 'people' in tables ? c.req.query('after') : undefined
+    if (ids && (ids.length > 100 || ids.some((id) => !id || id.length > 200))) throw badRequest('invalid-ids', 'Give up to 100 user ids')
+    if (after !== undefined && (!after || after.length > 200)) throw badRequest('invalid-cursor', 'Give a user id as the cursor')
+    const statuses = await visibleStatuses(db, tables, viewer, ids, after)
+    if ('people' in tables && ids === undefined && statuses.length > 50) {
+      return c.json({ statuses: statuses.slice(0, 50), next: statuses[49]!.userId }, 200, noStore)
+    }
+    return c.json({ statuses }, 200, noStore)
   })
 
   return app

@@ -828,6 +828,14 @@ A session acts with one role, as it works in one [organization](#organizations):
 
 The app offers the roles in the profile menu, below the organizations, for someone holding more than one. The client has them as `session.roles` (`current`, `switchTo`). With organizations, the roles held are the global ones and those of the membership in the organization the session works in; a role not held there leaves the session with the person's first role there. Managing organizations (creating, entering, inviting and giving app roles) follows every role held. The session keeps its role in `session.active_role`; every store has both columns (see [migrations](#migrations)).
 
+### People directory
+
+A signed-in member can read the people in their active organization. With organizations off, the app's people are the accounts with a configured role and no active ban. When the app [kept an organization](#the-default-organization), the directory is for its unbanned members. Member fields, mentions, statuses, calls and notifications use the same audience while organizations are off.
+
+`GET /api/auth/organization/people` gives each person's id, name and optional image. With organizations off, it returns up to 50 people per page. Use `q` to search by name, or pass `next` back as `after` to continue a page. An `ids` query parameter takes a JSON array of up to 100 user ids for a single lookup. The sign-in client's `session.organizations.peoplePage({ q, after, ids })` uses that endpoint.
+
+Functions and subscription `run` handlers in an app with organizations off receive `people`. Use `people.eligible(ids)` to check a batch of recipients and `people.list({ q, after, limit })` to read a directory page in id order. `people.scope()` gives the tenant from the app's configuration or its pinned organization when it has one.
+
 ## Organizations
 
 Off by default: without `organizations`, an app is one organization, as above. Turned on, people work in one organization at a time, `.tenant` resources show only its rows, and the organization comes from the signed-in person instead of `authenticate.tenant`:

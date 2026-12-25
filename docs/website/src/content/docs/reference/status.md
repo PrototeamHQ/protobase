@@ -20,7 +20,7 @@ export default defineConfig({
 
 Then run `protobase migration`, which records the statuses table, `status.statuses`, in the project's snapshot, and `protobase migrate`, which makes it. `status: { schema: 'presence' }` puts the table in another schema. Its user column points at the auth store's users table, or the one [`users.keyTable`](/reference/auth/#a-view-over-another-systems-users) names, and is `uuid` when auth's users have uuid ids, else `text`. `protobase dev` and `protobase serve` refuse to start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks the table. Once it is written, changing `schema` is refused, since Protobase does not write renames. Without `status` there is none of it: no menu item, no endpoints, no table and no migration, and notifications go out as before.
 
-People see the statuses of those they share an [organization](/reference/auth/#organizations) with, so status needs organizations: an app without them stops at startup, and `protobase migration` says why.
+Status uses the app's own sign-in. With [organizations](/reference/auth/#organizations) on, people see the statuses of those they share an organization with. With organizations off, they see the statuses of the [app's people](/reference/auth/#people-directory).
 
 ## Setting a status
 
@@ -52,6 +52,8 @@ The members of every organization the person is in see their status. Someone who
 A status ends at its clear time for everyone, also while the person has no page open: the server reads a status whose time has passed as none, and do not disturb ends with it.
 
 A page reads the statuses again every 15 seconds while it is in view, and when it comes back into view, over the connections it already has, so another person's change, or a status whose time has passed, shows within 15 seconds without reloading. It opens no connection of its own: a page near the 6 connections a browser keeps per server under HTTP/1.1 keeps working.
+
+Without organizations, `client.status.peoplePage({ ids })` reads statuses for up to 100 user ids. Omit `ids` for a page of up to 50 statuses. Pass the returned `next` as `after` to continue.
 
 ## Do not disturb
 

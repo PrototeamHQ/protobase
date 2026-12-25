@@ -109,6 +109,7 @@ export const createStaticSession = (token: string, user: AuthUser = { id: 'token
     leave: unsupported('leave an organization'),
     members: async () => [],
     people: async () => [],
+    peoplePage: async () => ({ people: [] }),
     setRole: unsupported('change a role'),
     setAppRoles: unsupported('change app roles'),
     removeMember: unsupported('remove a member'),

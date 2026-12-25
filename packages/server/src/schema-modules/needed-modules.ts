@@ -95,7 +95,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.status && statusTargets(app.status, app.authStore)),
     ...(app.calls && { calls: noInput }),
     // Without sign-in there are no sessions to end and no members to keep, only visitors: the relay needs nothing of the database.
-    ...(relayChannels && app.signIn && { relay: relayInput(relayChannels, app.models, app.authStore, app.realtime?.relay?.notices) }),
+    ...(relayChannels && app.signIn && { relay: relayInput(relayChannels, app.models, app.authStore, app.realtime?.relay?.notices, Boolean(app.realtime?.relay?.presence)) }),
     ...(relayed(app.realtime) && { realtime_relay: noInput }),
     ...(relayChannels && { realtime_broadcasts: noInput }),
     // The id the relay's live tokens carry, which a release's migrate changes and revokes when the config code changed.

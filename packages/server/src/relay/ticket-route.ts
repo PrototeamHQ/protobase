@@ -7,6 +7,7 @@ import type { Deps } from '../deps'
 import { jsonBody, jsonOnly } from '../notifications/history-request'
 import { badRequest, forbidden, HttpProblem, notFound } from '../problem'
 import type { AdminEnv, Session } from '../types'
+import type { AppRelayAudience } from './app-audience'
 import { memberships } from './members-sql'
 import { organizationMemberships } from './organization-audience'
 import type { OrganizationMembers } from './organization-members'
@@ -44,6 +45,7 @@ type TicketRouteInput = {
   models: RelayModels
   /** The auth store's member table, when a channel's records reach their whole organization. */
   organizations: OrganizationMembers | undefined
+  audience?: AppRelayAudience
   jobs: RelayJobs
   sessionEnd: (session: string) => Promise<Date | undefined>
 }
@@ -62,7 +64,7 @@ type TicketRouteInput = {
  * sockets at its expiry, once for each session. A personal access token's ticket is live only (`liveOnly`): it names
  * the person and the token, whose revocation closes the socket, lists no channel, and refuses any asked for with `403`.
  */
-export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessionEnd }: TicketRouteInput) => {
+export const ticketRoutes = ({ deps, options, models, organizations, audience, jobs, sessionEnd }: TicketRouteInput) => {
   const app = new Hono<AdminEnv>()
 
   // An open channel of a public record, one a visitor may read, so no one's own access to it can end while their
@@ -83,6 +85,7 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
     if (session.anonymous) return { anonymous: true, session: `anonymous:${crypto.randomUUID()}` }
     const refused = () => forbidden('sign-in-session-required', 'A ticket is for someone signed in with a session of the app, a personal access token, or a visitor')
     if (session.client) throw refused()
+    if (audience && !(await audience.has(String(session.user.id)))) throw forbidden('not-in-people-audience', 'Your account cannot join the app relay')
     // Admitted with the token a moment ago; its revocation closes the socket, and its live tokens end at its expiry.
     if (session.accessToken) return { user: String(session.user.id), session: accessTokenSession(session.accessToken.id), liveOnly: true }
     const id = session.signIn?.session
@@ -101,7 +104,13 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
     const open: string[] = []
     for (const name of asked) open.push(await openChannel(name))
     const subject = await subjectOf(session)
-    const member = 'user' in subject && !subject.liveOnly ? [peopleChannel, ...(await memberships(deps.db, models, subject.user)), ...(await organizationMemberships(deps.db, models, organizations, subject.user))] : []
+    const member = []
+    if ('user' in subject && !subject.liveOnly) {
+      const listed = await memberships(deps.db, models, subject.user)
+      const allowed = audience ? await audience.scopedChannels(deps.db, listed) : listed
+      const shared = audience ? await audience.channels() : await organizationMemberships(deps.db, models, organizations, subject.user)
+      member.push(peopleChannel, ...allowed, ...shared)
+    }
     const channels = [...new Set([...member, ...open])]
     if (channels.length > maxTicketChannels) throw new HttpProblem(422, 'too-many-channels', 'Unprocessable Content', `The ticket would list ${channels.length} channels, over the ${maxTicketChannels} the relay takes`)
     const { ticket, expiresAt } = await signTicket(options, subject, channels)

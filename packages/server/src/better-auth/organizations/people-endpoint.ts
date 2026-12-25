@@ -1,4 +1,6 @@
 import { APIError, createAuthEndpoint, sessionMiddleware } from 'better-auth/api'
+import { z } from 'zod'
+import type { AppPeople } from './app-people'
 import { sql } from 'kysely'
 import { acrossOrganizations } from '../../organization-scope/sign-in-organization'
 import { storeSqlOf } from '../store/store-sql'
@@ -32,4 +34,35 @@ export const peopleEndpoint = createAuthEndpoint('/organization/people', { metho
   const { rows } = await acrossOrganizations("users are read with their membership of the session's organization, which the SQL names itself", () => sql<UserRow>`select u.id, u.${users.columns.name} as name, u.${users.columns.image} as image
     from ${users} u where exists (select from ${store.table('member')} m where m.${m.user_id} = u.id and m.${m.organization_id} = ${organizationId})`.execute(store.db))
   return ctx.json({ people: peopleOf(rows) })
+})
+
+const pageSize = 50
+const pageQuery = z.object({
+  q: z.string().max(100).optional(),
+  after: z.string().min(1).max(200).optional(),
+  ids: z.string().max(20_000).transform((value, ctx) => {
+    try {
+      return JSON.parse(value) as unknown
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'ids must be a JSON array' })
+      return z.NEVER
+    }
+  }).pipe(z.array(z.string().min(1).max(200)).max(100)).optional(),
+})
+
+/** The same directory route for a fresh app or its pinned organization, with bounded search and id lookups. */
+export const appPeoplePlugin = (audience: AppPeople) => ({
+  id: 'protobase-app-people' as const,
+  endpoints: {
+    peopleEndpoint: createAuthEndpoint('/organization/people', { method: 'GET', query: pageQuery, use: [sessionMiddleware] }, async (ctx) => {
+      const viewer = ctx.context.session.user.id
+      if (!(await audience.has(viewer))) throw new APIError('FORBIDDEN', { code: 'NOT_A_MEMBER', message: 'Your account cannot see the people directory.' })
+      const { ids, q, after } = ctx.query
+      const rows = await audience.list({ ...(ids && { ids }), ...(q !== undefined && { q: q.trim() }), ...(after && { after }), limit: ids?.length ?? pageSize + 1 }, viewer)
+      return ctx.json({
+        people: peopleOf(ids ? rows : rows.slice(0, pageSize)),
+        ...(ids === undefined && rows.length > pageSize && { next: rows[pageSize - 1]!.id }),
+      }, { headers: { 'Cache-Control': 'no-store' } })
+    }),
+  },
 })

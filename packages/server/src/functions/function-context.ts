@@ -1,3 +1,4 @@
+import type { AppPeopleDirectory } from '../better-auth/organizations/app-people'
 import { scopedDb, type Db } from '@protobase/query'
 import { auditOrigin } from '../audit/origin'
 import { runInBackground } from '../background-work'
@@ -21,6 +22,7 @@ export type FunctionContextInput = {
   decryptField: FieldDecrypter
   personalMailer: (userId: string) => PersonalMail
   calls?: CallsService
+  people?: AppPeopleDirectory
 }
 
 /** The context of a public function: it works in no organization, also once it asks for its caller. */
@@ -32,6 +34,7 @@ export const publicContext = async (input: FunctionContextInput, name: string, c
   caller,
   acceptWebSocket,
   calls: callsAccess(input.calls, caller),
+  ...(input.people && { people: input.people }),
 })
 
 /**
@@ -53,6 +56,7 @@ export const protectedContext = async (input: FunctionContextInput, name: string
     personalMail: ownMailbox(caller.session, input.personalMailer),
     acceptWebSocket,
     calls: callsAccess(input.calls, async () => caller),
+    ...(input.people && { people: input.people }),
   }
 }
 

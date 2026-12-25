@@ -11,9 +11,9 @@ import { useMembersField } from './use-members-field'
  */
 export const MembersEditor = ({ value, invalid, onChange }: FieldWidgetEditorProps) => {
   const search = usePickerSearch()
-  const members = useMembersField()
+  const members = useMembersField(search.text)
   const ids = memberIdsOf(value)
-  if (members.needsOrganizations) return <p className="py-1.5 text-muted-foreground">{text('needsOrganizations')}</p>
+  if (!members.hasSignIn) return <p className="py-1.5 text-muted-foreground">{text('needsSignIn')}</p>
   const labelOf = (id: string) => members.member(id)?.name ?? text('unknownMember')
   return (
     <div className="flex flex-col gap-2">

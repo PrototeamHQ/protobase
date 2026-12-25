@@ -22,10 +22,23 @@ const useStatusUser = () => {
  * holds them now: read again every `statusRefreshMs` while the page is in view, and on focus. Disabled, with no data,
  * in an app without `status: {}` and for a visitor.
  */
-export const useStatuses = () => {
+export const useStatuses = (ids?: readonly string[]) => {
+  const auth = useOptionalAuth()
   const client = useClient()
   const userId = useStatusUser()
-  return useQuery({ queryKey: keys.statuses(userId ?? ''), enabled: userId !== undefined, refetchInterval: statusRefreshMs, queryFn: () => client.status.people() })
+  const all = Boolean(auth?.organizations)
+  const wanted = ids === undefined ? [] : [...new Set(ids)].sort()
+  return useQuery({
+    queryKey: all ? keys.statuses(userId ?? '') : [...keys.statuses(userId ?? ''), wanted],
+    enabled: userId !== undefined && (all || wanted.length > 0),
+    refetchInterval: statusRefreshMs,
+    queryFn: async () => {
+      if (all) return client.status.people()
+      const batches = []
+      for (let first = 0; first < wanted.length; first += 100) batches.push(client.status.peoplePage({ ids: wanted.slice(first, first + 100) }))
+      return (await Promise.all(batches)).flatMap(({ statuses }) => statuses)
+    },
+  })
 }
 
 /** The signed-in person's own status, `null` without one, read as `useStatuses` reads the others'. */

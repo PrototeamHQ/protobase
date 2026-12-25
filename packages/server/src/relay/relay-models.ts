@@ -11,10 +11,10 @@ export type MembersModel = { model: ResourceModel; field: string; user: string }
  * A channel resource whose records list their members' user ids in a JSON field, kept in `realtime.members`; with
  * `tenant`, the field of a record whose members field is null reaches every member of that organization instead.
  */
-export type ListedModel = { model: ResourceModel; field: string; tenant?: string }
+export type ListedModel = { model: ResourceModel; field: string; tenant?: string; audience?: true }
 
 /** A channel resource as the relay reads it: who is in each channel, when it has members, and its mentions field. */
-export type RelayChannel = { members?: MembersModel; listed?: ListedModel; mentions?: string }
+export type RelayChannel = { model?: ResourceModel; members?: MembersModel; listed?: ListedModel; mentions?: string }
 
 /** Whether a channel has members, from a members resource or a field of its own, rather than being open. */
 export const hasMembers = (channel: RelayChannel | undefined) => Boolean(channel?.members ?? channel?.listed)
@@ -42,7 +42,7 @@ export type RelayModels = {
  * its members resource a captured table, such as one with `.live()`, a relation field to it and a user field; one whose
  * members are a field of its own is captured itself, and that field is JSON.
  */
-export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'presence' | 'notices'>, models: readonly ResourceModel[]): RelayModels => {
+export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'presence' | 'notices'>, models: readonly ResourceModel[], appAudience = false): RelayModels => {
   const byName = new Map(models.map((model) => [model.name, model]))
   const captured = capturedBy(models)
   const channels: RelayModels['channels'] = new Map()
@@ -52,12 +52,12 @@ export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'p
     const model = byName.get(name)
     if (!model) throw new Error(`${at}: the app has no resource "${name}"`)
     if (model.primaryKey.length !== 1) throw new Error(`${at}: a channel resource needs a key of one field, as a channel is named <resource>/<key>`)
-    const listed = channel.members && 'field' in channel.members ? listedModel(channel.members, model, `${at}.members`) : undefined
+    const listed = channel.members && 'field' in channel.members ? listedModel(channel.members, model, `${at}.members`, appAudience) : undefined
     if (listed && !captured(model)) throw new Error(`${at}.members: the changes of "${name}" are not captured, so the relay would not hear who joins or leaves: declare .live() on it`)
     const own = channel.members && !('field' in channel.members) ? membersModel(channel.members, name, byName, `${at}.members`) : undefined
     if (own && !captured(own.model)) throw new Error(`${at}.members: the changes of "${own.model.name}" are not captured, so the relay would not hear of them: declare .live() on it`)
     if (own) members.set(own.model.name, [...(members.get(own.model.name) ?? []), { ...own, channel: name }])
-    channels.set(name, { ...(own && { members: own }), ...(listed && { listed }), ...(channel.mentions !== undefined && { mentions: channel.mentions }) })
+    channels.set(name, { ...(appAudience && { model }), ...(own && { members: own }), ...(listed && { listed }), ...(channel.mentions !== undefined && { mentions: channel.mentions }) })
   }
   // With `notices: false` no record is noticed on a channel: pages follow the records over live queries instead.
   const placements = new Map(
@@ -92,10 +92,11 @@ export const listedFieldProblem = (model: ResourceModel, field: string) => {
   return
 }
 
-const listedModel = ({ field, organization }: RelayListedMembers, model: ResourceModel, at: string): ListedModel => {
+const listedModel = ({ field, organization }: RelayListedMembers, model: ResourceModel, at: string, appAudience: boolean): ListedModel => {
   const problem = listedFieldProblem(model, field)
   if (problem) throw new Error(`${at}.field: ${problem}`)
   if (organization === undefined) return { model, field }
+  if (appAudience && !model.tenant) return { model, field, audience: true }
   if (!model.tenant) throw new Error(`${at}.organization: "${model.name}" has no tenant field (.tenant), so a record has no organization to reach`)
   return { model, field, tenant: model.tenant }
 }

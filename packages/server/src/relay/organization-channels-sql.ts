@@ -1,5 +1,6 @@
 import { sql } from 'kysely'
 import { quoteIdent, tableSql } from '../changes/capture-sql'
+import type { TenantValue } from '../types'
 import type { ListedModel } from './relay-models'
 
 type Row = { resource: string; channel: string; organization: string }
@@ -7,19 +8,33 @@ type Row = { resource: string; channel: string; organization: string }
 // A field's column, qualified by the table's alias in a query that joins another relation.
 const column = (listed: ListedModel, field: string, alias?: string) => sql.raw(`${alias ? `${alias}.` : ''}${quoteIdent(listed.model.fields[field]!.column)}`)
 
+/** The shared channels of an app, optionally kept to its configured or pinned tenant. */
+export const appChannels = (resources: ReadonlyArray<[string, ListedModel]>, group: string, tenant: TenantValue | undefined) =>
+  sql<Row>`${sql.join(
+    resources.map(([resource, listed]) => {
+      const field = listed.tenant === undefined ? undefined : column(listed, listed.tenant)
+      const where = field === undefined ? sql`` : tenant === undefined ? sql`and ${field} is null` : sql`and ${field} = ${tenant}`
+      return sql`${select(resource, listed, sql.val(group))} where ${open(listed)} ${where}`
+    }),
+    sql` union all `,
+  )}`
+
 // A record whose members field is null, and not soft-deleted, reaches its organization.
 const open = (listed: ListedModel) => {
   const deleted = listed.model.softDelete
   return deleted === undefined ? sql`${column(listed, listed.field)} is null` : sql`${column(listed, listed.field)} is null and ${column(listed, deleted)} is null`
 }
 
-const select = (resource: string, listed: ListedModel) =>
-  sql`select ${resource}::text as resource, ${column(listed, listed.model.primaryKey[0]!)}::text as channel, ${column(listed, listed.tenant!)}::text as organization from ${sql.raw(tableSql(listed.model))}`
+const select = (resource: string, listed: ListedModel, organization: ReturnType<typeof sql>) =>
+  sql`select ${resource}::text as resource, ${column(listed, listed.model.primaryKey[0]!)}::text as channel, ${organization}::text as organization from ${sql.raw(tableSql(listed.model))}`
 
 /** The channels of these resources' records in these organizations that reach the whole organization, by the tenant column's index. */
 export const organizationChannels = (resources: ReadonlyArray<[string, ListedModel]>, organizations: readonly string[]) =>
   sql<Row>`${sql.join(
-    resources.map(([resource, listed]) => sql`${select(resource, listed)} where ${column(listed, listed.tenant!)} = any(${organizations}) and ${open(listed)}`),
+    resources.map(([resource, listed]) => {
+      const field = column(listed, listed.tenant!)
+      return sql`${select(resource, listed, field)} where ${field} = any(${organizations}) and ${open(listed)}`
+    }),
     sql` union all `,
   )}`
 

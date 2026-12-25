@@ -24,7 +24,7 @@ type RelayJobsInput = {
 }
 
 /** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
-type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
+type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] } | { sessions: string[] }
 
 /**
  * The relay's jobs:
@@ -62,6 +62,10 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     maxRetryDelay: '1 minute',
     timeout: '5 minutes',
     run: async (payload, { db, job }) => {
+      if ('sessions' in payload) {
+        for (const session of payload.sessions) await client.closeSession(session)
+        return
+      }
       const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
       for (const command of commands) {

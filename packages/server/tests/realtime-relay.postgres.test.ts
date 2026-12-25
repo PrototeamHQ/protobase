@@ -124,7 +124,7 @@ const relaySocket = async (url: string, ticket: string) => {
   }
   const events = () => frames.filter((frame) => frame[3] === 'client_event').map((frame) => frame[4])
   const notices = () => frames.filter((frame) => frame[3] === 'change').map((frame) => frame[4])
-  const presences = (user: string) => frames.filter((frame) => frame[2] === 'people' && frame[3] === 'presence_changed' && frame[4].user === user).map((frame) => frame[4].status)
+  const presences = (user: string, channel: string) => frames.filter((frame) => frame[2] === channel && frame[3] === 'presence_changed' && frame[4].user === user).map((frame) => frame[4].status)
   return { socket, frames, join, joinWith, send, events, notices, presences, closed: () => closed }
 }
 
@@ -261,7 +261,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(await carol.join('conversations/2')).toBe('ok')
     // The answer lists the channels the ticket does, so a client joins them without reading the ticket.
     const answer = await request('/api/relay/ticket', { token: (await signIn('carol@example.com')).token })
-    expect(((await answer.json()) as { channels: string[] }).channels).toEqual(['people', 'conversations/2'])
+    expect(((await answer.json()) as { channels: string[] }).channels).toEqual(['people', 'conversations/2', 'people/chat'])
 
     const [{ id }] = (await sql<{ id: number }>`insert into messages (conversation_id, body) values (1, 'Hi') returning id`.execute(pg.db)).rows as [{ id: number }]
     await drained()
@@ -364,12 +364,15 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect((await request('/api/relay/ticket', { token: phone.token })).status).toBeGreaterThanOrEqual(401)
   })
 
-  it('keeps the presence the relay reports, raises the offline event once, and tells only those who share a conversation', async () => {
+  it("keeps the presence the relay reports, raises the offline event once, and tells the app's people", async () => {
     const statusOf = async (user: string) => (await sql<{ status: string; since: Date }>`select status, since from presences where user_id = ${user}`.execute(pg.db)).rows[0]
     const bob = await connect((await signIn('bob@example.com')).token)
     const carol = await connect((await signIn('carol@example.com')).token)
     expect(await bob.join('people')).toBe('ok')
     expect(await carol.join('people')).toBe('ok')
+
+    expect(await bob.join('people/chat')).toBe('ok')
+    expect(await carol.join('people/chat')).toBe('ok')
 
     const alice = await connect((await signIn('alice@example.com')).token)
     await vi.waitFor(async () => expect((await statusOf(people.alice))?.status).toBe('online'), { timeout: 10_000, interval: 200 })
@@ -379,7 +382,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     alice.socket.close()
     await vi.waitFor(async () => expect((await statusOf(people.alice))?.status).toBe('offline'), { timeout: 10_000, interval: 200 })
     await drained()
-    await vi.waitFor(() => expect(bob.presences(people.alice).at(-1)).toBe('offline'))
+    await vi.waitFor(() => expect(bob.presences(people.alice, 'people/chat').at(-1)).toBe('offline'))
     expect(wentOffline.filter((event) => event.data.key === people.alice)).toHaveLength(offlineBefore + 1)
 
     // The relay sends a report again when it hears no answer: the same change changes nothing and raises nothing.
@@ -393,8 +396,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(again.status).toBe(204)
     await drained()
     expect(wentOffline.filter((event) => event.data.key === people.alice)).toHaveLength(offlineBefore + 1)
-    // Carol shares no conversation with Alice: she hears none of her presence.
-    expect(carol.presences(people.alice)).toEqual([])
+    // Carol shares no conversation with Alice, but both accounts belong to the app-wide audience.
+    await vi.waitFor(() => expect(carol.presences(people.alice, 'people/chat').at(-1)).toBe('offline'))
+    expect(carol.presences(people.alice, 'people')).toEqual([])
     expect((await fetch(`${appUrl}/api/relay/presence`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401)
     // A report with another key changes no one's presence.
     const forged = await fetch(`${appUrl}/api/relay/presence`, {

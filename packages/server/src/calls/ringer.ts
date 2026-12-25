@@ -25,6 +25,7 @@ export const ringMessage = ({ title, body, url, data }: Omit<RingNotification, '
 
 export type RingerInput = {
   store: RingStore
+  audience?: { has: (id: string) => Promise<boolean>; eligible: (ids: readonly string[]) => Promise<string[]> }
   /** The users on do not disturb of these, with `status`: they are not rung, and keep the ring in their bell. */
   doNotDisturb?: (userIds: readonly string[]) => Promise<Set<string>>
   /** Sends the bell's entry, with notifications: their push job holds the push of someone on do not disturb. */
@@ -37,9 +38,10 @@ export type RingerInput = {
  * The rings of calls: started when a join starts a call with a `ring`, stopped for a user once they join the call or
  * decline it, and for everyone once the call ends. Each change reaches the user's open pages as a live notice.
  */
-export const ringer = ({ store, doNotDisturb, notify, recordUrl }: RingerInput) => ({
+export const ringer = ({ store, audience, doNotDisturb, notify, recordUrl }: RingerInput) => ({
   start: async (call: string, record: CallRecord, by: string, ring: CallRingInput) => {
-    const named = [...new Set(ring.users)].filter((user) => user !== by)
+    const recipients = [...new Set(ring.users)].filter((user) => user !== by)
+    const named = audience ? await audience.eligible(recipients) : recipients
     if (named.length === 0) return
     const quiet = doNotDisturb ? await doNotDisturb(named) : new Set<string>()
     const rung = await store.start(call, named.filter((user) => !quiet.has(user)), { title: ring.title, body: ring.body ?? null }, ringSeconds)
@@ -53,7 +55,7 @@ export const ringer = ({ store, doNotDisturb, notify, recordUrl }: RingerInput) 
   },
   /** Stops the rings of the calls that ended. */
   settle: async () => store.notice(await store.stopEnded()),
-  of: (userId: string): Promise<CallRing[]> => store.of(userId),
+  of: async (userId: string): Promise<CallRing[]> => audience && !(await audience.has(userId)) ? [] : store.of(userId),
 })
 
 export type Ringer = ReturnType<typeof ringer>
