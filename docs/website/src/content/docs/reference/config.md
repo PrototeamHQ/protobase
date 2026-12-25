@@ -56,7 +56,7 @@ export default defineConfig(({ command, env }) => ({
 
 | | |
 | --- | --- |
-| `command` | `dev`, `build` (also `protobase ios` and `protobase android`, which build the app's files as a deploy bundle), `serve` (also `protobase worker` and the serve runtime's `create-admin`; the runtime's `migrate` never reads the config), or `tool`, any other command over the project, such as `migration`, `users` or `doctor` |
+| `command` | `dev`, `build` (also `protobase ios` and `protobase android`, which build the app's files as a deploy bundle), `serve` (also `protobase worker` and the serve runtime's `create-admin` and `token`), or `tool` for commands such as `migration`, `users` and `doctor` |
 | `env` | `process.env`, with the project's `.env` loaded |
 | `root` | the project's folder |
 

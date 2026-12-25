@@ -463,9 +463,10 @@ bun --no-install protobase-serve.js [serve] <bundle>                 # the folde
 bun --no-install protobase-serve.js migrate <bundle>                 # apply the bundle's migrations and the framework's steps its snapshot records to DATABASE_URL
 bun --no-install protobase-serve.js migrate-release <bundle>         # [--plan] apply this release's own schema steps to DATABASE_URL
 bun --no-install protobase-serve.js create-admin <bundle> <email>    # [--name <name>] [--generate-password | --password-stdin]
+bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
 
-`migrate` loads the bundle's config for the names of the framework's steps, which imports the resources' modules and `auth/hooks.ts`, and needs `DATABASE_URL`, whatever those modules need as they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant; `create-admin` loads the app with its settings and refuses an auth schema that is behind; without `--generate-password` or `--password-stdin` it asks for the password at a hidden prompt. Given the folder, the runtime serves the bundle's own copy of the app. [Deploy](/guides/deploy/#a-self-hosted-image) puts `serve`, `migrate` and `create-admin` in a self-hosted image.
+`migrate` loads the bundle's config for the names of the framework's steps, which imports the resources' modules and `auth/hooks.ts`, and needs `DATABASE_URL`, whatever those modules need as they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant; `create-admin` loads the app with its settings and refuses an auth schema that is behind; without `--generate-password` or `--password-stdin` it asks for the password at a hidden prompt. Given the folder, the runtime serves the bundle's own copy of the app. See [`token`](#token) for issuing a bearer token from the bundle and [Deploy](/guides/deploy/#a-self-hosted-image) for running these commands in a self-hosted image.
 
 ### Release steps
 
@@ -816,7 +817,8 @@ Prints a fresh RSA key pair for the app's [live updater](#the-live-updater): `PR
 ## `token`
 
 ```sh
-protobase token <email> [--ttl 15m] [--organization <slug|id>]
+protobase token <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
+protobase-serve token <bundle> <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
 
 Prints a bearer token (JWT, signed with the project's Better Auth keys, same claims as a browser token) for an existing user. The lifetime is `30s`, `15m`, `24h`, ... up to 24 hours, default 15 minutes. With [organizations](/reference/auth/#organizations), `--organization` names the one the token works in; without it, the token works where a new session of the user would start. Only the token goes to stdout and errors go to stderr, so it composes in scripts:
@@ -825,8 +827,9 @@ Prints a bearer token (JWT, signed with the project's Better Auth keys, same cla
 curl -H "Authorization: Bearer $(protobase token me@x)" http://localhost:23456/api/v1/orders?page_size=1
 ```
 
-With `auth.mcp` on, the same token also works as a bearer token at [the app's MCP endpoint](/reference/mcp/#using-a-cli-token). Write approvals still apply.
-CLI tokens use the API's account checks at MCP, including for users with an unverified email address or unfinished sign-in setup.
+Use `protobase token` from the source project or `protobase-serve token` with the built bundle's directory or config module. The runtime command uses the app's sign-in settings and `DATABASE_URL` from the deployment. It needs an existing auth schema and starts only the auth instance.
+
+Both commands refuse banned or missing users. Pass `--verified-only` to also require a verified address in the app's user store, including a custom user table. With `auth.mcp` on, the same token works as a bearer token at [the app's MCP endpoint](/reference/mcp/#using-a-cli-token). Write approvals still apply.
 
 ## `skill`
 
