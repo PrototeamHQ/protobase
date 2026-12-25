@@ -50,7 +50,7 @@ import { z } from 'zod'
 
 export const bookmarks = /* @__PURE__ */ defineModule(
   import.meta.url,
-  { id: 'bookmarks', package: '@example/tools', export: 'bookmarks', version: '1.0.0', protobase: '^0.14.2' },
+  { id: 'bookmarks', package: '@example/tools', export: 'bookmarks', version: '1.0.0', protobase: '^0.159.0' },
   z.strictObject({ titleLabel: z.enum(['Title', 'Saved link']).default('Title') }),
   ({ titleLabel }) => ({
     resources: () => ({
@@ -71,6 +71,6 @@ create table bookmarks (
 );
 ```
 
-Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Serialize `bookmarks.manifest` into the package.json `protobaseModule` array when you publish. The package's manifest and constructor use the same release version. A local app can import the constructor directly from its folder.
+Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Serialize `bookmarks.manifest` into the package.json `protobaseModule` array when you publish. The package's manifest and constructor use the same release version. Before 1.0, a caret range stays within one minor, so authors of separate module packages can widen the supported range or release again for each Protobase minor. A local app can import the constructor directly from its folder.
 
 `protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. A module can render a step with its configured options. The recorded SQL must stay the same. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.
