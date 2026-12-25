@@ -231,7 +231,7 @@ export default defineConfig(({ command }) => ({ url: 'http://localhost:9000', se
     await expect(run('migration', 'check')).rejects.toMatchObject({ stdout: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
     await expect(run('migration')).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
     await expect(run('build', '--out', 'dist-unfinished')).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
-    expect(await readFile(path.join(dir, 'dist-unfinished/migrations/protobase.snapshot.json'), 'utf8')).toBe(beforeDrop)
+    expect(await readdir(dir)).not.toContain('dist-unfinished')
     await expect(apply()).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
     await expect(interruptedForget()).rejects.toMatchObject({
       stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished. Save any statements you wrote, delete that file and its .after.sql companion if present, then run the command again.`),

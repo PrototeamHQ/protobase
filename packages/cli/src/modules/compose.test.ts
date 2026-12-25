@@ -5,6 +5,7 @@ import type { AppModule } from '@protobase/config'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { expect, it } from 'vitest'
 import { projectRoles } from '../config/project-parts'
+import { conventionModuleFiles, conventionModuleFolders } from '../config/convention-modules'
 import { sourceFiles, type ProjectFiles } from '../config/project-files'
 import { composeModules } from './compose'
 
@@ -83,3 +84,31 @@ it('rejects a module auth folder before loading its files', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+const namedContributions = new Set([
+  'assistant/tools.ts', 'config/roles.ts', 'mcp/tools.ts',
+  'derived/example.ts', 'hooks/example.ts', 'jobs/example.ts', 'workflows/plugins/example.ts',
+])
+
+it.each([...conventionModuleFiles, ...conventionModuleFolders.map((folder) => `${folder}/example.ts`)])(
+  'classifies the %s convention before loading it',
+  async (file) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'protobase-module-conventions-'))
+    try {
+      const full = path.join(dir, file)
+      await mkdir(path.dirname(full), { recursive: true })
+      await writeFile(full, 'throw new Error("Must not load app-only conventions")')
+      const allowed = namedContributions.has(file)
+      const moduleSource = sourceFiles(dir, async (imports) => {
+        if (!allowed) throw new Error('Must not load app-only conventions')
+        return imports.map(() => ({}))
+      })
+      const selection = [{ config: { modules: [module('first')] }, files: files(), label: 'app' }]
+      const composed = composeModules(selection, () => moduleSource, '1.0.0', () => undefined)
+      if (allowed) await expect(composed).resolves.toHaveProperty('appModules', [selection[0]!.config.modules[0]])
+      else await expect(composed).rejects.toThrow(`The module "fixtures/first" declares app-wide configuration: put ${file} in the app.`)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  },
+)

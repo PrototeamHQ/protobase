@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { copyMigrations } from './bundle-migrations'
+import { checkedBundleMigrations, copyMigrations } from './bundle-migrations'
 
 describe('copyMigrations', () => {
   let dir: string
@@ -40,5 +40,33 @@ describe('copyMigrations', () => {
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrations-'))
     expect(await copyMigrations({ projectDir: dir, outDir: path.join(dir, 'dist') })).toBeUndefined()
     expect(await readdir(dir)).toEqual([])
+  })
+
+  it('discards a failed first copy and preserves a previously built migration folder on failure', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrations-'))
+    const source = path.join(dir, 'db/migrations')
+    const outDir = path.join(dir, 'dist')
+    const target = path.join(outDir, 'migrations')
+    const name = '001_things.sql'
+    const current = 'select 1;\n'
+    const changed = 'select 2;\n'
+    const failure = new Error('Invalid module migration')
+    await mkdir(source, { recursive: true })
+    await writeFile(path.join(source, name), current)
+
+    await expect(checkedBundleMigrations({ projectDir: dir, outDir, replace: false }, async (copied) => {
+      expect(await readFile(path.join(copied, name), 'utf8')).toBe(current)
+      throw failure
+    })).rejects.toBe(failure)
+    expect(await readdir(dir)).toEqual(['db'])
+    await expect(checkedBundleMigrations({ projectDir: dir, outDir, replace: false }, async () => {})).resolves.toBe('migrations')
+
+    await writeFile(path.join(source, name), changed)
+    await expect(checkedBundleMigrations({ projectDir: dir, outDir, replace: true }, async (copied) => {
+      expect(await readFile(path.join(copied, name), 'utf8')).toBe(changed)
+      throw failure
+    })).rejects.toBe(failure)
+    expect(await readdir(outDir)).toEqual(['migrations'])
+    expect(await readFile(path.join(target, name), 'utf8')).toBe(current)
   })
 })

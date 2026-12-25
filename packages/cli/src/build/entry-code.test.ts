@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { bundleEntryCode } from './entry-code'
 
@@ -55,6 +56,17 @@ describe('bundleEntryCode', () => {
     expect(code).toContain(`"jobs/sync.ts": () => import(${at('ext-a/jobs/sync.ts')})`)
     expect(code).not.toContain('ext-b')
     expect(code).toContain('export const packages = { "sharp": () => import("sharp") }')
+  })
+
+  it('refuses to bundle an app-wide convention from a selected module', async () => {
+    await Promise.all(['protobase.config.ts', 'modules/notes/module.ts', 'modules/notes/audit/queue.ts'].map(touch))
+    const module = {
+      entry: pathToFileURL(path.join(dir, 'modules/notes/module.ts')).href,
+      manifest: { id: 'notes', package: 'fixtures', export: 'notes', version: '1.0.0', protobase: '*', options: {} },
+      options: {},
+    }
+    expect(() => bundleEntryCode(dir, [], [], [module]))
+      .toThrow('The module "fixtures/notes" declares app-wide configuration: put audit/queue.ts in the app.')
   })
 
   it('references one function per file in ./functions', async () => {

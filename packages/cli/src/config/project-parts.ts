@@ -4,6 +4,7 @@ import { defineRoles, type RoleEntry } from '@protobase/schema'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
 import { checkUnique, type MergedConfig } from './merge-config'
+import type { ConventionFile } from './convention-modules'
 
 // What a merged config describes, with the project's code its conventions find, loaded when a command needs it: each
 // part loads only its own files.
@@ -85,13 +86,13 @@ export const projectWriteHooks = (config: MergedConfig): PipelineHook[] =>
   })
 
 /** The module at `file` of the last config's folder that has one, such as auth/mailer.ts; `undefined` when none has it. */
-export const lastModule = async (config: MergedConfig, file: string) => {
+export const lastModule = async (config: MergedConfig, file: ConventionFile) => {
   const load = config.sources.map(({ files }) => files.module(file)).findLast(Boolean)
   return load && (await load())
 }
 
 /** The default export of the last config folder's `file`; `undefined` when none has it. */
-const lastDefault = async <T>(config: MergedConfig, file: string) => (await lastModule(config, file))?.default as T | undefined
+const lastDefault = async <T>(config: MergedConfig, file: ConventionFile) => (await lastModule(config, file))?.default as T | undefined
 
 type Policy = NonNullable<AdminOptions['roles']> & Pick<ReturnType<typeof defineRoles>, 'teamOf'>
 
@@ -117,7 +118,7 @@ export const projectRoles = async (config: MergedConfig): Promise<AdminOptions['
 }
 
 /** The default export of every config folder's `file`, a list of tools, the extensions' first, each name once. */
-const projectTools = async (config: MergedConfig, file: string, kind: string): Promise<AssistantTool[]> => {
+const projectTools = async (config: MergedConfig, file: ConventionFile, kind: string): Promise<AssistantTool[]> => {
   const found = config.sources.flatMap(({ files, label }) => {
     const load = files.module(file)
     return load ? [load().then((module) => (module.default as AssistantTool[]).map((tool) => ({ tool, label })))] : []

@@ -44,7 +44,7 @@ Put the constructor in `module.ts` at the package root or at `modules/<id>/modul
 
 Declare options in an object or a union of objects. <gap>Module option schemas cannot use intersections because validation checks each option against one declared shape.</gap>
 
-A module can declare named jobs, write hooks and media types in its config. Put app-wide settings, including sign-in, storage providers, trusted hosts and realtime, in the app's config and keep `auth/` files in the app. Document any app settings the module needs.
+A module can declare named jobs, write hooks and media types in its config. It can contribute resources, views, roles, functions, job implementations, derived values, named write hooks, workflow plugins, assistant tools, MCP tools, translations, frames and migrations. Put app-wide settings and their convention files in the app, including sign-in, storage providers, audit delivery, the error hook, webhook owner roles, workflow saver roles and notification stores and senders. Document any app settings the module needs.
 
 ```ts
 // modules/bookmarks/module.ts

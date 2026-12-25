@@ -5,7 +5,7 @@ import { cp, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { bundleLayout, bundleMigrations, bundleNodeModules, manifestFile, type BundleManifest } from '../bundle/manifest'
 import { bundleChanges } from './bundle-changes'
-import { copyMigrations } from './bundle-migrations'
+import { checkedBundleMigrations } from './bundle-migrations'
 import { configCodeHash } from './config-hash'
 import { buildConfigBundle, buildSourceConfig } from './config-bundle'
 import { bundleMobile } from './bundle-mobile'
@@ -40,13 +40,13 @@ export type DeployBundleInput = {
 
 // A folder of the output that a build writes, such as node_modules, is replaced only when the previous build's
 // manifest names it as its own under `key`, so a build into the project folder itself never deletes the project's.
-const removeOwnFolder = async (outDir: string, name: string, key: 'nodeModules' | 'migrations') => {
+const ownsFolder = async (outDir: string, name: string, key: 'nodeModules' | 'migrations') => {
   const dir = path.join(outDir, name)
-  if (!existsSync(dir)) return
+  if (!existsSync(dir)) return false
   const manifest = path.join(outDir, manifestFile)
   const previous = existsSync(manifest) ? (JSON.parse(await readFile(manifest, 'utf8')) as Record<string, unknown>) : undefined
   if (previous?.[key] !== name) throw new Error(`${dir} was not written by \`protobase build\`; build into another folder (--out)`)
-  await rm(dir, { recursive: true, force: true })
+  return true
 }
 
 // The shell's files, without the file naming its version, which the manifest carries instead, and its source maps
@@ -74,12 +74,13 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const moduleSteps = await moduleStepSources(config.appModules)
   const moduleDirs = (config.appModules ?? []).map(moduleFolder)
   const protobase = bundleProtobaseVersion(projectDir)
-  await removeOwnFolder(outDir, bundleNodeModules, 'nodeModules')
-  await removeOwnFolder(outDir, bundleMigrations, 'migrations')
-  const migrations = await copyMigrations({ projectDir, outDir })
-  const migrationDir = path.join(outDir, bundleMigrations)
-  await requireFinishedModuleForgets(migrationDir, migrationDir)
-  if (config.appModules?.length) await requireRecordedModuleSteps(migrationDir, config.appModules, moduleSteps)
+  const ownPackages = await ownsFolder(outDir, bundleNodeModules, 'nodeModules')
+  const replace = await ownsFolder(outDir, bundleMigrations, 'migrations')
+  const migrations = await checkedBundleMigrations({ projectDir, outDir, replace }, async (dir) => {
+    await requireFinishedModuleForgets(dir, dir)
+    if (config.appModules?.length) await requireRecordedModuleSteps(dir, config.appModules, moduleSteps)
+  })
+  if (ownPackages) await rm(path.join(outDir, bundleNodeModules), { recursive: true, force: true })
   const { native, mobile, notifications, realtime } = await buildConfigBundle({ projectDir, outFile: path.join(outDir, bundleLayout.server), bun, extensions }, config, moduleSteps)
   const access = await configCodeHash(path.join(outDir, bundleLayout.server))
   const mobileSection = bundleMobile(mobile, notifications)

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readdir } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, rename, rm, rmdir } from 'node:fs/promises'
 import path from 'node:path'
 import { bundleMigrations } from '../bundle/manifest'
 import { snapshotFile } from '../migration/snapshot/snapshot-file'
@@ -20,4 +20,29 @@ export const copyMigrations = async ({ projectDir, outDir }: { projectDir: strin
   for (const file of files) await copyFile(path.join(source, file.name), path.join(target, file.name))
   if (existsSync(snapshot)) await copyFile(snapshot, path.join(target, snapshotFile))
   return bundleMigrations
+}
+
+/** Validate the copied bytes before replacing any migrations in the output. */
+export const checkedBundleMigrations = async (
+  { projectDir, outDir, replace }: { projectDir: string; outDir: string; replace: boolean },
+  check: (migrationDir: string) => Promise<void>,
+) => {
+  const created = await mkdir(outDir, { recursive: true })
+  try {
+    const staging = await mkdtemp(path.join(outDir, '.protobase-migrations-'))
+    try {
+      const migrations = await copyMigrations({ projectDir, outDir: staging })
+      const copied = path.join(staging, bundleMigrations)
+      await check(copied)
+      const target = path.join(outDir, bundleMigrations)
+      if (replace) await rm(target, { recursive: true })
+      if (migrations) await rename(copied, target)
+      return migrations
+    } finally {
+      await rm(staging, { recursive: true, force: true })
+    }
+  } catch (error) {
+    if (created) await rmdir(outDir).catch(() => {})
+    throw error
+  }
 }

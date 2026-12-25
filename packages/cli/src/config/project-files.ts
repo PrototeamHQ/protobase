@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { conventionConfig } from '../project/convention'
 import { localeFiles, uiDirs } from '../project/convention-files'
 import { functionFiles } from '../project/functions-folder'
+import { conventionModuleFiles, conventionModuleFolders, type ConventionFile, type ConventionFolder } from './convention-modules'
 import { packageEntry } from './package-entry'
 import type { ImportModules } from './read-config'
 
@@ -19,16 +20,18 @@ export type ProjectFiles = {
   /** The API functions: one per file in ./functions, each its file's default export. */
   functions: Record<string, () => Promise<Module>>
   /** One file by its path in the project, such as `jobs/send-invoice.ts`; `undefined` when there is none. */
-  module: (file: string) => (() => Promise<Module>) | undefined
-  /** The convention's files in a folder, or every file under it when recursive, sorted by path. */
-  folder: (folder: string, options?: { recursive?: boolean }) => string[]
+  module: (file: ConventionFile) => (() => Promise<Module>) | undefined
+  /** The convention's files in a folder, sorted by path. */
+  folder: (folder: ConventionFolder) => ConventionFile[]
+  /** Convention files present in this source, including app-only paths a module must refuse. */
+  conventions?: () => string[]
   /** A package the config names, such as `sharp` for `files.images`, from the project's dependencies. */
   package: (name: string) => Promise<Module>
 }
 
 // The TypeScript files of one folder of the project, tests and declarations left out, by their path in the project.
-const folderFiles = (projectDir: string, folder: string) =>
-  existsSync(path.join(projectDir, folder)) ? readdirSync(path.join(projectDir, folder)).filter((name) => name.endsWith('.ts') && !/\.(test|d)\.ts$/.test(name)).map((name) => `${folder}/${name}`).sort() : []
+const folderFiles = (projectDir: string, folder: ConventionFolder): ConventionFile[] =>
+  existsSync(path.join(projectDir, folder)) ? readdirSync(path.join(projectDir, folder)).filter((name) => name.endsWith('.ts') && !/\.(test|d)\.ts$/.test(name)).map((name) => `${folder}/${name}` as ConventionFile).sort() : []
 
 const nestedFiles = (projectDir: string, folder: string) => {
   const dir = path.join(projectDir, folder)
@@ -40,11 +43,10 @@ const nestedFiles = (projectDir: string, folder: string) => {
 }
 
 /** The files the conventions name besides resources and functions, which a bundle carries for its serve runtime. */
-export const conventionModules = (projectDir: string) => {
-  const inFolder = (folder: string) => folderFiles(projectDir, folder)
-  const files = ['auth/hooks.ts', 'auth/authenticate.ts', 'auth/mailer.ts', 'config/roles.ts', 'assistant/tools.ts', 'mcp/tools.ts', 'audit/queue.ts', 'webhooks/owner-roles.ts', 'notifications/store.ts', 'notifications/history-store.ts', 'notifications/senders.ts']
-  return [...inFolder('jobs'), ...inFolder('derived'), ...inFolder('hooks'), ...inFolder('files'), ...inFolder('workflows/plugins'), ...files.filter((file) => existsSync(path.join(projectDir, file)))].sort()
-}
+export const conventionModules = (projectDir: string) => [...new Set([
+  ...conventionModuleFolders.flatMap((folder) => folderFiles(projectDir, folder)),
+  ...conventionModuleFiles.filter((file) => existsSync(path.join(projectDir, file))),
+])].sort()
 
 /** The code in the project's folder `projectDir`, loaded with `importModules`. */
 export const sourceFiles = (projectDir: string, importModules: ImportModules, configDir = path.join(projectDir, 'config')): ProjectFiles => {
@@ -65,7 +67,8 @@ export const sourceFiles = (projectDir: string, importModules: ImportModules, co
     }),
     functions: Object.fromEntries(functionFiles(projectDir).map(({ name, file }) => [name, one(file)])),
     module: (file) => (existsSync(path.join(projectDir, file)) ? one(path.join(projectDir, file)) : undefined),
-    folder: (folder, { recursive = false } = {}) => recursive ? nestedFiles(projectDir, folder) : folderFiles(projectDir, folder),
+    folder: (folder) => folderFiles(projectDir, folder),
+    conventions: () => [...new Set([...conventionModules(projectDir), ...nestedFiles(projectDir, 'auth')])].sort(),
     package: (name) => import(/* @vite-ignore */ pathToFileURL(packageEntry(name, projectDir)).href),
   }
 }

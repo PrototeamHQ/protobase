@@ -7,6 +7,7 @@ import { withDefaults } from '../config/config-defaults'
 import { type MergedConfig } from '../config/merge-config'
 import { checkUserTables } from '../config/user-tables-config'
 import type { ProjectFiles } from '../config/project-files'
+import type { ConventionFile } from '../config/convention-modules'
 import { calledConfig } from '../config/called-config'
 import { composeModules } from '../modules/compose'
 import { selectModules } from '../modules/selection'
@@ -48,7 +49,8 @@ const projectFiles = ({ resources, functions, modules }: BundleFiles, packages: 
   ...(resources && { resources }),
   functions,
   module: (file) => modules[file],
-  folder: (folder, { recursive = false } = {}) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`) && (recursive || !file.slice(folder.length + 1).includes('/'))).sort(),
+  folder: (folder) => (Object.keys(modules) as ConventionFile[]).filter((file) => file.startsWith(`${folder}/`) && !file.slice(folder.length + 1).includes('/')).sort(),
+  conventions: () => Object.keys(modules).sort(),
   // A package the bundle carries, or else one installed where the server runs, such as a server plugin a host names in
   // PROTOBASE_SERVER_PLUGINS for every app it serves
   package: async (name) => {

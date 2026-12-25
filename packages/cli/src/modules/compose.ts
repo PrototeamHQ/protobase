@@ -3,6 +3,7 @@ import { configExports } from '@protobase/server/config-exports'
 import { checkUnique, mergeConfig, type ConfigSource } from '../config/merge-config'
 import { projectResources, projectRoles } from '../config/project-parts'
 import { moduleKey } from './manifest'
+import { appConventionError, appConventionFiles, moduleConventionFiles } from './module-conventions'
 import { orderModules } from './requirements'
 import { selectModules } from './selection'
 
@@ -26,13 +27,13 @@ const moduleContributions = ({ config, files, label }: ConfigSource): ConfigSour
       for (const [child] of entries) if (!allowed.has(child)) settings.push(`${key}.${child}`)
     } else settings.push(key)
   }
-  const authFiles = files.folder('auth', { recursive: true })
-  if (!(settings.length || authFiles.length)) return { config: Object.fromEntries(all), files, label }
+  const appFiles = appConventionFiles(files.conventions?.() ?? [])
+  if (!(settings.length || appFiles.length)) return { config: Object.fromEntries(all), files: moduleConventionFiles(files, label), label }
   const move = [
     ...(settings.length ? [`put ${settings.join(' and ')} in the app's protobase.config.ts`] : []),
-    ...(authFiles.length ? [`put ${authFiles.join(', ')} in the app`] : []),
+    ...(appFiles.length ? [`put ${appFiles.join(', ')} in the app`] : []),
   ]
-  throw new Error(`The ${label} declares app-wide configuration: ${move.join(' and ')}.`)
+  throw appConventionError(label, move)
 }
 
 export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => {
