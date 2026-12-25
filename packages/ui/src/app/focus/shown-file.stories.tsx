@@ -77,16 +77,16 @@ const withPlan = (model: ViewModel): ViewModel => {
 const markdown = (text: string) => `data:text/markdown;base64,${btoa(text)}`
 const stored = (id: number, name: string, text: string) => ({ uri: `private:1/${id}?name=${name}`, name, type: 'text/markdown', size: text.length, url: markdown(text) })
 
-const rows = () => ({
+const rows = (firstName: string) => ({
   gos: [{ id: 1, item: 'Ship the billing page' }],
   go_files: [
-    { id: 1, go_id: 1, file: stored(1, 'plan.md', '# The plan\n\nShip it.'), verdict: null, verdict_note: null, starts_go: false },
+    { id: 1, go_id: 1, file: stored(1, firstName, '# The plan\n\nShip it.'), verdict: null, verdict_note: null, starts_go: false },
     { id: 2, go_id: 1, file: stored(2, 'notes.md', '# Notes\n\nTwo steps.'), verdict: null, verdict_note: null, starts_go: true },
   ],
 })
 
-const GoPage = () => {
-  const [api] = useState(() => fakeApi({ resources: Object.values(models), views: [withPlan(gosView.toModel()), filesView.toModel()], rows: rows() }))
+const GoPage = ({ firstName = 'plan.md' }: { firstName?: string }) => {
+  const [api] = useState(() => fakeApi({ resources: Object.values(models), views: [withPlan(gosView.toModel()), filesView.toModel()], rows: rows(firstName) }))
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl="/gos/1" workspace="Releases" />
@@ -102,6 +102,26 @@ const frameOf = async (canvasElement: HTMLElement, name: string) =>
     if (!frame) throw new Error(`No frame shows ${name}`)
     return frame
   })
+
+const longName = 'releaseplanforrecordpageswithfileattachmentsandreviewdecisions.md'
+
+export const LongFileName: StoryObj = {
+  tags: ['play', 'touch'],
+  parameters: { viewport: { options: { mobile: { name: 'Mobile 390', styles: { width: '390px', height: '844px' }, type: 'mobile' } } } },
+  globals: { viewport: { value: 'mobile' } },
+  render: () => <GoPage firstName={longName} />,
+  play: async ({ canvasElement }) => {
+    await frameOf(canvasElement, longName)
+    const canvas = within(canvasElement)
+    const picker = canvas.getByRole('button', { name: `1 of 2 · ${longName}` })
+    const next = canvas.getByRole('link', { name: 'Next file' })
+    const label = canvas.getByText(`1 of 2 · ${longName}`)
+    await expect(picker).toHaveAttribute('title', longName)
+    await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(390)
+    await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth)
+    await expect(getComputedStyle(label).textOverflow).toBe('ellipsis')
+  },
+}
 
 export const FilesOneAtATimeChecks: StoryObj = {
   ...FilesOneAtATime,

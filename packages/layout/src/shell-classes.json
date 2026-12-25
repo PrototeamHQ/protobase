@@ -1012,6 +1012,7 @@
   "short:pb-[calc(1rem+var(--pb-safe-bottom))]",
   "short:pt-[calc(1rem+var(--pb-safe-top))]",
   "shrink",
+  "shrink!",
   "shrink-0",
   "size-1.5",
   "size-10",

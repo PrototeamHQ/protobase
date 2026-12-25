@@ -12,12 +12,12 @@ export const resourceField = (to: AppAddress) => (to.kind === 'page' || to.kind 
 /** The path a list address takes its whole filter from, when its `filter` is only `{{path}}`, as `'{{lever_filter}}'`: the record holds the filter's text. */
 export const filterField = (to: AppAddress) => (to.kind === 'list' && to.filter !== undefined ? wholePlaceholder(to.filter) : undefined)
 
-// The parts of an address a `{{path}}` may stand in: a page's tab and parameters, the resource, the record key, tab, run, panel and parameters, the list's filter and order, a create form's values.
+// The parts of an address a `{{path}}` may stand in: a page's tab and parameters, the resource, the record key, tab, run, panel, item and parameters, the list's filter and order, a create form's values.
 const templated = (to: AppAddress): string[] => {
   if (to.kind === 'page') return [...(to.tab === undefined ? [] : [to.tab]), ...Object.values(to.params ?? {})]
   if (to.kind === 'home') return []
   const resource = resourceField(to) === undefined ? [] : [to.resource]
-  if (to.kind === 'record') return [...resource, ...(Array.isArray(to.key) ? to.key : [to.key]).filter((part): part is string => typeof part === 'string'), ...[to.tab, to.run, to.panel].filter((part) => part !== undefined), ...Object.values(to.params ?? {})]
+  if (to.kind === 'record') return [...resource, ...(Array.isArray(to.key) ? to.key : [to.key]).filter((part): part is string => typeof part === 'string'), ...[to.tab, to.run, to.panel, to.item].filter((part) => part !== undefined), ...Object.values(to.params ?? {})]
   if (to.kind === 'list') return [...resource, ...[to.filter, to.orderBy].filter((part): part is string => part !== undefined)]
   return [...resource, ...Object.values(to.values ?? {})]
 }
@@ -64,7 +64,7 @@ export const fillFilter = (filter: string, lookup: PathLookup) =>
   })
 
 /**
- * `to` with every `{{path}}` in its page parameters, resource, key, tab, run, panel, filter, order or values replaced by the value
+ * `to` with every `{{path}}` in its page parameters, resource, key, tab, run, panel, item, filter, order or values replaced by the value
  * `lookup` gives; a missing value becomes empty, and one quoted in a filter is escaped.
  */
 export const fillAddressFrom = (to: AppAddress, lookup: PathLookup): AppAddress => {
@@ -73,7 +73,7 @@ export const fillAddressFrom = (to: AppAddress, lookup: PathLookup): AppAddress 
   const resource = resourceField(to) === undefined ? to.resource : fill(to.resource, lookup)
   if (to.kind === 'record') {
     const part = (value: string | number) => (typeof value === 'string' ? fill(value, lookup) : value)
-    return { ...to, resource, key: Array.isArray(to.key) ? to.key.map(part) : part(to.key as string | number), ...(to.tab !== undefined && { tab: fill(to.tab, lookup) }), ...(to.run !== undefined && { run: fill(to.run, lookup) }), ...(to.panel !== undefined && { panel: fill(to.panel, lookup) }), ...(to.params && { params: Object.fromEntries(Object.entries(to.params).map(([name, value]) => [name, fill(value, lookup)])) }) }
+    return { ...to, resource, key: Array.isArray(to.key) ? to.key.map(part) : part(to.key as string | number), ...(to.tab !== undefined && { tab: fill(to.tab, lookup) }), ...(to.run !== undefined && { run: fill(to.run, lookup) }), ...(to.panel !== undefined && { panel: fill(to.panel, lookup) }), ...(to.item !== undefined && { item: fill(to.item, lookup) }), ...(to.params && { params: Object.fromEntries(Object.entries(to.params).map(([name, value]) => [name, fill(value, lookup)])) }) }
   }
   if (to.kind === 'create') return { ...to, resource, ...(to.values && { values: Object.fromEntries(Object.entries(to.values).map(([name, value]) => [name, fill(value, lookup)])) }) }
   return { ...to, resource, ...(to.filter !== undefined && { filter: fillFilter(to.filter, lookup) }), ...(to.orderBy !== undefined && { orderBy: fill(to.orderBy, lookup) }) }

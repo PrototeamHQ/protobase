@@ -473,9 +473,9 @@ export class ViewBuilder<R extends {
   }
 
   /**
-   * A record's page opens `to` in its place, replacing the address in the history, `{{field}}` in its resource, key and
-   * run replaced by the record's values: a workflow run's opens its workflow's page with the run on the graph. A list
-   * of addresses opens the first whose `{{field}}`s all have a value in the record, as a row button's choices do: a
+   * A record's page opens `to` in its place, replacing the address in the history and filling `{{field}}` placeholders,
+   * including in its resource, key, run, item and page parameters. A workflow run opens its workflow's page with the
+   * run on the graph. A list of addresses opens the first whose `{{field}}`s all have a value, as a row button's choices do: a
    * message opens in its channel, else in its direct message. Links that know the record's fields, such as the top bar's
    * search results, point at it too. A caller who cannot see where a choice leads skips it, and a record no choice fits
    * gets its own page. With `when`, a condition on the record's own fields such as `parent_id:*`, only a record it holds

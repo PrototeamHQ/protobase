@@ -193,6 +193,12 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [opens([{ kind: 'record', resource: 'payments', key: '{{id}}' }, { kind: 'page', page: 'refunds' }])])).toThrow('View "payments": recordOpens choice 2: unknown page "refunds"')
   })
 
+  it('checks that a record supplies the field selecting the item to open', () => {
+    const opens = (item: string) => view<typeof payments>('payments').recordOpens({ kind: 'record', resource: 'payments', key: '{{reference}}', item }).toModel()
+    expect(() => checkViews(registry, [opens('{{id}}')])).not.toThrow()
+    expect(() => checkViews(registry, [opens('{{missing_item}}')])).toThrow('recordOpens: "{{missing_item}}" is not a field of payments')
+  })
+
   it("checks the condition under which a record's page opens elsewhere, on the record's own fields", () => {
     const opens = (when: string) => view<typeof payments>('payments').recordOpens({ kind: 'record', resource: 'payments', key: '{{reference}}' }, { when }).toModel()
     expect(() => checkViews(registry, [opens("method = 'ideal'")])).not.toThrow()

@@ -1,3 +1,4 @@
+import { appPath } from '@protobase/schema'
 import { describe, expect, it } from 'vitest'
 import { openedAddress } from './opened-address'
 
@@ -9,6 +10,15 @@ describe('openedAddress', () => {
   it("fills the address a record's page opens from the record", () => {
     expect(openedAddress([run], { id: 'r1', workflow_id: 'w1' })).toEqual({ kind: 'record', resource: 'workflows', key: 'w1', run: 'r1' })
     expect(openedAddress([{ kind: 'list', resource: 'workflow_runs', filter: 'workflow_id = "{{workflow_id}}"' }], { workflow_id: 'w1' })).toEqual({ kind: 'list', resource: 'workflow_runs', filter: 'workflow_id = "w1"' })
+  })
+
+  it('opens the selected item by its field value, including through page parameters', () => {
+    const channelPage = { kind: 'record', resource: 'channels', key: 'c1' } as const
+    const selected = { ...channelPage, item: '{{id}}' }
+    const record = { id: 2 }
+    expect(appPath(openedAddress([selected], record)!)).toBe('/channels/c1?item=2')
+    expect(appPath(openedAddress([{ ...channelPage, params: { item: '{{id}}' } }], record)!)).toBe('/channels/c1?item=2')
+    expect(openedAddress([selected], {})).toBeUndefined()
   })
 
   it('takes the first choice whose fields the record holds', () => {
