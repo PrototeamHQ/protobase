@@ -101,7 +101,7 @@ const knownModules = (before: Snapshot | undefined, switched: readonly ModuleId[
  */
 export const sameDecisions = (next: Snapshot['decisions'], committed: Snapshot['decisions'], before: Snapshot | undefined, switched: readonly ModuleId[]) => {
   const known = knownModules(before, switched)
-  const held = (decisions: Snapshot['decisions']) => ({
+  const held = ({ appModules: _, ...decisions }: Snapshot['decisions']) => ({
     ...decisions,
     modules: { kept: decisions.modules.kept.filter(({ module }) => known.has(module)), archived: decisions.modules.archived.filter(({ module }) => known.has(module)) },
   })

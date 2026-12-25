@@ -4,10 +4,16 @@ import type { ConfigCommand, ConfigInput } from '@protobase/config'
 import { AppError } from '@protobase/server'
 import { bundleBasePath } from '../bundle/manifest'
 import { withDefaults } from '../config/config-defaults'
-import { mergeConfig, type MergedConfig } from '../config/merge-config'
+import { type MergedConfig } from '../config/merge-config'
 import { checkUserTables } from '../config/user-tables-config'
 import type { ProjectFiles } from '../config/project-files'
+import type { ConventionFile } from '../config/convention-modules'
 import { calledConfig } from '../config/called-config'
+import { composeModules } from '../modules/compose'
+import { selectModules } from '../modules/selection'
+import { checkBundledModuleSql, type ModuleSql } from '../modules/module-sql'
+import { moduleKey } from '../modules/manifest'
+import { protobaseVersion } from '../version/version'
 
 type Module = Record<string, unknown>
 
@@ -17,7 +23,7 @@ export type BundleFiles = { resources?: () => Promise<Module>; functions: Record
 type BundledConfig = { config: ConfigInput; label: string; files: BundleFiles }
 
 /** What the config module of a bundle from `protobase build` exports. */
-export type BundleModule = { own: BundledConfig; extensions: BundledConfig[]; packages: Record<string, () => Promise<Module>> }
+export type BundleModule = { own: BundledConfig; extensions: BundledConfig[]; packages: Record<string, () => Promise<Module>>; appModules?: Record<string, { files: BundleFiles; release?: string; sql: ModuleSql[] }> }
 
 /** Checks a bundle's config module: one `protobase build` wrote. */
 export const bundleModule = (module: Record<string, unknown>, file: string): BundleModule => {
@@ -43,7 +49,8 @@ const projectFiles = ({ resources, functions, modules }: BundleFiles, packages: 
   ...(resources && { resources }),
   functions,
   module: (file) => modules[file],
-  folder: (folder) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`) && !file.slice(folder.length + 1).includes('/')).sort(),
+  folder: (folder) => (Object.keys(modules) as ConventionFile[]).filter((file) => file.startsWith(`${folder}/`) && !file.slice(folder.length + 1).includes('/')).sort(),
+  conventions: () => Object.keys(modules).sort(),
   // A package the bundle carries, or else one installed where the server runs, such as a server plugin a host names in
   // PROTOBASE_SERVER_PLUGINS for every app it serves
   package: async (name) => {
@@ -62,7 +69,16 @@ export const bundledConfig = async (bundle: BundleModule, command: ConfigCommand
   const configEnv = { command, env: process.env, root }
   const sources = []
   for (const { config, label, files } of [...bundle.extensions, bundle.own]) sources.push({ config: await calledConfig(config, configEnv, label), files: projectFiles(files, bundle.packages), label })
-  const config = checkUserTables(withDefaults(mergeConfig(...sources), command, process.env))
+  const appModules = bundle.appModules ?? {}
+  const release = (module: import('@protobase/config').AppModule) => appModules[moduleKey(module.manifest)]?.release
+  const selected = selectModules(sources).map(({ module }) => module)
+  if (selected.length !== Object.keys(appModules).length || selected.some(({ manifest }) => !Object.hasOwn(appModules, moduleKey(manifest)))) {
+    throw new AppError('The module selection differs from the built bundle; use the same selection for every command and build again')
+  }
+  for (const module of selected) checkBundledModuleSql(module, appModules[moduleKey(module.manifest)]!.sql)
+  const merged = await composeModules(sources, (module) => projectFiles(appModules[moduleKey(module.manifest)]!.files, bundle.packages), protobaseVersion,
+    release)
+  const config = checkUserTables(withDefaults(merged, command, process.env))
   const basePath = config.apiPath
   if (basePath !== undefined && basePath !== bundleBasePath) {
     throw new AppError(`apiPath is ${JSON.stringify(basePath)}; a bundle's UI and manifest expect the API at ${bundleBasePath}, so remove it (see https://docs.protobase.net/reference/cli/#the-manifest)`)

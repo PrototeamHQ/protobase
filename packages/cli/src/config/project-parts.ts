@@ -1,8 +1,10 @@
 import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import { AppError } from '@protobase/server'
+import { defineRoles, type RoleEntry } from '@protobase/schema'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
 import { checkUnique, type MergedConfig } from './merge-config'
+import type { ConventionFile } from './convention-modules'
 
 // What a merged config describes, with the project's code its conventions find, loaded when a command needs it: each
 // part loads only its own files.
@@ -32,10 +34,10 @@ export const mergedModule = (modules: LabeledModule[]) => {
 }
 
 /** The resources, views, pages and subscriptions of every config's config/ folder, after the pages of `webhooks` and `workflows`. */
-export const projectResources = async (config: MergedConfig) => {
+export const projectResources = async (config: MergedConfig, { builtIn = true } = {}) => {
   const modules = await Promise.all(config.sources.flatMap(({ files, label }) => (files.resources ? [files.resources().then((module) => ({ module, label }))] : [])))
-  const webhooks = config.webhooks ? [{ module: webhooksModule(config.webhooks), label: 'protobase-webhooks' }] : []
-  const workflows = config.workflows ? [{ module: workflowsModule(config.workflows), label: 'protobase-workflows' }] : []
+  const webhooks = builtIn && config.webhooks ? [{ module: webhooksModule(config.webhooks), label: 'protobase-webhooks' }] : []
+  const workflows = builtIn && config.workflows ? [{ module: workflowsModule(config.workflows), label: 'protobase-workflows' }] : []
   return mergedModule([...webhooks, ...workflows, ...modules])
 }
 
@@ -84,22 +86,39 @@ export const projectWriteHooks = (config: MergedConfig): PipelineHook[] =>
   })
 
 /** The module at `file` of the last config's folder that has one, such as auth/mailer.ts; `undefined` when none has it. */
-export const lastModule = async (config: MergedConfig, file: string) => {
+export const lastModule = async (config: MergedConfig, file: ConventionFile) => {
   const load = config.sources.map(({ files }) => files.module(file)).findLast(Boolean)
   return load && (await load())
 }
 
 /** The default export of the last config folder's `file`; `undefined` when none has it. */
-const lastDefault = async <T>(config: MergedConfig, file: string) => (await lastModule(config, file))?.default as T | undefined
+const lastDefault = async <T>(config: MergedConfig, file: ConventionFile) => (await lastModule(config, file))?.default as T | undefined
 
-/** The roles: the `roles` of the last config/roles.ts among the configs' folders. */
+type Policy = NonNullable<AdminOptions['roles']> & Pick<ReturnType<typeof defineRoles>, 'teamOf'>
+
+const rolesFrom = (module: Record<string, unknown> | undefined) => (module?.roles ?? module?.default) as Policy | undefined
+
+/** The app's role policy, extended with role declarations from its enabled modules. */
 export const projectRoles = async (config: MergedConfig): Promise<AdminOptions['roles']> => {
-  const module = await lastModule(config, 'config/roles.ts')
-  return module && ((module.roles ?? module.default) as AdminOptions['roles'])
+  const appSource = config.sources.findLast(({ files, module }) => !module && files.module('config/roles.ts'))
+  const app = rolesFrom(await appSource?.files.module('config/roles.ts')?.())
+  const policies = (await Promise.all(config.sources.filter((source) => source.module).map(async ({ files, label }) => ({
+    policy: rolesFrom(await files.module('config/roles.ts')?.()), label,
+  })))).filter(({ policy }) => policy !== undefined)
+  if (!policies.length) return app
+  if (app) policies.push({ policy: app, label: appSource!.label })
+  const manual = policies.find(({ policy }) => !policy || !Object.hasOwn(policy, 'teamOf') || !policy.definitions)
+  if (manual) throw new AppError(`${manual.label} must create its role policy with defineRoles in config/roles.ts to combine it with module roles`)
+  const entries = policies.flatMap(({ policy, label }) =>
+    Object.entries(policy!.definitions!).map(([name, value]) => ({ name, value: value as readonly RoleEntry[], label })))
+  checkUnique('The role', entries, { strict: true })
+  const resolvers = policies.flatMap(({ policy, label }) => policy?.teamOf ? [{ name: 'teamOf', value: policy.teamOf, label }] : [])
+  checkUnique('The team resolver', resolvers)
+  return defineRoles(Object.fromEntries(entries.map(({ name, value }) => [name, value])), { teamOf: resolvers[0]?.value })
 }
 
 /** The default export of every config folder's `file`, a list of tools, the extensions' first, each name once. */
-const projectTools = async (config: MergedConfig, file: string, kind: string): Promise<AssistantTool[]> => {
+const projectTools = async (config: MergedConfig, file: ConventionFile, kind: string): Promise<AssistantTool[]> => {
   const found = config.sources.flatMap(({ files, label }) => {
     const load = files.module(file)
     return load ? [load().then((module) => (module.default as AssistantTool[]).map((tool) => ({ tool, label })))] : []

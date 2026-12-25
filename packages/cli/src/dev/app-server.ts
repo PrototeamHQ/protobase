@@ -16,6 +16,7 @@ export type AppServerOptions = {
   appDir: string
   projectDir: string
   extensions: Extension[]
+  moduleDirs?: () => Promise<string[]>
   port: number
   cacheDir?: string
   allowedHosts: string[]
@@ -81,7 +82,7 @@ export const createAppServer = (options: AppServerOptions, plugins: Plugin[]) =>
       ...(bundled ? [bundledImports(projectDirs)] : []),
       extensionImports(options.projectDir, options.extensions),
       layoutCheck(),
-      devFrames(options.projectDir, options.extensions.map((extension) => extension.dir)),
+      devFrames(options.projectDir, options.extensions.map((extension) => extension.dir), options.moduleDirs),
       react(),
       tailwindcss(),
     ],

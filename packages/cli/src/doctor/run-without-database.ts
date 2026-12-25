@@ -1,3 +1,4 @@
+import { moduleLinkWarnings } from '../modules/link-warnings'
 import path from 'node:path'
 import { configExports } from '@protobase/server'
 import { projectResources } from '../config/project-parts'
@@ -10,7 +11,7 @@ import { readSnapshot } from '../migration/snapshot/snapshot-file'
 import type { Issue } from './check'
 import { captureFileIssues } from './capture-files'
 import { readMigrationSql } from './migration-sql'
-import { formatIssue, loadDoctorProject, unplannedNotes } from './project'
+import { formatIssue, loadDoctorProject, unplannedNotes, viewIssues } from './project'
 import { frameNotes } from './frame-notes'
 import { lookupReadModels } from './lookup-models'
 import { readShapes } from './read-shapes'
@@ -30,18 +31,20 @@ export const runDoctorWithoutDatabase = async (options: { configDir: string; pro
   const { config, source, builtIn } = project
   const models = [...builtIn.models, ...config.models]
   const read = lookupReadModels(models)
-  const shapes = readShapes({ models: read, views: [...builtIn.views, ...config.views], pages: config.pages })
+  const views = [...builtIn.views, ...config.views]
+  const shapes = readShapes({ models: read, views, pages: config.pages })
   const served = configExports(await projectResources(source)).resources.map((resource) => resource.toModel())
   const snapshot = await readSnapshot(options.projectDir)
   const capture = captureFileIssues(served, source.events, (await readMigrationSql(options.projectDir)) ?? '', snapshot?.model.modules)
   const files = await readMigrationFiles(path.join(options.projectDir, migrationsDir))
   const auth = authCheck(snapshot, files, await authTarget(source)).map((message): Issue => ({ severity: 'error', resource: 'sign-in', message }))
-  const issues = [...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues, ...auth]
+  const issues = [...viewIssues(models, views), ...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues, ...auth]
+  issues.push(...moduleLinkWarnings(source.appModules).map((message): Issue => ({ severity: 'warning', resource: 'modules', message })))
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
   for (const note of frameNotes(project)) out(note)
   const errors = issues.filter((i) => i.severity === 'error').length
-  if (errors === 0) await checkServerBuild(source)
+  if (errors === 0) await checkServerBuild(await project.startupSource())
   const skipped = [
     'the tables, columns, types and keys of the resources, and the indexes their reads need',
     ...(userTablesOn(source) ? ['the tables users add'] : []),

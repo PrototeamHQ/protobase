@@ -1,3 +1,5 @@
+import type { AppModule } from '@protobase/config'
+import { moduleFolder } from '../modules/source'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -69,28 +71,39 @@ export const registerFile = path.join(protobaseFolder, 'register.d.ts')
 
 // The file of each namespace of locales/ the types read its keys from: English's, else the first language's, as every
 // language has the same keys
-const typedNamespaces = (projectDir: string) => {
-  const files = localeFiles(projectDir)
-  const language = files.some((locale) => locale.language === 'en') ? 'en' : files[0]?.language
-  return files.filter((locale) => locale.language === language).map((locale) => [locale.namespace, `../locales/${locale.language}/${locale.namespace}.json`] as const)
+const importPath = (projectDir: string, file: string) => {
+  const relative = path.relative(path.join(projectDir, protobaseFolder), file).split(path.sep).join('/')
+  return relative.startsWith('.') ? relative : `./${relative}`
 }
 
-const registerCode = (config: boolean, namespaces: ReadonlyArray<readonly [string, string]>) =>
-  [
+const typedNamespaces = (projectDir: string, dir: string) => {
+  const files = localeFiles(dir)
+  const language = files.some((locale) => locale.language === 'en') ? 'en' : files[0]?.language
+  return files.filter((locale) => locale.language === language).map((locale) => [locale.namespace, importPath(projectDir, locale.file)] as const)
+}
+
+const registerCode = (configs: string[], constructors: Array<{ file: string; name: string }>, namespaces: ReadonlyMap<string, readonly string[]>) => {
+  const sources = [...configs.map((_, i) => `typeof app${i || ''}`), ...constructors.map((_, i) => `ModuleResources${i}`)]
+  const types = sources.map((type, i) => sources.length === 1
+    ? type
+    : `{ [K in keyof ${type} as \`source${i}:\${K & string}\`]: (${type})[K] }`)
+  return [
     "// Written by protobase: the project's config module, which layout(), recordLayout() and <Trans> read the app's",
     '// resources, fields and texts from, and the namespaces of locales/, which <Trans> reads the keys of. Wrap a typed',
     '// layout in page() or a view; a layout exported bare refers to itself.',
-    // A top-level import or export keeps the file a module, so `declare module` augments the package instead of replacing it
-    config ? "import type * as app from '../config/index'" : 'export {}',
+    ...configs.map((file, i) => `import type * as app${i || ''} from ${file === '../config/index' ? "'../config/index'" : JSON.stringify(file)}`),
+    ...(configs.length ? [] : ['export {}']),
+    ...constructors.map(({ file, name }, i) => `type ModuleResources${i} = Awaited<ReturnType<NonNullable<ReturnType<typeof import(${JSON.stringify(file)})[${JSON.stringify(name)}]>['resources']>>>`),
     '',
     "declare module '@protobase/layout' {",
     '  interface Register {',
-    ...(config ? ['    app: typeof app'] : []),
-    ...(namespaces.length > 0 ? ['    locales: {', ...namespaces.map(([ns, file]) => `      ${JSON.stringify(ns)}: typeof import(${JSON.stringify(file)})`), '    }'] : []),
+    ...(types.length ? [`    app: ${types.join(' & ')}`] : []),
+    ...(namespaces.size > 0 ? ['    locales: {', ...[...namespaces].map(([ns, paths]) => `      ${JSON.stringify(ns)}: ${paths.map((file) => `typeof import(${JSON.stringify(file)})`).join(' & ')}`), '    }'] : []),
     '  }',
     '}',
     '',
   ].join('\n')
+}
 
 // Vite reloads every module on any write to a tsconfig.json, so an unchanged file is left alone
 const writeChanged = async (file: string, content: string) => {
@@ -107,17 +120,26 @@ const writeChanged = async (file: string, content: string) => {
  * project tsconfig.json with an `include` of its own lists it there. The folder ignores itself in git, since the paths are this machine's. An unchanged file is left alone: Vite reloads every
  * module on any write to a tsconfig.json, so another command rewriting it would rebuild a running dev server's API.
  */
-export const writeProjectTypes = async (projectDir: string) => {
+export const writeProjectTypes = async (projectDir: string, modules: readonly AppModule[] = []) => {
   const folder = path.join(projectDir, protobaseFolder)
   await mkdir(folder, { recursive: true })
   const ignore = path.join(folder, '.gitignore')
   if (!existsSync(ignore)) await writeFile(ignore, '*\n')
-  const config = existsSync(path.join(projectDir, 'config', 'index.ts'))
-  const namespaces = typedNamespaces(projectDir)
+  const roots = [...modules.map(moduleFolder), projectDir]
+  const configs = roots.map((dir) => path.join(dir, 'config', 'index')).filter((file) => existsSync(`${file}.ts`)).map((file) => importPath(projectDir, file))
+  const namespaces = new Map<string, string[]>()
+  for (const [namespace, file] of roots.flatMap((dir) => typedNamespaces(projectDir, dir))) {
+    const paths = namespaces.get(namespace)
+    if (paths) paths.push(file)
+    else namespaces.set(namespace, [file])
+  }
   // The namespaces' types are their JSON files'
-  const compilerOptions = { ...(projectPackages(projectDir).mode === 'bundled' && { paths: cliTypePaths() }), ...(namespaces.length > 0 && { resolveJsonModule: true }) }
-  const registered = config || namespaces.length > 0
-  if (registered) await writeChanged(path.join(projectDir, registerFile), registerCode(config, namespaces))
+  const compilerOptions = { ...(projectPackages(projectDir).mode === 'bundled' && { paths: cliTypePaths() }), ...(namespaces.size > 0 && { resolveJsonModule: true }) }
+  const constructors = modules.flatMap((module) => module.resources
+    ? [{ file: importPath(projectDir, path.join(moduleFolder(module), 'module')), name: module.manifest.export }]
+    : [])
+  const registered = configs.length > 0 || constructors.length > 0 || namespaces.size > 0
+  if (registered || existsSync(path.join(projectDir, registerFile))) await writeChanged(path.join(projectDir, registerFile), registerCode(configs, constructors, namespaces))
   // Relative to this folder, as an extended tsconfig's include is: the project's own files, and the register
   const include = registered ? { include: ['../**/*', 'register.d.ts'] } : {}
   await writeChanged(path.join(projectDir, typesFile), `${JSON.stringify({ compilerOptions, ...include }, null, 2)}\n`)

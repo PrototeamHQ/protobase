@@ -7,6 +7,9 @@ import { modelHash, recordTable, recordTableSql, type RecordModel } from '@proto
 /** The line the record block starts with, followed by the file's id. */
 export const recordMarker = '-- protobase:record'
 
+/** Stable record ids for app migrations copied from a module. */
+export const moduleMigrationPrefix = 'app-module:'
+
 /**
  * What a file's row records; `additive` null when unknown, as for a file filled by hand, which `migrate` then fills.
  * `model` `inherited` takes the model, its hash and its physical names from the newest row, as a hand-written file

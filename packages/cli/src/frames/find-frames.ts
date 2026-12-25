@@ -8,14 +8,16 @@ const sourceFile = /\.[cm]?[jt]sx?$/
 // Folders no frame is declared in: packages and hidden ones; a build's output, told by its manifest, is left out below
 const skipped = (name: string) => name === 'node_modules' || name.startsWith('.')
 
-const sourceFiles = async (dir: string, ignore: ReadonlySet<string>): Promise<string[]> => {
+const sourceFiles = async (dir: string, ignore: ReadonlySet<string>, modulesDir: string): Promise<string[]> => {
   const entries = await readdir(dir, { withFileTypes: true })
   // A bundle's config module holds its frames' declarations again, as text of the build
   if (entries.some((entry) => entry.name === manifestFile)) return []
+  // Only an explicitly scanned root can contribute a local module's frames.
+  if (path.dirname(dir) === modulesDir && entries.some((entry) => entry.name === 'module.ts' && (entry.isFile() || entry.isSymbolicLink()))) return []
   const nested = await Promise.all(
     entries.map(async (entry) => {
       const file = path.join(dir, entry.name)
-      if (entry.isDirectory()) return skipped(entry.name) || ignore.has(file) ? [] : sourceFiles(file, ignore)
+      if (entry.isDirectory()) return skipped(entry.name) || ignore.has(file) ? [] : sourceFiles(file, ignore, modulesDir)
       return entry.isFile() && sourceFile.test(entry.name) && !entry.name.includes('.test.') ? [file] : []
     }),
   )
@@ -28,7 +30,7 @@ const sourceFiles = async (dir: string, ignore: ReadonlySet<string>): Promise<st
  */
 export const findFrames = async (projectDir: string, ignore: string[] = []): Promise<Map<string, FrameDeclaration>> => {
   const frames = new Map<string, FrameDeclaration>()
-  for (const file of await sourceFiles(projectDir, new Set(ignore.map((dir) => path.resolve(dir))))) {
+  for (const file of await sourceFiles(projectDir, new Set(ignore.map((dir) => path.resolve(dir))), path.join(projectDir, 'modules'))) {
     for (const declared of declaredFrames(await readFile(file, 'utf8'), file)) {
       const seen = frames.get(declared.name)
       if (seen && seen.bundle !== declared.bundle) throw new Error(`frame "${declared.name}" is declared in ${seen.file} and ${declared.file} with different bundles; give each frame a name of its own`)

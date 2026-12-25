@@ -1,9 +1,10 @@
 import { storeModel } from '@protobase/server/internal'
+import { forgetMarker } from '../../modules/migration-history'
 import { lastStepsOf } from './auth-difference'
 import { organizationsNow, type AuthTarget } from './auth-target'
 import { refuseInconsistent } from './consistency'
 import { readMigrationFiles } from './migration-files'
-import { readSnapshot, snapshotFile } from './snapshot-file'
+import { readSnapshot, snapshotFile, writeSnapshot } from './snapshot-file'
 import { writeMigrationFile } from './write-file'
 
 export type CustomMigration = {
@@ -14,6 +15,8 @@ export type CustomMigration = {
   recordConfig: boolean
   /** Write an empty `.after.sql` beside it too, for statements that cannot run in a transaction. */
   after?: boolean
+  /** The app modules whose initialization this migration retires. */
+  forget?: readonly string[]
   auth: AuthTarget | undefined
   protobaseVersion: string
   newId: () => string
@@ -45,12 +48,19 @@ const afterBody = [
  * auth store names, each module at the step it was, and ends at it: the file makes the store match them, before the
  * framework's steps run. Returns the file's path.
  */
-export const writeCustomMigration = async ({ projectDir, dir, name, recordConfig, after, auth, protobaseVersion, newId }: CustomMigration) => {
+export const writeCustomMigration = async ({ projectDir, dir, name, recordConfig, after, forget = [], auth, protobaseVersion, newId }: CustomMigration) => {
   const snapshot = await readSnapshot(projectDir)
   refuseInconsistent(snapshot, await readMigrationFiles(dir))
   const before = snapshot?.model.auth
   const model = recordConfig ? before && auth && storeModel(auth.names, lastStepsOf(before)) : before
-  const draft = { previous: snapshot, auth: model, modules: snapshot?.model.modules, organizations: organizationsNow(auth), protobaseVersion }
-  const content = { name, body: body(recordConfig), kind: { custom: true, additive: false, breaksOlderCode: recordConfig }, additive: false, inherits: !recordConfig, inheritsModules: recordConfig, ...(after && { after: afterBody }) }
-  return writeMigrationFile(projectDir, dir, content, draft, newId())
+  const decisions = forget.length && snapshot ? {
+    ...snapshot.decisions,
+    appModules: Object.fromEntries(Object.entries(snapshot.decisions.appModules ?? {}).filter(([key]) => !forget.includes(key))),
+  } : undefined
+  const draft = { previous: snapshot, auth: model, modules: snapshot?.model.modules, organizations: organizationsNow(auth), protobaseVersion, decisions }
+  const markers = forgetMarker(forget)
+  const content = { name, body: markers ? `${markers}\n${body(recordConfig)}` : body(recordConfig), kind: { custom: true, additive: false, breaksOlderCode: recordConfig }, additive: false, inherits: !recordConfig, inheritsModules: recordConfig, ...(after && { after: afterBody }) }
+  const file = await writeMigrationFile(projectDir, dir, content, draft, newId())
+  if (!recordConfig && snapshot && decisions) await writeSnapshot(projectDir, { ...snapshot, decisions })
+  return file
 }

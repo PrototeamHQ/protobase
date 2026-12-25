@@ -5,6 +5,7 @@ import { f, resource, userMenu, view } from '@protobase/schema'
 import { configExports, defineFunction, defineTool } from '@protobase/server'
 import { mergeConfig, type ConfigSource } from './merge-config'
 import type { ProjectFiles } from './project-files'
+import type { ConventionFile } from './convention-modules'
 import { projectFiles, projectFunctions, projectJobs, projectNotifications, projectOptions, projectResources, projectWebhooks, projectWorkflows } from './project-parts'
 
 const things = resource('things').table('things').fields({ id: f.integer().readOnly() }).primaryKey((r) => r.id)
@@ -16,7 +17,7 @@ const folder = ({ resources, functions = {}, modules = {} }: { resources?: Recor
   functions: Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, async () => ({ default: source })])),
   module: (file) => (file in modules ? async () => ({ default: modules[file] }) : undefined),
   // As the project's folders list them: the folder's own .ts files, tests and declarations left out.
-  folder: (dir) => Object.keys(modules).filter((file) => file.startsWith(`${dir}/`) && /^[^/]+\.ts$/.test(file.slice(dir.length + 1)) && !/\.(test|d)\.ts$/.test(file)).sort(),
+  folder: (dir) => (Object.keys(modules) as ConventionFile[]).filter((file) => file.startsWith(`${dir}/`) && /^[^/]+\.ts$/.test(file.slice(dir.length + 1)) && !/\.(test|d)\.ts$/.test(file)).sort(),
   package: () => Promise.reject(new Error('no packages')),
 })
 

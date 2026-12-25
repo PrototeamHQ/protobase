@@ -90,7 +90,7 @@ type ApiOptionKeys = Omit<AdminOptions, 'basePath' | 'roles' | 'writeHooks' | 'a
  * `functions/`, each job's run in `jobs/<name>.ts`, each write hook in `hooks/<name>.ts`, and the auth hooks in
  * `auth/hooks.ts`, among others (see the config reference). The database is `DATABASE_URL`'s.
  */
-export type ProtobaseConfig = AppKeys &
+export type ConfigSettings = AppKeys &
   ApiOptionKeys & {
     /**
      * Sign-in (see `AuthConfig`), on by default with its own defaults; `false` turns it off, as does an
@@ -179,9 +179,3 @@ export type ConfigEnv = {
   /** The project's folder. */
   root: string
 }
-
-/** A config, or a function of the `ConfigEnv` that returns one, at once or as a promise. */
-export type ConfigFunction = (configEnv: ConfigEnv) => ProtobaseConfig | Promise<ProtobaseConfig>
-
-/** What `protobase.config.ts` default-exports. */
-export type ConfigInput = ProtobaseConfig | ConfigFunction
