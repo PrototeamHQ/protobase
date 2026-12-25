@@ -20,7 +20,6 @@ export const peopleFeature = (views: readonly ViewModel[], channels: Record<stri
   for (const view of views) {
     const field = Object.entries(view.fields).find(([, hints]) => hints.widget?.name === 'members')
     if (field) return `The members field ${view.resource}.${field[0]}`
-    if (view.titleFrom && 'members' in view.titleFrom && view.titleFrom.members) return `The members title of ${view.resource}`
     const page = view.record
     if (page && 'conversation' in page && page.conversation.members) return `The conversation members of ${view.resource}`
   }

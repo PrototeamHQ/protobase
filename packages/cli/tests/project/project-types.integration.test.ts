@@ -64,7 +64,7 @@ describe('.protobase/tsconfig.json', () => {
     await writeFile(path.join(projectDir, 'data.ts'), `${data}export const wrong: string = defineConfig({ name: 'Shop' })\nimport 'left-pad'\n`)
     await writeFile(path.join(projectDir, 'config/index.ts'), config('nope'))
     const mistakes = typecheck().stdout
-    expect(mistakes).toContain("data.ts(7,14): error TS2322: Type 'WithJobs<{}>' is not assignable to type 'string'.")
+    expect(mistakes).toContain("data.ts(7,14): error TS2322: Type 'DefinedConfig<{}, DefaultAuthRoles>' is not assignable to type 'string'.")
     expect(mistakes).toContain("Cannot find module or type declarations for side-effect import of 'left-pad'")
     expect(mistakes).toMatch(/config\/index\.ts\(3,\d+\): error TS2322: Type '"nope"' is not assignable to type 'TableColumn<"things">'/)
   }, 120_000)
