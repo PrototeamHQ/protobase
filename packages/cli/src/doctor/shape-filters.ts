@@ -33,6 +33,8 @@ const trusted = (model: ResourceModel): ResourceModel => ({
   fields: Object.fromEntries(Object.entries(model.fields).map(([name, field]) => [name, { ...field, filterable: true, sortable: true }])),
 })
 
+export class InvalidConfigFilter extends Error {}
+
 /**
  * A filter the config writes, such as a related section's, resolved against the resource; undefined when empty. A field
  * compared with `@user.<name>` stands as read by its presence, which needs the same index as its comparison.
@@ -40,10 +42,10 @@ const trusted = (model: ResourceModel): ResourceModel => ({
 export const configFilter = (model: ResourceModel, source: string | undefined): CheckedFilter | undefined => {
   if (!source?.trim()) return undefined
   const parsed = parseFilter(source)
-  if (!parsed.ok) throw new Error(`The filter "${source}" of ${model.name} does not parse: ${parsed.errors[0]!.message}`)
+  if (!parsed.ok) throw new InvalidConfigFilter(`The filter "${source}" of ${model.name} does not parse: ${parsed.errors[0]!.message}`)
   if (!parsed.ast) return undefined
   const checked = checkFilter(trusted(model), parsed.ast, { reader: 'sample' })
-  if (!checked.ok) throw new Error(`The filter "${source}" does not fit ${model.name}: ${checked.errors[0]!.message}`)
+  if (!checked.ok) throw new InvalidConfigFilter(`The filter "${source}" does not fit ${model.name}: ${checked.errors[0]!.message}`)
   return checked.filter
 }
 

@@ -22,7 +22,7 @@ protobase migration
 protobase migrate
 ```
 
-Package metadata can list each module's requirements and option schema before installation. Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read command errors as JSON on stderr.
+Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read command errors as JSON on stderr.
 
 A module can require another module and give a reason and a version range. List that dependency explicitly, or set the named binding option to an app resource backed by a compatible table when the module supports one. The enabled module remains responsible for using that resource and its table in its config and SQL. Requirements between modules from the same package install check selection alone. An ejected copy participates with its original package version, so a newer module can reject it if its declared range no longer fits.
 
@@ -43,6 +43,8 @@ If that command reports an unfinished draft, save any SQL you added, delete the 
 Put the constructor in `module.ts` at the package root or at `modules/<id>/module.ts` in a package that holds several modules. It uses one schema for typed options, runtime validation and the published option schema.
 
 Declare options in an object or a union of objects. <gap>Module option schemas cannot use intersections because validation checks each option against one declared shape.</gap>
+
+The app owns sign-in. Set `auth` and `authenticate` and put files under `auth/` in the app, and state any required sign-in settings in the module's documentation.
 
 ```ts
 // modules/bookmarks/module.ts
@@ -73,6 +75,6 @@ create table bookmarks (
 );
 ```
 
-Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Serialize `bookmarks.manifest` into the package.json `protobaseModule` array when you publish. The package's manifest and constructor use the same release version. Before 1.0, a caret range stays within one minor, so authors of separate module packages can widen the supported range or release again for each Protobase minor. A local app can import the constructor directly from its folder.
+Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Set the constructor's version to the package's release version. Before 1.0, a caret range stays within one minor, so authors of separate module packages can widen the supported range or release again for each Protobase minor. A local app can import the constructor directly from its folder.
 
 `protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. A module can render a step with its configured options. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.

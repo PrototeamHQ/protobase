@@ -48,7 +48,7 @@ const projectFiles = ({ resources, functions, modules }: BundleFiles, packages: 
   ...(resources && { resources }),
   functions,
   module: (file) => modules[file],
-  folder: (folder) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`) && !file.slice(folder.length + 1).includes('/')).sort(),
+  folder: (folder, { recursive = false } = {}) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`) && (recursive || !file.slice(folder.length + 1).includes('/'))).sort(),
   // A package the bundle carries, or else one installed where the server runs, such as a server plugin a host names in
   // PROTOBASE_SERVER_PLUGINS for every app it serves
   package: async (name) => {

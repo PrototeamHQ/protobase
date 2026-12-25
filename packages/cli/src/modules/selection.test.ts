@@ -35,8 +35,9 @@ it('does not report a declared union option as unknown when its value has the wr
     z.object({ style: z.literal('compact'), size: z.number() }),
   ])
   const make = defineModule(import.meta.url, metadata, schema)
-  expect(() => selectModules(config(make({ style: 'classic', label: 123 as unknown as string })))).toThrow('Invalid input')
-  expect(() => selectModules(config(make({ style: 'classic', label: 123 as unknown as string })))).not.toThrow('Unknown option')
+  expect(() => selectModules(config(make({ style: 'classic', label: 123 as unknown as string })))).toThrow(
+    /^Module options are invalid:\n  module-fixtures\/notes, options: Invalid input$/,
+  )
 })
 
 it('rejects unknown keys inside a nested object even if they prevent a union from matching', () => {
@@ -45,4 +46,15 @@ it('rejects unknown keys inside a nested object even if they prevent a union fro
   }))
   const wrong = JSON.parse('{"settings":{"nested":{"lable":"wrong"}}}')
   expect(() => selectModules(config(make(wrong)))).toThrow('option "settings": The keys do not match an allowed option shape.')
+})
+
+it('reports an unmatched shape alongside a parser error at another option', () => {
+  const make = defineModule(import.meta.url, metadata, z.object({
+    count: z.number(),
+    settings: z.object({ nested: z.object({ label: z.string().optional() }) }).nullable(),
+  }))
+  const wrong = JSON.parse('{"count":"bad","settings":{"nested":{"lable":"wrong"}}}')
+  expect(() => selectModules(config(make(wrong)))).toThrow(
+    'Module options are invalid:\n  module-fixtures/notes, option "count": Expected a value of type number.\n  module-fixtures/notes, option "settings": The keys do not match an allowed option shape.',
+  )
 })

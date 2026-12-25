@@ -43,7 +43,7 @@ export type AppModule<Resources extends Record<string, unknown> = Record<string,
   /** Validation issues, collected by the loader before it loads any module contributions. */
   invalidOptions?: ModuleOptionIssue[]
   /** Check the unparsed options using the loader's checker for published option schemas. */
-  validateOptions?: (unknownKeys: (schema: Record<string, unknown>, input: unknown) => { keys: string[]; unmatched: string[] }) => ModuleOptionIssue[]
+  validateOptions?: (unknownKeys: (schema: Record<string, unknown>, input: unknown) => { keys: string[]; unmatched: string[][] }) => ModuleOptionIssue[]
 }
 
 // A schema such as a Zod object. Its input types, parser and Standard JSON Schema conversion describe the same options.
@@ -74,9 +74,7 @@ export const defineModule = <Input extends object, Output extends object, Resour
     const issues = parsed.success ? [] : parsed.error.issues
     const validateOptions: NonNullable<AppModule['validateOptions']> = (unknownKeys) => {
       const { keys, unmatched } = unknownKeys(manifest.options, input)
-      const reported = describeModuleOptions(manifest.options, keys, issues)
-      if (parsed.success) reported.push(...unmatched.map((option) => ({ option, message: 'The keys do not match an allowed option shape.' })))
-      return reported
+      return describeModuleOptions(manifest.options, keys, issues, unmatched)
     }
     if (!parsed.success) return { entry, options: {}, manifest, validateOptions, invalidOptions: describeModuleOptions(manifest.options, [], issues) }
     return { ...setup?.(parsed.data), entry, options: parsed.data, manifest, validateOptions }

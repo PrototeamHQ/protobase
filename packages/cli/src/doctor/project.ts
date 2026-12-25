@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { checkViewQueries } from '@protobase/server'
 import { projectResources } from '../config/project-parts'
 import { loadSourceConfig } from '../config/source-config'
@@ -18,15 +19,19 @@ export const loadDoctorProject = async (configDir: string, projectDir: string) =
   }
   const config = dataModels(await projectResources(source, { builtIn: false }))
   checkResourceCount(config.models.length, source.resources, `${configDir}/index.ts`)
-  const issues: Issue[] = []
+  const startupSource = () => conventional ? Promise.resolve(source) : loadSourceConfig(projectDir, { command: 'tool', readOnly: true })
+  return { config, source, builtIn: builtInModels(source, config.models), startupSource }
+}
+
+/** Problems in a view's queries, included with doctor's other findings. */
+export const viewIssues = (models: ResourceModel[], views: ViewModel[]): Issue[] => {
   try {
-    checkViewQueries(config.models, config.views)
+    checkViewQueries(models, views)
+    return []
   } catch (error) {
     if (!(error instanceof Error)) throw error
-    issues.push({ severity: 'error', resource: 'views', message: error.message })
+    return [{ severity: 'error', resource: 'views', message: error.message }]
   }
-  const startupSource = () => conventional ? Promise.resolve(source) : loadSourceConfig(projectDir, { command: 'tool', readOnly: true })
-  return { config, source, builtIn: builtInModels(source, config.models), issues, startupSource }
 }
 
 export type DoctorProject = Awaited<ReturnType<typeof loadDoctorProject>>

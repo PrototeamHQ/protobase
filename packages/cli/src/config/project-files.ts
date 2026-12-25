@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { conventionConfig } from '../project/convention'
@@ -20,8 +20,8 @@ export type ProjectFiles = {
   functions: Record<string, () => Promise<Module>>
   /** One file by its path in the project, such as `jobs/send-invoice.ts`; `undefined` when there is none. */
   module: (file: string) => (() => Promise<Module>) | undefined
-  /** The paths of the convention's files in one folder, such as `workflows/plugins/acme.ts`, sorted. */
-  folder: (folder: string) => string[]
+  /** The convention's files in a folder, or every file under it when recursive, sorted by path. */
+  folder: (folder: string, options?: { recursive?: boolean }) => string[]
   /** A package the config names, such as `sharp` for `files.images`, from the project's dependencies. */
   package: (name: string) => Promise<Module>
 }
@@ -29,6 +29,15 @@ export type ProjectFiles = {
 // The TypeScript files of one folder of the project, tests and declarations left out, by their path in the project.
 const folderFiles = (projectDir: string, folder: string) =>
   existsSync(path.join(projectDir, folder)) ? readdirSync(path.join(projectDir, folder)).filter((name) => name.endsWith('.ts') && !/\.(test|d)\.ts$/.test(name)).map((name) => `${folder}/${name}`).sort() : []
+
+const nestedFiles = (projectDir: string, folder: string) => {
+  const dir = path.join(projectDir, folder)
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return []
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => path.relative(projectDir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort()
+}
 
 /** The files the conventions name besides resources and functions, which a bundle carries for its serve runtime. */
 export const conventionModules = (projectDir: string) => {
@@ -56,7 +65,7 @@ export const sourceFiles = (projectDir: string, importModules: ImportModules, co
     }),
     functions: Object.fromEntries(functionFiles(projectDir).map(({ name, file }) => [name, one(file)])),
     module: (file) => (existsSync(path.join(projectDir, file)) ? one(path.join(projectDir, file)) : undefined),
-    folder: (folder) => folderFiles(projectDir, folder),
+    folder: (folder, { recursive = false } = {}) => recursive ? nestedFiles(projectDir, folder) : folderFiles(projectDir, folder),
     package: (name) => import(/* @vite-ignore */ pathToFileURL(packageEntry(name, projectDir)).href),
   }
 }

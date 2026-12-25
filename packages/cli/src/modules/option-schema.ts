@@ -20,7 +20,7 @@ export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknow
   }
   if (validate(input)) return { keys: [], unmatched: [] }
   const errors = validate.errors ?? []
-  // Without a matching alternative the validator cannot attribute those keys; the parser reports the invalid union.
+  // Without a matching alternative the validator can name the union but cannot attribute individual keys.
   const unions = errors.filter(({ keyword }) => keyword === 'anyOf' || keyword === 'oneOf')
   const keys = new Set<string>()
   const unmatched = new Set<string>()
@@ -30,8 +30,8 @@ export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknow
     const union = unions.find((union) => within(instancePath, union.instancePath)
       && (schemaPath.startsWith(`${union.schemaPath}/`) || (keyword === 'unevaluatedProperties'
         && schemaPath === union.schemaPath.replace(/\/(?:anyOf|oneOf)$/, '/unevaluatedProperties'))))
-    if (union) unmatched.add(pathParts(union.instancePath).join('.'))
+    if (union) unmatched.add(union.instancePath)
     else keys.add(unknownKey(error))
   }
-  return { keys: [...keys], unmatched: [...unmatched] }
+  return { keys: [...keys], unmatched: [...unmatched].map(pathParts) }
 }

@@ -36,7 +36,7 @@ const fixture = async (dir: string) => {
   const pkg = path.join(dir, 'node_modules', packageName)
   await write(dir, 'package.json', JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } }))
   for (const dep of ['@protobase', 'zod']) await symlink(path.join(repo, 'node_modules', dep), path.join(dir, 'node_modules', dep), 'dir')
-  await write(pkg, 'package.json', JSON.stringify({ name: packageName, version: '1.0.0', type: 'module', exports: './index.ts', protobaseModule: metadata.map((value) => ({ ...value, options: { type: 'object' } })) }))
+  await write(pkg, 'package.json', JSON.stringify({ name: packageName, version: '1.0.0', type: 'module', exports: './index.ts' }))
   await write(pkg, 'index.ts', `${constructors.map((id) => `export { ${id} } from './modules/${id}/module'\nimport { ${id} } from './modules/${id}/module'`).join('\n')}
     export const catalog = ({ collections: left, entries: right }) => [
       ...(left ? [left === true ? collections() : left] : []),
@@ -111,6 +111,18 @@ it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either or
       await migrate()
       expect(await names()).toHaveLength(1)
       expect(await (await read(first, true)).json()).toMatchObject({ title: first })
+
+      if (first === 'collections') {
+        await write(dir, 'doctor_config/index.ts', `import { f, resource, view } from '@protobase/schema'
+export const entries = resource('entries').table('entries').fields({
+  id: f.integer(), missing_id: f.relation('missing'),
+}).primaryKey((r) => r.id)
+export const collectionsView = view('collections').list((r) => ({ columns: [r.id], filter: 'id =' }))
+`)
+        await expect(run('doctor', database.url, '--config', 'doctor_config')).rejects.toMatchObject({
+          stdout: expect.stringMatching(/View "collections": the list's filter:[\s\S]*missing_id: points to resource "missing"[\s\S]*Checked 2 resources/),
+        })
+      }
 
       await write(dir, 'protobase.config.ts', appConfig('catalog', 'catalog({ collections: true, entries: true })'))
       await migrate()

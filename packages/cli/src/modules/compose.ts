@@ -8,6 +8,17 @@ import { selectModules } from './selection'
 
 export const moduleLabel = ({ manifest }: AppModule) => `module "${moduleKey(manifest)}"`
 
+const checkModuleAuth = ({ config, files, label }: ConfigSource) => {
+  const settings = ['auth', 'authenticate'].filter((key) => Object.hasOwn(config, key))
+  const authFiles = files.folder('auth', { recursive: true })
+  if (!(settings.length || authFiles.length)) return
+  const move = [
+    ...(settings.length ? [`put ${settings.join(' and ')} in the app's protobase.config.ts`] : []),
+    ...(authFiles.length ? [`put ${authFiles.join(', ')} in the app`] : []),
+  ]
+  throw new Error(`The ${label} declares sign-in configuration. Sign-in belongs to the app: ${move.join(' and ')}.`)
+}
+
 export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => {
   const conventional = files.resources
   let loaded: ReturnType<NonNullable<typeof conventional>> | undefined
@@ -29,6 +40,7 @@ export const composeModules = async (
   const discovered = modules.map((module) => ({
     config: module.config ?? {}, label: moduleLabel(module), files: moduleFiles(module, filesOf(module)), module,
   }))
+  for (const source of discovered) checkModuleAuth(source)
   const all = [...discovered, ...sources]
   const models = (await Promise.all(all.map(async (source) => {
     const exports = await source.files.resources?.()

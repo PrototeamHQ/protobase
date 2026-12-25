@@ -79,7 +79,9 @@ import { f, resource, view } from '@protobase/schema'
 export const entries = resource('entries').table('entries').fields({
   id: f.integer(), note_id: f.relation('notes'), missing_id: f.relation('missing'), label: f.text(),
 }).primaryKey((r) => r.id)
-export const entriesView = view('entries').filters((r, widgets) => [widgets.facets(r.label)])
+export const entriesView = view('entries')
+  .list((r) => ({ columns: [r.id], filter: 'id =' }))
+  .filters((r, widgets) => [widgets.facets(r.label)])
 `),
       ])
       let output = ''
@@ -87,6 +89,7 @@ export const entriesView = view('entries').filters((r, widgets) => [widgets.face
       expect(errors).toBe(2)
       expect(issues.map(({ resource }) => resource)).toEqual(['views', 'entries'])
       expect(output).toContain('the facets filter uses "label", which is not filterable')
+      expect(output).toContain("the list's filter:")
       expect(output).toContain('missing_id: points to resource "missing"')
       expect(output).toContain('Checked 2 resources without a database: 2 errors')
     } finally {

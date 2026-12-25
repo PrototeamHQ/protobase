@@ -65,7 +65,7 @@ export const strictOptionSchema = (schema: Record<string, unknown>, module: stri
   return mapped
 }
 
-export const describeModuleOptions = (schema: Record<string, unknown>, unknownKeys: readonly string[], issues: readonly SchemaIssue[]): ModuleOptionIssue[] => {
+export const describeModuleOptions = (schema: Record<string, unknown>, unknownKeys: readonly string[], issues: readonly SchemaIssue[], unmatched: readonly (readonly string[])[] = []): ModuleOptionIssue[] => {
   const unknown = new Set([
     ...issues.flatMap(({ path, keys }) => (keys ?? []).map((key) => optionName([...path, key]))),
     ...unknownKeys,
@@ -76,6 +76,10 @@ export const describeModuleOptions = (schema: Record<string, unknown>, unknownKe
     const option = optionName(path)
     const allowed = values ?? unionLiterals(errors) ?? allowedValues(schema, path)
     rejected.push({ option, message: allowed.length ? oneOf(allowed) : code === 'invalid_type' && expected ? `Expected a value of type ${expected}.` : message })
+  }
+  for (const path of unmatched) {
+    if (issues.some((issue) => issue.path.length >= path.length && path.every((part, i) => part === String(issue.path[i])))) continue
+    rejected.push({ option: optionName(path), message: 'The keys do not match an allowed option shape.' })
   }
   return rejected
 }

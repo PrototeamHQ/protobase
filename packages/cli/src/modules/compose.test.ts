@@ -1,10 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import type { AppModule } from '@protobase/config'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { expect, it } from 'vitest'
-import { projectMailer } from '../config/build-project'
-import { withDefaults } from '../config/config-defaults'
 import { projectRoles } from '../config/project-parts'
-import type { ProjectFiles } from '../config/project-files'
+import { sourceFiles, type ProjectFiles } from '../config/project-files'
 import { composeModules } from './compose'
 
 const module = (id: string, config?: AppModule['config']): AppModule => ({
@@ -45,26 +46,26 @@ it('keeps the team resolver of an enabled module and names conflicting policies'
     .rejects.toThrow('The team resolver "teamOf" is defined twice, by module "fixtures/first" and by module "fixtures/second"')
 })
 
-it.each([{ auth: {} }, { auth: false }, { authenticate: { jwksUrl: 'https://auth.example/jwks' } }] as const)(
-  "keeps the app's sign-in hooks and mailer with module settings %j",
-  async (settings) => {
-    const hooks = { before: () => {} }
-    const mailer = { send: () => {} }
-    const app = files({ module: (file) => {
-      if (file === 'auth/hooks.ts') return async () => hooks
-      if (file === 'auth/mailer.ts') return async () => ({ default: mailer })
-    } })
-    const selection = [{ config: { modules: [module('first', settings)] }, files: app, label: 'app' }]
-    const combined = withDefaults(await composeModules(selection, () => files(), '1.0.0', () => undefined), 'tool', {})
-    expect(combined.auth).toEqual({})
-    expect(await combined.authFiles?.module('auth/hooks.ts')?.()).toBe(hooks)
-    expect(await projectMailer(combined)).toBe(mailer)
-  },
-)
+it.each([
+  { config: { auth: false }, key: 'auth' },
+  { config: { authenticate: { jwksUrl: 'https://auth.example/jwks' } }, key: 'authenticate' },
+] as const)('leaves $key settings to the app', async ({ config, key }) => {
+  const selection = [{ config: { modules: [module('first', config)] }, files: files(), label: 'app' }]
+  await expect(composeModules(selection, () => files(), '1.0.0', () => undefined))
+    .rejects.toThrow(`The module "fixtures/first" declares sign-in configuration. Sign-in belongs to the app: put ${key} in the app's protobase.config.ts.`)
+})
 
-it.each(['auth/hooks.ts', 'auth/mailer.ts'])('names the app and module when both declare %s', async (name) => {
-  const auth = () => files({ module: (file) => file === name ? async () => ({}) : undefined })
-  const selection = [{ config: { modules: [module('first', { auth: {} })] }, files: auth(), label: 'app' }]
-  await expect(composeModules(selection, auth, '1.0.0', () => undefined))
-    .rejects.toThrow(`The auth file "${name}" is defined twice, by app and by module "fixtures/first"`)
+it('rejects a module auth folder before loading its files', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'protobase-module-auth-'))
+  try {
+    const auth = ['auth/authenticate.ts', 'auth/hooks.ts', 'auth/mailer.ts', 'auth/nested/other.js']
+    await mkdir(path.join(dir, 'auth/nested'), { recursive: true })
+    await Promise.all(auth.map((file) => writeFile(path.join(dir, file), 'throw new Error("Must not load")')))
+    const selection = [{ config: { modules: [module('first')] }, files: files(), label: 'app' }]
+    const moduleFiles = sourceFiles(dir, async () => { throw new Error('Must not load') })
+    await expect(composeModules(selection, () => moduleFiles, '1.0.0', () => undefined))
+      .rejects.toThrow(`The module "fixtures/first" declares sign-in configuration. Sign-in belongs to the app: put ${auth.join(', ')} in the app.`)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
