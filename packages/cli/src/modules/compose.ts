@@ -50,6 +50,7 @@ export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => 
 /** Merge modules ahead of the app, with dependency order for their contributions. */
 export const composeModules = async (
   sources: ConfigSource[], filesOf: (module: AppModule) => ConfigSource['files'], version: string, releaseOf: (module: AppModule) => string | undefined,
+  { allowUnmetDependencies = false } = {},
 ) => {
   const selections = selectModules(sources)
   const modules = selections.map(({ module }) => module)
@@ -63,7 +64,7 @@ export const composeModules = async (
     const owner = source.module ? moduleKey(source.module.manifest) : ''
     return exports ? [...new Set(configExports(exports).resources)].map((resource) => ({ resource, model: resource.toModel(), label: source.label, owner })) : []
   }))).flat()
-  const ordered = orderModules(modules, version, new Map(models.map(({ model, owner }) => [model.name, owner])), releaseOf)
+  const ordered = orderModules(modules, version, new Map(models.map(({ model, owner }) => [model.name, owner])), releaseOf, { allowUnmetDependencies })
   checkUnique('The resource', models.map(({ model, label, resource }) => ({ name: model.name, value: resource, label })))
   checkUnique('The table', models.filter(({ owner }) => owner).map(({ model, label }) => ({
     name: `${model.table.schema ?? 'public'}.${model.table.name}`, value: model, label,

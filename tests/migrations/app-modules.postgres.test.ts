@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -34,13 +34,14 @@ const write = async (dir: string, file: string, text: string) => {
 
 const fixture = async (dir: string) => {
   const pkg = path.join(dir, 'node_modules', packageName)
-  await write(dir, 'package.json', JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } }))
+  await write(dir, 'package.json', JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*', [packageName]: '1.0.0' } }))
   for (const dep of ['@protobase', 'zod']) await symlink(path.join(repo, 'node_modules', dep), path.join(dir, 'node_modules', dep), 'dir')
-  await write(pkg, 'package.json', JSON.stringify({ name: packageName, version: '1.0.0', type: 'module', exports: './index.ts' }))
+  await write(pkg, 'package.json', JSON.stringify({ name: packageName, version: '1.0.0', type: 'module', exports: './index.ts', protobaseModule: metadata.map((value) => ({ ...value, options: { type: 'object' } })) }))
   await write(pkg, 'index.ts', `${constructors.map((id) => `export { ${id} } from './modules/${id}/module'\nimport { ${id} } from './modules/${id}/module'`).join('\n')}
+    const member = (choice, make) => choice === true ? make() : 'manifest' in choice ? choice : make(choice)
     export const catalog = ({ collections: left, entries: right }) => [
-      ...(left ? [left === true ? collections() : left] : []),
-      ...(right ? [right === true ? entries() : right] : []),
+      ...(left ? [member(left, collections)] : []),
+      ...(right ? [member(right, entries)] : []),
       ...(left && right ? [collection_entries()] : []),
     ]
   `)
@@ -107,7 +108,41 @@ it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either or
         })
       }
       expect((await readdir(dir)).sort()).toEqual(['node_modules', 'package.json', 'protobase.config.ts'])
-      await write(dir, 'protobase.config.ts', appConfig(first, `${first}()`))
+      if (first === 'collections') {
+        const appFile = path.join(dir, 'protobase.config.ts')
+        const beforeEject = await readFile(appFile, 'utf8')
+        const appWide = `node_modules/${packageName}/modules/collection_entries/audit/queue.ts`
+        await write(dir, appWide, 'export default {}')
+        await expect(run('module', 'eject', `${packageName}/collection_entries`, '--json')).rejects.toMatchObject({
+          stderr: expect.stringContaining('put audit/queue.ts in the app'),
+        })
+        expect(await readFile(appFile, 'utf8')).toBe(beforeEject)
+        expect(await readdir(dir)).not.toContain('modules')
+        await rm(path.join(dir, appWide))
+
+        const missing = await run('module', 'eject', `${packageName}/collection_entries`, '--json')
+        expect(JSON.parse(missing)).toMatchObject({ action: 'eject', version: '1.0.0' })
+        expect(await readdir(path.join(dir, 'modules', packageName, 'collection_entries', 'migrations'))).toEqual(['001_create.sql'])
+
+        const empty = appConfig('catalog', '')
+        await write(dir, 'protobase.config.ts', empty)
+        const report = await run('module', 'add', `${packageName}/collection_entries`, '--json').catch(({ stderr }) => stderr)
+        expect(JSON.parse(report)).toMatchObject({
+          code: 'module_requirements',
+          issues: [
+            { dependency: `${packageName}/collections`, reason: 'The link references collections', steps: expect.arrayContaining([`Run protobase module add ${packageName}/collections.`]) },
+            { dependency: `${packageName}/entries`, reason: 'The link references entries', steps: expect.arrayContaining([`Run protobase module add ${packageName}/entries.`]) },
+          ],
+        })
+        expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(empty)
+        const disabled = JSON.parse(await run('module', 'list', '--json'))
+        expect(disabled).toHaveLength(3)
+        expect(disabled.every((module: { enabled: boolean }) => !module.enabled)).toBe(true)
+        await run('module', 'add', ...constructors.map((name) => `${packageName}/${name}`))
+        expect(JSON.parse(await run('module', 'list', '--json')).every((module: { enabled: boolean }) => module.enabled)).toBe(true)
+      }
+      await write(dir, 'protobase.config.ts', appConfig('catalog', ''))
+      await run('module', 'add', `${packageName}/${first}`)
       await migrate()
       expect(await names()).toHaveLength(1)
       expect(await (await read(first, true)).json()).toMatchObject({ title: first })
@@ -146,11 +181,18 @@ export const collectionsView = view('collections').list((r) => ({ columns: [r.id
       await expect(database.exec('insert into collection_entries values (1, 2)')).rejects.toThrow('foreign key')
 
       const snapshot = await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')
-      const copied = path.join(dir, 'modules', 'entries')
-      await mkdir(path.dirname(copied), { recursive: true })
-      await cp(path.join(dir, 'node_modules', packageName, 'modules/entries'), copied, { recursive: true })
-      const localConfig = appConfig('catalog', 'catalog({ collections: true, entries: localEntries() })')
-      await write(dir, 'protobase.config.ts', `import { entries as localEntries } from './modules/entries/module'\n${localConfig}`)
+      const configBefore = await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')
+      await expect(run('module', 'configure', `${packageName}/entries`, '--options', '{"count":3}')).rejects.toMatchObject({
+        stderr: expect.stringContaining('has changed since it was recorded'),
+      })
+      expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(configBefore)
+      await run('module', 'configure', `${packageName}/entries`, '--options', '{"mode":"compact"}')
+      await run('module', 'eject', `${packageName}/entries`)
+      expect((JSON.parse(await run('module', 'list', '--json')) as Array<{ id: string; options: unknown }>).find(({ id }) => id === 'entries')?.options)
+        .toEqual({ mode: 'compact' })
+      await run('module', 'configure', `${packageName}/entries`, '--options', '{"mode":"classic"}')
+      expect((await readFile(path.join(dir, 'protobase.config.ts'), 'utf8'))).toContain('entries: pb_entries(')
+      const copied = path.join(dir, 'modules', packageName, 'entries')
       const loaded = await currentSource()
       expect(loaded.appModules?.map(({ manifest }) => manifest.id).sort()).toEqual([...constructors].sort())
       const resources = configExports(await projectResources(loaded)).resources.map((resource) => resource.toModel().name)
@@ -166,7 +208,7 @@ export const collectionsView = view('collections').list((r) => ({ columns: [r.id
       expect(await names()).toHaveLength(3)
       expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
 
-      await write(dir, 'protobase.config.ts', appConfig('catalog', 'catalog({ collections: true })'))
+      await run('module', 'remove', `${packageName}/entries`)
       await migrate()
       expect((await read('entries')).status).toBe(404)
       expect((await read('collections')).status).toBe(200)
@@ -233,6 +275,11 @@ export default defineConfig(({ command }) => ({ url: 'http://localhost:9000', se
     await expect(run('build', '--out', 'dist-unfinished')).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
     expect(await readdir(dir)).not.toContain('dist-unfinished')
     await expect(apply()).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
+    const editable = `import { defineConfig } from '@protobase/config'\nexport default defineConfig({ auth: false, modules: [] })\n`
+    await write(dir, 'protobase.config.ts', editable)
+    await expect(run('module', 'add', key, '--json')).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
+    expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(editable)
+    await write(dir, 'protobase.config.ts', config(''))
     await expect(interruptedForget()).rejects.toMatchObject({
       stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished. Save any statements you wrote, delete that file and its .after.sql companion if present, then run the command again.`),
     })

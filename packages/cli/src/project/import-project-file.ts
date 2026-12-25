@@ -42,8 +42,8 @@ export const importProjectFile = async (file: string, projectDir: string, resolu
  * `fresh` reads them as they are now, in a runner of their own, also under Bun, whose cache keeps a file as it first
  * loaded it.
  */
-export const importProjectFiles = async (files: string[], projectDir: string, resolution = serverPackage(projectDir), { fresh = false, readOnly = false } = {}): Promise<Array<Record<string, unknown>>> => {
-  if (!fresh && (bunLoads(projectDir) || (!readOnly && files.length === 1))) {
+export const importProjectFiles = async (files: string[], projectDir: string, resolution = serverPackage(projectDir), { fresh = false, readOnly = false, configText }: { fresh?: boolean; readOnly?: boolean; configText?: string } = {}): Promise<Array<Record<string, unknown>>> => {
+  if (configText === undefined && !fresh && (bunLoads(projectDir) || (!readOnly && files.length === 1))) {
     const modules = []
     for (const file of files) modules.push(await importProjectFile(file, projectDir, resolution))
     return modules
@@ -53,8 +53,8 @@ export const importProjectFiles = async (files: string[], projectDir: string, re
   const loaded = await runnerImport(id, projectDir, resolution, [
     {
       name: 'protobase-project-files',
-      resolveId: (source) => (source === id ? `\0${id}` : undefined),
-      load: (source) => (source === `\0${id}` ? code : undefined),
+      resolveId: (source) => source === id ? `\0${id}` : configText !== undefined && source === files[0] ? source : undefined,
+      load: (source) => source === `\0${id}` ? code : source === files[0] ? configText : undefined,
     },
   ], readOnly)
   return loaded.modules as Array<Record<string, unknown>>

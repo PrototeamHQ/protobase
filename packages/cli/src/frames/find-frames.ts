@@ -13,7 +13,7 @@ const sourceFiles = async (dir: string, ignore: ReadonlySet<string>, modulesDir:
   // A bundle's config module holds its frames' declarations again, as text of the build
   if (entries.some((entry) => entry.name === manifestFile)) return []
   // Only an explicitly scanned root can contribute a local module's frames.
-  if (path.dirname(dir) === modulesDir && entries.some((entry) => entry.name === 'module.ts' && (entry.isFile() || entry.isSymbolicLink()))) return []
+  if (dir.startsWith(`${modulesDir}${path.sep}`) && entries.some((entry) => entry.name === 'module.ts' && (entry.isFile() || entry.isSymbolicLink()))) return []
   const nested = await Promise.all(
     entries.map(async (entry) => {
       const file = path.join(dir, entry.name)

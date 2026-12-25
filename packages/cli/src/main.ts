@@ -13,6 +13,7 @@ import { registerOrganizations } from './organizations/register'
 import { registerFiles } from './files/register'
 import { registerEject } from './eject/register'
 import { registerEncryption } from './encryption/register'
+import { registerModules } from './modules/register'
 import { registerMigration } from './migration/register'
 import { registerMobile } from './mobile/register'
 import { registerPlatforms } from './mobile/register-platform'
@@ -263,6 +264,7 @@ registerUsers(program)
 registerOrganizations(program)
 registerToken(program)
 registerMigration(program)
+registerModules(program)
 registerBuckets(program)
 registerEffects(program)
 registerEject(program)
