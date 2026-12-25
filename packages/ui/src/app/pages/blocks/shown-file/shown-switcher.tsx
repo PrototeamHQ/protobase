@@ -36,7 +36,7 @@ export const ShownSwitcher = ({ entries, index, to }: { entries: readonly ShownE
   return (
     <div className="flex min-w-0 items-center gap-1">
       <Step to={at(index - 1)} label={text('previous')} icon={<ChevronLeft className="size-4" aria-hidden />} />
-      <Button ref={button} variant="ghost" size="sm" className="min-w-0" aria-haspopup="menu" aria-expanded={open} title={entries[index]?.name} onClick={() => setOpen(!open)}>
+      <Button ref={button} variant="ghost" size="sm" className="min-w-0 shrink!" aria-haspopup="menu" aria-expanded={open} title={entries[index]?.name} onClick={() => setOpen(!open)}>
         <span className="min-w-0 truncate">{`${position} · ${entries[index]?.name ?? ''}`}</span>
         <ChevronDown className="size-3.5 shrink-0" aria-hidden />
       </Button>
