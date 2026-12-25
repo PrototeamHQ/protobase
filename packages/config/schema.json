@@ -7417,7 +7417,7 @@
           ]
         },
         "organization": {
-          "description": "`'when-null'`: a record whose field is null reaches every member of its tenant's organization, such as a public\nchannel beside private ones that list their members; an empty list still reaches nobody. Needs a `.tenant` resource\nand organizations.",
+          "description": "`'when-null'`: a record whose field is null reaches every member of its tenant's organization, such as a public\nchannel beside private ones that list their members; an empty list still reaches nobody. With organizations off,\na null field reaches the app's people, or the kept organization's people when it is pinned.",
           "anyOf": [
             {
               "const": "when-null"
