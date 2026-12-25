@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { AppModule, ModuleOptionIssue, ProtobaseConfig } from '@protobase/config'
+import { unknownOptionKeys } from './option-schema'
 import { moduleKey, readManifest } from './manifest'
 
 export class ModuleOptionsError extends Error {
@@ -31,7 +32,7 @@ export const selectModules = (sources: readonly { label: string; config: Protoba
       ? value.map((module, j) => ({ module: module as AppModule, place: `${place}[${j}]` }))
       : [{ module: value as AppModule, place }]
   }) ?? [])
-  const issues = entries.flatMap(({ module }) => (module?.invalidOptions ?? []).map((issue) => ({ ...issue, module: moduleKey(module.manifest) })))
+  const issues = entries.flatMap(({ module }) => (module?.validateOptions?.(unknownOptionKeys) ?? module?.invalidOptions ?? []).map((issue) => ({ ...issue, module: moduleKey(module.manifest) })))
   if (issues.length) throw new ModuleOptionsError(issues)
   for (const { module, place } of entries) include(module, place)
   return [...selected.values()]

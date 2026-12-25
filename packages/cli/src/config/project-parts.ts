@@ -33,10 +33,10 @@ export const mergedModule = (modules: LabeledModule[]) => {
 }
 
 /** The resources, views, pages and subscriptions of every config's config/ folder, after the pages of `webhooks` and `workflows`. */
-export const projectResources = async (config: MergedConfig) => {
+export const projectResources = async (config: MergedConfig, { builtIn = true } = {}) => {
   const modules = await Promise.all(config.sources.flatMap(({ files, label }) => (files.resources ? [files.resources().then((module) => ({ module, label }))] : [])))
-  const webhooks = config.webhooks ? [{ module: webhooksModule(config.webhooks), label: 'protobase-webhooks' }] : []
-  const workflows = config.workflows ? [{ module: workflowsModule(config.workflows), label: 'protobase-workflows' }] : []
+  const webhooks = builtIn && config.webhooks ? [{ module: webhooksModule(config.webhooks), label: 'protobase-webhooks' }] : []
+  const workflows = builtIn && config.workflows ? [{ module: workflowsModule(config.workflows), label: 'protobase-workflows' }] : []
   return mergedModule([...webhooks, ...workflows, ...modules])
 }
 
@@ -93,27 +93,27 @@ export const lastModule = async (config: MergedConfig, file: string) => {
 /** The default export of the last config folder's `file`; `undefined` when none has it. */
 const lastDefault = async <T>(config: MergedConfig, file: string) => (await lastModule(config, file))?.default as T | undefined
 
-type Policy = NonNullable<AdminOptions['roles']> & {
-  withDefinitions?: (definitions: Record<string, readonly RoleEntry[]>) => NonNullable<AdminOptions['roles']>
-}
+type Policy = NonNullable<AdminOptions['roles']> & Pick<ReturnType<typeof defineRoles>, 'teamOf'>
 
 const rolesFrom = (module: Record<string, unknown> | undefined) => (module?.roles ?? module?.default) as Policy | undefined
 
 /** The app's role policy, extended with role declarations from its enabled modules. */
 export const projectRoles = async (config: MergedConfig): Promise<AdminOptions['roles']> => {
-  const load = config.sources.filter((source) => !source.module).map(({ files }) => files.module('config/roles.ts')).findLast(Boolean)
-  const app = rolesFrom(await load?.())
-  const entries = (await Promise.all(config.sources.filter((source) => source.module).map(async ({ files, label }) => {
-    const policy = rolesFrom(await files.module('config/roles.ts')?.())
-    return Object.entries(policy?.definitions ?? {}).map(([name, value]) => ({ name, value: value as readonly RoleEntry[], label }))
-  }))).flat()
+  const appSource = config.sources.findLast(({ files, module }) => !module && files.module('config/roles.ts'))
+  const app = rolesFrom(await appSource?.files.module('config/roles.ts')?.())
+  const policies = (await Promise.all(config.sources.filter((source) => source.module).map(async ({ files, label }) => ({
+    policy: rolesFrom(await files.module('config/roles.ts')?.()), label,
+  })))).filter(({ policy }) => policy !== undefined)
+  if (!policies.length) return app
+  if (app) policies.push({ policy: app, label: appSource!.label })
+  const manual = policies.find(({ policy }) => !policy || !Object.hasOwn(policy, 'teamOf') || !policy.definitions)
+  if (manual) throw new AppError(`${manual.label} must create its role policy with defineRoles in config/roles.ts to combine it with module roles`)
+  const entries = policies.flatMap(({ policy, label }) =>
+    Object.entries(policy!.definitions!).map(([name, value]) => ({ name, value: value as readonly RoleEntry[], label })))
   checkUnique('The role', entries, { strict: true })
-  if (!entries.length) return app
-  checkUnique('The role', [...entries, ...Object.entries(app?.definitions ?? {}).map(([name, value]) => ({ name, value, label: 'the app' }))], { strict: true })
-  const definitions = Object.fromEntries(entries.map(({ name, value }) => [name, value]))
-  if (!app) return defineRoles(definitions)
-  if (!app.withDefinitions) throw new AppError('Module roles need the app role policy to be created with defineRoles in config/roles.ts')
-  return app.withDefinitions(definitions)
+  const resolvers = policies.flatMap(({ policy, label }) => policy?.teamOf ? [{ name: 'teamOf', value: policy.teamOf, label }] : [])
+  checkUnique('The team resolver', resolvers)
+  return defineRoles(Object.fromEntries(entries.map(({ name, value }) => [name, value])), { teamOf: resolvers[0]?.value })
 }
 
 /** The default export of every config folder's `file`, a list of tools, the extensions' first, each name once. */

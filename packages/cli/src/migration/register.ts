@@ -57,20 +57,33 @@ export const registerMigration = (program: Command) => {
     const { config, auth } = await loadAuthTarget(opts)
     const dir = path.resolve(opts.dir)
     if (opts.custom) {
-      const [{ writeCustomMigration }, { readSnapshot, writeSnapshot }, { moduleKey }] = await Promise.all([
-        import('./snapshot/custom'), import('./snapshot/snapshot-file'), import('../modules/manifest'),
+      const [{ writeCustomMigration }, { readSnapshot }, { moduleKey }, { forgetMarker, moduleHistory }, { recordModuleVersions }] = await Promise.all([
+        import('./snapshot/custom'), import('./snapshot/snapshot-file'), import('../modules/manifest'), import('../modules/migration-history'), import('../modules/migrations'),
       ])
-      const cleared = opts.forgetModule.length ? await readSnapshot(process.cwd()) : undefined
-      for (const key of opts.forgetModule) {
+      const keys = [...new Set(opts.forgetModule)]
+      const history = keys.length ? await moduleHistory(dir) : undefined
+      const previous = keys.length ? await readSnapshot(process.cwd()) : undefined
+      const retryFiles = new Set<string>()
+      for (const key of keys) {
         if (config.appModules?.some(({ manifest }) => moduleKey(manifest) === key)) throw new Error(`Disable ${key} before writing the migration that drops its tables`)
-        if (!Object.hasOwn(cleared?.decisions.appModules ?? {}, key)) throw new Error(`No initialized module ${key} is recorded`)
+        const forget = history?.forgotten.get(key)
+        const initialized = history?.versions.has(key) || (previous?.decisions.appModules?.[key]
+          && previous.decisions.appModules[key].installation === forget?.id)
+        if (!initialized) {
+          if (!forget) throw new Error(`No initialized module ${key} is recorded`)
+          retryFiles.add(forget.file)
+        }
       }
-      const file = await writeCustomMigration({ projectDir: process.cwd(), dir, name: opts.custom, recordConfig: Boolean(opts.recordConfig), after: Boolean(opts.after), auth, protobaseVersion, newId: randomUUID })
-      if (cleared) {
-        const snapshot = (await readSnapshot(process.cwd()))!
-        const appModules = Object.fromEntries(Object.entries(snapshot.decisions.appModules ?? {}).filter(([key]) => !opts.forgetModule.includes(key)))
-        await writeSnapshot(process.cwd(), { ...snapshot, decisions: { ...snapshot.decisions, appModules } })
+      if (retryFiles.size) {
+        if (retryFiles.size !== 1 || keys.some((key) => history?.forgotten.get(key)?.file !== [...retryFiles][0] || history?.versions.has(key))) {
+          throw new Error(`Some modules already have drop migrations in ${[...retryFiles].join(', ')}. Write a migration only for the remaining modules.`)
+        }
+        await recordModuleVersions(process.cwd(), dir, [], randomUUID)
+        out(`module withdrawal is already recorded in ${[...retryFiles][0]}. Fill in its drop statements if needed.\n`)
+        return
       }
+      const file = await writeCustomMigration({ projectDir: process.cwd(), dir, name: opts.custom, recordConfig: Boolean(opts.recordConfig), after: Boolean(opts.after), auth, protobaseVersion, newId: randomUUID, ...(keys.length && { markers: forgetMarker(keys) }) })
+      if (keys.length) await recordModuleVersions(process.cwd(), dir, [], randomUUID)
       out(`wrote ${path.relative(process.cwd(), file)}${opts.after ? ', its .after.sql' : ''}${opts.recordConfig ? ' and protobase.snapshot.json' : ''}: write its statements\n`)
       return
     }
@@ -97,7 +110,7 @@ export const registerMigration = (program: Command) => {
       const written = await recordMigration({ projectDir: process.cwd(), dir, auth, modules, database, protobaseVersion, newId: randomUUID, ...(off && { off }), force: Boolean(opts.force), ...asks?.prompts }).finally(() => asks?.close())
       out(migrationSummary(written, process.cwd(), { hasAuth: Boolean(auth), compared: Boolean(project) }))
       const moduleFiles = await recordModuleSteps(process.cwd(), dir, moduleSteps)
-      await recordModuleVersions(process.cwd(), config.appModules ?? [], randomUUID)
+      await recordModuleVersions(process.cwd(), dir, config.appModules ?? [], randomUUID)
       for (const file of moduleFiles) out(`wrote ${path.relative(process.cwd(), file)}\n`)
     } finally {
       await project?.close()
@@ -110,9 +123,12 @@ export const registerMigration = (program: Command) => {
     const { config, auth } = await loadAuthTarget(opts)
     const [{ checkMigrations }, { fileWarnings }, { readMigrationFiles }, { configModules }] = await Promise.all([import('./snapshot/check'), import('./older-code/lint-files'), import('./snapshot/migration-files'), import('../config/project-modules')])
     const dir = path.resolve(opts.dir)
-    const { requireRecordedModuleSteps } = await import('../modules/migrations')
+    const { checkModuleVersions, requireRecordedModuleSteps } = await import('../modules/migrations')
     await requireRecordedModuleSteps(dir, config.appModules)
-    const found = await checkMigrations(process.cwd(), dir, auth, await configModules(config))
+    const found = [
+      ...await checkMigrations(process.cwd(), dir, auth, await configModules(config)),
+      ...await checkModuleVersions(process.cwd(), dir, config.appModules),
+    ]
     out(fileWarnings(await readMigrationFiles(dir)).map((line) => `warning: ${line}\n`).join(''))
     if (found.length === 0) {
       out('the migrations and protobase.snapshot.json match the config\n')

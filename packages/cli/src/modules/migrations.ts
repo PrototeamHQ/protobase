@@ -2,38 +2,19 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AppModule } from '@protobase/config'
-import { moduleMigrationPrefix, recordId, sqlHash, textBeforeRecord } from '../migration/record/record-block'
-import { readMigrationFiles } from '../migration/snapshot/migration-files'
+import { recordId } from '../migration/record/record-block'
 import { nextSnapshot } from '../migration/snapshot/next-snapshot'
 import { readSnapshot, writeSnapshot } from '../migration/snapshot/snapshot-file'
 import { writeMigrationFile } from '../migration/snapshot/write-file'
 import { checkUnique } from '../config/merge-config'
 import { splitDump } from '../supabase/statements'
 import { protobaseVersion } from '../version/version'
+import { moduleHistory, originLine, stepId } from './migration-history'
+import { moduleSqlHash, renderModuleSql } from './module-sql'
 import { moduleKey } from './manifest'
 import { moduleFolder } from './source'
 
-const originLine = /^-- protobase:module (.+)$/m
 const stepsFolder = 'migrations'
-
-const recordedSteps = async (dir: string) => {
-  const records = new Map<string, string>()
-  for (const { text: recorded, file } of await readMigrationFiles(dir)) {
-    const text = recorded.replaceAll('\r\n', '\n')
-    const origin = originLine.exec(text)
-    const id = recordId(text)
-    if (!origin && !id?.startsWith(moduleMigrationPrefix)) continue
-    const { module, step, hash } = JSON.parse(origin?.[1] ?? '{}')
-    if (!origin || typeof module !== 'string' || typeof step !== 'string' || id !== stepId(module, step) || hash !== sqlHash(textBeforeRecord(text).slice(origin.index + origin[0].length + 1, -1))) {
-      throw new Error(`${file} has a changed module migration; restore the recorded file and put further changes in a new migration`)
-    }
-    if (records.has(id!)) throw new Error(`Module migration ${module}/${step} was recorded more than once; keep its original numbered file`)
-    records.set(id!, hash)
-  }
-  return records
-}
-
-const stepId = (module: string, step: string) => `${moduleMigrationPrefix}${encodeURIComponent(module)}/${step}`
 
 const sourceSteps = async (module: AppModule) => {
   const dir = path.join(moduleFolder(module), stepsFolder)
@@ -44,12 +25,13 @@ const sourceSteps = async (module: AppModule) => {
   return Promise.all(files.map(async (file) => {
     if (!/^\d+_[a-z0-9][a-z0-9_-]*\.sql$/.test(file)) throw new Error(`${key}: name its SQL step ${file} like 001_create_tables.sql`)
     const original = await readFile(path.join(dir, file), 'utf8')
-    const sql = (module.migration?.(file, original) ?? original).replaceAll('\r\n', '\n')
-    if (originLine.test(sql) || recordId(sql)) throw new Error(`${key}/${file} contains a reserved Protobase migration marker`)
-    const id = stepId(key, file)
-    return { id, file, name: `${manifest.id}_${file.slice(0, -4)}`, origin: { module: key, version: manifest.version, step: file, hash: sqlHash(sql) }, sql }
+    const sql = renderModuleSql(module, file, original)
+    if (originLine.test(sql) || recordId(sql) || /^-- protobase:forget-module /m.test(sql)) throw new Error(`${key}/${file} contains a reserved Protobase migration marker`)
+    return { file, source: original, name: `${manifest.id}_${file.slice(0, -4)}`, origin: { module: key, version: manifest.version, step: file, hash: moduleSqlHash(sql) }, sql }
   }))
 }
+
+export const moduleStepSources = (modules: readonly AppModule[] = []) => Promise.all(modules.map(sourceSteps))
 
 const identifier = `("(?:[^"]|"")+"|[a-z_][a-z0-9_$]*)`
 const createTable = new RegExp(`^create\\s+(?:unlogged\\s+)?table\\s+(?:if\\s+not\\s+exists\\s+)?${identifier}(?:\\s*\\.\\s*${identifier})?`, 'i')
@@ -57,7 +39,7 @@ const identifierValue = (value: string) => value.startsWith('"') ? value.slice(1
 
 /** Also checks tables created by plain SQL steps that no resource exposes. */
 export const checkModuleSqlTables = async (modules: readonly AppModule[]) => {
-  const sources = await Promise.all(modules.map(sourceSteps))
+  const sources = await moduleStepSources(modules)
   const tables = sources.flatMap((steps) => steps.flatMap(({ origin, sql }) =>
     splitDump(`${sql}\n;`).filter(({ kind }) => kind === 'statement').flatMap(({ text }) => {
       const match = createTable.exec(text)
@@ -69,26 +51,32 @@ export const checkModuleSqlTables = async (modules: readonly AppModule[]) => {
   checkUnique('The table', tables, { acrossSources: true })
 }
 
-export const pendingModuleSteps = async (dir: string, modules: readonly AppModule[] = []) => {
-  const [recorded, sources] = await Promise.all([recordedSteps(dir), Promise.all(modules.map(sourceSteps))])
-  // A step number is its phase. Use dependency order within a phase, so mutually dependent modules can create
-  // their own tables in phase 001 and add foreign keys in phase 002.
+type SourceSteps = Awaited<ReturnType<typeof moduleStepSources>>
+
+export const pendingModuleSteps = async (dir: string, modules: readonly AppModule[] = [], prepared?: SourceSteps) => {
+  const [history, sources] = await Promise.all([moduleHistory(dir), prepared ?? moduleStepSources(modules)])
+  // A step number is its phase. Within a phase, use dependency order.
   const steps = sources.flat().sort((a, b) => Number(a.file.split('_')[0]) - Number(b.file.split('_')[0]))
-  return steps.filter(({ id, origin }) => {
-    const hash = recorded.get(id)
-    if (hash !== undefined && hash !== origin.hash) {
+  return steps.flatMap((step) => {
+    const { origin, file } = step
+    const installation = history.forgotten.get(origin.module)?.id
+    const id = stepId(origin.module, file, installation)
+    const recorded = history.records.get(id)
+    if (recorded && recorded.hash !== origin.hash) {
       throw new Error(`Module migration ${origin.module}/${origin.step} has changed since it was recorded; keep the original SQL and put the change in a new step or app migration`)
     }
-    return hash === undefined
+    return recorded ? [] : [{ ...step, id, installation }]
   })
 }
 
 export const recordModuleSteps = async (projectDir: string, dir: string, steps: Awaited<ReturnType<typeof pendingModuleSteps>>) => {
   const written: string[] = []
-  const recorded = await recordedSteps(dir)
-  for (const { id, name, origin, sql } of steps) {
-    if (recorded.get(id) === origin.hash) continue
-    if (recorded.has(id)) throw new Error(`Module migration ${origin.module}/${origin.step} was recorded with different SQL`)
+  const { records, forgotten } = await moduleHistory(dir)
+  for (const { id, name, origin, sql, installation } of steps) {
+    if (installation !== forgotten.get(origin.module)?.id) throw new Error(`Migration history for ${origin.module} changed. Run protobase migration again.`)
+    const recorded = records.get(id)
+    if (recorded?.hash === origin.hash) continue
+    if (recorded) throw new Error(`Module migration ${origin.module}/${origin.step} was recorded with different SQL`)
     const additive = /^-- protobase:additive$/m.test(sql)
     written.push(await writeMigrationFile(projectDir, dir, {
       name, body: `-- protobase:module ${JSON.stringify(origin)}\n${sql}`,
@@ -98,24 +86,40 @@ export const recordModuleSteps = async (projectDir: string, dir: string, steps: 
   return written
 }
 
-export const requireRecordedModuleSteps = async (dir: string, modules?: readonly AppModule[]) => {
-  const pending = await pendingModuleSteps(dir, modules)
+export const requireRecordedModuleSteps = async (dir: string, modules?: readonly AppModule[], prepared?: SourceSteps) => {
+  const pending = await pendingModuleSteps(dir, modules, prepared)
   if (pending.length) throw new Error(`Module migrations have not been recorded: ${pending.map(({ origin }) => `${origin.module}/${origin.step}`).join(', ')}. Run protobase migration and commit the numbered files.`)
 }
 
 
-/** Record enabled app modules beside the framework schema, keeping the entries of disabled modules. */
-export const recordModuleVersions = async (projectDir: string, modules: readonly AppModule[], newId: () => string) => {
-  if (!modules.length) return
-  const previous = await readSnapshot(projectDir)
-  const snapshot = previous ?? nextSnapshot(undefined, undefined, undefined, { on: false }, { id: newId() }, protobaseVersion)
-  const appModules = { ...snapshot.decisions.appModules }
-  let changed = false
+const moduleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[]) => {
+  const [previous, history] = await Promise.all([readSnapshot(projectDir), moduleHistory(dir)])
+  const before = previous?.decisions.appModules
+  const appModules = new Map(history.versions)
+  for (const [key, version] of Object.entries(before ?? {})) {
+    if (version.installation === history.forgotten.get(key)?.id) appModules.set(key, version)
+  }
   for (const { manifest } of modules) {
     const key = moduleKey(manifest)
-    if (appModules[key]?.version === manifest.version) continue
-    appModules[key] = { ...appModules[key], version: manifest.version }
-    changed = true
+    const installation = history.forgotten.get(key)?.id
+    appModules.set(key, { ...appModules.get(key), version: manifest.version, ...(installation && { installation }) })
   }
-  if (changed) await writeSnapshot(projectDir, { ...snapshot, decisions: { ...snapshot.decisions, appModules } })
+  const written = Object.fromEntries([...appModules].sort(([a], [b]) => a.localeCompare(b)))
+  return { previous, written, changed: JSON.stringify(written) !== JSON.stringify(before ?? {}) }
+}
+
+/** Reconcile the snapshot with the numbered files, then note the versions of modules in this config. */
+export const recordModuleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[], newId: () => string) => {
+  const { previous, written, changed } = await moduleVersions(projectDir, dir, modules)
+  if (!changed) return
+  const snapshot = previous ?? nextSnapshot(undefined, undefined, undefined, { on: false }, { id: newId() }, protobaseVersion)
+  await writeSnapshot(projectDir, { ...snapshot, decisions: { ...snapshot.decisions, appModules: written } })
+}
+
+/** A read-only check can report when the module records need to be refreshed from their SQL files. */
+export const checkModuleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[] = []) => {
+  if ((await moduleVersions(projectDir, dir, modules)).changed) {
+    return ['App module history in protobase.snapshot.json needs to be refreshed. Run protobase migration and commit the snapshot.']
+  }
+  return []
 }

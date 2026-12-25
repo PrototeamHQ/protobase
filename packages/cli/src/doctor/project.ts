@@ -15,7 +15,7 @@ export const loadDoctorProject = async (configDir: string, projectDir: string) =
   if (!(conventional && source.appModules?.length) && !existsSync(path.join(configDir, 'index.ts'))) {
     throw new Error(`No config in ${configDir}: write it with \`protobase scaffold\`, or pass --config <dir>`)
   }
-  const config = await (conventional && source.appModules?.length ? checkProjectViews(source) : loadDataConfig(configDir, projectDir))
+  const config = await (conventional && source.appModules?.length ? checkProjectViews(source, { builtIn: false }) : loadDataConfig(configDir, projectDir))
   checkResourceCount(config.models.length, source.resources, `${configDir}/index.ts`)
   return { config, source, builtIn: builtInModels(source, config.models) }
 }

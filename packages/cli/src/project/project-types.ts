@@ -82,7 +82,7 @@ const typedNamespaces = (projectDir: string, dir: string) => {
   return files.filter((locale) => locale.language === language).map((locale) => [locale.namespace, importPath(projectDir, locale.file)] as const)
 }
 
-const registerCode = (configs: string[], constructors: Array<{ file: string; name: string }>, namespaces: ReadonlyArray<readonly [string, string]>) => {
+const registerCode = (configs: string[], constructors: Array<{ file: string; name: string }>, namespaces: ReadonlyMap<string, readonly string[]>) => {
   const sources = [...configs.map((_, i) => `typeof app${i || ''}`), ...constructors.map((_, i) => `ModuleResources${i}`)]
   const types = sources.map((type, i) => sources.length === 1
     ? type
@@ -98,7 +98,7 @@ const registerCode = (configs: string[], constructors: Array<{ file: string; nam
     "declare module '@protobase/layout' {",
     '  interface Register {',
     ...(types.length ? [`    app: ${types.join(' & ')}`] : []),
-    ...(namespaces.length > 0 ? ['    locales: {', ...namespaces.map(([ns, file]) => `      ${JSON.stringify(ns)}: typeof import(${JSON.stringify(file)})`), '    }'] : []),
+    ...(namespaces.size > 0 ? ['    locales: {', ...[...namespaces].map(([ns, paths]) => `      ${JSON.stringify(ns)}: ${paths.map((file) => `typeof import(${JSON.stringify(file)})`).join(' & ')}`), '    }'] : []),
     '  }',
     '}',
     '',
@@ -127,13 +127,18 @@ export const writeProjectTypes = async (projectDir: string, modules: readonly Ap
   if (!existsSync(ignore)) await writeFile(ignore, '*\n')
   const roots = [...modules.map(moduleFolder), projectDir]
   const configs = roots.map((dir) => path.join(dir, 'config', 'index')).filter((file) => existsSync(`${file}.ts`)).map((file) => importPath(projectDir, file))
-  const namespaces = [...new Map(roots.flatMap((dir) => typedNamespaces(projectDir, dir))).entries()]
+  const namespaces = new Map<string, string[]>()
+  for (const [namespace, file] of roots.flatMap((dir) => typedNamespaces(projectDir, dir))) {
+    const paths = namespaces.get(namespace)
+    if (paths) paths.push(file)
+    else namespaces.set(namespace, [file])
+  }
   // The namespaces' types are their JSON files'
-  const compilerOptions = { ...(projectPackages(projectDir).mode === 'bundled' && { paths: cliTypePaths() }), ...(namespaces.length > 0 && { resolveJsonModule: true }) }
+  const compilerOptions = { ...(projectPackages(projectDir).mode === 'bundled' && { paths: cliTypePaths() }), ...(namespaces.size > 0 && { resolveJsonModule: true }) }
   const constructors = modules.flatMap((module) => module.resources
     ? [{ file: importPath(projectDir, path.join(moduleFolder(module), 'module')), name: module.manifest.export }]
     : [])
-  const registered = configs.length > 0 || constructors.length > 0 || namespaces.length > 0
+  const registered = configs.length > 0 || constructors.length > 0 || namespaces.size > 0
   if (registered || existsSync(path.join(projectDir, registerFile))) await writeChanged(path.join(projectDir, registerFile), registerCode(configs, constructors, namespaces))
   // Relative to this folder, as an extended tsconfig's include is: the project's own files, and the register
   const include = registered ? { include: ['../**/*', 'register.d.ts'] } : {}

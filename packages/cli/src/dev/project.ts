@@ -1,6 +1,7 @@
 import { loadSourceConfig } from '../config/source-config'
 import type { ImportModules } from '../config/read-config'
 import type { Extension } from '../project/extensions'
+import { writeProjectTypes } from '../project/project-types'
 import { sharedDb } from './create-db'
 import { devModuleUrl } from './dev-module-url'
 import { serverPackage } from './server-package'
@@ -18,7 +19,11 @@ const importModules: ImportModules = async (files) => {
  * and functions when it names none, merged after the extensions' configs, as `protobase build` merges them. What its
  * references name loads through Vite's module graph, so an edit to it reloads the API.
  */
-export const loadDevConfig = (projectDir: string, extensions: Extension[] = []) => loadSourceConfig(projectDir, { command: 'dev', extensions, importModules })
+export const loadDevConfig = async (projectDir: string, extensions: Extension[] = []) => {
+  const config = await loadSourceConfig(projectDir, { command: 'dev', extensions, importModules })
+  await writeProjectTypes(projectDir, config.appModules)
+  return config
+}
 
 /** The app's database, over the `pg` the project's config gets, shared across reloads. */
 export const devDatabase = (projectDir: string) => {

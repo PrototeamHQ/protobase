@@ -1,3 +1,4 @@
+import type { ModuleSql } from '../modules/module-sql'
 import type { AppModule } from '@protobase/config'
 import { moduleKey } from '../modules/manifest'
 import { installedModule, moduleFolder } from '../modules/source'
@@ -44,7 +45,7 @@ const configCode = (file: string | undefined, name: string) => {
  * their conventions find as references to its files, and the packages the config names. The serve runtime reads the
  * configs again with its own environment, and merges them as `protobase dev` does.
  */
-export const bundleEntryCode = (projectDir: string, extensions: Extension[] = [], packages: string[] = [], modules: readonly AppModule[] = []) => {
+export const bundleEntryCode = (projectDir: string, extensions: Extension[] = [], packages: string[] = [], modules: readonly AppModule[] = [], moduleSql: ReadonlyMap<string, ModuleSql[]> = new Map()) => {
   const file = configFileOf(projectDir)
   if (!file && !existsSync(path.join(projectDir, 'config', 'index.ts'))) throw new Error(`No protobase.config.ts, protobase.config.json or config/index.ts in ${projectDir}`)
   const configs = extensions.flatMap((extension) => (extension.config ? [extension] : []))
@@ -56,7 +57,8 @@ export const bundleEntryCode = (projectDir: string, extensions: Extension[] = []
     `export const extensions = [${configs.map((extension, i) => `{ config: extension${i}, label: ${json(path.basename(extension.dir))}, files: ${filesCode(extension.dir)} }`).join(', ')}]`,
     ...(modules.length ? [`export const appModules = { ${modules.map((module) => {
       const release = installedModule(projectDir, module)
-      return `${json(moduleKey(module.manifest))}: { files: ${filesCode(moduleFolder(module))}, release: ${json(release ? module.manifest.package : undefined)} }`
+      const key = moduleKey(module.manifest)
+      return `${json(key)}: { files: ${filesCode(moduleFolder(module))}, release: ${json(release ? module.manifest.package : undefined)}, sql: ${json(moduleSql.get(key) ?? [])} }`
     }).join(', ')} }`] : []),
     `export const packages = { ${packages.map((name) => `${json(name)}: () => import(${json(name)})`).join(', ')} }`,
   ]

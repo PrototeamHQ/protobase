@@ -28,7 +28,7 @@ export type DevOptions = {
   // Merged before the project's configs, as `protobase build --extend` merges them.
   extensions?: Extension[]
   // Selected module sources, where dev serves their frames.
-  moduleDirs?: string[]
+  moduleDirs?: () => Promise<string[]>
   // False runs none of the app's jobs and delivers none of its events, so a hosted app on the same database is the only one that does.
   jobs?: boolean
   // What dev does when its API process ends while serving; default closes the server and exits with the process's code.

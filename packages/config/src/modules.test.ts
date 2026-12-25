@@ -12,7 +12,7 @@ describe('defineModule', () => {
     expect(notes.manifest.options).toMatchObject({ properties: { label: { type: 'string', default: 'Notes' } } })
     expect(notes({ label: 10 as unknown as string }).invalidOptions).toEqual([{ option: 'label', message: 'Expected a value of type string.' }])
     const plainObject = defineModule(import.meta.url, metadata, z.object({ label: z.string().optional() }))
-    expect(plainObject({ typo: true } as {}).invalidOptions?.map(({ option }) => option)).toEqual(['typo'])
+    expect(plainObject.manifest.options.additionalProperties).toBe(false)
     const required = defineModule(import.meta.url, metadata, z.strictObject({ label: z.string() }))
     const withResources = defineModule(import.meta.url, metadata, z.strictObject({}), () => ({ resources: () => ({ builder: 42 }) }))
     expectTypeOf<Awaited<ReturnType<NonNullable<ReturnType<typeof withResources>['resources']>>>>().toEqualTypeOf<{ builder: number }>()

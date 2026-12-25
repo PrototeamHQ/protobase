@@ -14,6 +14,8 @@ export type CustomMigration = {
   recordConfig: boolean
   /** Write an empty `.after.sql` beside it too, for statements that cannot run in a transaction. */
   after?: boolean
+  /** Meta lines recording which app modules this migration forgets. */
+  markers?: string
   auth: AuthTarget | undefined
   protobaseVersion: string
   newId: () => string
@@ -45,12 +47,12 @@ const afterBody = [
  * auth store names, each module at the step it was, and ends at it: the file makes the store match them, before the
  * framework's steps run. Returns the file's path.
  */
-export const writeCustomMigration = async ({ projectDir, dir, name, recordConfig, after, auth, protobaseVersion, newId }: CustomMigration) => {
+export const writeCustomMigration = async ({ projectDir, dir, name, recordConfig, after, markers, auth, protobaseVersion, newId }: CustomMigration) => {
   const snapshot = await readSnapshot(projectDir)
   refuseInconsistent(snapshot, await readMigrationFiles(dir))
   const before = snapshot?.model.auth
   const model = recordConfig ? before && auth && storeModel(auth.names, lastStepsOf(before)) : before
   const draft = { previous: snapshot, auth: model, modules: snapshot?.model.modules, organizations: organizationsNow(auth), protobaseVersion }
-  const content = { name, body: body(recordConfig), kind: { custom: true, additive: false, breaksOlderCode: recordConfig }, additive: false, inherits: !recordConfig, inheritsModules: recordConfig, ...(after && { after: afterBody }) }
+  const content = { name, body: markers ? `${markers}\n${body(recordConfig)}` : body(recordConfig), kind: { custom: true, additive: false, breaksOlderCode: recordConfig }, additive: false, inherits: !recordConfig, inheritsModules: recordConfig, ...(after && { after: afterBody }) }
   return writeMigrationFile(projectDir, dir, content, draft, newId())
 }

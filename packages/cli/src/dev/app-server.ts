@@ -16,7 +16,7 @@ export type AppServerOptions = {
   appDir: string
   projectDir: string
   extensions: Extension[]
-  moduleDirs?: string[]
+  moduleDirs?: () => Promise<string[]>
   port: number
   cacheDir?: string
   allowedHosts: string[]

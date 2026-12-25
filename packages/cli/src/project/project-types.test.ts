@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { registerFile, typesFile, writeProjectTypes } from './project-types'
 
@@ -40,4 +41,15 @@ describe('writeProjectTypes with locales/', () => {
     await writeProjectTypes(dir)
     expect(JSON.parse(await readFile(path.join(dir, typesFile), 'utf8'))).toEqual({ compilerOptions: {} })
   })
+  it("intersects an app's locale entry with its module's entry of the same namespace", async () => {
+    await Promise.all(['locales/en/translation.json', 'modules/notes/locales/en/translation.json'].map(touch))
+    await writeProjectTypes(dir, [{
+      manifest: { package: 'fixtures', id: 'notes', export: 'notes', options: {}, version: '1.0.0', protobase: '*' },
+      entry: pathToFileURL(path.join(dir, 'modules/notes/module.ts')).href,
+      options: {},
+    }])
+    const register = await readFile(path.join(dir, registerFile), 'utf8')
+    expect(register).toContain('"translation": typeof import("../modules/notes/locales/en/translation.json") & typeof import("../locales/en/translation.json")')
+  })
+
 })

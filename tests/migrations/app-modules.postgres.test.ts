@@ -49,7 +49,9 @@ const fixture = async (dir: string) => {
     const source = `modules/${id}`
     await write(pkg, `${source}/module.ts`, `import { defineModule } from '@protobase/config'
 import { z } from 'zod'
-export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({ mode: z.enum(['classic', 'compact']).optional(), count: z.number().optional() }))
+export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({ mode: z.enum(['classic', 'compact']).optional(), count: z.number().optional() }),
+  ({ count }) => ({ migration: (_file, sql) => count === undefined ? sql : sql + '\\n-- count ' + count + '\\n' }),
+)
 `)
     if (id !== 'collection_entries') await write(pkg, `${source}/config/index.ts`, `import { f, resource } from '@protobase/schema'
 export const rows = resource('${id}').table('${id}').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id)
@@ -148,5 +150,71 @@ it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either or
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  }
+}, 120_000)
+
+
+it.skipIf(!(await postgresTemplateReady('empty')))('installs auth and a module on a fresh database and reinstalls it after the drop', async () => {
+  const database = await openPostgresDatabase('empty')
+  const dir = await mkdtemp(path.join(tmpdir(), 'protobase-forgotten-module-'))
+  const run = async (...args: string[]) => (await promisify(execFile)(process.execPath, [cli, ...args], {
+    cwd: dir, env: { ...process.env, DATABASE_URL: '' }, timeout: 30_000,
+  })).stdout
+  const config = (selection: string) => `import { defineConfig } from '@protobase/config'
+import { collections } from '${packageName}'
+export default defineConfig(({ command }) => ({ url: 'http://localhost:9000', secret: 'module-fixture-secret-before-production', auth: {}, modules: [${selection}] }))
+`
+  const key = `${packageName}/collections`
+  const snapshot = async () => JSON.parse(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).decisions.appModules
+  const apply = () => run('migrate', database.url)
+  const install = async () => {
+    await write(dir, 'protobase.config.ts', config("collections(command === 'serve' ? { count: 3 } : {})"))
+    await run('migration')
+    await apply()
+    expect((await sql`select title from collections`.execute(database.db)).rows).toEqual([{ title: 'collections' }])
+  }
+
+  try {
+    await mkdir(path.join(dir, 'node_modules'))
+    await fixture(dir)
+    await install()
+    const auth = await sql<{ found: boolean }>`select to_regclass('auth."user"') is not null as found`.execute(database.db)
+    expect(auth.rows).toEqual([{ found: true }])
+    const bundle = path.join(dir, 'dist', 'options.mjs')
+    await buildConfigBundle({ projectDir: dir, outFile: bundle })
+    await expect(loadBundle(bundle)).rejects.toThrow(`Module ${key} renders different SQL for step 001_create.sql`)
+    const first = await snapshot()
+    expect(first).toEqual({ [key]: { version: '1.0.0' } })
+
+    await write(dir, 'protobase.config.ts', config(''))
+    const forget = () => run('migration', '--custom', 'drop_collections', '--forget-module', key)
+    await forget()
+    const migrations = path.join(dir, 'db/migrations')
+    const drop = (await readdir(migrations)).find((file) => file.endsWith('_drop_collections.sql'))!
+    const file = path.join(migrations, drop)
+    const draft = await readFile(file, 'utf8')
+    expect(draft).toContain(`-- protobase:forget-module ${key}`)
+    expect(await snapshot()).toEqual({})
+
+    // Simulate interruption after the numbered file was written and before the snapshot was updated.
+    const snapshotFile = path.join(dir, 'protobase.snapshot.json')
+    const stale = JSON.parse(await readFile(snapshotFile, 'utf8'))
+    stale.decisions.appModules = first
+    await writeFile(snapshotFile, JSON.stringify(stale))
+    await expect(run('migration', 'check')).rejects.toMatchObject({ stdout: expect.stringContaining('App module history in protobase.snapshot.json needs to be refreshed') })
+    await expect(forget()).resolves.toContain(`already recorded in ${drop}`)
+    expect((await readdir(migrations)).filter((name) => name.endsWith('_drop_collections.sql'))).toEqual([drop])
+    expect(await snapshot()).toEqual({})
+
+    await writeFile(file, draft.replace('-- Write its statements here,', 'drop table collections;\n-- Write its statements here,'))
+    await apply()
+    expect((await sql`select to_regclass('public.collections') as found`.execute(database.db)).rows).toEqual([{ found: null }])
+    await install()
+    expect(await snapshot()).toEqual({ [key]: { version: '1.0.0', installation: expect.any(String) } })
+    const recorded = await sql<{ id: string }>`select id from migrations.history where id like 'app-module:%' order by number`.execute(database.db)
+    expect(recorded.rows).toHaveLength(2)
+    expect(new Set(recorded.rows.map(({ id }) => id)).size).toBe(2)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 }, 120_000)

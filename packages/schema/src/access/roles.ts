@@ -147,8 +147,8 @@ export const defineRoles = <Name extends string = string>(
   options: RolesOptions = {},
 ) => ({
   ...rolePolicy(definitions, options),
-  /** Rebuilds the role policy with additional definitions, keeping this policy's scope resolver. */
-  withDefinitions: (more: Record<string, readonly RoleEntry[]>) => rolePolicy({ ...more, ...definitions }, { teamOf: options.teamOf }),
+  /** The resolver this policy uses for team grants, shared when policies are combined. */
+  teamOf: options.teamOf,
 })
 
 /** The roles `defineRoles` returns, as the server's `options.roles` takes them. */

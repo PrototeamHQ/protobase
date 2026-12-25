@@ -65,12 +65,12 @@ export const runDevCommand = async (opts: DevServerOpts, device?: DevDevice) => 
   if (opts.api && opts.extend.length > 0 && !device) throw new Error('--extend merges an extension\'s protobase.config.ts into the API, and dev --api runs no API; leave out one of them')
   const projectDir = process.cwd()
   const extensions = resolveExtensions(opts.extend)
-  const { loadModulesForCommand } = await import('../modules/preflight')
-  const config = await loadModulesForCommand(projectDir, 'dev', extensions)
-  await writeProjectTypes(projectDir, config.appModules)
+  const full = opts.api ? undefined : await import('../modules/preflight')
+  const config = await full?.loadModulesForCommand(projectDir, 'dev', extensions)
+  await writeProjectTypes(projectDir, config?.appModules)
   const shared = {
     extensions,
-    moduleDirs: config.appModules?.map(moduleFolder),
+    ...(full && { moduleDirs: async () => (await full.loadModulesForCommand(projectDir, 'dev', extensions, { fresh: true })).appModules?.map(moduleFolder) ?? [] }),
     port: await devPort(projectDir, opts.port),
     projectDir,
     cacheDir: opts.cacheDir && path.resolve(opts.cacheDir),

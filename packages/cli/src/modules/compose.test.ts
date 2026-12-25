@@ -1,6 +1,7 @@
 import type { AppModule } from '@protobase/config'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { expect, it } from 'vitest'
+import { projectRoles } from '../config/project-parts'
 import type { ProjectFiles } from '../config/project-files'
 import { composeModules } from './compose'
 
@@ -26,4 +27,18 @@ it.each([
   const config = { modules: [module('first'), module('second')] }
   await expect(composeModules([{ config, files: files(), label: 'app' }], (module) => module.manifest.id === 'first' ? one : two, '1.0.0', () => undefined))
     .rejects.toThrow(`${kind} is defined twice, by module "fixtures/first" and by module "fixtures/second"`)
+})
+
+it('keeps the team resolver of an enabled module and names conflicting policies', async () => {
+  const teamOf = () => ['other']
+  const policy = (name: string, resolve: typeof teamOf) => files({
+    module: () => async () => ({ default: defineRoles({ [name]: ['entries.read.team'] }, { teamOf: resolve }) }),
+  })
+  const selection = [{ config: { modules: [module('first')] }, files: files(), label: 'app' }]
+  const combined = await composeModules(selection, () => policy('reader', teamOf), '1.0.0', () => undefined)
+  expect(await projectRoles(combined)).toHaveProperty('teamOf', teamOf)
+  const config = { modules: [module('first'), module('second')] }
+  await expect(composeModules([{ config, files: files(), label: 'app' }], ({ manifest }) =>
+    policy(manifest.id, manifest.id === 'first' ? teamOf : () => ['different']), '1.0.0', () => undefined))
+    .rejects.toThrow('The team resolver "teamOf" is defined twice, by module "fixtures/first" and by module "fixtures/second"')
 })

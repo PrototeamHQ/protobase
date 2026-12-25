@@ -3,8 +3,6 @@ title: App modules
 description: Add a typed module from a package or from source in your app, record its migrations, and customize it in your app.
 ---
 
-The new module format can change before Protobase 1.0. Pin the module package and Protobase versions when you adopt it.
-
 ## Select and configure
 
 Install the package with your package manager and call its constructor in `protobase.config.ts`.
@@ -36,7 +34,7 @@ A group is a function that returns an array of modules. For example, a package c
 
 Copy the module's source folder into your app and import the constructor from the local folder. Keep its package, ID and version so the app recognizes the installed schema and numbered steps. You can make this change while a dependency is missing, then edit the copy's requirement and the code that uses it. When a group accepts a configured module, pass the local constructor's result in the group's option.
 
-To disable a module, remove its constructor from `modules`, or switch it off in the group. That keeps its tables, migration files and initialization record. To drop its tables after the updated app has stopped using them, write an explicit migration with `protobase migration --custom drop_bookmarks --forget-module @example/tools/bookmarks`, fill in the SQL and apply it in a later update. The numbered migrations remain in history.
+To disable a module, remove its constructor from `modules`, or switch it off in the group. That keeps its tables, migration files and initialization record. To drop its tables after the updated app has stopped using them, write an explicit migration with `protobase migration --custom drop_bookmarks --forget-module @example/tools/bookmarks`, fill in the SQL and apply it in a later update. The numbered migrations remain in history. If you select a forgotten module again, `protobase migration` records a new installation after the drop.
 
 ## Write a module
 
@@ -73,4 +71,4 @@ create table bookmarks (
 
 Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Serialize `bookmarks.manifest` into the package.json `protobaseModule` array when you publish. The package's manifest and constructor use the same release version. Before 1.0, a caret range stays within one minor, so authors of separate module packages can widen the supported range or release again for each Protobase minor. A local app can import the constructor directly from its folder.
 
-`protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. A module can render a step with its configured options. The recorded SQL must stay the same. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.
+`protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. A module can render a step with its configured options. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.

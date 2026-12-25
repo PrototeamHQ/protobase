@@ -8,6 +8,7 @@ type SchemaIssue = {
   expected?: string
   values?: readonly unknown[]
   keys?: readonly string[]
+  errors?: readonly (readonly SchemaIssue[])[]
 }
 
 const optionName = (path: readonly PropertyKey[]) => path.map(String).join('.')
@@ -29,35 +30,41 @@ const allowedValues = (schema: Record<string, unknown>, path: readonly PropertyK
   return []
 }
 
-const unknownOptions = (schema: Record<string, unknown>, given: unknown, path: PropertyKey[] = []): string[] => {
-  if (given === null || typeof given !== 'object') return []
-  if (Array.isArray(given)) {
-    const items = schema.items
-    if (!items || typeof items !== 'object') return []
-    return given.flatMap((value, i) => unknownOptions(items as Record<string, unknown>, value, [...path, i]))
-  }
-  const properties = schema.properties as Record<string, Record<string, unknown>> | undefined
-  if (!properties) return []
-  return Object.entries(given).flatMap(([key, value]) => {
-    const next = [...path, key]
-    if (Object.hasOwn(properties, key)) return unknownOptions(properties[key]!, value, next)
-    return schema.additionalProperties && typeof schema.additionalProperties === 'object'
-      ? unknownOptions(schema.additionalProperties as Record<string, unknown>, value, next)
-      : [optionName(next)]
-  })
+const unionLiterals = (branches?: SchemaIssue['errors']) => {
+  if (!branches?.length || branches.some((branch) => branch.length !== 1 || branch[0]?.path.length || !branch[0]?.values?.length)) return
+  return [...new Set(branches.flatMap((branch) => branch[0]!.values!))]
 }
 
-export const describeModuleOptions = (schema: Record<string, unknown>, given: unknown, issues: readonly SchemaIssue[]): ModuleOptionIssue[] => {
-  // Some object schemas strip unknown keys from their input without reporting them.
+const isSchema = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const schemaMaps = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'])
+const schemaArrays = new Set(['anyOf', 'oneOf', 'allOf', 'prefixItems'])
+const schemas = new Set(['additionalProperties', 'items', 'contains', 'propertyNames', 'not', 'if', 'then', 'else', 'unevaluatedItems', 'unevaluatedProperties'])
+
+// Close named objects wherever they occur in the schema. A map's declared value schema still accepts arbitrary keys.
+export const strictOptionSchema = (schema: Record<string, unknown>): Record<string, unknown> => {
+  const mapped = Object.fromEntries(Object.entries(schema).map(([keyword, value]) => {
+    if (schemaMaps.has(keyword) && isSchema(value)) {
+      return [keyword, Object.fromEntries(Object.entries(value).map(([name, child]) => [name, isSchema(child) ? strictOptionSchema(child) : child]))]
+    }
+    if (schemaArrays.has(keyword) && Array.isArray(value)) return [keyword, value.map((child) => isSchema(child) ? strictOptionSchema(child) : child)]
+    return [keyword, schemas.has(keyword) && isSchema(value) ? strictOptionSchema(value) : value]
+  }))
+  if (isSchema(schema.properties) && (schema.additionalProperties === undefined || schema.additionalProperties === true)) mapped.additionalProperties = false
+  return mapped
+}
+
+export const describeModuleOptions = (schema: Record<string, unknown>, unknownKeys: readonly string[], issues: readonly SchemaIssue[]): ModuleOptionIssue[] => {
   const unknown = new Set([
     ...issues.flatMap(({ path, keys }) => (keys ?? []).map((key) => optionName([...path, key]))),
-    ...unknownOptions(schema, given),
+    ...unknownKeys,
   ])
   const rejected = [...unknown].map((option) => ({ option, message: 'Unknown option. Remove it or use an option declared by the module.' }))
-  for (const { code, expected, message, path, values, keys } of issues) {
+  for (const { code, expected, message, path, values, keys, errors } of issues) {
     if (keys) continue
     const option = optionName(path)
-    const allowed = values ?? allowedValues(schema, path)
+    const allowed = values ?? unionLiterals(errors) ?? allowedValues(schema, path)
     rejected.push({ option, message: allowed.length ? oneOf(allowed) : code === 'invalid_type' && expected ? `Expected a value of type ${expected}.` : message })
   }
   return rejected
