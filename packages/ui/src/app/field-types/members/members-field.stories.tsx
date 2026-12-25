@@ -30,7 +30,19 @@ const people = [
 /** Sanne, signed in to Acme in an app with organizations, or in one without them. */
 const sessionOf = (organizations: boolean): AuthSession => {
   const base = createStaticSession('story-token', { id: 'u-sanne', email: 'sanne@acme.example', name: 'Sanne de Vries', role: 'user' })
-  if (!organizations) return base
+  if (!organizations) {
+    return {
+      ...base,
+      organizations: {
+        ...base.organizations,
+        peoplePage: async ({ q, ids } = {}) => {
+          if (ids) return { people: people.filter(({ id }) => ids.includes(id)) }
+          if (q) return { people: people.filter(({ name }) => name.toLowerCase().includes(q.toLowerCase())) }
+          return { people: people.slice(0, 2) }
+        },
+      },
+    }
+  }
   return {
     ...base,
     status: async () => ({ ...(await base.status()), organizations: { create: 'everyone', roles: [] } }),
@@ -128,13 +140,23 @@ export const InTheListChecks: StoryObj = {
   },
 }
 
-/** Without organizations the field says plainly that it needs them. */
+/** Without organizations the field finds people beyond the first directory page and stores their user ids. */
 export const WithoutOrganizationsChecks: StoryObj = {
   ...WithoutOrganizations,
   name: 'Without organizations (checks)',
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect((await canvas.findAllByText('Choosing members needs organizations: turn them on in the auth config.'))[0]).toBeVisible()
+    await canvas.findByRole('heading', { name: 'general' })
+    await expect(await canvas.findByRole('button', { name: 'Remove Bo Jansen' })).toBeVisible()
+    const box = await members(canvasElement)
+    await userEvent.click(box)
+    await expect(await canvas.findByRole('option', { name: 'Sanne de Vries' })).toBeVisible()
+    expect(canvas.queryByRole('option', { name: 'Jan Smit' })).toBeNull()
+    await userEvent.type(box, 'smit')
+    await userEvent.click(await canvas.findByRole('option', { name: 'Jan Smit' }))
+    await expect(await canvas.findByRole('button', { name: 'Remove Jan Smit' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(written?.member_ids).toEqual(['u-bo', 'u-gone', 'u-jan']))
   },
 }
