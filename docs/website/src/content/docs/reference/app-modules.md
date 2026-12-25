@@ -36,9 +36,13 @@ Copy the module's source folder into your app and import the constructor from th
 
 To disable a module, remove its constructor from `modules`, or switch it off in the group. That keeps its tables, migration files and initialization record. To drop its tables after the updated app has stopped using them, write an explicit migration with `protobase migration --custom drop_bookmarks --forget-module @example/tools/bookmarks`, fill in the SQL and apply it in a later update. The numbered migrations remain in history. If you select a forgotten module again, `protobase migration` records a new installation after the drop.
 
+If that command reports an unfinished draft, save any SQL you added, delete the named migration and its `.after.sql` companion if present, and run the command again.
+
 ## Write a module
 
 Put the constructor in `module.ts` at the package root or at `modules/<id>/module.ts` in a package that holds several modules. It uses one schema for typed options, runtime validation and the published option schema.
+
+Declare options in an object or a union of objects. <gap>Module option schemas cannot use intersections because validation checks each option against one declared shape.</gap>
 
 ```ts
 // modules/bookmarks/module.ts

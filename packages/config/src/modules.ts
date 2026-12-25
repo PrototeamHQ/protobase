@@ -43,7 +43,7 @@ export type AppModule<Resources extends Record<string, unknown> = Record<string,
   /** Validation issues, collected by the loader before it loads any module contributions. */
   invalidOptions?: ModuleOptionIssue[]
   /** Check the unparsed options using the loader's checker for published option schemas. */
-  validateOptions?: (unknownKeys: (schema: Record<string, unknown>, input: unknown) => string[]) => ModuleOptionIssue[]
+  validateOptions?: (unknownKeys: (schema: Record<string, unknown>, input: unknown) => { keys: string[]; unmatched: string[] }) => ModuleOptionIssue[]
 }
 
 // A schema such as a Zod object. Its input types, parser and Standard JSON Schema conversion describe the same options.
@@ -67,12 +67,17 @@ export const defineModule = <Input extends object, Output extends object, Resour
   schema: ModuleSchema<Input, Output>,
   setup?: (options: Output) => ModuleSetup<Resources>,
 ) => {
-  const manifest = { ...metadata, options: strictOptionSchema(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })) }
+  const manifest = { ...metadata, options: strictOptionSchema(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }), `${metadata.package}/${metadata.id}`) }
   const make = (...args: {} extends Input ? [options?: Input] : [options: Input]): AppModule<Resources> => {
     const input = args[0] === undefined ? {} : args[0]
     const parsed = schema.safeParse(input)
     const issues = parsed.success ? [] : parsed.error.issues
-    const validateOptions: NonNullable<AppModule['validateOptions']> = (unknownKeys) => describeModuleOptions(manifest.options, unknownKeys(manifest.options, input), issues)
+    const validateOptions: NonNullable<AppModule['validateOptions']> = (unknownKeys) => {
+      const { keys, unmatched } = unknownKeys(manifest.options, input)
+      const reported = describeModuleOptions(manifest.options, keys, issues)
+      if (parsed.success) reported.push(...unmatched.map((option) => ({ option, message: 'The keys do not match an allowed option shape.' })))
+      return reported
+    }
     if (!parsed.success) return { entry, options: {}, manifest, validateOptions, invalidOptions: describeModuleOptions(manifest.options, [], issues) }
     return { ...setup?.(parsed.data), entry, options: parsed.data, manifest, validateOptions }
   }

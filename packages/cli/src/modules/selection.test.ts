@@ -28,3 +28,21 @@ it('refuses unknown keys inside tuples, nullable objects, unions and records', (
     expect(paths.sort()).toEqual(['nullable.lable', 'record.first.lable', 'tuple.0.lable', 'unions.0.lable', 'unions.1.szie'])
   }
 })
+
+it('does not report a declared union option as unknown when its value has the wrong type', () => {
+  const schema = z.union([
+    z.object({ style: z.literal('classic'), label: z.string() }),
+    z.object({ style: z.literal('compact'), size: z.number() }),
+  ])
+  const make = defineModule(import.meta.url, metadata, schema)
+  expect(() => selectModules(config(make({ style: 'classic', label: 123 as unknown as string })))).toThrow('Invalid input')
+  expect(() => selectModules(config(make({ style: 'classic', label: 123 as unknown as string })))).not.toThrow('Unknown option')
+})
+
+it('rejects unknown keys inside a nested object even if they prevent a union from matching', () => {
+  const make = defineModule(import.meta.url, metadata, z.object({
+    settings: z.object({ nested: z.object({ label: z.string().optional() }) }).nullable(),
+  }))
+  const wrong = JSON.parse('{"settings":{"nested":{"lable":"wrong"}}}')
+  expect(() => selectModules(config(make(wrong)))).toThrow('option "settings": The keys do not match an allowed option shape.')
+})

@@ -39,19 +39,29 @@ const isSchema = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
 const schemaMaps = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'])
-const schemaArrays = new Set(['anyOf', 'oneOf', 'allOf', 'prefixItems'])
+const schemaArrays = new Set(['anyOf', 'oneOf', 'prefixItems'])
 const schemas = new Set(['additionalProperties', 'items', 'contains', 'propertyNames', 'not', 'if', 'then', 'else', 'unevaluatedItems', 'unevaluatedProperties'])
 
 // Close named objects wherever they occur in the schema. A map's declared value schema still accepts arbitrary keys.
-export const strictOptionSchema = (schema: Record<string, unknown>): Record<string, unknown> => {
+export const strictOptionSchema = (schema: Record<string, unknown>, module: string, close = true): Record<string, unknown> => {
+  if (Array.isArray(schema.allOf)) throw new Error(`Module ${module} uses an intersection in its options schema. Declare the options in one object or use a union instead.`)
+  const strict = (child: unknown, close = true) => isSchema(child) ? strictOptionSchema(child, module, close) : child
+  const alternatives = schema.anyOf ?? schema.oneOf
   const mapped = Object.fromEntries(Object.entries(schema).map(([keyword, value]) => {
     if (schemaMaps.has(keyword) && isSchema(value)) {
-      return [keyword, Object.fromEntries(Object.entries(value).map(([name, child]) => [name, isSchema(child) ? strictOptionSchema(child) : child]))]
+      return [keyword, Object.fromEntries(Object.entries(value).map(([name, child]) => [name, strict(child)]))]
     }
-    if (schemaArrays.has(keyword) && Array.isArray(value)) return [keyword, value.map((child) => isSchema(child) ? strictOptionSchema(child) : child)]
-    return [keyword, schemas.has(keyword) && isSchema(value) ? strictOptionSchema(value) : value]
+    if (schemaArrays.has(keyword) && Array.isArray(value)) return [keyword, value.map((child) => strict(child, keyword === 'prefixItems'))]
+    return [keyword, schemas.has(keyword) ? strict(value) : value]
   }))
-  if (isSchema(schema.properties) && (schema.additionalProperties === undefined || schema.additionalProperties === true)) mapped.additionalProperties = false
+  if (isSchema(schema.properties) && (schema.additionalProperties === undefined || schema.additionalProperties === true)) {
+    if (close) mapped.additionalProperties = false
+    else delete mapped.additionalProperties
+  }
+  // The validator accounts for keys belonging to a matching alternative, including records.
+  if (Array.isArray(alternatives) && alternatives.some((child) => isSchema(child) && isSchema(child.properties))) {
+    mapped.unevaluatedProperties = false
+  }
   return mapped
 }
 

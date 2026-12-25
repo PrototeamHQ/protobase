@@ -38,8 +38,7 @@ export const conventionModules = (projectDir: string) => {
 }
 
 /** The code in the project's folder `projectDir`, loaded with `importModules`. */
-export const sourceFiles = (projectDir: string, importModules: ImportModules): ProjectFiles => {
-  const configDir = path.join(projectDir, 'config')
+export const sourceFiles = (projectDir: string, importModules: ImportModules, configDir = path.join(projectDir, 'config')): ProjectFiles => {
   const index = path.join(configDir, 'index.ts')
   const one = (file: string) => async () => (await importModules([file]))[0]!
   const hasIndex = existsSync(index)

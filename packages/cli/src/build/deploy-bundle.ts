@@ -1,4 +1,4 @@
-import { moduleStepSources, requireRecordedModuleSteps } from '../modules/migrations'
+import { moduleStepSources, requireFinishedModuleForgets, requireRecordedModuleSteps } from '../modules/migrations'
 import type { KeyObject } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { cp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -71,8 +71,10 @@ const copyShell = async (publicDir: string, sourceMaps: boolean) => {
 // its app id, native plugins and whether it has native push, with a signing key the app's release.json beside the public files (writeBundleRelease), and for an app that uses or can move to Realtime the app's part of its entry in the Protobase Realtime apps file, as `realtime`, and the change model a reader of the WAL maps rows to resources by, as `changes`, and the SHA-256 of the config module, which holds every access rule, as `access`. Of the project's server config only the config folder runs at build time, to check its views against its resources.
 export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = [], sourceMaps = false, onWarning, strict = false, signingKey }: DeployBundleInput): Promise<BundleManifest> => {
   const config = await buildSourceConfig(projectDir, extensions)
+  const migrationDir = path.join(projectDir, 'db/migrations')
+  await requireFinishedModuleForgets(projectDir, migrationDir)
   const moduleSteps = await moduleStepSources(config.appModules)
-  if (config.appModules?.length) await requireRecordedModuleSteps(path.join(projectDir, 'db/migrations'), config.appModules, moduleSteps)
+  if (config.appModules?.length) await requireRecordedModuleSteps(migrationDir, config.appModules, moduleSteps)
   const moduleDirs = (config.appModules ?? []).map(moduleFolder)
   const protobase = bundleProtobaseVersion(projectDir)
   await removeOwnFolder(outDir, bundleNodeModules, 'nodeModules')

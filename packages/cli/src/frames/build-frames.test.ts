@@ -76,4 +76,26 @@ describe('findFrames', () => {
     expect([...(await findFrames(projectDir)).keys()]).toEqual(['SpendMap'])
     expect([...(await findFrames(projectDir, [path.join(projectDir, 'config')])).keys()]).toEqual([])
   })
+
+  it('discovers selected module frames and ignores retained copies in the app scan', async () => {
+    const selected = path.join(projectDir, 'node_modules/selected')
+    const inactive = path.join(projectDir, 'modules/retained')
+    const shared = path.join(projectDir, 'modules/shared')
+    await Promise.all([selected, inactive, shared].map((dir) => mkdir(dir, { recursive: true })))
+    await Promise.all([
+      writeFile(path.join(inactive, 'module.ts'), `import { frame } from '@protobase/layout'
+export const Badge = frame('Badge', { bundle: './stale.ts' })
+export const Inactive = frame('Inactive', { bundle: './inactive.ts' })`),
+      writeFile(path.join(selected, 'module.ts'), `import { frame } from '@protobase/layout'
+export const Badge = frame('Badge', { bundle: './selected.ts' })`),
+      writeFile(path.join(shared, 'frame.ts'), `import { frame } from '@protobase/layout'
+export const Shared = frame('Shared', { bundle: './shared.ts' })`),
+    ])
+    const frames = await findAllFrames(projectDir, [selected], [selected])
+    expect([...frames.keys()].sort()).toEqual(['Badge', 'Shared', 'SpendMap'])
+    expect(frames.get('Badge')?.file).toBe(path.join(selected, 'module.ts'))
+    const local = await findAllFrames(projectDir, [inactive], [inactive])
+    expect([...local.keys()].sort()).toEqual(['Badge', 'Inactive', 'Shared', 'SpendMap'])
+    expect(local.get('Badge')?.file).toBe(path.join(inactive, 'module.ts'))
+  })
 })

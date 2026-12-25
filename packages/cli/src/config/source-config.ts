@@ -20,13 +20,15 @@ export type SourceConfigOptions = {
   importModules?: ImportModules
   /** Check the config without writing the generated types. */
   readOnly?: boolean
+  /** Read the app's resources and views from another folder, as doctor can request. */
+  configDir?: string
 }
 
 /**
  * The config of the project in `dir`: protobase.config.ts or protobase.config.json (or none), merged after the
  * extensions' configs, with the code each folder's conventions find. With modules, the resources and roles also load so their names and module requirements can be checked before work starts.
  */
-export const loadSourceConfig = async (dir: string, { command, extensions = [], importModules, readOnly = false }: SourceConfigOptions) => {
+export const loadSourceConfig = async (dir: string, { command, extensions = [], importModules, readOnly = false, configDir }: SourceConfigOptions) => {
   const load = importModules ?? ((files) => importProjectFiles(files, dir, undefined, { readOnly: true }))
   const configEnv = { command, env: process.env, root: dir }
   const extended = []
@@ -36,7 +38,7 @@ export const loadSourceConfig = async (dir: string, { command, extensions = [], 
   }
   const file = configFileOf(dir)
   const own: ProtobaseConfig = file ? await readConfigFile(file, configEnv, load) : {}
-  const sources = [...extended, { config: own, files: sourceFiles(dir, load), label: file ? path.basename(file) : 'config/index.ts' }]
+  const sources = [...extended, { config: own, files: sourceFiles(dir, load, configDir), label: file ? path.basename(file) : 'config/index.ts' }]
   const version = sources.some(({ config }) => config.modules?.length) ? bundleProtobaseVersion(dir) : ''
   const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module))
   if (merged.appModules?.length) {

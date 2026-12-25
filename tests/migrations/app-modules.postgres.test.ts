@@ -188,23 +188,36 @@ export default defineConfig(({ command }) => ({ url: 'http://localhost:9000', se
 
     await write(dir, 'protobase.config.ts', config(''))
     const forget = () => run('migration', '--custom', 'drop_collections', '--forget-module', key)
-    await forget()
+    const interruptedForget = () => run('migration', '--custom', 'drop_collections', '--forget-module', key, '--record-config', '--after')
+    const snapshotFile = path.join(dir, 'protobase.snapshot.json')
+    const beforeDrop = await readFile(snapshotFile, 'utf8')
+    await interruptedForget()
     const migrations = path.join(dir, 'db/migrations')
-    const drop = (await readdir(migrations)).find((file) => file.endsWith('_drop_collections.sql'))!
+    const namedDrop = async () => (await readdir(migrations)).find((file) => file.endsWith('_drop_collections.sql'))!
+    const abandoned = await namedDrop()
+    const abandonedFile = path.join(migrations, abandoned)
+    expect(await snapshot()).toEqual({})
+
+    // Interrupt between the numbered write and both the companion and snapshot writes.
+    await rm(abandonedFile.replace(/\.sql$/, '.after.sql'))
+    await writeFile(snapshotFile, beforeDrop)
+    const interrupted = await readdir(migrations)
+    await expect(run('migration', 'check')).rejects.toMatchObject({ stdout: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
+    await expect(run('migration')).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
+    await expect(apply()).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
+    await expect(interruptedForget()).rejects.toMatchObject({
+      stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished. Save any statements you wrote, delete that file and its .after.sql companion if present, then run the command again.`),
+    })
+    expect(await readdir(migrations)).toEqual(interrupted)
+    expect(await readFile(snapshotFile, 'utf8')).toBe(beforeDrop)
+    await rm(abandonedFile)
+    await forget()
+    const drop = await namedDrop()
     const file = path.join(migrations, drop)
     const draft = await readFile(file, 'utf8')
     expect(draft).toContain(`-- protobase:forget-module ${key}`)
     expect(await snapshot()).toEqual({})
-
-    // Simulate interruption after the numbered file was written and before the snapshot was updated.
-    const snapshotFile = path.join(dir, 'protobase.snapshot.json')
-    const stale = JSON.parse(await readFile(snapshotFile, 'utf8'))
-    stale.decisions.appModules = first
-    await writeFile(snapshotFile, JSON.stringify(stale))
-    await expect(run('migration', 'check')).rejects.toMatchObject({ stdout: expect.stringContaining('App module history in protobase.snapshot.json needs to be refreshed') })
-    await expect(forget()).resolves.toContain(`already recorded in ${drop}`)
-    expect((await readdir(migrations)).filter((name) => name.endsWith('_drop_collections.sql'))).toEqual([drop])
-    expect(await snapshot()).toEqual({})
+    await expect(forget()).rejects.toMatchObject({ stderr: expect.stringContaining(`Module ${key} already has a drop migration in ${drop}`) })
 
     await writeFile(file, draft.replace('-- Write its statements here,', 'drop table collections;\n-- Write its statements here,'))
     await apply()

@@ -18,4 +18,10 @@ describe('defineModule', () => {
     expectTypeOf<Awaited<ReturnType<NonNullable<ReturnType<typeof withResources>['resources']>>>>().toEqualTypeOf<{ builder: number }>()
     expectTypeOf<Parameters<typeof required>>().toEqualTypeOf<[options: { label: string }]>()
   })
+
+  it('refuses intersections in module options when the constructor is defined', () => {
+    const schema = z.object({ settings: z.intersection(z.object({ left: z.string() }), z.record(z.string(), z.string())) })
+    expect(() => defineModule(import.meta.url, metadata, schema))
+      .toThrow('Module module-fixtures/notes uses an intersection in its options schema')
+  })
 })

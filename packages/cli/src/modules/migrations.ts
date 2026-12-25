@@ -9,7 +9,7 @@ import { writeMigrationFile } from '../migration/snapshot/write-file'
 import { checkUnique } from '../config/merge-config'
 import { splitDump } from '../supabase/statements'
 import { protobaseVersion } from '../version/version'
-import { moduleHistory, originLine, stepId } from './migration-history'
+import { moduleHistory, originLine, stepId, unfinishedForget } from './migration-history'
 import { moduleSqlHash, renderModuleSql } from './module-sql'
 import { moduleKey } from './manifest'
 import { moduleFolder } from './source'
@@ -92,6 +92,20 @@ export const requireRecordedModuleSteps = async (dir: string, modules?: readonly
 }
 
 
+const unfinishedForgets = (previous: Awaited<ReturnType<typeof readSnapshot>>, history: Awaited<ReturnType<typeof moduleHistory>>) =>
+  [...history.forgotten].flatMap(([key, { id, file }]) => {
+    const installed = previous?.decisions.appModules?.[key]
+    return installed && installed.installation !== id && !history.versions.has(key) ? [unfinishedForget(file, key)] : []
+  })
+
+/** Generation must leave the interrupted draft for the operator to discard. */
+export const requireFinishedModuleForgets = async (projectDir: string, dir: string) => {
+  const previous = await readSnapshot(projectDir)
+  if (!Object.keys(previous?.decisions.appModules ?? {}).length) return
+  const issues = unfinishedForgets(previous, await moduleHistory(dir))
+  if (issues.length) throw new Error(issues.join('\n'))
+}
+
 const moduleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[]) => {
   const [previous, history] = await Promise.all([readSnapshot(projectDir), moduleHistory(dir)])
   const before = previous?.decisions.appModules
@@ -105,12 +119,13 @@ const moduleVersions = async (projectDir: string, dir: string, modules: readonly
     appModules.set(key, { ...appModules.get(key), version: manifest.version, ...(installation && { installation }) })
   }
   const written = Object.fromEntries([...appModules].sort(([a], [b]) => a.localeCompare(b)))
-  return { previous, written, changed: JSON.stringify(written) !== JSON.stringify(before ?? {}) }
+  return { previous, written, changed: JSON.stringify(written) !== JSON.stringify(before ?? {}), unfinished: unfinishedForgets(previous, history) }
 }
 
 /** Reconcile the snapshot with the numbered files, then note the versions of modules in this config. */
 export const recordModuleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[], newId: () => string) => {
-  const { previous, written, changed } = await moduleVersions(projectDir, dir, modules)
+  const { previous, written, changed, unfinished } = await moduleVersions(projectDir, dir, modules)
+  if (unfinished.length) throw new Error(unfinished.join('\n'))
   if (!changed) return
   const snapshot = previous ?? nextSnapshot(undefined, undefined, undefined, { on: false }, { id: newId() }, protobaseVersion)
   await writeSnapshot(projectDir, { ...snapshot, decisions: { ...snapshot.decisions, appModules: written } })
@@ -118,7 +133,9 @@ export const recordModuleVersions = async (projectDir: string, dir: string, modu
 
 /** A read-only check can report when the module records need to be refreshed from their SQL files. */
 export const checkModuleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[] = []) => {
-  if ((await moduleVersions(projectDir, dir, modules)).changed) {
+  const { changed, unfinished } = await moduleVersions(projectDir, dir, modules)
+  if (unfinished.length) return unfinished
+  if (changed) {
     return ['App module history in protobase.snapshot.json needs to be refreshed. Run protobase migration and commit the snapshot.']
   }
   return []

@@ -1,9 +1,8 @@
 import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js'
 
-const unknownKey = (error: ErrorObject) => {
-  const prefix = error.instancePath.split('/').slice(1).map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))
-  return [...prefix, String(error.params.additionalProperty)].join('.')
-}
+const pathParts = (pointer: string) => pointer.split('/').slice(1).map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))
+
+const unknownKey = (error: ErrorObject) => [...pathParts(error.instancePath), String(error.params.additionalProperty ?? error.params.unevaluatedProperty)].join('.')
 
 const within = (value: string, parent: string) => value === parent || value.startsWith(`${parent}/`)
 
@@ -12,32 +11,27 @@ let validator: Ajv2020 | undefined
 const schemas = new WeakMap<Record<string, unknown>, ReturnType<Ajv2020['compile']>>()
 
 /** Validate the shape of the supplied options against the same schema the module publishes. */
-export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknown): string[] => {
+export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknown) => {
   validator ??= new Ajv2020({ allErrors: true, strict: false, validateFormats: false, addUsedSchema: false, ownProperties: true })
   let validate = schemas.get(schema)
   if (!validate) {
     validate = validator.compile(schema)
     schemas.set(schema, validate)
   }
-  if (validate(input)) return []
+  if (validate(input)) return { keys: [], unmatched: [] }
   const errors = validate.errors ?? []
-  // If a union branch otherwise fits, suppress unknown-key diagnostics from its incompatible alternatives.
-  const rejectedBranches: Array<{ schema: string; instance: string }> = []
-  for (const union of errors.filter(({ keyword }) => keyword === 'anyOf' || keyword === 'oneOf')) {
-    const prefix = `${union.schemaPath}/`
-    const branches = new Map<string, ErrorObject[]>()
-    for (const error of errors) {
-      if (!error.schemaPath.startsWith(prefix) || !within(error.instancePath, union.instancePath)) continue
-      const branch = error.schemaPath.slice(prefix.length).split('/')[0]!
-      const key = `${prefix}${branch}/`
-      branches.set(key, [...(branches.get(key) ?? []), error])
-    }
-    const compatible = [...branches].filter(([, faults]) => faults.every(({ keyword }) => keyword === 'additionalProperties'))
-    if (compatible.length) {
-      const accepted = new Set(compatible.map(([key]) => key))
-      rejectedBranches.push(...[...branches.keys()].filter((key) => !accepted.has(key)).map((schema) => ({ schema, instance: union.instancePath })))
-    }
+  // Without a matching alternative the validator cannot attribute those keys; the parser reports the invalid union.
+  const unions = errors.filter(({ keyword }) => keyword === 'anyOf' || keyword === 'oneOf')
+  const keys = new Set<string>()
+  const unmatched = new Set<string>()
+  for (const error of errors) {
+    const { keyword, schemaPath, instancePath } = error
+    if (keyword !== 'additionalProperties' && keyword !== 'unevaluatedProperties') continue
+    const union = unions.find((union) => within(instancePath, union.instancePath)
+      && (schemaPath.startsWith(`${union.schemaPath}/`) || (keyword === 'unevaluatedProperties'
+        && schemaPath === union.schemaPath.replace(/\/(?:anyOf|oneOf)$/, '/unevaluatedProperties'))))
+    if (union) unmatched.add(pathParts(union.instancePath).join('.'))
+    else keys.add(unknownKey(error))
   }
-  return errors.filter(({ keyword, schemaPath, instancePath }) => keyword === 'additionalProperties'
-    && !rejectedBranches.some(({ schema, instance }) => schemaPath.startsWith(schema) && within(instancePath, instance))).map(unknownKey)
+  return { keys: [...keys], unmatched: [...unmatched] }
 }

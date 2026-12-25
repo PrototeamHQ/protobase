@@ -10,6 +10,9 @@ const forgetLine = /^-- protobase:forget-module (.+)$/gm
 
 export const forgetMarker = (keys: readonly string[]) => keys.map((key) => `-- protobase:forget-module ${key}`).join('\n')
 
+export const unfinishedForget = (file: string, key: string) =>
+  `The migration ${file} for ${key} was not finished. Save any statements you wrote, delete that file and its .after.sql companion if present, then run the command again.`
+
 export const stepId = (module: string, step: string, installation?: string) =>
   `${moduleMigrationPrefix}${encodeURIComponent(module)}/${installation ? `${installation}/` : ''}${step}`
 

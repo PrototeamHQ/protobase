@@ -18,7 +18,7 @@ export type MergedConfig = Omit<ProtobaseConfig, 'jobs' | 'writeHooks'> & {
   sources: Found[]
   appModules?: AppModule[]
   moduleSelections?: Selection[]
-  /** The folder of the last config that sets `auth`, else the app's own: its auth/hooks.ts is sign-in's, and its auth/mailer.ts the app's mailer. */
+  /** The source for auth/hooks.ts and auth/mailer.ts, with app and module clashes checked during merge. */
   authFiles?: ProjectFiles
   jobs: Record<string, Found & { declaration: JobDeclaration }>
   /** The write hooks by name, in order. */
@@ -59,6 +59,32 @@ const mergedFiles = (sources: ConfigSource[]): FilesConfig | undefined => {
   }
 }
 
+const authConventions = ['auth/hooks.ts', 'auth/mailer.ts']
+
+const signInFiles = (sources: ConfigSource[], data: Pick<ProtobaseConfig, 'auth' | 'authenticate'>) => {
+  const app = sources.at(-1)
+  const modules = sources.filter(({ module }) => module)
+  const existing = sources.findLast(({ config, module }) => !module && config.auth) ?? app
+  if (!modules.length || !app || !existing) return existing?.files
+  const appAuth = sources.findLast(({ config, module }) => !module && config.auth !== undefined)?.config.auth
+  const appAuthenticate = sources.findLast(({ config, module }) => !module && config.authenticate !== undefined)?.config.authenticate
+  const owned = new Map(authConventions.map((file) => [file, app.files.module(file)]))
+  if (appAuth === undefined && !appAuthenticate?.jwksUrl && [...owned.values()].some(Boolean)
+    && (data.auth === false || (data.auth === undefined && data.authenticate?.jwksUrl))) data.auth = {}
+  const loaders = new Map(authConventions.map((name) => {
+    const appFile = owned.get(name)
+    const first = appFile ?? existing.files.module(name)
+    const declarations = modules.flatMap(({ files, label }) => {
+      const value = files.module(name)
+      return value ? [{ name, value, label }] : []
+    })
+    if (first) declarations.unshift({ name, value: first, label: appFile ? app.label : existing.label })
+    checkUnique('The auth file', declarations, { strict: true })
+    return [name, declarations[0]?.value] as const
+  }))
+  return { ...existing.files, module: (file: string) => loaders.has(file) ? loaders.get(file) : existing.files.module(file) }
+}
+
 /**
  * One config from several, the app's own last. Jobs and file providers are named things: one name declared by two
  * configs is an error naming both. Write hooks run in the same order. Every other value is the last config's that sets
@@ -70,7 +96,7 @@ export const mergeConfig = (...sources: ConfigSource[]): MergedConfig => {
   const jobs = sources.flatMap(({ config, files, label }) => Object.entries(config.jobs ?? {}).map(([name, declaration]) => ({ name, value: declaration, files, label })))
   checkUnique('The job', jobs, { strict: sources.some(({ module }) => module !== undefined) })
   const files = mergedFiles(sources)
-  const authFiles = (sources.findLast(({ config }) => config.auth) ?? sources.at(-1))?.files
+  const authFiles = signInFiles(sources, data)
   return {
     ...data,
     ...(files && { files }),

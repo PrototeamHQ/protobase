@@ -57,33 +57,25 @@ export const registerMigration = (program: Command) => {
     const { config, auth } = await loadAuthTarget(opts)
     const dir = path.resolve(opts.dir)
     if (opts.custom) {
-      const [{ writeCustomMigration }, { readSnapshot }, { moduleKey }, { forgetMarker, moduleHistory }, { recordModuleVersions }] = await Promise.all([
-        import('./snapshot/custom'), import('./snapshot/snapshot-file'), import('../modules/manifest'), import('../modules/migration-history'), import('../modules/migrations'),
+      const [{ writeCustomMigration }, { readSnapshot }, { moduleKey }, { moduleHistory, unfinishedForget }] = await Promise.all([
+        import('./snapshot/custom'), import('./snapshot/snapshot-file'), import('../modules/manifest'), import('../modules/migration-history'),
       ])
       const keys = [...new Set(opts.forgetModule)]
       const history = keys.length ? await moduleHistory(dir) : undefined
       const previous = keys.length ? await readSnapshot(process.cwd()) : undefined
-      const retryFiles = new Set<string>()
       for (const key of keys) {
         if (config.appModules?.some(({ manifest }) => moduleKey(manifest) === key)) throw new Error(`Disable ${key} before writing the migration that drops its tables`)
         const forget = history?.forgotten.get(key)
         const initialized = history?.versions.has(key) || (previous?.decisions.appModules?.[key]
           && previous.decisions.appModules[key].installation === forget?.id)
-        if (!initialized) {
-          if (!forget) throw new Error(`No initialized module ${key} is recorded`)
-          retryFiles.add(forget.file)
+        if (initialized) continue
+        if (forget && previous?.decisions.appModules?.[key]) {
+          throw new Error(unfinishedForget(forget.file, key))
         }
+        if (forget) throw new Error(`Module ${key} already has a drop migration in ${forget.file}`)
+        throw new Error(`No initialized module ${key} is recorded`)
       }
-      if (retryFiles.size) {
-        if (retryFiles.size !== 1 || keys.some((key) => history?.forgotten.get(key)?.file !== [...retryFiles][0] || history?.versions.has(key))) {
-          throw new Error(`Some modules already have drop migrations in ${[...retryFiles].join(', ')}. Write a migration only for the remaining modules.`)
-        }
-        await recordModuleVersions(process.cwd(), dir, [], randomUUID)
-        out(`module withdrawal is already recorded in ${[...retryFiles][0]}. Fill in its drop statements if needed.\n`)
-        return
-      }
-      const file = await writeCustomMigration({ projectDir: process.cwd(), dir, name: opts.custom, recordConfig: Boolean(opts.recordConfig), after: Boolean(opts.after), auth, protobaseVersion, newId: randomUUID, ...(keys.length && { markers: forgetMarker(keys) }) })
-      if (keys.length) await recordModuleVersions(process.cwd(), dir, [], randomUUID)
+      const file = await writeCustomMigration({ projectDir: process.cwd(), dir, name: opts.custom, recordConfig: Boolean(opts.recordConfig), after: Boolean(opts.after), auth, protobaseVersion, newId: randomUUID, forget: keys })
       out(`wrote ${path.relative(process.cwd(), file)}${opts.after ? ', its .after.sql' : ''}${opts.recordConfig ? ' and protobase.snapshot.json' : ''}: write its statements\n`)
       return
     }
@@ -98,7 +90,8 @@ export const registerMigration = (program: Command) => {
       import('./older-code/trial'),
       import('./snapshot/terminal-prompts'),
     ])
-    const { pendingModuleSteps, recordModuleSteps, recordModuleVersions } = await import('../modules/migrations')
+    const { pendingModuleSteps, recordModuleSteps, recordModuleVersions, requireFinishedModuleForgets } = await import('../modules/migrations')
+    await requireFinishedModuleForgets(process.cwd(), dir)
     const moduleSteps = await pendingModuleSteps(dir, config.appModules)
     const off = offChoice(opts.off)
     const url = process.env.DATABASE_URL

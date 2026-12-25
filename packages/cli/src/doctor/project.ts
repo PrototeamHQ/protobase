@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { checkProjectViews } from '../build/view-check'
+import { checkViewQueries } from '@protobase/server'
+import { projectResources } from '../config/project-parts'
 import { loadSourceConfig } from '../config/source-config'
-import { loadDataConfig } from '../project/load-data-config'
+import { dataModels } from '../project/load-data-config'
 import { builtInModels } from './built-in-models'
 import type { Issue } from './check'
 import { unplannedBlocks } from './page-shapes'
@@ -10,14 +11,22 @@ import { checkResourceCount } from './resource-count'
 
 /** The config doctor checks, from `configDir`, the project's protobase.config.ts, and the resources Protobase adds by them. */
 export const loadDoctorProject = async (configDir: string, projectDir: string) => {
-  const source = await loadSourceConfig(projectDir, { command: 'tool' })
   const conventional = configDir === path.join(projectDir, 'config')
+  const source = await loadSourceConfig(projectDir, { command: 'tool', readOnly: true, configDir })
   if (!(conventional && source.appModules?.length) && !existsSync(path.join(configDir, 'index.ts'))) {
     throw new Error(`No config in ${configDir}: write it with \`protobase scaffold\`, or pass --config <dir>`)
   }
-  const config = await (conventional && source.appModules?.length ? checkProjectViews(source, { builtIn: false }) : loadDataConfig(configDir, projectDir))
+  const config = dataModels(await projectResources(source, { builtIn: false }))
   checkResourceCount(config.models.length, source.resources, `${configDir}/index.ts`)
-  return { config, source, builtIn: builtInModels(source, config.models) }
+  const issues: Issue[] = []
+  try {
+    checkViewQueries(config.models, config.views)
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    issues.push({ severity: 'error', resource: 'views', message: error.message })
+  }
+  const startupSource = () => conventional ? Promise.resolve(source) : loadSourceConfig(projectDir, { command: 'tool', readOnly: true })
+  return { config, source, builtIn: builtInModels(source, config.models), issues, startupSource }
 }
 
 export type DoctorProject = Awaited<ReturnType<typeof loadDoctorProject>>

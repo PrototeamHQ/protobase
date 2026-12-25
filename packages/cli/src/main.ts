@@ -68,12 +68,15 @@ program.hook('preAction', async (_program, command) => {
   const name = topCommand(command).name()
   if (['doctor', 'migration', 'migrate'].includes(name) && !command.opts().withoutDatabase) {
     const [{ loadModulesForCommand }, { resolveExtensions }] = await Promise.all([import('./modules/preflight'), import('./project/extensions')])
-    const config = await loadModulesForCommand(process.cwd(), 'tool', resolveExtensions(command.optsWithGlobals().extend ?? []))
+    const configDir = name === 'doctor' ? path.resolve(command.opts().config) : undefined
+    const config = await loadModulesForCommand(process.cwd(), 'tool', resolveExtensions(command.optsWithGlobals().extend ?? []), { configDir })
     if (name === 'migrate' || name === 'migration') {
-      const { pendingModuleSteps, requireRecordedModuleSteps } = await import('./modules/migrations')
+      const { pendingModuleSteps, requireFinishedModuleForgets, requireRecordedModuleSteps } = await import('./modules/migrations')
       const dir = path.resolve(command.optsWithGlobals().dir ?? 'db/migrations')
-      if (name === 'migrate') await requireRecordedModuleSteps(dir, config.appModules)
-      else await pendingModuleSteps(dir, config.appModules)
+      if (name === 'migrate') {
+        await requireFinishedModuleForgets(process.cwd(), dir)
+        await requireRecordedModuleSteps(dir, config.appModules)
+      } else await pendingModuleSteps(dir, config.appModules)
     }
   }
   if (!databaseCommands.includes(name) || command.opts().withoutDatabase) return

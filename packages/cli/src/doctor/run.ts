@@ -45,7 +45,7 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
   )
     .then((found) => found.map((issues, i) => (i < builtIn.models.length ? builtInIndexIssues(issues) : issues)))
     .finally(() => db.destroy())
-  const issues = [...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
+  const issues = [...project.issues, ...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
   issues.push(...moduleLinkWarnings(source.appModules).map((message): Issue => ({ severity: 'warning', resource: 'modules', message })))
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
@@ -56,8 +56,9 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
   // the server never reads another folder.
   const startup = options.startupChecks === true && errors === 0
   if (startup) {
+    const startupConfig = await project.startupSource()
     const database = openAppDatabase(pg, options.url)
-    await checkServerStartup(source, database).finally(() => database.db.destroy())
+    await checkServerStartup(startupConfig, database).finally(() => database.db.destroy())
   }
   const counted = userTables.models.length > 0 ? `${config.models.length} resources, ${userTables.models.length} user tables` : `${config.models.length} resources`
   const checked = builtIn.models.length > 0 ? `${counted} and ${builtIn.models.length} built-in ones` : counted
