@@ -57,8 +57,8 @@ export const edges = [
   { from: ['tests/supabase-move/client/source-database.ts'], reads: ['tests/supabase-move/client/source.sql', 'packages/cli/tests/supabase/fixtures/supabase-schema.sql', 'packages/cli/tests/supabase/fixtures/gotrue-users.sql'] },
   // The Supabase Auth test replays what tests/supabase-auth/record.sh recorded.
   { from: ['tests/supabase-auth/recording.ts'], reads: ['tests/supabase-auth/recording/**'] },
-  // The test of protobase dev's own relay serves a copy of its chat app with `protobase dev`.
-  { from: ['tests/realtime/dev-relay.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles, reads: ['tests/realtime/app/**'] },
+  // The dev relay test serves a copy of its chat app and builds the shared users store from the recorded schema.
+  { from: ['tests/realtime/dev-relay.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles, reads: ['tests/realtime/app/**', 'packages/cli/tests/supabase/fixtures/supabase-schema.sql'] },
   // The tests of the serve runtime start its sources, or in CI the executable scripts/serve-executable compiles from them.
   { from: ['packages/cli/tests/support/serve-runtime.ts'], starts: ['packages/cli/src/serve/main.ts', 'scripts/serve-executable/main.ts'] },
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.

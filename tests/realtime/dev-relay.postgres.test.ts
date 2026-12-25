@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { on } from 'node:events'
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -341,21 +342,18 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
 
     // The existing control channel announces the newly available topics. The same socket can join them again.
     first.frames.splice(0)
-    const movement = async () => {
-      const { rows } = await sql<{ id: string; state: string }>`select id, state from jobs.job where name = 'relay.send'
-        and data @> ${JSON.stringify({ people: [secondUser] })}::jsonb and not (data ? 'recheck') order by id desc limit 1`.execute(database.db)
-      return rows[0]
+    const granted = ['rooms/1', 'rooms/2', 'people/chat']
+    const waitForGrants = async () => {
+      const missing = new Set(granted)
+      for await (const [data] of on(second.socket, 'message', { close: ['close'] })) {
+        const [join, ref, topic, event, payload] = JSON.parse(String(data))
+        if (join === null && ref === null && topic === 'people' && event === 'joined') missing.delete(payload.channel)
+        if (missing.size === 0) return
+      }
+      throw new Error(`The socket closed before it heard joined for ${[...missing].join(', ')}`)
     }
-    const beforeGrant = await movement()
-    expect(beforeGrant?.id).toBeDefined()
-    await setUserRole(auth, { email: 'second@example.com', role: 'admin' })
-    await vi.waitFor(async () => {
-      const grant = await movement()
-      expect(grant?.id).not.toBe(beforeGrant?.id)
-      expect(grant?.state).toBe('completed')
-    }, { timeout: 15_000, interval: 100 })
-    for (const channel of ['rooms/1', 'rooms/2', 'people/chat']) {
-      await vi.waitFor(() => expect(second.frames).toContainEqual([null, null, 'people', 'joined', { channel }]))
+    await Promise.all([waitForGrants(), setUserRole(auth, { email: 'second@example.com', role: 'admin' })])
+    for (const channel of granted) {
       await joinTopic(second, channel, `granted:${channel}`, 'ok')
     }
     await hears(second, await post(firstHeaders, 1, 'After regaining a role'))
