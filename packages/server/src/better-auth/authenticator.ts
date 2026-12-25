@@ -3,6 +3,8 @@ import type { DpopReplayStore } from 'better-auth/oauth2'
 import type { Db } from '@protobase/query'
 import type { JWTPayload } from 'jose'
 import { jwtSessions, type JwtOptions, type JwtVerifyOptions } from '../auth/jwt'
+import { messages } from '../locale/messages'
+import { headersLocale } from '../locale/request-locale'
 import { unauthorized } from '../problem'
 import type { Authenticator, Membership, Session, TenantValue } from '../types'
 import { accessTokenType, withAccessTokens } from './api-access-tokens'
@@ -24,6 +26,8 @@ import { storeSqlOf } from './store/store-sql'
 import { plainStoreDb, withoutAppPlugins } from './store/store-db'
 import { createSingleUse } from '../limits/single-use'
 import { dpopReplays } from './dpop-replays'
+
+const text = messages('better-auth')
 
 /** The client id of a personal access token at the MCP endpoint, where every request comes from a client. */
 export const personalAccessTokenClient = (id: string) => `personal-access-token:${id}`
@@ -109,7 +113,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
 
   // The app's claims as a session, for its own tokens and those of another audience alike; with `auth`, also whether
   // the token still stands, as `standing` reads it from the store.
-  type Standing = (context: AuthContext, payload: JWTPayload, session: Session) => Promise<{ signIn?: Session['signIn']; organizationRole?: OrganizationRole }>
+  type Standing = (context: AuthContext, payload: JWTPayload, session: Session, request: Request) => Promise<{ signIn?: Session['signIn']; organizationRole?: OrganizationRole }>
   const sessionOf = (verifyOptions: Partial<JwtOptions>, standing: Standing): Authenticator => {
     const sessions = jwtSessions({
       ...tokens,
@@ -127,7 +131,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       }
       const { payload, session } = await sessions(request)
       if (!auth) return session
-      const { signIn, organizationRole } = await standing((await auth.$context) as unknown as AuthContext, payload, session)
+      const { signIn, organizationRole } = await standing((await auth.$context) as unknown as AuthContext, payload, session, request)
       const withRole = organizationRole && session.tenant !== undefined ? { ...session, organization: { id: session.tenant, role: organizationRole } } : session
       return signIn ? { ...withRole, signIn } : withRole
     }
@@ -177,9 +181,9 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   }
   const own = sessionOf({ audience: options.audience ?? issuer }, ownStanding)
   // The host's tokens have the app's audience and a user revision, with no browser session or OAuth client.
-  const hostToken = sessionOf({ oauthClient: true }, (context, payload, session) => {
-    if (payload.sid !== undefined || !Number.isSafeInteger(payload.rev) || session.client) throw unauthorized('Send a token from protobase token or an MCP client')
-    return ownStanding(context, payload, session)
+  const hostToken = sessionOf({ oauthClient: true }, (context, payload, session, request) => {
+    if (payload.sid !== undefined || !Number.isSafeInteger(payload.rev) || session.client) throw unauthorized(text(headersLocale(request.headers))('mcpTokenRequired'))
+    return ownStanding(context, payload, session, request)
   })
   const hostMcp: Authenticator = async (request) => {
     const session = await hostToken(request)

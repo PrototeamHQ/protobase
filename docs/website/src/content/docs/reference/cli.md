@@ -826,6 +826,7 @@ curl -H "Authorization: Bearer $(protobase token me@x)" http://localhost:23456/a
 ```
 
 With `auth.mcp` on, the same token also works as a bearer token at [the app's MCP endpoint](/reference/mcp/#using-a-cli-token). Write approvals still apply.
+CLI tokens use the API's account checks at MCP, including for users with an unverified email address or unfinished sign-in setup.
 
 ## `skill`
 

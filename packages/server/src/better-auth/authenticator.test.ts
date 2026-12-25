@@ -106,6 +106,13 @@ describe('host-issued tokens at MCP', () => {
     await refused(mcp, request(`Bearer ${await hostToken({ rev: undefined })}`))
   })
 
+  it('refuses browser sessions in the language requested by the client', async () => {
+    const bearer = `Bearer ${await hostToken({ sid: 'browser-session' })}`
+    const req = request(bearer)
+    req.headers.set('accept-language', 'nl-BE, en;q=0.8')
+    await expect(mcp(req)).rejects.toMatchObject({ status: 401, detail: 'Stuur een token van het commando protobase token of van een MCP-client.' })
+  })
+
   it('checks the user like the API and needs no consent row', async () => {
     const store = fakeAdapter({ user: [{ ...ana }] })
     const authenticate = betterAuthAuthenticator({ auth: authOver(store.adapter) })
