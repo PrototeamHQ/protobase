@@ -24,9 +24,9 @@ export const configFileOf = (dir: string) => {
 const parser = async () => import('rolldown/utils')
 
 // A TypeScript config's default export, refused when its source loads any part of itself later with `import()`.
-const typescriptInput = async (file: string, importModules: ImportModules): Promise<ConfigInput> => {
+const typescriptInput = async (file: string, importModules: ImportModules, text?: string): Promise<ConfigInput> => {
   const { parseSync } = await parser()
-  const parsed = parseSync(file, await readFile(file, 'utf8'))
+  const parsed = parseSync(file, text ?? await readFile(file, 'utf8'))
   if (parsed.errors.length > 0) throw new Error(`${file}: ${parsed.errors[0]!.message}`)
   const lazy = lazyImports(parsed.program as unknown as Node)
   if (lazy.length > 0) {
@@ -44,7 +44,7 @@ const jsonInput = async (file: string) => {
 }
 
 /** The config of a config file: a JSON object, or a TypeScript module's default export, called with `configEnv`. */
-export const readConfigFile = async (file: string, configEnv: ConfigEnv, importModules: ImportModules) => {
-  const input = file.endsWith('.json') ? await jsonInput(file) : await typescriptInput(file, importModules)
+export const readConfigFile = async (file: string, configEnv: ConfigEnv, importModules: ImportModules, text?: string) => {
+  const input = file.endsWith('.json') ? await jsonInput(file) : await typescriptInput(file, importModules, text)
   return calledConfig(input, configEnv, path.basename(file))
 }

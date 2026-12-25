@@ -30,6 +30,23 @@ A module can require another module and give a reason and a version range. List 
 
 A group is a function that returns an array of modules. For example, a package could export `catalog({ collections: true, entries: true })`, which returns both modules and a third module that relates them. Its options can accept the individual module's options or an already configured module, allowing a local copy to replace one member. The array can sit directly in `modules`. If a module is selected twice with identical options it is included once. Doctor warns when selected modules declare a link they can use together and the link is missing.
 
+## Manage the selection with the CLI
+
+```sh
+protobase module options @example/tools/bookmarks --json
+protobase module add @example/tools/bookmarks --options '{"titleLabel":"Saved link"}'
+protobase module list --json
+protobase module configure @example/tools/bookmarks --options '{"titleLabel":"Title"}'
+protobase module eject @example/tools/bookmarks
+protobase module remove @example/tools/bookmarks
+```
+
+Install module packages with your package manager before running `add`. If a selection has missing or incompatible requirements, the command lists them together and leaves the config unchanged. To enable modules that depend on each other, pass all their IDs to a single `add` command. Use the config file to pass different options to each of those constructors.
+
+`options` reads package metadata from the install or registry. `list` shows enabled modules, including members returned by groups, and modules available from installed packages. `configure` replaces the options object. The editor handles direct `export default defineConfig({ ... })` with a literal `modules` array. For other forms it prints the edit to make.
+
+`eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name.
+
 ## Customize a local copy
 
 Copy the module's source folder into your app and import the constructor from the local folder. Keep its package, ID and version so the app recognizes the installed schema and numbered steps. You can make this change while a dependency is missing, then edit the copy's requirement and the code that uses it. When a group accepts a configured module, pass the local constructor's result in the group's option.
@@ -76,5 +93,7 @@ create table bookmarks (
 ```
 
 Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Set the constructor's version to the package's release version. Before 1.0, a caret range stays within one minor, so authors of separate module packages can widen the supported range or release again for each Protobase minor. A local app can import the constructor directly from its folder.
+
+To make the module discoverable by the CLI, put `bookmarks.manifest` in the `protobaseModule` array of `package.json` before publishing. `protobase module manifest ./modules/bookmarks` prints the entry.
 
 `protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. A module can render a step with its configured options. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.

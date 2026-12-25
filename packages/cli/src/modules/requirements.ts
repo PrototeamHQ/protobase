@@ -18,7 +18,10 @@ export class ModuleRequirementsError extends Error {
   }
 }
 
-export const orderModules = (modules: readonly AppModule[], version: string, resources: ReadonlyMap<string, string>, releaseOf: (module: AppModule) => string | undefined) => {
+export const orderModules = (
+  modules: readonly AppModule[], version: string, resources: ReadonlyMap<string, string>, releaseOf: (module: AppModule) => string | undefined,
+  { allowUnmetDependencies = false } = {},
+) => {
   const byId = new Map<string, AppModule>()
   for (const module of modules) {
     const manifest = readManifest(module?.manifest, 'Module selection')
@@ -57,13 +60,17 @@ export const orderModules = (modules: readonly AppModule[], version: string, res
         needed.push(key)
         continue
       }
+      if (allowUnmetDependencies) continue
       issues.push({
         module: id, dependency: key, range, ...(found && { found: `${found}${releaseOf(dependency!) ? '' : ' (local copy)'}` }),
         reason: binding === undefined ? reason : `${reason}. The binding ${JSON.stringify(binding)} must name a resource outside ${id}.`,
         steps: [
-          `Install ${pkg}@${range} if needed and add its ${name} constructor to modules in protobase.config.ts.`,
+          found ? `Select an installation of ${key} in range ${range}.`
+            : release && manifest.package === pkg ? `Run protobase module add ${key}.`
+              : `Install ${pkg}@${range} if needed, then run protobase module add ${key}.`,
           ...(resourceOption ? [`Set ${resourceOption} in the ${id} constructor to the name of a resource over an existing table, or omit it to use ${name}.`] : []),
-          `Copy the source of ${id} into your app and import its constructor from the copy. Edit its requirement and the source that uses it.`,
+          release ? `Run protobase module eject ${id}, then edit its requirement and the source that uses it.`
+            : `Edit the requirement and the source that uses it in the local copy of ${id}.`,
         ],
       })
     }
