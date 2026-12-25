@@ -41,7 +41,9 @@ export const loadSourceConfig = async (dir: string, { command, extensions = [], 
     extended.push({ config: await readConfigFile(extension.config, configEnv, load), files: sourceFiles(extension.dir, load), label: path.basename(extension.dir) })
   }
   const file = configText === undefined ? configFileOf(dir) : path.join(dir, 'protobase.config.ts')
-  const own: ProtobaseConfig = file ? await readConfigFile(file, configEnv, load, configText) : {}
+  const loadOwn = configText === undefined || importModules ? load
+    : (files: string[]) => importProjectFiles(files, dir, undefined, { readOnly: true, configText })
+  const own: ProtobaseConfig = file ? await readConfigFile(file, configEnv, loadOwn, configText) : {}
   const sources = [...extended, { config: own, files: sourceFiles(dir, load, configDir), label: file ? path.basename(file) : 'config/index.ts' }]
   const version = sources.some(({ config }) => config.modules?.length) ? bundleProtobaseVersion(dir) : ''
   const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { allowUnmetDependencies })

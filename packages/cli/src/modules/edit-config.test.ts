@@ -1,20 +1,133 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { expect, it } from 'vitest'
-import { addModules } from './edit-config'
+import { afterEach, expect, it } from 'vitest'
+import { readSelection } from './command-config'
+import { addModules, editModule } from './edit-config'
+
+const projects: string[] = []
+afterEach(() => Promise.all(projects.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))))
+
+const project = async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'protobase-module-edit-'))
+  projects.push(dir)
+  return dir
+}
+
+const fixture = { id: 'notes', package: '@example/fixture-notes', export: 'notes', version: '1.0.0', protobase: '*', options: {} }
+const source = `
+const manifest = ${JSON.stringify(fixture)}
+export const notes = Object.assign(
+  ({ label = 'Notes' } = {}) => ({ entry: import.meta.url, manifest, options: { label } }),
+  { manifest },
+)
+export const saved = () => notes({ label: 'Saved' })
+export const group = ({ notes: enabled } = {}) => enabled
+  ? [notes(), { ...notes(), manifest: { ...manifest, id: 'links' } }]
+  : []
+`
+
+const writeModule = async (dir: string, folder: string, sourceText = source) => {
+  const moduleDir = path.join(dir, folder)
+  await mkdir(moduleDir, { recursive: true })
+  await writeFile(path.join(moduleDir, 'module.ts'), sourceText)
+  return moduleDir
+}
+
+const writeConfig = async (dir: string, imports: string, selection: string, specifier = './feature/module') => {
+  const file = path.join(dir, 'protobase.config.ts')
+  const text = `import { defineConfig } from '@protobase/config'
+import { ${imports} } from '${specifier}'
+export default defineConfig({ modules: [${selection}] })
+`
+  await writeFile(file, text)
+  return { file, text }
+}
 
 it('reports every requested package that is missing before editing a config', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'protobase-module-edit-'))
-  try {
-    await expect(addModules(dir, ['@example/fixture-notes/notes', '@example/fixture-lists/lists']))
-      .rejects.toThrow(
-        'Cannot add modules:\n'
-        + '  Install @example/fixture-notes with your package manager, then run protobase module add @example/fixture-notes/notes\n'
-        + '  Install @example/fixture-lists with your package manager, then run protobase module add @example/fixture-lists/lists',
-      )
-    expect(await readdir(dir)).toEqual([])
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+  const dir = await project()
+  await expect(addModules(dir, ['@example/fixture-notes/notes', '@example/fixture-lists/lists']))
+    .rejects.toThrow(
+      'Cannot add modules:\n'
+      + '  Install @example/fixture-notes with your package manager, then run protobase module add @example/fixture-notes/notes\n'
+      + '  Install @example/fixture-lists with your package manager, then run protobase module add @example/fixture-lists/lists',
+    )
+  expect(await readdir(dir)).toEqual([])
+})
+
+it('adds a local module from a dot directory to a new config', async () => {
+  const dir = await project()
+  await writeModule(dir, '.modules/feature')
+  await expect(addModules(dir, ['./.modules/feature'])).resolves.toMatchObject({ module: '@example/fixture-notes/notes' })
+  expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toContain('"./.modules/feature/module"')
+})
+
+const installModule = async (dir: string) => {
+  const moduleDir = await writeModule(dir, `node_modules/${fixture.package}`)
+  await writeFile(path.join(moduleDir, 'package.json'), JSON.stringify({
+    name: fixture.package, type: 'module', version: fixture.version,
+    exports: { import: './module.ts' },
+    protobaseModule: fixture,
+  }))
+}
+
+it('adds a package installed only in the app when the config file is absent', async () => {
+  const dir = await project()
+  await installModule(dir)
+  await expect(addModules(dir, [fixture.package])).resolves.toMatchObject({ module: '@example/fixture-notes/notes' })
+  const [selected] = await readSelection(dir)
+  expect(selected?.module.manifest).toEqual(fixture)
+})
+
+it('checks effective options from a direct constructor and accepts its defaults', async () => {
+  const dir = await project()
+  await writeModule(dir, 'feature')
+  await writeConfig(dir, 'notes', 'notes({ label: "Saved" })')
+  await expect(editModule(dir, 'configure', 'notes', '{}')).resolves.toEqual({ action: 'configure', module: '@example/fixture-notes/notes' })
+  const [selected] = await readSelection(dir)
+  expect(selected?.module.options).toEqual({ label: 'Notes' })
+})
+
+it('leaves the config intact when a direct wrapper ignores the requested options', async () => {
+  const dir = await project()
+  await writeModule(dir, 'feature')
+  const { file, text } = await writeConfig(dir, 'saved', 'saved()')
+  await expect(editModule(dir, 'configure', 'notes', '{"label":"Notes"}'))
+    .rejects.toThrow('Pass {"label":"Notes"} to the constructor for @example/fixture-notes/notes.')
+  expect(await readFile(file, 'utf8')).toBe(text)
+})
+
+it('names every module a group would lose and leaves the config intact', async () => {
+  const dir = await project()
+  await writeModule(dir, 'feature')
+  const { file, text } = await writeConfig(dir, 'group', 'group({ notes: true })')
+  await expect(editModule(dir, 'remove', 'notes')).rejects.toThrow(
+    'Modules the proposed edit would disable: @example/fixture-notes/notes, @example/fixture-notes/links.',
+  )
+  expect(await readFile(file, 'utf8')).toBe(text)
+})
+
+it('removes a module and its unused import', async () => {
+  const dir = await project()
+  await writeModule(dir, 'feature')
+  const { file } = await writeConfig(dir, 'notes', 'notes()')
+  await expect(editModule(dir, 'remove', 'notes')).resolves.toEqual({ action: 'remove', module: '@example/fixture-notes/notes' })
+  expect(await readFile(file, 'utf8')).toBe(`import { defineConfig } from '@protobase/config'
+export default defineConfig({ modules: [] })
+`)
+})
+
+it('switches an ejected module to the local constructor and drops the package import', async () => {
+  const dir = await project()
+  await installModule(dir)
+  const { file } = await writeConfig(dir, 'notes as selected', 'selected({ label: "Saved" })', fixture.package)
+  const destination = path.join('modules', fixture.package, fixture.id)
+  await expect(editModule(dir, 'eject', 'notes')).resolves.toEqual({
+    action: 'eject', module: '@example/fixture-notes/notes', source: destination, version: fixture.version,
+  })
+  const text = await readFile(file, 'utf8')
+  expect(text).toContain('"./modules/@example/fixture-notes/notes/module"')
+  expect(text).not.toContain(`from '${fixture.package}'`)
+  const [selected] = await readSelection(dir)
+  expect(selected?.module.options).toEqual({ label: 'Saved' })
 })

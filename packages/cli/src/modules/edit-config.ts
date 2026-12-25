@@ -76,11 +76,13 @@ export const addModules = async (dir: string, targets: string[], input?: string)
   else editor.config.addPropertyAssignment({ name: 'modules', initializer: `[${calls.join(', ')}]` })
   for (const entry of imports) editor.insertImport(entry)
   const text = editor.source.getFullText()
-  const config = await validateConfig(dir, file, text)
-  const updated = new Map((config.appModules ?? []).map((module) => [moduleKey(module.manifest), module]))
-  if (updated.size !== active.size + keys.length || keys.some((key) => !updated.has(key))
-    || selected.some(({ module }) => !updated.has(moduleKey(module.manifest)) || !sameModule(module, updated.get(moduleKey(module.manifest))!))) throw manual()
-  await withConfigEdit(dir, file, before, () => replaceConfig(dir, file, before, text))
+  await withConfigEdit(dir, file, before, async () => {
+    const config = await validateConfig(dir, text)
+    const updated = new Map((config.appModules ?? []).map((module) => [moduleKey(module.manifest), module]))
+    if (updated.size !== active.size + keys.length || keys.some((key) => !updated.has(key))
+      || selected.some(({ module }) => !updated.has(moduleKey(module.manifest)) || !sameModule(module, updated.get(moduleKey(module.manifest))!))) throw manual()
+    await replaceConfig(dir, file, before, text)
+  })
   return { action: 'add' as const, modules: keys, ...(keys.length === 1 && { module: keys[0] }) }
 }
 
@@ -91,8 +93,6 @@ const desiredOptions = async (dir: string, module: AppModule, options: object) =
   if (typeof constructor !== 'function') return
   return (constructor(options) as AppModule).options
 }
-
-const isSameGroup = (entry: Selection, group: string) => entry.places.every((place) => place.startsWith(group))
 
 type EditResult = { action: Exclude<EditAction, 'add'>; module: string; source?: string; version?: string }
 
@@ -110,7 +110,6 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
   if (action === 'eject' && !packageRoot) throw new Error(`${key} is already local`)
   const match = places.length === 1 ? /modules\[(\d+)\](?:\[(\d+)\])?$/.exec(places[0]!) : null
   const grouped = match?.[2] !== undefined
-  const group = grouped ? places[0]!.slice(0, places[0]!.lastIndexOf('[') + 1) : ''
   const element = match ? editor.array?.getElements()[Number(match[1])] : undefined
   const constructor = element?.asKind(SyntaxKind.CallExpression)
   const arg = constructor?.getArguments()[0]
@@ -124,13 +123,16 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
     else sourceArg = value?.getText()
   }
   const call = `${entry.alias}(${sourceArg ?? (!constructor && Object.keys(module.options).length ? JSON.stringify(module.options) : '')})`
-  const manual = () => manualEdit(action, key, action === 'remove'
-    ? prop ? `Remove ${prop.getText()} from ${constructor!.getExpression().getText()}.`
+  const manual = (removed: string[] = []) => manualEdit(action, key, action === 'remove'
+    ? removed.length ? `Adjust the group options or replace the group with the individual module calls you want to keep.\nModules the proposed edit would disable: ${removed.join(', ')}.`
+      : prop ? `Remove ${prop.getText()} from ${constructor!.getExpression().getText()}.`
       : `Remove ${constructor?.getText() ?? `the call selecting ${key}`} from modules, or turn off its option in the group.`
     : action === 'configure'
       ? `Pass ${JSON.stringify(options)} to the constructor for ${key}.`
       : `Copy ${from} to ${destination}.\n${editor.textImport(entry)}\nReplace the module call or the group option value that selects it with ${call}.`)
   if (!safe || !constructor || !Node.isIdentifier(constructor.getExpression()) || constructor.getArguments().length > 1 || !editor.array || (grouped && !value)) throw manual()
+  const replacedCall = prop ? valueCall : constructor
+  const cleanup = action !== 'configure' && replacedCall ? editor.forgetImport(replacedCall) : undefined
   if (prop) {
     if (action === 'remove') prop.remove()
     else if (action === 'configure' && valueCall) {
@@ -140,21 +142,24 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
       else valueCall.addArgument(JSON.stringify(options))
     } else prop.setInitializer(action === 'eject' ? call : JSON.stringify(options))
   } else {
-    const cleanup = action === 'configure' ? undefined : editor.forgetImport(constructor)
     if (action === 'remove') editor.array.removeElement(element!)
     if (action === 'configure') {
       if (arg) arg.replaceWithText(JSON.stringify(options))
       else constructor.addArgument(JSON.stringify(options))
     }
     if (action === 'eject') constructor.replaceWithText(`${entry.alias}(${sourceArg ?? ''})`)
-    cleanup?.()
   }
+  cleanup?.()
   if (action === 'eject') editor.insertImport(entry)
   const text = editor.source.getFullText()
 
   const checkSelection = async (after: Selection[]) => {
     const updated = new Map(after.map((choice) => [selectionKey(choice), choice.module]))
     const replacement = updated.get(key)
+    if (action === 'remove') {
+      const removed = selected.map(selectionKey).filter((id) => !updated.has(id))
+      if (removed.some((id) => id !== key)) throw manual(removed)
+    }
     if (action === 'remove' ? replacement : !replacement) throw manual()
     const old = new Set(selected.map(selectionKey))
     if (after.some((entry) => !old.has(selectionKey(entry)))) throw manual()
@@ -162,25 +167,28 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
       const id = selectionKey(original)
       if (id === key) continue
       const next = updated.get(id)
-      if (next ? !sameModule(original.module, next) : !(action === 'remove' && grouped && isSameGroup(original, group))) throw manual()
+      if (!next || !sameModule(original.module, next)) throw manual()
     }
     if (action === 'configure' && (replacement!.entry !== module.entry
-      || (grouped && !isDeepStrictEqual(replacement!.options, await desiredOptions(dir, module, options!))))) throw manual()
+      || !isDeepStrictEqual(replacement!.options, await desiredOptions(dir, module, options!)))) throw manual()
     if (action === 'eject' && (await realpath(moduleFolder(replacement!)) !== await realpath(destination)
       || replacement!.manifest.version !== manifest.version || !isDeepStrictEqual(module.options, replacement!.options)
       || !isDeepStrictEqual(module.invalidOptions, replacement!.invalidOptions))) throw manual()
   }
 
   if (action !== 'eject') {
-    const config = await validateConfig(dir, file, text)
-    await checkSelection(config.moduleSelections ?? [])
-    await withConfigEdit(dir, file, before, () => replaceConfig(dir, file, before, text))
+    await withConfigEdit(dir, file, before, async () => {
+      if (action === 'remove') await checkSelection(await readSelection(dir, file, text))
+      const config = await validateConfig(dir, text)
+      await checkSelection(config.moduleSelections ?? [])
+      await replaceConfig(dir, file, before, text)
+    })
     return { action, module: key }
   }
   if (existsSync(destination)) throw new Error(`${destination} already exists. Import that copy or move it before ejecting again.`)
   const standalone = await realpath(from) === packageRoot
   return withConfigEdit(dir, file, before, () => withModuleCopy(dir, from, destination, standalone, async () => {
-    const config = await validateConfig(dir, file, text, true)
+    const config = await validateConfig(dir, text, true)
     await checkSelection(config.moduleSelections ?? [])
     await replaceConfig(dir, file, before, text)
     return { action, module: key, source: path.relative(dir, destination), version: manifest.version }

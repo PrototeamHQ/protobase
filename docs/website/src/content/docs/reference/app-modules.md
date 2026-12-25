@@ -43,7 +43,7 @@ protobase module remove @example/tools/bookmarks
 
 Install module packages with your package manager before running `add`. If a selection has missing or incompatible requirements, the command lists them together and leaves the config unchanged. To enable modules that depend on each other, pass all their IDs to a single `add` command. Use the config file to pass different options to each of those constructors.
 
-`options` reads package metadata from the install or registry. `list` shows enabled modules, including members returned by groups, and modules available from installed packages. `configure` replaces the options object. The editor handles direct `export default defineConfig({ ... })` with a literal `modules` array. For other forms it prints the edit to make.
+`options` reads package metadata from the install or registry. `list` shows enabled modules, including members returned by groups, and modules available from installed packages. `configure` replaces the options object and checks the resulting module options. The editor handles direct `export default defineConfig({ ... })` with a literal `modules` array. If the editor cannot make the requested change, it prints the edit to make.
 
 `eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name.
 
@@ -51,7 +51,7 @@ Install module packages with your package manager before running `add`. If a sel
 
 Copy the module's source folder into your app and import the constructor from the local folder. Keep its package, ID and version so the app recognizes the installed schema and numbered steps. You can make this change while a dependency is missing, then edit the copy's requirement and the code that uses it. When a group accepts a configured module, pass the local constructor's result in the group's option.
 
-To disable a module, remove its constructor from `modules`, or switch it off in the group. That keeps its tables, migration files and initialization record. To drop its tables after the updated app has stopped using them, write an explicit migration with `protobase migration --custom drop_bookmarks --forget-module @example/tools/bookmarks`, fill in the SQL and apply it in a later update. The numbered migrations remain in history. If you select a forgotten module again, `protobase migration` records a new installation after the drop.
+To disable a module, run `module remove`, remove its constructor from `modules`, or switch it off in the group. If a CLI removal would also disable other modules, the command lists every affected module and leaves the config unchanged for you to edit. Disabling a module keeps its tables, migration files and initialization record. To drop its tables after the updated app has stopped using them, write an explicit migration with `protobase migration --custom drop_bookmarks --forget-module @example/tools/bookmarks`, fill in the SQL and apply it in a later update. The numbered migrations remain in history. If you select a forgotten module again, `protobase migration` records a new installation after the drop.
 
 If that command reports an unfinished draft, save any SQL you added, delete the named migration and its `.after.sql` companion if present, and run the command again.
 
