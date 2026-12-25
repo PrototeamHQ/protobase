@@ -1,13 +1,26 @@
 // `@protobase/config`: `defineConfig` and the types of `protobase.config.ts`, and nothing that runs besides it, so
 // reading a config loads no more than this module and the config itself.
 import type { JobDeclaration } from '@protobase/server'
-import type { ConfigEnv, ConfigFunction, ProtobaseConfig } from './config'
+import type { ConfigEnv, ConfigSettings } from './config'
+import type { ModuleSelection } from './modules'
 
 export type { ModuleOptionIssue } from './module-options'
 export { defineModule } from './modules'
 export type { AppModule, ModuleManifest, ModuleRequirement, ModuleSelection, ModuleSetup } from './modules'
 
-export type { AuthConfig, ConfigCommand, ConfigEnv, ConfigFunction, ConfigInput, FilesConfig, ProtobaseConfig } from './config'
+export type { AuthConfig, ConfigCommand, ConfigEnv, FilesConfig } from './config'
+
+/** What protobase.config.ts describes. */
+export type ProtobaseConfig = ConfigSettings & {
+  /** Modules to enable, each configured with its typed constructor, or returned by a group. */
+  modules?: readonly ModuleSelection[]
+}
+
+/** A config that reads the environment and knows which command is running. */
+export type ConfigFunction = (configEnv: ConfigEnv) => ProtobaseConfig | Promise<ProtobaseConfig>
+
+/** A project's config as a value or a function that returns it. */
+export type ConfigInput = ProtobaseConfig | ConfigFunction
 
 // The config with its jobs as written, so `typeof config` names each job and its arguments (`EnqueueJob`, `JobPayload`).
 type WithJobs<Jobs> = Omit<ProtobaseConfig, 'jobs'> & { jobs?: Jobs }

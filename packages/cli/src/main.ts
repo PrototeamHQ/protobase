@@ -66,7 +66,7 @@ let leaveDatabase = () => undefined as void
 // database.
 program.hook('preAction', async (_program, command) => {
   const name = topCommand(command).name()
-  if (['doctor', 'migration', 'migrate'].includes(name)) {
+  if (['doctor', 'migration', 'migrate'].includes(name) && !command.opts().withoutDatabase) {
     const [{ loadModulesForCommand }, { resolveExtensions }] = await Promise.all([import('./modules/preflight'), import('./project/extensions')])
     const config = await loadModulesForCommand(process.cwd(), 'tool', resolveExtensions(command.optsWithGlobals().extend ?? []))
     if (name === 'migrate' || name === 'migration') {
@@ -125,8 +125,8 @@ program
   .option('--json', 'report command errors as JSON')
   .option('--without-database', 'check only what the config and the migrations tell, listing the checks skipped')
   .action(async (connection: string | undefined, opts) => {
-    loadNearestEnvFile(process.cwd())
     if (opts.withoutDatabase) {
+      loadNearestEnvFile(process.cwd())
       if (connection || opts.env) throw new Error('Pass a connection string or --env, or --without-database, not both')
       const { runDoctorWithoutDatabase } = await import('./doctor/run-without-database')
       const { errors } = await runDoctorWithoutDatabase({ configDir: path.resolve(opts.config), projectDir: process.cwd() }, out)
@@ -158,17 +158,13 @@ program
   .option('--source-maps', 'end each script with a //# debugId= comment and write its source map, carrying the same id, beside it', false)
   .option('--strict', 'fail on what it otherwise warns of in the pages, such as a name a nearer record shadows', false)
   .action(async (opts) => {
-    const [{ buildDeployBundle }, { manifestFile }, { resolveExtensions }, { writeProjectTypes }, { readSigningKey }] = await Promise.all([
+    const [{ buildDeployBundle }, { manifestFile }, { resolveExtensions }, { readSigningKey }] = await Promise.all([
       import('./build/deploy-bundle'),
       import('./bundle/manifest'),
       import('./project/extensions'),
-      import('./project/project-types'),
       import('@protobase/server/mobile-release'),
     ])
     const extensions = resolveExtensions(opts.extend)
-    const { buildSourceConfig } = await import('./build/config-bundle')
-    const config = await buildSourceConfig(process.cwd(), extensions)
-    await writeProjectTypes(process.cwd(), config.appModules)
     const onWarning = (message: string) => process.stderr.write(`warning: ${message}\n`)
     const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env) })
     const packages = manifest.nodeModules ? `, ${manifest.nodeModules}/` : ''

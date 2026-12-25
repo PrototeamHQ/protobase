@@ -1,4 +1,4 @@
-import type { ProtobaseConfig } from './config'
+import type { ConfigSettings } from './config'
 import { describeModuleOptions, type ModuleOptionIssue } from './module-options'
 
 /** A dependency and the reason it is needed. A binding can satisfy it with a resource declared in the app. */
@@ -28,7 +28,7 @@ export type ModuleManifest = {
 
 /** The optional settings and option-dependent code a module contributes. */
 export type ModuleSetup<Resources extends Record<string, unknown> = Record<string, unknown>> = {
-  config?: Omit<ProtobaseConfig, 'modules'>
+  config?: ConfigSettings
   /** Additional exports for the module's config folder, such as a resource built from an option. */
   resources?: () => Resources | Promise<Resources>
   /** Render a source SQL step with this installation's options. A step's rendered SQL is immutable once recorded. */

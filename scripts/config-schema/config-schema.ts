@@ -8,19 +8,19 @@ const configTypes = path.join(root, 'packages/config/src/config.ts')
 /** Where the schema is published: in @protobase/config, beside the types it is made from. */
 export const schemaFile = path.join(root, 'packages/config/schema.json')
 
-/** The JSON Schema of protobase.config.json, made from `ProtobaseConfig` of @protobase/config. */
+/** The JSON Schema of protobase.config.json, made from the project's plain settings. */
 export const configSchema = () => {
   const { config } = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
   const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root)
   const program = ts.createProgram([configTypes], options)
   const checker = program.getTypeChecker()
   const exported = checker.getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(configTypes)!)!)
-  const symbol = exported.find((entry) => entry.name === 'ProtobaseConfig')
-  if (!symbol) throw new Error(`${configTypes} exports no ProtobaseConfig`)
+  const symbol = exported.find((entry) => entry.name === 'ConfigSettings')
+  if (!symbol) throw new Error(`${configTypes} exports no ConfigSettings`)
   const { schemaOf, definitions } = schemaWriter(program)
   const ref = schemaOf(checker.getDeclaredTypeOfSymbol(symbol))!.$ref as string
-  const { ProtobaseConfig: top, ...rest } = definitions
-  if (ref !== '#/definitions/ProtobaseConfig' || !top) throw new Error(`ProtobaseConfig became ${ref}`)
+  const { ConfigSettings: top, ...rest } = definitions
+  if (ref !== '#/definitions/ConfigSettings' || !top) throw new Error(`ConfigSettings became ${ref}`)
   const properties = top.properties as Record<string, Schema>
   return {
     $schema: 'http://json-schema.org/draft-07/schema#',

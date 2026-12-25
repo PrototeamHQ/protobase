@@ -4,6 +4,7 @@ import { moduleFolder } from '../modules/source'
 import { loadSourceConfig } from '../config/source-config'
 import { cliPackages } from '../dev/server-package'
 import { cliProtobaseIds, provideCliModules } from '../project/cli-modules'
+import { writeProjectTypes } from '../project/project-types'
 import { importProjectFiles } from '../project/import-project-file'
 import { hostModuleIds } from '../serve/host-module-ids'
 import { extensionImports, type Extension } from '../project/extensions'
@@ -95,6 +96,7 @@ export const buildSourceConfig = async (projectDir: string, extensions: Extensio
 
 export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions = [] }: ConfigBundleInput, source?: Awaited<ReturnType<typeof buildSourceConfig>>) => {
   const config = source ?? await buildSourceConfig(projectDir, extensions)
+  await writeProjectTypes(projectDir, config.appModules)
   const file = path.join(projectDir, 'protobase-bundle-entry.js')
   const native = new Map<string, NativeImport>()
   // The packages the config names, which the serve runtime loads by name: a server plugin given by its path is loaded from there
