@@ -6,7 +6,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { sql } from 'kysely'
 import config from './app/protobase.config'
-import { captureSchemaSql, createUser, jobsSchemaSql, neededModules, relaySchemaSql, statusSchemaSql } from '@protobase/server'
+import { captureSchemaSql, createUser, jobsSchemaSql, neededModules, notificationsSchemaSql, relaySchemaSql, statusSchemaSql } from '@protobase/server'
 import { createAuth, storeNames } from '@protobase/server/internal'
 import { run } from '../../packages/cli/tests/support/auth-project'
 import { recordModules } from '../../packages/cli/tests/support/recorded-modules'
@@ -35,6 +35,7 @@ create table rooms (id integer generated always as identity primary key, member_
 create index on rooms (id) where member_ids is null;
 create table posts (id integer generated always as identity primary key, room_id integer not null references rooms, body text not null);
 create index on posts (room_id);
+create table presences (user_id text primary key, status text not null, since timestamptz not null);
 `
 
 const freePort = () =>
@@ -91,16 +92,18 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     // The app has organizations off, so its store holds none, as one where they were never on: the template's default
     // organization would pin it to one (`pinnedOrganization`).
     await database.exec('delete from organization')
-    const auth = createAuth({ database: { dialect: database.dialect, type: 'postgres', schemaName: 'public' }, baseURL: 'http://localhost', secret, roles: ['admin'], mailer: false })
+    const auth = createAuth({ database: { dialect: database.dialect, type: 'postgres', schemaName: 'public' }, baseURL: 'http://localhost', secret, roles: ['admin', 'customer'], people: ['admin'], mailer: false })
     user = String((await createUser(auth, { email: 'dev@example.com', name: 'dev', password, role: 'admin' })).id)
     const second = String((await createUser(auth, { email: 'second@example.com', name: 'Second', password, role: 'admin' })).id)
     third = String((await createUser(auth, { email: 'third@example.com', name: 'Third', password, role: 'admin' })).id)
+    await createUser(auth, { email: 'customer@example.com', name: 'Customer', password, role: 'customer' })
     const models = Object.values(resources).map((entry) => entry.toModel())
     await database.exec(jobsSchemaSql())
     await database.exec(tables)
     await database.exec(captureSchemaSql(models))
     await database.exec(relaySchemaSql(auth, channels, models))
     await database.exec(statusSchemaSql({}, auth))
+    await database.exec(notificationsSchemaSql({}, auth))
     await database.exec(`insert into conversations (title) values ('general'); insert into conversation_members (conversation_id, user_id) values (1, '${user}');`)
 
     await sql`insert into rooms (member_ids) values (null), (${JSON.stringify([user, second])}::jsonb), (${JSON.stringify([user])}::jsonb)`.execute(database.db)
@@ -115,7 +118,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     for (const file of await readdir(migrations)) await database.exec(await readFile(path.join(migrations, file), 'utf8'))
     // The jobs schema, change capture and relay made above, as a migration of the app would record them, with the
     // store's names its config's auth gives.
-    await recordModules(database.db, neededModules({ models, views: [], jobs: [], signIn: true, authStore: storeNames(auth), status: {}, realtime: { relay: { channels } } }))
+    await recordModules(database.db, neededModules({ models, views: [], jobs: [], signIn: true, authStore: storeNames(auth), status: {}, notifications: {}, realtime: config.realtime }))
     const port = await devOnFreePort(projectDir, env, (started) => (dev = started))
     base = `http://localhost:${port}`
   })
@@ -139,6 +142,16 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     return { ...headers, cookie, authorization: `Bearer ${token}` }
   }
 
+  // The stories use the same signed-in users across tests without spending fresh sign-ins at the same address.
+  const sessions = new Map<string, ReturnType<typeof signIn>>()
+  const signedInAs = (email: string) => {
+    const current = sessions.get(email)
+    if (current) return current
+    const signedIn = signIn(email)
+    sessions.set(email, signedIn)
+    return signedIn
+  }
+
   const connect = async (signedHeaders: Awaited<ReturnType<typeof signIn>>) => {
     const answer = await fetch(`${base}/api/relay/ticket`, { method: 'POST', headers: signedHeaders, body: '{}' })
     expect(answer.status).toBe(200)
@@ -154,7 +167,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
   }
 
   it("delivers the change notice of a member's message to their socket on the relay", async () => {
-    const signedHeaders = await signIn('dev@example.com')
+    const signedHeaders = await signedInAs('dev@example.com')
     const { socket, frames } = await connect(signedHeaders)
     socket.send(JSON.stringify(['1', '1', 'conversations/1', 'phx_join', {}]))
     await vi.waitFor(() => expect(frames.find((frame) => frame[1] === '1')?.[4]).toMatchObject({ status: 'ok' }))
@@ -166,10 +179,48 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     socket.close()
   })
 
+  it('keeps staff chat and presence from a customer while delivering the customer’s own notification', async () => {
+    const staffHeaders = await signedInAs('dev@example.com')
+    const customerHeaders = await signedInAs('customer@example.com')
+    const staff = await connect(staffHeaders)
+    const customer = await connect(customerHeaders)
+    const directory = await fetch(`${base}/api/auth/organization/people`, { headers: customerHeaders })
+    expect(directory.status).toBe(403)
+
+    const canJoin = async ({ socket, frames }: Awaited<ReturnType<typeof connect>>, channel: string, ref: string, status: 'ok' | 'error') => {
+      socket.send(JSON.stringify([ref, ref, channel, 'phx_join', {}]))
+      await vi.waitFor(() => expect(frames.find((frame) => frame[1] === ref)?.[4]).toMatchObject({ status }))
+    }
+    await canJoin(staff, 'rooms/1', '1', 'ok')
+    await canJoin(customer, 'rooms/1', '1', 'error')
+    await canJoin(customer, 'people/chat', '2', 'error')
+    await vi.waitFor(async () => {
+      const { rows } = await sql<{ status: string }>`select status from presences where user_id = ${user}`.execute(database.db)
+      expect(rows[0]?.status).toBe('online')
+    }, { timeout: 15_000, interval: 100 })
+    const privatePresence = await fetch(`${base}/api/v1/presences`, { headers: customerHeaders })
+    expect([403, 404]).toContain(privatePresence.status)
+
+    const status = await fetch(`${base}/api/status`, { method: 'PUT', headers: staffHeaders, body: JSON.stringify({ availability: 'busy', text: 'Working', clearsAt: null }) })
+    expect(status.status).toBe(200)
+    const statuses = await fetch(`${base}/api/status/people?${new URLSearchParams({ id: user })}`, { headers: customerHeaders })
+    expect(statuses.status).toBe(200)
+    expect(await statuses.json()).toEqual({ statuses: [] })
+
+    const notify = await fetch(`${base}/api/functions/notify`, { method: 'POST', headers: customerHeaders, body: '{}' })
+    expect(notify.status).toBe(204)
+    await vi.waitFor(async () => {
+      const history = await fetch(`${base}/api/notifications/history`, { headers: customerHeaders })
+      expect(history.status).toBe(200)
+      expect(await history.text()).toContain('Your order is ready')
+    }, { timeout: 15_000, interval: 100 })
+    expect(customer.frames.some(([, , , event]) => event === 'presence_changed')).toBe(false)
+  })
+
   it('delivers app-wide and direct messages, keeps private rooms private and withdraws a banned socket', async () => {
-    const firstHeaders = await signIn('dev@example.com')
-    const secondHeaders = await signIn('second@example.com')
-    const thirdHeaders = await signIn('third@example.com')
+    const firstHeaders = await signedInAs('dev@example.com')
+    const secondHeaders = await signedInAs('second@example.com')
+    const thirdHeaders = await signedInAs('third@example.com')
     const first = await connect(firstHeaders)
     const second = await connect(secondHeaders)
     const thirdSocket = await connect(thirdHeaders)
@@ -226,7 +277,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     expect([401, 403]).toContain(ticket.status)
 
     const roleLost = new Promise((resolve) => second.socket.once('close', resolve))
-    await sql`update "user" set role = 'unassigned' where id = (select id from "user" where email = 'second@example.com')`.execute(database.db)
+    await sql`update "user" set role = 'customer' where id = (select id from "user" where email = 'second@example.com')`.execute(database.db)
     const afterRoleLoss = await post(firstHeaders, 1, 'After losing a role')
     await hears(first, afterRoleLoss)
     await roleLost

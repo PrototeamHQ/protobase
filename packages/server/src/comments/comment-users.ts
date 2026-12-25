@@ -24,15 +24,12 @@ type UserRow = { id: string; name?: string | null; email?: string | null; banned
 /** The users of a Better Auth instance, read through its adapters only (see `better-auth/users.ts`). */
 export const betterAuthCommentUsers = (auth: AdminAuth): CommentUsers => ({
   names: betterAuthActorNames(auth),
-  roles: async (user) => {
-    if (auth.appPeople && !(await auth.appPeople.has(user.id))) return []
-    return betterAuthOwnerRoles(auth)(user)
-  },
+  roles: betterAuthOwnerRoles(auth),
   // Only users with a name and no standing ban count towards `limit`, so it is asked of Postgres with them: a ban stands
   // while it has no end or its end is still to come.
   search: async (query, limit) => {
-    if (auth.appPeople) {
-      const people = await auth.appPeople.list({ q: query, limit, named: true })
+    if (await auth.appPeople?.available()) {
+      const people = await auth.appPeople!.list({ q: query, limit, named: true })
       return people.flatMap(({ id, name }) => name ? [{ id, name }] : [])
     }
     const store = storeSqlOf((await auth.$context) as unknown as AuthContext)
@@ -46,7 +43,7 @@ export const betterAuthCommentUsers = (auth: AdminAuth): CommentUsers => ({
     return rows.map((user) => ({ id: String(user.id), name: user.name }))
   },
   email: async (id) => {
-    if (auth.appPeople) return auth.appPeople.email(id)
+    if (await auth.appPeople?.available()) return auth.appPeople!.email(id)
     const { internalAdapter } = (await auth.$context) as unknown as AuthContext
     const user = (await internalAdapter.findUserById(id)) as UserRow | null
     return user && !bannedNow(user, new Date()) && user.email ? user.email : undefined

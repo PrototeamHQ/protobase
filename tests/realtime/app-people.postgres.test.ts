@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveNames } from '../../packages/server/src/better-auth/names/resolve-names'
-import { appPeople } from '../../packages/server/src/better-auth/organizations/app-people'
+import { activeAccountIds, appPeople } from '../../packages/server/src/better-auth/organizations/app-people'
 import { keptNames, pinnedOrganization } from '../../packages/server/src/better-auth/organizations/kept-organizations'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 
@@ -28,10 +28,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Pos
     } })
     const kept = keptNames(names)
     const pin = { id: 'kept', name: 'Kept', slug: 'kept' }
-    const people = appPeople({
-      names, kept, roles: ['reader'], db: () => database.db,
-      pinned: () => pinnedOrganization(database.db, kept, { default: pin, tenant: pin.id }),
-    })
+    const options = { names, kept, db: () => database.db, pinned: () => pinnedOrganization(database.db, kept, { default: pin, tenant: pin.id }) }
+    const people = appPeople({ ...options, roles: ['reader'] })
+    const pinnedOnly = appPeople(options)
+    expect(await pinnedOnly.available()).toBe(false)
+    expect(await pinnedOnly.eligible(['a', 'b', 'd'])).toEqual([])
 
     expect(await people.eligible(['a', 'b', 'c', 'd', 'e', 'f', 'missing'])).toEqual(['a', 'b'])
     expect((await people.list({ after: 'a', limit: 1 })).map(({ id }) => id)).toEqual(['b'])
@@ -42,7 +43,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Pos
       insert into accounts.organization values ('kept'), ('other');
       insert into accounts.members values ('other', 'a'), ('kept', 'b'), ('kept', 'c'), ('kept', 'd');
     `)
+    expect((await activeAccountIds(options)(['a', 'b', 'c', 'd', 'e', 'f', 'missing'])).sort()).toEqual(['a', 'b', 'd', 'e', 'f'])
     expect(await people.scope()).toBe('kept')
+    expect(await pinnedOnly.available()).toBe(true)
+    expect((await pinnedOnly.eligible(['a', 'b', 'c', 'd'])).sort()).toEqual(['b', 'd'])
     expect(await people.eligible(['a', 'b', 'c', 'd'])).toEqual(['b', 'd'])
     expect(await people.list({}, 'a')).toEqual([])
     expect((await people.list({ ids: ['b', 'd', 'a'] }, 'b')).map(({ id }) => id)).toEqual(['b', 'd'])

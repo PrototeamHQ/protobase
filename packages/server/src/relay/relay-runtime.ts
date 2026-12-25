@@ -59,7 +59,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     const reached = await organizationAudience(trx, models, organizations, batch)
     const left = organizations ? await departuresOf(trx, organizationsNoticed(models, batch)) : new Map<string, string[]>()
     const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, batch))
-    if (audience) {
+    if (await audience?.available() && audience) {
       const pending: RelayCommand[] = []
       const flush = async (commands: readonly RelayCommand[]) => {
         if (commands.length === 0) return
@@ -96,7 +96,8 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     return presenceRoutes({
       key,
       record: async (report) => {
-        await write(report)
+        const allowed = audience && await audience.available() && new Set(await audience.eligible(report.changes.map(({ user }) => user)))
+        await write(allowed ? { ...report, changes: report.changes.filter(({ user }) => allowed.has(user)) } : report)
         runningJobs()?.wake(dispatchJobName)
       },
     })
@@ -114,12 +115,12 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
 
   // Tells these people's pages on `people` that their access or rings changed, through the relay's ordered sends.
   const tellPeople = async (db: Db, userIds: readonly string[], event: PeopleEvent) =>
-    jobs.queue(db, peopleCommands(crypto.randomUUID(), audience ? await audience.eligible(userIds, db) : userIds, event))
+    jobs.queue(db, peopleCommands(crypto.randomUUID(), audience && await audience.available() ? await audience.eligible(userIds, db) : userIds, event))
 
   // Tells the pages on a record's channel its calls changed, through the relay's ordered sends, for a record of `resources`.
   const announceCalls = { resources: new Set(callResources), announce: async (db: Db, record: { resource: string; key: string }) => {
     const commands = callsCommands(models, crypto.randomUUID(), record)
-    const allowed = await audience?.scopedChannels(db, commands.map(({ channel }) => channel))
+    const allowed = audience && await audience.available() ? await audience.scopedChannels(db, commands.map(({ channel }) => channel)) : undefined
     await jobs.queue(db, allowed ? commands.filter(({ channel }) => allowed.has(channel)) : commands)
   } }
 

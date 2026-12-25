@@ -18,11 +18,14 @@ export const notBanned = (banned: RawBuilder<unknown>, expires: RawBuilder<unkno
 export const hasAppRole = (role: RawBuilder<unknown>, roles: RawBuilder<unknown>) =>
   sql`${roleNames(sql`coalesce(${role}, '')`)} && ${roles}::text[]`
 
-type Input = {
+type AccountsInput = {
   names: ResolvedNames
-  roles: readonly string[]
   uuidIds?: boolean
   db: () => Kysely<any>
+}
+
+type Input = AccountsInput & {
+  roles?: readonly string[] | undefined
   tenant?: TenantValue | undefined
   kept?: ResolvedNames | undefined
   pinned?: PinRead | undefined
@@ -30,28 +33,47 @@ type Input = {
 
 const column = (alias: string, name: string) => sql.id(alias, name)
 
-/** The people of an app with organizations off, as its auth store resolves them. */
-export const appPeople = ({ names, roles, uuidIds, db, tenant, kept, pinned }: Input) => {
+const accountRows = ({ names, uuidIds, db }: AccountsInput) => {
   const users = names.table('user')
-  const { name, image, role, banned, ban_expires, email } = users.columns
-  const member = kept?.tables.member
-  const readDb = (trx?: Kysely<any>) => trx ? withoutAppPlugins(trx, "the app's people are resolved from its auth store") : db()
+  const { banned, ban_expires } = users.columns
   const acceptsId = uuidIds ? (id: string) => mayBeId({ advanced: { database: { generateId: 'uuid' } } }, id) : (_id: string) => true
+  const readDb = (trx?: Kysely<any>) => trx ? withoutAppPlugins(trx, "the app's people are resolved from its auth store") : db()
+  const active = (alias: string) => notBanned(column(alias, banned.name), column(alias, ban_expires.name))
+  const idsWhere = (predicate: (alias: string) => RawBuilder<unknown> | Promise<RawBuilder<unknown>>) => async (ids: readonly string[], trx?: Kysely<any>) => {
+    const keys = ids.filter(acceptsId)
+    if (keys.length === 0) return []
+    const { rows } = await sql<{ id: string }>`select u.id::text as id from ${users} u where u.id = any(${keys}) and ${await predicate('u')}`.execute(readDb(trx))
+    return rows.map(({ id }) => id)
+  }
+  return { users, acceptsId, readDb, active, idsWhere }
+}
+
+/** Existing accounts with no standing ban, regardless of which roles the app chose for its directory. */
+export const activeAccountIds = (input: AccountsInput) => {
+  const { active, idsWhere } = accountRows(input)
+  return idsWhere(active)
+}
+
+/** The people of an app with organizations off, as its auth store resolves them. */
+export const appPeople = ({ roles, tenant, kept, pinned, ...accounts }: Input) => {
+  const { users, acceptsId, readDb, active, idsWhere } = accountRows(accounts)
+  const { name, image, role, email } = users.columns
+  const member = kept?.tables.member
   const scope = async () => (await pinned?.())?.id ?? tenant
+  const available = async () => roles !== undefined || Boolean(await pinned?.())
 
   const predicate = async (alias: string) => {
     const pin = await pinned?.()
-    const active = notBanned(column(alias, banned.name), column(alias, ban_expires.name))
     const grant = pin
       ? sql`exists (select from ${member!} m where ${column('m', member!.columns.organization_id!.name)} = ${pin.id}
           and ${column('m', member!.columns.user_id!.name)} = ${column(alias, 'id')})`
-      : hasAppRole(column(alias, role.name), sql.val(roles))
-    return sql`${active} and ${grant}`
+      : roles ? hasAppRole(column(alias, role.name), sql.val(roles)) : sql`false`
+    return sql`${active(alias)} and ${grant}`
   }
 
   // Queries such as status lists already have a user id to check.
   const includes = async (id: RawBuilder<unknown>) =>
-    sql`exists (select from ${users} p where p.id = ${id} and ${await predicate('p')})`
+    sql<boolean>`exists (select from ${users} p where p.id = ${id} and ${await predicate('p')})`
 
   const list = async ({ q = '', after, ids, limit = 50, named = false }: PeoplePage = {}, viewer?: string, trx?: Kysely<any>) => {
     const keys = ids?.filter(acceptsId)
@@ -68,30 +90,23 @@ export const appPeople = ({ names, roles, uuidIds, db, tenant, kept, pinned }: I
     return rows
   }
 
-  const eligible = async (ids: readonly string[], trx?: Kysely<any>) => {
-    const keys = ids.filter(acceptsId)
-    if (keys.length === 0) return []
-    const allowed = await predicate('u')
-    const { rows } = await sql<{ id: string }>`select u.id::text as id from ${users} u where u.id = any(${keys}) and ${allowed}`.execute(readDb(trx))
-    return rows.map(({ id }) => id)
-  }
-
   return {
     scope,
+    available,
     acceptsId,
     includes,
     list,
-    eligible,
+    eligible: idsWhere(predicate),
     has: async (id: string) => {
       if (!acceptsId(id)) return false
       const allowed = await includes(sql.val(id))
-      const { rows } = await sql<{ allowed: boolean }>`select ${allowed} as allowed`.execute(db())
+      const { rows } = await sql<{ allowed: boolean }>`select ${allowed} as allowed`.execute(readDb())
       return rows[0]!.allowed
     },
     email: async (id: string) => {
       if (!acceptsId(id)) return
       const allowed = await predicate('u')
-      const { rows } = await sql<{ email: string }>`select ${column('u', email.name)} as email from ${users} u where u.id = ${id} and ${allowed}`.execute(db())
+      const { rows } = await sql<{ email: string }>`select ${column('u', email.name)} as email from ${users} u where u.id = ${id} and ${allowed}`.execute(readDb())
       return rows[0]?.email
     },
   }
@@ -110,8 +125,12 @@ export type AppPeopleDirectory = {
 }
 
 /** The bounded reads exposed to app code. */
-export const appPeopleDirectory = ({ scope, eligible, list }: AppPeople): AppPeopleDirectory => ({
+const directory = ({ scope, eligible, list }: AppPeople): AppPeopleDirectory => ({
   scope,
   eligible: (ids) => eligible(ids),
   list: (options = {}) => list({ ...options, limit: Math.min(options.limit ?? 50, 250) }),
 })
+
+/** A directory is available only for declared roles or an actual pinned organization. */
+export const appPeopleDirectory = async (people: AppPeople | undefined): Promise<AppPeopleDirectory | undefined> =>
+  people && await people.available() ? directory(people) : undefined

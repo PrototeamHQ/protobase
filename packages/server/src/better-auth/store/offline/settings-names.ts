@@ -1,6 +1,7 @@
 import type { AuthSettings } from '../../auth-settings'
 import { modulesOf } from '../../names/modules-on'
 import { roleDefinitions } from '../../organizations/role-definitions'
+import { peopleRoles } from '../../organizations/people-options'
 import { organizationsEnabled } from '../../organizations/options'
 import { resolveNames } from '../../names/resolve-names'
 import { userTable } from '../../user-table'
@@ -12,14 +13,16 @@ import type { StoreNames } from '../store-names'
  * no database, URL or secret. `ownUserIds`: the app's hooks give new users their ids (`generateUserId` in
  * auth/hooks.ts), which the hooks then decide over `generateUserId: 'uuid'`.
  */
-export const settingsStoreNames = (settings: Pick<AuthSettings, 'roles' | 'schema' | 'tables' | 'users' | 'generateUserId' | 'organizations' | 'mcp' | 'openIdProvider' | 'personalAccessTokens' | 'personalMail' | 'signInProviders' | 'signInDevices'>, ownUserIds = false): StoreNames => {
+export const settingsStoreNames = (settings: Pick<AuthSettings, 'people' | 'roles' | 'schema' | 'tables' | 'users' | 'generateUserId' | 'organizations' | 'mcp' | 'openIdProvider' | 'personalAccessTokens' | 'personalMail' | 'signInProviders' | 'signInDevices'>, ownUserIds = false): StoreNames => {
   const schema = settings.schema ?? 'auth'
+  const organizations = organizationsEnabled(settings.organizations)
+  const audience = peopleRoles(settings.people, roleDefinitions(settings.roles, { organizations }).names)
   return {
     schema,
-    names: resolveNames({ schema, tables: settings.tables, modules: modulesOf({ ...settings, organizations: organizationsEnabled(settings.organizations) }) }),
+    names: resolveNames({ schema, tables: settings.tables, modules: modulesOf({ ...settings, organizations }) }),
     users: userTable(settings.users),
     uuidIds: !ownUserIds && settings.generateUserId === 'uuid',
-    appRoles: roleDefinitions(settings.roles).names,
-    ...(!organizationsEnabled(settings.organizations) && settings.organizations?.default && { pinnedId: settings.organizations.default.id }),
+    ...(audience && { peopleRoles: audience }),
+    ...(!organizations && settings.organizations?.default && { pinnedId: settings.organizations.default.id }),
   }
 }

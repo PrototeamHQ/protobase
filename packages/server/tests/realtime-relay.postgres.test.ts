@@ -172,7 +172,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
-    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, signInPerMinute: 100 })
+    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, signInPerMinute: 100, people: ['admin', 'user'] })
     await auth.$context
     for (const name of ['alice', 'bob', 'carol', 'dave'] as const) people[name] = String((await createUser(auth, { email: `${name}@example.com`, name, password })).id)
     await pg.exec(jobsSchemaSql())

@@ -76,6 +76,8 @@ export type SetupStatus = {
    * sets them.
    */
   organizations?: { create: 'admins' | 'everyone'; roles: RoleLabel[]; names?: { singular: string; plural: string }; createDescription?: string; invitationAppRoles?: string[]; sidebarInvite?: true }
+  /** The app offers a role-based or pinned people directory while organizations are off. */
+  peopleDirectory?: true
   anonymous?: boolean
   mcp?: { url: string }
   /** People may make personal access tokens for their scripts, on the account page. */

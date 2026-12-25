@@ -66,6 +66,8 @@ export type Deps = {
   settingsResources: ReadonlySet<string>
   /** The app's people while organizations are off. */
   appPeople?: import('./better-auth/organizations/app-people').AppPeople
+  /** The presence resource restricted to the app's people. */
+  peoplePresence?: string
   /** The names of user ids among an organization's members, for reader fields (`ReaderContext.memberNames`); none without organizations. */
   memberNames?: (organization: TenantValue, ids: readonly string[]) => Promise<Record<string, string>>
   /** Where reveals of sensitive fields are published. */

@@ -127,11 +127,11 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
   const tableId = (subscription: SubscriptionDefinition) => (subscription.name.startsWith('ui:') ? subscription.name.slice('ui:'.length) : undefined)
 
   // A try, kept on its row for a table subscription, whose URL reaches a private address only when the options allow it.
-  const people = deps.appPeople && appPeopleDirectory(deps.appPeople)
   const attempt = async (subscription: SubscriptionDefinition, event: SubscriptionEvent, db: ScopedDb, tried: number, signal: AbortSignal) => {
     const id = tableId(subscription)
     const started = performance.now()
     const allowPrivateAddresses = id === undefined || Boolean(table?.allowPrivateAddresses)
+    const people = await appPeopleDirectory(deps.appPeople)
     const result = await attemptDelivery(subscription, event, { db, functions, records, documents, channels, live, attempt: tried, signal, allowPrivateAddresses, ...(people && { people }) })
     if (id !== undefined) await table!.subscriptions.record(db, id, event, tried, result, performance.now() - started)
     return result

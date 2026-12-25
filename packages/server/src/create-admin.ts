@@ -1,4 +1,4 @@
-import { appPeopleDirectory } from './better-auth/organizations/app-people'
+import { checkPeople, peopleFeature } from './better-auth/organizations/people-options'
 import { Hono } from 'hono'
 import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
@@ -479,6 +479,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const scope = appScope({ organizations: Boolean(auth?.organizations), names: auth?.names, ...(auth && { pinned: auth.pinnedOrganization }) })
   const organizationScope = async () => (await scope()).tables
   const appPeople = auth?.appPeople
+  const verifyPeople = checkPeople(!auth?.organizations ? peopleFeature(ownViewModels, realtime?.relay?.channels, status, auth && calls) : undefined, appPeople)
   const statusTables: StatusTables | undefined = status && auth && {
     statuses: statusNames(status),
     ...(appPeople ? { people: appPeople } : { members: auth.names.table('member') }),
@@ -530,6 +531,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     writeChecks: [...(table?.checkUrl ? [subscriptionUrlCheck(table.checkUrl)] : []), ...(engine?.writeChecks ?? [])],
     audit: options.audit ?? consoleAuditQueue(),
     ...(appPeople && { appPeople }),
+    ...(appPeople && realtime?.relay?.presence && { peoplePresence: realtime.relay.presence.resource }),
     ...(auth?.organizations && { memberNames: betterAuthMemberNames(auth) }),
     report: options.onUnhandledError ?? ((error: unknown) => console.error(error)),
     accessOptions,
@@ -675,7 +677,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const channels = channelSender(registry, hubs.records.broadcasts)
   // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
   const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
-  const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }), ...(appPeople && { people: appPeopleDirectory(appPeople) }) }
+  const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }), ...(appPeople && { people: appPeople }) }
   const ownCalls = functionCalls(functionInput)
   app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret, spendTicket: async (id: string) => (await deps.limiter.take(`socket-ticket|${id}`, { window: socketTicketUseSeconds, max: 1 })) === 0 }), report }))
   // Tickets that open a function's socket as the page that asked, for a sandboxed frame that holds no credential
@@ -772,5 +774,5 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })
   // The requests held open waiting, as runners' claims are, answered at once as the process closes.
   const stopHolding = async () => void (await engine?.stop())
-  return Object.assign(app, { startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined, appPeople?.eligible)] : [])] })
+  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
 }

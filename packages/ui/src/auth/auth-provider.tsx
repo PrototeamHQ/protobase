@@ -81,6 +81,8 @@ export type AuthApi = {
   staffSignIn?: string
   /** When the app has organizations: who may create them, and the roles with their labels. */
   organizations?: NonNullable<SetupStatus['organizations']>
+  /** Whether the app offers its own people directory with organizations off. */
+  peopleDirectory?: true
   /** Ends a staff session: the browser is signed out, and the log notes the end. */
   stopStaffSession: () => Promise<void>
   signOut: () => Promise<void>
@@ -180,6 +182,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const staffSignIn = status?.staffSignIn
   const deviceLinks = Boolean(status?.deviceLinks)
   const organizations = status?.organizations
+  const peopleDirectory = status?.peopleDirectory
   // Whether visitors may browse without signing in; signing out then goes back to browsing.
   const anonymous = Boolean(status?.anonymous)
   const signInOptions = status?.signIn ?? noSignInOptions
@@ -308,6 +311,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       deviceLinks,
       staffSignIn,
       ...(organizations && { organizations }),
+      ...(peopleDirectory && { peopleDirectory }),
       markSignedOut,
       recheck,
       signInOptions,
@@ -375,7 +379,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       },
       push,
     }),
-    [push, state, cachedSession, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
+    [push, state, cachedSession, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, peopleDirectory, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
   )
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>
 }

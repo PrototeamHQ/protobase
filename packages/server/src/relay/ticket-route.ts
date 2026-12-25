@@ -85,7 +85,6 @@ export const ticketRoutes = ({ deps, options, models, organizations, audience, j
     if (session.anonymous) return { anonymous: true, session: `anonymous:${crypto.randomUUID()}` }
     const refused = () => forbidden('sign-in-session-required', 'A ticket is for someone signed in with a session of the app, a personal access token, or a visitor')
     if (session.client) throw refused()
-    if (audience && !(await audience.has(String(session.user.id)))) throw forbidden('not-in-people-audience', 'Your account cannot join the app relay')
     // Admitted with the token a moment ago; its revocation closes the socket, and its live tokens end at its expiry.
     if (session.accessToken) return { user: String(session.user.id), session: accessTokenSession(session.accessToken.id), liveOnly: true }
     const id = session.signIn?.session
@@ -104,11 +103,12 @@ export const ticketRoutes = ({ deps, options, models, organizations, audience, j
     const open: string[] = []
     for (const name of asked) open.push(await openChannel(name))
     const subject = await subjectOf(session)
+    const people = audience && await audience.available() ? audience : undefined
     const member = []
-    if ('user' in subject && !subject.liveOnly) {
+    if ('user' in subject && !subject.liveOnly && (!people || await people.has(subject.user))) {
       const listed = await memberships(deps.db, models, subject.user)
-      const allowed = audience ? await audience.scopedChannels(deps.db, listed) : listed
-      const shared = audience ? await audience.channels() : await organizationMemberships(deps.db, models, organizations, subject.user)
+      const allowed = people ? await people.scopedChannels(deps.db, listed) : listed
+      const shared = people ? await people.channels() : await organizationMemberships(deps.db, models, organizations, subject.user)
       member.push(peopleChannel, ...allowed, ...shared)
     }
     const channels = [...new Set([...member, ...open])]

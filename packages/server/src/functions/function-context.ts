@@ -1,4 +1,4 @@
-import type { AppPeopleDirectory } from '../better-auth/organizations/app-people'
+import { appPeopleDirectory, type AppPeople } from '../better-auth/organizations/app-people'
 import { scopedDb, type Db } from '@protobase/query'
 import { auditOrigin } from '../audit/origin'
 import { runInBackground } from '../background-work'
@@ -22,20 +22,23 @@ export type FunctionContextInput = {
   decryptField: FieldDecrypter
   personalMailer: (userId: string) => PersonalMail
   calls?: CallsService
-  people?: AppPeopleDirectory
+  people?: AppPeople
 }
 
 /** The context of a public function: it works in no organization, also once it asks for its caller. */
-export const publicContext = async (input: FunctionContextInput, name: string, caller: () => Promise<FunctionCaller>, acceptWebSocket: PublicFunctionContext['acceptWebSocket']): Promise<PublicFunctionContext> => ({
-  name,
-  db: scopedDb(input.db, (await input.scope()).tables, undefined),
-  channels: input.channels,
-  live: input.live,
-  caller,
-  acceptWebSocket,
-  calls: callsAccess(input.calls, caller),
-  ...(input.people && { people: input.people }),
-})
+export const publicContext = async (input: FunctionContextInput, name: string, caller: () => Promise<FunctionCaller>, acceptWebSocket: PublicFunctionContext['acceptWebSocket']): Promise<PublicFunctionContext> => {
+  const people = await appPeopleDirectory(input.people)
+  return {
+    name,
+    db: scopedDb(input.db, (await input.scope()).tables, undefined),
+    channels: input.channels,
+    live: input.live,
+    caller,
+    acceptWebSocket,
+    calls: callsAccess(input.calls, caller),
+    ...(people && { people }),
+  }
+}
 
 /**
  * The context of a protected function for `caller`, admitted by its gate: its `db` keeps to their organization, and its
@@ -45,6 +48,7 @@ export const protectedContext = async (input: FunctionContextInput, name: string
   const { user } = caller.session
   const reader = { function: name, actor: { id: user.id, roles: [...user.roles] }, origin: auditOrigin(headers) }
   const { tables, organizationOf } = await input.scope()
+  const people = await appPeopleDirectory(input.people)
   return {
     name,
     db: scopedDb(input.db, tables, organizationOf(caller.session)),
@@ -56,7 +60,7 @@ export const protectedContext = async (input: FunctionContextInput, name: string
     personalMail: ownMailbox(caller.session, input.personalMailer),
     acceptWebSocket,
     calls: callsAccess(input.calls, async () => caller),
-    ...(input.people && { people: input.people }),
+    ...(people && { people }),
   }
 }
 

@@ -57,7 +57,8 @@ import { resolvePersonalAccessTokens, type PersonalAccessTokensOptions } from '.
 import { personalAccessTokenPaths, personalAccessTokensPlugin } from './personal-access-tokens/token-plugin'
 import { keptNamesOf, pinOnce, type OrganizationsOff, type PinRead } from './organizations/kept-organizations'
 import { pinnedMembershipPlugin } from './organizations/pinned-membership'
-import { appPeople, type AppPeople } from './organizations/app-people'
+import { activeAccountIds, appPeople, type AppPeople } from './organizations/app-people'
+import { peopleRoles } from './organizations/people-options'
 import { appPeoplePlugin } from './organizations/people-endpoint'
 import { pinnedSessionHooks } from './organizations/pinned-sessions'
 import { plainStoreDb } from './store/store-db'
@@ -169,6 +170,8 @@ export type CreateAuthOptions = {
    * give members: `{ manager: { label: 'Manager', grants: ['sales'] }, sales: 'Sales' }`.
    */
   roles?: RolesInput
+  /** The auth roles who may use the app's people directory, presence and calls with organizations off. */
+  people?: readonly string[]
   /**
    * The role of a user created without one. Optional: when unset, and more than one role besides `admin` exists,
    * creating a user without a role is an error that asks for one. With exactly one other role, that role is the default.
@@ -786,6 +789,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   if (options.signUp && options.organizations) throw new Error('signUp is not available with organizations: their people join by invitation')
   const definitions = roleDefinitions(options.roles, { organizations: options.organizations !== undefined })
   const roles = definitions.names
+  const directoryRoles = peopleRoles(options.people, roles)
   if (options.defaultRole !== undefined && !roles.includes(options.defaultRole)) {
     throw new Error(`defaultRole "${options.defaultRole}" is not one of the roles: ${roles.join(', ')}`)
   }
@@ -850,10 +854,11 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const kept = options.organizationsOff && !options.organizations ? keptNamesOf(names) : undefined
   const pin = kept && pinOnce(plainStoreDb({ options }), kept, options.organizationsOff!)
   let peopleDb: ReturnType<typeof plainStoreDb> | undefined
-  const people = organizations ? undefined : appPeople({
-    names, roles: definitions.names, uuidIds: options.generateUserId === 'uuid', db: () => (peopleDb ??= plainStoreDb({ options })),
-    kept, pinned: pin, tenant: options.organizationsOff?.tenant,
-  })
+  const accounts = { names, uuidIds: options.generateUserId === 'uuid', db: () => (peopleDb ??= plainStoreDb({ options })) }
+  const couldPin = pin && options.organizationsOff?.default
+  const people = !organizations && (directoryRoles || couldPin) ? appPeople({
+    ...accounts, roles: directoryRoles, kept, pinned: pin, tenant: options.organizationsOff?.tenant,
+  }) : undefined
   const authOptions = betterAuthOptions(options, { ...plugins, limiter: createLimiter(() => plainStoreDb({ options })), names, ...(people && { appPeople: people }), ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
   // Better Auth merges the plugins' endpoints by key, so a clash would hide one of them without a word.
   assertNoEndpointKeyClashes(authOptions.plugins)
@@ -889,6 +894,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     roles,
     roleDefinitions: definitions,
     appPeople: people,
+    peopleRoles: directoryRoles,
+    activeAccountIds: activeAccountIds(accounts),
     organizations,
     /**
      * The organization everyone works in while organizations are off after being on, `undefined` while they are on or

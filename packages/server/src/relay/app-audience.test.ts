@@ -15,6 +15,7 @@ const db = {} as never
 const change = changeOf('rooms', 'create', { after: { id: 1, member_ids: null } })
 const peopleOf = (options: Partial<Pick<AppPeople, 'scope' | 'eligible' | 'has' | 'list'>> = {}) => ({
   scope: async () => undefined,
+  available: async () => true,
   eligible: async () => [],
   has: async () => true,
   list: async () => [],

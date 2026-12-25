@@ -14,7 +14,7 @@ import type { RelayModels } from './relay-models'
 const audiencePageSize = 250
 
 /** An app-wide audience and the record channels that opt in to reaching it. */
-export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'eligible' | 'has' | 'list'>, models: RelayModels, app: string, db: Db) => {
+export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' | 'eligible' | 'has' | 'list'>, models: RelayModels, app: string, db: Db) => {
   const resources = organizationResources(models)
   const scope = async () => {
     const tenant = await people.scope()
@@ -48,6 +48,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'eligible' | 
   }
 
   return {
+    available: people.available,
     has: people.has,
     eligible: people.eligible,
     scopedChannels,

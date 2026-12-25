@@ -1083,7 +1083,7 @@
       "additionalProperties": false
     },
     "status": {
-      "description": "People set their own status and see those they share an organization with (see `StatusOptions`); `{}` turns it on, and it needs organizations.",
+      "description": "People set and share their status (see `StatusOptions`). With organizations off, configure `auth.people` or keep a pinned organization.",
       "$ref": "#/definitions/StatusOptions"
     },
     "calls": {
@@ -1800,6 +1800,27 @@
         },
         "trustedOrigins": {
           "description": "Extra origins that may call the auth endpoints, such as the exact host of a dev tunnel. `baseURL` and `origins` are always trusted.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "people": {
+          "description": "The auth roles who may use the app's people directory, presence and calls with organizations off.",
           "anyOf": [
             {
               "type": "array",

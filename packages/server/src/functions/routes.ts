@@ -1,4 +1,4 @@
-import type { AppPeopleDirectory } from '../better-auth/organizations/app-people'
+import type { AppPeople } from '../better-auth/organizations/app-people'
 import { Hono, type ErrorHandler } from 'hono'
 import { cors } from 'hono/cors'
 import type { UpgradeWebSocket } from 'hono/ws'
@@ -58,7 +58,7 @@ export type FunctionRoutesInput = {
   spendTicket?: (id: string) => Promise<boolean>
   /** The app's calls, which functions admit members to; without them, `calls.join` rejects. */
   calls?: CallsService
-  people?: AppPeopleDirectory
+  people?: AppPeople
   report: (error: unknown) => void
 }
 

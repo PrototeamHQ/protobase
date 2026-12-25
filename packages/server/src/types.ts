@@ -148,6 +148,8 @@ export type DialogSource = { toModel(): DialogModel }
  */
 export type Admin = Hono<AdminEnv> & {
   jobs: JobDefinition[]
+  /** Verifies the configured people audience against the live pin, if a feature needs it. */
+  verifyPeople?: () => Promise<void>
   startRealtimePrune: (options?: { waitFirst?: boolean }) => RealtimePrune
   stopHolding: () => Promise<void>
   decryptField: FieldDecrypter

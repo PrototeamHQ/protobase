@@ -149,6 +149,15 @@ describe('betterAuthOptions', () => {
 })
 
 describe('createAuth', () => {
+  it('registers the app people endpoint only when the app opts in', async () => {
+    const off = createAuth({ ...base, roles: ['staff', 'customer'] })
+    const on = createAuth({ ...base, roles: ['staff', 'customer'], people: ['staff'] })
+    expect(off.appPeople).toBeUndefined()
+    expect(off.api).not.toHaveProperty('peopleEndpoint')
+    expect(on.api.peopleEndpoint.path).toBe('/organization/people')
+    await expect(on.appPeople!.available()).resolves.toBe(true)
+  })
+
   it('refuses a SAML provider with the id of a social provider', () => {
     const sso = { saml: [{ id: 'github', domains: ['example.com'], idp: { metadata: '<EntityDescriptor/>' } }] }
     expect(() => createAuth({ ...base, socialProviders: github, sso })).toThrow(/"github" is already the id of another sign-in provider/)

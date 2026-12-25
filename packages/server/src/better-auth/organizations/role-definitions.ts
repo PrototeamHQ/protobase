@@ -2,7 +2,7 @@
 export type RoleDefinition = string | { label: string; grants?: string[] }
 
 /** The roles of an app: names only, or each with its definition. */
-export type RolesInput = string[] | Record<string, RoleDefinition>
+export type RolesInput = readonly string[] | Record<string, RoleDefinition>
 
 export type RoleDefinitions = {
   /** `admin` first, then the others in the order given. */

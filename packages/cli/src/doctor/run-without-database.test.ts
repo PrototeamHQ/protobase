@@ -1,7 +1,10 @@
 import path from 'node:path'
+import type { ProtobaseConfig } from '@protobase/config'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mergeConfig } from '../config/merge-config'
 import type { Snapshot } from '../migration/snapshot/snapshot-file'
 import { runDoctorWithoutDatabase } from './run-without-database'
+import { checkServerBuild } from './startup'
 
 // Building the app's sign-in gives its pool, which connects nothing until a query.
 vi.unmock('pg')
@@ -47,4 +50,22 @@ describe('doctor without a database', () => {
     expect(errors).toBe(1)
     expect(issues).toEqual([{ severity: 'error', resource: 'sign-in', message: 'the auth store\'s modules.auth.session.columns.token is "session_token" in the snapshot and "token" now' }])
   }, 60_000)
+})
+
+describe('the people audience in the server build', () => {
+  const roles = ['staff', 'customer']
+  const build = (config: ProtobaseConfig) => checkServerBuild(mergeConfig({
+    config: { auth: { roles }, ...config },
+    files: { functions: {}, module: () => undefined, folder: () => [], package: async () => ({}) },
+    label: 'app',
+  }))
+
+  it('names the setting for status and calls with organizations off', async () => {
+    await expect(build({ status: {} })).rejects.toThrow('status needs auth.people with organizations off')
+    await expect(build({ calls: { backend: { kind: 'peer' } } })).rejects.toThrow('calls needs auth.people with organizations off')
+  })
+
+  it('builds a role-based audience without reading a database', async () => {
+    await expect(build({ auth: { roles, people: ['staff'] }, status: {} })).resolves.toBeUndefined()
+  })
 })

@@ -55,6 +55,7 @@ export const appPeoplePlugin = (audience: AppPeople) => ({
   id: 'protobase-app-people' as const,
   endpoints: {
     peopleEndpoint: createAuthEndpoint('/organization/people', { method: 'GET', query: pageQuery, use: [sessionMiddleware] }, async (ctx) => {
+      if (!(await audience.available())) throw new APIError('NOT_FOUND')
       const viewer = ctx.context.session.user.id
       if (!(await audience.has(viewer))) throw new APIError('FORBIDDEN', { code: 'NOT_A_MEMBER', message: 'Your account cannot see the people directory.' })
       const { ids, q, after } = ctx.query

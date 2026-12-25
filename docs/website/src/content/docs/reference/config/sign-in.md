@@ -47,6 +47,13 @@ The role of a user created without one. Without a default, and with more than on
 export default defineConfig({ auth: { roles: ['admin', 'sales', 'warehouse'], defaultRole: 'sales' } })
 ```
 
+## auth.people
+
+- **Type:** a nonempty list of [app roles](#authroles)
+- **Default:** unset
+
+With organizations off, each account that holds one of these roles and has no active ban can use the [people directory](/reference/auth/#people-directory). For example, `auth: { roles: ['staff', 'customer'], people: ['staff'] }` lets staff find each other without opening the directory to customers. The same audience is used for shared relay channels, presence, member fields, status and calls. An app with a pinned organization uses its members. Notification recipients still come from the app's send.
+
 ## auth.organizations
 
 - **Type:** `{ enabled: boolean; default?: { id: string; name: string; slug: string }; existingUsersRole?: string; create?: 'admins' | 'everyone'; names?: { singular: string; plural: string }; createDescription?: string; creatorAppRoles?: 'all' | string[]; invitationAppRoles?: string[]; sidebarInvite?: boolean; invitationDays?: number; membershipLimit?: number; deleteRecords?: 'refuse' | 'cascade'; invitationUrl?: string }`

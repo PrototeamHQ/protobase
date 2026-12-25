@@ -33,6 +33,7 @@ const sessionOf = (organizations: boolean): AuthSession => {
   if (!organizations) {
     return {
       ...base,
+      status: async () => ({ ...(await base.status()), peopleDirectory: true }),
       organizations: {
         ...base.organizations,
         peoplePage: async ({ q, ids } = {}) => {

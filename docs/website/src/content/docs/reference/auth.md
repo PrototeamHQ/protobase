@@ -830,11 +830,15 @@ The app offers the roles in the profile menu, below the organizations, for someo
 
 ### People directory
 
-A signed-in member can read the people in their active organization. With organizations off, the app's people are the accounts with a configured role and no active ban. When the app [kept an organization](#the-default-organization), the directory is for its unbanned members. Member fields, mentions, statuses, calls and notifications use the same audience while organizations are off.
+A signed-in member can read the people in their active organization. With organizations off, set `auth.people` to the roles that may use the directory. For example, an app with `staff` and `customer` roles can set `auth: { people: ['staff'] }` for its staff. The directory includes accounts holding one of those roles while they have no active ban. An app that [kept an organization](#the-default-organization) uses its unbanned members without setting `auth.people`.
+
+People in that audience can find one another in member fields, shared relay channels, presence, status, calls and mentions. If the app has neither `auth.people` nor a pinned organization, it serves no people directory. Notifications still go to the recipients the app names, including accounts outside the directory, while the account exists and is not banned.
 
 `GET /api/auth/organization/people` gives each person's id, name and optional image. With organizations off, it returns up to 50 people per page. Use `q` to search by name, or pass `next` back as `after` to continue a page. An `ids` query parameter takes a JSON array of up to 100 user ids for a single lookup. The sign-in client's `session.organizations.peoplePage({ q, after, ids })` uses that endpoint.
 
-Functions and subscription `run` handlers in an app with organizations off receive `people`. Use `people.eligible(ids)` to check a batch of recipients and `people.list({ q, after, limit })` to read a directory page in id order. `people.scope()` gives the tenant from the app's configuration or its pinned organization when it has one.
+Functions and subscription `run` handlers receive `people` in an app with organizations off and an audience set by `auth.people` or a pinned organization. Use `people.eligible(ids)` to check a batch of recipients and `people.list({ q, after, limit })` to read a directory page in id order. `people.scope()` gives the tenant from the app's configuration or its pinned organization when it has one.
+
+When upgrading an app with its own sign-in and organizations off, declare `auth.people` before using shared relay channels, members fields and titles, status or calls. `protobase doctor` and startup name the setting if one of those features needs it. Run `protobase migration` and `protobase migrate` when the app uses the relay so it can withdraw sessions whose accounts lose eligibility.
 
 ## Organizations
 

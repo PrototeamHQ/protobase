@@ -17,3 +17,9 @@ export const posts = resource('posts').table('posts').fields({
   room_id: f.relation('rooms').filterable(),
   body: f.text(),
 }).primaryKey((r) => r.id).live()
+
+export const presences = resource('presences').table('presences').fields({
+  user_id: f.text().filterable(),
+  status: f.text(),
+  since: f.timestamp(),
+}).primaryKey((r) => r.user_id).live()

@@ -20,7 +20,7 @@ export default defineConfig({
 
 Then run `protobase migration`, which records the statuses table, `status.statuses`, in the project's snapshot, and `protobase migrate`, which makes it. `status: { schema: 'presence' }` puts the table in another schema. Its user column points at the auth store's users table, or the one [`users.keyTable`](/reference/auth/#a-view-over-another-systems-users) names, and is `uuid` when auth's users have uuid ids, else `text`. `protobase dev` and `protobase serve` refuse to start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks the table. Once it is written, changing `schema` is refused, since Protobase does not write renames. Without `status` there is none of it: no menu item, no endpoints, no table and no migration, and notifications go out as before.
 
-Status uses the app's own sign-in. With [organizations](/reference/auth/#organizations) on, people see the statuses of those they share an organization with. With organizations off, they see the statuses of the [app's people](/reference/auth/#people-directory).
+Status uses the app's own sign-in. With [organizations](/reference/auth/#organizations) on, people see the statuses of those they share an organization with. With organizations off, they see the statuses of the [app's people](/reference/auth/#people-directory), defined by `auth.people` or the pinned organization.
 
 ## Setting a status
 

@@ -4,7 +4,7 @@ import type { ResolvedTable } from '../better-auth/names/resolve-names'
 import type { StoreNames } from '../better-auth/store/store-names'
 import type { ModuleInput } from '../schema-modules/schema-module'
 import { keptNamesOf } from '../better-auth/organizations/kept-organizations'
-import { roleDefinitions } from '../better-auth/organizations/role-definitions'
+import { needsPeople, peopleFeature } from '../better-auth/organizations/people-options'
 import type { AppPeopleTables } from './app-people-sql'
 import { hasMembers } from './relay-models'
 import { organizationMembersOf } from './organization-members'
@@ -39,7 +39,7 @@ const appPeopleInput = (store: StoreNames) => {
     users: String(users),
     ...(keys && { accounts: String(keys) }),
     role: users.columns.role.name,
-    roles: store.appRoles ?? roleDefinitions().names,
+    roles: store.peopleRoles ?? [],
     banned: users.columns.banned.name,
     banExpires: users.columns.ban_expires.name,
     sessions: String(session),
@@ -65,7 +65,10 @@ const appPeopleInput = (store: StoreNames) => {
  */
 export const relayInput = (channels: RealtimeRelaySettings['channels'], models: readonly ResourceModel[], store: StoreNames | undefined, notices?: boolean, presence = false): ModuleInput => {
   if (!store) throw new Error("relay needs the app's own sign-in (auth), whose sessions its tickets name and end")
-  const appAudience = !store.names.modules.includes('organizations')
+  const organizations = store.names.modules.includes('organizations')
+  const appAudience = !organizations && Boolean(store.peopleRoles || store.pinnedId)
+  const feature = peopleFeature([], channels, false, false)
+  if (feature && !organizations && !appAudience) throw needsPeople(feature)
   const relay = relayModels({ channels, notices }, models, appAudience)
   const listed = [...relay.channels.values()].flatMap((channel) => (channel.listed ? [channel.listed] : []))
   const members = Object.fromEntries(
@@ -74,7 +77,7 @@ export const relayInput = (channels: RealtimeRelaySettings['channels'], models: 
       return [one.model.name, { table: { ...(table.schema !== undefined && { schema: table.schema }), name: table.name }, input: listedTable(one) }]
     }),
   )
-  const organization = !appAudience && organizationMembersOf(relay, store.names) && { organization: { member: memberInput(store.names.table('member')) } }
+  const organization = organizations && organizationMembersOf(relay, store.names) && { organization: { member: memberInput(store.names.table('member')) } }
   const session = store.names.table('session')
   const people = appAudience && (presence || [...relay.channels.values()].some(hasMembers)) && { app_people: { users: appPeopleInput(store) } }
   const accessTokens = store.names.modules.includes('personal_access_tokens') && { access_tokens: { token: accessTokenInput(store) } }

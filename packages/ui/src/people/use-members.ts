@@ -36,10 +36,11 @@ export const useMembers = (searchText = ''): MembersResult => {
   const user = auth?.state.kind === 'signed-in' ? auth.state.user : undefined
   const organizations = auth?.session.organizations
   const all = Boolean(auth?.organizations)
+  const directory = Boolean(all || auth?.peopleDirectory)
   const q = searchText.trim()
   const query = useQuery({
     queryKey: all ? keys.members(user?.id ?? '') : [...keys.members(user?.id ?? ''), q],
-    enabled: user !== undefined,
+    enabled: directory && user !== undefined,
     queryFn: async () => all ? organizations!.people() : (await organizations!.peoplePage({ q })).people,
   })
 
@@ -55,7 +56,7 @@ export const useMembers = (searchText = ''): MembersResult => {
   }, [user?.id])
   const found = useQuery({
     queryKey: [...keys.members(user?.id ?? ''), 'ids', wanted],
-    enabled: user !== undefined && !all && wanted.length > 0,
+    enabled: directory && user !== undefined && !all && wanted.length > 0,
     placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === user?.id ? previous : undefined,
     queryFn: async () => {
       const batches = []
@@ -72,7 +73,7 @@ export const useMembers = (searchText = ''): MembersResult => {
     (id: string) => {
       const person = byId.get(id)
       if (!person && all && asksAgainFor(query)) setTimeout(() => void refetch(), 0)
-      if (!person && !all && user && !wanted.includes(id)) {
+      if (!person && directory && !all && user && !wanted.includes(id)) {
         pending.current.add(id)
         timer.current ??= setTimeout(() => {
           const ids = [...pending.current]
@@ -86,8 +87,11 @@ export const useMembers = (searchText = ''): MembersResult => {
       }
       return person
     },
-    [all, byId, query, refetch, user, wanted],
+    [all, byId, directory, query, refetch, user, wanted],
   )
-  const search = async (q: string) => all ? query.data ?? [] : (await organizations?.peoplePage({ q: q.trim() }))?.people ?? []
+  const search = async (q: string) => {
+    if (!directory) return []
+    return all ? query.data ?? [] : (await organizations?.peoplePage({ q: q.trim() }))?.people ?? []
+  }
   return { ...query, data, member, search } as MembersResult
 }
