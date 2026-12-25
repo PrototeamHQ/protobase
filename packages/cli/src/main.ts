@@ -291,8 +291,9 @@ export const run = (argv: string[]) =>
         return
       }
       if (jsonOutput) {
-        const { ModuleRequirementsError } = await import('./modules/requirements')
-        const detail = error instanceof ModuleRequirementsError ? { code: 'module_requirements', issues: error.issues } : {}
+        const [{ ModuleRequirementsError }, { ModuleOptionsError }] = await Promise.all([import('./modules/requirements'), import('./modules/selection')])
+        const detail = error instanceof ModuleRequirementsError ? { code: 'module_requirements', issues: error.issues }
+          : error instanceof ModuleOptionsError ? { code: 'module_options', issues: error.issues } : {}
         process.stderr.write(`${JSON.stringify({ error: errorMessage(error), ...detail })}\n`)
       } else process.stderr.write(`error: ${errorMessage(error)}\n`)
       process.exitCode = 1

@@ -1,4 +1,5 @@
 import type { ProtobaseConfig } from './config'
+import { describeModuleOptions, type ModuleOptionIssue } from './module-options'
 
 /** A dependency and the reason it is needed. A binding can satisfy it with a resource declared in the app. */
 export type ModuleRequirement = {
@@ -39,11 +40,15 @@ export type AppModule<Resources extends Record<string, unknown> = Record<string,
   manifest: ModuleManifest
   entry: string
   options: object
+  /** Validation issues, collected by the loader before it loads any module contributions. */
+  invalidOptions?: ModuleOptionIssue[]
 }
 
 // A schema such as a Zod object. Its input types, parser and Standard JSON Schema conversion describe the same options.
 type ModuleSchema<Input extends object, Output extends object> = {
-  parse(input: unknown): Output
+  safeParse(input: unknown):
+    | { success: true; data: Output }
+    | { success: false; error: { issues: Parameters<typeof describeModuleOptions>[2] } }
   '~standard': {
     types?: { input: Input; output: Output } | undefined
     jsonSchema: { input(options: { target: 'draft-2020-12' }): Record<string, unknown> }
@@ -62,8 +67,11 @@ export const defineModule = <Input extends object, Output extends object, Resour
 ) => {
   const manifest = { ...metadata, options: schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) }
   const make = (...args: {} extends Input ? [options?: Input] : [options: Input]): AppModule<Resources> => {
-    const options = schema.parse(args[0] ?? {})
-    return { ...setup?.(options), entry, options, manifest }
+    const input = args[0] === undefined ? {} : args[0]
+    const parsed = schema.safeParse(input)
+    const invalidOptions = describeModuleOptions(manifest.options, input, parsed.success ? [] : parsed.error.issues)
+    if (!parsed.success || invalidOptions.length) return { entry, options: {}, manifest, invalidOptions }
+    return { ...setup?.(parsed.data), entry, options: parsed.data, manifest }
   }
   return Object.assign(make, { manifest })
 }

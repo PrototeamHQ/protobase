@@ -49,7 +49,7 @@ const fixture = async (dir: string) => {
     const source = `modules/${id}`
     await write(pkg, `${source}/module.ts`, `import { defineModule } from '@protobase/config'
 import { z } from 'zod'
-export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({}))
+export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({ mode: z.enum(['classic', 'compact']).optional(), count: z.number().optional() }))
 `)
     if (id !== 'collection_entries') await write(pkg, `${source}/config/index.ts`, `import { f, resource } from '@protobase/schema'
 export const rows = resource('${id}').table('${id}').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id)
@@ -93,6 +93,11 @@ it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either or
     try {
       await mkdir(path.join(dir, 'node_modules'))
       await fixture(dir)
+      await write(dir, 'protobase.config.ts', appConfig('collections, entries', `collections({ mode: 'wide', misspelled: true }), entries({ count: 'several' })`))
+      const doctor = await run('doctor', '--without-database').catch((error: { stderr: string }) => error.stderr)
+      expect(doctor).toContain('fixture-modules/collections, option "mode": Choose "classic" or "compact".')
+      expect(doctor).toContain('fixture-modules/collections, option "misspelled": Unknown option.')
+      expect(doctor).toContain('fixture-modules/entries, option "count": Expected a value of type number.')
       await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))
       for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
         await expect(run(command, '--json')).rejects.toMatchObject({

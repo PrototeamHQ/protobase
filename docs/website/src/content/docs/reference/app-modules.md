@@ -24,7 +24,7 @@ protobase migration
 protobase migrate
 ```
 
-Package metadata can list each module's requirements and option schema before installation. Pass `--json` to read command errors as JSON on stderr.
+Package metadata can list each module's requirements and option schema before installation. Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read command errors as JSON on stderr.
 
 A module can require another module and give a reason and a version range. List that dependency explicitly, or set the named binding option to an app resource backed by a compatible table when the module supports one. The enabled module remains responsible for using that resource and its table in its config and SQL. Requirements between modules from the same package install check selection alone. An ejected copy participates with its original package version, so a newer module can reject it if its declared range no longer fits.
 
@@ -51,7 +51,7 @@ import { z } from 'zod'
 export const bookmarks = /* @__PURE__ */ defineModule(
   import.meta.url,
   { id: 'bookmarks', package: '@example/tools', export: 'bookmarks', version: '1.0.0', protobase: '^0.14.2' },
-  z.strictObject({ titleLabel: z.string().default('Bookmark') }),
+  z.strictObject({ titleLabel: z.enum(['Title', 'Saved link']).default('Title') }),
   ({ titleLabel }) => ({
     resources: () => ({
       bookmarks: resource('bookmarks').table('bookmarks')

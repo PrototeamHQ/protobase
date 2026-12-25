@@ -3,6 +3,7 @@
 import type { JobDeclaration } from '@protobase/server'
 import type { ConfigEnv, ConfigFunction, ProtobaseConfig } from './config'
 
+export type { ModuleOptionIssue } from './module-options'
 export { defineModule } from './modules'
 export type { AppModule, ModuleManifest, ModuleRequirement, ModuleSelection, ModuleSetup } from './modules'
 

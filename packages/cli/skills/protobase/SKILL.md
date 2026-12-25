@@ -66,6 +66,7 @@ Guides:
 Reference:
 
 - When writing `protobase.config.ts`, or looking for where a job's, hook's or other piece of the app's code goes → read [Configuring Protobase](references/reference/config.md)
+- When adding or configuring app modules, recording their SQL, or switching to a local copy → read [App modules](references/reference/app-modules.md)
 - When setting the app's name, URL, secret, language, time zone or mobile build in the config → read [App options](references/reference/config/app.md)
 - When setting `auth` or `authenticate` in the config → read [Sign-in options](references/reference/config/sign-in.md)
 - When setting the API's keys, CORS, limits, write hooks, MCP tools or remote resources in the config → read [API options](references/reference/config/api.md)

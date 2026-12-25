@@ -1,6 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AppModule, ProtobaseConfig } from '@protobase/config'
+import type { AppModule, ModuleOptionIssue, ProtobaseConfig } from '@protobase/config'
 import { moduleKey, readManifest } from './manifest'
+
+export class ModuleOptionsError extends Error {
+  constructor(readonly issues: Array<ModuleOptionIssue & { module: string }>) {
+    super(`Module options are invalid:\n${issues.map(({ module, option, message }) =>
+      `  ${module}, ${option ? `option "${option}"` : 'options'}: ${message}`).join('\n')}`)
+  }
+}
 
 /** One module after flattening groups. */
 export type Selection = { module: AppModule; places: string[] }
@@ -18,12 +25,14 @@ export const selectModules = (sources: readonly { label: string; config: Protoba
     }
     selected.set(key, { module, places: [place] })
   }
-  for (const { config, label } of sources) {
-    config.modules?.forEach((value, i) => {
-      const place = `${label} modules[${i}]`
-      if (Array.isArray(value)) value.forEach((module, j) => include(module, `${place}[${j}]`))
-      else include(value as AppModule, place)
-    })
-  }
+  const entries = sources.flatMap(({ config, label }) => config.modules?.flatMap((value, i) => {
+    const place = `${label} modules[${i}]`
+    return Array.isArray(value)
+      ? value.map((module, j) => ({ module: module as AppModule, place: `${place}[${j}]` }))
+      : [{ module: value as AppModule, place }]
+  }) ?? [])
+  const issues = entries.flatMap(({ module }) => (module?.invalidOptions ?? []).map((issue) => ({ ...issue, module: moduleKey(module.manifest) })))
+  if (issues.length) throw new ModuleOptionsError(issues)
+  for (const { module, place } of entries) include(module, place)
   return [...selected.values()]
 }
