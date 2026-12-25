@@ -48,7 +48,8 @@ describe('connect', () => {
     const frame = await connect(fake)
     expect(frame.props).toEqual({ title: 'Open' })
     expect(frame.context.record?.key).toBe('7')
-    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('oklch(0.6 0.2 260)')
+    expect(frame.theme).toEqual(init.theme)
+    expect(document.documentElement.style.colorScheme).toBe('dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
     // The report crosses a message channel, which delivers it once the page's own work is done
     await vi.waitFor(() => expect(fake.received).toEqual([{ kind: 'height', height: 0 }]))
@@ -59,12 +60,17 @@ describe('connect', () => {
     const frame = await connect(fake)
     const heard: unknown[] = []
     frame.on('reads', (reads) => heard.push(reads))
+    frame.on('theme', (theme) => heard.push(theme.mode))
     fake.port.postMessage(envelope({ kind: 'reads', reads: { tasks: [{ id: 8 }] } }))
     fake.port.postMessage(envelope({ kind: 'form.reset', value: 'saved' }))
+    const theme = { mode: 'light', tokens: { '--color-primary': '#123456' } } as const
+    fake.port.postMessage(envelope({ kind: 'theme', theme }))
     await settled()
-    expect(heard).toEqual([{ tasks: [{ id: 8 }] }])
+    expect(heard).toEqual([{ tasks: [{ id: 8 }] }, 'light'])
     expect(frame.reads).toEqual({ tasks: [{ id: 8 }] })
     expect(frame.form).toEqual({ value: 'saved', readOnly: false, invalid: false, dirty: false })
+    expect(frame.theme).toEqual(theme)
+    expect(document.documentElement.dataset.theme).toBe('light')
   })
 
   it('asks the host to run an action and resolves with how it went', async () => {
