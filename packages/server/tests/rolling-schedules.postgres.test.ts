@@ -51,7 +51,8 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
       expect(after.map((run) => run.start_after.getUTCSeconds() % 2)).toEqual(after.map(() => 0))
       expect(new Set(after.map((run) => run.id)).size).toBe(after.length)
       expect(ran.length).toBe(new Set(ran).size)
-      expect((await waiting()).map((at) => at.getUTCSeconds() % 2)).toEqual([0])
+      // The worker can claim the due run just before it enqueues the next one.
+      await vi.waitFor(async () => expect((await waiting()).map((at) => at.getUTCSeconds() % 2)).toEqual([0]), { timeout: 10_000, interval: 50 })
 
       // A newer version without the job ends it, though the versions that have it still serve.
       await serve([other], 3)
