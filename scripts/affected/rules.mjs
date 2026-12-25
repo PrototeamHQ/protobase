@@ -62,6 +62,7 @@ export const edges = [
   // The tests of the serve runtime start its sources, or in CI the executable scripts/serve-executable compiles from them.
   { from: ['packages/cli/tests/support/serve-runtime.ts'], starts: ['packages/cli/src/serve/main.ts', 'scripts/serve-executable/main.ts'] },
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
+  { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
   // The test that each command exits once done starts the CLI's sources through its own runner, in the ERP.
   { from: ['packages/cli/tests/project/command-exit.integration.test.ts'], starts: ['packages/cli/tests/support/exit-check.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },

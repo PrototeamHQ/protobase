@@ -2,7 +2,7 @@ import { threadSort } from '@protobase/layout'
 import type { FilterWidgetModel, GalleryModel, RecordChartModel, RecordTrendModel, RelatedModel, ResourceModel, SortSpec, ThreadSectionModel, ViewModel } from '@protobase/schema'
 import { isGroupChart, layoutItems, viewOfList } from '@protobase/schema/internal'
 import type { ReadShape } from './read-shape'
-import { all, any, anyOf, compare, configFilter, configSort, isTrue, sortText } from './shape-filters'
+import { all, any, anyOf, compare, configFilter, configSort, InvalidConfigFilter, isTrue, sortText } from './shape-filters'
 
 type Models = Record<string, ResourceModel>
 
@@ -175,16 +175,22 @@ const recentShapes = (model: ResourceModel, view: ViewModel): ReadShape[] => {
 }
 
 // The list's first read: in its order, and with the filter it opens with, if any
-const openingShape = (model: ResourceModel, view: ViewModel, list: string, sort: SortSpec | undefined): ReadShape => {
+const openingShapes = (model: ResourceModel, view: ViewModel, list: string, sort: SortSpec | undefined): ReadShape[] => {
   const source = view.list?.filter
-  if (!source) return { resource: model.name, request: request(model.name, undefined, sort), from: `${list}'s order`, query: { ...(sort && { sort }) } }
-  const filter = configFilter(model, source)
-  return { resource: model.name, request: request(model.name, source, sort), from: `${list} as it opens`, query: { ...(filter && { filter }), ...(sort && { sort }) } }
+  if (!source) return [{ resource: model.name, request: request(model.name, undefined, sort), from: `${list}'s order`, query: { ...(sort && { sort }) } }]
+  try {
+    const filter = configFilter(model, source)
+    return [{ resource: model.name, request: request(model.name, source, sort), from: `${list} as it opens`, query: { ...(filter && { filter }), ...(sort && { sort }) } }]
+  } catch (error) {
+    // Doctor's view checks already report malformed list filters.
+    if (error instanceof InvalidConfigFilter) return []
+    throw error
+  }
 }
 
 // What a list page reads: its list in its order, its filter widgets and their counts, its displays and its chart
 const listShapes = (model: ResourceModel, view: ViewModel, list: string, models: Models): ReadShape[] => [
-  openingShape(model, view, list, listSort(model, view)),
+  ...openingShapes(model, view, list, listSort(model, view)),
   ...view.filters.flatMap((widget) => widgetShapes(model, widget, `${list}'s ${widget.kind === 'dateRange' ? 'date range' : widget.kind} filter`)),
   ...displayShapes(model, view, models),
   ...chartShapes(model, view, list),

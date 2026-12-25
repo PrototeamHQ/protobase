@@ -1,3 +1,5 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { ProtobaseConfig } from '@protobase/config'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -50,6 +52,83 @@ describe('doctor without a database', () => {
     expect(errors).toBe(1)
     expect(issues).toEqual([{ severity: 'error', resource: 'sign-in', message: 'the auth store\'s modules.auth.session.columns.token is "session_token" in the snapshot and "token" now' }])
   }, 60_000)
+
+  it('passes a view sorted by a declared lookup field', async () => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-lookup-'))
+    try {
+      const configDir = path.join(projectDir, 'config')
+      await mkdir(configDir)
+      await Promise.all([
+        symlink(path.join(appDir('../..'), 'node_modules'), path.join(projectDir, 'node_modules'), 'dir'),
+        writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } })),
+        writeFile(path.join(projectDir, 'protobase.config.ts'), `
+export default { auth: false, authenticate: { jwksUrl: 'https://auth.example.invalid/keys', issuer: 'https://auth.example.invalid' } }
+`),
+        writeFile(path.join(configDir, 'index.ts'), `
+import { f, resource, view } from '@protobase/schema'
+export const customers = resource('customers').table('customers')
+  .fields({ id: f.integer(), name: f.text().sortable() }).primaryKey((r) => r.id)
+export const orders = resource('orders').table('orders').fields({
+  id: f.integer(), customer_id: f.relation('customers'),
+  customer_name: f.text().lookup({ via: 'customer_id', field: 'name' }).sortable(),
+}).primaryKey((r) => r.id)
+export const ordersView = view('orders').list((r) => ({ columns: [r.id, r.customer_name], sort: [[r.customer_name, 'asc']] }))
+`),
+      ])
+      const { issues, text } = await doctor(projectDir)
+      expect(issues).toEqual([])
+      expect(text).toContain("Checked 2 resources, and the server's build of the app, without a database: 0 errors, 0 warnings.")
+    } finally {
+      await rm(projectDir, { recursive: true, force: true })
+    }
+  })
+
+  it('reports view and relation errors together and combines --config with selected modules', async () => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-modules-'))
+    const configDir = path.join(projectDir, 'alternate')
+    const moduleDir = path.join(projectDir, 'modules/notes')
+    const conventional = path.join(projectDir, 'config')
+    try {
+      await Promise.all([configDir, path.join(moduleDir, 'config'), conventional].map((dir) => mkdir(dir, { recursive: true })))
+      await Promise.all([
+        symlink(path.join(appDir('../..'), 'node_modules'), path.join(projectDir, 'node_modules'), 'dir'),
+        writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } })),
+        writeFile(path.join(projectDir, 'protobase.config.ts'), `
+import { notes } from './modules/notes/module'
+export default { auth: false, modules: [notes()] }
+`),
+        writeFile(path.join(conventional, 'index.ts'), "throw new Error('Doctor must use the requested folder')"),
+        writeFile(path.join(moduleDir, 'module.ts'), `
+import { defineModule } from '@protobase/config'
+import { z } from 'zod'
+export const notes = defineModule(import.meta.url, { id: 'notes', package: 'module-fixtures', export: 'notes', version: '1.0.0', protobase: '*' }, z.object({}))
+`),
+        writeFile(path.join(moduleDir, 'config/index.ts'), `
+import { f, resource } from '@protobase/schema'
+export const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id)
+`),
+        writeFile(path.join(configDir, 'index.ts'), `
+import { f, resource, view } from '@protobase/schema'
+export const entries = resource('entries').table('entries').fields({
+  id: f.integer(), note_id: f.relation('notes'), missing_id: f.relation('missing'), label: f.text(),
+}).primaryKey((r) => r.id)
+export const entriesView = view('entries')
+  .list((r) => ({ columns: [r.id], filter: 'id =' }))
+  .filters((r, widgets) => [widgets.facets(r.label)])
+`),
+      ])
+      let output = ''
+      const { errors, issues } = await runDoctorWithoutDatabase({ configDir, projectDir }, (chunk) => (output += chunk))
+      expect(errors).toBe(2)
+      expect(issues.map(({ resource }) => resource)).toEqual(['views', 'entries'])
+      expect(output).toContain('the facets filter uses "label", which is not filterable')
+      expect(output).toContain("the list's filter:")
+      expect(output).toContain('missing_id: points to resource "missing"')
+      expect(output).toContain('Checked 2 resources without a database: 2 errors')
+    } finally {
+      await rm(projectDir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('the people audience in the server build', () => {

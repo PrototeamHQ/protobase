@@ -1,6 +1,7 @@
 import type { ProtobaseConfig } from '@protobase/config'
 import { jobDefinitions, type Authenticator, type FunctionSource, type Mailer } from '@protobase/server'
 import { mergeConfig } from '../../src/config/merge-config'
+import type { ConventionFile } from '../../src/config/convention-modules'
 import type { ProjectFiles } from '../../src/config/project-files'
 
 type Parts = Omit<ProtobaseConfig, 'jobs'> & {
@@ -31,7 +32,7 @@ export const servedConfig = ({ config = {}, authenticate, jobs = {}, functions =
     resources: async () => config,
     functions: Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, async () => ({ default: source })])),
     module: (file) => (file in modules ? async () => modules[file]! : undefined),
-    folder: (folder) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`)).sort(),
+    folder: (folder) => (Object.keys(modules) as ConventionFile[]).filter((file) => file.startsWith(`${folder}/`)).sort(),
     package: (name) => Promise.reject(new Error(`no package ${name} in a test`)),
   }
   const declared = Object.fromEntries(definitions.map(({ name, options: { name: _, run: __, payload: ___, ...options } }) => [name, options]))

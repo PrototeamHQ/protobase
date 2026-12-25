@@ -25,27 +25,7 @@ const rolesOf = (user: AccessUser) => user.roles ?? []
 const reaches = (held: HeldCapability, model: Pick<ResourceModel, 'explicitGrants'> | undefined) =>
   !model?.explicitGrants || held.capability === '*' || parseCapability(held.capability).name !== '*'
 
-/**
- * Defines roles as bundles of capability strings. Pass the resource and area names as the type
- * parameter to reject unknown names at compile time:
- * `defineRoles<'orders' | 'costs'>({ sales: ['orders.read.own'] })`.
- *
- * An entry may limit capabilities to fields (an allowlist) and rows (an AIP-160 filter):
- * `{ 'products.read': ['sku', 'price'] }`, `{ 'products.read': { fields: ['name'], filter: 'published = true' } }`.
- * The role `anonymous`, when defined, is what requests without a token act as; it may only read listed fields, and
- * create listed fields through a public form.
- * See [Access](docs/website/src/content/docs/reference/access.mdx#capabilities).
- *
- * @example
- * ```ts
- * const roles = defineRoles<'orders' | 'products'>({
- *   admin: ['*'],
- *   sales: ['orders.read.own', 'orders.create', 'products.read'],
- *   reseller: [{ 'products.read': { fields: ['sku', 'name', 'price'], filter: 'published = true' } }],
- * })
- * ```
- */
-export const defineRoles = <Name extends string = string>(
+const rolePolicy = <Name extends string = string>(
   definitions: Record<string, readonly RoleEntry<Name>[]>,
   options: RolesOptions = {},
 ) => {
@@ -141,6 +121,35 @@ export const defineRoles = <Name extends string = string>(
     },
   }
 }
+
+/**
+ * Defines roles as bundles of capability strings. Pass the resource and area names as the type
+ * parameter to reject unknown names at compile time:
+ * `defineRoles<'orders' | 'costs'>({ sales: ['orders.read.own'] })`.
+ *
+ * An entry may limit capabilities to fields (an allowlist) and rows (an AIP-160 filter):
+ * `{ 'products.read': ['sku', 'price'] }`, `{ 'products.read': { fields: ['name'], filter: 'published = true' } }`.
+ * The role `anonymous`, when defined, is what requests without a token act as; it may only read listed fields, and
+ * create listed fields through a public form.
+ * See [Access](docs/website/src/content/docs/reference/access.mdx#capabilities).
+ *
+ * @example
+ * ```ts
+ * const roles = defineRoles<'orders' | 'products'>({
+ *   admin: ['*'],
+ *   sales: ['orders.read.own', 'orders.create', 'products.read'],
+ *   reseller: [{ 'products.read': { fields: ['sku', 'name', 'price'], filter: 'published = true' } }],
+ * })
+ * ```
+ */
+export const defineRoles = <Name extends string = string>(
+  definitions: Record<string, readonly RoleEntry<Name>[]>,
+  options: RolesOptions = {},
+) => ({
+  ...rolePolicy(definitions, options),
+  /** The resolver this policy uses for team grants, shared when policies are combined. */
+  teamOf: options.teamOf,
+})
 
 /** The roles `defineRoles` returns, as the server's `options.roles` takes them. */
 export type Roles = ReturnType<typeof defineRoles>

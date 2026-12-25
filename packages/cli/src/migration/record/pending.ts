@@ -1,5 +1,6 @@
 import type { ISql } from 'postgres'
 import { recordTable } from '@protobase/server/internal'
+import { moduleMigrationPrefix, sqlHash } from './record-block'
 import type { DirMigration } from './migration-dir'
 
 // Postgres's type of a JSON array of text, as postgres.js reads it.
@@ -32,6 +33,14 @@ export const recordedIds = async (tx: ISql) => {
 export const pendingIn = async (tx: ISql, migrations: DirMigration[]) => {
   const names = new Set(await appliedNames(tx))
   const ids = await recordedIds(tx)
+  const moduleFiles = migrations.filter(({ id }) => id?.startsWith(moduleMigrationPrefix) && ids.has(id))
+  if (moduleFiles.length) {
+    const hashes = await tx.unsafe<{ id: string; sql_hash: string }[]>(`select id, sql_hash from ${recordTable} where id = any($1::text[])`, [moduleFiles.map(({ id }) => id!)])
+    const byId = new Map(hashes.map(({ id, sql_hash }) => [id, sql_hash]))
+    for (const { file, id, text } of moduleFiles) {
+      if (byId.get(id!) !== sqlHash(text)) throw new Error(`${file} differs from the module migration already applied; restore its recorded SQL and make a new migration for changes`)
+    }
+  }
   return migrations.filter(({ file, id }) => !names.has(file) && !(id && ids.has(id)))
 }
 

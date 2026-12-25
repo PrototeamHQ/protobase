@@ -72,6 +72,7 @@ export const referenceGroups = [
     label: 'Project config',
     items: [
       'reference/config',
+      'reference/app-modules',
       'reference/config/app',
       'reference/config/sign-in',
       'reference/config/api',

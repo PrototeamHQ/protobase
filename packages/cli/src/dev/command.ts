@@ -3,6 +3,7 @@ import type { Command } from 'commander'
 import type { ViteDevServer } from 'vite'
 import { parsePort } from '../mobile/arguments'
 import type { Platform } from '../mobile/platform'
+import { moduleFolder } from '../modules/source'
 import { placeholderSecretWarning } from '../project/placeholder-secret'
 import { parseHosts } from './hosts'
 import type { DevOptions } from './run'
@@ -16,6 +17,7 @@ const collect = (value: string, previous: string[]) => [...previous, value]
 /** Adds the options of `protobase dev`'s server to `command`: `dev` takes them, and so do `ios dev` and `android dev`. */
 export const devServerOptions = (command: Command) =>
   command
+    .option('--json', 'report command errors as JSON')
     .option('--port <port>', "port for the app and API, kept as the project's port (default: the kept one, else a free random one)", parsePort)
     .option('--env <variable>', 'environment variable holding the database URL', 'DATABASE_URL')
     .option('--allowed-hosts <hosts>', 'extra Host headers to accept, comma separated; a leading dot matches subdomains (.trycloudflare.com)')
@@ -62,10 +64,13 @@ export const runDevCommand = async (opts: DevServerOpts, device?: DevDevice) => 
   // native app still takes its mobile section, notifications and sign-in from it
   if (opts.api && opts.extend.length > 0 && !device) throw new Error('--extend merges an extension\'s protobase.config.ts into the API, and dev --api runs no API; leave out one of them')
   const projectDir = process.cwd()
-  await writeProjectTypes(projectDir)
   const extensions = resolveExtensions(opts.extend)
+  const full = opts.api ? undefined : await import('../modules/preflight')
+  const config = await full?.loadModulesForCommand(projectDir, 'dev', extensions)
+  await writeProjectTypes(projectDir, config?.appModules)
   const shared = {
     extensions,
+    ...(full && { moduleDirs: async () => (await full.loadModulesForCommand(projectDir, 'dev', extensions, { fresh: true })).appModules?.map(moduleFolder) ?? [] }),
     port: await devPort(projectDir, opts.port),
     projectDir,
     cacheDir: opts.cacheDir && path.resolve(opts.cacheDir),

@@ -1,0 +1,80 @@
+---
+title: App modules
+description: Add a typed module from a package or from source in your app, record its migrations, and customize it in your app.
+---
+
+## Select and configure
+
+Install the package with your package manager and call its constructor in `protobase.config.ts`.
+
+```ts
+import { defineConfig } from '@protobase/config'
+import { bookmarks } from '@example/tools'
+
+export default defineConfig({ modules: [bookmarks({ titleLabel: 'Saved link' })] })
+```
+
+A package can export several constructors at one release version. A module's identity is `package/module-id`, such as `@example/tools/bookmarks`. Build, dev, migrate, migration, types and doctor use the selected modules.
+
+```sh
+protobase types
+protobase migration
+protobase migrate
+```
+
+Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read module option and requirement errors as JSON on stderr.
+
+A module can require another module and give a reason and a version range. List that dependency explicitly, or set the named binding option to an app resource backed by a compatible table when the module supports one. The enabled module remains responsible for using that resource and its table in its config and SQL. Requirements between modules from the same package install check selection alone. An ejected copy participates with its original package version, so a newer module can reject it if its declared range no longer fits.
+
+## Use a group
+
+A group is a function that returns an array of modules. For example, a package could export `catalog({ collections: true, entries: true })`, which returns both modules and a third module that relates them. Its options can accept the individual module's options or an already configured module, allowing a local copy to replace one member. The array can sit directly in `modules`. If a module is selected twice with identical options it is included once. Doctor warns when selected modules declare a link they can use together and the link is missing.
+
+## Customize a local copy
+
+Copy the module's source folder into your app and import the constructor from the local folder. Keep its package, ID and version so the app recognizes the installed schema and numbered steps. You can make this change while a dependency is missing, then edit the copy's requirement and the code that uses it. When a group accepts a configured module, pass the local constructor's result in the group's option.
+
+To disable a module, remove its constructor from `modules`, or switch it off in the group. That keeps its tables, migration files and initialization record. To drop its tables after the updated app has stopped using them, write an explicit migration with `protobase migration --custom drop_bookmarks --forget-module @example/tools/bookmarks`, fill in the SQL and apply it in a later update. The numbered migrations remain in history. If you select a forgotten module again, `protobase migration` records a new installation after the drop.
+
+If that command reports an unfinished draft, save any SQL you added, delete the named migration and its `.after.sql` companion if present, and run the command again.
+
+## Write a module
+
+Put the constructor in `module.ts` at the package root or at `modules/<id>/module.ts` in a package that holds several modules. It uses one schema for typed options, runtime validation and the published option schema.
+
+Declare options in an object or a union of objects. <gap>Module option schemas cannot use intersections because validation checks each option against one declared shape.</gap>
+
+A module can declare named jobs, write hooks and media types in its config. It can contribute resources, views, roles, functions, job implementations, derived values, named write hooks, workflow plugins, assistant tools, MCP tools, translations, frames and migrations. Put app-wide settings and their convention files in the app, including sign-in, storage providers, audit delivery, the error hook, webhook owner roles, workflow saver roles and notification stores and senders. Document any app settings the module needs.
+
+```ts
+// modules/bookmarks/module.ts
+import { defineModule } from '@protobase/config'
+import { f, resource } from '@protobase/schema'
+import { z } from 'zod'
+
+export const bookmarks = /* @__PURE__ */ defineModule(
+  import.meta.url,
+  { id: 'bookmarks', package: '@example/tools', export: 'bookmarks', version: '1.0.0', protobase: '^0.159.0' },
+  z.strictObject({ titleLabel: z.enum(['Title', 'Saved link']).default('Title') }),
+  ({ titleLabel }) => ({
+    resources: () => ({
+      bookmarks: resource('bookmarks').table('bookmarks')
+        .fields({ id: f.integer().readOnly().dbDefault(), title: f.text().label(titleLabel) })
+        .primaryKey((r) => r.id),
+    }),
+  }),
+)
+```
+
+```sql
+-- modules/bookmarks/migrations/001_create.sql
+-- protobase:additive
+create table bookmarks (
+  id integer generated always as identity primary key,
+  title text not null
+);
+```
+
+Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Set the constructor's version to the package's release version. Before 1.0, a caret range stays within one minor, so authors of separate module packages can widen the supported range or release again for each Protobase minor. A local app can import the constructor directly from its folder.
+
+`protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. A module can render a step with its configured options. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.

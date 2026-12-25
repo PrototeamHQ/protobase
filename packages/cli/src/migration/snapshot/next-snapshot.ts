@@ -34,6 +34,7 @@ export const nextSnapshot = (before: Snapshot['decisions'] | undefined, auth: St
         everOn: (before?.organizations.everOn ?? false) || organizations.on,
         defaultOrganization: (before?.organizations.everOn ? before.organizations.defaultOrganization : null) ?? organizations.default ?? before?.organizations.defaultOrganization ?? null,
       },
+      ...(before?.appModules && { appModules: before.appModules }),
       ...(external.length > 0 && { external }),
     },
     physical: auth ? { auth: storeNamesList(auth) } : {},

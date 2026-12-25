@@ -1,0 +1,37 @@
+import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js'
+
+const pathParts = (pointer: string) => pointer.split('/').slice(1).map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))
+
+const unknownKey = (error: ErrorObject) => [...pathParts(error.instancePath), String(error.params.additionalProperty ?? error.params.unevaluatedProperty)].join('.')
+
+const within = (value: string, parent: string) => value === parent || value.startsWith(`${parent}/`)
+
+let validator: Ajv2020 | undefined
+
+const schemas = new WeakMap<Record<string, unknown>, ReturnType<Ajv2020['compile']>>()
+
+/** Validate the shape of the supplied options against the same schema the module publishes. */
+export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknown) => {
+  validator ??= new Ajv2020({ allErrors: true, strict: false, validateFormats: false, addUsedSchema: false, ownProperties: true })
+  let validate = schemas.get(schema)
+  if (!validate) {
+    validate = validator.compile(schema)
+    schemas.set(schema, validate)
+  }
+  if (validate(input)) return { keys: [], unmatched: [] }
+  const errors = validate.errors ?? []
+  // Without a matching alternative the validator can name the union but cannot attribute individual keys.
+  const unions = errors.filter(({ keyword }) => keyword === 'anyOf' || keyword === 'oneOf')
+  const keys = new Set<string>()
+  const unmatched = new Set<string>()
+  for (const error of errors) {
+    const { keyword, schemaPath, instancePath } = error
+    if (keyword !== 'additionalProperties' && keyword !== 'unevaluatedProperties') continue
+    const union = unions.find((union) => within(instancePath, union.instancePath)
+      && (schemaPath.startsWith(`${union.schemaPath}/`) || (keyword === 'unevaluatedProperties'
+        && schemaPath === union.schemaPath.replace(/\/(?:anyOf|oneOf)$/, '/unevaluatedProperties'))))
+    if (union) unmatched.add(union.instancePath)
+    else keys.add(unknownKey(error))
+  }
+  return { keys: [...keys], unmatched: [...unmatched].map(pathParts) }
+}

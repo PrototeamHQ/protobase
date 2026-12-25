@@ -47,6 +47,8 @@ export type Snapshot = {
     organizations: { everOn: boolean; defaultOrganization: DefaultOrganization | null }
     /** The relations of the store Protobase did not make, such as a user view over another system's users, which no step alters; none when absent. */
     external?: string[]
+    /** The app modules initialized by its migrations, keyed by package/module-id, including disabled ones. */
+    appModules?: Record<string, { version: string; installation?: string }>
   }
   /** Every name the migrations make, by part. */
   physical: { auth?: string[] }

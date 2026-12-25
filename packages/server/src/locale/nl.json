@@ -85,6 +85,9 @@
     "cannotAsk": "Deze client kan je niet vragen een wijziging goed te keuren, dus er is niets opgeslagen; gebruik een client die MCP-elicitation ondersteunt.",
     "approve": "Goedkeuren"
   },
+  "better-auth": {
+    "mcpTokenRequired": "Stuur een token van het commando protobase token of van een MCP-client."
+  },
   "better-auth/people": {
     "denied": "Je account heeft geen toegang tot de personenlijst."
   },

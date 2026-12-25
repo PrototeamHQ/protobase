@@ -1,6 +1,7 @@
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '@protobase/query'
+import { callHash, callScope } from '../mcp/mcp-call-hash'
 import { recordedDb } from '../workflows/triggers/recorded-db'
 import { betterAuthAuthenticator } from './authenticator'
 import type { Authenticator } from '../types'
@@ -27,6 +28,7 @@ const storeDatabase = recordedDb((statement) => {
 const authOver = (adapter: unknown) =>
   ({
     issuer,
+    mcp: { resource },
     options: { database: { db: storeDatabase.db, type: 'postgres' } },
     api: { getJwks: async () => ({ keys: [appJwk] }) },
     pinnedOrganization: async () => undefined,
@@ -74,11 +76,54 @@ describe('tokens for another audience', () => {
     await refused(authenticator, request(`Bearer ${mcpToken}`))
   })
 
-  it("refuse the app's own tokens, another audience's, a token that is not an access token, and another key's", async () => {
+  it("refuse browser tokens, another audience's, a token that is not an access token, and another key's", async () => {
     await refused(mcp, request(`Bearer ${await token({ aud: issuer, typ: 'JWT' })}`))
     await refused(mcp, request(`Bearer ${await token({ aud: `${issuer}/api/other` })}`))
     await refused(mcp, request(`Bearer ${await token({ typ: 'JWT' })}`))
     await refused(mcp, request(`Bearer ${await token({ key: otherKeys.privateKey })}`))
+  })
+})
+
+const hostToken = (claims: Record<string, unknown> = {}, audience = issuer) =>
+  new SignJWT({ role: 'sales', rev: 0, ...claims }).setProtectedHeader({ alg: 'EdDSA', kid: 'app' })
+    .setSubject('ana').setIssuer(issuer).setAudience(audience).setIssuedAt().setExpirationTime('5m').sign(appKeys.privateKey)
+
+describe('host-issued tokens at MCP', () => {
+  it('uses the same credential as the API and gives each token a stable client identity', async () => {
+    const bearer = `Bearer ${await hostToken()}`
+    expect(await authenticator(request(bearer))).toEqual({ user: { id: 'ana', roles: ['sales'] } })
+    const session = await mcp(request(bearer))
+    expect(session).toEqual({ user: { id: 'ana', roles: ['sales'] }, client: { id: expect.stringMatching(/^host-token:[A-Za-z0-9_-]{43}$/), scopes: ['mcp'] } })
+    const approvalFor = (caller: typeof session) => callHash('write', {}, callScope(caller, new URL(resource)))
+    expect(approvalFor(await mcp(request(bearer)))).toBe(approvalFor(session))
+    expect(approvalFor(await mcp(request(`Bearer ${await hostToken({ rev: 1 })}`)))).not.toBe(approvalFor(session))
+  })
+
+  it('is limited to the configured MCP resource and refuses browser and unrelated JWTs', async () => {
+    await refused(authenticator.forAudience(`${issuer}/another-resource`), request(`Bearer ${await hostToken()}`))
+    await refused(mcp, request(`Bearer ${await hostToken({ sid: 'browser-session' })}`))
+    await refused(mcp, request(`Bearer ${await hostToken({}, resource)}`))
+    await refused(mcp, request(`Bearer ${await hostToken({ rev: undefined })}`))
+  })
+
+  it('refuses browser sessions in the language requested by the client', async () => {
+    const bearer = `Bearer ${await hostToken({ sid: 'browser-session' })}`
+    const req = request(bearer)
+    req.headers.set('accept-language', 'nl-BE, en;q=0.8')
+    await expect(mcp(req)).rejects.toMatchObject({ status: 401, detail: 'Stuur een token van het commando protobase token of van een MCP-client.' })
+  })
+
+  it('checks the user like the API and needs no consent row', async () => {
+    const store = fakeAdapter({ user: [{ ...ana }] })
+    const authenticate = betterAuthAuthenticator({ auth: authOver(store.adapter) })
+    const verify = authenticate.forAudience(resource)
+    const bearer = `Bearer ${await hostToken()}`
+    expect(await verify(request(bearer))).toMatchObject({ user: { id: 'ana' } })
+    store.tables.user![0]!.role = 'viewer'
+    await refused(authenticate, request(bearer))
+    await refused(verify, request(bearer))
+    store.tables.user = []
+    await refused(verify, request(bearer))
   })
 })
 

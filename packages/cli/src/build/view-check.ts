@@ -2,8 +2,10 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { DialogModel, PageModel, ShellModel } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
+import { projectResources } from '../config/project-parts'
+import type { MergedConfig } from '../config/merge-config'
 import { checkViewQueries } from '@protobase/server'
-import { loadDataConfig } from '../project/load-data-config'
+import { dataModels, loadDataConfig } from '../project/load-data-config'
 
 /**
  * Fails the build, instead of a page once it asks, when a view filters, counts, sorts or searches by a field that its
@@ -29,4 +31,11 @@ export const extensionTrees = async (dir: string, projectDir: string) => {
   if (!existsSync(path.join(configDir, 'index.ts'))) return {}
   const { views, pages, dialogs, shell } = await loadDataConfig(configDir, projectDir)
   return { pages, views, dialogs, ...(shell && { shell }) }
+}
+
+/** Builders and views of a project with modules, including contributions that depend on module options. */
+export const checkProjectViews = async (config: MergedConfig) => {
+  const data = dataModels(await projectResources(config))
+  checkViewQueries(data.models, data.views)
+  return data
 }

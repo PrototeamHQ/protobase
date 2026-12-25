@@ -1,3 +1,4 @@
+import { moduleLinkWarnings } from '../modules/link-warnings'
 import pg from 'pg'
 import { tableIndexes } from '@protobase/query'
 import { connect } from '../db/connect'
@@ -5,9 +6,9 @@ import { introspect } from '../db/introspect'
 import { readOnlyDb } from '../db/read-only-db'
 import { openAppDatabase } from '../project/pg-db'
 import { builtInIndexIssues } from './built-in-models'
-import { checkResource } from './check'
+import { checkResource, type Issue } from './check'
 import { fileIndexIssues, indexIssues } from './index-issues'
-import { formatIssue, loadDoctorProject, unplannedNotes } from './project'
+import { formatIssue, loadDoctorProject, unplannedNotes, viewIssues } from './project'
 import { frameNotes } from './frame-notes'
 import { lookupIssues } from './lookup-issues'
 import { lookupReadModels } from './lookup-models'
@@ -35,7 +36,8 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
   const userTables = userTablesOn(source) ? await userTableModels(db, [...builtIn.models, ...config.models]) : { models: [], issues: [] }
   const models = [...builtIn.models, ...config.models, ...userTables.models]
   const read = lookupReadModels(models)
-  const shapes = readShapes({ models: read, views: [...builtIn.views, ...config.views], pages: config.pages })
+  const views = [...builtIn.views, ...config.views]
+  const shapes = readShapes({ models: read, views, pages: config.pages })
   const indexes = await Promise.all(
     models.map(async (model, i) => {
       const table = await tableIndexes(db, model)
@@ -44,7 +46,8 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
   )
     .then((found) => found.map((issues, i) => (i < builtIn.models.length ? builtInIndexIssues(issues) : issues)))
     .finally(() => db.destroy())
-  const issues = [...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
+  const issues = [...viewIssues(models, views), ...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
+  issues.push(...moduleLinkWarnings(source.appModules).map((message): Issue => ({ severity: 'warning', resource: 'modules', message })))
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
   for (const note of frameNotes(project)) out(note)
@@ -54,8 +57,9 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
   // the server never reads another folder.
   const startup = options.startupChecks === true && errors === 0
   if (startup) {
+    const startupConfig = await project.startupSource()
     const database = openAppDatabase(pg, options.url)
-    await checkServerStartup(source, database).finally(() => database.db.destroy())
+    await checkServerStartup(startupConfig, database).finally(() => database.db.destroy())
   }
   const counted = userTables.models.length > 0 ? `${config.models.length} resources, ${userTables.models.length} user tables` : `${config.models.length} resources`
   const checked = builtIn.models.length > 0 ? `${counted} and ${builtIn.models.length} built-in ones` : counted
