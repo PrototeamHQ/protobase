@@ -31,7 +31,7 @@ export const usePeopleSearch = (search: PeopleSearch | undefined, query: string 
       if (!current || loading || (after !== undefined && asked.current !== settled)) return
       loading = true
       try {
-        const result = await ask(settled, after)
+        const result = await (after === undefined ? ask(settled) : ask(settled, after))
         if (!current) return
         if (!isPage(result)) {
           setFound({ people: result })
