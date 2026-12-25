@@ -62,7 +62,10 @@ type AppKeys = AppIdentity & {
   signingKeyGraceDays?: number
   /** The language of the admin app's built-in screens and of its numbers and dates, for every user: `'en'` or `'nl'`; unset, each user's browser's. */
   locale?: NonNullable<AdminOptions['locale']>
-  /** The time zone the jobs' schedules are read in unless a job names its own, such as `Europe/Amsterdam`. Default `UTC`. */
+  /**
+   * The time zone the jobs' schedules are read in unless a job names its own, such as `Europe/Amsterdam`. Default `UTC`.
+   * @configFormat time-zone
+   */
   timezone?: string
 }
 

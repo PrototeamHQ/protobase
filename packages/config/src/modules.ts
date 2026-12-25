@@ -35,7 +35,10 @@ export type ModuleSetup<Resources extends Record<string, unknown> = Record<strin
   migration?: (file: string, sql: string) => string
 }
 
-/** One configured module, returned by its constructor. */
+/**
+ * One configured module, returned by its constructor.
+ * @configOpaque
+ */
 export type AppModule<Resources extends Record<string, unknown> = Record<string, unknown>> = ModuleSetup<Resources> & {
   manifest: ModuleManifest
   entry: string
@@ -43,7 +46,7 @@ export type AppModule<Resources extends Record<string, unknown> = Record<string,
   /** Validation issues, collected by the loader before it loads any module contributions. */
   invalidOptions?: ModuleOptionIssue[]
   /** Check the unparsed options using the loader's checker for published option schemas. */
-  validateOptions?: (unknownKeys: (schema: Record<string, unknown>, input: unknown) => { keys: string[]; unmatched: string[][] }) => ModuleOptionIssue[]
+  validateOptions?: (unknownKeys: (schema: Record<string, unknown>, input: unknown) => { keys: string[]; unmatched: string[][]; known?: ReadonlyMap<string, readonly string[]> }) => ModuleOptionIssue[]
 }
 
 // A schema such as a Zod object. Its input types, parser and Standard JSON Schema conversion describe the same options.
@@ -73,8 +76,8 @@ export const defineModule = <Input extends object, Output extends object, Resour
     const parsed = schema.safeParse(input)
     const issues = parsed.success ? [] : parsed.error.issues
     const validateOptions: NonNullable<AppModule['validateOptions']> = (unknownKeys) => {
-      const { keys, unmatched } = unknownKeys(manifest.options, input)
-      return describeModuleOptions(manifest.options, keys, issues, unmatched)
+      const { keys, unmatched, known } = unknownKeys(manifest.options, input)
+      return describeModuleOptions(manifest.options, keys, issues, unmatched, known)
     }
     if (!parsed.success) return { entry, options: {}, manifest, validateOptions, invalidOptions: describeModuleOptions(manifest.options, [], issues) }
     return { ...setup?.(parsed.data), entry, options: parsed.data, manifest, validateOptions }

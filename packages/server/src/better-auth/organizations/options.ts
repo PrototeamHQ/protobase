@@ -72,13 +72,8 @@ export type ResolvedOrganizations = {
   options: OrganizationsOptions
 }
 
-/** Whether the config's `auth.organizations` turns organizations on; refuses another shape, such as `true`. */
-export const organizationsEnabled = (organizations: unknown) => {
-  if (organizations === undefined) return false
-  const enabled = typeof organizations === 'object' && organizations !== null ? (organizations as { enabled?: unknown }).enabled : undefined
-  if (typeof enabled !== 'boolean') throw new AppError("auth.organizations takes { enabled: true, default: { id, name, slug }, existingUsersRole }; set enabled: false to turn them off")
-  return enabled
-}
+/** Whether the config's `auth.organizations` turns organizations on. */
+export const organizationsEnabled = (organizations: { enabled: boolean } | undefined) => organizations?.enabled ?? false
 
 /** Refuses a default organization without its id, name or slug. */
 export const checkDefaultOrganization = (organization: DefaultOrganization) => {

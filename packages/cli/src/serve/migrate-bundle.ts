@@ -25,8 +25,8 @@ const rotateAlone = async (url: string, config: string | undefined, out: (text: 
  * The runtime's `migrate`: applies the migrations the bundle carries to DATABASE_URL with the framework's own steps
  * its protobase.snapshot.json records (see applyMigrations), and gives the live tokens a new access id when the
  * manifest's `access`, the config module's SHA-256, differs from the one the database holds (`rotateLiveAccess`). It
- * loads the bundle's config for the steps' names, and runs no other code of the app. A bundle without migrations needs
- * no database, and with DATABASE_URL still gives the live tokens a new access id. On a failure the error ends the
+ * checks the bundle's config before changing the database and uses it for the steps' names. A bundle without
+ * migrations needs no database, and with DATABASE_URL still gives the live tokens a new access id. On a failure the error ends the
  * process, which closes the connection.
  */
 export const migrateBundle = async (bundle: string, env: Record<string, string | undefined>, out: (text: string) => void) => {
@@ -35,6 +35,7 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
   const dir = path.dirname(file)
   const manifest = await readManifest(dir)
   if (!manifest.migrations) {
+    await loadBundle(file, 'tool')
     out('the bundle has no migrations\n')
     if (env.DATABASE_URL) await rotateAlone(env.DATABASE_URL, manifest.access, out)
     return

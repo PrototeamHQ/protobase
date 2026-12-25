@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { runtimeOptions } from './runtime-options'
+
+describe('runtime config settings', () => {
+  it('reports all invalid settings with their paths and available values', () => {
+    const config = {
+      apiKeys: 'maybe',
+      jobz: undefined,
+      notASetting: true,
+      timezone: 'Somewhere/Else',
+      auth: { organizations: { enabled: 'yes', creat: 'everybody' } },
+      userTables: 'true',
+      unsubscribe: 1,
+      mailFeedback: 'yes',
+    }
+
+    expect(runtimeOptions(config, {}).issues).toEqual([
+      { path: 'apiKeys', message: 'Expected false or an object.' },
+      { path: 'jobz', message: 'Unknown option. Did you mean "jobs"?' },
+      { path: 'notASetting', message: 'Unknown option. Remove it or use an option declared by Protobase.' },
+      { path: 'timezone', message: 'Choose a time zone such as "UTC" or "Europe/Amsterdam".' },
+      { path: 'auth.organizations.enabled', message: 'Expected true or false.' },
+      { path: 'auth.organizations.creat', message: 'Unknown option. Did you mean "create"?' },
+      { path: 'userTables', message: 'Expected true or false.' },
+      { path: 'unsubscribe', message: 'Expected true or false.' },
+      { path: 'mailFeedback', message: 'Expected true or false.' },
+    ])
+  })
+
+  it('checks the chosen variant in a named map and explains missing or unrecognized choices', () => {
+    expect(runtimeOptions({
+      files: { providers: { public: { kind: 'local', dri: '/tmp' }, 'a.b': { kind: 'ftp', bucket: 'files' } } },
+      jobs: { send: { arguments: { to: 'integr' } } },
+    }, {}).issues).toEqual([
+      { path: 'files.providers.public.dri', message: 'Unknown option. Did you mean "dir"?' },
+      { path: 'files.providers.public.dir', message: 'Required. Expected text.' },
+      { path: 'files.providers["a.b"].kind', message: 'Choose "local" or "s3" or "custom".' },
+      { path: 'jobs.send.arguments.to', message: expect.stringContaining('"integer"') },
+    ])
+  })
+
+  it('checks the kind of code values and does not enumerate their properties', () => {
+    const plugin = { get privateSetting(): never { throw new Error('plugin internals were read') } }
+    const config = {
+      authenticate: { apps: [{ issuer: 'https://example.test', roles: {}, keys: () => ({}) }] },
+      modules: [[plugin]],
+      serverPlugins: [{ package: 'plugin', settings: { arbitrary: { pluginKey: true } } }],
+    }
+    const result = runtimeOptions(config, {})
+    expect(result.issues).toEqual([])
+    expect((result.value as typeof config).modules[0]?.[0]).toBe(plugin)
+    expect((result.value as typeof config).authenticate.apps[0]?.keys).toBe(config.authenticate.apps[0]?.keys)
+    expect((result.value as typeof config).serverPlugins).toEqual(config.serverPlugins)
+    expect(runtimeOptions({ modules: [[false]] }, {}).issues).toEqual([
+      { path: 'modules[0][0]', message: 'Expected an object.' },
+    ])
+  })
+
+  it('checks resolved environment values and reports malformed references without showing values', () => {
+    expect(runtimeOptions({
+      auth: {
+        trustedOrigins: { $env: 'ORIGINS', split: ',' },
+        socialProviders: { github: { clientId: { $env: 'CLIENT_ID' }, arbitrarySetting: true } },
+      },
+      url: { $env: 'URL', default: 'https://example.test' },
+      secret: { $env: 'UNSET' },
+    }, { ORIGINS: ' https://a.example, , https://b.example ', CLIENT_ID: 'test-client-id' })).toEqual({
+      value: {
+        auth: {
+          trustedOrigins: ['https://a.example', 'https://b.example'],
+          socialProviders: { github: { clientId: 'test-client-id', arbitrarySetting: true } },
+        },
+        url: 'https://example.test',
+      },
+      issues: [],
+    })
+    expect(runtimeOptions({
+      locale: { $env: 'DUMMY', spllt: ',' },
+      secret: { $env: 7 },
+      userTables: { $env: 'UNSET' },
+    }, { DUMMY: 'private value' }).issues).toEqual([
+      { path: 'locale.spllt', message: 'Unknown option. Did you mean "split"?' },
+      { path: 'locale', message: 'Choose "en" or "nl".' },
+      { path: 'secret.$env', message: 'Expected text.' },
+      { path: 'userTables', message: 'Expected true or false.' },
+    ])
+  })
+})

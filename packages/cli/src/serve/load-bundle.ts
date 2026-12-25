@@ -8,7 +8,7 @@ import { type MergedConfig } from '../config/merge-config'
 import { checkUserTables } from '../config/user-tables-config'
 import type { ProjectFiles } from '../config/project-files'
 import type { ConventionFile } from '../config/convention-modules'
-import { calledConfig } from '../config/called-config'
+import { calledConfig, collectConfigs } from '../config/called-config'
 import { composeModules } from '../modules/compose'
 import { selectModules } from '../modules/selection'
 import { checkBundledModuleSql, type ModuleSql } from '../modules/module-sql'
@@ -68,8 +68,9 @@ const projectFiles = ({ resources, functions, modules }: BundleFiles, packages: 
  */
 export const bundledConfig = async (bundle: BundleModule, command: ConfigCommand, root: string): Promise<MergedConfig> => {
   const configEnv = { command, env: process.env, root }
-  const sources = []
-  for (const { config, label, files } of [...bundle.extensions, bundle.own]) sources.push({ config: await calledConfig(config, configEnv, label), files: projectFiles(files, bundle.packages), label })
+  const sources = await collectConfigs([...bundle.extensions, bundle.own], async ({ config, label, files }) => ({
+    config: await calledConfig(config, configEnv, label), files: projectFiles(files, bundle.packages), label,
+  }))
   const appModules = bundle.appModules ?? {}
   const release = (module: import('@protobase/config').AppModule) => appModules[moduleKey(module.manifest)]?.release
   const selected = selectModules(sources).map(({ module }) => module)

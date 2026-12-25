@@ -1,3 +1,5 @@
+import { expectedOption, optionType, optionValues, unknownOption } from './option-messages'
+
 /** A problem in a configured module, ready for the loader to report with its module name. */
 export type ModuleOptionIssue = { option: string; message: string }
 
@@ -12,8 +14,6 @@ type SchemaIssue = {
 }
 
 const optionName = (path: readonly PropertyKey[]) => path.map(String).join('.')
-
-const oneOf = (values: readonly unknown[]) => `Choose ${values.map((value) => JSON.stringify(value)).join(' or ')}.`
 
 const allowedValues = (schema: Record<string, unknown>, path: readonly PropertyKey[]) => {
   let definition = schema
@@ -65,17 +65,19 @@ export const strictOptionSchema = (schema: Record<string, unknown>, module: stri
   return mapped
 }
 
-export const describeModuleOptions = (schema: Record<string, unknown>, unknownKeys: readonly string[], issues: readonly SchemaIssue[], unmatched: readonly (readonly string[])[] = []): ModuleOptionIssue[] => {
+export const describeModuleOptions = (schema: Record<string, unknown>, unknownKeys: readonly string[], issues: readonly SchemaIssue[], unmatched: readonly (readonly string[])[] = [], known: ReadonlyMap<string, readonly string[]> = new Map()): ModuleOptionIssue[] => {
   const unknown = new Set([
     ...issues.flatMap(({ path, keys }) => (keys ?? []).map((key) => optionName([...path, key]))),
     ...unknownKeys,
   ])
-  const rejected = [...unknown].map((option) => ({ option, message: 'Unknown option. Remove it or use an option declared by the module.' }))
+  const rejected = [...unknown].map((option) => ({
+    option, message: unknownOption(option.split('.').at(-1)!, known.get(option) ?? [], 'the module'),
+  }))
   for (const { code, expected, message, path, values, keys, errors } of issues) {
     if (keys) continue
     const option = optionName(path)
     const allowed = values ?? unionLiterals(errors) ?? allowedValues(schema, path)
-    rejected.push({ option, message: allowed.length ? oneOf(allowed) : code === 'invalid_type' && expected ? `Expected a value of type ${expected}.` : message })
+    rejected.push({ option, message: allowed.length ? optionValues(allowed) : code === 'invalid_type' && expected ? expectedOption([optionType(expected)]) : message })
   }
   for (const path of unmatched) {
     if (issues.some((issue) => issue.path.length >= path.length && path.every((part, i) => part === String(issue.path[i])))) continue

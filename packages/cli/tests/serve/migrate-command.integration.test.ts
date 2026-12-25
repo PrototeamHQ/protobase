@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -8,7 +9,7 @@ import { manifestFile } from '../../src/bundle/manifest'
 import { protobaseVersion } from '../../src/version/version'
 import { root, runFile } from '../support/auth-project'
 import { databaseReachable, testDatabaseUrl } from '../support/database'
-import { withDatabase } from '../support/serve-process'
+import { serveOnFreePort, stopProcess, withDatabase } from '../support/serve-process'
 import { serveRuntime } from '../support/serve-runtime'
 
 // afterAll drops every database the tests made, one at a time, and a loaded Postgres takes seconds for some drops.
@@ -39,13 +40,18 @@ const createDatabase = async () => {
 // A bundle as `protobase build` lays it out, whose config turns on nothing of the framework's schema, which `migrate`
 // loads for the names of the framework's steps.
 const folders: string[] = []
-const createBundle = async (migrations: Record<string, string> | undefined, versions = { protobase: protobaseVersion, shell: protobaseVersion }, access?: string) => {
+const createBundle = async (
+  migrations: Record<string, string> | undefined,
+  versions = { protobase: protobaseVersion, shell: protobaseVersion },
+  access?: string,
+  config: Record<string, unknown> = { url: 'http://localhost:1', auth: false },
+) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-bundle-'))
   folders.push(dir)
   const shell = { protobase: versions.shell, paths: ['/index.html'] }
   const manifest = { version: 3, protobase: versions.protobase, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell }
   await writeFile(path.join(dir, manifestFile), JSON.stringify({ ...manifest, ...(migrations && { migrations: 'migrations' }), ...(access && { access }) }))
-  await writeFile(path.join(dir, 'protobase.config.js'), "export const own = { config: { url: 'http://localhost:1', auth: false }, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n")
+  await writeFile(path.join(dir, 'protobase.config.js'), `export const own = { config: ${JSON.stringify(config)}, label: 'protobase.config.ts', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n`)
   if (!migrations) return dir
   await mkdir(path.join(dir, 'migrations'))
   for (const [name, sql] of Object.entries(migrations)) await writeFile(path.join(dir, 'migrations', name), sql)
@@ -82,6 +88,53 @@ afterAll(async () => {
   for (const name of databases) await sql.unsafe(`drop database if exists ${name} with (force)`)
   await sql.unsafe(`drop role if exists ${role}`)
   await sql.end()
+})
+
+describe.skipIf(!reachable)('loading the config of an existing bundle', () => {
+  const priorRelease = { protobase: '0.159.2', shell: '0.159.2' }
+
+  it('serves an existing bundle whose config is valid', async () => {
+    const databaseUrl = await createDatabase()
+    const bundle = await createBundle(undefined, priorRelease, undefined, {
+      auth: false,
+      authenticate: { jwksUrl: 'https://auth.example.invalid/keys', issuer: 'https://auth.example.invalid' },
+    })
+    const { file, args } = serveRuntime(['serve', path.join(bundle, 'protobase.config.js')])
+    let child: ChildProcess | undefined
+    try {
+      const { base } = await serveOnFreePort((port) => {
+        child = spawn(file, args, { cwd: root, env: {
+          ...process.env, DATABASE_URL: databaseUrl, PORT: String(port), PROTOBASE_STARTUP_CHECKS: 'false', PROTOBASE_JOBS: 'false',
+        } })
+        return child
+      }, 30_000)
+      const health = await fetch(`${base}/health`)
+      expect(health.status).toBe(200)
+      expect(await health.json()).toEqual({ status: 'ok' })
+    } finally {
+      await stopProcess(child, 'SIGTERM')
+    }
+  })
+
+  it('refuses invalid settings in migrate-release and serve before changing the database', async () => {
+    const databaseUrl = await createDatabase()
+    const bundle = await createBundle(undefined, priorRelease, 'ab'.repeat(32), { jobz: {}, apiKeys: 'maybe' })
+    const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
+    try {
+      await sql.unsafe("create schema relay; create table relay.live_access (one boolean primary key default true check (one), id text not null, config text not null); insert into relay.live_access (id, config) values ('a1', 'before')")
+      const error = 'error: Invalid config settings:\n  protobase.config.ts · jobz: Unknown option. Did you mean "jobs"?\n' +
+        '  protobase.config.ts · apiKeys: Expected false or an object.\n'
+      for (const command of ['migrate-release', 'serve']) {
+        const { file, args } = serveRuntime([command, path.join(bundle, 'protobase.config.js')])
+        expect(await runFile(file, args, root, { DATABASE_URL: databaseUrl, PORT: '0' })).toEqual({ status: 78, stdout: '', stderr: error })
+      }
+      expect(await tables(databaseUrl)).toEqual([])
+      expect(await sql`select to_regclass('migrations.history') as history`).toEqual([{ history: null }])
+      expect(await sql`select id, config from relay.live_access`).toEqual([{ id: 'a1', config: 'before' }])
+    } finally {
+      await sql.end()
+    }
+  })
 })
 
 describe.skipIf(!reachable)('protobase-serve migrate', () => {

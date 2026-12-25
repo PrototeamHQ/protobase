@@ -12,7 +12,7 @@ const schemas = new WeakMap<Record<string, unknown>, ReturnType<Ajv2020['compile
 
 /** Validate the shape of the supplied options against the same schema the module publishes. */
 export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknown) => {
-  validator ??= new Ajv2020({ allErrors: true, strict: false, validateFormats: false, addUsedSchema: false, ownProperties: true })
+  validator ??= new Ajv2020({ allErrors: true, strict: false, validateFormats: false, addUsedSchema: false, ownProperties: true, verbose: true })
   let validate = schemas.get(schema)
   if (!validate) {
     validate = validator.compile(schema)
@@ -23,6 +23,7 @@ export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknow
   // Without a matching alternative the validator can name the union but cannot attribute individual keys.
   const unions = errors.filter(({ keyword }) => keyword === 'anyOf' || keyword === 'oneOf')
   const keys = new Set<string>()
+  const known = new Map<string, readonly string[]>()
   const unmatched = new Set<string>()
   for (const error of errors) {
     const { keyword, schemaPath, instancePath } = error
@@ -31,7 +32,11 @@ export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknow
       && (schemaPath.startsWith(`${union.schemaPath}/`) || (keyword === 'unevaluatedProperties'
         && schemaPath === union.schemaPath.replace(/\/(?:anyOf|oneOf)$/, '/unevaluatedProperties'))))
     if (union) unmatched.add(union.instancePath)
-    else keys.add(unknownKey(error))
+    else {
+      const key = unknownKey(error)
+      keys.add(key)
+      known.set(key, Object.keys(error.parentSchema?.properties ?? {}))
+    }
   }
-  return { keys: [...keys], unmatched: [...unmatched].map(pathParts) }
+  return { keys: [...keys], unmatched: [...unmatched].map(pathParts), known }
 }

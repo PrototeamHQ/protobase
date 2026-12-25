@@ -16,6 +16,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./internal": "./src/option-messages.ts",
     "./schema.json": "./schema.json"
   },
   "types": "./src/index.ts",
@@ -31,9 +32,13 @@
     "access": "public",
     "exports": {
       ".": "./dist/index.js",
+      "./internal": "./dist/option-messages.js",
       "./schema.json": "./schema.json"
     },
     "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "fastest-levenshtein": "^1.0.16"
   },
   "peerDependencies": {
     "@protobase/server": "workspace:*"

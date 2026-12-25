@@ -26,10 +26,11 @@ export const migrateRelease = async (bundle: string, env: Record<string, string 
   checkBundleManifest(file)
   const dir = path.dirname(file)
   if (!env.DATABASE_URL) throw new Error('No database: set DATABASE_URL')
+  const { migrations, access } = await readManifest(dir)
+  const config = await loadBundle(file)
+  const project = await migrationProject(config, env.DATABASE_URL)
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} })
-  const { migrations, access } = await readManifest(dir)
-  const project = await migrationProject(await loadBundle(file), env.DATABASE_URL)
   // Under the lock when applying: the bundle's migrations checked, then the steps compared, with what is committed then.
   const find: FindSteps = async (tx) => {
     const pending = migrations ? await pendingIn(tx, await readMigrationDir(path.join(dir, migrations))) : []
