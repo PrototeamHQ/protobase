@@ -9,7 +9,7 @@ The releases of Protobase that the release workflow cut with a release commit. L
 * **people:** Apps with their own sign-in and organizations off must declare `auth.people` to use shared relay channels,
   members fields and titles, status, or calls. Add the roles that should share those features, such as
   `auth: { people: ['staff'] }` for an app that defines the `staff` role. Then run `protobase migration` and
-  `protobase migrate` to install the relay withdrawal triggers when the app uses the relay. Apps with organizations on
+  `protobase migrate` to install the triggers that update channel access when the app uses the relay. Apps with organizations on
   or a pinned organization already have their audience.
 
 * **mobile:** `release.json` is now the signed JSON binding. The live updater reads `Protobase-Release-Signature` from the same response and saves its lowercase hex value in `release.json.sig`. Rebuild and distribute the native app, then rebuild the signed bundle with `protobase build` and redeploy it with both release files. If the server sets `PROTOBASE_SHELL`, replace any shell directory from an older version with a matching new shell when upgrading the server. Custom hosts and proxies must send the contents of the redeployed `release.json.sig` as `Protobase-Release-Signature` on the matching `release.json` response and preserve the JSON bytes. Apps installed with the old updater take no more updates until they get a new binary.

@@ -283,10 +283,10 @@ export default defineConfig({
 
 ## auth.users
 
-- **Type:** `{ metadata?: string; keyTable?: { schema: string; table: string }; guardedSchemas?: string[] }`
+- **Type:** `{ metadata?: string; keyTable?: { schema: string; table: string }; accessChanges?: { schema: string; table: string; columns: string[] }[]; guardedSchemas?: string[] }`
 - **Default:** none
 
-The user table, when another system made it, such as Supabase's `auth.users`: a JSON column for each user's metadata, and what else the store must know of it; [`auth.tables`](#authtables)`.user` names it and its columns. See [An existing users table](/reference/auth/#an-existing-users-table). `keyTable` makes the user table a view of the app's own over another system's, the table it names, which holds the user ids: the store's migrations leave the view to the app and point their foreign keys at that table. See [A view over another system's users](/reference/auth/#a-view-over-another-systems-users). `guardedSchemas` names the schemas the other system keeps the rest of its sign-in data in, such as Supabase Auth's `auth`: no resource may be over any table in them, and the assistant's queries never read one.
+The user table, when another system made it, such as Supabase's `auth.users`: a JSON column for each user's metadata, and what else the store must know of it; [`auth.tables`](#authtables)`.user` names it and its columns. See [An existing users table](/reference/auth/#an-existing-users-table). `keyTable` makes the user table a view of the app's own over another system's, the table it names, which holds the user ids: the store's migrations leave the view to the app and point their foreign keys at that table. See [A view over another system's users](/reference/auth/#a-view-over-another-systems-users). For a view with app-wide relay channels or presence, set `accessChanges` to the underlying tables and their columns that supply roles and bans. Each table uses `id` for the user id. When these columns change, the relay updates the affected user's channel access. `guardedSchemas` names the schemas the other system keeps the rest of its sign-in data in, such as Supabase Auth's `auth`: no resource may be over any table in them, and the assistant's queries never read one.
 
 ```ts
 export default defineConfig({

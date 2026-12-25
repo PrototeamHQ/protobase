@@ -29,31 +29,33 @@ const accessTokenInput = (store: StoreNames) => {
   return { table: { ...(tokens.schema !== undefined && { schema: tokens.schema }), name: tokens.name }, input }
 }
 
-const appPeopleInput = (store: StoreNames) => {
+const appPeopleInput = (store: StoreNames, presence: boolean) => {
   const users = store.names.table('user')
-  const session = store.names.table('session')
   const kept = store.pinnedId === undefined ? undefined : keptNamesOf(store.names)
   const member = kept?.table('member')
   const keys = store.users.keyTable && tableId(store.users.keyTable.schema, store.users.keyTable.table)
+  if (keys && store.names.schema === undefined) throw new Error('The people relay needs auth.schema when the users are a view')
+  const target = keys ?? users
+  const sources = keys
+    ? store.users.accessChanges?.map(({ schema, table, columns }) => ({ table: tableId(schema, table), columns }))
+    : [{ table: users, columns: [users.columns.role.name, users.columns.banned.name, users.columns.ban_expires.name] }]
+  if (!sources?.length || sources.some(({ columns }) => columns.length === 0)) {
+    throw new Error('The people relay needs auth.users.accessChanges for a user view. Name the tables and columns that supply its roles and bans.')
+  }
   const input: AppPeopleTables = {
-    users: String(users),
-    ...(keys && { accounts: String(keys) }),
-    role: users.columns.role.name,
-    roles: store.peopleRoles ?? [],
-    banned: users.columns.banned.name,
-    banExpires: users.columns.ban_expires.name,
-    sessions: String(session),
-    sessionUser: session.columns.user_id.name,
+    accounts: String(target),
+    sources: sources.map(({ table, columns }) => ({ table: String(table), columns })),
+    ...(keys && { external: true }),
+    ...(presence && { presence: true }),
     ...(kept && member && store.pinnedId !== undefined && { pin: {
       id: store.pinnedId,
-      organizations: String(kept.table('organization')),
       members: String(member),
       organization: member.columns.organization_id.name,
       user: member.columns.user_id.name,
     } }),
   }
-  const target = keys ?? users
-  return { table: { ...(target.schema !== undefined && { schema: target.schema }), name: target.name }, input }
+  const first = sources[0]!.table
+  return { table: { ...(first.schema !== undefined && { schema: first.schema }), name: first.name }, input }
 }
 
 /**
@@ -79,7 +81,7 @@ export const relayInput = (channels: RealtimeRelaySettings['channels'], models: 
   )
   const organization = organizations && organizationMembersOf(relay, store.names) && { organization: { member: memberInput(store.names.table('member')) } }
   const session = store.names.table('session')
-  const people = appAudience && (presence || [...relay.channels.values()].some(hasMembers)) && { app_people: { users: appPeopleInput(store) } }
+  const people = appAudience && (presence || [...relay.channels.values()].some(hasMembers)) && { app_people: { users: appPeopleInput(store, presence) } }
   const accessTokens = store.names.modules.includes('personal_access_tokens') && { access_tokens: { token: accessTokenInput(store) } }
   return { names: { sessions: String(session), session_expires_at: String(session.columns.expires_at) }, resources: { members, ...organization, ...accessTokens, ...people } }
 }

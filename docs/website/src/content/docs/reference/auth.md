@@ -838,7 +838,7 @@ People in that audience can find one another in member fields, shared relay chan
 
 Functions and subscription `run` handlers receive `people` in an app with organizations off and an audience set by `auth.people` or a pinned organization. Use `people.eligible(ids)` to check a batch of recipients and `people.list({ q, after, limit })` to read a directory page in id order. `people.scope()` gives the tenant from the app's configuration or its pinned organization when it has one.
 
-When upgrading an app with its own sign-in and organizations off, declare `auth.people` before using shared relay channels, members fields, status or calls. A pinned organization already provides the audience. `protobase doctor` and startup name the setting if one of those features needs it. Run `protobase migration` and `protobase migrate` when the app uses the relay so it can withdraw sessions whose accounts lose eligibility.
+When upgrading an app with its own sign-in and organizations off, declare `auth.people` before using shared relay channels, members fields, status or calls. A pinned organization already provides the audience. `protobase doctor` and startup name the setting if one of those features needs it. Run `protobase migration` and `protobase migrate` when the app uses the relay so changes to the audience update channel access on open connections.
 
 ## Organizations
 

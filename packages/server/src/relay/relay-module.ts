@@ -50,7 +50,7 @@ const accessTokens: ResourceReplaceable = {
 
 const appPeople: ResourceReplaceable = {
   name: 'app_people',
-  title: "The triggers that withdraw the app's people from the relay",
+  title: "The triggers that update relay access for the app's people",
   version: appPeopleVersion,
   compatibleFrom: appPeopleVersion,
   sql: (_names, input) => statements(appPeopleSql(input as AppPeopleTables)),

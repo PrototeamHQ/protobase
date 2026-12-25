@@ -25,7 +25,14 @@ export const sharedUsersSchema = 'app_auth'
 export const supabaseUsersView = {
   schema: sharedUsersSchema,
   tables: supabaseUsers.tables,
-  users: { ...supabaseUsers.users, keyTable: { schema: 'auth', table: 'users' } },
+  users: {
+    ...supabaseUsers.users,
+    keyTable: { schema: 'auth', table: 'users' },
+    accessChanges: [
+      { schema: 'auth', table: 'users', columns: ['banned_until', 'deleted_at'] },
+      { schema: sharedUsersSchema, table: 'user_extra', columns: ['app_role', 'banned', 'ban_expires'] },
+    ],
+  },
   passwordHashes: supabaseUsers.passwordHashes,
   generateUserId: supabaseUsers.generateUserId,
 } satisfies Partial<AuthSettings>

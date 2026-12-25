@@ -21,8 +21,8 @@ export type ReaderContext = {
   /** The app's database, with no access rules or organization scope: the function keeps to the caller itself. */
   db: Kysely<any>
   /**
-   * The names of these user ids among the members of the caller's organization, by user id, in one read; one who is no
-   * member there or has no name is left out. Empty without organizations or outside one.
+   * Names by user id for members of the caller's organization. With organizations off, callers in the app's people
+   * audience can look up names within that audience. Visitors and client sessions have no access to the app directory.
    */
   memberNames(ids: readonly string[]): Promise<Record<string, string>>
 }

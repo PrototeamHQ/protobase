@@ -15,8 +15,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Pos
       create table accounts.organization (id text primary key);
       create table accounts.members (organization_id text, user_id text, primary key (organization_id, user_id));
       insert into accounts.people (id, label, grant_names, blocked, blocked_until) values
-        ('a', 'Abby', 'reader', false, null),
-        ('b', 'Bee', '{reader}', true, '2000-01-01'),
+        ('a', 'Abby de Vries', 'reader', false, null),
+        ('b', 'Aaron Bee', '{reader}', true, '2000-01-01'),
         ('c', 'Cora', 'reader', true, null),
         ('d', 'Dara', 'unassigned', false, null),
         ('e', 'Eve', 'unconfigured', false, null),
@@ -37,6 +37,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Pos
     expect(await people.eligible(['a', 'b', 'c', 'd', 'e', 'f', 'missing'])).toEqual(['a', 'b'])
     expect((await people.list({ after: 'a', limit: 1 })).map(({ id }) => id)).toEqual(['b'])
     expect((await people.list({ q: 'aB' }, 'a')).map(({ id }) => id)).toEqual(['a'])
+    expect((await people.list({ q: 'vries  abby' }, 'a')).map(({ id }) => id)).toEqual(['a'])
+    expect(await people.list({ q: '%' }, 'a')).toEqual([])
+    expect((await people.searchNames('', 1)).map(({ id }) => id)).toEqual(['b'])
     expect(await people.list({}, 'd')).toEqual([])
 
     await database.exec(`

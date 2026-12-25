@@ -8,16 +8,25 @@ type Row = { resource: string; channel: string; organization: string }
 // A field's column, qualified by the table's alias in a query that joins another relation.
 const column = (listed: ListedModel, field: string, alias?: string) => sql.raw(`${alias ? `${alias}.` : ''}${quoteIdent(listed.model.fields[field]!.column)}`)
 
+const appTenant = (listed: ListedModel, tenant: TenantValue | undefined) => {
+  if (listed.tenant === undefined) return sql`true`
+  const field = column(listed, listed.tenant)
+  return tenant === undefined ? sql`${field} is null` : sql`${field} = ${tenant}`
+}
+
 /** The shared channels of an app, optionally kept to its configured or pinned tenant. */
 export const appChannels = (resources: ReadonlyArray<[string, ListedModel]>, group: string, tenant: TenantValue | undefined) =>
   sql<Row>`${sql.join(
-    resources.map(([resource, listed]) => {
-      const field = listed.tenant === undefined ? undefined : column(listed, listed.tenant)
-      const where = field === undefined ? sql`` : tenant === undefined ? sql`and ${field} is null` : sql`and ${field} = ${tenant}`
-      return sql`${select(resource, listed, sql.val(group))} where ${open(listed)} ${where}`
-    }),
+    resources.map(([resource, listed]) => sql`${select(resource, listed, sql.val(group))} where ${open(listed)} and ${appTenant(listed, tenant)}`),
     sql` union all `,
   )}`
+
+/** A page of records that can have been shared, including a record that became private before a user's removal ran. */
+export const appFormerChannels = (resource: string, listed: ListedModel, tenant: TenantValue | undefined, after: string | undefined, limit: number) => {
+  const key = column(listed, listed.model.primaryKey[0]!)
+  const next = after === undefined ? sql`` : sql`and ${key} > ${after}`
+  return sql<{ channel: string }>`${select(resource, listed, sql.val(''))} where ${appTenant(listed, tenant)} ${next} order by ${key} limit ${limit}`
+}
 
 // A record whose members field is null, and not soft-deleted, reaches its organization.
 const open = (listed: ListedModel) => {

@@ -2,6 +2,8 @@ import { APIError, createAuthEndpoint, sessionMiddleware } from 'better-auth/api
 import { z } from 'zod'
 import type { AppPeople } from './app-people'
 import { sql } from 'kysely'
+import { messages } from '../../locale/messages'
+import { headersLocale } from '../../locale/request-locale'
 import { acrossOrganizations } from '../../organization-scope/sign-in-organization'
 import { storeSqlOf } from '../store/store-sql'
 import { findMember, type AuthContext } from './store'
@@ -36,18 +38,23 @@ export const peopleEndpoint = createAuthEndpoint('/organization/people', { metho
   return ctx.json({ people: peopleOf(rows) })
 })
 
+const text = messages('better-auth/people')
 const pageSize = 50
+const idLength = 200
+const maxIds = 100
+// A JSON escape can take six characters for one ID character, plus quotes, commas and array brackets.
+const idsJsonLength = maxIds * (idLength * 6 + 3) + 1
 const pageQuery = z.object({
   q: z.string().max(100).optional(),
-  after: z.string().min(1).max(200).optional(),
-  ids: z.string().max(20_000).transform((value, ctx) => {
+  after: z.string().min(1).max(idLength).optional(),
+  ids: z.string().max(idsJsonLength).transform((value, ctx) => {
     try {
       return JSON.parse(value) as unknown
     } catch {
       ctx.addIssue({ code: 'custom', message: 'ids must be a JSON array' })
       return z.NEVER
     }
-  }).pipe(z.array(z.string().min(1).max(200)).max(100)).optional(),
+  }).pipe(z.array(z.string().min(1).max(idLength)).max(maxIds)).optional(),
 })
 
 /** The same directory route for a fresh app or its pinned organization, with bounded search and id lookups. */
@@ -57,7 +64,7 @@ export const appPeoplePlugin = (audience: AppPeople) => ({
     peopleEndpoint: createAuthEndpoint('/organization/people', { method: 'GET', query: pageQuery, use: [sessionMiddleware] }, async (ctx) => {
       if (!(await audience.available())) throw new APIError('NOT_FOUND')
       const viewer = ctx.context.session.user.id
-      if (!(await audience.has(viewer))) throw new APIError('FORBIDDEN', { code: 'NOT_A_MEMBER', message: 'Your account cannot see the people directory.' })
+      if (!(await audience.has(viewer))) throw new APIError('FORBIDDEN', { code: 'NOT_A_MEMBER', message: text(headersLocale(ctx.headers))('denied') })
       const { ids, q, after } = ctx.query
       const rows = await audience.list({ ...(ids && { ids }), ...(q !== undefined && { q: q.trim() }), ...(after && { after }), limit: ids?.length ?? pageSize + 1 }, viewer)
       return ctx.json({

@@ -38,14 +38,16 @@ Each person has one status, shown in every organization they are in. Only they s
 | --- | --- |
 | `GET /api/status` | the caller's own status, `{ status }`, `null` without one |
 | `PUT /api/status` | sets it from `{ availability, text, clearsAt }`, each required, `text` and `clearsAt` `null` for none and never; answers `{ status }` |
-| `DELETE /api/status` | clears it; answers `204` |
-| `GET /api/status/people` | `{ statuses }`, the statuses of everyone who shares an organization with the caller, their own among them |
+| `DELETE /api/status` | clears the caller's own status even if they can no longer set one; answers `204` |
+| `GET /api/status/people` | `{ statuses }` for people who share an organization with the caller, or `{ statuses, next? }` for the app's people with organizations off |
 
 A status is `{ userId, availability, text, clearsAt }`, with `availability` one of `automatic`, `busy` and `do_not_disturb`, and `clearsAt` an ISO time or `null`.
 
 ## Who sees it
 
-The members of every organization the person is in see their status. Someone who shares no organization with them gets nothing, as for a person they cannot see: `GET /api/status/people` leaves them out. A visitor, signed in as no one, is refused with a `401`. <gap>`GET /api/status/people` cannot page because paging statuses is not implemented, so it answers every status set by those who share an organization with the caller, which suits a team, not thousands of people.</gap>
+With organizations on, people see the statuses of those they share an organization with. <gap>Organization-based status reads return every visible status at once because paging them is not implemented.</gap>
+
+With organizations off, people in the [app's audience](/reference/auth/#people-directory) can see one another's statuses. Send up to 100 repeated `id` parameters to look up selected users or omit them for pages of up to 50. Use the returned `next` as `after` to continue. A caller outside the audience sees an empty list.
 
 ## How it clears
 
@@ -59,7 +61,9 @@ Without organizations, `client.status.peoplePage({ ids })` reads statuses for up
 
 While someone is on do not disturb, when a [send](/reference/notifications/#sending)'s job runs, the send pushes to none of their devices, through any sender, built-in or the app's own. A send for the inbox still keeps the notification in their history, so the bell shows it and counts it unread. Nothing of that send is pushed later, when do not disturb ends. The others in the same send are pushed as usual. A send to devices, `{ deviceIds }`, holds the devices of someone on do not disturb too. Busy is a mark only, and holds nothing.
 
-Your own server code asks the same question with `onDoNotDisturb(db, statusNames(options), userIds)` from `@protobase/server`, which answers the set of those on do not disturb now, so whatever else alerts people holds it alike.
+With organizations off, a saved do-not-disturb status applies to built-in alerts while its owner is in the app's people audience.
+
+Your own server code can check stored statuses with `onDoNotDisturb(db, statusNames(options), userIds)` from `@protobase/server`, which answers the set of people whose do-not-disturb status still holds.
 
 ## In the app
 

@@ -3,7 +3,7 @@ import type { Db } from '@protobase/query'
 import { quoteIdent, tableSql } from '../changes/capture-sql'
 import { channelName } from './change-commands'
 import type { CoMembers } from './presence-commands'
-import { listedCoMembers, listedMemberships, listedResources } from './realtime-members-reads'
+import { listedCoMembers, listedMemberships, listedMembershipsOf, listedResources } from './realtime-members-reads'
 import type { MembersModel, RelayModels } from './relay-models'
 
 const column = (members: MembersModel, field: string) => sql.raw(quoteIdent(members.model.fields[field]!.column))
@@ -39,6 +39,27 @@ const aliased = (alias: string, members: MembersModel, field: string) => sql.raw
 const liveAs = (alias: string, members: MembersModel) => {
   const field = members.model.softDelete
   return field === undefined ? sql`true` : sql`${aliased(alias, members, field)} is null`
+}
+
+/** Channels explicitly listing anyone in this batch, by the index on user id in each members table. */
+export const membershipsOf = async (db: Db, models: RelayModels, users: readonly string[]) => {
+  const found = new Map<string, Set<string>>()
+  const listed = listedResources(models)
+  const pairs = [
+    ...(listed.length ? [listedMembershipsOf(listed, users)] : []),
+    ...[...models.channels].flatMap(([resource, { members }]) => members ? [
+      sql`select distinct ${resource}::text as resource, ${column(members, members.field)}::text as channel, ${column(members, members.user)}::text as "user"
+        from ${sql.raw(tableSql(members.model))} where ${column(members, members.user)} = any(${users}) and ${live(members)}`,
+    ] : []),
+  ]
+  if (!users.length || !pairs.length) return found
+  const { rows } = await sql<{ resource: string; channel: string; user: string }>`${sql.join(pairs, sql` union all `)}`.execute(db)
+  for (const { resource, channel, user } of rows) {
+    const name = channelName(resource, channel)
+    if (!found.has(name)) found.set(name, new Set())
+    found.get(name)!.add(user)
+  }
+  return found
 }
 
 /**

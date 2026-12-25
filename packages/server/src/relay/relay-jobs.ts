@@ -6,7 +6,14 @@ import type { MemberPair } from './organization-moves'
 import { RelayRefusal, type RelayClient, type RelayCommand } from './relay-commands'
 import { closeSessionsJob } from './sessions-sql'
 import type { Departure } from './departures-sql'
+import { ticketSeconds } from './ticket'
 
+type PeopleMove = {
+  added: readonly string[]
+  removed: readonly string[]
+  channel: string
+  commands: AsyncIterable<RelayCommand[]>
+}
 type RelayJobsInput = {
   client: Pick<RelayClient, 'send' | 'closeSession'>
   /** When a sign-in session ends now, or `undefined` once it is gone. */
@@ -19,12 +26,19 @@ type RelayJobsInput = {
   departures: (db: Db, pairs: readonly MemberPair[]) => Promise<Departure[]>
   /** Marks the departures a move read settled, once the relay took every command of it. */
   settle: (db: Db, read: readonly Departure[]) => Promise<void>
+  /** Reconciles the changed accounts with their app's current people audience. */
+  people?: {
+    moves: (db: Db, users: readonly string[], id: string) => Promise<PeopleMove | undefined>
+    presence: (db: Db, move: PeopleMove, id: string) => Promise<RelayCommand[]>
+  }
   /** The relay's request limit for the app: a join or leave is split within it, and a command it cannot fit is dropped where it is queued. */
   requestBytes: number
 }
 
 /** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
-type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] } | { sessions: string[] }
+type PeoplePayload = { people: string[]; recheck?: true }
+type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] } | PeoplePayload
+const peopleRecheckJob = 'relay.people-recheck'
 
 /**
  * The relay's jobs:
@@ -45,14 +59,22 @@ type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] } | { 
  * - `relay.organization-members`, which an earlier version's trigger queued for a change of the auth store's member
  *   table: it queues the commands that move those people in or out of the organization-wide channels, after the sends
  *   queued before it.
+ * - `relay.people-recheck`, which waits out tickets that may still hold the previous people access, then queues
+ *   their recheck in the ordered group without holding up sends during the wait.
  */
-export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle, requestBytes }: RelayJobsInput) => {
+export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle, people, requestBytes }: RelayJobsInput) => {
   // The commands without those over the relay's request limit, which are reported, in jobs of bounded size.
   const bounded = (commands: readonly RelayCommand[]) => {
     const { batches, dropped } = commandBatches(commands, requestBytes)
     if (dropped.length > 0) report(droppedError(dropped, requestBytes))
     return batches
   }
+
+  const sendCommand = (command: RelayCommand) => client.send(command).catch((error: unknown) => {
+    if (!(error instanceof RelayRefusal)) throw error
+    report(error)
+    if (command.kind === 'remove') throw error
+  })
 
   const send = defineJob<SendPayload>({
     name: relaySendJob,
@@ -61,21 +83,34 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     retryDelay: '1 second',
     maxRetryDelay: '1 minute',
     timeout: '5 minutes',
-    run: async (payload, { db, job }) => {
-      if ('sessions' in payload) {
-        for (const session of payload.sessions) await client.closeSession(session)
+    run: async (payload, { db, job }): Promise<void> => {
+      if ('people' in payload) {
+        if (!people) return
+        const move = await people.moves(db, payload.people, job.id)
+        if (!move) return
+        for await (const commands of move.commands) {
+          for (const command of bounded(commands).flat()) await sendCommand(command)
+        }
+        await db.transaction().execute(async (trx) => {
+          await queue(trx, await people.presence(trx, move, job.id))
+          if (!payload.recheck) await peopleRecheck.enqueue(trx, { people: payload.people }, {
+            key: job.id, runAt: new Date(Date.now() + (ticketSeconds + 1) * 1000),
+          })
+        })
         return
       }
       const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
-      for (const command of commands) {
-        await client.send(command).catch((error: unknown) => {
-          if (!(error instanceof RelayRefusal)) throw error
-          report(error)
-          if (command.kind === 'remove') throw error
-        })
-      }
+      for (const command of commands) await sendCommand(command)
       await settle(db, read)
+    },
+  })
+
+  const peopleRecheck = defineJob<{ people: string[] }>({
+    name: peopleRecheckJob,
+    retryDelay: '5 seconds',
+    run: async ({ people }, { db }) => {
+      await send.enqueue(db, { people, recheck: true }, { group: relaySendGroup })
     },
   })
 
@@ -101,7 +136,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
   })
 
   // A dispatch's commands, in its transaction; nothing when it has none.
-  const queue = async (db: Db, commands: readonly RelayCommand[]) => {
+  const queue = async (db: Db, commands: readonly RelayCommand[]): Promise<void> => {
     await send.enqueueMany(db, bounded(commands).map((batch) => ({ payload: { commands: batch }, options: { group: relaySendGroup } })))
   }
 
@@ -114,7 +149,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
   })
 
   return {
-    jobs: [send, closeSessions, sessionExpiry, organizationMembers],
+    jobs: [send, closeSessions, sessionExpiry, organizationMembers, ...(people ? [peopleRecheck] : [])],
     /** Queues a dispatch's commands, in its transaction; nothing when it has none. */
     queue,
     /** Queues the close of the session's sockets at its expiry, once for each session. */
@@ -129,8 +164,9 @@ export type RelayJobs = ReturnType<typeof relayJobs>
  * sessions queues all the same, and `relay.send` and `relay.organization-members`, which a change of who is in an
  * organization does, complete at once, as no socket is open on the relay.
  */
-export const idleRelayJobs = () => [
+export const idleRelayJobs = (people = false) => [
   defineJob<{ sessions: string[] }>({ name: closeSessionsJob, run: async () => {} }),
   defineJob<SendPayload>({ name: relaySendJob, ordered: true, run: async () => {} }),
+  ...(people ? [defineJob<{ people: string[] }>({ name: peopleRecheckJob, run: async () => {} })] : []),
   defineJob<{ members: MemberPair[] }>({ name: organizationMembersJob, run: async () => {} }),
 ]

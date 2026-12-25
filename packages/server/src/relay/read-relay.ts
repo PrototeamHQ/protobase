@@ -98,14 +98,14 @@ const readAccessTokens = async (db: Db, accessTokens: ResourceReplaceable, input
 const readAppPeople = async (db: Db, resource: ResourceReplaceable, input: ModuleInput) => {
   const given = input.resources[resource.name]?.users
   const tables = given?.input as AppPeopleTables | undefined
-  const found = await appPeopleTriggersFound(db, tables?.pin?.members)
-  const [rel] = tables ? await regclassText(db, [tables.accounts ?? tables.users]) : []
+  const found = await appPeopleTriggersFound(db, tables)
+  const refs = tables ? await regclassText(db, tables.sources.map(({ table }) => table)) : []
   const entries: Record<string, ResourceEntry> = {}
   for (const trigger of found) {
-    if (given && tables && trigger.table === rel) {
+    if (given && tables && trigger.table === refs[0]) {
       const entry = resourceEntry(resource, input.names, given)
       entries.users = trigger.complete && trigger.comment === appPeopleComment(tables) ? entry : { ...entry, digest: '' }
-    } else {
+    } else if (!refs.includes(trigger.table)) {
       entries[given ? `users on ${trigger.table}` : 'users'] = { version: resource.version, digest: '', table: { schema: trigger.schema, name: trigger.name } }
     }
   }

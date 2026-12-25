@@ -484,6 +484,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     statuses: statusNames(status),
     ...(appPeople ? { people: appPeople } : { members: auth.names.table('member') }),
   }
+  const muted = statusTables && (async (db: Db, ids: readonly string[]) =>
+    onDoNotDisturb(db, statusTables.statuses, appPeople ? await appPeople.eligible(ids) : ids))
   const pushKey = webPushKey(senders)
   const locale = localeSetting(options.locale)
   configureTemplates({ ...(locale && { locale }) })
@@ -567,7 +569,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
         organizations: Boolean(auth?.organizations),
         ...(appPeople && { people: appPeople }),
         ...(auth?.origins[0] && { origin: auth.origins[0] }),
-        ...(statusTables && { doNotDisturb: (ringDb: Db, userIds: readonly string[]) => onDoNotDisturb(ringDb, statusTables.statuses, userIds) }),
+        ...(muted && { doNotDisturb: muted }),
       }),
     }),
     ...(tokens && { liveTokens: tokens }),
@@ -580,7 +582,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // A record's readers hear its calls changed on its relay channel, or on its own channel without the relay.
   const recordCalls = announceCalls(relay?.announceCalls, () => channels)
   // Sign-outs queue the close of their sockets once the app's database has the relay's trigger, the relay on or not.
-  const relayJobList = relay ? relay.jobs : appRelayChannels(realtime?.relay, relayApp) ? idleRelayJobs() : []
+  const relayJobList = relay ? relay.jobs : appRelayChannels(realtime?.relay, relayApp) ? idleRelayJobs(Boolean(appPeople)) : []
   const typingErrors = typingViewErrors(viewModels, relaySettings && new Set(Object.keys(relaySettings.channels)))
   if (typingErrors.length > 0) throw new Error(typingErrors.join('\n'))
 
@@ -774,5 +776,5 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })
   // The requests held open waiting, as runners' claims are, answered at once as the process closes.
   const stopHolding = async () => void (await engine?.stop())
-  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
+  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), muted, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
 }

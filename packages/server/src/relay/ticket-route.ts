@@ -103,17 +103,22 @@ export const ticketRoutes = ({ deps, options, models, organizations, audience, j
     const open: string[] = []
     for (const name of asked) open.push(await openChannel(name))
     const subject = await subjectOf(session)
+    // A ticket issued using pre-change memberships must expire before the ordered people recheck runs.
+    const readingAt = audience ? new Date() : undefined
     const people = audience && await audience.available() ? audience : undefined
     const member = []
-    if ('user' in subject && !subject.liveOnly && (!people || await people.has(subject.user))) {
-      const listed = await memberships(deps.db, models, subject.user)
-      const allowed = people ? await people.scopedChannels(deps.db, listed) : listed
-      const shared = people ? await people.channels() : await organizationMemberships(deps.db, models, organizations, subject.user)
-      member.push(peopleChannel, ...allowed, ...shared)
+    if ('user' in subject && !subject.liveOnly) {
+      member.push(peopleChannel)
+      if (!people || await people.has(subject.user)) {
+        const listed = await memberships(deps.db, models, subject.user)
+        const allowed = people ? await people.scopedChannels(deps.db, listed) : listed
+        const shared = people ? await people.channels() : await organizationMemberships(deps.db, models, organizations, subject.user)
+        member.push(...allowed, ...shared)
+      }
     }
     const channels = [...new Set([...member, ...open])]
     if (channels.length > maxTicketChannels) throw new HttpProblem(422, 'too-many-channels', 'Unprocessable Content', `The ticket would list ${channels.length} channels, over the ${maxTicketChannels} the relay takes`)
-    const { ticket, expiresAt } = await signTicket(options, subject, channels)
+    const { ticket, expiresAt } = await signTicket(options, subject, channels, readingAt)
     // A visitor's ticket names an anonymous session of its own, which its join key proves to the join of a supabase-js topic.
     const visitor = 'anonymous' in subject && { joinKey: joinKey(options.ticketKey, subject.session) }
     return c.json({ ticket, url: options.socketUrl, channels, expiresAt: expiresAt.toISOString(), ...visitor }, 200, noStore)

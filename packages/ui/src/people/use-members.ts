@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OrganizationPerson, PersonStatus } from '@protobase/client'
 import { useOptionalAuth } from '../auth/auth-provider'
@@ -15,11 +15,7 @@ export const asksAgainFor = (query: { isSuccess: boolean; isFetching: boolean; d
 /** A member, with their status in an app with `status: {}` when they have one that holds (see `useStatuses`). */
 export type Member = OrganizationPerson & { status?: PersonStatus }
 
-export type MembersResult = UseQueryResult<Member[]> & {
-  /** The member with this user id; an unknown one reads the list again (see `asksAgainFor`). */
-  member: (id: string) => Member | undefined
-  search: (q: string) => Promise<OrganizationPerson[]>
-}
+type MembersPage = { people: OrganizationPerson[]; next?: string }
 
 /** The members, each with their status when they have one. */
 export const withStatuses = (people: readonly OrganizationPerson[], statuses: readonly PersonStatus[]): Member[] => {
@@ -31,17 +27,20 @@ export const withStatuses = (people: readonly OrganizationPerson[], statuses: re
 }
 
 /** Reads the current organization's directory, or searches a page of the app's people and looks up missing ids. */
-export const useMembers = (searchText = ''): MembersResult => {
+export const useMembers = (searchText = '') => {
   const auth = useOptionalAuth()
   const user = auth?.state.kind === 'signed-in' ? auth.state.user : undefined
   const organizations = auth?.session.organizations
   const all = Boolean(auth?.organizations)
   const directory = Boolean(all || auth?.peopleDirectory)
   const q = searchText.trim()
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: all ? keys.members(user?.id ?? '') : [...keys.members(user?.id ?? ''), q],
     enabled: directory && user !== undefined,
-    queryFn: async () => all ? organizations!.people() : (await organizations!.peoplePage({ q })).people,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }): Promise<MembersPage> =>
+      all ? { people: await organizations!.people() } : organizations!.peoplePage({ q, ...(pageParam !== undefined && { after: pageParam }) }),
+    getNextPageParam: (page) => page.next,
   })
 
   // Rendering many messages can ask for many missing authors together. Read their ids in batches after render.
@@ -64,10 +63,11 @@ export const useMembers = (searchText = ''): MembersResult => {
       return (await Promise.all(batches)).flatMap(({ people }) => people)
     },
   })
-  const ids = [...(query.data ?? []), ...(found.data ?? [])].map(({ id }) => id)
+  const listed = useMemo(() => query.data?.pages.flatMap(({ people }) => people), [query.data])
+  const ids = [...(listed ?? []), ...(found.data ?? [])].map(({ id }) => id)
   const statuses = useStatuses(ids).data
-  const data = useMemo(() => query.data && (statuses ? withStatuses(query.data, statuses) : query.data), [query.data, statuses])
-  const byId = useMemo(() => new Map([...(statuses ? withStatuses(found.data ?? [], statuses) : found.data ?? []), ...(data ?? [])].map((person) => [person.id, person])), [data, found.data, statuses])
+  const data = useMemo(() => listed && (statuses ? withStatuses(listed, statuses) : listed), [listed, statuses])
+  const byId = useMemo(() => new Map<string, Member>([...(statuses ? withStatuses(found.data ?? [], statuses) : found.data ?? []), ...(data ?? [])].map((person) => [person.id, person])), [data, found.data, statuses])
   const { refetch } = query
   const member = useCallback(
     (id: string) => {
@@ -89,9 +89,14 @@ export const useMembers = (searchText = ''): MembersResult => {
     },
     [all, byId, directory, query, refetch, user, wanted],
   )
-  const search = async (q: string) => {
-    if (!directory) return []
-    return all ? query.data ?? [] : (await organizations?.peoplePage({ q: q.trim() }))?.people ?? []
+  const search = async (q: string, after?: string) => {
+    if (!directory) return { people: [] }
+    return all ? { people: listed ?? [] } : organizations!.peoplePage({ q: q.trim(), ...(after !== undefined && { after }) })
   }
-  return { ...query, data, member, search } as MembersResult
+  return {
+    data, member, search, paged: directory && !all,
+    isLoading: query.isLoading, isError: query.isError,
+    more: query.hasNextPage,
+    loadMore: () => query.hasNextPage && !query.isFetching && query.fetchNextPage({ cancelRefetch: false }),
+  }
 }

@@ -16,7 +16,7 @@ const contextOf = ({ session, deps }: RequestAccess, db: Db): ReaderContext => {
     memberNames: async (ids) => {
       if (ids.length === 0) return {}
       if (deps.appPeople && !session.anonymous && !session.client) {
-        const people = await deps.appPeople.list({ ids, limit: ids.length }, String(session.user.id), db)
+        const people = await deps.appPeople.list({ ids, limit: ids.length }, String(session.user.id))
         return Object.fromEntries(people.flatMap(({ id, name }) => name ? [[id, name]] : []))
       }
       return organization === undefined || !deps.memberNames ? {} : deps.memberNames(organization, ids)

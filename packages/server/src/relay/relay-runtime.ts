@@ -1,5 +1,5 @@
 import type { Db } from '@protobase/query'
-import type { PeopleEvent } from '@protobase/schema/internal'
+import { peopleEvents, type PeopleEvent } from '@protobase/schema/internal'
 import type { Caller } from '../api-keys/resolve-caller'
 import type { AdminAuth } from '../better-auth/create-auth'
 import { dispatchJobName } from '../changes/capture-sql'
@@ -30,6 +30,7 @@ import { publicChannels } from './public-channels'
 import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { appSessionEnd } from './session-end'
 import { appRelayAudience } from './app-audience'
+import { appPresenceWriter, reconcilePresence } from './app-presence'
 import { ticketRoutes } from './ticket-route'
 
 /**
@@ -49,7 +50,14 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const commands = relayClient(options)
   const departures = async (db: Db, pairs: readonly MemberPair[]) => (organizations ? departuresAt(db, pairs) : [])
   const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
-  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle, requestBytes: options.requestBytes ?? defaultRequestBytes })
+  const jobs = relayJobs({
+    client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle,
+    ...(audience && { people: {
+      moves: async (db, ids, id) => await audience.available() ? audience.reconcile(db, ids, id) : undefined,
+      presence: async (db, move, id) => models.presence ? reconcilePresence(db, models.presence, move, id) : [],
+    } }),
+    requestBytes: options.requestBytes ?? defaultRequestBytes,
+  })
 
   // The batch's commands, read once in the dispatch's transaction: the members of the organizations a channel record
   // reaches, which move with it, then those who left them whose departure is still counted, and which open channels'
@@ -93,10 +101,12 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   // A report's records are written, then this process's dispatcher raises their events at once rather than at its next poll.
   const presenceApp = (key: string, presence: PresenceModel) => {
     const write = presenceWriter(deps.db, presence)
+    const raw = audience && appPresenceWriter(deps.db)
     return presenceRoutes({
       key,
       record: async (report) => {
         const allowed = audience && await audience.available() && new Set(await audience.eligible(report.changes.map(({ user }) => user)))
+        if (allowed && raw) await raw(report)
         await write(allowed ? { ...report, changes: report.changes.filter(({ user }) => allowed.has(user)) } : report)
         runningJobs()?.wake(dispatchJobName)
       },
@@ -115,7 +125,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
 
   // Tells these people's pages on `people` that their access or rings changed, through the relay's ordered sends.
   const tellPeople = async (db: Db, userIds: readonly string[], event: PeopleEvent) =>
-    jobs.queue(db, peopleCommands(crypto.randomUUID(), audience && await audience.available() ? await audience.eligible(userIds, db) : userIds, event))
+    jobs.queue(db, peopleCommands(crypto.randomUUID(), event === peopleEvents.rings && audience && await audience.available() ? await audience.eligible(userIds, db) : userIds, event))
 
   // Tells the pages on a record's channel its calls changed, through the relay's ordered sends, for a record of `resources`.
   const announceCalls = { resources: new Set(callResources), announce: async (db: Db, record: { resource: string; key: string }) => {
@@ -131,5 +141,5 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   // The broadcast API's broadcasts, on to the relay's channels of their supabase-js topics.
   const supabaseBroadcasts = relayBroadcasts(commands.send)
 
-  return { jobs: jobs.jobs, onChanges, meta, tellPeople, announceCalls, supabaseJoin, supabaseBroadcasts, routes: () => ticketRoutes({ deps, options, models, organizations, ...(audience && { audience }), jobs, sessionEnd: ends }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
+  return { jobs: jobs.jobs, onChanges, meta, tellPeople, announceCalls, supabaseJoin, supabaseBroadcasts, routes: () => ticketRoutes({ deps, options, models, organizations, ...(audience && { audience }), jobs, sessionEnd: appSessionEnd(auth, true) }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
 }

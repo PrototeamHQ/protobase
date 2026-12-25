@@ -1,46 +1,37 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
-import { hasAppRole, notBanned } from '../better-auth/organizations/app-people'
-import { ddlText } from '../better-auth/store/ddl'
 import { quoteIdent } from '../changes/capture-sql'
 import { jobsSchema } from '../jobs/schema'
 import { membersPerSend, relaySendGroup, relaySendJob } from './organization-members-sql'
 import { relaySchema } from './sessions-sql'
 
+export const appPresenceTable = `${relaySchema}.people_presence`
+
 export type AppPeopleTables = {
-  users: string
-  accounts?: string
-  role: string
-  roles: readonly string[]
-  banned: string
-  banExpires: string
-  sessions: string
-  sessionUser: string
-  pin?: { id: string; organizations: string; members: string; organization: string; user: string }
+  accounts: string
+  sources: readonly { table: string; columns: readonly string[] }[]
+  external?: true
+  presence?: true
+  pin?: { id: string; members: string; organization: string; user: string }
 }
 
-export const appPeopleVersion = 1
+export const appPeopleVersion = 3
 
-const update = 'relay_app_people_updated'
-const remove = 'relay_app_people_deleted'
-const memberUpdate = 'relay_app_people_member_updated'
-const memberRemove = 'relay_app_people_member_deleted'
-const accountUpdate = `${relaySchema}.app_people_updated()`
-const accountDelete = `${relaySchema}.app_people_deleted()`
-const memberChanged = `${relaySchema}.app_people_member_removed()`
+const changeFunction = `${relaySchema}.app_people_updated`
+const changed = `${changeFunction}()`
+const functions = [changed, `${relaySchema}.app_people_deleted()`, `${relaySchema}.app_people_member_removed()`]
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
 
 export const appPeopleComment = (tables: AppPeopleTables) => `Protobase relay app people ${appPeopleVersion}: ${JSON.stringify(tables)}`
 
-// Deleting these sessions also revokes their live tokens. Queue their socket closes in the same FIFO as channel sends.
-const withdraw = ({ sessions, sessionUser }: AppPeopleTables, affected: string) => `
-  for batch in
-    with ended as (delete from ${sessions} s where s.${quoteIdent(sessionUser)} in (${affected}) returning s.id)
-    select jsonb_agg(id::text) from (
-      select id, (row_number() over (order by id) - 1) / ${membersPerSend} as part from ended
-    ) parts group by part order by part
+// Statements can change many accounts and queue their ids without reading any sign-in sessions.
+const queue = (affected: string) => `
+  for batch in select jsonb_agg(id order by id) from (
+    select id, (row_number() over (order by id) - 1) / ${membersPerSend} as part
+    from (select distinct ids.id::text as id from (${affected}) ids) people
+  ) parts group by part order by part
   loop
-    perform ${jobsSchema}.enqueue('${relaySendJob}', jsonb_build_object('sessions', batch), group_key => '${relaySendGroup}');
+    perform ${jobsSchema}.enqueue('${relaySendJob}', jsonb_build_object('people', batch), group_key => '${relaySendGroup}');
   end loop;`
 
 const dollarQuote = (body: string) => {
@@ -49,78 +40,84 @@ const dollarQuote = (body: string) => {
   return `$${tag}$${body}$${tag}$`
 }
 
-const body = (statements: string, result = 'null') => `returns trigger language plpgsql as ${dollarQuote(`
+const body = (tables: AppPeopleTables, statements: string) => `returns trigger language plpgsql${tables.external ? ' security definer set search_path = pg_catalog, pg_temp' : ''} as ${dollarQuote(`
 declare
   batch jsonb;
-  pinned boolean := false;
 begin
 ${statements}
-  return ${result};
+  return null;
 end
 `)}`
 
-const pinnedMembersSql = (tables: AppPeopleTables, pin: NonNullable<AppPeopleTables['pin']>) => {
-  const org = quoteIdent(pin.organization)
-  const user = quoteIdent(pin.user)
-  const affected = `select r.${user} from removed r where r.${org} = ${literal(pin.id)}
-    and not exists (select from ${pin.members} m where m.${org} = r.${org} and m.${user} = r.${user})`
-  return [
-    `create or replace function ${memberChanged} ${body(withdraw(tables, affected))}`,
-    `do ${dollarQuote(`
-begin
-  if to_regclass(${literal(pin.members)}) is not null then
-    drop trigger if exists ${memberUpdate} on ${pin.members};
-    drop trigger if exists ${memberRemove} on ${pin.members};
-    create trigger ${memberUpdate} after update on ${pin.members} referencing old table as removed for each statement execute function ${memberChanged};
-    create trigger ${memberRemove} after delete on ${pin.members} referencing old table as removed for each statement execute function ${memberChanged};
-  end if;
-end
-`)}`,
-  ]
+type Watch = { table: string; name: string; event: 'insert' | 'update' | 'delete'; optional?: boolean; affected: string }
+
+const watches = ({ accounts, sources, pin }: AppPeopleTables): Watch[] => [
+  ...sources.flatMap(({ table, columns }): Watch[] => {
+    const changedColumns = columns.map(quoteIdent).map((col) => `o.${col} is distinct from n.${col}`).join(' or ')
+    const hasValue = columns.map(quoteIdent).map((col) => `${col} is not null`).join(' or ')
+    return [
+      { table, name: 'relay_app_people_updated', event: 'update', affected: `select o.id from removed o join added n using (id) where ${changedColumns}` },
+      ...(table === accounts ? [] : ([
+        { table, name: 'relay_app_people_inserted', event: 'insert', affected: `select id from added where ${hasValue}` },
+        { table, name: 'relay_app_people_extra_deleted', event: 'delete', affected: `select id from removed where ${hasValue}` },
+      ] satisfies Watch[])),
+    ]
+  }),
+  ...(pin ? (['insert', 'update', 'delete'] as const).map((event) => {
+    const organization = quoteIdent(pin.organization)
+    const user = quoteIdent(pin.user)
+    const pairs = (relation: string) => `select ${user} as id from ${relation} where ${organization} = ${literal(pin.id)}`
+    const affected = event === 'insert' ? pairs('added') : event === 'delete' ? pairs('removed') :
+      `(${pairs('added')} except ${pairs('removed')}) union (${pairs('removed')} except ${pairs('added')})`
+    return { table: pin.members, name: `relay_app_people_member_${event === 'insert' ? 'added' : event + 'd'}`, event, optional: true, affected }
+  }) : []),
+]
+
+const triggerSql = ({ table, name, event, optional }: Watch, index: number) => {
+  const change = `referencing ${[
+    ...(event !== 'insert' ? ['old table as removed'] : []),
+    ...(event !== 'delete' ? ['new table as added'] : []),
+  ].join(' ')} for each statement execute function ${changeFunction}('${index}')`
+  const create = `create trigger ${name} after ${event} on ${table} ${change}`
+  if (!optional) return create
+  return `do ${dollarQuote(`begin
+    if to_regclass(${literal(table)}) is not null then
+      ${create};
+    end if;
+  end`)}`
 }
 
-/** The account changes that end sockets across every member channel, including explicitly listed channels. */
+/** Queue a refresh when roles, bans or pinned membership change. Account deletion already ends sign-in sessions. */
 export const appPeopleSql = (tables: AppPeopleTables) => {
-  const { users, accounts, role, roles, banned, banExpires, pin } = tables
-  const target = accounts ?? users
-  const allowed = (alias: string) => ddlText(notBanned(sql.id(alias, banned), sql.id(alias, banExpires)))
-  const granted = (alias: string) => ddlText(hasAppRole(sql.id(alias, role), sql.raw(`array[${roles.map(literal).join(', ')}]::text[]`)))
-  // A user view has no row triggers. On its configured key table, check the affected ids through the view after each update.
-  const affected = accounts
-    ? `select a.id from added a left join ${users} n using (id)
-      where n.id is null or not ${allowed('n')} or (not pinned and not (${granted('n')}))`
-    : `select o.id from removed o join added n using (id)
-      where ${allowed('o')} and (not ${allowed('n')} or (not pinned and ${granted('o')} and not (${granted('n')})))`
-  const readPin = pin ? `  if to_regclass(${literal(pin.organizations)}) is not null then
-    execute ${literal(`select exists (select from ${pin.organizations})`)} into pinned;
-  end if;` : ''
-  // The account's foreign keys may already have removed the sessions at AFTER DELETE time.
-  const deleteBody = body(withdraw(tables, 'select old.id'), 'old')
+  const watched = watches(tables)
+  // Each trigger reads only the changed rows from its own transition tables.
+  const cases = watched.map(({ affected }, index) => `when '${index}' then ${queue(affected)}`)
   return [
-    `create or replace function ${accountUpdate} ${body(`${readPin}\n${withdraw(tables, affected)}`)}`,
-    `comment on function ${accountUpdate} is ${literal(appPeopleComment(tables))}`,
-    `create or replace function ${accountDelete} ${deleteBody}`,
-    `drop trigger if exists ${update} on ${target}`,
-    `drop trigger if exists ${remove} on ${target}`,
-    `create trigger ${update} after update on ${target} referencing old table as removed new table as added for each statement execute function ${accountUpdate}`,
-    `create trigger ${remove} before delete on ${target} for each row execute function ${accountDelete}`,
-    `drop function if exists ${memberChanged} cascade`,
-    ...(pin ? pinnedMembersSql(tables, pin) : []),
+    ...dropAppPeopleSql(),
+    ...(tables.presence ? [`create table if not exists ${appPresenceTable} (user_id text primary key, status text not null, at timestamptz not null)`] : []),
+    `create function ${changed} ${body(tables, `case tg_argv[0]\n${cases.join('\n')}\nend case;`)}`,
+    `revoke execute on function ${changed} from public`,
+    `comment on function ${changed} is ${literal(appPeopleComment(tables))}`,
+    ...watched.map(triggerSql),
   ]
 }
 
-export const dropAppPeopleSql = () =>
-  [accountUpdate, accountDelete, memberChanged].map((fn) => `drop function if exists ${fn} cascade`)
+export const dropAppPeopleSql = () => functions.map((fn) => `drop function if exists ${fn} cascade`)
 
-export const appPeopleTriggersFound = async (db: Db, member?: string) => (
-  await sql<{ schema: string; name: string; table: string; comment: string | null; complete: boolean }>`select n.nspname as schema,
-    c.relname as name, c.oid::regclass::text as "table", obj_description(p.oid, 'pg_proc') as comment,
-    t.tgenabled in ('O', 'A') and exists (
-      select from pg_trigger d where d.tgrelid = c.oid and d.tgname = ${remove} and d.tgenabled in ('O', 'A')
-    ) and (to_regclass(${member ?? null}) is null or 2 = (
-      select count(*) from pg_trigger m where m.tgrelid = to_regclass(${member ?? null}) and m.tgname in (${memberUpdate}, ${memberRemove}) and m.tgenabled in ('O', 'A')
-    )) as complete
+export const appPeopleTriggersFound = async (db: Db, tables?: AppPeopleTables) => {
+  const expected = tables ? watches(tables).map(({ table, name, optional }) => ({ relation: table, name, optional: optional ?? false })) : []
+  const { rows } = await sql<{ schema: string; name: string; table: string; comment: string | null; complete: boolean }>`select n.nspname as schema,
+    c.relname as name, c.oid::regclass::text as "table",
+    obj_description(p.oid, 'pg_proc') as comment,
+    (${!tables?.presence} or to_regclass(${appPresenceTable}) is not null) and not exists (
+      select from jsonb_to_recordset(${JSON.stringify(expected)}::jsonb) as e(relation text, name text, optional boolean)
+      where (not e.optional or to_regclass(e.relation) is not null)
+        and not exists (select from pg_trigger other where other.tgrelid = to_regclass(e.relation)
+          and other.tgname = e.name and other.tgenabled in ('O', 'A'))
+    ) as complete
     from pg_trigger t join pg_proc p on p.oid = t.tgfoid join pg_namespace pn on pn.oid = p.pronamespace
     join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
-    where pn.nspname = ${relaySchema} and p.proname = 'app_people_updated' and t.tgname = ${update}`.execute(db)
-).rows
+    where pn.nspname = ${relaySchema} and p.proname = 'app_people_updated' and t.tgname = 'relay_app_people_updated'
+    order by c.oid`.execute(db)
+  return rows
+}

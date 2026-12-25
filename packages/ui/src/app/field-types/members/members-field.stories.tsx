@@ -36,8 +36,9 @@ const sessionOf = (organizations: boolean): AuthSession => {
       status: async () => ({ ...(await base.status()), peopleDirectory: true }),
       organizations: {
         ...base.organizations,
-        peoplePage: async ({ q, ids } = {}) => {
+        peoplePage: async ({ q, after, ids } = {}) => {
           if (ids) return { people: people.filter(({ id }) => ids.includes(id)) }
+          if (q === 'jan') return after === 'u-bo' ? { people: [people[2]!] } : { people: [people[0]!], next: 'u-bo' }
           if (q) return { people: people.filter(({ name }) => name.toLowerCase().includes(q.toLowerCase())) }
           return { people: people.slice(0, 2) }
         },
@@ -154,6 +155,9 @@ export const WithoutOrganizationsChecks: StoryObj = {
     await userEvent.click(box)
     await expect(await canvas.findByRole('option', { name: 'Sanne de Vries' })).toBeVisible()
     expect(canvas.queryByRole('option', { name: 'Jan Smit' })).toBeNull()
+    await userEvent.type(box, 'jan')
+    await expect(await canvas.findByRole('option', { name: 'Jan Smit' })).toBeVisible()
+    await userEvent.clear(box)
     await userEvent.type(box, 'smit')
     await userEvent.click(await canvas.findByRole('option', { name: 'Jan Smit' }))
     await expect(await canvas.findByRole('button', { name: 'Remove Jan Smit' })).toBeVisible()

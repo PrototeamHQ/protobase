@@ -27,6 +27,7 @@ export const MembersEditor = ({ value, invalid, onChange }: FieldWidgetEditorPro
         invalid={invalid}
         loading={members.isLoading}
         failed={members.failed}
+        paging={{ more: members.more, loaded: members.data?.length ?? 0, loadMore: members.loadMore }}
         onChoose={(option) => onChange(toggledId(ids, option.key))}
       />
       {ids.length > 0 && (

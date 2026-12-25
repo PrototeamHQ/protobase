@@ -15,7 +15,7 @@ export const notBanned = (banned: RawBuilder<unknown>, expires: RawBuilder<unkno
   sql`not (${banned} is true and (${expires} is null or ${expires} > now()))`
 
 /** Grants on the account itself, even when the role column is nullable. */
-export const hasAppRole = (role: RawBuilder<unknown>, roles: RawBuilder<unknown>) =>
+const hasAppRole = (role: RawBuilder<unknown>, roles: RawBuilder<unknown>) =>
   sql`${roleNames(sql`coalesce(${role}, '')`)} && ${roles}::text[]`
 
 type AccountsInput = {
@@ -75,18 +75,20 @@ export const appPeople = ({ roles, tenant, kept, pinned, ...accounts }: Input) =
   const includes = async (id: RawBuilder<unknown>) =>
     sql<boolean>`exists (select from ${users} p where p.id = ${id} and ${await predicate('p')})`
 
-  const list = async ({ q = '', after, ids, limit = 50, named = false }: PeoplePage = {}, viewer?: string, trx?: Kysely<any>) => {
+  const list = async ({ q = '', after, ids, limit = 50, named = false }: PeoplePage = {}, viewer?: string, order: 'id' | 'name' = 'id') => {
     const keys = ids?.filter(acceptsId)
-    if (keys?.length === 0 || (after !== undefined && !acceptsId(after))) return []
+    if (keys?.length === 0 || (after !== undefined && !acceptsId(after)) || (viewer !== undefined && !acceptsId(viewer))) return []
     const nameColumn = column('u', name.name)
     const allowed = await predicate('u')
     const viewerAllowed = viewer === undefined ? sql`true` : await includes(sql.val(viewer))
     const selected = keys === undefined ? sql`` : sql`and u.id = any(${keys})`
-    const contains = q === '' ? sql`` : sql`and ${nameColumn} ilike ${`%${q.replace(/[\\%_]/g, '\\$&')}%`}`
+    const words = q.trim().split(/\s+/).filter(Boolean)
+    const contains = sql.join(words.map((word) => sql`and ${nameColumn} ilike ${`%${word.replace(/[\\%_]/g, '\\$&')}%`}`), sql` `)
     const next = after === undefined ? sql`` : sql`and u.id > ${after}`
     const namedOnly = named || viewer !== undefined ? sql`and ${nameColumn} <> ''` : sql``
+    const sort = order === 'name' ? sql`${nameColumn}, u.id` : sql`u.id`
     const { rows } = await sql<Person>`select u.id::text as id, ${nameColumn} as name, ${column('u', image.name)} as image
-      from ${users} u where ${allowed} and ${viewerAllowed} ${selected} ${contains} ${next} ${namedOnly} order by u.id limit ${limit}`.execute(readDb(trx))
+      from ${users} u where ${allowed} and ${viewerAllowed} ${selected} ${contains} ${next} ${namedOnly} order by ${sort} limit ${limit}`.execute(readDb())
     return rows
   }
 
@@ -96,6 +98,7 @@ export const appPeople = ({ roles, tenant, kept, pinned, ...accounts }: Input) =
     acceptsId,
     includes,
     list,
+    searchNames: (q: string, limit: number) => list({ q, limit, named: true }, undefined, 'name'),
     eligible: idsWhere(predicate),
     has: async (id: string) => {
       if (!acceptsId(id)) return false

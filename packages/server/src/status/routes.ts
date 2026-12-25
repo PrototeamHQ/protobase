@@ -22,11 +22,6 @@ const viewerOf = (session: Session) => (session.anonymous || session.client ? un
 export const statusRoutes = (db: Db, tables: StatusTables) => {
   const app = new Hono<AdminEnv>()
   const canSee = (user: string) => 'people' in tables ? tables.people.has(user) : Promise.resolve(true)
-  const own = async (session: Session, action: string) => {
-    const user = ownSignInUser(session, action)
-    if (!(await canSee(user))) throw forbidden('not-in-people-audience', 'Your account cannot set a status')
-    return user
-  }
 
   app.get('/', async (c) => {
     const viewer = viewerOf(c.get('session'))
@@ -35,13 +30,17 @@ export const statusRoutes = (db: Db, tables: StatusTables) => {
   })
 
   app.put('/', jsonOnly, limitedBody, async (c) => {
-    const userId = await own(c.get('session'), 'set their status')
-    await setStatus(db, tables, userId, statusInput(await jsonBody(c)))
+    const userId = ownSignInUser(c.get('session'), 'set their status')
+    const input = statusInput(await jsonBody(c))
+    if ((input.availability !== 'automatic' || input.text !== null) && !(await canSee(userId))) {
+      throw forbidden('not-in-people-audience', 'Your account cannot set a status')
+    }
+    await setStatus(db, tables, userId, input)
     return c.json({ status: (await ownStatus(db, tables, userId)) ?? null }, 200, noStore)
   })
 
   app.delete('/', async (c) => {
-    await clearStatus(db, tables, await own(c.get('session'), 'set their status'))
+    await clearStatus(db, tables, ownSignInUser(c.get('session'), 'clear their status'))
     return c.body(null, 204)
   })
 

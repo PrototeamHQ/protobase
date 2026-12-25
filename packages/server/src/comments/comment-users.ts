@@ -29,7 +29,7 @@ export const betterAuthCommentUsers = (auth: AdminAuth): CommentUsers => ({
   // while it has no end or its end is still to come.
   search: async (query, limit) => {
     if (await auth.appPeople?.available()) {
-      const people = await auth.appPeople!.list({ q: query, limit, named: true })
+      const people = await auth.appPeople!.searchNames(query, limit)
       return people.flatMap(({ id, name }) => name ? [{ id, name }] : [])
     }
     const store = storeSqlOf((await auth.$context) as unknown as AuthContext)

@@ -55,7 +55,8 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
   const mention = searchPeople || groups.length > 0 ? activeMention(value.text, caret) : undefined
   const open = editable && focused && mention !== undefined && mention.start !== closed
   const found = usePeopleSearch(searchPeople, open ? mention.query : undefined)
-  const people = found && 'people' in found ? found.people.slice(0, shownPeople) : []
+  const matches = found && 'people' in found ? found : undefined
+  const people = matches?.paged ? matches.people : matches?.people.slice(0, shownPeople) ?? []
   const options = open ? mentionOptions(groups, mention.query, people) : []
   // Without a search, the groups list at once; with one, once it answered, so the list does not jump as people arrive
   const listed = open && (found !== undefined || !searchPeople)
@@ -86,6 +87,11 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Only the list shown takes keys, so Enter still sends while the first search for people runs
     if (listed && mention) {
+      if (event.key === 'ArrowDown' && active === options.length - 1 && matches?.more) {
+        event.preventDefault()
+        matches.more()
+        return
+      }
       const target = menuKeyTarget(event.key, active, options.length)
       if (target !== undefined && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()
@@ -140,7 +146,7 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
         onKeyDown={keyDown}
       />
       {listed && (
-        <PeopleList id={listId} optionId={optionId} options={options} active={active} onActive={setActive} onPick={pick} failed={found !== undefined && 'failed' in found} at={listAt} />
+        <PeopleList id={listId} optionId={optionId} options={options} active={active} onActive={setActive} onPick={pick} failed={found !== undefined && 'failed' in found} at={listAt} paged={matches?.paged} more={matches?.more} />
       )}
     </div>
   )

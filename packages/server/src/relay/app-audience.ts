@@ -4,11 +4,13 @@ import type { AppPeople } from '../better-auth/organizations/app-people'
 import { tableSql } from '../changes/capture-sql'
 import type { ResourceChange } from '../changes/resource-change'
 import { channelName, joinedCommand, listedCommands, reachesOrganization } from './change-commands'
-import { appChannels } from './organization-channels-sql'
+import { usersInGroups } from './command-users'
+import { membershipsOf } from './members-sql'
+import { appChannels, appFormerChannels } from './organization-channels-sql'
 import { organizationResources } from './organization-members'
 import { organizationPeopleChannel } from './people-channel'
 import type { PresenceAudience } from './presence-commands'
-import type { RelayCommand } from './relay-commands'
+import type { MembersCommand, RelayCommand } from './relay-commands'
 import type { RelayModels } from './relay-models'
 
 const audiencePageSize = 250
@@ -47,6 +49,57 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
     return allowed
   }
 
+  const sharedChannels = async (tx: Db, tenant: Awaited<ReturnType<AppPeople['scope']>>, group: string) => {
+    const rows = resources.length ? (await appChannels(resources, group, tenant).execute(tx)).rows : []
+    return [organizationPeopleChannel(group), ...rows.map((row) => channelName(row.resource, row.channel))]
+  }
+
+  const explicitChannels = async (tx: Db, users: readonly string[]) => {
+    const listed = await membershipsOf(tx, models, users)
+    const allowed = await scopedChannels(tx, [...listed.keys()])
+    return new Map([...listed].filter(([channel]) => allowed.has(channel)))
+  }
+
+  /** Reconcile an ordered access change against the same channels a sign-in ticket would grant today. */
+  const reconcile = async (tx: Db, users: readonly string[], id: string) => {
+    const current = new Set(await people.eligible(users))
+    const added = users.filter((user) => current.has(user))
+    const removed = users.filter((user) => !current.has(user))
+    const { tenant, group } = await scope()
+    const explicit = await explicitChannels(tx, users)
+    const batches = (kind: 'add' | 'remove', channel: string, ids: readonly string[]) =>
+      usersInGroups(ids).flatMap((users, batch) => {
+        const command = { kind, channel, users } satisfies MembersCommand
+        return kind === 'add' ? [command, joinedCommand(`${id}:${batch}`, command)] : [command]
+      })
+    const commands = async function* (): AsyncGenerator<RelayCommand[]> {
+      if (removed.length !== 0) {
+        yield batches('remove', organizationPeopleChannel(group), removed)
+        // A shared record may have become private since these sockets joined. Visit these records by key so a
+        // membership change never keeps an obsolete grant, even when the channel's own update is queued after it.
+        for (const [resource, listed] of resources) {
+          let cursor: string | undefined
+          for (;;) {
+            const { rows } = await appFormerChannels(resource, listed, tenant, cursor, audiencePageSize).execute(tx)
+            for (const { channel } of rows) yield batches('remove', channelName(resource, channel), removed)
+            if (rows.length < audiencePageSize) break
+            cursor = rows.at(-1)!.channel
+          }
+        }
+      }
+      for (const [channel, named] of explicit) {
+        yield batches('remove', channel, removed.filter((user) => named.has(user)))
+      }
+      const grants = new Map<string, readonly string[]>()
+      if (added.length !== 0) for (const channel of await sharedChannels(tx, tenant, group)) grants.set(channel, added)
+      for (const [channel, named] of explicit) {
+        if (!grants.has(channel)) grants.set(channel, added.filter((user) => named.has(user)))
+      }
+      for (const [channel, holders] of grants) yield batches('add', channel, holders)
+    }
+    return { added, removed, channel: organizationPeopleChannel(group), commands: commands() }
+  }
+
   return {
     available: people.available,
     has: people.has,
@@ -54,9 +107,9 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
     scopedChannels,
     channels: async () => {
       const { group, tenant } = await scope()
-      const rows = resources.length ? (await appChannels(resources, group, tenant).execute(db)).rows : []
-      return [organizationPeopleChannel(group), ...rows.map((row) => channelName(row.resource, row.channel))]
+      return sharedChannels(db, tenant, group)
     },
+    reconcile,
     presence: async (tx: Db, ids: readonly string[]): Promise<PresenceAudience> => {
       const { group } = await scope()
       const present = await people.eligible(ids, tx)
@@ -93,7 +146,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
       const narrowed = { ...change, before, after } as ResourceChange
       let cursor: string | undefined
       for (;;) {
-        const page = await people.list({ ...(cursor !== undefined && { after: cursor }), limit: audiencePageSize }, undefined, tx)
+        const page = await people.list({ ...(cursor !== undefined && { after: cursor }), limit: audiencePageSize })
         if (page.length === 0) break
         const ids = new Set(page.map(({ id }) => id))
         const audience = new Map([[group, [...ids]]])

@@ -94,6 +94,38 @@ describe('relayJobs', () => {
     expect(settle).not.toHaveBeenCalled()
   })
 
+  it('updates the people channels without closing a session and schedules one ordered recheck after old tickets expire', async () => {
+    const client = fakeClient()
+    const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['u1'] }
+    const moves = vi.fn(async () => ({
+      added: [], removed: ['u1'], channel: 'people/app',
+      commands: (async function* () { yield [remove] })(),
+    }))
+    const jobDb = { transaction: () => ({ execute: (work: (trx: typeof db) => Promise<void>) => work(db) }) }
+    const [send, , , , recheck] = relayJobs({
+      client, report: vi.fn(), requestBytes,
+      sessionEnd: async () => undefined, moves: async () => [], departures: async () => [], settle: async () => {},
+      people: { moves, presence: async () => [] },
+    }).jobs
+    const enqueue = vi.spyOn(recheck!, 'enqueue').mockResolvedValue(undefined as never)
+    const queue = vi.spyOn(send!, 'enqueue').mockResolvedValue(undefined as never)
+    vi.spyOn(send!, 'enqueueMany').mockResolvedValue([])
+    const job = { db: jobDb, job: { id: 'moved' } } as never
+    const started = Date.now()
+    await send!.options.run({ people: ['u1'] } as never, job)
+    expect(moves).toHaveBeenCalledWith(jobDb, ['u1'], 'moved')
+    expect(client.send).toHaveBeenCalledExactlyOnceWith(remove)
+    expect(client.closeSession).not.toHaveBeenCalled()
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(db, { people: ['u1'] }, { key: 'moved', runAt: expect.any(Date) })
+    const first = enqueue.mock.calls[0]?.[2]?.runAt
+    expect(first?.getTime()).toBeGreaterThanOrEqual(started + 61_000)
+    await recheck!.options.run({ people: ['u1'] } as never, context)
+    expect(queue).toHaveBeenCalledExactlyOnceWith(db, { people: ['u1'], recheck: true }, { group: 'relay' })
+    await send!.options.run({ people: ['u1'], recheck: true } as never, job)
+    expect(client.send.mock.calls).toEqual([[remove], [remove]])
+    expect(enqueue).toHaveBeenCalledOnce()
+  })
+
   it("queues the moves of an organization's members an earlier trigger queued after the sends queued before, and no job without any", async () => {
     const add = { kind: 'add' as const, channel: 'channels/1', users: ['ann'] }
     const moves = vi.fn(async (_db: unknown, pairs: readonly unknown[]) => (pairs.length > 0 ? [add] : []))

@@ -28,9 +28,9 @@ export const ownStatus = async (db: Db, tables: StatusTables, userId: string) =>
 export const visibleStatuses = async (db: Db, tables: StatusTables, viewerId: string, ids?: readonly string[], after?: string) => {
   const statuses = sql.raw(qualified(tables.statuses))
   if ('people' in tables) {
+    if (!tables.people.acceptsId(viewerId) || (after !== undefined && !tables.people.acceptsId(after))) return []
     const eligible = await tables.people.includes(sql.ref('s.user_id'))
     const viewer = await tables.people.includes(sql.val(viewerId))
-    if (after !== undefined && !tables.people.acceptsId(after)) return []
     const selected = ids === undefined ? sql`` : sql`and s.user_id = any(${ids.filter(tables.people.acceptsId)})`
     const next = after === undefined ? sql`` : sql`and s.user_id > ${after}`
     const { rows } = await sql<Row>`select s.user_id, s.availability, s.text, s.clears_at from ${statuses} s

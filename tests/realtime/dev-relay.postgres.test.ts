@@ -1,18 +1,19 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { sql } from 'kysely'
 import config from './app/protobase.config'
-import { captureSchemaSql, createUser, jobsSchemaSql, neededModules, notificationsSchemaSql, relaySchemaSql, statusSchemaSql } from '@protobase/server'
+import { captureSchemaSql, createUser, jobsSchemaSql, limitsSchemaSql, neededModules, notificationsSchemaSql, relaySchemaSql, setUserRole, statusSchemaSql, type AdminAuth } from '@protobase/server'
 import { createAuth, storeNames } from '@protobase/server/internal'
 import { run } from '../../packages/cli/tests/support/auth-project'
 import { recordModules } from '../../packages/cli/tests/support/recorded-modules'
 import { npmWs } from '../../packages/server/tests/support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import * as resources from './app/config'
+import { installSharedUserStore, supabaseUsersView } from './shared-user-store'
 
 // protobase dev with `realtime.relay` and no url, on a clone of the auth template: it starts the Protobase Realtime
 // release it downloads, a signed-in member takes a ticket, joins their conversation over the relay's socket and hears
@@ -79,8 +80,12 @@ const devOnFreePort = async (projectDir: string, env: Record<string, string>, st
   throw new Error('protobase dev found its port taken 5 times in a row')
 }
 
-describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a relay of its own', () => {
+describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateReady('empty'))).each([
+  { store: 'own users', shared: false },
+  { store: 'a shared user view', shared: true },
+])('protobase dev with a relay and $store', ({ shared }) => {
   let database: PostgresDatabase
+  let auth: AdminAuth
   let projectDir: string
   let dev: ChildProcess
   let base: string
@@ -88,11 +93,16 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
   let third: string
 
   beforeAll(async () => {
-    database = await openPostgresDatabase('auth')
+    database = await openPostgresDatabase(shared ? 'empty' : 'auth')
     // The app has organizations off, so its store holds none, as one where they were never on: the template's default
     // organization would pin it to one (`pinnedOrganization`).
-    await database.exec('delete from organization')
-    const auth = createAuth({ database: { dialect: database.dialect, type: 'postgres', schemaName: 'public' }, baseURL: 'http://localhost', secret, roles: ['admin', 'customer'], people: ['admin'], mailer: false })
+    if (!shared) await database.exec('delete from organization')
+    const options = { ...config.auth, ...(shared && supabaseUsersView) }
+    auth = createAuth({ ...options, database: { dialect: database.dialect, type: 'postgres', schemaName: options.schema }, baseURL: 'http://localhost', secret, mailer: false })
+    if (shared) {
+      await installSharedUserStore(database, auth)
+      await database.exec(limitsSchemaSql())
+    }
     user = String((await createUser(auth, { email: 'dev@example.com', name: 'dev', password, role: 'admin' })).id)
     const second = String((await createUser(auth, { email: 'second@example.com', name: 'Second', password, role: 'admin' })).id)
     third = String((await createUser(auth, { email: 'third@example.com', name: 'Third', password, role: 'admin' })).id)
@@ -101,7 +111,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     await database.exec(jobsSchemaSql())
     await database.exec(tables)
     await database.exec(captureSchemaSql(models))
-    await database.exec(relaySchemaSql(auth, channels, models))
+    await database.exec(relaySchemaSql(auth, channels, models, true))
     await database.exec(statusSchemaSql({}, auth))
     await database.exec(notificationsSchemaSql({}, auth))
     await database.exec(`insert into conversations (title) values ('general'); insert into conversation_members (conversation_id, user_id) values (1, '${user}');`)
@@ -110,6 +120,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     // A copy of the app, since protobase dev writes its snapshot and state into the project.
     projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-dev-relay-'))
     await cp(path.join(__dirname, 'app'), projectDir, { recursive: true })
+    if (shared) {
+      const file = path.join(projectDir, 'protobase.config.ts')
+      const source = (await readFile(file, 'utf8')).replace('export default defineConfig(', 'const config = defineConfig(')
+      await writeFile(file, `${source}\nexport default defineConfig({ ...config, auth: ${JSON.stringify(options)} })\n`)
+    }
     // The app's own `protobase migration baseline` records the template's store in the record of migrations, which dev reads.
     const env = { DATABASE_URL: database.url, PROTOBASE_SECRET: secret }
     const recorded = await run([bin, 'migration', 'baseline'], projectDir, env)
@@ -136,10 +151,16 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
   const signIn = async (email: string) => {
     const headers = { 'content-type': 'application/json', origin: base }
     const signedIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers, body: JSON.stringify({ email, password }) })
-    expect(signedIn.status).toBe(200)
+    expect(signedIn.status, await signedIn.clone().text()).toBe(200)
     const cookie = signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
-    const { token } = (await (await fetch(`${base}/api/auth/token`, { headers: { origin: base, cookie } })).json()) as { token: string }
-    return { ...headers, cookie, authorization: `Bearer ${token}` }
+    return tokenHeaders({ ...headers, cookie })
+  }
+
+  const tokenHeaders = async (headers: { origin: string; cookie: string; 'content-type': string }) => {
+    const response = await fetch(`${base}/api/auth/token`, { headers: { origin: base, cookie: headers.cookie } })
+    expect(response.status, await response.clone().text()).toBe(200)
+    const { token } = (await response.json()) as { token: string }
+    return { ...headers, authorization: `Bearer ${token}` }
   }
 
   // The stories use the same signed-in users across tests without spending fresh sign-ins at the same address.
@@ -155,7 +176,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
   const connect = async (signedHeaders: Awaited<ReturnType<typeof signIn>>) => {
     const answer = await fetch(`${base}/api/relay/ticket`, { method: 'POST', headers: signedHeaders, body: '{}' })
     expect(answer.status).toBe(200)
-    const { ticket, url } = (await answer.json()) as { ticket: string; url: string }
+    const { ticket, url, channels } = (await answer.json()) as { ticket: string; url: string; channels: string[] }
     expect(url).toBe('/api/realtime/socket')
 
     const socket = new npmWs.WebSocket(`${base.replace(/^http/, 'ws')}${url}/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`, { headers: { origin: base } })
@@ -163,7 +184,12 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     const frames: [string | null, string | null, string, string, Record<string, unknown>][] = []
     socket.on('message', (data) => frames.push(JSON.parse(String(data))))
     await new Promise((resolve, reject) => (socket.once('open', resolve), socket.once('error', reject)))
-    return { socket, frames }
+    return { socket, frames, channels }
+  }
+
+  const joinTopic = async ({ socket, frames }: Awaited<ReturnType<typeof connect>>, channel: string, ref: string, status: 'ok' | 'error') => {
+    socket.send(JSON.stringify([ref, ref, channel, 'phx_join', {}]))
+    await vi.waitFor(() => expect(frames.find((frame) => frame[1] === ref && frame[3] === 'phx_reply')?.[4]).toMatchObject({ status }))
   }
 
   it("delivers the change notice of a member's message to their socket on the relay", async () => {
@@ -184,16 +210,18 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     const customerHeaders = await signedInAs('customer@example.com')
     const staff = await connect(staffHeaders)
     const customer = await connect(customerHeaders)
-    const directory = await fetch(`${base}/api/auth/organization/people`, { headers: customerHeaders })
+    const directory = await fetch(`${base}/api/auth/organization/people`, { headers: { ...customerHeaders, 'accept-language': 'nl' } })
     expect(directory.status).toBe(403)
+    expect(await directory.json()).toMatchObject({ message: 'Je account heeft geen toegang tot de personenlijst.' })
 
-    const canJoin = async ({ socket, frames }: Awaited<ReturnType<typeof connect>>, channel: string, ref: string, status: 'ok' | 'error') => {
-      socket.send(JSON.stringify([ref, ref, channel, 'phx_join', {}]))
-      await vi.waitFor(() => expect(frames.find((frame) => frame[1] === ref)?.[4]).toMatchObject({ status }))
-    }
-    await canJoin(staff, 'rooms/1', '1', 'ok')
-    await canJoin(customer, 'rooms/1', '1', 'error')
-    await canJoin(customer, 'people/chat', '2', 'error')
+    await joinTopic(staff, 'rooms/1', '1', 'ok')
+    await joinTopic(customer, 'rooms/1', '1', 'error')
+    await joinTopic(customer, 'people/chat', '2', 'error')
+    await joinTopic(customer, 'people', '3', 'ok')
+    const edited = await fetch(`${base}/api/auth/update-user`, { method: 'POST', headers: customerHeaders, body: JSON.stringify({ name: 'Updated customer' }) })
+    expect(edited.status).toBe(200)
+    const session = await fetch(`${base}/api/auth/get-session`, { headers: customerHeaders })
+    expect(await session.json()).toMatchObject({ user: { name: 'Updated customer' } })
     await vi.waitFor(async () => {
       const { rows } = await sql<{ status: string }>`select status from presences where user_id = ${user}`.execute(database.db)
       expect(rows[0]?.status).toBe('online')
@@ -209,15 +237,20 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
 
     const notify = await fetch(`${base}/api/functions/notify`, { method: 'POST', headers: customerHeaders, body: '{}' })
     expect(notify.status).toBe(204)
+    await vi.waitFor(() => {
+      expect(customer.frames).toContainEqual([null, null, 'people', 'refresh', {}])
+    }, { timeout: 15_000, interval: 100 })
+    expect(customer.socket.readyState).toBe(npmWs.WebSocket.OPEN)
     await vi.waitFor(async () => {
       const history = await fetch(`${base}/api/notifications/history`, { headers: customerHeaders })
       expect(history.status).toBe(200)
       expect(await history.text()).toContain('Your order is ready')
     }, { timeout: 15_000, interval: 100 })
     expect(customer.frames.some(([, , , event]) => event === 'presence_changed')).toBe(false)
+    expect(await sql`select id from jobs.job where name = 'relay.people-recheck'`.execute(database.db)).toMatchObject({ rows: [] })
   })
 
-  it('delivers app-wide and direct messages, keeps private rooms private and withdraws a banned socket', async () => {
+  it('updates chat and presence access on the same socket after a ban or role change', async () => {
     const firstHeaders = await signedInAs('dev@example.com')
     const secondHeaders = await signedInAs('second@example.com')
     const thirdHeaders = await signedInAs('third@example.com')
@@ -237,11 +270,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     }
     expect(await peopleStatus()).toMatchObject({ statuses: [expect.objectContaining({ userId: third, text: 'Working', clearsAt: null })] })
 
-    const join = async (client: Awaited<ReturnType<typeof connect>>, room: number, status: 'ok' | 'error') => {
-      const ref = String(room)
-      client.socket.send(JSON.stringify([ref, ref, `rooms/${room}`, 'phx_join', {}]))
-      await vi.waitFor(() => expect(client.frames.find((frame) => frame[1] === ref)?.[4]).toMatchObject({ status }))
-    }
+    const join = (client: Awaited<ReturnType<typeof connect>>, room: number, status: 'ok' | 'error') => joinTopic(client, `rooms/${room}`, String(room), status)
+    await Promise.all([joinTopic(first, 'people/chat', 'presence', 'ok'), joinTopic(second, 'people/chat', 'presence', 'ok'), joinTopic(second, 'people', 'control', 'ok')])
     await Promise.all([join(first, 1, 'ok'), join(second, 1, 'ok'), join(thirdSocket, 1, 'ok')])
     await Promise.all([join(first, 2, 'ok'), join(second, 2, 'ok'), join(thirdSocket, 2, 'error')])
     await Promise.all([join(first, 3, 'ok'), join(thirdSocket, 3, 'error')])
@@ -266,26 +296,63 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     expect(heard(thirdSocket, direct)).toBe(false)
     expect(heard(thirdSocket, privatePost)).toBe(false)
 
-    const closed = new Promise((resolve) => thirdSocket.socket.once('close', resolve))
-    await sql`update "user" set banned = true where id = ${third}`.execute(database.db)
+    const users = auth.names.table('user')
+    await sql`update ${users} set ${users.columns.banned} = true where id = ${third}`.execute(database.db)
     const afterBan = await post(firstHeaders, 1, 'After the ban')
     await hears(second, afterBan)
-    await closed
+    const leaves = (client: Awaited<ReturnType<typeof connect>>, channel: string) =>
+      vi.waitFor(() => expect(client.frames.some(([, , topic, event]) => topic === channel && event === 'phx_close')).toBe(true), { timeout: 15_000, interval: 100 })
+    await leaves(thirdSocket, 'rooms/1')
     expect(heard(thirdSocket, afterBan)).toBe(false)
+    expect(thirdSocket.socket.readyState).toBe(npmWs.WebSocket.OPEN)
     expect(await peopleStatus()).toEqual({ statuses: [] })
     const ticket = await fetch(`${base}/api/relay/ticket`, { method: 'POST', headers: thirdHeaders, body: '{}' })
     expect([401, 403]).toContain(ticket.status)
 
-    const roleLost = new Promise((resolve) => second.socket.once('close', resolve))
-    await sql`update "user" set role = 'customer' where id = (select id from "user" where email = 'second@example.com')`.execute(database.db)
+    const muted = await fetch(`${base}/api/status`, { method: 'PUT', headers: secondHeaders, body: JSON.stringify({ availability: 'do_not_disturb', text: null, clearsAt: null }) })
+    expect(muted.status).toBe(200)
+    const device = await fetch(`${base}/api/notifications/devices`, { method: 'POST', headers: secondHeaders, body: JSON.stringify({ kind: 'fcm', token: 'second-phone' }) })
+    expect(device.status).toBe(200)
+    const account = await sql<{ id: string }>`select id from ${users} where ${users.columns.email} = 'second@example.com'`.execute(database.db)
+    const secondUser = account.rows[0]!.id
+    const presenceOf = (status: string) => vi.waitFor(() => {
+      expect(first.frames.find(([, , topic, event, payload]) =>
+        topic === 'people/chat' && event === 'presence_changed' && payload.user === secondUser && payload.status === status)).toBeDefined()
+    }, { timeout: 15_000, interval: 100 })
+    await vi.waitFor(async () => {
+      const { rows } = await sql<{ status: string }>`select status from presences where user_id = ${secondUser}`.execute(database.db)
+      expect(rows[0]?.status).toBe('online')
+    }, { timeout: 15_000, interval: 100 })
+    await setUserRole(auth, { email: 'second@example.com', role: 'customer' })
     const afterRoleLoss = await post(firstHeaders, 1, 'After losing a role')
     await hears(first, afterRoleLoss)
-    await roleLost
+    await Promise.all([leaves(second, 'rooms/1'), leaves(second, 'rooms/2'), leaves(second, 'people/chat'), presenceOf('offline')])
     expect(heard(second, afterRoleLoss)).toBe(false)
+    await joinTopic(second, 'rooms/1', 'removed', 'error')
+    expect(second.socket.readyState).toBe(npmWs.WebSocket.OPEN)
+    const freshHeaders = await tokenHeaders(secondHeaders)
+    const notify = await fetch(`${base}/api/functions/notify`, { method: 'POST', headers: freshHeaders, body: '{}' })
+    expect(notify.status).toBe(204)
+    await vi.waitFor(async () => {
+      expect(await readFile(path.join(projectDir, 'test-push-deliveries'), 'utf8')).toBe('second-phone\n')
+    }, { timeout: 15_000, interval: 100 })
+    const cleared = await fetch(`${base}/api/status`, { method: 'DELETE', headers: freshHeaders })
+    expect(cleared.status).toBe(204)
+
+    // The existing control channel announces the newly available topics. The same socket can join them again.
+    first.frames.splice(0)
+    await setUserRole(auth, { email: 'second@example.com', role: 'admin' })
+    for (const channel of ['rooms/1', 'rooms/2', 'people/chat']) {
+      await vi.waitFor(() => expect(second.frames).toContainEqual([null, null, 'people', 'joined', { channel }]))
+      await joinTopic(second, channel, `granted:${channel}`, 'ok')
+    }
+    await hears(second, await post(firstHeaders, 1, 'After regaining a role'))
+    await presenceOf('online')
 
     const deleted = new Promise((resolve) => first.socket.once('close', resolve))
-    await sql`delete from "user" where id = ${user}`.execute(database.db)
+    await sql`delete from ${users} where id = ${user}`.execute(database.db)
     await deleted
+
   })
 
 })
