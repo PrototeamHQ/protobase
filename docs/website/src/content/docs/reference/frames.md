@@ -66,7 +66,7 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 | `props`, `locale` | Its element's props, and the reader's language. |
 | `context` | What it sits in: `resource` and `record` (`{ key, record }`), a list display's `list` (`{ rows, total }`), or a viewer's `file` (`{ name, type, content, siblings }`, its content a Blob). |
 | `reads` | The rows of each declared read, by name. |
-| `theme`, `size` | Light or dark with the app's colour, font and radius tokens, which `connect` also sets on the page's root; its width and whether it is a phone's. |
+| `theme`, `size` | Light or dark with the app's default colour, font and radius tokens, which `connect` applies to the page's root; its width and whether it is a phone's. |
 | `on(event, listener)` | Hears `context`, `reads`, `theme`, `size`, `form`, `changes` and `error` as they change; the rows of a read follow its live updates. |
 | `runAction(name, { read, key })` | Runs a declared action, as its button would, asking first when it has a confirm, inputs or a dialog: on the record around it, or on the row `key` of the read `read` or of the list. Resolves `{ ok, problem }`. |
 | `navigate(destination, { newTab })` | Goes to an address of the app (`{ to }`), which the app checks, or to a web or mail link (`{ href }`). |
@@ -82,7 +82,11 @@ It reports its page's height to the app by itself, a popover appended to the bod
 
 ## The app's components
 
-A frame draws buttons, dialogs and fields with the app's own components, never lookalikes of its own: `@protobase/ui/frame` holds `Button`, `Dialog`, `Spinner`, `Field`, `Input`, `Textarea`, `Select`, `Switch`, `Checkbox`, `Segmented`, `Choices`, `Badge` and `Skeleton`, without the rest of the app, and `@protobase/ui/frame.css` styles them as the app does. `protobase build` compiles the frame's stylesheets with Tailwind, so its own files may use the app's utility classes, such as `bg-primary` or `text-muted-foreground`, too. The theme the app sends sets the app's tokens on the page, light or dark with the project's own colours, and follows the app when it changes; the styles stay in the frame's page. `showTextsIn` loads the texts of these parts alone, in the reader's language, before they draw:
+A frame draws buttons, dialogs and fields with the app's own components, never lookalikes of its own: `@protobase/ui/frame` holds `Button`, `Dialog`, `Spinner`, `Field`, `Input`, `Textarea`, `Select`, `Switch`, `Checkbox`, `Segmented`, `Choices`, `Badge` and `Skeleton`, without the rest of the app, and `@protobase/ui/frame.css` styles them as the app does. `protobase build` compiles the frame's stylesheets with Tailwind, so its own files may use the app's utility classes, such as `bg-primary` or `text-muted-foreground`, too.
+
+The app's theme supplies the page's default tokens and updates them when the app switches between light and dark. An unlayered rule in the page can override a token. For example, `:root { --border: currentColor; }` gives the frame its own border colour while tokens such as `--background` continue to follow the app.
+
+`showTextsIn` loads the texts of these parts alone, in the reader's language, before they draw:
 
 ```tsx
 import '@protobase/ui/frame.css'
