@@ -30,7 +30,7 @@ import { publicChannels } from './public-channels'
 import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { appSessionEnd } from './session-end'
 import { appRelayAudience } from './app-audience'
-import { appPresenceWriter, reconcilePresence } from './app-presence'
+import { clearPeoplePresence } from './app-presence'
 import { ticketRoutes } from './ticket-route'
 
 /**
@@ -54,7 +54,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle,
     ...(audience && { people: {
       moves: async (db, ids, id) => await audience.available() ? audience.reconcile(db, ids, id) : undefined,
-      presence: async (db, move, id) => models.presence ? reconcilePresence(db, models.presence, move, id) : [],
+      presence: async (db, move, id) => models.presence ? clearPeoplePresence(db, models.presence, move, id) : [],
     } }),
     requestBytes: options.requestBytes ?? defaultRequestBytes,
   })
@@ -101,12 +101,10 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   // A report's records are written, then this process's dispatcher raises their events at once rather than at its next poll.
   const presenceApp = (key: string, presence: PresenceModel) => {
     const write = presenceWriter(deps.db, presence)
-    const raw = audience && appPresenceWriter(deps.db)
     return presenceRoutes({
       key,
       record: async (report) => {
         const allowed = audience && await audience.available() && new Set(await audience.eligible(report.changes.map(({ user }) => user)))
-        if (allowed && raw) await raw(report)
         await write(allowed ? { ...report, changes: report.changes.filter(({ user }) => allowed.has(user)) } : report)
         runningJobs()?.wake(dispatchJobName)
       },

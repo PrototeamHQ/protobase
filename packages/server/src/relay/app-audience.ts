@@ -97,7 +97,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
       }
       for (const [channel, holders] of grants) yield batches('add', channel, holders)
     }
-    return { added, removed, channel: organizationPeopleChannel(group), commands: commands() }
+    return { removed, channel: organizationPeopleChannel(group), commands: commands() }
   }
 
   return {

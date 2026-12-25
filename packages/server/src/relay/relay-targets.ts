@@ -29,7 +29,7 @@ const accessTokenInput = (store: StoreNames) => {
   return { table: { ...(tokens.schema !== undefined && { schema: tokens.schema }), name: tokens.name }, input }
 }
 
-const appPeopleInput = (store: StoreNames, presence: boolean) => {
+const appPeopleInput = (store: StoreNames) => {
   const users = store.names.table('user')
   const kept = store.pinnedId === undefined ? undefined : keptNamesOf(store.names)
   const member = kept?.table('member')
@@ -46,7 +46,6 @@ const appPeopleInput = (store: StoreNames, presence: boolean) => {
     accounts: String(target),
     sources: sources.map(({ table, columns }) => ({ table: String(table), columns })),
     ...(keys && { external: true }),
-    ...(presence && { presence: true }),
     ...(kept && member && store.pinnedId !== undefined && { pin: {
       id: store.pinnedId,
       members: String(member),
@@ -81,7 +80,7 @@ export const relayInput = (channels: RealtimeRelaySettings['channels'], models: 
   )
   const organization = organizations && organizationMembersOf(relay, store.names) && { organization: { member: memberInput(store.names.table('member')) } }
   const session = store.names.table('session')
-  const people = appAudience && (presence || [...relay.channels.values()].some(hasMembers)) && { app_people: { users: appPeopleInput(store, presence) } }
+  const people = appAudience && (presence || [...relay.channels.values()].some(hasMembers)) && { app_people: { users: appPeopleInput(store) } }
   const accessTokens = store.names.modules.includes('personal_access_tokens') && { access_tokens: { token: accessTokenInput(store) } }
   return { names: { sessions: String(session), session_expires_at: String(session.columns.expires_at) }, resources: { members, ...organization, ...accessTokens, ...people } }
 }

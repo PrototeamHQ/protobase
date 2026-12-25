@@ -9,7 +9,6 @@ import type { Departure } from './departures-sql'
 import { ticketSeconds } from './ticket'
 
 type PeopleMove = {
-  added: readonly string[]
   removed: readonly string[]
   channel: string
   commands: AsyncIterable<RelayCommand[]>

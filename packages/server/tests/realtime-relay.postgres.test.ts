@@ -178,7 +178,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await pg.exec(jobsSchemaSql())
     await pg.exec(tables)
     await pg.exec(captureSchemaSql(resources.map((entry) => entry.toModel())))
-    await pg.exec(relaySchemaSql(auth, channels, resources.map((entry) => entry.toModel()), true))
+    await pg.exec(relaySchemaSql(auth, channels, resources.map((entry) => entry.toModel())))
     await pg.exec(callsSchemaSql())
     // The changes service's table of ended sessions, without which reads give no live token.
     await pg.exec('create table changes.revocations (sid text not null, exp bigint not null)')

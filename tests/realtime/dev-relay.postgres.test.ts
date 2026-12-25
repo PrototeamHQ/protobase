@@ -111,7 +111,7 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
     await database.exec(jobsSchemaSql())
     await database.exec(tables)
     await database.exec(captureSchemaSql(models))
-    await database.exec(relaySchemaSql(auth, channels, models, true))
+    await database.exec(relaySchemaSql(auth, channels, models))
     await database.exec(statusSchemaSql({}, auth))
     await database.exec(notificationsSchemaSql({}, auth))
     await database.exec(`insert into conversations (title) values ('general'); insert into conversation_members (conversation_id, user_id) values (1, '${user}');`)
@@ -341,12 +341,28 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
 
     // The existing control channel announces the newly available topics. The same socket can join them again.
     first.frames.splice(0)
+    const movement = async () => {
+      const { rows } = await sql<{ id: string; state: string }>`select id, state from jobs.job where name = 'relay.send'
+        and data @> ${JSON.stringify({ people: [secondUser] })}::jsonb and not (data ? 'recheck') order by id desc limit 1`.execute(database.db)
+      return rows[0]
+    }
+    const beforeGrant = await movement()
+    expect(beforeGrant?.id).toBeDefined()
     await setUserRole(auth, { email: 'second@example.com', role: 'admin' })
+    await vi.waitFor(async () => {
+      const grant = await movement()
+      expect(grant?.id).not.toBe(beforeGrant?.id)
+      expect(grant?.state).toBe('completed')
+    }, { timeout: 15_000, interval: 100 })
     for (const channel of ['rooms/1', 'rooms/2', 'people/chat']) {
       await vi.waitFor(() => expect(second.frames).toContainEqual([null, null, 'people', 'joined', { channel }]))
       await joinTopic(second, channel, `granted:${channel}`, 'ok')
     }
     await hears(second, await post(firstHeaders, 1, 'After regaining a role'))
+    await joinTopic(second, 'relay', 'own-presence', 'ok')
+    second.socket.send(JSON.stringify(['own-presence', 'away', 'relay', 'presence', { status: 'away' }]))
+    await presenceOf('away')
+    second.socket.send(JSON.stringify(['own-presence', 'online', 'relay', 'presence', { status: 'online' }]))
     await presenceOf('online')
 
     const deleted = new Promise((resolve) => first.socket.once('close', resolve))

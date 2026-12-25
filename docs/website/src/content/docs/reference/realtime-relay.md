@@ -63,7 +63,7 @@ A record whose field is null, in SQL, reaches every member of its [tenant](/refe
 
 With organizations off, the same `organization: 'when-null'` setting reaches the [app's people](/reference/auth/#people-directory) declared by `auth.people` or held in its pinned organization. A resource can omit `.tenant` in a fresh app. If it declares a tenant field, its app-wide channels are the ones in `authenticate.tenant`, or the ones without a tenant when that setting is absent. An app that kept an organization uses its pinned tenant. Index the records with null members, by the tenant when the resource has one, or by key otherwise. A private channel still requires an explicit membership.
 
-Run `protobase migration` and `protobase migrate` to install the audience triggers. A role, ban or pinned membership change queues an update of the person's channel access on their open sockets before later channel sends. People who gain access join their shared and private channels and become visible in presence. People who lose access leave those channels and stop appearing online to others. The relay checks again after outstanding tickets expire.
+Run `protobase migration` and `protobase migrate` to install the audience triggers. A role, ban or pinned membership change queues an update of the person's channel access on their open sockets before later channel sends. People who gain access join their shared and private channels. Their presence appears when the relay next reports it, for example after a reload. People who lose access leave those channels and stop appearing online to others. The relay checks again after outstanding tickets expire.
 
 ### From the platform
 

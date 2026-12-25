@@ -5,13 +5,10 @@ import { jobsSchema } from '../jobs/schema'
 import { membersPerSend, relaySendGroup, relaySendJob } from './organization-members-sql'
 import { relaySchema } from './sessions-sql'
 
-export const appPresenceTable = `${relaySchema}.people_presence`
-
 export type AppPeopleTables = {
   accounts: string
   sources: readonly { table: string; columns: readonly string[] }[]
   external?: true
-  presence?: true
   pin?: { id: string; members: string; organization: string; user: string }
 }
 
@@ -94,7 +91,6 @@ export const appPeopleSql = (tables: AppPeopleTables) => {
   const cases = watched.map(({ affected }, index) => `when '${index}' then ${queue(affected)}`)
   return [
     ...dropAppPeopleSql(),
-    ...(tables.presence ? [`create table if not exists ${appPresenceTable} (user_id text primary key, status text not null, at timestamptz not null)`] : []),
     `create function ${changed} ${body(tables, `case tg_argv[0]\n${cases.join('\n')}\nend case;`)}`,
     `revoke execute on function ${changed} from public`,
     `comment on function ${changed} is ${literal(appPeopleComment(tables))}`,
@@ -109,7 +105,7 @@ export const appPeopleTriggersFound = async (db: Db, tables?: AppPeopleTables) =
   const { rows } = await sql<{ schema: string; name: string; table: string; comment: string | null; complete: boolean }>`select n.nspname as schema,
     c.relname as name, c.oid::regclass::text as "table",
     obj_description(p.oid, 'pg_proc') as comment,
-    (${!tables?.presence} or to_regclass(${appPresenceTable}) is not null) and not exists (
+    not exists (
       select from jsonb_to_recordset(${JSON.stringify(expected)}::jsonb) as e(relation text, name text, optional boolean)
       where (not e.optional or to_regclass(e.relation) is not null)
         and not exists (select from pg_trigger other where other.tgrelid = to_regclass(e.relation)

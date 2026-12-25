@@ -36,8 +36,7 @@ export const statusSchemaSql = (options: StatusOptions, auth: StoreNamesSource) 
 export const callsSchemaSql = () => modulesSql({ calls: noInput })
 
 /** The relay's trigger on the sessions table of `auth`, and `realtime.members` with the triggers of `channels`. */
-export const relaySchemaSql = (auth: StoreNamesSource, channels: RealtimeRelaySettings['channels'], models: readonly ResourceModel[], presence = false) =>
-  modulesSql({ relay: relayInput(channels, models, storeNames(auth), undefined, presence) })
+export const relaySchemaSql = (auth: StoreNamesSource, channels: RealtimeRelaySettings['channels'], models: readonly ResourceModel[]) => modulesSql({ relay: relayInput(channels, models, storeNames(auth)) })
 
 /** The `realtime_relay` schema of several processes. */
 export const realtimeRelaySchemaSql = () => modulesSql({ realtime_relay: noInput })

@@ -98,7 +98,7 @@ describe('relayJobs', () => {
     const client = fakeClient()
     const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['u1'] }
     const moves = vi.fn(async () => ({
-      added: [], removed: ['u1'], channel: 'people/app',
+      removed: ['u1'], channel: 'people/app',
       commands: (async function* () { yield [remove] })(),
     }))
     const jobDb = { transaction: () => ({ execute: (work: (trx: typeof db) => Promise<void>) => work(db) }) }

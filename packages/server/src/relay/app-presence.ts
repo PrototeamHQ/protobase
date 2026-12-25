@@ -1,30 +1,16 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
-import { appPresenceTable } from './app-people-sql'
+import { tableSql } from '../changes/capture-sql'
 import { presenceEvent } from './presence-commands'
-import type { PresenceModel, PresenceStatus } from './presence-model'
-import { presenceTableOf, presenceTableWriter, presenceUpsert } from './presence-sql'
+import type { PresenceModel } from './presence-model'
 import type { RelayCommand } from './relay-commands'
 
-const relayPresence = { table: appPresenceTable, user: 'user_id', status: 'status', at: 'at' }
-const raw = sql.raw(appPresenceTable)
-
-/** Keeps relay reports for a later grant while publishing statuses of the current audience alone. */
-export const appPresenceWriter = (db: Db) => presenceTableWriter(db, relayPresence)
-
-/** Show an already-connected newcomer and clear published presence when someone no longer belongs. */
-export const reconcilePresence = async (tx: Db, model: PresenceModel, members: { added: readonly string[]; removed: readonly string[]; channel: string }, id: string) => {
-  const { added, removed, channel } = members
-  if (added.length !== 0) {
-    const { rows } = await sql<{ user: string; status: PresenceStatus }>`select user_id as "user", status from ${raw}
-      where user_id = any(${added}) and status <> 'offline'`.execute(tx)
-    if (rows.length !== 0) await presenceUpsert(model, rows.map((row) => ({ ...row, at: Date.now() })), true).execute(tx)
-  }
+/** Mark departing members offline and tell the people who could see them. */
+export const clearPeoplePresence = async (tx: Db, presence: PresenceModel, { removed, channel }: { removed: readonly string[]; channel: string }, id: string) => {
   if (removed.length === 0) return []
-
-  const target = presenceTableOf(model)
-  const [user, status, at] = [sql.id(target.user), sql.id(target.status), sql.id(target.at)]
-  const { rows } = await sql<{ user: string; at: Date }>`update ${sql.raw(target.table)} set ${status} = 'offline',
+  const { model } = presence
+  const [user, status, at] = [presence.user, presence.status, presence.at].map((field) => sql.id(model.fields[field]!.column))
+  const { rows } = await sql<{ user: string; at: Date }>`update ${sql.raw(tableSql(model))} set ${status} = 'offline',
     ${at} = greatest(clock_timestamp(), ${at} + interval '1 millisecond')
     where ${user} = any(${removed}) and ${status} <> 'offline' returning ${user}::text as "user", ${at} as at`.execute(tx)
   return rows.map(({ user, at }): RelayCommand => ({ kind: 'publish', id: `${id}:offline:${user}`, channel, event: presenceEvent, payload: { user, status: 'offline', at: at.toISOString() } }))
