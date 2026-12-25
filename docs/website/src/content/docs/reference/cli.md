@@ -825,6 +825,8 @@ Prints a bearer token (JWT, signed with the project's Better Auth keys, same cla
 curl -H "Authorization: Bearer $(protobase token me@x)" http://localhost:23456/api/v1/orders?page_size=1
 ```
 
+With `auth.mcp` on, the same token also works as a bearer token at [the app's MCP endpoint](/reference/mcp/#using-a-cli-token). Write approvals still apply.
+
 ## `skill`
 
 ```sh

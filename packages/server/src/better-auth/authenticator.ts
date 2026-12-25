@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto'
 import type { DpopReplayStore } from 'better-auth/oauth2'
 import type { Db } from '@protobase/query'
 import type { JWTPayload } from 'jose'
 import { jwtSessions, type JwtOptions, type JwtVerifyOptions } from '../auth/jwt'
+import { unauthorized } from '../problem'
 import type { Authenticator, Membership, Session, TenantValue } from '../types'
 import { accessTokenType, withAccessTokens } from './api-access-tokens'
 import { withTrustedApps, type TrustedApp } from './app-tokens'
@@ -58,7 +60,8 @@ export type BetterAuthAuthenticator = Authenticator & {
   /**
    * An authenticator for the OAuth access tokens issued for `audience` alone: the app's keys, a `typ` of `at+jwt`, and
    * proof of the key for a DPoP-bound token, checked against `audience` as the URL it guards (the endpoint must answer
-   * at exactly that URL). The app's own tokens and trusted apps' are refused; the session keeps the token's `client`.
+   * at exactly that URL). The session keeps the token's `client`. At the app's MCP resource, a bearer token from
+   * `protobase token` also works, with the API's standing checks and the token itself as the MCP client.
    * With `auth`, every request also reads the store to check that the person still allows the client
    * (`checkMcpGrant`), and that they exist unbanned and still hold each role the token carries where it works
    * (`checkUserStanding`), so a disconnected client, a secured account, a ban, a lowered role or a deletion ends its
@@ -173,10 +176,25 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     return organizationRole ? { organizationRole } : {}
   }
   const own = sessionOf({ audience: options.audience ?? issuer }, ownStanding)
+  // The host's tokens have the app's audience and a user revision, with no browser session or OAuth client.
+  const hostToken = sessionOf({ oauthClient: true }, (context, payload, session) => {
+    if (payload.sid !== undefined || !Number.isSafeInteger(payload.rev) || session.client) throw unauthorized('Send a token from protobase token or an MCP client')
+    return ownStanding(context, payload, session)
+  })
+  const hostMcp: Authenticator = async (request) => {
+    const session = await hostToken(request)
+    if (session.client) return session // A personal access token already has a client.
+    const token = request.headers.get('authorization')!.split(' ')[1]!
+    const fingerprint = createHash('sha256').update(token).digest('base64url')
+    return { ...session, client: { id: `host-token:${fingerprint}`, scopes: [mcpScope] } }
+  }
   // With `oauth.api`, the access tokens clients get for the API are taken as bearer tokens, with the grant checks MCP's
   // tokens have; a token bound to a key is refused, as no proof is checked here.
   const api = auth?.oauthApi && sessionOf({ audience: auth.oauthApi.resource, typ: accessTokenType, oauthClient: true }, grantStanding)
   return Object.assign(withTrustedApps(api ? withAccessTokens(own, api) : own, issuer, options.apps ?? []), {
-    forAudience: (audience: string) => sessionOf({ audience, typ: accessTokenType, dpop: { url: audience, replayStore: (dpopReplayStore ??= replays()) }, oauthClient: true }, grantStanding),
+    forAudience: (audience: string) => {
+      const oauth = sessionOf({ audience, typ: accessTokenType, dpop: { url: audience, replayStore: (dpopReplayStore ??= replays()) }, oauthClient: true }, grantStanding)
+      return audience === auth?.mcp?.resource ? withAccessTokens(hostMcp, oauth, { dpop: true }) : oauth
+    },
   })
 }
