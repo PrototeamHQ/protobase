@@ -50,6 +50,36 @@ describe('doctor without a database', () => {
     expect(issues).toEqual([{ severity: 'error', resource: 'sign-in', message: 'the auth store\'s modules.auth.session.columns.token is "session_token" in the snapshot and "token" now' }])
   }, 60_000)
 
+  it('passes a view sorted by a declared lookup field', async () => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-lookup-'))
+    try {
+      const configDir = path.join(projectDir, 'config')
+      await mkdir(configDir)
+      await Promise.all([
+        symlink(path.join(appDir('../..'), 'node_modules'), path.join(projectDir, 'node_modules'), 'dir'),
+        writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } })),
+        writeFile(path.join(projectDir, 'protobase.config.ts'), `
+export default { auth: false, authenticate: { jwksUrl: 'https://auth.example.invalid/keys', issuer: 'https://auth.example.invalid' } }
+`),
+        writeFile(path.join(configDir, 'index.ts'), `
+import { f, resource, view } from '@protobase/schema'
+export const customers = resource('customers').table('customers')
+  .fields({ id: f.integer(), name: f.text().sortable() }).primaryKey((r) => r.id)
+export const orders = resource('orders').table('orders').fields({
+  id: f.integer(), customer_id: f.relation('customers'),
+  customer_name: f.text().lookup({ via: 'customer_id', field: 'name' }).sortable(),
+}).primaryKey((r) => r.id)
+export const ordersView = view('orders').list((r) => ({ columns: [r.id, r.customer_name], sort: [[r.customer_name, 'asc']] }))
+`),
+      ])
+      const { issues, text } = await doctor(projectDir)
+      expect(issues).toEqual([])
+      expect(text).toContain("Checked 2 resources, and the server's build of the app, without a database: 0 errors, 0 warnings.")
+    } finally {
+      await rm(projectDir, { recursive: true, force: true })
+    }
+  })
+
   it('reports view and relation errors together and combines --config with selected modules', async () => {
     const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-modules-'))
     const configDir = path.join(projectDir, 'alternate')

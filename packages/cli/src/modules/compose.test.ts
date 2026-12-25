@@ -49,10 +49,24 @@ it('keeps the team resolver of an enabled module and names conflicting policies'
 it.each([
   { config: { auth: false }, key: 'auth' },
   { config: { authenticate: { jwksUrl: 'https://auth.example/jwks' } }, key: 'authenticate' },
-] as const)('leaves $key settings to the app', async ({ config, key }) => {
+  { config: { files: { trustedHosts: ['images.example.com'] } }, key: 'files.trustedHosts' },
+  { config: { files: { providers: { public: { kind: 'custom' } } } }, key: 'files.providers' },
+  { config: { realtime: {} }, key: 'realtime' },
+  { config: { futureSetting: true } as AppModule['config'], key: 'futureSetting' },
+] satisfies Array<{ config: AppModule['config']; key: string }>)('leaves $key settings to the app', async ({ config, key }) => {
   const selection = [{ config: { modules: [module('first', config)] }, files: files(), label: 'app' }]
   await expect(composeModules(selection, () => files(), '1.0.0', () => undefined))
-    .rejects.toThrow(`The module "fixtures/first" declares sign-in configuration. Sign-in belongs to the app: put ${key} in the app's protobase.config.ts.`)
+    .rejects.toThrow(`The module "fixtures/first" declares app-wide configuration: put ${key} in the app's protobase.config.ts.`)
+})
+
+it('combines named settings from modules with the app settings', async () => {
+  const first = module('first', { jobs: { refresh: {} }, files: { types: { 'application/vnd.example.note+json': ['note.json'] } } })
+  const second = module('second', { jobs: { archive: {} }, writeHooks: ['validate'] })
+  const config = { modules: [first, second], files: { trustedHosts: ['images.example.com'] } }
+  const composed = await composeModules([{ config, files: files(), label: 'app' }], () => files(), '1.0.0', () => undefined)
+  expect(Object.keys(composed.jobs)).toEqual(['refresh', 'archive'])
+  expect(composed.writeHooks.map(({ name }) => name)).toEqual(['validate'])
+  expect(composed.files).toEqual({ types: { 'application/vnd.example.note+json': ['note.json'] }, trustedHosts: ['images.example.com'] })
 })
 
 it('rejects a module auth folder before loading its files', async () => {
@@ -64,7 +78,7 @@ it('rejects a module auth folder before loading its files', async () => {
     const selection = [{ config: { modules: [module('first')] }, files: files(), label: 'app' }]
     const moduleFiles = sourceFiles(dir, async () => { throw new Error('Must not load') })
     await expect(composeModules(selection, () => moduleFiles, '1.0.0', () => undefined))
-      .rejects.toThrow(`The module "fixtures/first" declares sign-in configuration. Sign-in belongs to the app: put ${auth.join(', ')} in the app.`)
+      .rejects.toThrow(`The module "fixtures/first" declares app-wide configuration: put ${auth.join(', ')} in the app.`)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

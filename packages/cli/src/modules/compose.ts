@@ -8,15 +8,31 @@ import { selectModules } from './selection'
 
 export const moduleLabel = ({ manifest }: AppModule) => `module "${moduleKey(manifest)}"`
 
-const checkModuleAuth = ({ config, files, label }: ConfigSource) => {
-  const settings = ['auth', 'authenticate'].filter((key) => Object.hasOwn(config, key))
+const contributionSettings = new Map<string, true | ReadonlySet<string>>([
+  ['jobs', true],
+  ['writeHooks', true],
+  ['files', new Set(['types'])],
+])
+
+const moduleContributions = ({ config, files, label }: ConfigSource): ConfigSource => {
+  const all: Array<[string, unknown]> = []
+  const settings: string[] = []
+  for (const [key, value] of Object.entries(config)) {
+    const allowed = contributionSettings.get(key)
+    if (allowed === true) all.push([key, value])
+    else if (allowed && value && typeof value === 'object' && !Array.isArray(value)) {
+      const entries = Object.entries(value)
+      all.push([key, Object.fromEntries(entries)])
+      for (const [child] of entries) if (!allowed.has(child)) settings.push(`${key}.${child}`)
+    } else settings.push(key)
+  }
   const authFiles = files.folder('auth', { recursive: true })
-  if (!(settings.length || authFiles.length)) return
+  if (!(settings.length || authFiles.length)) return { config: Object.fromEntries(all), files, label }
   const move = [
     ...(settings.length ? [`put ${settings.join(' and ')} in the app's protobase.config.ts`] : []),
     ...(authFiles.length ? [`put ${authFiles.join(', ')} in the app`] : []),
   ]
-  throw new Error(`The ${label} declares sign-in configuration. Sign-in belongs to the app: ${move.join(' and ')}.`)
+  throw new Error(`The ${label} declares app-wide configuration: ${move.join(' and ')}.`)
 }
 
 export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => {
@@ -38,9 +54,8 @@ export const composeModules = async (
   const modules = selections.map(({ module }) => module)
   if (modules.length === 0) return mergeConfig(...sources)
   const discovered = modules.map((module) => ({
-    config: module.config ?? {}, label: moduleLabel(module), files: moduleFiles(module, filesOf(module)), module,
+    ...moduleContributions({ config: module.config ?? {}, label: moduleLabel(module), files: moduleFiles(module, filesOf(module)) }), module,
   }))
-  for (const source of discovered) checkModuleAuth(source)
   const all = [...discovered, ...sources]
   const models = (await Promise.all(all.map(async (source) => {
     const exports = await source.files.resources?.()

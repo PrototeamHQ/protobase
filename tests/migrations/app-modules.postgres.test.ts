@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -113,6 +113,20 @@ it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either or
       expect(await (await read(first, true)).json()).toMatchObject({ title: first })
 
       if (first === 'collections') {
+        const numbered = path.join(dir, 'db/migrations', (await names())[0]!)
+        const retained = path.join(dir, 'retained.sql')
+        await rename(numbered, retained)
+        try {
+          // Source migration checks can read the symlink, but it does not ship in the bundle.
+          await symlink(retained, numbered)
+          await expect(run('build', '--out', 'dist-missing-step')).rejects.toMatchObject({
+            stderr: expect.stringContaining(`Module migrations have not been recorded: ${packageName}/collections/001_create.sql`),
+          })
+        } finally {
+          await rm(numbered, { force: true })
+          await rename(retained, numbered)
+        }
+
         await write(dir, 'doctor_config/index.ts', `import { f, resource, view } from '@protobase/schema'
 export const entries = resource('entries').table('entries').fields({
   id: f.integer(), missing_id: f.relation('missing'),
@@ -216,6 +230,8 @@ export default defineConfig(({ command }) => ({ url: 'http://localhost:9000', se
     const interrupted = await readdir(migrations)
     await expect(run('migration', 'check')).rejects.toMatchObject({ stdout: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
     await expect(run('migration')).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
+    await expect(run('build', '--out', 'dist-unfinished')).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
+    expect(await readFile(path.join(dir, 'dist-unfinished/migrations/protobase.snapshot.json'), 'utf8')).toBe(beforeDrop)
     await expect(apply()).rejects.toMatchObject({ stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished.`) })
     await expect(interruptedForget()).rejects.toMatchObject({
       stderr: expect.stringContaining(`The migration ${abandoned} for ${key} was not finished. Save any statements you wrote, delete that file and its .after.sql companion if present, then run the command again.`),

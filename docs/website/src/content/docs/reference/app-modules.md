@@ -22,7 +22,7 @@ protobase migration
 protobase migrate
 ```
 
-Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read command errors as JSON on stderr.
+Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read module option and requirement errors as JSON on stderr.
 
 A module can require another module and give a reason and a version range. List that dependency explicitly, or set the named binding option to an app resource backed by a compatible table when the module supports one. The enabled module remains responsible for using that resource and its table in its config and SQL. Requirements between modules from the same package install check selection alone. An ejected copy participates with its original package version, so a newer module can reject it if its declared range no longer fits.
 
@@ -44,7 +44,7 @@ Put the constructor in `module.ts` at the package root or at `modules/<id>/modul
 
 Declare options in an object or a union of objects. <gap>Module option schemas cannot use intersections because validation checks each option against one declared shape.</gap>
 
-The app owns sign-in. Set `auth` and `authenticate` and put files under `auth/` in the app, and state any required sign-in settings in the module's documentation.
+A module can declare named jobs, write hooks and media types in its config. Put app-wide settings, including sign-in, storage providers, trusted hosts and realtime, in the app's config and keep `auth/` files in the app. Document any app settings the module needs.
 
 ```ts
 // modules/bookmarks/module.ts
