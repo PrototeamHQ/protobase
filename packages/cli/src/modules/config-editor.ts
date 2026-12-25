@@ -40,7 +40,8 @@ export const configEditor = (file: string, text: string) => {
     )
     if (!spec) return
     const part = spec.getNamedImports().find((item) => (item.getAliasNode() ?? item.getNameNode()).getText() === name)
-    const binding = part ? part.getAliasNode() ?? part.getNameNode() : spec.getDefaultImport()!
+    const binding = part ? part.getAliasNode() ?? part.getNameNode() : spec.getDefaultImport()
+    if (!binding || !Node.isIdentifier(binding)) return
     const clean = () => {
       if (binding.findReferencesAsNodes().some((ref) => ref.getFirstAncestorByKind(SyntaxKind.ImportDeclaration) !== spec)) return
       if (part && (spec.getNamedImports().length > 1 || spec.getDefaultImport())) part.remove()
