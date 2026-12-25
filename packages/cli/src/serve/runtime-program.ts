@@ -1,6 +1,6 @@
 import { Command, Option } from 'commander'
 import { rejectPasswordArgument } from '../users/password'
-import { tokenOptions, type TokenOptions } from '../users/token'
+import { tokenOptions, type TokenOptions } from '../users/token-options'
 
 export type CreateAdminOptions = { name?: string; passwordStdin: boolean; generatePassword: boolean }
 

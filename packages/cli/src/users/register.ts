@@ -1,7 +1,7 @@
 import { Command, Option } from 'commander'
 import { createInterface } from 'node:readline/promises'
 import { pinOptions } from '../organizations/register'
-import { tokenCommand, tokenOptions, type TokenOptions } from './token'
+import { tokenOptions, type TokenOptions } from './token-options'
 
 // The modules that load the project's auth, and @protobase/server with it, are imported when a command runs.
 const out = (text: string) => process.stdout.write(text)
@@ -133,6 +133,7 @@ export const registerUsers = (program: Command) => {
 
 export const registerToken = (program: Command) =>
   tokenOptions(program.command('token'))
-    .action((email: string, options: TokenOptions) => tokenCommand(
-      async () => (await import('./load-auth')).loadToolConfig(process.cwd()), email, options, out,
-    ))
+    .action(async (email: string, options: TokenOptions) => {
+      const { tokenCommand } = await import('./token')
+      return tokenCommand(async () => (await import('./load-auth')).loadToolConfig(process.cwd()), email, options, out)
+    })
