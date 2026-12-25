@@ -20,6 +20,7 @@ const loadAuthTarget = async (opts: FolderOptions) => {
 
 const folderOptions = (command: Command) =>
   command
+    .option('--json', 'report command errors as JSON')
     .option('--dir <dir>', 'migrations folder', 'db/migrations')
     .option('--extend <dir>', "merge the protobase.config.ts in this folder before the project's, as dev and build do, repeatable", collect, [])
 
@@ -29,6 +30,7 @@ export const registerMigration = (program: Command) => {
     .description("Apply the project's db/migrations/*.sql not applied yet, and the framework's own steps protobase.snapshot.json records, as the runtime's migrate applies a bundle's")
     .argument('[connection]', 'connection string (default: DATABASE_URL from the environment or .env)')
     .option('--env <variable>', 'read the connection string from this environment variable')
+    .option('--json', 'report command errors as JSON')
     .option('--plan', "print each migration not applied yet with its SQL, and apply nothing")
     .option('--force', 'turn a sign-in module on again even while the tables it kept off hold rows, which come back into use')
     .option('--extend <dir>', "merge the protobase.config.ts in this folder before the project's, as `migration --extend` did, repeatable", collect, [])
@@ -45,16 +47,30 @@ export const registerMigration = (program: Command) => {
       .option('--custom <name>', 'write an empty numbered migration to fill by hand; with --record-config, make the snapshot end at it')
       .option('--record-config', "with --custom: record the config's auth store names in the snapshot, which the file makes the store match")
       .option('--after', 'with --custom: write an empty .after.sql beside it too, for statements that cannot run in a transaction, such as create index concurrently')
+      .option('--forget-module <package/module-id>', 'with --custom: clear the initialization record of a disabled app module whose tables this SQL drops', collect, [])
       .option('--off <choice>', 'what becomes of the tables of a sign-in module the config turns off, without asking: keep, archive or delete')
       .option('--force', 'write the migration that turns a kept sign-in module on again even while its tables hold rows'),
-  ).action(async (opts: FolderOptions & { custom?: string; recordConfig?: boolean; after?: boolean; off?: string; force?: boolean }) => {
+  ).action(async (opts: FolderOptions & { custom?: string; recordConfig?: boolean; after?: boolean; off?: string; force?: boolean; forgetModule: string[] }) => {
     if (opts.recordConfig && !opts.custom) throw new Error('--record-config goes with --custom <name>')
+    if (opts.forgetModule.length && !opts.custom) throw new Error('--forget-module goes with --custom <name>')
     if (opts.after && !opts.custom) throw new Error('--after goes with --custom <name>')
     const { config, auth } = await loadAuthTarget(opts)
     const dir = path.resolve(opts.dir)
     if (opts.custom) {
-      const { writeCustomMigration } = await import('./snapshot/custom')
+      const [{ writeCustomMigration }, { readSnapshot, writeSnapshot }, { moduleKey }] = await Promise.all([
+        import('./snapshot/custom'), import('./snapshot/snapshot-file'), import('../modules/manifest'),
+      ])
+      const cleared = opts.forgetModule.length ? await readSnapshot(process.cwd()) : undefined
+      for (const key of opts.forgetModule) {
+        if (config.appModules?.some(({ manifest }) => moduleKey(manifest) === key)) throw new Error(`Disable ${key} before writing the migration that drops its tables`)
+        if (!Object.hasOwn(cleared?.decisions.appModules ?? {}, key)) throw new Error(`No initialized module ${key} is recorded`)
+      }
       const file = await writeCustomMigration({ projectDir: process.cwd(), dir, name: opts.custom, recordConfig: Boolean(opts.recordConfig), after: Boolean(opts.after), auth, protobaseVersion, newId: randomUUID })
+      if (cleared) {
+        const snapshot = (await readSnapshot(process.cwd()))!
+        const appModules = Object.fromEntries(Object.entries(snapshot.decisions.appModules ?? {}).filter(([key]) => !opts.forgetModule.includes(key)))
+        await writeSnapshot(process.cwd(), { ...snapshot, decisions: { ...snapshot.decisions, appModules } })
+      }
       out(`wrote ${path.relative(process.cwd(), file)}${opts.after ? ', its .after.sql' : ''}${opts.recordConfig ? ' and protobase.snapshot.json' : ''}: write its statements\n`)
       return
     }
@@ -69,6 +85,8 @@ export const registerMigration = (program: Command) => {
       import('./older-code/trial'),
       import('./snapshot/terminal-prompts'),
     ])
+    const { pendingModuleSteps, recordModuleSteps, recordModuleVersions } = await import('../modules/migrations')
+    const moduleSteps = await pendingModuleSteps(dir, config.appModules)
     const off = offChoice(opts.off)
     const url = process.env.DATABASE_URL
     const project = url ? await migrationProject(config, url) : undefined
@@ -78,6 +96,9 @@ export const registerMigration = (program: Command) => {
       const modules = project ? project.modules : await configModules(config)
       const written = await recordMigration({ projectDir: process.cwd(), dir, auth, modules, database, protobaseVersion, newId: randomUUID, ...(off && { off }), force: Boolean(opts.force), ...asks?.prompts }).finally(() => asks?.close())
       out(migrationSummary(written, process.cwd(), { hasAuth: Boolean(auth), compared: Boolean(project) }))
+      const moduleFiles = await recordModuleSteps(process.cwd(), dir, moduleSteps)
+      await recordModuleVersions(process.cwd(), config.appModules ?? [], randomUUID)
+      for (const file of moduleFiles) out(`wrote ${path.relative(process.cwd(), file)}\n`)
     } finally {
       await project?.close()
     }
@@ -89,6 +110,8 @@ export const registerMigration = (program: Command) => {
     const { config, auth } = await loadAuthTarget(opts)
     const [{ checkMigrations }, { fileWarnings }, { readMigrationFiles }, { configModules }] = await Promise.all([import('./snapshot/check'), import('./older-code/lint-files'), import('./snapshot/migration-files'), import('../config/project-modules')])
     const dir = path.resolve(opts.dir)
+    const { requireRecordedModuleSteps } = await import('../modules/migrations')
+    await requireRecordedModuleSteps(dir, config.appModules)
     const found = await checkMigrations(process.cwd(), dir, auth, await configModules(config))
     out(fileWarnings(await readMigrationFiles(dir)).map((line) => `warning: ${line}\n`).join(''))
     if (found.length === 0) {

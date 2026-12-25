@@ -12,13 +12,14 @@ const pagePath = new RegExp(`^/${framesFolder}/([A-Z][A-Za-z0-9]*)\\.html$`)
  * `protobase dev`'s frame pages: `/frames/<Name>.html` is the frame's bundle as it is now, built each time it is asked
  * for, the project's own or an extension's, so a page reload draws the frame's latest code. `/meta` names these pages in development, unchecked.
  */
-export const devFrames = (projectDir: string, extensions: readonly string[] = []): Plugin => ({
+export const devFrames = (projectDir: string, extensions: readonly string[] = [], moduleDirs: readonly string[] = []): Plugin => ({
   name: 'protobase-dev-frames',
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
       const name = pagePath.exec(new URL(request.url ?? '/', 'http://dev').pathname)?.[1]
       if (name === undefined) return next()
-      void findAllFrames(projectDir, extensions, [path.join(projectDir, 'dist')]).then(async (frames) => {
+      const ignore = [path.join(projectDir, 'dist'), ...(moduleDirs.length ? [path.join(projectDir, 'modules')] : [])]
+      void findAllFrames(projectDir, [...extensions, ...moduleDirs], ignore).then(async (frames) => {
         const declared = frames.get(name)
         if (!declared) {
           response.statusCode = 404

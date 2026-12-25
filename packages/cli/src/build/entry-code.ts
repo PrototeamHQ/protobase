@@ -1,3 +1,6 @@
+import type { AppModule } from '@protobase/config'
+import { moduleKey } from '../modules/manifest'
+import { installedModule, moduleFolder } from '../modules/source'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { moduleFile } from '../module-file'
@@ -41,7 +44,7 @@ const configCode = (file: string | undefined, name: string) => {
  * their conventions find as references to its files, and the packages the config names. The serve runtime reads the
  * configs again with its own environment, and merges them as `protobase dev` does.
  */
-export const bundleEntryCode = (projectDir: string, extensions: Extension[] = [], packages: string[] = []) => {
+export const bundleEntryCode = (projectDir: string, extensions: Extension[] = [], packages: string[] = [], modules: readonly AppModule[] = []) => {
   const file = configFileOf(projectDir)
   if (!file && !existsSync(path.join(projectDir, 'config', 'index.ts'))) throw new Error(`No protobase.config.ts, protobase.config.json or config/index.ts in ${projectDir}`)
   const configs = extensions.flatMap((extension) => (extension.config ? [extension] : []))
@@ -51,6 +54,10 @@ export const bundleEntryCode = (projectDir: string, extensions: Extension[] = []
     `export const own = { config, label: ${json(file ? path.basename(file) : 'config/index.ts')}, files: ${filesCode(projectDir)} }`,
     ...configs.flatMap((extension, i) => configCode(extension.config, `extension${i}`)),
     `export const extensions = [${configs.map((extension, i) => `{ config: extension${i}, label: ${json(path.basename(extension.dir))}, files: ${filesCode(extension.dir)} }`).join(', ')}]`,
+    ...(modules.length ? [`export const appModules = { ${modules.map((module) => {
+      const release = installedModule(projectDir, module)
+      return `${json(moduleKey(module.manifest))}: { files: ${filesCode(moduleFolder(module))}, release: ${json(release ? module.manifest.package : undefined)} }`
+    }).join(', ')} }`] : []),
     `export const packages = { ${packages.map((name) => `${json(name)}: () => import(${json(name)})`).join(', ')} }`,
   ]
   return `${lines.join('\n')}\n`

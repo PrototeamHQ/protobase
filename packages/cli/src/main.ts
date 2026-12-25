@@ -46,9 +46,14 @@ export const program = new Command('protobase')
   .version(protobaseVersion, '-v, --version', 'print the Protobase version')
   // A command's options follow it, so `run` passes the ones after its script to the script.
   .enablePositionalOptions()
+  .option('--json', 'report command errors as JSON')
 
 // Before any command runs; --help and --version run anywhere.
-program.hook('preAction', () => checkProjectVersion(process.cwd()))
+let jsonOutput = false
+program.hook('preAction', (_program, command) => {
+  jsonOutput = Boolean(command.optsWithGlobals().json)
+  checkProjectVersion(process.cwd())
+})
 
 // The command's top-level name, such as users for `users create`.
 const topCommand = (command: Command): Command => (command.parent && command.parent !== program ? topCommand(command.parent) : command)
@@ -60,7 +65,18 @@ let leaveDatabase = () => undefined as void
 // The project's own PostgreSQL for a command reading DATABASE_URL, but not one run --without-database or given another
 // database.
 program.hook('preAction', async (_program, command) => {
-  if (!databaseCommands.includes(topCommand(command).name()) || command.opts().withoutDatabase) return
+  const name = topCommand(command).name()
+  if (['doctor', 'migration', 'migrate'].includes(name)) {
+    const [{ loadModulesForCommand }, { resolveExtensions }] = await Promise.all([import('./modules/preflight'), import('./project/extensions')])
+    const config = await loadModulesForCommand(process.cwd(), 'tool', resolveExtensions(command.optsWithGlobals().extend ?? []))
+    if (name === 'migrate' || name === 'migration') {
+      const { pendingModuleSteps, requireRecordedModuleSteps } = await import('./modules/migrations')
+      const dir = path.resolve(command.optsWithGlobals().dir ?? 'db/migrations')
+      if (name === 'migrate') await requireRecordedModuleSteps(dir, config.appModules)
+      else await pendingModuleSteps(dir, config.appModules)
+    }
+  }
+  if (!databaseCommands.includes(name) || command.opts().withoutDatabase) return
   if (!readsDatabaseUrl(command.args, command.opts().env)) return
   leaveDatabase = stopOnEnd(await useProjectPostgres(process.cwd(), (text) => process.stderr.write(text)))
 })
@@ -106,6 +122,7 @@ program
   .argument('[connection]', 'connection string (default: DATABASE_URL from the environment or .env)')
   .option('--env <variable>', 'read the connection string from this environment variable')
   .option('--config <dir>', 'config folder', 'config')
+  .option('--json', 'report command errors as JSON')
   .option('--without-database', 'check only what the config and the migrations tell, listing the checks skipped')
   .action(async (connection: string | undefined, opts) => {
     loadNearestEnvFile(process.cwd())
@@ -135,6 +152,7 @@ program
   .command('build')
   .description('Build the deploy bundle of the project in the current directory: its config module, the admin app and the manifest')
   .option('--out <dir>', 'output folder', 'dist')
+  .option('--json', 'report command errors as JSON')
   .option('--bun', "have Bun's bundler write the config module, for a bundle only Bun serves (needs bun on PATH)", false)
   .option('--extend <dir>', 'merge the protobase.config.ts in this folder before the project\'s, repeatable', collect, [])
   .option('--source-maps', 'end each script with a //# debugId= comment and write its source map, carrying the same id, beside it', false)
@@ -148,7 +166,9 @@ program
       import('@protobase/server/mobile-release'),
     ])
     const extensions = resolveExtensions(opts.extend)
-    await writeProjectTypes(process.cwd())
+    const { buildSourceConfig } = await import('./build/config-bundle')
+    const config = await buildSourceConfig(process.cwd(), extensions)
+    await writeProjectTypes(process.cwd(), config.appModules)
     const onWarning = (message: string) => process.stderr.write(`warning: ${message}\n`)
     const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env) })
     const packages = manifest.nodeModules ? `, ${manifest.nodeModules}/` : ''
@@ -157,10 +177,13 @@ program
 
 program
   .command('types')
+  .option('--json', 'report command errors as JSON')
   .description("Write .protobase/tsconfig.json, which the project's tsconfig.json extends: the types of the @protobase packages the project builds with")
   .action(async () => {
     const { typesFile, writeProjectTypes } = await import('./project/project-types')
-    await writeProjectTypes(process.cwd())
+    const { loadModulesForCommand } = await import('./modules/preflight')
+    const config = await loadModulesForCommand(process.cwd(), 'tool')
+    await writeProjectTypes(process.cwd(), config.appModules)
     out(`wrote ${typesFile}\n`)
   })
 
@@ -262,11 +285,15 @@ export const run = (argv: string[]) =>
       leaveDatabase = () => undefined
       leave()
     })
-    .catch((error: Error) => {
+    .catch(async (error: Error) => {
       if (error instanceof ExitSignal) {
         process.exitCode = error.code
         return
       }
-      process.stderr.write(`error: ${errorMessage(error)}\n`)
+      if (jsonOutput) {
+        const { ModuleRequirementsError } = await import('./modules/requirements')
+        const detail = error instanceof ModuleRequirementsError ? { code: 'module_requirements', issues: error.issues } : {}
+        process.stderr.write(`${JSON.stringify({ error: errorMessage(error), ...detail })}\n`)
+      } else process.stderr.write(`error: ${errorMessage(error)}\n`)
       process.exitCode = 1
     })

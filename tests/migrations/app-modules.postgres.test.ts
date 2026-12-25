@@ -1,0 +1,147 @@
+import { execFile } from 'node:child_process'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { tmpdir } from 'node:os'
+import { promisify } from 'node:util'
+import { sql } from 'kysely'
+import { expect, it } from 'vitest'
+import { createAdmin, configExports } from '@protobase/server'
+import { projectResources } from '../../packages/cli/src/config/project-parts'
+import { importProjectFiles } from '../../packages/cli/src/project/import-project-file'
+import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
+import { buildConfigBundle } from '../../packages/cli/src/build/config-bundle'
+import { loadBundle } from '../../packages/cli/src/serve/load-bundle'
+import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
+import { as, testAuthenticator } from '../../test-support/server'
+
+const repo = path.resolve(import.meta.dirname, '../..')
+const cli = path.join(repo, 'packages/cli/bin/protobase-source.mjs')
+const packageName = 'fixture-modules'
+const makeManifest = (id: string) => ({ id, package: packageName, export: id, version: '1.0.0', protobase: '*' })
+const requirement = (id: string) => ({ module: id, package: packageName, range: '^1.0.0', reason: `The link references ${id}` })
+const constructors = ['collections', 'entries', 'collection_entries']
+const metadata = constructors.map((id) => ({
+  ...makeManifest(id),
+  ...(id === 'collection_entries' && { requirements: [requirement('collections'), requirement('entries')] }),
+  ...(id === 'collections' && { links: [{ with: `${packageName}/entries`, link: `${packageName}/collection_entries`, group: 'catalog' }] }),
+}))
+
+const write = async (dir: string, file: string, text: string) => {
+  const full = path.join(dir, file)
+  await mkdir(path.dirname(full), { recursive: true })
+  await writeFile(full, text)
+}
+
+const fixture = async (dir: string) => {
+  const pkg = path.join(dir, 'node_modules', packageName)
+  await write(dir, 'package.json', JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } }))
+  for (const dep of ['@protobase', 'zod']) await symlink(path.join(repo, 'node_modules', dep), path.join(dir, 'node_modules', dep), 'dir')
+  await write(pkg, 'package.json', JSON.stringify({ name: packageName, version: '1.0.0', type: 'module', exports: './index.ts', protobaseModule: metadata.map((value) => ({ ...value, options: { type: 'object' } })) }))
+  await write(pkg, 'index.ts', `${constructors.map((id) => `export { ${id} } from './modules/${id}/module'\nimport { ${id} } from './modules/${id}/module'`).join('\n')}
+    export const catalog = ({ collections: left, entries: right }) => [
+      ...(left ? [left === true ? collections() : left] : []),
+      ...(right ? [right === true ? entries() : right] : []),
+      ...(left && right ? [collection_entries()] : []),
+    ]
+  `)
+  for (const manifest of metadata) {
+    const { id } = manifest
+    const source = `modules/${id}`
+    await write(pkg, `${source}/module.ts`, `import { defineModule } from '@protobase/config'
+import { z } from 'zod'
+export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({}))
+`)
+    if (id !== 'collection_entries') await write(pkg, `${source}/config/index.ts`, `import { f, resource } from '@protobase/schema'
+export const rows = resource('${id}').table('${id}').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id)
+`)
+    const body = id === 'collection_entries'
+      ? 'create table collection_entries (collection_id integer references collections, entry_id integer references entries);'
+      : `create table ${id} (id integer primary key, title text not null);\ninsert into ${id} values (1, '${id}');`
+    await write(pkg, `${source}/migrations/001_create.sql`, `-- protobase:additive\n${body}\n`)
+  }
+}
+
+const appConfig = (imports: string, selection: string) => `import { defineConfig } from '@protobase/config'
+import { ${imports} } from '${packageName}'
+export default defineConfig({ auth: false, modules: [${selection}] })
+`
+
+it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either order and keeps records through ejection and withdrawal', async () => {
+  for (const first of ['collections', 'entries']) {
+    const database = await openPostgresDatabase('empty')
+    const dir = await mkdtemp(path.join(tmpdir(), 'protobase-app-modules-'))
+    const run = async (...args: string[]) => (await promisify(execFile)(process.execPath, [cli, ...args], {
+      cwd: dir, env: { ...process.env, DATABASE_URL: '' }, timeout: 30_000,
+    })).stdout
+    const migrate = async () => {
+      await run('migration')
+      await run('migrate', database.url)
+    }
+    const names = () => readdir(path.join(dir, 'db/migrations'))
+    const currentSource = () => loadSourceConfig(dir, {
+      command: 'tool',
+      importModules: (files) => importProjectFiles(files, dir, undefined, { readOnly: true, fresh: true }),
+    })
+    const read = async (name: string, bundled = false) => {
+      const file = path.join(dir, 'dist', 'bundle.mjs')
+      if (bundled) await buildConfigBundle({ projectDir: dir, outFile: file })
+      const config = await (bundled ? loadBundle(file) : currentSource())
+      const exported = configExports(await projectResources(config))
+      const app = createAdmin({ ...exported, db: database.db, authenticate: testAuthenticator })
+      return app.request(`/api/v1/${name}/1`, { headers: as(undefined) })
+    }
+    try {
+      await mkdir(path.join(dir, 'node_modules'))
+      await fixture(dir)
+      await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))
+      for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
+        await expect(run(command, '--json')).rejects.toMatchObject({
+          stderr: expect.stringContaining('"code":"module_requirements"'),
+        })
+      }
+      expect((await readdir(dir)).sort()).toEqual(['node_modules', 'package.json', 'protobase.config.ts'])
+      await write(dir, 'protobase.config.ts', appConfig(first, `${first}()`))
+      await migrate()
+      expect(await names()).toHaveLength(1)
+      expect(await (await read(first, true)).json()).toMatchObject({ title: first })
+
+      await write(dir, 'protobase.config.ts', appConfig('catalog', 'catalog({ collections: true, entries: true })'))
+      await migrate()
+      expect(await names()).toHaveLength(3)
+      await database.exec('insert into collection_entries values (1, 1)')
+      await expect(database.exec('insert into collection_entries values (2, 1)')).rejects.toThrow('foreign key')
+      await expect(database.exec('insert into collection_entries values (1, 2)')).rejects.toThrow('foreign key')
+
+      const snapshot = await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')
+      const copied = path.join(dir, 'modules', 'entries')
+      await mkdir(path.dirname(copied), { recursive: true })
+      await cp(path.join(dir, 'node_modules', packageName, 'modules/entries'), copied, { recursive: true })
+      const localConfig = appConfig('catalog', 'catalog({ collections: true, entries: localEntries() })')
+      await write(dir, 'protobase.config.ts', `import { entries as localEntries } from './modules/entries/module'\n${localConfig}`)
+      const loaded = await currentSource()
+      expect(loaded.appModules?.map(({ manifest }) => manifest.id).sort()).toEqual([...constructors].sort())
+      const resources = configExports(await projectResources(loaded)).resources.map((resource) => resource.toModel().name)
+      expect(resources.sort()).toEqual(['collections', 'entries'])
+      const sqlFile = path.join(copied, 'migrations/001_create.sql')
+      const originalSql = await readFile(sqlFile, 'utf8')
+      await writeFile(sqlFile, `${originalSql}select 1;\n`)
+      await expect(run('migrate', database.url)).rejects.toMatchObject({ stderr: expect.stringContaining('has changed since it was recorded') })
+      await writeFile(sqlFile, originalSql)
+      const response = await read('entries')
+      expect(response.status, await response.text()).toBe(200)
+      await migrate()
+      expect(await names()).toHaveLength(3)
+      expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
+
+      await write(dir, 'protobase.config.ts', appConfig('catalog', 'catalog({ collections: true })'))
+      await migrate()
+      expect((await read('entries')).status).toBe(404)
+      expect((await read('collections')).status).toBe(200)
+      expect(await names()).toHaveLength(3)
+      expect((await sql`select * from collection_entries`.execute(database.db)).rows).toEqual([{ collection_id: 1, entry_id: 1 }])
+      expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+}, 120_000)

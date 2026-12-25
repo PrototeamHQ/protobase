@@ -1,3 +1,4 @@
+import { moduleLinkWarnings } from '../modules/link-warnings'
 import path from 'node:path'
 import { configExports } from '@protobase/server'
 import { projectResources } from '../config/project-parts'
@@ -37,6 +38,7 @@ export const runDoctorWithoutDatabase = async (options: { configDir: string; pro
   const files = await readMigrationFiles(path.join(options.projectDir, migrationsDir))
   const auth = authCheck(snapshot, files, await authTarget(source)).map((message): Issue => ({ severity: 'error', resource: 'sign-in', message }))
   const issues = [...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues, ...auth]
+  issues.push(...moduleLinkWarnings(source.appModules).map((message): Issue => ({ severity: 'warning', resource: 'modules', message })))
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
   for (const note of frameNotes(project)) out(note)

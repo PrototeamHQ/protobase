@@ -1,3 +1,4 @@
+import type { ModuleSelection } from './modules'
 import type {
   AdminOptions,
   AppIdentity,
@@ -92,6 +93,8 @@ type ApiOptionKeys = Omit<AdminOptions, 'basePath' | 'roles' | 'writeHooks' | 'a
  */
 export type ProtobaseConfig = AppKeys &
   ApiOptionKeys & {
+    /** Modules to enable, each configured with its typed constructor. */
+    modules?: readonly ModuleSelection[]
     /**
      * Sign-in (see `AuthConfig`), on by default with its own defaults; `false` turns it off, as does an
      * `authenticate.jwksUrl` that trusts an auth server elsewhere. Its hooks are `auth/hooks.ts`.

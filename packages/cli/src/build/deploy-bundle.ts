@@ -6,7 +6,7 @@ import { bundleLayout, bundleMigrations, bundleNodeModules, manifestFile, type B
 import { bundleChanges } from './bundle-changes'
 import { copyMigrations } from './bundle-migrations'
 import { configCodeHash } from './config-hash'
-import { buildConfigBundle } from './config-bundle'
+import { buildConfigBundle, buildSourceConfig } from './config-bundle'
 import { bundleMobile } from './bundle-mobile'
 import { bundleProtobaseVersion } from '../version/project-version'
 import { copyPackages } from './packages/copy-packages'
@@ -14,7 +14,8 @@ import { shellForBuild, shellManifestFile } from './shell'
 import { buildTheme } from './theme'
 import { buildIcons } from './app-icons'
 import { checkPageScopes } from './page-scope-check'
-import { checkViews, extensionTrees } from './view-check'
+import { checkViews, checkProjectViews, extensionTrees } from './view-check'
+import { moduleFolder } from '../modules/source'
 import type { Extension } from '../project/extensions'
 import { protobaseFolder } from '../project/protobase-folder'
 import { pinnedNative } from '../mobile/pinned-packages'
@@ -68,13 +69,19 @@ const copyShell = async (publicDir: string, sourceMaps: boolean) => {
 // which icons are the project's own, the native packages the shell runs on in the mobile app, and with a mobile section
 // its app id, native plugins and whether it has native push, with a signing key the app's release.json beside the public files (writeBundleRelease), and for an app that uses or can move to Realtime the app's part of its entry in the Protobase Realtime apps file, as `realtime`, and the change model a reader of the WAL maps rows to resources by, as `changes`, and the SHA-256 of the config module, which holds every access rule, as `access`. Of the project's server config only the config folder runs at build time, to check its views against its resources.
 export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = [], sourceMaps = false, onWarning, strict = false, signingKey }: DeployBundleInput): Promise<BundleManifest> => {
+  const config = await buildSourceConfig(projectDir, extensions)
+  if (config.appModules?.length) {
+    const { requireRecordedModuleSteps } = await import('../modules/migrations')
+    await requireRecordedModuleSteps(path.join(projectDir, 'db/migrations'), config.appModules)
+  }
+  const moduleDirs = (config.appModules ?? []).map(moduleFolder)
   const protobase = bundleProtobaseVersion(projectDir)
   await removeOwnFolder(outDir, bundleNodeModules, 'nodeModules')
   await removeOwnFolder(outDir, bundleMigrations, 'migrations')
-  const { native, mobile, notifications, realtime } = await buildConfigBundle({ projectDir, outFile: path.join(outDir, bundleLayout.server), bun, extensions })
+  const { native, mobile, notifications, realtime } = await buildConfigBundle({ projectDir, outFile: path.join(outDir, bundleLayout.server), bun, extensions }, config)
   const access = await configCodeHash(path.join(outDir, bundleLayout.server))
   const mobileSection = bundleMobile(mobile, notifications)
-  const { pages, views, models, dialogs, shell: shellTrees } = await checkViews(projectDir)
+  const { pages, views, models, dialogs, shell: shellTrees } = await (moduleDirs.length ? checkProjectViews(config) : checkViews(projectDir))
   const realtimePart = await realtime({ views, models })
   checkPageScopes(pages, models, { strict, onWarning, views })
   const packages = native.length > 0 ? await copyPackages(native, path.join(outDir, bundleNodeModules)) : []
@@ -85,7 +92,7 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const icons = await buildIcons({ projectDir, publicDir })
   // Every frame the config uses, a dialog's and the shell's too, as the server counts them
   const extended = await Promise.all(extensions.map((extension) => extensionTrees(extension.dir, projectDir)))
-  const frames = await buildFrames({ projectDir, publicDir, used: { pages, views, dialogs, shell: shellTrees, extended }, ignore: [outDir, path.join(projectDir, protobaseFolder)], extensions: extensions.map((extension) => extension.dir) })
+  const frames = await buildFrames({ projectDir, publicDir, used: { pages, views, dialogs, shell: shellTrees, extended }, ignore: [outDir, path.join(projectDir, protobaseFolder), ...(moduleDirs.length ? [path.join(projectDir, 'modules')] : [])], extensions: [...extensions.map((extension) => extension.dir), ...moduleDirs] })
   const builtAt = Date.now()
   if (mobileSection?.appId && signingKey) await writeBundleRelease({ publicDir, spa: bundleLayout.spa, appId: mobileSection.appId, mobile: mobileSection, native: pinnedNative, builtAt, signingKey })
   const manifest: BundleManifest = {

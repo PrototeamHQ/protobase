@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { checkProjectViews } from '../build/view-check'
 import { loadSourceConfig } from '../config/source-config'
 import { loadDataConfig } from '../project/load-data-config'
 import { builtInModels } from './built-in-models'
@@ -9,11 +10,12 @@ import { checkResourceCount } from './resource-count'
 
 /** The config doctor checks, from `configDir`, the project's protobase.config.ts, and the resources Protobase adds by them. */
 export const loadDoctorProject = async (configDir: string, projectDir: string) => {
-  if (!existsSync(path.join(configDir, 'index.ts'))) {
+  const source = await loadSourceConfig(projectDir, { command: 'tool' })
+  const conventional = configDir === path.join(projectDir, 'config')
+  if (!(conventional && source.appModules?.length) && !existsSync(path.join(configDir, 'index.ts'))) {
     throw new Error(`No config in ${configDir}: write it with \`protobase scaffold\`, or pass --config <dir>`)
   }
-  const config = await loadDataConfig(configDir, projectDir)
-  const source = await loadSourceConfig(projectDir, { command: 'tool' })
+  const config = await (conventional && source.appModules?.length ? checkProjectViews(source) : loadDataConfig(configDir, projectDir))
   checkResourceCount(config.models.length, source.resources, `${configDir}/index.ts`)
   return { config, source, builtIn: builtInModels(source, config.models) }
 }

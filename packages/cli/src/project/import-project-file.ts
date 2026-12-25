@@ -1,8 +1,9 @@
 import path from 'node:path'
+import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import type { InlineConfig, Plugin } from 'vite'
 import { serverPackage, type ServerPackage } from '../dev/server-package'
-import { writeProjectTypes } from './project-types'
+import { typesFile, writeProjectTypes } from './project-types'
 
 // Imports project files through Vite's module runner, which transforms the project's files and imports its packages
 // as they are. Node needs it for the project's extensionless imports; it costs about a second, so Bun skips it in a
@@ -10,11 +11,13 @@ import { writeProjectTypes } from './project-types'
 // copies, as in `protobase dev`, whatever the project installed. Vite's transform fails on a tsconfig.json that extends a
 // missing file, so the project's .protobase/tsconfig.json is written first: a project no `protobase dev` has run in yet
 // has none.
-const runnerImport = async (file: string, projectDir: string, resolution: ServerPackage, plugins: Plugin[] = []) => {
-  await writeProjectTypes(projectDir)
+const runnerImport = async (file: string, projectDir: string, resolution: ServerPackage, plugins: Plugin[] = [], readOnly = false) => {
+  if (!readOnly && !existsSync(path.join(projectDir, typesFile))) await writeProjectTypes(projectDir)
   const vite = await import('vite')
   const packages: InlineConfig = resolution.from === 'cli' ? { root: resolution.root, resolve: { dedupe: resolution.dedupe } } : {}
-  const { module } = await vite.runnerImport<Record<string, unknown>>(file, { configFile: false, logLevel: 'error', plugins, ...packages })
+  // The transform accepts an explicit tsconfig override. A missing generated tsconfig must not force a write.
+  const oxc = readOnly && !existsSync(path.join(projectDir, typesFile)) ? { tsconfig: false } as InlineConfig['oxc'] : undefined
+  const { module } = await vite.runnerImport<Record<string, unknown>>(file, { configFile: false, logLevel: 'error', plugins, ...packages, ...(oxc && { oxc }) })
   return module
 }
 
@@ -39,8 +42,8 @@ export const importProjectFile = async (file: string, projectDir: string, resolu
  * `fresh` reads them as they are now, in a runner of their own, also under Bun, whose cache keeps a file as it first
  * loaded it.
  */
-export const importProjectFiles = async (files: string[], projectDir: string, resolution = serverPackage(projectDir), { fresh = false } = {}): Promise<Array<Record<string, unknown>>> => {
-  if (!fresh && (bunLoads(projectDir) || files.length === 1)) {
+export const importProjectFiles = async (files: string[], projectDir: string, resolution = serverPackage(projectDir), { fresh = false, readOnly = false } = {}): Promise<Array<Record<string, unknown>>> => {
+  if (!fresh && (bunLoads(projectDir) || (!readOnly && files.length === 1))) {
     const modules = []
     for (const file of files) modules.push(await importProjectFile(file, projectDir, resolution))
     return modules
@@ -53,6 +56,6 @@ export const importProjectFiles = async (files: string[], projectDir: string, re
       resolveId: (source) => (source === id ? `\0${id}` : undefined),
       load: (source) => (source === `\0${id}` ? code : undefined),
     },
-  ])
+  ], readOnly)
   return loaded.modules as Array<Record<string, unknown>>
 }

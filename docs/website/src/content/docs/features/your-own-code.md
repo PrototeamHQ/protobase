@@ -29,3 +29,4 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Server plugins](/reference/server-plugins/#writing-one): A plugin that runs on the server adds pages, actions, flows, reader fields, field hints, API functions and frame pages to any app it runs in, checked at startup and pruned for each caller as the app's own config.
 - [Platform server plugins](/reference/server-plugins/#loading): A hosting platform runs its server plugins in every app it hosts by listing them in `PROTOBASE_SERVER_PLUGINS`.
 - [Moving off client code](/guides/plugin-build/): Take an app that had a `protobase.ui.tsx`, or loaded client plugins, to config and server code piece by piece.
+- [App modules](/reference/app-modules/): Add a typed module from a package or folder, record its migrations, and customize a local copy of its source.

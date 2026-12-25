@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { DialogModel, PageModel, ShellModel } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
-import { checkViewQueries } from '@protobase/server'
+import { projectResources } from '../config/project-parts'
+import type { MergedConfig } from '../config/merge-config'
+import { checkViewQueries, configExports } from '@protobase/server'
 import { loadDataConfig } from '../project/load-data-config'
 
 /**
@@ -29,4 +31,13 @@ export const extensionTrees = async (dir: string, projectDir: string) => {
   if (!existsSync(path.join(configDir, 'index.ts'))) return {}
   const { views, pages, dialogs, shell } = await loadDataConfig(configDir, projectDir)
   return { pages, views, dialogs, ...(shell && { shell }) }
+}
+
+/** Builders and views of a project with modules, including contributions that depend on module options. */
+export const checkProjectViews = async (config: MergedConfig) => {
+  const { resources, views, pages, dialogs, shell } = configExports(await projectResources(config))
+  const models = resources.map((resource) => resource.toModel())
+  const viewModels = views.map((view) => view.toModel())
+  checkViewQueries(models, viewModels)
+  return { models, views: viewModels, pages: pages.map((page) => page.toModel()), dialogs: dialogs.map((dialog) => dialog.toModel()), shell: shell?.toShellModel() }
 }

@@ -1,5 +1,6 @@
 import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import { AppError } from '@protobase/server'
+import { defineRoles, type RoleEntry } from '@protobase/schema'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
 import { checkUnique, type MergedConfig } from './merge-config'
@@ -92,10 +93,27 @@ export const lastModule = async (config: MergedConfig, file: string) => {
 /** The default export of the last config folder's `file`; `undefined` when none has it. */
 const lastDefault = async <T>(config: MergedConfig, file: string) => (await lastModule(config, file))?.default as T | undefined
 
-/** The roles: the `roles` of the last config/roles.ts among the configs' folders. */
+type Policy = NonNullable<AdminOptions['roles']> & {
+  withDefinitions?: (definitions: Record<string, readonly RoleEntry[]>) => NonNullable<AdminOptions['roles']>
+}
+
+const rolesFrom = (module: Record<string, unknown> | undefined) => (module?.roles ?? module?.default) as Policy | undefined
+
+/** The app's role policy, extended with role declarations from its enabled modules. */
 export const projectRoles = async (config: MergedConfig): Promise<AdminOptions['roles']> => {
-  const module = await lastModule(config, 'config/roles.ts')
-  return module && ((module.roles ?? module.default) as AdminOptions['roles'])
+  const load = config.sources.filter((source) => !source.module).map(({ files }) => files.module('config/roles.ts')).findLast(Boolean)
+  const app = rolesFrom(await load?.())
+  const entries = (await Promise.all(config.sources.filter((source) => source.module).map(async ({ files, label }) => {
+    const policy = rolesFrom(await files.module('config/roles.ts')?.())
+    return Object.entries(policy?.definitions ?? {}).map(([name, value]) => ({ name, value: value as readonly RoleEntry[], label }))
+  }))).flat()
+  checkUnique('The role', entries, { strict: true })
+  if (!entries.length) return app
+  checkUnique('The role', [...entries, ...Object.entries(app?.definitions ?? {}).map(([name, value]) => ({ name, value, label: 'the app' }))], { strict: true })
+  const definitions = Object.fromEntries(entries.map(({ name, value }) => [name, value]))
+  if (!app) return defineRoles(definitions)
+  if (!app.withDefinitions) throw new AppError('Module roles need the app role policy to be created with defineRoles in config/roles.ts')
+  return app.withDefinitions(definitions)
 }
 
 /** The default export of every config folder's `file`, a list of tools, the extensions' first, each name once. */

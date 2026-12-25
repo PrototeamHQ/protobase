@@ -1,3 +1,4 @@
+import { moduleLinkWarnings } from '../modules/link-warnings'
 import pg from 'pg'
 import { tableIndexes } from '@protobase/query'
 import { connect } from '../db/connect'
@@ -5,7 +6,7 @@ import { introspect } from '../db/introspect'
 import { readOnlyDb } from '../db/read-only-db'
 import { openAppDatabase } from '../project/pg-db'
 import { builtInIndexIssues } from './built-in-models'
-import { checkResource } from './check'
+import { checkResource, type Issue } from './check'
 import { fileIndexIssues, indexIssues } from './index-issues'
 import { formatIssue, loadDoctorProject, unplannedNotes } from './project'
 import { frameNotes } from './frame-notes'
@@ -45,6 +46,7 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
     .then((found) => found.map((issues, i) => (i < builtIn.models.length ? builtInIndexIssues(issues) : issues)))
     .finally(() => db.destroy())
   const issues = [...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
+  issues.push(...moduleLinkWarnings(source.appModules).map((message): Issue => ({ severity: 'warning', resource: 'modules', message })))
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
   for (const note of frameNotes(project)) out(note)

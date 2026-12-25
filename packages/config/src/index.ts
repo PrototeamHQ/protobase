@@ -3,6 +3,9 @@
 import type { JobDeclaration } from '@protobase/server'
 import type { ConfigEnv, ConfigFunction, ProtobaseConfig } from './config'
 
+export { defineModule } from './modules'
+export type { AppModule, ModuleManifest, ModuleRequirement, ModuleSelection, ModuleSetup } from './modules'
+
 export type { AuthConfig, ConfigCommand, ConfigEnv, ConfigFunction, ConfigInput, FilesConfig, ProtobaseConfig } from './config'
 
 // The config with its jobs as written, so `typeof config` names each job and its arguments (`EnqueueJob`, `JobPayload`).

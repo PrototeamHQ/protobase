@@ -21,11 +21,13 @@ export const migrationsDir = 'db/migrations'
  */
 export const migrateProject = async (projectDir: string, connectionUrl: () => string, out: (text: string) => void, { plan = false, force = false, extensions = [] as Extension[] } = {}) => {
   const dir = path.join(projectDir, migrationsDir)
+  const config = await loadMigrationConfig(projectDir, extensions)
+  const { requireRecordedModuleSteps } = await import('../modules/migrations')
+  await requireRecordedModuleSteps(dir, config.appModules)
   if (!existsSync(dir) && !existsSync(path.join(projectDir, snapshotFile))) {
     out(`the project has no ${migrationsDir} or ${snapshotFile}\n`)
     return
   }
-  const config = await loadMigrationConfig(projectDir, extensions)
   const url = connectionUrl()
   const framework = await configFramework(config, projectDir, url)
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
