@@ -21,8 +21,8 @@ export const actionRows = async (db: Db, access: TargetAccess, session: Session,
   const path = grantPath(entry, access.findResource)
   const { tables, conditions } = branch(path, access.delivery ? access.delivery.tenant : session.organization!.id)
   const fields = primary(entry, alias(path.length - 1))
-  // Lock root to leaf, taking the write lock immediately so two writers never upgrade shared locks.
-  const locks = lock ? path.map((_, i) => i === path.length - 1 ? sql`for update of ${sql.id(alias(i))}` : sql`for share of ${sql.id(alias(i))}`) : []
+  // Lock root to leaf. Serialize target writers while allowing foreign key checks on child inserts.
+  const locks = lock ? path.map((_, i) => i === path.length - 1 ? sql`for no key update of ${sql.id(alias(i))}` : sql`for share of ${sql.id(alias(i))}`) : []
   const tuples = keys.map((key) => sql`(${sql.join(key)})`)
   // Ask the same role rule as a row read. Its record predicate can use the ancestry already joined here.
   const recordFilter = (action: string) => inKeyQuery(entry.model.primaryKey[0]!, () => grantMatch(path, access.grantNames!, session, action, lock))

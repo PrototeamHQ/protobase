@@ -186,6 +186,20 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 1 }])
   })
 
+  it('lets another connection commit a child insert while the target is locked', async () => {
+    const { database, grant, run } = await prepare({ beforeWrite: async (pid) => {
+      // The handler cannot finish until this separate transaction has committed.
+      await database.db.transaction().execute(async (trx) => {
+        await sql`set local lock_timeout = '500ms'`.execute(trx)
+        await sql`insert into deployments (branch_id, writer) values (10, pg_backend_pid())`.execute(trx)
+      })
+      expect((await sql`select branch_id from deployments where writer <> ${pid}`.execute(database.db)).rows).toEqual([{ branch_id: 10 }])
+    } })
+    await database.exec('create table deployments (branch_id int references branches, writer int)')
+    await grant(right(10, 'deploy'))
+    expect((await run(10)).status).toBe(200)
+  })
+
   it('serializes two calls writing the same target', async () => {
     let signal!: (pid: number) => void
     let release!: () => void
