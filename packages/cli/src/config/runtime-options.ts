@@ -1,13 +1,13 @@
 import { expectedOption, optionType, optionValues, unknownOption } from '@protobase/config/internal'
 import { envValue } from './env-values'
 import { suggestOption } from './option-suggestion'
-import { currentOrganizations } from './organizations-shape'
 import schema from './runtime-schema.json' with { type: 'json' }
 
 type RuntimeSchema = {
   $ref?: string
   type?: string
   format?: string
+  example?: string
   const?: unknown
   enum?: readonly unknown[]
   anyOf?: RuntimeSchema[]
@@ -24,7 +24,7 @@ const definition = (rule: RuntimeSchema): RuntimeSchema => {
   if (!rule.$ref) return rule
   const found = definitions[rule.$ref.slice('#/definitions/'.length)]
   if (!found) throw new Error(`Invalid generated config schema reference: ${rule.$ref}`)
-  return found
+  return rule.example ? { ...found, example: rule.example } : found
 }
 
 const objectValue = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -36,6 +36,13 @@ const hasKind = (rule: RuntimeSchema, value: unknown) =>
   (!rule.type || rule.type === kind(value)) && (rule.type !== 'number' || Number.isFinite(value))
 
 const literals = (rule: RuntimeSchema) => rule.enum ?? (Object.hasOwn(rule, 'const') ? [rule.const] : [])
+const numeric = (rule: RuntimeSchema) => {
+  const shape = definition(rule)
+  const variants = shape.anyOf?.map(definition) ?? [shape]
+  return variants.some((variant) => variant.type === 'number' || literals(variant).some((value) => typeof value === 'number'))
+    && variants.every((variant) => variant.type !== 'string' && variant.type !== 'array' && !literals(variant).some((value) => typeof value === 'string'))
+}
+const exampleOf = (rule: RuntimeSchema) => rule.example ? ` For example, write ${rule.example}.` : ''
 const choices = (rule: RuntimeSchema) => literals(rule).map((value) => JSON.stringify(value))
 const expected = (rules: RuntimeSchema[]) => {
   const allowed = rules.flatMap(literals)
@@ -66,14 +73,18 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
       const { $env, split, default: fallback } = record(definitions.EnvValue!, value, path, problems, false)
       if (typeof $env !== 'string' || (split !== undefined && typeof split !== 'string')) return
       const resolved = envValue({ $env, split, default: fallback }, env)
+      if ((typeof resolved === 'string' || Array.isArray(resolved)) && numeric(rule)) {
+        const access = /^[a-zA-Z_$][\w$]*$/.test($env) ? `env.${$env}` : `env[${JSON.stringify($env)}]`
+        report(`"${$env}" supplies text. Read a number in protobase.config.ts with Number(${access}).`)
+        return value
+      }
       return visit(rule, resolved, path, problems, optional !== false, false)
     }
-    if (path === 'auth.organizations') value = currentOrganizations(value)
     rule = definition(rule)
     if (optional === true && value === undefined) return
     if (rule.anyOf) return union(rule.anyOf.map(definition), value, path, problems, readEnv)
     if (!hasKind(rule, value) || (literals(rule).length && !literals(rule).includes(value))) {
-      report(expected([rule]))
+      report(expected([rule]) + exampleOf(rule))
       return value
     }
     if (rule.format === 'time-zone' && typeof value === 'string' && !validTimeZone(value)) {
@@ -128,7 +139,7 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
       if (!Object.hasOwn(value, key)) {
         const property = definition(properties[key]!)
         const message = expected(property.anyOf?.map(definition) ?? [property])
-        problems.push({ path: childPath(path, key), message: `Required. ${message}` })
+        problems.push({ path: childPath(path, key), message: `Required. ${message}${exampleOf(rule)}` })
       }
     }
     return Object.fromEntries(entries)

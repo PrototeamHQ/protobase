@@ -844,7 +844,8 @@
           "required": [
             "enabled"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "example": "{ enabled: true }"
         },
         "origins": {
           "type": "array",
@@ -3146,28 +3147,7 @@
         "settings": {
           "type": "object",
           "additionalProperties": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "array",
-                "items": {}
-              },
-              {
-                "type": "object",
-                "additionalProperties": {}
-              }
-            ]
+            "$ref": "#/definitions/JsonValue"
           }
         }
       },
@@ -3175,6 +3155,34 @@
         "package"
       ],
       "additionalProperties": false
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/JsonValue"
+          }
+        }
+      ]
     },
     "RealtimeOptions": {
       "type": "object",

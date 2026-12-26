@@ -16,9 +16,9 @@ export const envValueSchema: Schema = {
   additionalProperties: false,
 }
 
-// Whether a value of the schema can come from an environment variable's text, or its split list: not a boolean, nor an
-// object, which every named definition is.
-const readsText = (schema: Schema) => !(schema.type === 'boolean' || schema.type === 'object' || '$ref' in schema || typeof schema.const === 'boolean')
+// Environment variables supply text, or a list when split.
+const readsText = (schema: Schema) => schema.type === 'string' || schema.type === 'array' || typeof schema.const === 'string'
+  || (Array.isArray(schema.enum) && schema.enum.some((value) => typeof value === 'string'))
 
 /** The schemas of the types a program's checker gives, sharing the definitions of named types. */
 export const schemaWriter = (program: ts.Program, runtime = false) => {
@@ -75,11 +75,14 @@ export const schemaWriter = (program: ts.Program, runtime = false) => {
       const value = valueOf(checker.getTypeOfSymbol(property))
       if (!value) continue
       const text = description(property)
-      const format = property.getJsDocTags(checker).find((tag) => tag.name === 'configFormat')
+      const tags = runtime ? property.getJsDocTags(checker) : []
+      const format = tags.find((tag) => tag.name === 'configFormat')
+      const example = tags.find((tag) => tag.name === 'configExample')
       properties[property.name] = {
         ...(!runtime && text && { description: text }),
         ...value,
-        ...(runtime && format && { format: ts.displayPartsToString(format.text) }),
+        ...(format && { format: ts.displayPartsToString(format.text) }),
+        ...(example && { example: ts.displayPartsToString(example.text) }),
       }
       if (!(property.flags & ts.SymbolFlags.Optional)) required.push(property.name)
     }
@@ -101,7 +104,17 @@ export const schemaWriter = (program: ts.Program, runtime = false) => {
     return (type as ts.TypeReference).typeArguments?.length ? undefined : symbol.name
   }
 
-  // A type met again while its own schema is being written, as a recursive JSON value is, takes any value there.
+  const reserveDefinition = (type: ts.Type, name: string) => {
+    let key = name
+    for (let n = 2; key in definitions; n++) key = `${name}${n}`
+    named.set(type, key)
+    definitions[key] = {}
+    return key
+  }
+  const reference = (key: string) => ({ $ref: `#/definitions/${key}` })
+
+  // Runtime validation follows named recursive types all the way down, including unions such as JsonValue.
+  // The editor schema leaves recursive positions open.
   const schemaOf = (type: ts.Type): Schema | undefined => {
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return {}
     if (type.flags & ts.TypeFlags.Never) return undefined
@@ -111,13 +124,21 @@ export const schemaWriter = (program: ts.Program, runtime = false) => {
     if (type.flags & ts.TypeFlags.Number) return { type: 'number' }
     if (type.flags & ts.TypeFlags.Boolean) return { type: 'boolean' }
     if (type.flags & ts.TypeFlags.Null) return { type: 'null' }
+    const unionName = runtime && type.isUnion() ? nameOf(type) : undefined
+    const knownUnion = unionName && named.get(type)
+    if (knownUnion) return reference(knownUnion)
     if (inProgress.has(type)) {
-      const key = named.get(type)
-      return runtime && key ? { $ref: `#/definitions/${key}` } : {}
+      const key = runtime && (named.get(type) ?? (unionName && reserveDefinition(type, unionName)))
+      return key ? reference(key) : {}
     }
     inProgress.add(type)
     const schema = compositeOf(type)
     inProgress.delete(type)
+    const unionKey = unionName && named.get(type)
+    if (unionKey && schema) {
+      definitions[unionKey] = schema
+      return reference(unionKey)
+    }
     return schema
   }
 
@@ -142,13 +163,10 @@ export const schemaWriter = (program: ts.Program, runtime = false) => {
     const name = nameOf(type)
     if (!name) return objectOf(type)
     const known = named.get(type)
-    if (known) return { $ref: `#/definitions/${known}` }
-    let key = name
-    for (let n = 2; key in definitions; n++) key = `${name}${n}`
-    named.set(type, key)
-    definitions[key] = {}
+    if (known) return reference(known)
+    const key = reserveDefinition(type, name)
     definitions[key] = objectOf(type)
-    return { $ref: `#/definitions/${key}` }
+    return reference(key)
   }
 
   return { schemaOf, definitions }

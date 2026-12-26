@@ -69,7 +69,7 @@ describe('reading a config', () => {
       command: 'build', extensions: [{ dir: extension, config: path.join(extension, 'protobase.config.json') }],
     })).rejects.toThrow(
       'Invalid config settings:\n  extension/protobase.config.json · timezone: Choose a time zone such as "UTC" or "Europe/Amsterdam".\n' +
-      '  protobase.config.ts · auth.organizations: Expected an object.',
+      '  protobase.config.ts · auth.organizations: Expected an object. For example, write { enabled: true }.',
     )
   })
 

@@ -86,9 +86,9 @@ describe('runtime config settings', () => {
     ])
   })
 
-  it('keeps typed defaults, organization shorthand and unset environment references in lists', () => {
+  it('keeps typed defaults and unset environment references in lists', () => {
     expect(runtimeOptions({
-      auth: { $env: 'UNSET', default: { organizations: true } },
+      auth: { $env: 'UNSET', default: { organizations: { enabled: true } } },
       userTables: { $env: 'UNSET', default: true },
       previousSecrets: [{ $env: 'UNSET' }, 'last-secret'],
       apiKeys: { $env: 'UNSET', default: false },
@@ -101,5 +101,24 @@ describe('runtime config settings', () => {
       },
       issues: [],
     })
+  })
+
+  it('names the environment variable when a number must be read in TypeScript', () => {
+    expect(runtimeOptions({
+      auth: { organizations: { enabled: true, invitationDays: { $env: 'INVITATION_DAYS' } } },
+    }, { INVITATION_DAYS: '7' }).issues).toEqual([{
+      path: 'auth.organizations.invitationDays',
+      message: '"INVITATION_DAYS" supplies text. Read a number in protobase.config.ts with Number(env.INVITATION_DAYS).',
+    }])
+  })
+
+  it('checks plugin setting values at every depth', () => {
+    expect(runtimeOptions({
+      serverPlugins: [{ package: 'plugin', settings: { limit: NaN, limits: [NaN], nested: { limit: NaN } } }],
+    }, {}).issues).toEqual([
+      { path: 'serverPlugins[0].settings.limit', message: expect.stringContaining('a number') },
+      { path: 'serverPlugins[0].settings.limits[0]', message: expect.stringContaining('a number') },
+      { path: 'serverPlugins[0].settings.nested.limit', message: expect.stringContaining('a number') },
+    ])
   })
 })

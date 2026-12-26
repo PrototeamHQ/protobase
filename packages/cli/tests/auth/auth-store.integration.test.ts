@@ -422,9 +422,9 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     expect(await authSchemaMigration(auth)).toBeUndefined()
   })
 
-  // A bundle whose config has `organizations`, served at this release.
+  // An older bundle whose config has `organizations`, served at this release.
   const bundleWith = async (bundle: string, organizations: unknown) => {
-    const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell: { protobase: protobaseVersion, paths: ['/index.html'] } }
+    const manifest = { version: 3, protobase: '0.127.5', server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell: { protobase: '0.127.5', paths: ['/index.html'] } }
     await writeFile(path.join(bundle, manifestFile), JSON.stringify(manifest))
     const config = { url: 'http://localhost:1', secret, auth: { ...storeAuth, organizations } }
     await writeFile(path.join(bundle, 'protobase.config.js'), `export const own = { config: ${JSON.stringify(config)}, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n`)
@@ -432,24 +432,41 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
   }
 
   // A store as 0.127.5 left it with organizations on and one organization, brought to this release by a bundle whose
-  // config has auth.organizations as 0.127.5 took it, with no default organization.
+  // config enables organizations explicitly and leaves out its default organization.
   const upgradedWithoutDefault = async () => {
     const databaseUrl = await createDatabase()
     await storeOf0127(databaseUrl, await authWith(databaseUrl, { organizations: allOn.organizations }))
     await query(databaseUrl, "insert into organization (id, name, slug, created_at) values ('1', 'ERP', 'erp', now())")
     const bundle = await createProject()
-    await bundleWith(bundle, true)
+    await bundleWith(bundle, { enabled: true })
     await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)
     return { databaseUrl, bundle }
   }
 
   const mainOrganization = { id: 'main', name: 'Main', slug: 'main' }
 
-  it('brings an app of 0.127.5 whose config says organizations: true through migrate-release and serves it', async () => {
+  it('brings an app of 0.127.5 that explicitly enables organizations through migrate-release and serves it', async () => {
     const { databaseUrl, bundle } = await upgradedWithoutDefault()
     expect(await query(databaseUrl, 'select id from organization')).toEqual([{ id: '1' }])
     const server = await startServe({ config: await loadBundle(path.join(bundle, 'protobase.config.js')), env: { port: 0, databaseUrl, requestLog: false, filesCleanupMinutes: 0, runJobs: false, startupChecks: true, trustedProxies: [] } })
     await server.close()
+  })
+
+  it.each([
+    { organizations: true, problem: 'auth.organizations: Expected an object.' },
+    { organizations: { create: 'admins' }, problem: 'auth.organizations.enabled: Required. Expected true or false.' },
+  ])('refuses obsolete organization settings before upgrading the database', async ({ organizations, problem }) => {
+    const databaseUrl = await createDatabase()
+    await storeOf0127(databaseUrl, await authWith(databaseUrl, { organizations: allOn.organizations }))
+    const before = await query(databaseUrl, 'select version, name from auth_migrations order by version')
+    const bundle = await createProject()
+    await bundleWith(bundle, organizations)
+
+    await expect(migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)).rejects.toThrow(
+      `app · ${problem} For example, write { enabled: true }.`,
+    )
+    expect(await query(databaseUrl, 'select version, name from auth_migrations order by version')).toEqual(before)
+    expect(await query(databaseUrl, "select to_regclass('auth_steps') as steps, to_regclass('migrations.history') as history")).toEqual([{ steps: null, history: null }])
   })
 
   it('makes the default organization a config names after such an upgrade, once, with organizations on or off', async () => {

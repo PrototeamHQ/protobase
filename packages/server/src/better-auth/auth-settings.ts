@@ -76,6 +76,7 @@ export type AuthSettings = Omit<CreateAuthOptions, 'database' | 'secret' | 'gene
   /**
    * Organizations (see `OrganizationsOptions`): `enabled` turns them on; their hooks are in the hooks module. Turning them
    * off sets `enabled: false` and keeps `default`, whose organization then stands in for every one.
+   * @configExample { enabled: true }
    */
   organizations?: Omit<OrganizationsOptions, 'generateId' | 'onCreated' | 'beforeDelete' | 'hooks'> & { enabled: boolean }
   /** Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path` and the `connectPage`. */

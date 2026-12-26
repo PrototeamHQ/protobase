@@ -92,7 +92,9 @@ export default defineConfig(({ env }) => ({
 }))
 ```
 
-A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or empty, and `"split": ","` for a list of its non-empty parts, each trimmed. An unset variable without a default leaves an optional setting out. An item in a list keeps its place as `undefined`. A variable supplies text, or a list of text with `split`. A default uses the value as written, so a numeric default stays a number. For numbers and booleans from variables, convert them in a TypeScript config. A TypeScript config can use `$env` values too. Read `env` directly to keep TypeScript's type checks.
+A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or empty, and `"split": ","` for a list of its non-empty parts, each trimmed. An unset variable without a default leaves an optional setting out. An item in a list keeps its place as `undefined`. A variable supplies text, or a list of text with `split`. The default is used as written and must match the setting's type. A TypeScript config can use `$env` values too. Read `env` directly to keep TypeScript's type checks.
+
+For a setting that takes a number, write the number in JSON. To read it from the environment, convert it in `protobase.config.ts`, for example with `Number(env.INVITATION_DAYS)`.
 
 The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONNECTIONS`; neither is a key of the config.
 
@@ -111,7 +113,7 @@ The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONN
 }
 ```
 
-JSON cannot branch on the command or compute a value; a config that needs to is written in TypeScript. `$schema` points the editor at the file's JSON Schema, which `@protobase/config` ships as `schema.json`, made from the same types as a TypeScript config: it completes and checks every key and value as it is typed, and takes an `$env` value wherever text, a number or a list goes, but not for a boolean or an object, which `$env` text cannot be. Protobase itself leaves `$schema` out. Where a key holds the settings of a library underneath, such as `auth.socialProviders`, the schema takes any object, and the app checks it when it starts.
+JSON cannot branch on the command or compute a value; a config that needs to is written in TypeScript. `$schema` points the editor at the file's JSON Schema, which `@protobase/config` ships as `schema.json`, made from the same types as a TypeScript config. It completes and checks every key and value as it is typed, and offers `$env` where a setting takes text or a list. Protobase itself leaves `$schema` out. Where a key holds the settings of a library underneath, such as `auth.socialProviders`, the schema takes any object, and the app checks it when it starts.
 
 ## One config per project
 

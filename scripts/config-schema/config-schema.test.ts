@@ -29,9 +29,15 @@ describe('the JSON Schema of protobase.config.json', () => {
     expect(validate({ files: { providers: { archive: { kind: 'ftp' } } } })).toBe(false)
   })
 
-  it('takes an $env value wherever a value goes', () => {
+  it('takes $env for settings that read text or lists', () => {
     expect(validate({ secret: { $env: 'PROTOBASE_SECRET' }, jobs: { nightly: { schedule: { $env: 'NIGHTLY', default: '0 2 * * *' } } } })).toBe(true)
+    expect(validate({ previousSecrets: { $env: 'OLD_SECRETS', split: ',' } })).toBe(true)
     expect(validate({ secret: { $env: 'PROTOBASE_SECRET', fallback: 'x' } })).toBe(false)
+  })
+
+  it('takes a number for numeric settings', () => {
+    expect(validate({ jobs: { nightly: { maxAttempts: 5 } } })).toBe(true)
+    expect(validate({ jobs: { nightly: { maxAttempts: { $env: 'ATTEMPTS' } } } })).toBe(false)
   })
 
   it('takes a boolean key only as true or false, not as an $env value that reads as text', () => {
