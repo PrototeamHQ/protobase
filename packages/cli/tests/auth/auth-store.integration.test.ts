@@ -415,6 +415,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
       '-- organizations 3 default_organization',
       '-- organizations 3 default_organization',
       '-- mcp 2 session_audiences',
+      '-- personal_access_tokens 2 token_permissions',
     ])
     await applyText(databaseUrl, text)
     expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])

@@ -50,7 +50,9 @@ describe('a token from issueToken', () => {
   it('has the claims of a new session\'s token, and reads the tenant rows its app role may read', async () => {
     const { auth, request, signIn, tokenOf } = await serve({}, { people: true })
     const { token } = await issueToken(auth, { email: 'sanne@example.com' })
-    expect(lastingClaims(token)).toEqual(lastingClaims(await tokenOf(await signIn('sanne@example.com'))))
+    const browser = lastingClaims(await tokenOf(await signIn('sanne@example.com')))
+    expect(browser).toMatchObject({ standing: 'session', permissions: ['api'] })
+    expect(lastingClaims(token)).toEqual({ ...browser, standing: 'host', permissions: ['api', 'mcp'] })
     expect(decodeJwt(token)).toMatchObject({ org: '1', org_role: 'member', app_roles: ['sales'] })
     const companies = await (await request('/api/v1/companies?page_size=5&fields=id,organizationId', { token })).json()
     expect(companies.items.length).toBeGreaterThan(0)
