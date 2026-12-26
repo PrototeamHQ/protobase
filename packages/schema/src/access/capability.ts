@@ -1,8 +1,17 @@
-/** The operation a capability grants; `read` covers listing too. */
+/** A built-in record operation; `read` covers listing too. */
 export type CapabilityAction = 'read' | 'create' | 'update' | 'delete'
 
 /** The rows a scoped capability narrows to: the user's own (`.own`) or their team's (`.team`), by the resource's owner field. */
 export type CapabilityScope = 'own' | 'team'
+
+declare const declaredAction: unique symbol
+
+/** A declared app action, as a capability string from a resource's `actionCapability()`. */
+export type ActionCapability<Name extends string = string, Action extends string = string> =
+  `${Name}.${Action}` & {
+    /** Distinguishes a declared action from an arbitrary capability string at compile time. */
+    readonly [declaredAction]: true
+  }
 
 /**
  * `<resource|area>.<action>[.<scope>]` with `*` wildcards, or `*` alone. Pass the names as the
@@ -10,6 +19,7 @@ export type CapabilityScope = 'own' | 'team'
  */
 export type Capability<Name extends string = string> =
   | '*'
+  | ActionCapability<Name>
   | `${Name | '*'}.${CapabilityAction | '*'}`
   | `${Name | '*'}.${CapabilityAction | '*'}.${CapabilityScope | '*'}`
 
@@ -17,12 +27,30 @@ export type Capability<Name extends string = string> =
  * A capability without wildcards, `<resource|area>.<action>[.<scope>]`: what `roles.has` and `roles.can` ask for, since a
  * wildcard there would be granted by any one of the capabilities it stands for.
  */
-export type ExactCapability<Name extends string = string> = `${Name}.${CapabilityAction}` | `${Name}.${CapabilityAction}.${CapabilityScope}`
+export type ExactCapability<Name extends string = string> =
+  | ActionCapability<Name>
+  | `${Name}.${CapabilityAction}`
+  | `${Name}.${CapabilityAction}.${CapabilityScope}`
 
 /** The rows a held capability grants: all of them, or those of a scope. */
 export type Grant = 'all' | CapabilityScope
 
-const pattern = /^(\*|[A-Za-z][A-Za-z0-9_]*)\.(\*|read|create|update|delete)(?:\.(\*|own|team))?$/
+const pattern = /^(\*|[A-Za-z][A-Za-z0-9_]*)\.(\*|[A-Za-z][A-Za-z0-9_]*)(?:\.(\*|own|team))?$/
+const identifier = /^[A-Za-z][A-Za-z0-9_]*$/
+const builtInActions: readonly string[] = ['read', 'create', 'update', 'delete']
+
+export const isCustomAction = (action: string) => action !== '*' && !builtInActions.includes(action)
+
+export const checkActionLabels = (resource: string, actions: Readonly<Record<string, string>>) => {
+  for (const [action, label] of Object.entries(actions)) {
+    if (!identifier.test(resource) || !identifier.test(action) || !isCustomAction(action)) {
+      throw new Error(`Resource "${resource}" cannot declare "${action}" as an action capability: use a capability name other than read, create, update or delete`)
+    }
+    if (typeof label !== 'string' || label.trim() === '') {
+      throw new Error(`Resource "${resource}" must give action "${action}" a label`)
+    }
+  }
+}
 
 export type ParsedCapability = { name: string; action: string; scope?: string }
 
@@ -30,8 +58,8 @@ export type ParsedCapability = { name: string; action: string; scope?: string }
 export const parseCapability = (capability: string): ParsedCapability => {
   if (capability === '*') return { name: '*', action: '*' }
   const match = pattern.exec(capability)
-  if (!match) {
-    throw new Error(`Invalid capability "${capability}": expected <resource|area>.<read|create|update|delete|*>[.<own|team|*>] or "*"`)
+  if (!match || (isCustomAction(match[2]!) && (match[1] === '*' || match[3] !== undefined))) {
+    throw new Error(`Invalid capability "${capability}": expected <resource|area>.<read|create|update|delete|*>[.<own|team|*>], <resource>.<declared action> or "*"`)
   }
   return { name: match[1]!, action: match[2]!, scope: match[3] }
 }

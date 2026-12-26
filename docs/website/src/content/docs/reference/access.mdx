@@ -38,6 +38,38 @@ A field is readable when the role's list allows it and the field's own [rule](#f
 
 **Several roles add up.** A user gets every field one of their roles lists (all of them when a role holds the plain capability) and the rows any of their roles allows. Fields and rows add up separately: someone holding both `erp_sync` and `reseller` above reads `name` on unpublished products too. With Better Auth a session acts with one [active role](/reference/auth/#active-role) at a time, so this only comes up with an authenticator that hands out several.
 
+### Action capabilities
+
+Declare a resource's own actions with labels. Use `actionCapability()` to get a typed capability string, such as `workspaces.deploy`. TypeScript catches a misspelled action name, and `protobase doctor` checks the declarations used by the app's roles, rules and functions.
+
+```ts
+// config/workspaces/data.ts
+export const workspaces = resource('workspaces')
+  .table('workspaces')
+  .fields({ id: f.integer() })
+  .primaryKey((r) => r.id)
+  .actionCapabilities({ deploy: 'Deploy' })
+
+// config/roles.ts
+export const roles = defineRoles({
+  admin: ['*'],
+  operator: ['workspaces.read', workspaces.actionCapability('deploy')],
+  viewer: ['workspaces.read'],
+})
+
+// functions/deploy-workspace.ts
+export default defineFunction(
+  { capability: workspaces.actionCapability('deploy') },
+  deployWorkspace,
+)
+```
+
+A [view or page flow](/reference/dialogs/#flows) with a call such as `{ call: 'deploy-workspace', body: { id: '{{id}}' } }` is offered to callers who can call its function. The same capability gate refuses a direct API or MCP function call without the grant. For an access rule on the declaring resource, use `roles.can(workspaces.actionCapability('deploy'))`.
+
+A resource wildcard such as `workspaces.*` includes the resource's app actions. A wildcard over resources respects [named grants](#resources-that-need-named-grants). Grant separate CRUD permissions for any reading or editing the caller needs. App actions take unscoped grants, so `.own`, `.team`, field lists and row filters apply only to built-in operations.
+
+<gap>An app action cannot be granted on one record because per-record action grants are not implemented.</gap>
+
 ### Wildcards in has, can and holds
 
 A wildcard in a role grants everything it stands for: `*.read` reads every resource, except those that hold secrets and take only [named grants](#resources-that-need-named-grants). What a check asks for is different, so the checks take wildcards in one place only:

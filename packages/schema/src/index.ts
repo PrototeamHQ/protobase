@@ -217,6 +217,7 @@ export type {
   HeldCapability,
   CapabilityLimit,
   Rule,
+  ActionCapability,
   Capability,
   CapabilityAction,
   CapabilityScope,

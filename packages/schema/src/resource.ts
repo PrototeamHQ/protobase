@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { checkActionLabels, type ActionCapability } from './access/capability'
 import type { FieldAccess } from './access/types'
 import { eventHelpers, type EventHelpers, type EventSpec } from './events/event-helpers'
 import { eventMatches } from './events/event-models'
@@ -58,7 +59,7 @@ export type DerivedSpec<F> = {
  * A resource as `resource(name)` builds it. Every method returns a new builder, so a resource is one chain. See
  * [resource()](docs/website/src/content/docs/reference/data-config.mdx#resource).
  */
-export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends string = string> {
+export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends string = string, A extends string = string> {
   /** The name, for the compiler only, which typed layouts read to know a resource by its name; never set. */
   declare readonly $name: N
   /** The fields, for the compiler only, which {@link InferRecord} reads; never set. */
@@ -90,7 +91,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * snake_case of the name unless `.column()` says otherwise. Required, and called before the methods that pick fields.
    */
   fields<const N extends FieldsInput>(fields: N) {
-    return new ResourceBuilder<N, never, typeof this.$name>({ ...this.state, fields })
+    return new ResourceBuilder<N, never, typeof this.$name, A>({ ...this.state, fields })
   }
 
   /**
@@ -121,14 +122,14 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
       measures: measures as Record<string, BucketMeasure[]>,
       late: spec.late,
     })
-    return new ResourceBuilder<BucketFields<S, B, M>, Ref<'id', string>, typeof this.$name>({ ...this.state, ...state })
+    return new ResourceBuilder<BucketFields<S, B, M>, Ref<'id', string>, typeof this.$name, A>({ ...this.state, ...state })
   }
 
   /** The key: one field, or a list for a key of several columns (`(r) => [r.order_id, r.line_no]`). Required. */
   primaryKey<const P extends KeyRefs>(pick: (r: FieldRefs<F>) => P) {
     const picked = pick(this.refs())
     const refs: readonly Ref[] = Array.isArray(picked) ? picked : [picked]
-    return new ResourceBuilder<F, P, typeof this.$name>(
+    return new ResourceBuilder<F, P, typeof this.$name, A>(
       { ...this.state, primaryKey: refs.map((ref) => ref.name) },
       this.validators,
       this.accessRules,
@@ -364,6 +365,29 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
   }
 
   /**
+   * Declares the app's action capabilities and their display labels. Use `actionCapability(name)`
+   * in roles and function options. See [Action capabilities](docs/website/src/content/docs/reference/access.mdx#action-capabilities).
+   */
+  actionCapabilities<const Labels extends Readonly<Record<string, string>>>(labels: Labels) {
+    checkActionLabels(this.state.name, labels)
+    return new ResourceBuilder<F, K, N, Extract<keyof Labels, string>>(
+      { ...this.state, actionCapabilities: { ...labels } },
+      this.validators,
+      this.accessRules,
+      this.computedReveals,
+      this.preparers,
+    )
+  }
+
+  /** The capability string of a declared action, such as `workspaces.deploy`. */
+  actionCapability<const Action extends A>(action: Action): ActionCapability<N, Action> {
+    if (!Object.hasOwn(this.state.actionCapabilities ?? {}, action)) {
+      throw new Error(`Resource "${this.state.name}" has no action capability "${action}"`)
+    }
+    return `${this.state.name}.${action}` as ActionCapability<N, Action>
+  }
+
+  /**
    * Leaves it out of role wildcards over resources such as `*.read`: with roles, only `*` itself and capabilities that
    * name it, such as `webhook_subscriptions.read`, grant it. For resources whose records hold secrets, which a role
    * written as "read everything" should not reach. See [Resources that need named grants](docs/website/src/content/docs/reference/access.mdx#resources-that-need-named-grants).
@@ -407,7 +431,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
   reader<const R extends string, T extends AnyField>(name: R, spec: ReaderSpec<F, T>) {
     const reads = spec.reads(this.refs()).map((ref) => ref.name)
     const reader = { field: spec.field.readOnly().optional(), reads, compute: spec.compute as ReaderCompute }
-    return new ResourceBuilder<F & Record<R, T extends Field<infer V> ? Field<V | null> : T>, K, N>(
+    return new ResourceBuilder<F & Record<R, T extends Field<infer V> ? Field<V | null> : T>, K, N, A>(
       { ...this.state, readers: { ...this.state.readers, [name]: reader } },
       this.validators as never,
       this.accessRules as never,
@@ -431,7 +455,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * ```
    */
   validate(validator: Validator<F>) {
-    return new ResourceBuilder<F, K, N>(this.state, [...this.validators, validator], this.accessRules, this.computedReveals, this.preparers)
+    return new ResourceBuilder<F, K, N, A>(this.state, [...this.validators, validator], this.accessRules, this.computedReveals, this.preparers)
   }
 
   /**
@@ -448,7 +472,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * ```
    */
   prepare(preparer: Preparer<RecordOf<F>>) {
-    return new ResourceBuilder<F, K, N>(this.state, this.validators, this.accessRules, this.computedReveals, [...this.preparers, preparer])
+    return new ResourceBuilder<F, K, N, A>(this.state, this.validators, this.accessRules, this.computedReveals, [...this.preparers, preparer])
   }
 
   /**
@@ -466,7 +490,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * ```
    */
   access(rules: Access<F>) {
-    return new ResourceBuilder<F, K, N>(this.state, this.validators, { ...this.accessRules, ...rules }, this.computedReveals, this.preparers)
+    return new ResourceBuilder<F, K, N, A>(this.state, this.validators, { ...this.accessRules, ...rules }, this.computedReveals, this.preparers)
   }
 
   /**
@@ -487,7 +511,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
       const minutes = reveal.strongSignIn?.minutes
       if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1)) throw new Error(`Resource "${this.state.name}": the reveal "${name}" needs minutes of at least 1`)
     }
-    return new ResourceBuilder<F, K, N>(this.state, this.validators, this.accessRules, { ...this.computedReveals, ...reveals }, this.preparers)
+    return new ResourceBuilder<F, K, N, A>(this.state, this.validators, this.accessRules, { ...this.computedReveals, ...reveals }, this.preparers)
   }
 
   /** Role-based rules per field, for fields that declared `.access(...)`, its reader fields' included. */
@@ -530,7 +554,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
   }
 
   private next(patch: Partial<ResourceState>) {
-    return new ResourceBuilder<F, K, N>({ ...this.state, ...patch }, this.validators, this.accessRules, this.computedReveals, this.preparers)
+    return new ResourceBuilder<F, K, N, A>({ ...this.state, ...patch }, this.validators, this.accessRules, this.computedReveals, this.preparers)
   }
 }
 
@@ -552,4 +576,4 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
  *   .search((r) => [r.name, r.email])
  * ```
  */
-export const resource = <const N extends string>(name: N) => new ResourceBuilder<{}, never, N>({ name })
+export const resource = <const N extends string>(name: N) => new ResourceBuilder<{}, never, N, never>({ name })

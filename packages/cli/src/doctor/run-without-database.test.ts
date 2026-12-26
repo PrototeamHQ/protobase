@@ -50,6 +50,47 @@ describe('doctor without a database', () => {
     expect(issues).toEqual([{ severity: 'error', resource: 'sign-in', message: 'the auth store\'s modules.auth.session.columns.token is "session_token" in the snapshot and "token" now' }])
   }, 60_000)
 
+  it.each([
+    ['role', 'role "operator"'],
+    ['function', 'function "deploy"'],
+    ['rule', 'an access rule of "workspaces"'],
+  ])('reports an undeclared action in a %s without connecting to Postgres', async (place, origin) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-actions-'))
+    const configDir = path.join(projectDir, 'config')
+    const missing = 'workspaces.deply'
+    try {
+      await Promise.all([mkdir(configDir), mkdir(path.join(projectDir, 'functions'))])
+      await Promise.all([
+        symlink(path.join(appDir('../..'), 'node_modules'), path.join(projectDir, 'node_modules'), 'dir'),
+        writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } })),
+        writeFile(path.join(projectDir, 'protobase.config.ts'), 'export default { auth: false, authenticate: { jwksUrl: "https://auth.example.invalid/keys", issuer: "https://auth.example.invalid" } }'),
+        writeFile(path.join(configDir, 'index.ts'), `
+import { defineRoles, f, resource } from '@protobase/schema'
+const rules = defineRoles({ admin: ['*'] })
+export const workspaces = resource('workspaces').table('workspaces')
+  .fields({ id: f.integer() }).primaryKey((r) => r.id).actionCapabilities({ deploy: 'Deploy' })
+  ${place === 'rule' ? `.access({ update: rules.is('admin').and(rules.can('${missing}')) })` : ''}
+`),
+        writeFile(path.join(configDir, 'roles.ts'), `
+import { defineRoles } from '@protobase/schema'
+import { workspaces } from './index'
+export const roles = defineRoles({ operator: [${place === 'role' ? `'${missing}'` : "workspaces.actionCapability('deploy')"}] })
+`),
+        writeFile(path.join(projectDir, 'functions', 'deploy.ts'), `
+import { defineFunction } from '@protobase/server'
+import { workspaces } from '../config/index'
+export default defineFunction(
+  { capability: ${place === 'function' ? `'${missing}'` : "workspaces.actionCapability('deploy')"} },
+  () => new Response(null, { status: 204 }),
+)
+`),
+      ])
+      await expect(doctor(projectDir)).rejects.toThrow(`Invalid capability "${missing}" in ${origin}`)
+    } finally {
+      await rm(projectDir, { recursive: true, force: true })
+    }
+  })
+
   it('passes a view sorted by a declared lookup field', async () => {
     const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-lookup-'))
     try {
