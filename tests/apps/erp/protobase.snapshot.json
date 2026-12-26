@@ -2,9 +2,9 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "id": "82fc8822-1b53-4adf-a9e1-5f34dff151ae"
+    "id": "a9891f8b-2100-4d08-a552-243c28612e3e"
   },
-  "modelHash": "70505540f0dc54b3e71851e0573df940cd80ca04afb644befcb72604a0d929b9",
+  "modelHash": "a51bc8dc4529e6798ef71dfd197508b5772af00f4912e8cedba267338a7f4f3e",
   "model": {
     "auth": {
       "schema": "auth",
@@ -14,7 +14,7 @@
       "scopedTablesCarryOrganization": true,
       "modules": {
         "auth": {
-          "lastStep": 10,
+          "lastStep": 11,
           "tables": {
             "user": {
               "name": "user",
@@ -138,7 +138,8 @@
               "name": "token_revision",
               "scope": "global",
               "columns": {
-                "rev": "rev"
+                "rev": "rev",
+                "security": "security"
               },
               "indexes": {}
             },
@@ -455,6 +456,7 @@
       "auth.token_revision",
       "auth.token_revision.id",
       "auth.token_revision.rev",
+      "auth.token_revision.security",
       "auth.token_revocation",
       "auth.token_revocation.id",
       "auth.token_revocation.organization_id",

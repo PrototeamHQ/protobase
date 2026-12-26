@@ -10,6 +10,7 @@ import { tokenRevocations } from './auth/007-token-revocations'
 import { organizationRevocations } from './auth/008-organization-revocations'
 import { sessionSignIns } from './auth/009-session-sign-ins'
 import { revocationTransactions } from './auth/010-revocation-transactions'
+import { securityRevision } from './auth/011-security-revision'
 import { mailSenders } from './mail-senders/001-mail-senders'
 import { mailSenderNames } from './mail-senders/002-mail-sender-names'
 import { senderAddressEvidence } from './mail-senders/003-sender-address-evidence'
@@ -24,6 +25,7 @@ import { passkeys } from './passkeys/001-passkeys'
 import { rpIdIndex } from './passkeys/002-rp-id-index'
 import { personalAccessTokens } from './personal-access-tokens/001-personal-access-tokens'
 import { platformDevices } from './platform-devices/001-platform-devices'
+import { mcpDevices } from './platform-devices/002-mcp-devices'
 import { signInPolicy } from './sign-in-policy/001-sign-in-policy'
 import { staffSignIn } from './staff-sign-in/001-staff-sign-in'
 import { staffSignInIndexes } from './staff-sign-in/002-staff-sign-in-indexes'
@@ -32,7 +34,7 @@ import { migrationNames, type Step } from './step'
 
 /** Each module's chain of steps, the only source of its tables: a new step goes last in its module's chain, with the next number. */
 export const moduleSteps: Record<ModuleId, Step[]> = {
-  auth: [core, accountKeys, userIndexes, verificationPatternIndex, userNameSearch, dropVersionRecord, tokenRevocations, organizationRevocations, sessionSignIns, revocationTransactions],
+  auth: [core, accountKeys, userIndexes, verificationPatternIndex, userNameSearch, dropVersionRecord, tokenRevocations, organizationRevocations, sessionSignIns, revocationTransactions, securityRevision],
   two_factor: [twoFactor],
   passkeys: [passkeys, rpIdIndex],
   sign_in_policy: [signInPolicy],
@@ -41,7 +43,7 @@ export const moduleSteps: Record<ModuleId, Step[]> = {
   mcp: [mcp, sessionAudiences],
   personal_access_tokens: [personalAccessTokens],
   mail_senders: [mailSenders, mailSenderNames, senderAddressEvidence, senderVerifications, senderSharing],
-  platform_devices: [platformDevices],
+  platform_devices: [platformDevices, mcpDevices],
 }
 
 /** The tables a step drops, by internal name, which no module declares any more. */

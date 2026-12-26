@@ -1,6 +1,7 @@
 import { Laptop, ShieldUser, Smartphone, Tablet } from 'lucide-react'
 import { useState } from 'react'
 import { AuthError, type DeviceLink, type DeviceSession } from '@protobase/client'
+import { ConfirmSignIn } from '../app/confirm-sign-in'
 import { authMessage } from '../auth/auth-messages'
 import { formatDateTime } from '../format'
 import { Badge } from '../primitives/badge'
@@ -18,6 +19,7 @@ export type DevicesSectionProps = {
   providers?: { id: string; name: string }[]
   /** The devices the platform links, each listed once with the sessions it began. */
   links?: DeviceLink[]
+  onConfirmed?: () => void
   /** Each rejects with `AuthError`, which the section shows. */
   onSignOut: (token: string) => Promise<void>
   onSignOutOthers: () => Promise<void>
@@ -77,9 +79,10 @@ const descriptionOf = (what: Confirming, providers: { id: string; name: string }
  * The devices signed in to the person's account, this one marked, each other one of which they can sign out; and the
  * devices the platform links, each of which they can sign out for good, with the sessions it began.
  */
-export const DevicesSection = ({ sessions: all, operator, providers = [], links = [], onSignOut, onSignOutOthers, onSignOutLink }: DevicesSectionProps) => {
+export const DevicesSection = ({ sessions: all, operator, providers = [], links = [], onConfirmed, onSignOut, onSignOutOthers, onSignOutLink }: DevicesSectionProps) => {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [pending, setPending] = useState<DeviceLink>()
   const [confirming, setConfirming] = useState<Confirming>()
   // A linked device's sessions show as that device.
   const sessions = all.filter((session) => !links.some((link) => link.sessions.includes(session.token)))
@@ -146,10 +149,12 @@ export const DevicesSection = ({ sessions: all, operator, providers = [], links 
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <bdi className="truncate font-medium">{linkName(link)}</bdi>
+                    {link.mcp && <Badge>{text('mcpDevice')}</Badge>}
                     {current && <Badge tone="green">{text('thisDevice')}</Badge>}
                   </span>
                   <span className="block text-xs text-muted-foreground">{text('linkedOn', { date: formatDateTime(Date.parse(link.linkedAt)) })}</span>
                 </span>
+                {link.challenge && <Button size="sm" onClick={() => setPending(link)}>{text('finishSignIn')}</Button>}
                 {!current && onSignOutLink && (
                   <Button size="sm" variant="ghost" onClick={() => open({ kind: 'link', link })}>
                     {text('signOut')}
@@ -164,6 +169,14 @@ export const DevicesSection = ({ sessions: all, operator, providers = [], links 
         <Button className="mt-3" onClick={() => open({ kind: 'others' })}>
           {text('signOutOthers')}
         </Button>
+      )}
+      {pending?.challenge && (
+        <Dialog title={text('finishSignIn')} onClose={() => setPending(undefined)} actions={<Button onClick={() => setPending(undefined)}>{text('cancel')}</Button>}>
+          <ConfirmSignIn minutes={10} deviceChallenge={pending.challenge} title={linkName(pending)} why={text('confirmDevice')} onConfirmed={() => {
+            setPending(undefined)
+            onConfirmed?.()
+          }} />
+        </Dialog>
       )}
       {confirming && (
         <Dialog

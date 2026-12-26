@@ -41,6 +41,7 @@ import { mcpDiscovery } from './better-auth/mcp/discovery-routes'
 import { mcpApprovals } from './mcp/mcp-approval-store'
 import { mcpAuthenticator } from './mcp/mcp-authenticator'
 import { mcpToolContext } from './mcp/mcp-context'
+import { deviceHandler } from './mcp/device-handler'
 import { mcpHandler } from './mcp/mcp-handler'
 import { closedMcpRoutes, mcpRoutes } from './mcp/mcp-routes'
 import { mcpServer } from './mcp/mcp-server'
@@ -655,13 +656,18 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const commented = registry.entries.filter((entry) => entry.model.comments).map((entry) => entry.name)
     const tools = mcpTools({ db, sessionFacts: plugged.sessionFacts, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
     const instructions = mcpServerInstructions(options.mcp ? options.mcp.instructions : undefined, engine ? [workflowInstructions, ...(engine.customSteps ? [customStepInstructions] : [])].join('\n') : undefined)
-    const approvals = mcpApprovals({ secret: async () => currentSecret(await auth.secretKey()), used: createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table')) })
+    const used = createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table'))
+    const approvals = mcpApprovals({ secret: async () => currentSecret(await auth.secretKey()), used })
     const { resource } = auth.mcp
     const info = { name: appName, version: '1.0.0', icons: mcpIcons(resource, icons) }
     // Built per request, once the functions' routes below made what they call with
     const server = (session: Session, request: Request | undefined) => {
       const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls })
       return mcpServer({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
+    }
+    if (auth.mcp.devices) {
+      const handle = deviceHandler({ auth, authenticate, tools, server, used })
+      app.post(`${auth.mcp.path}/device`, (c) => handle(c.req.raw))
     }
     mcpRoutes(app, { path: auth.mcp.path, handler: mcpHandler({ authenticate: mcpAuthenticate, resource: auth.mcp.resource, scope: auth.mcp.scope, server }) })
   }

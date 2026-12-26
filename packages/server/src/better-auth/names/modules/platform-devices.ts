@@ -1,10 +1,19 @@
-import { own, type ModuleDeclaration } from '../declaration'
+import { field, own, type ModuleDeclaration } from '../declaration'
 
 /** The device accounts people signed out of, one row per provider and subject, and the sessions each device account began. */
 export const platformDevices = {
   id: 'platform_devices',
   requires: ['auth'],
   tables: {
+    mcp_device: {
+      scope: 'global',
+      columns: {
+        account_id: field('accountId'), user_id: field('userId'), provider_id: field('providerId'), sid: field('sid'),
+        binding: field('binding'), security: field('security'), device_name: field('deviceName'), access: field('access'),
+        challenge: field('challenge'), challenge_expires_at: field('challengeExpiresAt'), confirmed_at: field('confirmedAt'), expires_at: field('expiresAt'),
+      },
+      indexes: ['mcp_device_user_idx', 'mcp_device_sid_idx'],
+    },
     refused_account: {
       model: 'refusedAccount',
       scope: 'global',

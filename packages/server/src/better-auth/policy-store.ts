@@ -15,10 +15,10 @@ const keptForMs = 5_000
 // The newest row read through each adapter, and until when it is kept: each app's store keeps its own.
 const kept = new WeakMap<object, { row: Promise<PolicyRow | undefined>; until: number }>()
 
-const newestRow = (adapter: Pick<DBAdapter, 'findMany'>) => {
+const newestRow = (adapter: Pick<DBAdapter, 'findMany'>, fresh: boolean) => {
   const now = Date.now()
   const hit = kept.get(adapter)
-  if (hit && hit.until > now) return hit.row
+  if (!fresh && hit && hit.until > now) return hit.row
   const row = adapter.findMany<PolicyRow>({ model: signInPolicyModel, sortBy: { field: 'createdAt', direction: 'desc' }, limit: 1 }).then(([first]) => first)
   kept.set(adapter, { row, until: now + keptForMs })
   // A failed read is not kept: its caller gets the error, and the next read asks again.
@@ -28,10 +28,10 @@ const newestRow = (adapter: Pick<DBAdapter, 'findMany'>) => {
 
 /**
  * The newest saved policy, or the app's default (see `appSignInPolicy`) when none was saved. A row that no longer parses
- * counts as none. The row is read at most once every 5 seconds per adapter.
+ * counts as none. The row is read at most once every 5 seconds per adapter unless the caller asks for a fresh read.
  */
-export const readSignInPolicy = async (adapter: Pick<DBAdapter, 'findMany'>, appDefault: SignInPolicy): Promise<StoredSignInPolicy> => {
-  const row = await newestRow(adapter)
+export const readSignInPolicy = async (adapter: Pick<DBAdapter, 'findMany'>, appDefault: SignInPolicy, fresh = false): Promise<StoredSignInPolicy> => {
+  const row = await newestRow(adapter, fresh)
   const policy = row && parseSignInPolicy(row)
   if (!policy) return { policy: appDefault }
   return { policy, savedAt: new Date(row.createdAt).toISOString(), ...(row.createdBy && { savedBy: row.createdBy }) }

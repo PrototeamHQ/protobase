@@ -412,9 +412,12 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
       '-- auth 8 organization_revocations',
       '-- auth 9 session_sign_ins',
       '-- auth 10 revocation_transactions',
+      '-- auth 11 security_revision',
+      '-- auth 11 security_revision',
       '-- organizations 3 default_organization',
       '-- organizations 3 default_organization',
       '-- mcp 2 session_audiences',
+      '-- platform_devices 2 mcp_devices',
     ])
     await applyText(databaseUrl, text)
     expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])

@@ -37,6 +37,23 @@ Give the client the endpoint's address. It finds the app's sign-in from there, o
 
 When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
 
+### MCP devices
+
+A [device sign-in provider](/reference/auth/#device-accounts) can use MCP for an existing account with a verified address. This is off by default. Both sides need a managed user table. Give the app a stable workspace id and list the device providers you trust. Keep the Devices tab on the account page. Run `protobase migration` and `protobase migrate` before serving the updated app and provider.
+
+```ts
+export default defineConfig({
+  auth: {
+    signInProviders: [{ provider: 'central', issuer: 'https://identity.example.com', tokenSignIn: true, devices: true }],
+    mcp: { devices: { workspace: 'main', providers: ['central'] } },
+  },
+})
+```
+
+On the OpenID provider's server, save `await mcpDeviceRevision(auth, userId)` as the connection's `securityRevision` when the person connects. For each request, check the grant, resolve the allowed destination on the server and call `issueMcpDeviceProof(auth, connection, { workspace, endpoint }, request)` from `@protobase/server`. POST the same JSON request to that exact HTTPS endpoint (the app's MCP URL with `/device` appended) with `Authorization: Device <proof>`. The proof works once for up to 60 seconds. Keep it on the server.
+
+Send `provider`, an optional `organization` id and an `operation`. Start with `enroll`. A 202 response gives the app's `url` for the person to finish setup and confirm the device while signed in. Send `complete` with the returned `challenge` and a fresh proof. An active device can `list` tool names and `call` a `tool` with its `arguments`. The app checks the same role and organization each time, issues no session and applies its [write settings](#writes). Writes that need approval are refused. Signing out under **Account → Devices** ends this connection for good.
+
 ## The app's icon
 
 The endpoint names the app's [icon](/reference/app-identity/#the-icons) to the client when it connects (`serverInfo.icons`), at absolute addresses on the app's origin: the project's 192 pixel, touch and 512 pixel PNGs it has, then its `protobase.favicon.svg`, or Protobase's without one. A client that draws server icons shows it beside the app's name. <gap>An app without PNGs of its own cannot offer clients that draw no SVG an icon because PNG versions of Protobase's icon are not implemented.</gap>

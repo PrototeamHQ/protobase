@@ -12,7 +12,7 @@ const json = (body: unknown, init: ResponseInit = {}) => new Response(JSON.strin
 const user = { id: 'u1', email: 'sanne@example.com', name: 'Sanne' }
 
 // A session against a fake server that answers by path and records each request.
-const serve = (answers: Record<string, () => Response>) => {
+const serve = (answers: Record<string, (request: Request) => Response>) => {
   const requests: Array<{ path: string; query?: string; body?: unknown }> = []
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -21,7 +21,7 @@ const serve = (answers: Record<string, () => Response>) => {
     const text = await request.text()
     requests.push({ path, ...(url.search && { query: url.search }), ...(text && { body: JSON.parse(text) }) })
     const answer = answers[path]
-    return answer ? answer() : json({ message: 'Not found' }, { status: 404 })
+    return answer ? answer(request) : json({ message: 'Not found' }, { status: 404 })
   }) as typeof globalThis.fetch
   return { requests, session: createAuthSession({ origin: 'http://localhost', fetch }) }
 }
@@ -87,6 +87,21 @@ describe('signing in', () => {
       { path: '/two-factor/verify-otp', body: { code: '654321', trustDevice: false } },
       { path: '/two-factor/verify-backup-code', body: { code: 'abcde-fghij', trustDevice: false } },
     ])
+  })
+
+  it('sends a device challenge only on the signed-in second-step request', async () => {
+    const challenge = crypto.randomUUID()
+    const { session } = serve({
+      '/two-factor/verify-otp': (request) => {
+        expect(request.headers.get('x-mcp-device-challenge')).toBe(challenge)
+        return json({ token: 's', user })
+      },
+      '/token': (request) => {
+        expect(request.headers.has('x-mcp-device-challenge')).toBe(false)
+        return json({ token: undefined })
+      },
+    })
+    expect(await session.verifyTwoFactor({ method: 'otp', code: '654321', deviceChallenge: challenge })).toEqual(user)
   })
 
   it('asks for a sign-up code, trades it for a ticket, makes the account with that and fetches the token', async () => {

@@ -1,3 +1,4 @@
+import { namesOf } from './names/names-plugin'
 import { createHash } from 'node:crypto'
 import { sql, type Transaction } from 'kysely'
 import type { AuthContext } from './organizations/store'
@@ -56,6 +57,11 @@ export const endSids = async (context: Pick<AuthContext, 'options'>, token: Spen
     for (const { provider, sid } of ended) {
       await lockSid(endedIdentifier(provider, sid)).execute(trx)
       await writeNote(store, endedIdentifier(provider, sid), 'ended', new Date(Date.now() + endedSidSeconds * 1000)).execute(trx)
+      if (namesOf(context).tables.mcp_device) {
+        const device = store.table('mcp_device')
+        const d = device.columns
+        await sql`delete from ${store.table('account')} a using ${device} d where a.id = d.${d.account_id} and d.${d.provider_id} = ${provider} and d.${d.sid} = ${sid}`.execute(trx)
+      }
       await sql`delete from ${session} where ${s.sign_in_provider} = ${provider} and ${s.sign_in_sid} = ${sid}`.execute(trx)
     }
     return true
@@ -64,7 +70,7 @@ export const endSids = async (context: Pick<AuthContext, 'options'>, token: Spen
 
 // In one transaction, holds the `sid` of `signIn`, if any, as a logout of it does, and runs `then` with whether the
 // provider signed it out not long ago (`endSids`): a logout either waits and comes after `then`, or has committed and is seen.
-const holdingSid = <Result>(context: Pick<AuthContext, 'options'>, signIn: SessionSignIn, then: (trx: Transaction<any>, store: StoreSql, ended: boolean) => Promise<Result>) => {
+export const holdingSid = <Result>(context: Pick<AuthContext, 'options'>, signIn: SessionSignIn, then: (trx: Transaction<any>, store: StoreSql, ended: boolean) => Promise<Result>) => {
   const store = storeSqlOf(context)
   const verification = store.table('verification')
   const v = verification.columns

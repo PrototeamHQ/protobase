@@ -1,3 +1,4 @@
+import { mcpDeviceType } from './mcp-device-type'
 import { enforceDpopBinding, isDpopBindingError, parseAccessTokenAuthorization, type DpopReplayStore } from 'better-auth/oauth2'
 import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose'
 import { MissingCredentials, unauthorized } from '../problem'
@@ -71,6 +72,7 @@ export const jwtVerifier = (options: JwtVerifyOptions) => {
       if (error instanceof errors.JOSEError) throw unauthorized('The bearer token is invalid or expired')
       throw error
     })
+    if (verified.protectedHeader.typ === mcpDeviceType) throw unauthorized('An MCP device proof is not a bearer token')
     return verified.payload
   }
 }

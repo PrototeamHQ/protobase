@@ -1,3 +1,4 @@
+import { mcpDeviceType } from '../auth/mcp-device-type'
 import { jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose'
 import type { SignInRefusal } from './sign-in-enforcement'
 
@@ -41,7 +42,7 @@ export const signInTokenProblem = (payload: JWTPayload, clientId: string, now = 
  */
 export const verifySignInToken = async (token: string, verification: IdTokenVerification, clientId: string, now = Date.now()) => {
   try {
-    const { payload } = await jwtVerify(token, verification.jwks, {
+    const { payload, protectedHeader } = await jwtVerify(token, verification.jwks, {
       issuer: verification.issuer,
       audience: clientId,
       algorithms: signInTokenAlgorithms(verification.algorithms),
@@ -50,6 +51,7 @@ export const verifySignInToken = async (token: string, verification: IdTokenVeri
       requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat'],
       currentDate: new Date(now),
     })
+    if (protectedHeader.typ === mcpDeviceType || payload.purpose === 'mcp-device') return
     return signInTokenProblem(payload, clientId, now) === undefined ? payload : undefined
   } catch {
     return

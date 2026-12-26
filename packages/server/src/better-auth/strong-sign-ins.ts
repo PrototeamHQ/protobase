@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
+import { confirmDevice } from './mcp-device/challenge'
 import type { AuthContext } from './organizations/store'
 import { isStaffSession } from './staff-checks'
 
@@ -39,7 +40,7 @@ type ProvedSession = { id: string; expiresAt: Date; impersonatedBy?: string | nu
  * proved nothing as the person. Nor is the code that turns two-factor authentication on, which a session alone may
  * ask for on an account without a password: it proves the authenticator app just added, not the person.
  */
-export const strongSignInsPlugin = () => {
+export const strongSignInsPlugin = (devices = false) => {
   // The requests, by their headers, that turn two-factor authentication on for the session they come with.
   const turningOn = new WeakSet<Headers>()
   return {
@@ -62,6 +63,11 @@ export const strongSignInsPlugin = () => {
             if (ctx.headers && turningOn.has(ctx.headers)) return
             const session = (ctx.context.newSession?.session ?? (await getSessionFromCtx(ctx))?.session) as ProvedSession | undefined
             if (!session || isStaffSession(session)) return
+            const challenge = devices && ctx.headers?.get('x-mcp-device-challenge')
+            if (challenge && twoFactorPaths.includes(ctx.path) && !ctx.context.newSession) {
+              const signedIn = await getSessionFromCtx(ctx)
+              if (signedIn) await confirmDevice(ctx.context, signedIn.user.id, challenge)
+            }
             await saveStrongSignIn(ctx.context.internalAdapter, session)
           }),
         },

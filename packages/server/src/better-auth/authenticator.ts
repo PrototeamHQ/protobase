@@ -203,6 +203,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   // tokens have; a token bound to a key is refused, as no proof is checked here.
   const api = auth?.oauthApi && sessionOf({ audience: auth.oauthApi.resource, typ: accessTokenType, oauthClient: true }, grantStanding)
   return Object.assign(withTrustedApps(api ? withAccessTokens(own, api) : own, issuer, options.apps ?? []), {
+    deviceTenant: async () => typeof options.tenant === 'function' ? options.tenant() : options.tenant,
     forAudience: (audience: string) => {
       const oauth = sessionOf({ audience, typ: accessTokenType, dpop: { url: audience, replayStore: (dpopReplayStore ??= replays()) }, oauthClient: true }, grantStanding)
       return audience === auth?.mcp?.resource ? withAccessTokens(hostMcp, oauth, { dpop: true }) : oauth

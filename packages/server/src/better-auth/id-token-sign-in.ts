@@ -2,22 +2,18 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { decodeJwt } from 'jose'
 import type { BetterAuthNames } from './names/better-auth-names'
-import { isEndedSid, savePendingSignIn, saveSessionSignIn } from './ended-sids'
-import { deviceSignedOut, isRefusedAccount } from './platform-devices'
+import { savePendingSignIn, saveSessionSignIn } from './ended-sids'
+import { acceptTokenSignIn, providerOf, providerSessionEnded, verificationOf } from './device-sign-in'
 import { secondStepPaths, setTwoFactorIdentifier, twoFactorCookie } from './second-step-notes'
-import { pendingSignIn, sessionSignIn, sidOf, type SessionSignIn } from './session-sign-in'
+import { pendingSignIn, sessionSignIn, type SessionSignIn } from './session-sign-in'
 import type { SignInRefusal } from './sign-in-enforcement'
-import { invalidSignInToken, verifySignInToken, type IdTokenVerification } from './sign-in-token'
+import { invalidSignInToken, verifySignInToken } from './sign-in-token'
 import { saveTokenSession, useSignInToken } from './sign-in-token-uses'
 
 // Better Auth signs in, or links, with an ID token a client posts instead of sending the browser through the provider.
 const idTokenPaths = ['/sign-in/social', '/link-social']
 
 export const tokenSignInOff: SignInRefusal = { code: 'TOKEN_SIGN_IN_OFF', message: 'Signing in with an ID token is turned off for this app.' }
-
-export const signInTokenUsed: SignInRefusal = { code: 'TOKEN_USED', message: 'This sign-in token has been used already.' }
-
-export const providerSessionEnded: SignInRefusal = { code: 'PROVIDER_SESSION_ENDED', message: 'The provider signed this session out; sign in there again.' }
 
 /** Whether a request to `path` with `body` posts an ID token to sign in or link with. */
 export const postsIdToken = (path: string | undefined, body: unknown) =>
@@ -34,8 +30,6 @@ export type IdTokenSignInOptions = {
    */
   tokenSignIn?: { provider: string; clientId: string; devices?: boolean }[]
 }
-
-type Provider = { id: string; idToken?: IdTokenVerification | { verify: unknown } }
 
 // The claims of the token a token sign-in posted, which the hook before Better Auth signed in with it verified.
 const postedClaims = (body: unknown) => decodeJwt((body as { idToken: { token: string } }).idToken.token)
@@ -68,16 +62,13 @@ export const idTokenSignInPlugin = ({ tokenSignIn = [] }: IdTokenSignInOptions, 
             const signIn = tokenSignInWith(ctx.path, ctx.body, tokenSignIn)
             if (!signIn) throw new APIError('FORBIDDEN', tokenSignInOff)
             const token = (ctx.body as { idToken?: { token?: unknown } }).idToken?.token
-            const provider = (ctx.context.socialProviders as Provider[]).find(({ id }) => id === signIn.provider)
+            const provider = providerOf(ctx.context, signIn.provider)
             // A provider whose discovery failed at startup is not there; Better Auth answers that it is not found.
             if (!provider) return
-            const verification = provider.idToken && !('verify' in provider.idToken) ? provider.idToken : undefined
+            const verification = verificationOf(provider)
             const claims = typeof token === 'string' && verification ? await verifySignInToken(token, verification, signIn.clientId) : undefined
             if (!claims) throw new APIError('UNAUTHORIZED', invalidSignInToken)
-            if (signIn.devices && (await isRefusedAccount(ctx.context, signIn.provider, claims.sub!))) throw new APIError('FORBIDDEN', deviceSignedOut)
-            const sid = sidOf(claims)
-            if (sid && (await isEndedSid(ctx.context, signIn.provider, sid))) throw new APIError('UNAUTHORIZED', providerSessionEnded)
-            if (!(await useSignInToken(ctx.context, { ...claims, iss: claims.iss!, exp: claims.exp! }))) throw new APIError('UNAUTHORIZED', signInTokenUsed)
+            await acceptTokenSignIn(ctx.context, signIn.provider, Boolean(signIn.devices), claims, () => useSignInToken(ctx.context, { ...claims, iss: claims.iss!, exp: claims.exp! }))
           }),
         },
         {

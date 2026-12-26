@@ -92,9 +92,9 @@ export const signInFlows = (client: BetterAuthClient, signedIn: () => Promise<un
     },
 
     /** Finishes a sign-in with the second step. `trustDevice` skips it in this browser for 30 days. */
-    verifyTwoFactor: async ({ method, code, trustDevice = false }: { method: TwoFactorMethod | 'backup'; code: string; trustDevice?: boolean }): Promise<AuthUser> => {
+    verifyTwoFactor: async ({ method, code, trustDevice = false, deviceChallenge }: { deviceChallenge?: string; method: TwoFactorMethod | 'backup'; code: string; trustDevice?: boolean }): Promise<AuthUser> => {
       const verify = method === 'totp' ? client.twoFactor.verifyTotp : method === 'otp' ? client.twoFactor.verifyOtp : client.twoFactor.verifyBackupCode
-      const { data, error } = await verify({ code, trustDevice })
+      const { data, error } = await verify({ code, trustDevice, ...(deviceChallenge && { fetchOptions: { headers: { 'x-mcp-device-challenge': deviceChallenge } } }) })
       if (error || !data) throw authError(error, 'The code did not work')
       await signedIn()
       return data.user as AuthUser
