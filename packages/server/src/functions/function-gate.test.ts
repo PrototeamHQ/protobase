@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { defineRoles } from '@protobase/schema'
+import { defineRoles, f, resource } from '@protobase/schema'
+import { buildRegistry } from '../registry'
 import type { Session } from '../types'
 import { functionGate, requireCaller, shownGate } from './function-gate'
 
@@ -28,6 +29,20 @@ describe('functionGate', () => {
     expect(allowed(functionGate('start', { capability: 'vms.update' }, { roles }))).toEqual(['admin', 'operator'])
     expect(allowed(functionGate('console', { capability: 'console.*' }, { roles }))).toEqual(['admin'])
     expect(allowed(functionGate('report', { capability: '*.read' }, { roles }))).toEqual(['admin', 'read_only'])
+  })
+
+  it('uses the declaration for an app action and respects named grants', () => {
+    const vms = resource('vms').table('vms').fields({ id: f.integer() }).primaryKey((r) => r.id)
+      .explicitGrants().actionCapabilities({ start: 'Start' })
+    const start = vms.actionCapability('start')
+    const actionRoles = defineRoles({ admin: ['*'], operator: ['vms.*'], read_only: ['*.*'], owner: [start] })
+    const gate = functionGate('start', { capability: start }, { roles: actionRoles, findResource: buildRegistry([vms]).find })
+    expect(allowed(gate)).toEqual(['admin', 'operator', 'owner'])
+    const unknownAction = () => {
+      // @ts-expect-error a raw custom capability did not come from a declaration
+      functionGate('start', { capability: 'vms.strt' }, { roles: actionRoles })
+    }
+    expect(unknownAction).toBeTypeOf('function')
   })
 
   it('lets in callers with one of the roles, and anyone for a public function', () => {

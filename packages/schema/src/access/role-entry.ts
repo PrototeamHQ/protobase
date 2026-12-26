@@ -1,6 +1,6 @@
 import { parseFilter } from '../filter'
 import type { FilterExpr } from '../model'
-import { parseCapability, type Capability } from './capability'
+import { isCustomAction, parseCapability, type Capability } from './capability'
 
 /**
  * What a capability is limited to: the fields it allows, an allowlist (`['sku', 'price']`), a row filter in AIP-160
@@ -42,6 +42,7 @@ const parsedFilter = (role: string, capability: string, text: string) => {
 // The limit of one capability, checked: fields need one resource and one of the actions that touch fields.
 const limited = (role: string, capability: string, limit: CapabilityLimit): HeldCapability => {
   const { name, action } = parseCapability(capability)
+  if (isCustomAction(action)) throw new Error(`Invalid capability limit on "${capability}" in role "${role}": app actions do not take field lists or row filters`)
   const { fields, filter } = Array.isArray(limit) ? { fields: limit as readonly string[], filter: undefined } : (limit as Exclude<CapabilityLimit, readonly string[]>)
   const unknown = Array.isArray(limit) ? [] : Object.keys(limit).filter((key) => key !== 'fields' && key !== 'filter')
   if (unknown.length > 0) throw new Error(`Role "${role}" limits "${capability}" with "${unknown[0]}"; a limit has \`fields\` and \`filter\``)

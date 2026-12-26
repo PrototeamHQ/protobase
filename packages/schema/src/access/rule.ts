@@ -33,6 +33,24 @@ const combine =
     return join(a.result!, b.result!)
   }
 
+// Only app action rules need validation against declarations when the server builds.
+const actionChecks = new WeakMap<object, readonly string[]>()
+
+export const actionChecksOf = (fn: AccessFn) => actionChecks.get(fn) ?? []
+
+export const capabilityRule = (capability: string, fn: AccessFn): Rule => {
+  const built = rule(fn)
+  actionChecks.set(built, [capability])
+  return built
+}
+
+const combinedRule = <R>(join: (a: AccessResult, b: AccessResult) => AccessResult, decided: boolean, left: AccessFn<R>, right: AccessFn<R>): Rule<R> => {
+  const built = rule(combine(join, decided, left, right))
+  const checks = [...actionChecksOf(left), ...actionChecksOf(right)]
+  if (checks.length > 0) actionChecks.set(built, checks)
+  return built
+}
+
 /**
  * Wraps an access function so it combines with others through `.and()` and `.or()`; `roles.can()` and `roles.is()`
  * return such rules already.
@@ -43,8 +61,12 @@ const combine =
  * resource('orders').access({ update: notShipped.and(roles.can('orders.update')) })
  * ```
  */
-export const rule = <R = any>(fn: AccessFn<R>): Rule<R> =>
-  Object.assign((ctx: Parameters<AccessFn<R>>[0], record?: R, input?: Partial<R>) => fn(ctx, record, input), {
-    and: (other: AccessFn<R>) => rule(combine(andResults, false, fn, other)),
-    or: (other: AccessFn<R>) => rule(combine(orResults, true, fn, other)),
+export const rule = <R = any>(fn: AccessFn<R>): Rule<R> => {
+  const built: Rule<R> = Object.assign((ctx: Parameters<AccessFn<R>>[0], record?: R, input?: Partial<R>) => fn(ctx, record, input), {
+    and: (other: AccessFn<R>) => combinedRule(andResults, false, built, other),
+    or: (other: AccessFn<R>) => combinedRule(orResults, true, built, other),
   })
+  const checks = actionChecksOf(fn)
+  if (checks.length > 0) actionChecks.set(built, checks)
+  return built
+}
