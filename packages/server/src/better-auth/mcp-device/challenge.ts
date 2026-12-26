@@ -2,8 +2,8 @@ import { APIError } from 'better-auth/api'
 import { sql } from 'kysely'
 import * as z from 'zod'
 import type { AuthContext } from '../organizations/store'
+import { deviceSecurity } from '../revocations/revocation-reads'
 import { storeSqlOf } from '../store/store-sql'
-import { currentRevision } from './security-revision'
 
 /** Only the existing signed-in two-factor verifier can mark this one challenge answered. It cannot activate it. */
 export const confirmDevice = async (context: AuthContext, userId: string, challenge: string) => {
@@ -17,7 +17,7 @@ export const confirmDevice = async (context: AuthContext, userId: string, challe
   const { rows } = await sql`update ${device} d set ${d.confirmed_at} = clock_timestamp() from ${link} a
     where d.${d.challenge} = ${challenge} and d.${d.confirmed_at} is null and d.${d.expires_at} > clock_timestamp()
       and d.${d.user_id} = ${userId} and a.id = d.${d.account_id} and a.${a.user_id} = d.${d.user_id}
-      and d.${d.security} = ${currentRevision(store, userId)} and d.${d.challenge_expires_at} > clock_timestamp()
+      and d.${d.security} = ${deviceSecurity(store, userId)} and d.${d.challenge_expires_at} > clock_timestamp()
     returning d.id`.execute(store.db)
   if (!rows.length) throw invalid()
 }
@@ -30,7 +30,7 @@ export const deviceDetails = async (context: AuthContext, userId: string) => {
   const link = store.table('account')
   const { rows } = await sql<{ id: string; device: string | null; challenge: string | null }>`
     select a.id, d.${d.device_name} as device, case when d.${d.confirmed_at} is null and d.${d.expires_at} > clock_timestamp()
-      and d.${d.security} = ${currentRevision(store, userId)} and d.${d.challenge_expires_at} > clock_timestamp() then d.${d.challenge} end as challenge
+      and d.${d.security} = ${deviceSecurity(store, userId)} and d.${d.challenge_expires_at} > clock_timestamp() then d.${d.challenge} end as challenge
     from ${device} d join ${link} a on a.id = d.${d.account_id} where d.${d.user_id} = ${userId}`.execute(store.db)
   return new Map(rows.map((row) => [row.id, row]))
 }

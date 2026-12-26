@@ -14,6 +14,12 @@ export type RevokedAt = { key: string; rev: number }
  */
 export type RevocationsRead = { userTrigger: boolean; users: RevokedAt[]; sessions: RevokedAt[]; organizations: DeletedOrganization[]; whole: boolean; snapshot: string }
 
+/** The security generation a device decision must still match. */
+export const deviceSecurity = (store: StoreSql, userId: string) => {
+  const revision = store.table('token_revision')
+  return sql`(select ${revision.columns.security} from ${revision} where id = ${userId})`
+}
+
 /**
  * The user's revision, 0 before their first revocation: a token's `rev` claim, read before the rows it is made of. A
  * revocation raises it under a row lock it keeps until it commits, so it reads the last one committed: one still open

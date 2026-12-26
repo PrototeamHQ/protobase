@@ -15,10 +15,11 @@ import { secondStepSeconds } from '../second-step-notes'
 import { sessionSignIn } from '../session-sign-in'
 import { policyRefusal } from '../sign-in-enforcement'
 import { effectiveSignInPolicy } from '../sign-in-policy'
+import { deviceSecurity } from '../revocations/revocation-reads'
 import { storeSqlOf } from '../store/store-sql'
 import { checkUserStanding } from '../token-standing'
 import { digest, type DeviceProof, type DeviceRequest } from './proof'
-import { currentRevision, mcpDeviceRevision } from './security-revision'
+import { mcpDeviceRevision } from './security-revision'
 
 const denied = () => forbidden('device-refused', 'This MCP device cannot sign in. Connect a new device.')
 
@@ -80,7 +81,7 @@ export const admitDevice = async (auth: AdminAuth, context: AuthContext, request
     const { rows } = await sql<Decision>`select d.${d.access} as access, d.${d.challenge} as challenge, d.${d.confirmed_at} as confirmed, d.${d.expires_at} as expires
       from ${device} d join ${link} a on a.id = d.${d.account_id} and a.${a.user_id} = d.${d.user_id}
       join ${local} u on u.id = d.${d.user_id}
-      where d.id = ${id} and d.${d.binding} = ${binding} and d.${d.user_id} = ${user.id} and d.${d.security} = ${currentRevision(store, user.id)}
+      where d.id = ${id} and d.${d.binding} = ${binding} and d.${d.user_id} = ${user.id} and d.${d.security} = ${deviceSecurity(store, user.id)}
         and a.${a.provider_id} = ${provider} and a.${a.account_id} = ${proof.sub}
         and u.${u.email} = ${user.email} and u.${u.email_verified} and coalesce(u.${u.two_factor_enabled}, false) = ${secondStep}
         and (d.${d.challenge} is null or d.${d.challenge_expires_at} > clock_timestamp())
