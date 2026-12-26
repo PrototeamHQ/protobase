@@ -54,6 +54,23 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     expect(decodeJwt((await refreshed.json() as Tokens).access_token)).toMatchObject({ aud: target, scope: `${scope} offline_access` })
   })
 
+  it.each(['api', undefined])('registers a metadata document without scopes and grants only the API with scope %s', async (scope) => {
+    const app = await serve({ oauth: { api: true } })
+    const cookie = await app.signIn('ana@example.com')
+    const api = `${origin}/api`
+    expect(cimdDocument).not.toHaveProperty('scope')
+    const code = await app.connect(cookie, cimdClientId, { resource: api, scope })
+    const stored = await app.pool.query('select client_discovery_id, scopes from oauth_client where client_id = $1', [cimdClientId])
+    expect(stored.rows).toEqual([{ client_discovery_id: 'cimd', scopes: ['api', 'mcp', 'offline_access'] }])
+    const issued = await app.exchange(cimdClientId, code)
+    expect(issued.status, await issued.clone().text()).toBe(200)
+    const { access_token } = await issued.json() as Tokens
+    expect(decodeJwt(access_token)).toMatchObject({ client_id: cimdClientId, aud: api, scope: 'api offline_access' })
+    const request = new Request(api, { headers: { authorization: `Bearer ${access_token}` } })
+    expect(await app.authenticate(request)).toMatchObject({ client: { id: cimdClientId, scopes: ['api', 'offline_access'] } })
+    await expect(app.authenticate.forScope('mcp', resource)(request)).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
+  })
+
   it('records each self-registration and binds the code, refresh and retry to the actual resource and client', async () => {
     const app = await serve()
     const cookie = await app.signIn('ana@example.com')
