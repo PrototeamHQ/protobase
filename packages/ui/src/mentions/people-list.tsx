@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { cn } from '../lib/cn'
 import { useLoadMoreInView } from '../lib/use-load-more-in-view'
+import { text as appText } from '../app/messages'
+import { Button } from '../primitives/button'
+import type { ContinuePeopleSearch } from './use-people-search'
 import type { MentionOption } from './mention-groups'
 import { text } from './messages'
 
@@ -17,14 +20,14 @@ export type PeopleListProps = {
   failed: boolean
   at: 'below' | 'above'
   paged?: boolean | undefined
-  more?: (() => void) | undefined
+  more?: ContinuePeopleSearch | undefined
 }
 
 /** The groups and people a mention box offers for the `@` being typed, a group as its `@key` and label; a press keeps the focus in the box. */
 export const PeopleList = ({ id, optionId, options, active, onActive, onPick, failed, at, paged, more }: PeopleListProps) => {
   const [list, setList] = useState<HTMLUListElement | null>(null)
   const [sentinel, setSentinel] = useState<HTMLLIElement | null>(null)
-  useLoadMoreInView(list, sentinel, options.length, more)
+  useLoadMoreInView(list, sentinel, options.length, more?.retry ? undefined : more)
   useEffect(() => {
     if (paged) list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [active, list, paged])
@@ -57,7 +60,11 @@ export const PeopleList = ({ id, optionId, options, active, onActive, onPick, fa
           )}
         </li>
       ))}
-      {more && <li ref={setSentinel} role="presentation" aria-hidden="true" className="h-px" />}
+      {more?.retry ? (
+        <li role="presentation" className="px-3 py-1">
+          <Button type="button" variant="ghost" size="sm" role="option" aria-selected={false} tabIndex={-1} onClick={more}>{appText('tryAgain')}</Button>
+        </li>
+      ) : more && <li ref={setSentinel} role="presentation" aria-hidden="true" className="h-px" />}
       {options.length === 0 && !more && <li className="px-3 py-1.5 text-muted-foreground">{failed ? text('couldNotSearch') : text('noOneFound')}</li>}
     </ul>
   )
