@@ -26,6 +26,6 @@ export const resolveOAuthApi = (baseURL: string, oauth: OAuthApiOptions | undefi
   if (!mcp) throw new Error("auth.oauth.api needs auth.mcp, whose OAuth provider issues the API's tokens")
   const resource = `${new URL(baseURL).origin}${apiResourcePath}`
   if (resource === withoutSlash(baseURL)) throw new Error(`auth.oauth.api: the API's resource ${resource} is the app's url, whose own tokens the API takes; serve the app at its origin`)
-  if (mcp.resources.includes(resource)) throw new Error(`auth.oauth.api: the API's resource ${resource} is the MCP endpoint's; choose another MCP address`)
+  if (resource === mcp.resource) throw new Error(`auth.oauth.api: the API's resource ${resource} is the MCP endpoint's; give auth.mcp.path another path`)
   return { resource }
 }

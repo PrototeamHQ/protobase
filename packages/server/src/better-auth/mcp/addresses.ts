@@ -1,4 +1,5 @@
 import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/server'
+import { checkAdditionalPath, reservedMcpPaths } from './reserved-paths'
 import { authBasePath } from '../auth-base-path'
 import { isOAuthWellKnownPath, protectedResourcePath } from '../origins'
 
@@ -28,7 +29,8 @@ export const mcpAddresses = (primary: string, additional: string[], issuer: stri
     const url = new URL(resource)
     const metadata = new URL(getOAuthProtectedResourceMetadataUrl(url))
     if (endpoints.has(key(url)) || documents.has(key(metadata))) throw new Error(`auth.mcp repeats the address or discovery path for ${resource}. List each address once.`)
-    if (isOAuthWellKnownPath(url.pathname) || (url.host === base.host && (url.pathname === authBasePath || url.pathname.startsWith(`${authBasePath}/`)))) {
+    if (resource !== primary) checkAdditionalPath(url, reservedMcpPaths)
+    else if (isOAuthWellKnownPath(url.pathname) || (url.host === base.host && (url.pathname === authBasePath || url.pathname.startsWith(`${authBasePath}/`)))) {
       throw new Error(`auth.mcp cannot use ${resource} because sign-in and discovery need that path. Choose another MCP address.`)
     }
     if (resource.replace(/\/$/, '') === base.href.replace(/\/$/, '')) throw new Error(`auth.mcp.additionalUrls and auth.mcp.path must not use the app's own sign-in URL. Give ${resource} a separate path.`)

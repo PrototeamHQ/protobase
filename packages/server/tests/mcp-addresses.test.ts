@@ -9,10 +9,10 @@ afterAll(async () => { await stores.fixture.db.destroy() })
 
 const issuer = 'https://app.example.com'
 const other = 'https://tools.example.com'
-const primary = `${issuer}/api/mcp`
-const alternate = `${other}/api/mcp`
+const primary = `${issuer}/mcp`
+const alternate = `${other}/mcp`
 const addresses = [primary, alternate, `${other}/tools`]
-const auth = { baseURL: issuer, mcp: { additionalUrls: addresses.slice(1) } }
+const auth = { baseURL: issuer, mcp: { path: '/mcp', additionalUrls: addresses.slice(1) } }
 const tokenEndpoint = `${issuer}/api/auth/oauth2/token`
 
 it('discovers and challenges for each address, with one authorization server', async () => {

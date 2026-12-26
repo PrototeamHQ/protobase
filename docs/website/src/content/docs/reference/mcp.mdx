@@ -26,7 +26,9 @@ Use `auth.mcp.additionalUrls` to serve the same tools at more addresses alongsid
 auth: { mcp: { additionalUrls: ['https://tools.example.com/mcp', 'https://tools.example.com/team/mcp'] } }
 ```
 
-List each exact HTTPS URL once, without wildcards, credentials, queries or fragments. A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI tokens work at the original endpoint only.
+List each exact HTTPS URL once, without wildcards, credentials, queries or fragments. Omit the trailing slash except on a bare origin. Choose paths outside `/api`, `/.well-known`, `/health` and other paths reserved by Protobase on every host. Local and remote development serve MCP only at the app's own endpoint, so use each additional public URL directly.
+
+A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI tokens work at the original endpoint only.
 
 ## Connecting a client
 

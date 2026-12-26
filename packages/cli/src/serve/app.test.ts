@@ -13,6 +13,7 @@ describe('createServeApp', () => {
     const mcp = { endpoint: (url: URL) => url.href === address ? address : undefined }
     const app = createServeApp({ admin, site, mcp, requestLog: false })
     expect((await app.request(address, { method: 'POST' })).status).toBe(401)
+    expect((await app.request(`${address}/info`, { method: 'POST' })).status).toBe(405)
     expect((await app.request('https://app.example.com/tools', { method: 'POST' })).status).toBe(405)
   })
 

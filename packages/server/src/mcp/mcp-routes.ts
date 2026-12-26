@@ -35,11 +35,11 @@ export const configuredMcpRoutes = <E extends Env>(app: Hono<E>, mcp: NonNullabl
     return mcpRoutes(app, { path: mcp.path, handler: build(mcp.resource) })
   }
   if (!build) {
-    const addresses = mcp.resources.map((resource) => new URL(resource))
+    const primary = new URL(mcp.resource)
     app.use('*', async (c, next) => {
       const url = new URL(c.req.url)
-      const closed = addresses.some(({ host, pathname }) => host === url.host && (url.pathname === pathname || url.pathname.startsWith(`${pathname}/`)))
-      return closed ? c.text('404 Not Found', 404) : next()
+      const belowPrimary = url.host === primary.host && url.pathname.startsWith(`${primary.pathname}/`)
+      return mcp.endpoint(url) || belowPrimary ? c.text('404 Not Found', 404) : next()
     })
     return
   }

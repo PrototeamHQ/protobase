@@ -52,18 +52,20 @@ describe('closedMcpRoutes', () => {
 describe('MCP paths on other hosts', () => {
   const origin = 'https://app.example.com'
   const other = 'https://tools.example.com'
-  const mcp = { ...resolveMcp(origin, { additionalUrls: [`${other}/api`] }), scope: 'mcp' }
+  const mcp = { ...resolveMcp(origin, { additionalUrls: [`${other}/tools`] }), scope: 'mcp' }
 
   it('leaves the same path on the app to its own routes, including when a host serves MCP itself', async () => {
     for (const active of [true, false]) {
       const app = new Hono()
       configuredMcpRoutes(app, mcp, active ? (resource) => async () => new Response(resource) : undefined)
-      app.all('/api', (c) => c.text('app'))
-      app.all('/api/info', (c) => c.text('info'))
-      expect(await (await app.request(`${origin}/api`)).text()).toBe('app')
-      expect(await (await app.request(`${origin}/api/info`)).text()).toBe('info')
-      expect((await app.request(`${other}/api`)).status).toBe(active ? 200 : 404)
-      if (!active) expect((await app.request(`${other}/api/info`)).status).toBe(404)
+      app.all('/api/mcp/info', (c) => c.text('primary child'))
+      app.all('/tools', (c) => c.text('app'))
+      app.all('/tools/info', (c) => c.text('info'))
+      expect(await (await app.request(`${origin}/tools`)).text()).toBe('app')
+      expect(await (await app.request(`${origin}/tools/info`)).text()).toBe('info')
+      expect((await app.request(`${other}/tools`)).status).toBe(active ? 200 : 404)
+      expect(await (await app.request(`${other}/tools/info`)).text()).toBe('info')
+      if (!active) expect((await app.request(`${origin}/api/mcp/info`)).status).toBe(404)
     }
   })
 })

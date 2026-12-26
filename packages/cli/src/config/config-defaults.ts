@@ -5,8 +5,12 @@ import { currentOrganizations } from './organizations-shape'
 const listOf = (text: string | undefined) => text?.split(',').map((part) => part.trim()).filter(Boolean)
 
 // The config's `auth`, with `organizations` in the current shape (`currentOrganizations`).
-const authOf = (auth: MergedConfig['auth']) => {
+const authOf = (auth: MergedConfig['auth'], command: ConfigCommand) => {
   if (!auth) return {}
+  if (command === 'dev' && auth.mcp && auth.mcp !== true) {
+    const { additionalUrls: _, ...mcp } = auth.mcp
+    auth = { ...auth, mcp }
+  }
   if (auth.organizations === undefined) return auth
   return { ...auth, organizations: currentOrganizations(auth.organizations) }
 }
@@ -35,6 +39,6 @@ export const withDefaults = (config: MergedConfig, command: ConfigCommand, env: 
     ...(url && { url }),
     ...(secret && { secret }),
     ...(previousSecrets?.length && { previousSecrets }),
-    ...(authOn && { auth: { ...(trustedOrigins && { trustedOrigins }), ...authOf(config.auth) } }),
+    ...(authOn && { auth: { ...(trustedOrigins && { trustedOrigins }), ...authOf(config.auth, command) } }),
   }
 }
