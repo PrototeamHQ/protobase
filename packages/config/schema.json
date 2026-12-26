@@ -829,10 +829,6 @@
             }
           ]
         },
-        "ui": {
-          "description": "The bell in the top bar; default true. `false` keeps only the backend.",
-          "type": "boolean"
-        },
         "devices": {
           "description": "The devices table: its name, default `devices`, and its columns named otherwise than Protobase names them.",
           "type": "object",
@@ -975,6 +971,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "ui": {
+          "description": "The bell in the top bar; default true. `false` keeps only the backend.",
+          "type": "boolean"
         },
         "history": {
           "description": "The history table: its name, default `history`, and its columns named otherwise than Protobase names them.",
@@ -1592,6 +1592,47 @@
                       "$ref": "#/definitions/EnvValue"
                     }
                   ]
+                },
+                "devices": {
+                  "description": "Accept per-call proofs from these device providers for this immutable workspace id. Off by default.",
+                  "type": "object",
+                  "properties": {
+                    "workspace": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/EnvValue"
+                        }
+                      ]
+                    },
+                    "providers": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$ref": "#/definitions/EnvValue"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "$ref": "#/definitions/EnvValue"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "workspace",
+                    "providers"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "additionalProperties": false
@@ -3250,6 +3291,26 @@
               "type": "object",
               "properties": {
                 "rev": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "security": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "access_rev": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -5354,6 +5415,148 @@
                   ]
                 },
                 "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "mcp_device": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            },
+            "columns": {
+              "type": "object",
+              "properties": {
+                "expires_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "user_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "device_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "account_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "provider_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "security": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "sid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "binding": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "access": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "challenge": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "challenge_expires_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "confirmed_at": {
                   "anyOf": [
                     {
                       "type": "string"

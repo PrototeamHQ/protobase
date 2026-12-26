@@ -3,6 +3,7 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, sessionMiddleware }
 import { decodeJwt } from 'jose'
 import * as z from 'zod'
 import type { AuthContext } from './organizations/store'
+import { deviceDetails } from './mcp-device/challenge'
 import { deviceLinkRows, endDeviceSessions } from './platform-device-store'
 import { secondStepNote, secondStepPaths, secondStepSeconds, setTwoFactorIdentifier, twoFactorCookie } from './second-step-notes'
 import { deviceNameClaim } from './session-sign-in'
@@ -87,7 +88,7 @@ export const deviceNameOf = (idToken: string | null | undefined) => {
  * sign-in starts is noted as the device's (`saveDeviceSession`), also when it starts only once the second step is taken.
  * After the two-factor plugin, so a sign-in it holds for the second step has no session yet.
  */
-export const deviceLinksPlugin = (providers: { provider: string; name: string }[], names: BetterAuthNames) =>
+export const deviceLinksPlugin = (providers: { provider: string; name: string }[], names: BetterAuthNames, mcp = false) =>
   ({
     id: 'protobase-device-links',
     schema: names.tables(refusedAccountModel, deviceSessionModel),
@@ -116,15 +117,19 @@ export const deviceLinksPlugin = (providers: { provider: string; name: string }[
     endpoints: {
       listDeviceLinks: createAuthEndpoint('/account/device-links', { method: 'GET', use: [sessionMiddleware] }, async (ctx) => {
         if (isStaffSession(ctx.context.session.session)) return ctx.json({ links: [] })
+        const details = mcp && await deviceDetails(ctx.context, ctx.context.session.user.id)
         const rows = await deviceLinkRows(ctx.context, ctx.context.session.user.id, providers.map(({ provider }) => provider))
         return ctx.json({
           links: rows.map(({ id, providerId, idToken, createdAt, sessions }) => {
-            const device = deviceNameOf(idToken)
+            const entry = details ? details.get(id) : undefined
+            const device = entry?.device ?? deviceNameOf(idToken)
             return {
               id,
               provider: providerId,
               name: providers.find(({ provider }) => provider === providerId)!.name,
               ...(device && { device }),
+              ...(entry && { mcp: true }),
+              ...(entry?.challenge && { challenge: entry.challenge }),
               linkedAt: new Date(createdAt).toISOString(),
               sessions,
             }

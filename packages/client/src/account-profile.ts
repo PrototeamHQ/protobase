@@ -25,7 +25,7 @@ export type DeviceSession = {
  * sign it out), the provider's id and name, the device's own name when its token gave one, when it was linked, and the
  * tokens of the sessions it began, which `sessions` also lists.
  */
-export type DeviceLink = { id: string; provider: string; name: string; device?: string; linkedAt: string; sessions: string[] }
+export type DeviceLink = { id: string; provider: string; name: string; device?: string; mcp?: boolean; challenge?: string; linkedAt: string; sessions: string[] }
 
 const isoDate = (value: string | Date) => new Date(value).toISOString()
 

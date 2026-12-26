@@ -11,6 +11,8 @@ import type { StepUpWords } from '@protobase/layout'
 export type ConfirmSignInProps = {
   /** How recent the strong sign-in must be, as the refusal says. */
   minutes: number
+  /** Prove this device's pending second step in the current signed-in session. */
+  deviceChallenge?: string
   /** What asked for it: showing a value (the default), an account change, or what follows it on the page. */
   purpose?: 'show' | 'change' | 'following'
   /** Offer the account's password as well: only adding a first passkey takes it, and only for that change. */
@@ -40,7 +42,7 @@ export type StepUpLook = { look?: 'line'; resend?: 'first'; byEmail?: false | 'a
  * with an emailed second step confirms with that code, and one with neither a passkey nor a second step with a
  * confirmation code emailed on request, or with its password when `withPassword` asks for it.
  */
-export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {}, look, resend, byEmail: emailing0, rereadMs }: ConfirmSignInProps) => {
+export const ConfirmSignIn = ({ minutes, deviceChallenge, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {}, look, resend, byEmail: emailing0, rereadMs }: ConfirmSignInProps) => {
   // The app's word where it gives one, `{minutes}` filled in, else Protobase's
   const say = (key: Exclude<keyof StepUpWords, 'passkeyRefused' | 'codeRefused' | 'authenticatorRefused' | 'emailedRefused' | 'emailing'>, values?: { minutes: number }) => words[key]?.replaceAll('{minutes}', String(values?.minutes ?? '')) ?? text(key, values)
   const auth = useOptionalAuth()
@@ -50,18 +52,21 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   const [sent, setSent] = useState(false)
   const methods = useQuery({ queryKey: ['account-sign-in-methods'], queryFn: () => auth!.session.account.signInMethods(), enabled: Boolean(auth), ...(rereadMs !== undefined && { refetchInterval: rereadMs }) })
   const passkey = useMutation({ mutationFn: () => auth!.signInWithPasskey(), onSuccess: onConfirmed })
-  const authenticator = useMutation({ mutationFn: (entered: string) => auth!.verifyTwoFactor({ method: 'totp', code: entered }), onSuccess: onConfirmed })
+  const verify = (method: 'otp' | 'totp', code: string) => deviceChallenge
+    ? auth!.session.verifyTwoFactor({ method, code, deviceChallenge }).then(() => {})
+    : auth!.verifyTwoFactor({ method, code })
+  const authenticator = useMutation({ mutationFn: (entered: string) => verify('totp', entered), onSuccess: onConfirmed })
   const account = methods.data?.account
   // An account whose second step is an emailed code confirms with that; one with neither a passkey nor a second step
   // with a confirmation code emailed on request.
   // An emailed confirmation code only where the app does not leave it out; an emailed second step is the account's own,
   // and offered beside an authenticator app (`always`) only where the app sends mail, where it could not arrive otherwise
-  const byEmail = !account ? undefined : account.twoFactor && (!account.authenticatorApp || (emailing0 === 'always' && methods.data?.mail)) ? 'second-step' : emailing0 !== false && methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
+  const byEmail = !account ? undefined : account.twoFactor && (!account.authenticatorApp || (emailing0 === 'always' && methods.data?.mail)) ? 'second-step' : !deviceChallenge && emailing0 !== false && methods.data?.mail && account.passkeys === 0 && !account.twoFactor ? 'confirmation' : undefined
   const byPassword = withPassword && account !== undefined && account.password && account.passkeys === 0 && !account.twoFactor
   const passwordCheck = useMutation({ mutationFn: (entered: string) => auth!.session.account.confirmWithPassword(entered), onSuccess: onConfirmed })
   const emailCode = useMutation({
     mutationFn: async (entered: string) => {
-      if (byEmail === 'second-step') await auth!.verifyTwoFactor({ method: 'otp', code: entered })
+      if (byEmail === 'second-step') await verify('otp', entered)
       else await auth!.session.account.confirmWithCode(entered)
     },
     onSuccess: onConfirmed,
@@ -85,7 +90,7 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
     <Frame line={look === 'line'} title={title ?? text('confirmTitle')}>
       {look === 'line' ? <p>{title ?? text('confirmTitle')}</p> : <p className="font-medium">{title ?? text('confirmTitle')}</p>}
       {look !== 'line' && <p className="text-muted-foreground">{why ?? text(purpose === 'change' ? 'confirmWhyChange' : purpose === 'following' ? 'confirmWhyFollowing' : 'confirmWhy', { minutes })}</p>}
-      {account && account.passkeys > 0 && (
+      {!deviceChallenge && account && account.passkeys > 0 && (
         <Button variant="primary" size="sm" className="self-start" loading={passkey.isPending} onClick={() => passkey.mutate()}>
           {say('usePasskey')}
         </Button>

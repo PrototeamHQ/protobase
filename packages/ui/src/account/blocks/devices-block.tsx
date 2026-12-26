@@ -22,6 +22,7 @@ export const DevicesBlock = () => {
     <DevicesSection
       sessions={data.sessions}
       links={data.links}
+      onConfirmed={reload}
       operator={staffSignIn}
       providers={signInProviders}
       onSignOut={(token) => account.revokeSession(token).then(reload)}

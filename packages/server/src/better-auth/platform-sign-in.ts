@@ -107,6 +107,7 @@ export const platformSignInFor = (signIns: ResolvedPlatformSignIn[], socialProvi
 export const idTokenUser = (idToken: string | undefined, issuer: string) => {
   if (!idToken) return null
   const claims = decodeJwt(idToken)
+  if (claims.purpose === 'mcp-device') return null
   if (claims.iss !== issuer || typeof claims.sub !== 'string' || !claims.sub || typeof claims.email !== 'string') return null
   return {
     id: claims.sub,

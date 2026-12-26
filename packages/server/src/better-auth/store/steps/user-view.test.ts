@@ -53,6 +53,6 @@ describe('the store over a user view', () => {
       'alter table "app_auth"."users" add column if not exists "last_organization_id" text',
     ])
     expect(new Set(references(plain))).toEqual(new Set(['references "app_auth"."users" (id)']))
-    expect(plain.filter((statement) => userRevocations.test(statement))).toHaveLength(4)
+    expect(plain.filter((statement) => userRevocations.test(statement))).toHaveLength(6)
   })
 })

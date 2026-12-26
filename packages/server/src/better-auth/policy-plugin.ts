@@ -43,8 +43,13 @@ const providersUnder = (policy: SignInPolicy, { socialProviders, platformSignIn 
  */
 export const tokenRefusal = async (context: Context, user: SessionUser, options: SignInPolicyPluginOptions, read?: SignInPolicy) => {
   const policy = read ?? (await currentPolicy(context, options))
-  if (policy.twoFactor !== 'required' && policy.passkey !== 'required') return undefined
-  const account = await accountMethods(context, user, providersUnder(policy, options))
+  return setupRefusal(context, user, policy, providersUnder(policy, options))
+}
+
+/** The local setup that must precede both an API token and an MCP device activation. */
+export const setupRefusal = async (context: Context, user: SessionUser, policy: SignInPolicy, providers: string[]) => {
+  if (policy.twoFactor !== 'required' && policy.passkey !== 'required') return
+  const account = await accountMethods(context, user, providers)
   return missingRequiredMethods(policy, account).length > 0 ? setupRequired : undefined
 }
 

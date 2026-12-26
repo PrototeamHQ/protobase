@@ -12,6 +12,7 @@ description: Fields and actions filled by a model, the assistant beside the admi
 - [Assistant backend of your own](/reference/assistant/#another-backend): The chat beside the admin talks to a backend elsewhere, with its own prompt and tools, built from the same pieces as the built-in one.
 - [MCP server](/reference/mcp/#the-tools): AI clients connect to the app over MCP as the signed-in person: they list the resources in a small first call, describe one resource's fields when they need them, and find and read records within that person's access, soft-deleted ones too when asked.
 - [MCP with a CLI token](/reference/mcp/#using-a-cli-token): Issue a bearer token from source or a built bundle to call the app's MCP tools with the user's permissions and the usual write approvals.
+- [MCP devices](/reference/mcp/#mcp-devices): A sign-in provider calls the app's tools for a verified user who can sign the device out in their account.
 - [MCP read fields](/reference/mcp/#reading-only-what-is-needed): AI clients read only the fields they name, a plain list returns the columns of the app's table, and the server tells clients how to keep reads small.
 - [MCP screens as text](/reference/mcp/#screens-as-text): AI clients read a list page or a record page as Markdown, as the person sees it at its address, such as its filters, first records, sections and related records.
 - [MCP counts](/reference/mcp/#the-tools): AI clients count the records a filter finds, in all or per value of a field such as a status, without reading the records.

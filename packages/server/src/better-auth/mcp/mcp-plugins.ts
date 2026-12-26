@@ -15,12 +15,14 @@ export type McpAuthOptions = {
   path?: string
   /** The connect page's path on the app's origin, where people sign in and allow a client; default `/-/connect`, for a UI at the root. */
   connectPage?: string
+  /** Accept per-call proofs from these device providers for this immutable workspace id. Off by default. */
+  devices?: { workspace: string; providers: string[] }
   /** Fetches a client's metadata document (a URL client id); default the CIMD plugin's Node transport, which refuses non-public addresses. */
   fetchClientMetadata?: ClientMetadataResourceFetch
 }
 
 /** `McpAuthOptions` with the defaults filled in and the resource worked out. */
-export type ResolvedMcp = { path: string; connectPage: string; resource: string; fetchClientMetadata?: ClientMetadataResourceFetch }
+export type ResolvedMcp = { devices?: McpAuthOptions['devices']; path: string; connectPage: string; resource: string; fetchClientMetadata?: ClientMetadataResourceFetch }
 
 /** The OAuth resource of the MCP endpoint: the origin of `baseURL` with `path`. */
 export const mcpResource = (baseURL: string, path: string) => `${new URL(baseURL).origin}${path}`
@@ -30,10 +32,11 @@ export const mcpResource = (baseURL: string, path: string) => `${new URL(baseURL
  * resource is never the issuer, in either of its forms, whose tokens the app's own API takes.
  */
 export const resolveMcp = (baseURL: string, options: true | McpAuthOptions): ResolvedMcp => {
-  const { path = defaultMcpPath, connectPage = connectRoute, fetchClientMetadata } = options === true ? {} : options
+  const { path = defaultMcpPath, connectPage = connectRoute, devices, fetchClientMetadata } = options === true ? {} : options
   if (!path.startsWith('/') || path.length < 2) throw new Error(`mcp.path "${path}" must be a path below the app's origin, such as ${defaultMcpPath}`)
   if (!connectPage.startsWith('/')) throw new Error(`mcp.connectPage "${connectPage}" must be a path on the app's origin, such as ${connectRoute}`)
-  return { path, connectPage, resource: mcpResource(baseURL, path), ...(fetchClientMetadata && { fetchClientMetadata }) }
+  if (devices && (!devices.workspace?.trim() || !Array.isArray(devices.providers) || !devices.providers.length)) throw new Error('auth.mcp.devices needs a workspace and device providers')
+  return { path, connectPage, ...(devices && { devices }), resource: mcpResource(baseURL, path), ...(fetchClientMetadata && { fetchClientMetadata }) }
 }
 
 /**

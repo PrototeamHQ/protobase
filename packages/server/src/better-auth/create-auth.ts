@@ -632,7 +632,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // Without a password, as for someone who signs in with a provider only, two-factor authentication is turned on without one.
       twoFactorAfterFirstFactor({ schema: named.schema('user', 'twoFactor'), allowPasswordless: true, ...(mail && { otpOptions: twoFactorCodeOptions(mail) }) }),
       passkeyPlugin({ domain: passkeyDomain ?? hosts[0]!, hosts, formerDomain: hosts[0]!, origins: appOrigins(options.baseURL, origins), names: named }),
-      strongSignInsPlugin(),
+      strongSignInsPlugin(Boolean(mcp?.devices)),
       recentConfirmationPlugin(),
       passwordConfirmationPlugin(),
       ...(mail ? [emailOTP(emailCodeOptions(mail)), noAccountMailPlugin(mail, codeSignUp ? (context, email) => codeSignsUp(context, email, signUpDomains) : undefined), confirmationCodePlugin(mail)] : []),
@@ -641,7 +641,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       ...(signIns.some(({ pages }) => !pages) ? [providerPagesOffPlugin(signIns.filter(({ pages }) => !pages).map(({ provider }) => provider))] : []),
       ...(signIns.length > 0 ? [fixedAuthorizationParamsPlugin(platformIds)] : []),
       ...(offAccountPage.length > 0 ? [hiddenAccountsPlugin(offAccountPage)] : []),
-      ...(devices.length > 0 ? [deviceLinksPlugin(devices.map(({ provider, name }) => ({ provider, name })), named)] : []),
+      ...(devices.length > 0 ? [deviceLinksPlugin(devices.map(({ provider, name }) => ({ provider, name })), named, Boolean(mcp?.devices))] : []),
       ...(connections && connections.resolved.length > 0
         ? [connectionProvidersPlugin(connections.resolved, { allowPrivateAddresses: connections.allowPrivateAddresses }), connectionsPlugin({ connections: connections.resolved, events: connections.events, allowPrivateAddresses: connections.allowPrivateAddresses })]
         : []),
@@ -813,6 +813,12 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const passkeyDomain = resolvePasskeyDomain(options.passkeyDomain ?? platformPasskeyDomain(), [options.baseURL, ...origins])
   const organizations = options.organizations && resolveOrganizations(options.organizations, definitions)
   const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp)
+  if (mcp?.devices) {
+    if (options.users?.keyTable) throw new Error('auth.mcp.devices needs a managed user table for account revocation')
+    for (const id of mcp.devices.providers) {
+      if (!platformSignIn.some((entry) => entry.provider === id && entry.devices && entry.clientId === new URL(options.baseURL).origin)) throw new Error(`auth.mcp.devices needs "${id}" to sign in devices for the app origin`)
+    }
+  }
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -946,7 +952,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope },
+    mcp: mcp && { ...(mcp.devices && { devices: mcp.devices }), resource: mcp.resource, path: mcp.path, scope: mcpScope },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */
