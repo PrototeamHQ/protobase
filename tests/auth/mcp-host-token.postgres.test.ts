@@ -11,7 +11,8 @@ import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/
 import { email, origin, readRole, rpcResult, secret } from './host-token-support'
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('protobase token at MCP', () => {
-  it('lists and calls tools with the token printed by the CLI and refuses it after a ban', async () => {
+  // The source CLI and database setup take time before the five-second revocation poll starts.
+  it('lists and calls tools with the token printed by the CLI and refuses it after a ban', { timeout: 15_000 }, async () => {
     const database = await openPostgresDatabase('auth')
     const { dir, remove } = await tempDir()
     onTestFinished(remove)
