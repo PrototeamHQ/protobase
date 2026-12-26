@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RelayRefusal, type RelayClient } from './relay-commands'
-import { relayJobs } from './relay-jobs'
+import { idleRelayJobs, relayJobs } from './relay-jobs'
 
 const fakeClient = (send: RelayClient['send'] = async () => 1) => ({ send: vi.fn(send), closeSession: vi.fn(async () => 1) })
 const db = {} as never
 const context = { db } as never
 const requestBytes = 65536
+const peopleAccess = {
+  eligible: async (users: readonly string[]) => [...users],
+  currentGrants: async () => new Map<string, Set<string>>(),
+  moves: async () => undefined,
+  presence: async () => [],
+}
 
 describe('relayJobs', () => {
   it('sends every command, passing over and reporting a join or notice the relay refuses', async () => {
@@ -105,7 +111,7 @@ describe('relayJobs', () => {
     const jobs = relayJobs({
       client, report: vi.fn(), requestBytes,
       sessionEnd: async () => undefined, moves: async () => [], departures: async () => [], settle: async () => {},
-      people: { moves, presence: async () => [] },
+      people: { ...peopleAccess, moves },
     })
     const [organizationSend, , , , send, recheck] = jobs.jobs
     expect(organizationSend!.name).toBe('relay.send')
@@ -131,16 +137,17 @@ describe('relayJobs', () => {
     expect(peopleSends).toHaveBeenLastCalledWith(db, [{ payload: { commands: [remove] }, options: { group: 'relay' } }])
   })
 
-  it('reconciles stored grants from the original queue while delivering its removals and notices', async () => {
+  it('checks original queue grants and removals against current access in the people queue', async () => {
     const client = fakeClient()
+    const currentGrants = vi.fn(async () => new Map([['rooms/1', new Set(['u3'])]]))
     const relay = relayJobs({
       client, report: vi.fn(), requestBytes,
       sessionEnd: async () => undefined, moves: async () => [], departures: async () => [], settle: async () => {},
-      people: { moves: async () => undefined, presence: async () => [] },
+      people: { ...peopleAccess, currentGrants },
     })
     const [send, , , , peopleSend] = relay.jobs
     const enqueue = vi.spyOn(peopleSend!, 'enqueueMany').mockResolvedValue([])
-    const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['u3'] }
+    const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['u3', 'u4'] }
     const publish = { kind: 'publish' as const, id: 'notice', channel: 'rooms/1', event: 'change', payload: {} }
     const commands = [
       { kind: 'add' as const, channel: 'rooms/1', users: ['u1'] },
@@ -149,8 +156,39 @@ describe('relayJobs', () => {
       publish,
     ]
     await send!.options.run({ commands } as never, { db, job: { id: 'previous-send' } } as never)
-    expect(client.send.mock.calls).toEqual([[remove], [publish]])
-    expect(enqueue).toHaveBeenCalledExactlyOnceWith(db, [{ payload: { people: ['u1', 'u2'] }, options: { group: 'relay' } }])
+    expect(client.send).not.toHaveBeenCalled()
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(db, [
+      { payload: { legacy: [remove, publish] }, options: { group: 'relay' } },
+      { payload: { people: ['u1', 'u2'] }, options: { group: 'relay' } },
+    ])
+    await peopleSend!.options.run({ legacy: [remove, publish] } as never, context)
+    expect(currentGrants).toHaveBeenCalledExactlyOnceWith(db, [remove])
+    expect(client.send.mock.calls).toEqual([[{ ...remove, users: ['u4'] }], [publish]])
+  })
+
+  it('checks each queued grant when its turn arrives, skipping empty grants while keeping the order', async () => {
+    const current = new Set(['left', 'kept'])
+    const client = fakeClient(async (command) => {
+      if (command.kind === 'remove') current.delete('left')
+      return 1
+    })
+    const eligible = vi.fn(async (users: readonly string[]) => users.filter((user) => current.has(user)))
+    const [, , , , send] = relayJobs({
+      client, report: vi.fn(), requestBytes,
+      sessionEnd: async () => undefined, moves: async () => [], departures: async () => [], settle: async () => {},
+      people: { ...peopleAccess, eligible },
+    }).jobs
+    const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['left'] }
+    const add = { kind: 'add' as const, channel: 'rooms/1', users: ['left', 'kept'] }
+    const notice = { kind: 'publish' as const, id: 'notice', channel: 'rooms/1', event: 'change', payload: {} }
+    await send!.options.run({ commands: [remove, add, { ...add, users: ['left'] }, notice] } as never, context)
+    expect(client.send.mock.calls).toEqual([[remove], [{ ...add, users: ['kept'] }], [notice]])
+    expect(eligible.mock.calls).toEqual([[['left', 'kept'], db], [['left'], db]])
+  })
+
+  it('leaves grants, withdrawals and rechecks for relay workers when the app has a people audience', () => {
+    expect(idleRelayJobs(true)).toEqual([])
+    expect(idleRelayJobs().map(({ name }) => name)).toEqual(['relay.close-sessions', 'relay.send', 'relay.organization-members'])
   })
 
   it("queues the moves of an organization's members an earlier trigger queued after the sends queued before, and no job without any", async () => {

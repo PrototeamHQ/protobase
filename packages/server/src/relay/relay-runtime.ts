@@ -53,6 +53,8 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const jobs = relayJobs({
     client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle,
     ...(audience && { people: {
+      eligible: audience.eligible,
+      currentGrants: audience.currentGrants,
       moves: async (db, ids, id) => {
         if (!(await audience.available(db))) return
         const observed = models.presence ? await observePeoplePresence(db, models.presence, ids) : []

@@ -65,6 +65,8 @@ With organizations off, the same `organization: 'when-null'` setting reaches the
 
 Run `protobase migration` and `protobase migrate` to install the audience triggers. A role, ban or pinned membership change queues an update of the person's channel access on their open sockets before later channel sends. People who gain access join their shared and private channels. Their presence appears when the relay next reports it, for example after a reload. People who lose access leave those channels and stop appearing online to others. The relay checks again after outstanding tickets expire.
 
+Only workers configured with the relay claim these jobs. When retiring a relay, close the app's sockets on it before removing its relay configuration. Waiting jobs expire under the jobs system's 14-day retention, including jobs from triggers installed for a relay that the platform can enable later.
+
 ### From the platform
 
 An app on a platform that runs the relay, Protobase Realtime, picks up its address and keys from the environment, so its config names only its channels:

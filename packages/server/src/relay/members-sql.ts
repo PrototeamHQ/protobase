@@ -42,15 +42,20 @@ const liveAs = (alias: string, members: MembersModel) => {
 }
 
 /** Channels explicitly listing anyone in this batch, by the index on user id in each members table. */
-export const membershipsOf = async (db: Db, models: RelayModels, users: readonly string[]) => {
+export const membershipsOf = async (db: Db, models: RelayModels, users: readonly string[], keys?: ReadonlyMap<string, readonly string[]>) => {
   const found = new Map<string, Set<string>>()
   const listed = listedResources(models)
+  const listedReads = keys
+    ? listed.filter((resource) => keys.has(resource)).map((resource) => listedMembershipsOf([resource], users, keys.get(resource)))
+    : listed.length ? [listedMembershipsOf(listed, users)] : []
   const pairs = [
-    ...(listed.length ? [listedMembershipsOf(listed, users)] : []),
-    ...[...models.channels].flatMap(([resource, { members }]) => members ? [
-      sql`select distinct ${resource}::text as resource, ${column(members, members.field)}::text as channel, ${column(members, members.user)}::text as "user"
-        from ${sql.raw(tableSql(members.model))} where ${column(members, members.user)} = any(${users}) and ${live(members)}`,
-    ] : []),
+    ...listedReads,
+    ...[...models.channels].flatMap(([resource, { members }]) => {
+      if (!members || (keys && !keys.has(resource))) return []
+      const selected = keys ? sql`and ${column(members, members.field)} = any(${keys.get(resource)})` : sql``
+      return [sql`select distinct ${resource}::text as resource, ${column(members, members.field)}::text as channel, ${column(members, members.user)}::text as "user"
+        from ${sql.raw(tableSql(members.model))} where ${column(members, members.user)} = any(${users}) and ${live(members)} ${selected}`]
+    }),
   ]
   if (!users.length || !pairs.length) return found
   const { rows } = await sql<{ resource: string; channel: string; user: string }>`${sql.join(pairs, sql` union all `)}`.execute(db)

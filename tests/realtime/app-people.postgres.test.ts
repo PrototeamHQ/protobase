@@ -87,7 +87,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Pos
     // The later report differs at sub-millisecond precision, which a JavaScript Date would lose.
     await database.exec("update presences set since = since + interval '1 microsecond' where user_id = 'returned'")
     const events = await clearPeoplePresence(database.db, presence, { removed, observed, channel: 'people/app' }, 'test')
-    expect(events).toMatchObject([{ channel: 'people/app', payload: { user: 'left', status: 'offline' } }])
+    expect(events).toMatchObject([{ channel: 'people/app', payload: { user: 'left', status: 'offline', at: '2020-01-01T00:00:00.000001Z' } }])
     const { rows } = await sql`select user_id, status from presences order by user_id`.execute(database.db)
     expect(rows).toEqual([{ user_id: 'left', status: 'offline' }, { user_id: 'returned', status: 'online' }])
 

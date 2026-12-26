@@ -27,11 +27,11 @@ export const clearPeoplePresence = async (tx: Db, presence: PresenceModel, move:
   if (before.length === 0) return []
   const [user, status, at] = [userColumn, statusColumn, timeColumn].map((field) => sql.id(field))
   const table = sql.raw(tableSql(presence.model))
-  const { rows } = await sql<{ user: string; at: Date }>`update ${table} as kept set ${status} = 'offline',
+  const { rows } = await sql<ObservedPresence>`update ${table} as kept set ${status} = 'offline',
     ${at} = kept.${at} + interval '1 microsecond'
     from jsonb_populate_recordset(null::${table}, ${JSON.stringify(before)}::jsonb) as observed
     where kept.${user} = observed.${user} and kept.${at} = observed.${at} and kept.${status} <> 'offline'
-    returning kept.${user}::text as "user", kept.${at} as at`.execute(tx)
+    returning kept.${user}::text as "user", to_char(kept.${at}::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at`.execute(tx)
   const { channel } = move
-  return rows.map(({ user, at }): RelayCommand => ({ kind: 'publish', id: `${id}:offline:${user}`, channel, event: presenceEvent, payload: { user, status: 'offline', at: at.toISOString() } }))
+  return rows.map(({ user, at }): RelayCommand => ({ kind: 'publish', id: `${id}:offline:${user}`, channel, event: presenceEvent, payload: { user, status: 'offline', at } }))
 }

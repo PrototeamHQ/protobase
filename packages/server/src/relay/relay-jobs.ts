@@ -1,10 +1,11 @@
 import { defineJob } from '../jobs/define-job'
+import type { EnqueuedJob } from '../jobs/job-types'
 import type { Db } from '@protobase/query'
 import { commandBatches, droppedError } from './command-batches'
 import { usersInGroups } from './command-users'
 import { organizationMembersJob, relaySendGroup, relaySendJob } from './organization-members-sql'
 import type { MemberPair } from './organization-moves'
-import { RelayRefusal, type RelayClient, type RelayCommand } from './relay-commands'
+import { RelayRefusal, type MembersCommand, type RelayClient, type RelayCommand } from './relay-commands'
 import { closeSessionsJob } from './sessions-sql'
 import type { Departure } from './departures-sql'
 import type { ObservedPresence } from './app-presence'
@@ -31,7 +32,9 @@ type RelayJobsInput = {
   settle: (db: Db, read: readonly Departure[]) => Promise<void>
   /** Reconciles the changed accounts with their app's current people audience. */
   people?: {
+    eligible: (users: readonly string[], db: Db) => Promise<string[]>
     moves: (db: Db, users: readonly string[], id: string) => Promise<PeopleMove | undefined>
+    currentGrants: (db: Db, commands: readonly MembersCommand[]) => Promise<Map<string, Set<string>>>
     presence: (db: Db, move: PeopleMove, id: string) => Promise<RelayCommand[]>
   }
   /** The relay's request limit for the app: a join or leave is split within it, and a command it cannot fit is dropped where it is queued. */
@@ -41,6 +44,7 @@ type RelayJobsInput = {
 /** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
 type PeoplePayload = { people: string[]; recheck?: true }
 type Commands = { commands: RelayCommand[] }
+type FormerSends = { legacy: RelayCommand[] }
 type SendPayload = Commands | { members: MemberPair[] }
 const peopleRecheckJob = 'relay.people-recheck'
 const orderedSend = { ordered: true, maxAttempts: 1_000_000, retryDelay: '1 second', maxRetryDelay: '1 minute', timeout: '5 minutes' } as const
@@ -88,28 +92,49 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     run: async (payload, { db, job }): Promise<void> => {
       const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
-      const reconcile = new Set<string>()
-      for (const command of commands) {
-        if (peopleSend && command.kind === 'add') {
-          for (const user of command.users) reconcile.add(user)
-        } else {
-          await sendCommand(command)
-        }
-      }
-      if (peopleSend && reconcile.size) {
-        // An add carried over from the original queue may name someone who has since lost access.
-        await peopleSend.enqueueMany(db, usersInGroups([...reconcile]).map((people) => ({ payload: { people }, options: { group: relaySendGroup } })))
+      if (peopleSend) {
+        // Keep old notices in order with their removals, which now have to be checked on the current queue.
+        const users = [...new Set(commands.flatMap((command) => command.kind === 'add' ? command.users : []))]
+        const legacy = commands.filter((command) => command.kind !== 'add')
+        const options = { group: relaySendGroup }
+        const work: EnqueuedJob<FormerSends | PeoplePayload>[] = usersInGroups(users).map((people) => ({ payload: { people }, options }))
+        if (legacy.length) work.unshift({ payload: { legacy }, options })
+        await peopleSend.enqueueMany(db, work)
+      } else {
+        for (const command of commands) await sendCommand(command)
       }
       await settle(db, read)
     },
   })
 
-  const peopleSend = people && defineJob<PeoplePayload | Commands>({
+  const peopleSend = people && defineJob<PeoplePayload | Commands | FormerSends>({
     ...orderedSend,
     name: relayPeopleSendJob,
     run: async (payload, { db, job }) => {
       if ('commands' in payload) {
-        for (const command of payload.commands) await sendCommand(command)
+        for (const command of payload.commands) {
+          if (command.kind !== 'add') {
+            await sendCommand(command)
+            continue
+          }
+          const eligible = new Set(await people.eligible(command.users, db))
+          const users = command.users.filter((user) => eligible.has(user))
+          if (users.length) await sendCommand({ ...command, users })
+        }
+        return
+      }
+      if ('legacy' in payload) {
+        const removals = payload.legacy.filter((command): command is MembersCommand => command.kind === 'remove')
+        const current = removals.length ? await people.currentGrants(db, removals) : undefined
+        for (const command of payload.legacy) {
+          if (command.kind === 'publish') {
+            await sendCommand(command)
+          } else if (command.kind === 'remove') {
+            const granted = current?.get(command.channel)
+            const users = command.users.filter((user) => !granted?.has(user))
+            if (users.length) await sendCommand({ ...command, users })
+          }
+        }
         return
       }
       const move = await people.moves(db, payload.people, job.id)
@@ -180,16 +205,11 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
 export type RelayJobs = ReturnType<typeof relayJobs>
 
 /**
- * The relay's jobs while the app can use the relay but does not: `relay.close-sessions`, which the delete of sign-in
- * sessions queues all the same, and `relay.send` and `relay.organization-members`, which a change of who is in an
- * organization does, complete at once, as no socket is open on the relay.
+ * The legacy idle handlers complete jobs when an app serves without a relay. With an app audience, only a relay
+ * worker claims jobs, including any membership or session withdrawals still on the legacy queues.
  */
-export const idleRelayJobs = (people = false) => [
+export const idleRelayJobs = (people = false) => people ? [] : [
   defineJob<{ sessions: string[] }>({ name: closeSessionsJob, run: async () => {} }),
   defineJob<SendPayload>({ name: relaySendJob, ordered: true, run: async () => {} }),
-  ...(people ? [
-    defineJob<PeoplePayload | Commands>({ name: relayPeopleSendJob, ordered: true, run: async () => {} }),
-    defineJob<{ people: string[] }>({ name: peopleRecheckJob, run: async () => {} }),
-  ] : []),
   defineJob<{ members: MemberPair[] }>({ name: organizationMembersJob, run: async () => {} }),
 ]

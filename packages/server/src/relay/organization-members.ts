@@ -12,7 +12,7 @@ const everyOrganization = 'the relay reaches the members of the organizations it
 
 /** The channel resources whose records with a null members field reach their organization, each with its listed model. */
 export const organizationResources = (models: RelayModels) =>
-  [...models.channels].flatMap(([resource, channel]) => ((channel.listed?.tenant || channel.listed?.audience) && channel.listed ? [[resource, channel.listed] as [string, ListedModel]] : []))
+  [...models.channels].flatMap(([resource, channel]) => (channel.listed?.tenant ? [[resource, channel.listed] as [string, ListedModel]] : []))
 
 /**
  * The member table of the store's names when a channel reaches an organization, else undefined; refuses such a channel

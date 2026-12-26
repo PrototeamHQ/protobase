@@ -7,14 +7,16 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { sql } from 'kysely'
 import config from './app/protobase.config'
-import { captureSchemaSql, createUser, jobsSchemaSql, limitsSchemaSql, neededModules, notificationsSchemaSql, relaySchemaSql, setUserRole, statusSchemaSql, type AdminAuth } from '@protobase/server'
+import { authSchemaMigration, captureSchemaSql, createUser, jobsSchemaSql, limitsSchemaSql, neededModules, notificationsSchemaSql, relaySchemaSql, setUserRole, statusSchemaSql, type AdminAuth } from '@protobase/server'
 import { createAuth, storeNames } from '@protobase/server/internal'
+import { supabaseUsersView } from '../../packages/cli/src/supabase/auth-config'
+import { sharedUsersMigration } from '../../packages/cli/src/supabase/shared-users-migration'
+import { splitDump } from '../../packages/cli/src/supabase/statements'
 import { run } from '../../packages/cli/tests/support/auth-project'
 import { recordModules } from '../../packages/cli/tests/support/recorded-modules'
 import { npmWs } from '../../packages/server/tests/support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import * as resources from './app/config'
-import { installSharedUserStore, supabaseUsersView } from './shared-user-store'
 
 // protobase dev with `realtime.relay` and no url, on a clone of the auth template: it starts the Protobase Realtime
 // release it downloads, a signed-in member takes a ticket, joins their conversation over the relay's socket and hears
@@ -25,6 +27,7 @@ const root = path.resolve(__dirname, '../..')
 const bin = path.join(root, 'packages/cli/bin/protobase-source.mjs')
 const secret = 'dev-relay-test-secret-dev-relay-test-secret'
 const password = 'correct horse battery'
+const sharedMemberEmail = 'shared-member@example.com'
 const channels = config.realtime!.relay!.channels!
 const tables = `
 create table conversations (id integer generated always as identity primary key, title text not null);
@@ -39,6 +42,17 @@ create table posts (id integer generated always as identity primary key, room_id
 create index on posts (room_id);
 create table presences (user_id text primary key, status text not null, since timestamptz not null);
 `
+
+const installSharedUserStore = async (database: PostgresDatabase, auth: AdminAuth) => {
+  const dump = await readFile(new URL('../../packages/cli/tests/supabase/fixtures/supabase-schema.sql', import.meta.url), 'utf8')
+  const users = splitDump(dump).filter((part) => part.kind === 'statement' &&
+    /^(CREATE SCHEMA auth;|CREATE TABLE auth\.(users|identities) |ALTER TABLE ONLY auth\.(users|identities)\n)/.test(part.text))
+    .map(({ text }) => text).join('\n')
+  await database.exec(users)
+  const migration = await authSchemaMigration(auth)
+  if (migration) await database.exec(migration)
+  await database.exec(sharedUsersMigration())
+}
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -107,6 +121,7 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
     user = String((await createUser(auth, { email: 'dev@example.com', name: 'dev', password, role: 'admin' })).id)
     const second = String((await createUser(auth, { email: 'second@example.com', name: 'Second', password, role: 'admin' })).id)
     third = String((await createUser(auth, { email: 'third@example.com', name: 'Third', password, role: 'admin' })).id)
+    if (shared) await createUser(auth, { email: sharedMemberEmail, name: 'Shared member', password, role: 'admin' })
     await createUser(auth, { email: 'customer@example.com', name: 'Customer', password, role: 'customer' })
     const models = Object.values(resources).map((entry) => entry.toModel())
     await database.exec(jobsSchemaSql())
@@ -276,7 +291,8 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
     it('withdraws relay access when a connected account disappears from the shared user view', async () => {
       const staffHeaders = await signedInAs('dev@example.com')
       const staff = await connect(staffHeaders)
-      const email = 'second@example.com'
+      // Use a different account from the presence test, so this socket's disconnect grace cannot carry into it.
+      const email = sharedMemberEmail
       const client = await connect(await signedInAs(email))
       const { rows: accounts } = await sql<{ id: string }>`select id from auth.users where email = ${email}`.execute(database.db)
       const id = accounts[0]!.id

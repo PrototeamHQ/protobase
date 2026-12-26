@@ -15,9 +15,12 @@ const appTenant = (listed: ListedModel, tenant: TenantValue | undefined) => {
 }
 
 /** The shared channels of an app, optionally kept to its configured or pinned tenant. */
-export const appChannels = (resources: ReadonlyArray<[string, ListedModel]>, group: string, tenant: TenantValue | undefined) =>
+export const appChannels = (resources: ReadonlyArray<[string, ListedModel]>, group: string, tenant: TenantValue | undefined, keys?: ReadonlyMap<string, readonly string[]>) =>
   sql<Row>`${sql.join(
-    resources.map(([resource, listed]) => sql`${select(resource, listed, sql.val(group))} where ${open(listed)} and ${appTenant(listed, tenant)}`),
+    resources.map(([resource, listed]) => {
+      const selected = keys ? sql`and ${column(listed, listed.model.primaryKey[0]!)} = any(${keys.get(resource)})` : sql``
+      return sql`${select(resource, listed, sql.val(group))} where ${open(listed)} and ${appTenant(listed, tenant)} ${selected}`
+    }),
     sql` union all `,
   )}`
 

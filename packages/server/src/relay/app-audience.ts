@@ -7,17 +7,17 @@ import { channelName, joinedCommand, listedCommands, reachesOrganization } from 
 import { usersInGroups } from './command-users'
 import { membershipsOf } from './members-sql'
 import { appChannels, appFormerChannels } from './organization-channels-sql'
-import { organizationResources } from './organization-members'
 import { organizationPeopleChannel } from './people-channel'
 import type { PresenceAudience } from './presence-commands'
 import type { MembersCommand, RelayCommand } from './relay-commands'
-import type { RelayModels } from './relay-models'
+import type { ListedModel, RelayModels } from './relay-models'
 
 const audiencePageSize = 250
 
 /** An app-wide audience and the record channels that opt in to reaching it. */
 export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' | 'eligible' | 'has' | 'list'>, models: RelayModels, app: string, db: Db) => {
-  const resources = organizationResources(models)
+  const resources = [...models.channels].flatMap(([resource, { listed }]): [string, ListedModel][] =>
+    listed && (listed.tenant || listed.audience) ? [[resource, listed]] : [])
   const scope = async (caller?: Db) => {
     const tenant = await people.scope(caller)
     return { tenant, group: tenant === undefined ? app : String(tenant) }
@@ -49,15 +49,41 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
     return allowed
   }
 
-  const sharedChannels = async (tx: Db, tenant: Awaited<ReturnType<AppPeople['scope']>>, group: string) => {
-    const rows = resources.length ? (await appChannels(resources, group, tenant).execute(tx)).rows : []
+  const sharedChannels = async (tx: Db, tenant: Awaited<ReturnType<AppPeople['scope']>>, group: string, keys?: ReadonlyMap<string, readonly string[]>) => {
+    const selected = keys ? resources.filter(([resource]) => keys.has(resource)) : resources
+    const rows = selected.length ? (await appChannels(selected, group, tenant, keys).execute(tx)).rows : []
     return [organizationPeopleChannel(group), ...rows.map((row) => channelName(row.resource, row.channel))]
   }
 
-  const explicitChannels = async (tx: Db, users: readonly string[]) => {
-    const listed = await membershipsOf(tx, models, users)
+  const explicitChannels = async (tx: Db, users: readonly string[], keys?: ReadonlyMap<string, readonly string[]>) => {
+    const listed = await membershipsOf(tx, models, users, keys)
     const allowed = await scopedChannels(tx, [...listed.keys()])
     return new Map([...listed].filter(([channel]) => allowed.has(channel)))
+  }
+
+  /** Current grants for the channels and people a removal from the original queue named. */
+  const currentGrants = async (tx: Db, commands: readonly MembersCommand[]) => {
+    const known = new Map<string, Set<string>>()
+    const users = await people.eligible([...new Set(commands.flatMap(({ users }) => users))], tx)
+    if (!users.length) return known
+    const eligible = new Set(users)
+    const keys = new Map<string, string[]>()
+    for (const { channel } of commands) {
+      const slash = channel.indexOf('/')
+      const resource = channel.slice(0, slash)
+      if (models.channels.has(resource)) keys.set(resource, [...(keys.get(resource) ?? []), channel.slice(slash + 1)])
+    }
+    const { tenant, group } = await scope(tx)
+    const shared = new Set(await sharedChannels(tx, tenant, group, keys))
+    const explicit = await explicitChannels(tx, users, keys)
+    for (const { channel, users } of commands) {
+      const all = shared.has(channel)
+      const listed = explicit.get(channel)
+      const holders = known.get(channel) ?? new Set<string>()
+      for (const user of users) if (eligible.has(user) && (all || listed?.has(user))) holders.add(user)
+      known.set(channel, holders)
+    }
+    return known
   }
 
   /** Reconcile an ordered access change against the same channels a sign-in ticket would grant today. */
@@ -105,6 +131,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
     has: people.has,
     eligible: people.eligible,
     scopedChannels,
+    currentGrants,
     channels: async () => {
       const { group, tenant } = await scope()
       return sharedChannels(db, tenant, group)

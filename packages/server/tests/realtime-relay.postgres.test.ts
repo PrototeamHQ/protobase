@@ -19,9 +19,11 @@ import { createAdmin } from '../src/create-admin'
 import { defineFunction } from '../src/functions/define-function'
 import { honorSocketMessageCaps } from '../src/functions/socket-message-cap'
 import { jobsSchemaSql } from '../src/jobs/jobs-module'
+import { jobsSchema } from '../src/jobs/schema'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
 import { relayClientEvents } from '../src/relay/client-events'
+import { relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
 import { callsSchemaSql, liveAccessSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { subscription, type SubscriptionEvent } from '../src/webhooks/subscription'
 import { npmWs } from './support/npm-ws'
@@ -325,6 +327,21 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await drained()
     await vi.waitFor(() => expect(bob.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(3))
     expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1)
+  })
+
+  it('keeps a valid private grant when a removal from the original queue finishes later', async () => {
+    const bob = await connect((await signIn('bob@example.com')).token)
+    const channel = 'conversations/1'
+    expect(await bob.join(channel)).toBe('ok')
+    const payload = { kind: 'update', resource: 'conversations', key: '1', channel }
+    const commands = [
+      { kind: 'remove', channel, users: [people.bob] },
+      { kind: 'publish', id: 'legacy-notice', channel, event: 'change', payload },
+    ]
+    await sql`select ${sql.id(jobsSchema, 'enqueue')}(${relaySendJob}, ${JSON.stringify({ commands })}::jsonb, group_key => ${relaySendGroup})`.execute(pg.db)
+    await drained()
+    await vi.waitFor(() => expect(bob.notices()).toContainEqual(payload))
+    expect(bob.frames.some((frame) => frame[2] === channel && frame[3] === 'phx_close')).toBe(false)
   })
 
   it('tells only the person added to a conversation which one, so their socket joins it and hears its next message', async () => {
