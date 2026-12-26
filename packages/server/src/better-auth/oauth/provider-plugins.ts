@@ -2,7 +2,6 @@ import { createCimdClientDiscovery } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { mcp as mcpProvider } from '@better-auth/mcp'
 import { oauthProvider, type OAuthOptions, type Scope } from '@better-auth/oauth-provider'
-import { APIError } from 'better-auth/api'
 import { mcpConnectedApps } from '../mcp/connected-apps'
 import { mcpConsentCheck } from '../mcp/consent-check'
 import { consentReference } from '../mcp/consent-reference'
@@ -28,8 +27,10 @@ import type { SignInPolicy } from '../sign-in-policy'
 import { clientPolicies, dynamicSource, identityPermissions, operatorSource, type ProviderConfig } from './client-policy'
 import { grantPolicy, registeredClients } from './grant-policy'
 import { requestPolicy } from './request-policy'
+import { resourceMetadata } from './resource-metadata'
 
 type Options = Pick<ProviderConfig, 'api'> & ({ mcp: ResolvedMcp; openId?: never } | { openId: ResolvedOpenIdProvider; mcp?: never }) & {
+  issuer: string
   organizations: boolean
   mail: boolean
   defaultPolicy: SignInPolicy
@@ -69,12 +70,10 @@ export const providerPlugins = (options: Options) => {
     schema: names.moduleSchema('mcp'),
     ...(mcp && {
       clientRegistrationDefaultApplicationType: 'infer',
-      // Grant policy requires exactly one approved resource, including on refresh. The OAuth scope is shared.
-      customAccessTokenClaims: async ({ user, referenceId, resources }) => {
-        if (resources?.length !== 1 || !external?.resources.includes(resources[0]!)) throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
-        const claims = await mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId)
-        return { ...claims, standing: 'grant', permissions: [resources[0] === options.api?.resource ? 'api' : 'mcp'] }
-      },
+      customAccessTokenClaims: async ({ user, referenceId }) => ({
+        ...await mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId),
+        standing: 'grant',
+      }),
       extensions: [
         mcpConsentCheck(),
         { clientDiscovery: [
@@ -100,6 +99,7 @@ export const providerPlugins = (options: Options) => {
     ...(mcp ? [mcpRequestDefaults(mcp.resource, grantTypes)] : []),
     mcpSetupGate({ mail, defaultPolicy, connectPage }),
     ...(openId ? [operatorClientsOnly(openId.audiences, openId.clients)] : []),
+    ...(mcp && external && options.api ? [resourceMetadata(options.issuer, mcp.resource, external.resourceScopes)] : []),
     // The MCP wrapper adds protected resource discovery and its 30-second refresh retry window.
     mcp ? mcpProvider({ ...provider, resource: mcp.resource }) : oauthProvider(provider),
     requestPolicy(policies),

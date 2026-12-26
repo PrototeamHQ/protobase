@@ -3893,7 +3893,7 @@
                     }
                   ]
                 },
-                "token_hash": {
+                "scopes": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -3903,7 +3903,7 @@
                     }
                   ]
                 },
-                "permissions": {
+                "token_hash": {
                   "anyOf": [
                     {
                       "type": "string"

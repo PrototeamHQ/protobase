@@ -63,7 +63,7 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
   const issuedAt = Math.floor(Date.now() / 1000)
   await auth.api.ensureSigningKey()
   const { token } = await auth.api.signJWT({
-    body: { payload: { iat: issuedAt, exp: issuedAt + ttl, sub: user.id, standing: 'host', permissions: ['api', 'mcp'], rev, ...claims } },
+    body: { payload: { iat: issuedAt, exp: issuedAt + ttl, sub: user.id, standing: 'host', scope: 'api mcp', rev, ...claims } },
   })
   return { token, expiresAt: new Date((issuedAt + ttl) * 1000).toISOString() }
 }

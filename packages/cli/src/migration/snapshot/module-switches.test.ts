@@ -51,12 +51,12 @@ describe('turning a module off', () => {
     await migrate(dir, { auth: authOf({ organizations: { enabled: true } }, true) })
     const text = stepsText(await migrate(dir, { auth: tokensOnAfterOrganizations, off: 'keep' }))!
     expect(text).toContain('alter table "auth"."session" alter column "active_organization_id" drop not null;')
-    // The permissions step removes its temporary default. No existing constraint may be relaxed here.
+    // The scopes step removes its temporary default. No existing constraint may be relaxed here.
     expect(text.match(/alter table "auth"\."personal_access_token" alter column [^;$]+/g)).toEqual([
-      'alter table "auth"."personal_access_token" alter column "permissions" drop default',
+      'alter table "auth"."personal_access_token" alter column "scopes" drop default',
     ])
     expect(text).toContain('-- personal_access_tokens 1 ')
-    expect(text).toContain('-- personal_access_tokens 2 token_permissions')
+    expect(text).toContain('-- personal_access_tokens 2 token_scopes')
   })
 
   it('asks on a terminal, keep the default', async () => {

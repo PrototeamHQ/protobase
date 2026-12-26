@@ -5,10 +5,11 @@ import type { JWTPayload } from 'jose'
 import { jwtSessions, type JwtVerifyOptions } from '../auth/jwt'
 import { unauthorized } from '../problem'
 import type { Authenticator, Membership, Session, TenantValue } from '../types'
-import { requirePermission, signedStanding } from './access-tokens'
+import { requireScope, signedStanding } from './access-tokens'
 import { withTrustedApps, type TrustedApp } from './app-tokens'
 import type { AdminAuth } from './create-auth'
 import { cachedKeys, type JwksCacheOptions } from './jwks-cache'
+import { apiChallenges } from './oauth-api'
 import { allowsGrant, clientPolicies, type Client } from './oauth/client-policy'
 import { checkMcpGrant } from './mcp/grant-standing'
 import { mcpScope } from './mcp/mcp-plugins'
@@ -53,9 +54,9 @@ export type BetterAuthAuthenticatorOptions = {
   audience?: string
 }
 
-/** Verifies API access by default. MCP requests its own permission at its exact published address. */
+/** Verifies API access by default. MCP requests its own scope at its exact published address. */
 export type BetterAuthAuthenticator = Authenticator & {
-  forPermission: (...target: ['api'] | ['mcp', string]) => Authenticator
+  forScope: (...target: ['api'] | ['mcp', string]) => Authenticator
 }
 
 /** How the tokens of this Better Auth instance verify: its key set, and its issuer as both issuer and audience. */
@@ -131,8 +132,8 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   const standing = { session: ownStanding, host: ownStanding, grant: grantStanding }
   const app = options.audience ?? issuer
 
-  const forPermission: BetterAuthAuthenticator['forPermission'] = (...[permission, resource]) => {
-    if (permission === 'mcp' && !replayStore) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for MCP')
+  const forScope: BetterAuthAuthenticator['forScope'] = (...[scope, resource]) => {
+    if (scope === 'mcp' && !replayStore) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for MCP')
     const audiences = auth ? [app, ...(policies?.external?.resources ?? [])] : [resource ?? app]
     const signed = jwtSessions({
       ...tokens, audience: audiences, tenant, oauthClient: true, rolesClaim: 'role',
@@ -141,23 +142,23 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     })
 
     const verify = async (request: Request) => {
-      if (auth && permission === 'mcp' && (!resource || resource !== auth.mcp?.resource)) throw unauthorized('Unknown MCP resource')
+      if (auth && scope === 'mcp' && (!resource || resource !== auth.mcp?.resource)) throw unauthorized('Unknown MCP resource')
       const opaque = personal && personalAccessTokenOf(request, personal.prefix)
       if (personal && opaque) return { ...await personal.sessionOf(opaque), token: opaque }
-      const { payload, session, typ, token } = await signed(request)
+      const { payload, session, scopes, typ, token } = await signed(request)
       const owner = signedStanding(payload, typ, app)
       if (auth) {
         const { signIn, organizationRole } = await standing[owner](await context(), payload, session)
         if (signIn) session.signIn = signIn
         if (organizationRole && session.tenant !== undefined) session.organization = { id: session.tenant, role: organizationRole }
       }
-      return { session, token, permissions: payload.permissions }
+      return { session, token, scopes }
     }
 
     const check: Authenticator = async (request) => {
-      const { session, permissions, token } = await verify(request)
-      requirePermission(permissions, permission, request)
-      if (permission === 'mcp' && !session.client) {
+      const { session, scopes, token } = await verify(request)
+      requireScope(scopes, scope, request)
+      if (scope === 'mcp' && !session.client) {
         // Direct credentials each have their own approval identity. Never put the secret itself in a client id.
         const id = session.accessToken ? personalAccessTokenClient(session.accessToken.id) : `host-token:${createHash('sha256').update(token).digest('base64url')}`
         session.client = { id, scopes: [mcpScope], ...(session.accessToken && { expiresAt: session.accessToken.expiresAt }) }
@@ -174,7 +175,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       }
       return session
     }
-    return permission === 'api' ? withTrustedApps(check, issuer, options.apps ?? []) : check
+    return scope === 'api' ? apiChallenges(withTrustedApps(check, issuer, options.apps ?? []), auth?.oauthApi) : check
   }
-  return Object.assign(forPermission('api'), { forPermission })
+  return Object.assign(forScope('api'), { forScope })
 }

@@ -2,9 +2,10 @@ import type { JWTPayload } from 'jose'
 import { messages } from '../locale/messages'
 import { headersLocale } from '../locale/request-locale'
 import { forbidden, unauthorized } from '../problem'
+import { openIdScopes } from './openid-provider/openid-provider-options'
 
 const text = messages('better-auth')
-type Permission = 'api' | 'mcp'
+type AccessScope = 'api' | 'mcp'
 
 const invalid = () => unauthorized('The access token is invalid')
 
@@ -23,8 +24,8 @@ export const signedStanding = (payload: JWTPayload, typ: string | undefined, app
   throw invalid()
 }
 
-/** Check permission only after verification and standing, so an ended token always gets a 401. */
-export const requirePermission = (permissions: unknown, required: Permission, request: Request) => {
-  if (!Array.isArray(permissions) || !permissions.every((p) => p === 'api' || p === 'mcp')) throw invalid()
-  if (!permissions.includes(required)) throw forbidden('insufficient-scope', text(headersLocale(request.headers))('permissionRequired', { permission: required }))
+/** Check the requested scope only after verification and standing, so an ended token always gets a 401. */
+export const requireScope = (scopes: string[], required: AccessScope, request: Request) => {
+  if (!Array.isArray(scopes) || !scopes.length || !scopes.every((s) => s === 'api' || s === 'mcp' || s === 'offline_access' || openIdScopes.includes(s))) throw invalid()
+  if (!scopes.includes(required)) throw forbidden('insufficient-scope', text(headersLocale(request.headers))('scopeRequired', { scope: required }))
 }

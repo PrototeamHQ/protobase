@@ -4,7 +4,7 @@ import { mcpAuthenticator } from './mcp-authenticator'
 
 const plain: Authenticator = async () => ({ user: { id: 1, roles: [] } })
 const forMcp: Authenticator = async () => ({ user: { id: 2, roles: [] } })
-const withAudiences = Object.assign(plain, { forPermission: (permission: 'mcp', audience: string) => (permission === 'mcp' && audience === 'https://app.example/api/mcp' ? forMcp : plain) })
+const withAudiences = Object.assign(plain, { forScope: (permission: 'mcp', audience: string) => (permission === 'mcp' && audience === 'https://app.example/api/mcp' ? forMcp : plain) })
 const mcp = { resource: 'https://app.example/api/mcp' }
 
 describe('mcpAuthenticator', () => {
@@ -19,10 +19,10 @@ describe('mcpAuthenticator', () => {
   })
 
   it('is none when the host serves its own endpoint, without asking for the audience\'s', () => {
-    const forPermission = vi.fn(() => forMcp)
+    const forScope = vi.fn(() => forMcp)
     expect(mcpAuthenticator(plain, mcp, false)).toBeUndefined()
-    expect(mcpAuthenticator(Object.assign(async () => ({ user: { id: 1, roles: [] } }), { forPermission }), mcp, false)).toBeUndefined()
-    expect(forPermission).not.toHaveBeenCalled()
+    expect(mcpAuthenticator(Object.assign(async () => ({ user: { id: 1, roles: [] } }), { forScope }), mcp, false)).toBeUndefined()
+    expect(forScope).not.toHaveBeenCalled()
     expect(mcpAuthenticator(plain, undefined, false)).toBeUndefined()
   })
 

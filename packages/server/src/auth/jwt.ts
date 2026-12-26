@@ -105,10 +105,11 @@ export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { dpop?: { url: 
     const claimed = typeof tenant === 'string' || typeof tenant === 'number' ? tenant : undefined
     const tenantValue = options.tenant === undefined ? claimed : typeof options.tenant === 'function' ? await options.tenant() : options.tenant
     const { client_id: clientId, scope } = payload
-    const client = options.oauthClient && typeof clientId === 'string' ? { client: { id: clientId, scopes: scopesOf(scope) } } : {}
+    const scopes = scopesOf(scope)
+    const client = options.oauthClient && typeof clientId === 'string' ? { client: { id: clientId, scopes } } : {}
     const { email } = payload
     const session: Session = { user: { id: sub, roles: [...new Set([...rolesOf(roles), ...extraRoles])], ...(typeof email === 'string' && { email }) }, ...(tenantValue !== undefined && { tenant: tenantValue }), ...client }
-    return { payload, session, typ: protectedHeader.typ, token: authorization.token }
+    return { payload, session, scopes, typ: protectedHeader.typ, token: authorization.token }
   }
 }
 

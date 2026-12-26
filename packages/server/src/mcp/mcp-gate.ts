@@ -4,7 +4,7 @@ import { HttpProblem } from '../problem'
 import type { Authenticator, Session } from '../types'
 
 export type McpGateInput = {
-  /** Verifies the request's MCP access token, its audience and any DPoP proof, such as `betterAuthAuthenticator(...).forPermission('mcp', resource)`. */
+  /** Verifies the request's MCP access token, its audience and any DPoP proof, such as `betterAuthAuthenticator(...).forScope('mcp', resource)`. */
   authenticate: Authenticator
   /** The endpoint's URL, the audience its tokens carry. */
   resource: string

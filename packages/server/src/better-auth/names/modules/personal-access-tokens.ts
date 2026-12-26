@@ -15,7 +15,7 @@ export const personalAccessTokens = {
         user_id: own('userId', { type: 'string', required: true }),
         name: own('name', { type: 'string', required: true }),
         token_hash: own('tokenHash', { type: 'string', required: true }),
-        permissions: own('permissions', { type: 'string[]', required: true, input: false }),
+        scopes: own('scopes', { type: 'string[]', required: true, input: false }),
         role: own('role', { type: 'string', required: true }),
         created_at: own('createdAt', { type: 'date', required: true }),
         expires_at: own('expiresAt', { type: 'date', required: false }),

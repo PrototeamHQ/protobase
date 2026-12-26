@@ -93,7 +93,7 @@ export type AdminOptions = {
    * framework's text on reading records and before the workflow guide. Keep it static: what changes reaches clients
    * through the tools. An app text that takes it with the framework's past 4,096 characters stops startup.
    * `false`: the host serves its own MCP endpoint at `auth.mcp.path`, in front of this app. This app then answers 404
-   * there and needs no `forPermission`, while the OAuth provider's discovery stays.
+   * there and needs no `forScope`, while the OAuth provider's discovery stays.
    */
   mcp?: { sql?: boolean; writes?: McpWrites; tools?: AssistantTool[]; instructions?: string } | false
   /**

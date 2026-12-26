@@ -47,6 +47,7 @@ describe('apiCors', () => {
       const response = await app(['https://shop.com']).request('/api/v1/orders', from(origin, { method: 'POST' }))
       expect(response.headers.get('access-control-allow-origin')).toBe(origin)
       expect(response.headers.get('vary')).toContain('Origin')
+      expect(response.headers.get('access-control-expose-headers')).toContain('www-authenticate')
       expect(response.headers.get('access-control-expose-headers')).toContain('location')
       expect(response.headers.get('access-control-expose-headers')).toContain('protobase-live')
       expect(response.headers.get('access-control-expose-headers')).toContain('preference-applied')

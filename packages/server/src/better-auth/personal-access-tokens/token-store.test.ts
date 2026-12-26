@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { inOrganization, signInOrganization } from '../../organization-scope/sign-in-organization'
 import { findTokenByHash, noteUse, storeToken, type PersonalAccessTokenRow } from './token-store'
 
-const row: PersonalAccessTokenRow = { id: 't1', userId: 'ana', name: 'Script', tokenHash: 'hash', permissions: ['api', 'mcp'], role: 'sales', organizationId: 'acme', createdAt: new Date('2026-01-01') }
+const row: PersonalAccessTokenRow = { id: 't1', userId: 'ana', name: 'Script', tokenHash: 'hash', scopes: ['api', 'mcp'], role: 'sales', organizationId: 'acme', createdAt: new Date('2026-01-01') }
 
 // An adapter that notes the organization sign-in's queries worked in, by what it was asked.
 const recording = () => {

@@ -821,7 +821,7 @@ protobase token <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
 protobase-serve token <bundle> <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
 
-Prints a signed bearer token with the [`api` and `mcp` permissions](/reference/auth/#tokens-and-roles) for an existing user. The lifetime is `30s`, `15m`, `24h`, ... up to 24 hours, default 15 minutes. With [organizations](/reference/auth/#organizations), `--organization` names the one the token works in; without it, the token works where a new session of the user would start. Only the token goes to stdout and errors go to stderr, so it composes in scripts:
+Prints a signed bearer token with the [`api` and `mcp` scopes](/reference/auth/#tokens-and-roles) for an existing user. The lifetime is `30s`, `15m`, `24h`, ... up to 24 hours, default 15 minutes. With [organizations](/reference/auth/#organizations), `--organization` names the one the token works in; without it, the token works where a new session of the user would start. Only the token goes to stdout and errors go to stderr, so it composes in scripts:
 
 ```sh
 curl -H "Authorization: Bearer $(protobase token me@x)" http://localhost:23456/api/v1/orders?page_size=1

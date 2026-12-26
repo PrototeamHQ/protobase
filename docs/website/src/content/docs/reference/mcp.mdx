@@ -33,11 +33,11 @@ Give the client the endpoint's address. It finds the app's sign-in from there, o
 
   Some take the address on the command line instead, as a server with the HTTP transport, and sign in when you first use it.
 
-An OAuth client gets the `mcp` permission for the exact resource it requested. A browser token or a client token for the API gets `403` at MCP. An invalid or expired token gets `401`. See [token permissions](/reference/auth/#tokens-and-roles).
+An OAuth client gets the `mcp` scope for the exact resource it requested. A browser token or a client token for the API gets `403` at MCP. An invalid or expired token gets `401`. See [token scopes](/reference/auth/#tokens-and-roles).
 
 ### Using a CLI token
 
-When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` permissions. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
 
 ## The app's icon
 

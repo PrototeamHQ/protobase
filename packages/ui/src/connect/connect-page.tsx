@@ -68,6 +68,9 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
   const name = clientName(asking.client.client_name)
   const publisher = clientPublisher(asking.client.client_id)
   const { target } = asking
+  const params = new URLSearchParams(asking.oauthQuery)
+  const scopes = params.get('scope')?.split(' ') ?? []
+  const resource = params.get('resource')
   return (
     <AuthLayout title={`Allow an app to act as you in ${appName}?`} icon={appIcon} size="md">
       <section aria-label="Allow an app">
@@ -88,7 +91,13 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
             This app asked to be sent somewhere this page will not go, so it cannot be allowed.
           </p>
         )}
-        <p className="mt-3 text-muted-foreground">It can then read and change what you can, with your current role and organization, until you disconnect it from your account page.</p>
+        <p className="mt-3 text-muted-foreground">
+          {scopes.includes('api') && 'The app can use the API to read and change data directly, without MCP write approvals.'}
+          {scopes.includes('mcp') && 'The app can use MCP tools to read and change data, subject to MCP write approvals.'}
+          {resource && <> The address is <bdi className="break-all">{resource}</bdi>.</>}
+          {' '}Your current role and organization limit its access.
+          {scopes.includes('offline_access') && ' It can renew access after you sign out. Disconnect it from your account page to stop access.'}
+        </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button disabled={busy} onClick={() => answer(false)}>
             Deny

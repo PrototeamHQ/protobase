@@ -86,7 +86,7 @@
     "approve": "Goedkeuren"
   },
   "better-auth": {
-    "permissionRequired": "Dit toegangstoken heeft geen toestemming voor {permission}."
+    "scopeRequired": "Dit toegangstoken heeft geen toestemming voor {scope}."
   },
   "better-auth/connections": {
     "CONNECTION_NOT_FOUND": "Je hebt geen gekoppeld account met deze id.",

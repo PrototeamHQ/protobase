@@ -32,7 +32,7 @@ A token acts with the role, and with [organizations](/reference/auth/#organizati
 
 ## Using one
 
-The app stores the [`api` and `mcp` permissions](/reference/auth/#tokens-and-roles) alongside the token's hash. Send it as `Authorization: Bearer <token>` to the [resources API](/reference/api/), [API functions](/guides/api-functions/), [live updates](/reference/live/), the [relay's tickets](#following-changes) and the [MCP endpoint](/reference/mcp/).
+The app stores the [`api` and `mcp` scopes](/reference/auth/#tokens-and-roles) alongside the token's hash. Send it as `Authorization: Bearer <token>` to the [resources API](/reference/api/), [API functions](/guides/api-functions/), [live updates](/reference/live/), the [relay's tickets](#following-changes) and the [MCP endpoint](/reference/mcp/).
 
 ```sh
 curl -G -H "Authorization: Bearer $INVOICES_TOKEN" --data-urlencode 'filter=status = "draft"' https://erp.example.com/api/v1/invoices

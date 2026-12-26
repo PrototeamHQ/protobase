@@ -86,7 +86,7 @@
     "approve": "Approve"
   },
   "better-auth": {
-    "permissionRequired": "This access token lacks the {permission} permission."
+    "scopeRequired": "This access token lacks the {scope} scope."
   },
   "better-auth/connections": {
     "CONNECTION_NOT_FOUND": "You have no connected account with this id.",

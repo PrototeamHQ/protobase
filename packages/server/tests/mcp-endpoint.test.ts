@@ -87,9 +87,10 @@ describe('the MCP endpoint', () => {
     expect((await app.request(metadataUrl)).status).toBe(200)
     const denied = await rpc(app, own, 'tools/list')
     expect(denied.status).toBe(403)
+    expect(denied.headers.get('www-authenticate')).toContain('scope="mcp"')
     expect(denied.headers.get('www-authenticate')).toContain('error="insufficient_scope"')
     expect(denied.headers.get('www-authenticate')).toContain(`resource_metadata="${metadataUrl}"`)
-    expect(await denied.json()).toMatchObject({ error: 'insufficient_scope', error_description: 'This access token lacks the mcp permission.' })
+    expect(await denied.json()).toMatchObject({ error: 'insufficient_scope', error_description: 'This access token lacks the mcp scope.' })
   })
 
   it('refuses a request addressed to another host', async () => {
@@ -279,7 +280,7 @@ describe('the MCP endpoint', () => {
 
   it('answers a bare 500 and writes nothing when the token cannot be checked against the store', async () => {
     const lost = () => async () => { throw new Error('connection lost: select * from "user"') }
-    const app = await serveMcp(stores, { admin: unattended, authenticate: (own) => Object.assign((request: Request) => own(request), { userIdType: own.userIdType, forPermission: lost }) })
+    const app = await serveMcp(stores, { admin: unattended, authenticate: (own) => Object.assign((request: Request) => own(request), { userIdType: own.userIdType, forScope: lost }) })
     const { tokens } = await app.grant()
     const answer = await rpc(app, tokens.access_token, 'tools/call', { name: 'create_record', arguments: { resource: 'organizations', data: { name: 'Unchecked Org' } } })
     expect(answer.status).toBe(500)
@@ -290,7 +291,7 @@ describe('the MCP endpoint', () => {
   })
 })
 
-// A host's own role mapping around betterAuthAuthenticator, without its forPermission.
+// A host's own role mapping around betterAuthAuthenticator, without its forScope.
 const wrapped = (own: BetterAuthAuthenticator) => Object.assign((request: Request) => own(request), { userIdType: own.userIdType })
 
 const accessControl = (response: Response) => [...response.headers].filter(([name]) => name.startsWith('access-control-'))
@@ -298,7 +299,7 @@ const accessControl = (response: Response) => [...response.headers].filter(([nam
 describe('an endpoint the host serves itself (options.mcp false)', () => {
   const unsigned = (claims: object) => `${base64url.encode(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${base64url.encode(JSON.stringify(claims))}.`
 
-  it('starts without forPermission and answers 404 at the path and under it, whatever the request carries', async () => {
+  it('starts without forScope and answers 404 at the path and under it, whatever the request carries', async () => {
     const app = await serveMcp(stores, { admin: { mcp: false, cors: ['https://assistant.example'] }, authenticate: wrapped })
     const { cookie, tokens } = await app.grant()
     const own = ((await (await app.request('/api/auth/token', { cookie })).json()) as { token: string }).token
@@ -341,21 +342,21 @@ describe('an endpoint the host serves itself (options.mcp false)', () => {
     expect(await exchanged.text()).not.toContain('"token"')
   })
 
-  it('builds no generic endpoint and asks for no audience, even from an authenticate that has forPermission', async () => {
+  it('builds no generic endpoint and asks for no audience, even from an authenticate that has forScope', async () => {
     for (const built of [mcpTools, mcpServer, mcpHandler]) vi.mocked(built).mockClear()
-    const forPermission = vi.fn()
-    const app = await serveMcp(stores, { admin: { mcp: false }, authenticate: (own) => Object.assign(own, { forPermission: forPermission.mockImplementation(own.forPermission) }) })
+    const forScope = vi.fn()
+    const app = await serveMcp(stores, { admin: { mcp: false }, authenticate: (own) => Object.assign(own, { forScope: forScope.mockImplementation(own.forScope) }) })
     const { tokens } = await app.grant()
     for (const [method, params] of [['tools/list', {}], ['tools/call', { name: 'list_records', arguments: { resource: 'organizations' } }]] as const) {
       const answer = await rpc(app, tokens.access_token, method, params)
       expect(answer.status).toBe(404)
       expect(await answer.text()).not.toContain('jsonrpc')
     }
-    expect(forPermission).not.toHaveBeenCalled()
+    expect(forScope).not.toHaveBeenCalled()
     for (const built of [mcpTools, mcpServer, mcpHandler]) expect(vi.mocked(built)).not.toHaveBeenCalled()
     // The same authenticate builds them without the option.
     createAdmin({ resources: [], db: stores.fixture.db, authenticate: app.authenticate, auth: app.auth })
-    expect(forPermission).toHaveBeenCalledWith('mcp', resource)
+    expect(forScope).toHaveBeenCalledWith('mcp', resource)
     expect(vi.mocked(mcpTools)).toHaveBeenCalled()
   })
 

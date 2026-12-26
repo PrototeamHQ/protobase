@@ -14,7 +14,7 @@ export type PersonalAccessTokenRow = {
   userId: string
   name: string
   tokenHash: string
-  permissions: string[]
+  scopes: string[]
   role: string
   organizationId?: string | null
   createdAt: Date

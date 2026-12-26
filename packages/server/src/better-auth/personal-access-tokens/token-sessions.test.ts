@@ -24,7 +24,7 @@ const rowFor = async (token: string, row: Partial<PersonalAccessTokenRow> = {}):
   userId: 'u1',
   name: 'Weekly invoices',
   tokenHash: await tokenHash(token),
-  permissions: ['api', 'mcp'],
+  scopes: ['api', 'mcp'],
   role: 'sales',
   createdAt: new Date('2026-07-01T00:00:00Z'),
   ...row,
@@ -36,7 +36,7 @@ describe("a personal access token's session", () => {
   it('is its user with the role it was made with, in the app\'s one tenant, and notes the use', async () => {
     const token = newToken(prefix)
     const store = storeWith(await rowFor(token))
-    expect(await sessionsOf(store.context, 1)(token, now)).toEqual({ session: { user: { id: 'u1', roles: ['sales'] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY }, tenant: 1 }, permissions: ['api', 'mcp'], id: 't1', expiresAt: Number.POSITIVE_INFINITY })
+    expect(await sessionsOf(store.context, 1)(token, now)).toEqual({ session: { user: { id: 'u1', roles: ['sales'] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY }, tenant: 1 }, scopes: ['api', 'mcp'], id: 't1', expiresAt: Number.POSITIVE_INFINITY })
     expect(store.update).toHaveBeenCalledWith({ model: 'personalAccessToken', where: [{ field: 'id', value: 't1' }], update: { lastUsedAt: now } })
   })
 
