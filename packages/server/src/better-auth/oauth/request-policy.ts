@@ -3,7 +3,8 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { mcpScope } from '../mcp/mcp-plugins'
 import { tokenRequestClientId } from '../openid-provider/operator-clients'
-import { allowsGrant, type Client, type ClientPolicies } from './client-policy'
+import { allowsGrant, documentSource, type Client, type ClientPolicies } from './client-policy'
+import { clientBinding } from './client-store'
 
 const invalidRequest = () => new APIError('BAD_REQUEST', { error: 'invalid_request', error_description: 'Ambiguous OAuth request.' })
 
@@ -43,6 +44,12 @@ export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
             const client = await ctx.context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: params.client_id }] })
             const policy = client && resolve(client)
             if (!policy || policy.identity || !allowsGrant(policy, 'authorization_code', params.scope?.split(' ') ?? [], [params.resource])) throw invalidRequest()
+            if (client?.clientDiscoveryId === documentSource && params.client_binding !== clientBinding(client)) {
+              // Revalidate the original redirect and show the current request before accepting any consent.
+              const query = new URLSearchParams(params)
+              query.delete('client_binding')
+              return ctx.json({ redirect: true, url: `${ctx.context.baseURL}/oauth2/authorize?${query}` })
+            }
           }
           if (token && ctx.headers?.get('authorization') && !tokenRequestClientId(body, ctx.headers.get('authorization'))) throw invalidRequest()
           const { resource, scope } = params ?? {}
