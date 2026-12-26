@@ -98,18 +98,21 @@ describe('relayJobs', () => {
     const client = fakeClient()
     const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['u1'] }
     const moves = vi.fn(async () => ({
-      removed: ['u1'], channel: 'people/app',
+      removed: ['u1'], channel: 'people/app', observed: [],
       commands: (async function* () { yield [remove] })(),
     }))
     const jobDb = { transaction: () => ({ execute: (work: (trx: typeof db) => Promise<void>) => work(db) }) }
-    const [send, , , , recheck] = relayJobs({
+    const jobs = relayJobs({
       client, report: vi.fn(), requestBytes,
       sessionEnd: async () => undefined, moves: async () => [], departures: async () => [], settle: async () => {},
       people: { moves, presence: async () => [] },
-    }).jobs
+    })
+    const [organizationSend, , , , send, recheck] = jobs.jobs
+    expect(organizationSend!.name).toBe('relay.send')
+    expect(send!.name).toBe('relay.people-send')
     const enqueue = vi.spyOn(recheck!, 'enqueue').mockResolvedValue(undefined as never)
     const queue = vi.spyOn(send!, 'enqueue').mockResolvedValue(undefined as never)
-    vi.spyOn(send!, 'enqueueMany').mockResolvedValue([])
+    const peopleSends = vi.spyOn(send!, 'enqueueMany').mockResolvedValue([])
     const job = { db: jobDb, job: { id: 'moved' } } as never
     const started = Date.now()
     await send!.options.run({ people: ['u1'] } as never, job)
@@ -124,6 +127,8 @@ describe('relayJobs', () => {
     await send!.options.run({ people: ['u1'], recheck: true } as never, job)
     expect(client.send.mock.calls).toEqual([[remove], [remove]])
     expect(enqueue).toHaveBeenCalledOnce()
+    await jobs.queue(db, [remove])
+    expect(peopleSends).toHaveBeenLastCalledWith(db, [{ payload: { commands: [remove] }, options: { group: 'relay' } }])
   })
 
   it("queues the moves of an organization's members an earlier trigger queued after the sends queued before, and no job without any", async () => {

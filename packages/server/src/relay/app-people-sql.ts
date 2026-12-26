@@ -2,8 +2,11 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { quoteIdent } from '../changes/capture-sql'
 import { jobsSchema } from '../jobs/schema'
-import { membersPerSend, relaySendGroup, relaySendJob } from './organization-members-sql'
+import { membersPerSend, relaySendGroup } from './organization-members-sql'
 import { relaySchema } from './sessions-sql'
+
+/** The ordered queue for sends and access changes in an app's people audience. */
+export const relayPeopleSendJob = 'relay.people-send'
 
 export type AppPeopleTables = {
   accounts: string
@@ -28,7 +31,7 @@ const queue = (affected: string) => `
     from (select distinct ids.id::text as id from (${affected}) ids) people
   ) parts group by part order by part
   loop
-    perform ${jobsSchema}.enqueue('${relaySendJob}', jsonb_build_object('people', batch), group_key => '${relaySendGroup}');
+    perform ${jobsSchema}.enqueue('${relayPeopleSendJob}', jsonb_build_object('people', batch), group_key => '${relaySendGroup}');
   end loop;`
 
 const dollarQuote = (body: string) => {

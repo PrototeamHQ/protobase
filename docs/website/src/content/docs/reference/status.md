@@ -59,7 +59,7 @@ A page reads the statuses again every 15 seconds while it is in view, and when i
 
 While someone is on do not disturb, when a [send](/reference/notifications/#sending)'s job runs, the send pushes to none of their devices, through any sender, built-in or the app's own. A send for the inbox still keeps the notification in their history, so the bell shows it and counts it unread. Nothing of that send is pushed later, when do not disturb ends. The others in the same send are pushed as usual. A send to devices, `{ deviceIds }`, holds the devices of someone on do not disturb too. Busy is a mark only, and holds nothing.
 
-With organizations off, a saved do-not-disturb status applies to built-in alerts while its owner is in the app's people audience.
+People can still see and clear their own saved do-not-disturb status after they leave the audience. It continues to hold back their push notifications until they clear it or it expires.
 
 Your own server code can check stored statuses with `onDoNotDisturb(db, statusNames(options), userIds)` from `@protobase/server`, which answers the set of people whose do-not-disturb status still holds.
 

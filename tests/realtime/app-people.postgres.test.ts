@@ -1,7 +1,10 @@
+import { f, resource } from '@protobase/schema'
+import { Kysely, PostgresDialect, sql } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { resolveNames } from '../../packages/server/src/better-auth/names/resolve-names'
 import { activeAccountIds, appPeople } from '../../packages/server/src/better-auth/organizations/app-people'
 import { keptNames, pinnedOrganization } from '../../packages/server/src/better-auth/organizations/kept-organizations'
+import { clearPeoplePresence, observePeoplePresence } from '../../packages/server/src/relay/app-presence'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Postgres', () => {
@@ -53,5 +56,38 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Pos
     expect(await people.eligible(['a', 'b', 'c', 'd'])).toEqual(['b', 'd'])
     expect(await people.list({}, 'a')).toEqual([])
     expect((await people.list({ ids: ['b', 'd', 'a'] }, 'b')).map(({ id }) => id)).toEqual(['b', 'd'])
+
+    const single = new Kysely({ dialect: new PostgresDialect({ pool: database.pool({ max: 1, connectionTimeoutMillis: 1000 }) }) })
+    const fromStore = appPeople({
+      names, kept, db: () => single,
+      pinned: (db) => pinnedOrganization(db, kept, { default: pin, tenant: pin.id }),
+    })
+    await single.transaction().execute(async (trx) => {
+      await sql`update accounts.people set label = 'Dara in this transaction' where id = 'd'`.execute(trx)
+      expect(await fromStore.list({ ids: ['d'] }, 'b', trx)).toEqual([{ id: 'd', name: 'Dara in this transaction', image: null }])
+    })
+    const separate = await openPostgresDatabase('empty')
+    await separate.db.transaction().execute(async (trx) => {
+      expect((await fromStore.list({ ids: ['d'] }, 'b', trx)).map(({ name }) => name)).toEqual(['Dara in this transaction'])
+    })
+  })
+
+  it('clears only a departing member’s unchanged presence report', async () => {
+    const database = await openPostgresDatabase('empty')
+    await database.exec(`
+      create table presences (user_id text primary key, status text not null, since timestamptz not null);
+      insert into presences values ('returned', 'online', '2020-01-01'), ('left', 'online', '2020-01-01');
+    `)
+    const model = resource('presences').table('presences')
+      .fields({ user_id: f.text(), status: f.text(), since: f.timestamp() }).primaryKey((r) => r.user_id).live().toModel()
+    const presence = { model, user: 'user_id', status: 'status', at: 'since' }
+    const removed = ['returned', 'left']
+    const observed = await observePeoplePresence(database.db, presence, removed)
+    // The later report differs at sub-millisecond precision, which a JavaScript Date would lose.
+    await database.exec("update presences set since = since + interval '1 microsecond' where user_id = 'returned'")
+    const events = await clearPeoplePresence(database.db, presence, { removed, observed, channel: 'people/app' }, 'test')
+    expect(events).toMatchObject([{ channel: 'people/app', payload: { user: 'left', status: 'offline' } }])
+    const { rows } = await sql`select user_id, status from presences order by user_id`.execute(database.db)
+    expect(rows).toEqual([{ user_id: 'left', status: 'offline' }, { user_id: 'returned', status: 'online' }])
   })
 })

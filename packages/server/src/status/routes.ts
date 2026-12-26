@@ -1,5 +1,8 @@
 import { Hono } from 'hono'
 import type { Db } from '@protobase/query'
+import type { Locale } from '@protobase/schema/internal'
+import { messages } from '../locale/messages'
+import { requestLocale } from '../locale/request-locale'
 import { badRequest, forbidden } from '../problem'
 import { ownSignInUser } from '../notifications/caller'
 import { jsonBody, jsonOnly, limitedBody } from '../notifications/history-request'
@@ -9,6 +12,7 @@ import { clearStatus, ownStatus, setStatus, statusPageSize, visibleStatuses, typ
 
 // Each answer is one person's view at a path that is the same for everyone: no cache may keep it.
 const noStore = { 'Cache-Control': 'no-store' }
+const text = messages('status')
 
 // A visitor, or an outside app acting for the user, sees no one's status.
 const viewerOf = (session: Session) => (session.anonymous || session.client ? undefined : String(session.user.id))
@@ -19,13 +23,13 @@ const viewerOf = (session: Session) => (session.anonymous || session.client ? un
  * the caller, or the app's people with organizations off. The session names whose status to set. Only someone signed
  * in as themselves sets theirs (see `ownSignInUser`).
  */
-export const statusRoutes = (db: Db, tables: StatusTables) => {
+export const statusRoutes = (db: Db, tables: StatusTables, locale?: Locale) => {
   const app = new Hono<AdminEnv>()
   const canSee = (user: string) => 'people' in tables ? tables.people.has(user) : Promise.resolve(true)
 
   app.get('/', async (c) => {
     const viewer = viewerOf(c.get('session'))
-    const status = viewer === undefined || !(await canSee(viewer)) ? undefined : await ownStatus(db, tables, viewer)
+    const status = viewer === undefined ? undefined : await ownStatus(db, tables, viewer)
     return c.json({ status: status ?? null }, 200, noStore)
   })
 
@@ -33,7 +37,7 @@ export const statusRoutes = (db: Db, tables: StatusTables) => {
     const userId = ownSignInUser(c.get('session'), 'set their status')
     const input = statusInput(await jsonBody(c))
     if ((input.availability !== 'automatic' || input.text !== null) && !(await canSee(userId))) {
-      throw forbidden('not-in-people-audience', 'Your account cannot set a status')
+      throw forbidden('not-in-people-audience', text(requestLocale(locale, c.req.raw))('setDenied'))
     }
     await setStatus(db, tables, userId, input)
     return c.json({ status: (await ownStatus(db, tables, userId)) ?? null }, 200, noStore)

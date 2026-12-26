@@ -18,14 +18,14 @@ const audiencePageSize = 250
 /** An app-wide audience and the record channels that opt in to reaching it. */
 export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' | 'eligible' | 'has' | 'list'>, models: RelayModels, app: string, db: Db) => {
   const resources = organizationResources(models)
-  const scope = async () => {
-    const tenant = await people.scope()
+  const scope = async (caller?: Db) => {
+    const tenant = await people.scope(caller)
     return { tenant, group: tenant === undefined ? app : String(tenant) }
   }
 
   // A tenant-bearing resource only contributes channels of this app's tenant when organizations are off.
   const scopedChannels = async (tx: Db, channels: readonly string[]) => {
-    const { tenant } = await scope()
+    const { tenant } = await scope(tx)
     const keys = new Map<string, string[]>()
     const allowed = new Set<string>()
     for (const channel of channels) {
@@ -62,10 +62,10 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
 
   /** Reconcile an ordered access change against the same channels a sign-in ticket would grant today. */
   const reconcile = async (tx: Db, users: readonly string[], id: string) => {
-    const current = new Set(await people.eligible(users))
+    const current = new Set(await people.eligible(users, tx))
     const added = users.filter((user) => current.has(user))
     const removed = users.filter((user) => !current.has(user))
-    const { tenant, group } = await scope()
+    const { tenant, group } = await scope(tx)
     const explicit = await explicitChannels(tx, users)
     const batches = (kind: 'add' | 'remove', channel: string, ids: readonly string[]) =>
       usersInGroups(ids).flatMap((users, batch) => {
@@ -111,7 +111,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
     },
     reconcile,
     presence: async (tx: Db, ids: readonly string[]): Promise<PresenceAudience> => {
-      const { group } = await scope()
+      const { group } = await scope(tx)
       const present = await people.eligible(ids, tx)
       return { coMembers: new Map(), organizations: new Map(present.map((id) => [id, [group]])) }
     },
@@ -120,7 +120,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
     moveListed: async (tx: Db, change: ResourceChange, queue: (tx: Db, commands: readonly RelayCommand[]) => Promise<void>) => {
       const listed = models.channels.get(change.resource)?.listed
       if (!listed) return false
-      const { tenant, group } = await scope()
+      const { tenant, group } = await scope(tx)
       const own = (row: ResourceChange['before']) => {
         if (!row || listed.tenant === undefined) return row
         const held = row[listed.tenant]
@@ -146,7 +146,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
       const narrowed = { ...change, before, after } as ResourceChange
       let cursor: string | undefined
       for (;;) {
-        const page = await people.list({ ...(cursor !== undefined && { after: cursor }), limit: audiencePageSize })
+        const page = await people.list({ ...(cursor !== undefined && { after: cursor }), limit: audiencePageSize }, undefined, tx)
         if (page.length === 0) break
         const ids = new Set(page.map(({ id }) => id))
         const audience = new Map([[group, [...ids]]])

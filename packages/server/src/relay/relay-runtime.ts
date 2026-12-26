@@ -30,7 +30,7 @@ import { publicChannels } from './public-channels'
 import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { appSessionEnd } from './session-end'
 import { appRelayAudience } from './app-audience'
-import { clearPeoplePresence } from './app-presence'
+import { clearPeoplePresence, observePeoplePresence } from './app-presence'
 import { ticketRoutes } from './ticket-route'
 
 /**
@@ -53,7 +53,11 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const jobs = relayJobs({
     client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle,
     ...(audience && { people: {
-      moves: async (db, ids, id) => await audience.available() ? audience.reconcile(db, ids, id) : undefined,
+      moves: async (db, ids, id) => {
+        if (!(await audience.available(db))) return
+        const observed = models.presence ? await observePeoplePresence(db, models.presence, ids) : []
+        return { observed, ...await audience.reconcile(db, ids, id) }
+      },
       presence: async (db, move, id) => models.presence ? clearPeoplePresence(db, models.presence, move, id) : [],
     } }),
     requestBytes: options.requestBytes ?? defaultRequestBytes,
@@ -67,7 +71,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     const reached = await organizationAudience(trx, models, organizations, batch)
     const left = organizations ? await departuresOf(trx, organizationsNoticed(models, batch)) : new Map<string, string[]>()
     const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, batch))
-    if (await audience?.available() && audience) {
+    if (await audience?.available(trx) && audience) {
       const pending: RelayCommand[] = []
       const flush = async (commands: readonly RelayCommand[]) => {
         if (commands.length === 0) return
@@ -123,12 +127,12 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
 
   // Tells these people's pages on `people` that their access or rings changed, through the relay's ordered sends.
   const tellPeople = async (db: Db, userIds: readonly string[], event: PeopleEvent) =>
-    jobs.queue(db, peopleCommands(crypto.randomUUID(), event === peopleEvents.rings && audience && await audience.available() ? await audience.eligible(userIds, db) : userIds, event))
+    jobs.queue(db, peopleCommands(crypto.randomUUID(), event === peopleEvents.rings && audience && await audience.available(db) ? await audience.eligible(userIds, db) : userIds, event))
 
   // Tells the pages on a record's channel its calls changed, through the relay's ordered sends, for a record of `resources`.
   const announceCalls = { resources: new Set(callResources), announce: async (db: Db, record: { resource: string; key: string }) => {
     const commands = callsCommands(models, crypto.randomUUID(), record)
-    const allowed = audience && await audience.available() ? await audience.scopedChannels(db, commands.map(({ channel }) => channel)) : undefined
+    const allowed = audience && await audience.available(db) ? await audience.scopedChannels(db, commands.map(({ channel }) => channel)) : undefined
     await jobs.queue(db, allowed ? commands.filter(({ channel }) => allowed.has(channel)) : commands)
   } }
 

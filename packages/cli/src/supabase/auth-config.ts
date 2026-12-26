@@ -29,7 +29,7 @@ export const supabaseUsersView = {
     ...supabaseUsers.users,
     keyTable: { schema: 'auth', table: 'users' },
     accessChanges: [
-      { schema: 'auth', table: 'users', columns: ['banned_until', 'deleted_at'] },
+      { schema: 'auth', table: 'users', columns: ['banned_until', 'deleted_at', 'email', 'is_anonymous'] },
       { schema: sharedUsersSchema, table: 'user_extra', columns: ['app_role', 'banned', 'ban_expires'] },
     ],
   },

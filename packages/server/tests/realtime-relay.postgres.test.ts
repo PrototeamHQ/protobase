@@ -31,7 +31,7 @@ import { realtimeBinary } from '../../../test-support/realtime-binary'
 // The app's side of the realtime relay against a real relay process and real Postgres: tickets, change notices to a
 // conversation's members, membership that follows the members table, open channels of public records only, and a
 // sign-out closing that session's sockets, and presence the relay reports, kept in the app's own resource, raising its
-// events and published to those who share a conversation, client events the config declares on a channel resource, a
+// events that reach the app's people audience, client events the config declares on a channel resource, a
 // person added to a conversation told alone which one, so their socket joins it, and a conversation's calls published
 // on its channel.
 // The relay is the Protobase Realtime release protobase dev runs (test-support/realtime-binary.ts).

@@ -1,4 +1,5 @@
 import { APIError } from 'better-auth/api'
+import type { Db } from '@protobase/query'
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
 import { admin, emailOTP, genericOAuth, jwt, signJWT, type JwtOptions } from 'better-auth/plugins'
 import { adminAc, userAc } from 'better-auth/plugins/admin/access'
@@ -55,7 +56,7 @@ import { mcpScope, mcpUnusedPaths, resolveMcp, type McpAuthOptions, type Resolve
 import { lastOrganizationField, sessionOrganizationHooks } from './organizations/session-organization'
 import { resolvePersonalAccessTokens, type PersonalAccessTokensOptions } from './personal-access-tokens/options'
 import { personalAccessTokenPaths, personalAccessTokensPlugin } from './personal-access-tokens/token-plugin'
-import { keptNamesOf, pinOnce, type OrganizationsOff, type PinRead } from './organizations/kept-organizations'
+import { keptNamesOf, pinnedOrganization, type OrganizationsOff, type PinRead } from './organizations/kept-organizations'
 import { pinnedMembershipPlugin } from './organizations/pinned-membership'
 import { activeAccountIds, appPeople, type AppPeople } from './organizations/app-people'
 import { peopleRoles } from './organizations/people-options'
@@ -426,7 +427,7 @@ type Resolved = {
   names?: ResolvedNames
   /**
    * While organizations are off, maybe after being on: the store's names with them on (`keptNamesOf`), and the
-   * organization pinned, read from the store (`pinOnce`).
+   * organization pinned, read from the store.
    */
   pinned?: { kept: ResolvedNames; pin: PinRead }
   /** The origins besides `baseURL`, from `resolveOrigins`. */
@@ -851,10 +852,20 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const names = optionsNames(options)
   // Every app the config serves passes `organizationsOff` (`appAuthOptions`); `createAuth` itself is internal, and its
   // callers without the option, such as tests over a store with every module's tables, keep organizations out of sign-in.
-  const kept = options.organizationsOff && !options.organizations ? keptNamesOf(names) : undefined
-  const pin = kept && pinOnce(plainStoreDb({ options }), kept, options.organizationsOff!)
+  const off = options.organizationsOff
+  const kept = off && !options.organizations ? keptNamesOf(names) : undefined
   let peopleDb: ReturnType<typeof plainStoreDb> | undefined
-  const accounts = { names, uuidIds: options.generateUserId === 'uuid', db: () => (peopleDb ??= plainStoreDb({ options })) }
+  const store = () => (peopleDb ??= plainStoreDb({ options }))
+  let readPin: ReturnType<PinRead> | undefined
+  const pin = kept && off && ((db: Db = store()) => {
+    // The pinned organization changes at migration time. A cold read can use the current auth transaction.
+    readPin ??= pinnedOrganization(db, kept, off).catch((error: unknown) => {
+      readPin = undefined
+      throw error
+    })
+    return readPin
+  })
+  const accounts = { names, uuidIds: options.generateUserId === 'uuid', db: store }
   const couldPin = pin && options.organizationsOff?.default
   const people = !organizations && (directoryRoles || couldPin) ? appPeople({
     ...accounts, roles: directoryRoles, kept, pinned: pin, tenant: options.organizationsOff?.tenant,
@@ -899,7 +910,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     organizations,
     /**
      * The organization everyone works in while organizations are off after being on, `undefined` while they are on or
-     * were never on; read from the store once (`pinOnce`), and refused with a tenant other than its id, which the
+     * were never on. Read from the store once and refused with a tenant other than its id, which the
      * server's startup checks ask first.
      */
     pinnedOrganization: pin ?? (async () => undefined),

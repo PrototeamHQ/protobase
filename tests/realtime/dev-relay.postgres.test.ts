@@ -193,6 +193,27 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
     await vi.waitFor(() => expect(frames.find((frame) => frame[1] === ref && frame[3] === 'phx_reply')?.[4]).toMatchObject({ status }))
   }
 
+  const post = async (headers: Awaited<ReturnType<typeof signIn>>, room: number, body: string) => {
+    const response = await fetch(`${base}/api/v1/posts`, { method: 'POST', headers, body: JSON.stringify({ room_id: room, body }) })
+    expect(response.status).toBe(201)
+    const { id } = (await response.json()) as { id: number }
+    return String(id)
+  }
+  const heard = (client: Awaited<ReturnType<typeof connect>>, key: string) =>
+    client.frames.some(([, , , event, payload]) => event === 'change' && payload.resource === 'posts' && payload.key === key)
+  const hears = (client: Awaited<ReturnType<typeof connect>>, key: string) =>
+    vi.waitFor(() => expect(heard(client, key)).toBe(true), { timeout: 20_000, interval: 100 })
+
+  const waitForGrants = async (client: Awaited<ReturnType<typeof connect>>, channels: readonly string[]) => {
+    const missing = new Set(channels)
+    for await (const [data] of on(client.socket, 'message', { close: ['close'] })) {
+      const [join, ref, topic, event, payload] = JSON.parse(String(data))
+      if (join === null && ref === null && topic === 'people' && event === 'joined') missing.delete(payload.channel)
+      if (missing.size === 0) return
+    }
+    throw new Error(`The socket closed before it heard joined for ${[...missing].join(', ')}`)
+  }
+
   it("delivers the change notice of a member's message to their socket on the relay", async () => {
     const signedHeaders = await signedInAs('dev@example.com')
     const { socket, frames } = await connect(signedHeaders)
@@ -251,6 +272,40 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
     expect(await sql`select id from jobs.job where name = 'relay.people-recheck'`.execute(database.db)).toMatchObject({ rows: [] })
   })
 
+  if (shared) {
+    it('withdraws relay access when a connected account disappears from the shared user view', async () => {
+      const staffHeaders = await signedInAs('dev@example.com')
+      const staff = await connect(staffHeaders)
+      const email = 'second@example.com'
+      const client = await connect(await signedInAs(email))
+      const { rows: accounts } = await sql<{ id: string }>`select id from auth.users where email = ${email}`.execute(database.db)
+      const id = accounts[0]!.id
+      await joinTopic(staff, 'rooms/1', 'joined', 'ok')
+      await joinTopic(client, 'people', 'control', 'ok')
+      await joinTopic(client, 'rooms/1', 'joined', 'ok')
+      for (const column of ['email', 'is_anonymous'] as const) {
+        const change = (value: string | boolean | null) => sql`update auth.users set ${sql.id(column)} = ${value} where id = ${id}`.execute(database.db)
+        const before = client.frames.length
+        await change(column === 'email' ? null : true)
+        try {
+          const reply = await post(staffHeaders, 1, `After changing ${column}`)
+          await hears(staff, reply)
+          await vi.waitFor(() => {
+            expect(client.frames.slice(before).some(([, , topic, event]) => topic === 'rooms/1' && event === 'phx_close')).toBe(true)
+          }, { timeout: 15_000, interval: 100 })
+          expect(heard(client, reply)).toBe(false)
+          expect(client.socket.readyState).toBe(npmWs.WebSocket.OPEN)
+          const sessions = auth.names.table('session')
+          const { rows } = await sql`select id from ${sessions} where ${sessions.columns.user_id} = ${id}`.execute(database.db)
+          expect(rows).toHaveLength(1)
+        } finally {
+          await Promise.all([waitForGrants(client, ['rooms/1']), change(column === 'email' ? email : false)])
+        }
+        await joinTopic(client, 'rooms/1', `restored:${column}`, 'ok')
+      }
+    })
+  }
+
   it('updates chat and presence access on the same socket after a ban or role change', async () => {
     const firstHeaders = await signedInAs('dev@example.com')
     const secondHeaders = await signedInAs('second@example.com')
@@ -276,17 +331,6 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
     await Promise.all([join(first, 1, 'ok'), join(second, 1, 'ok'), join(thirdSocket, 1, 'ok')])
     await Promise.all([join(first, 2, 'ok'), join(second, 2, 'ok'), join(thirdSocket, 2, 'error')])
     await Promise.all([join(first, 3, 'ok'), join(thirdSocket, 3, 'error')])
-
-    const post = async (headers: typeof firstHeaders, room: number, body: string) => {
-      const response = await fetch(`${base}/api/v1/posts`, { method: 'POST', headers, body: JSON.stringify({ room_id: room, body }) })
-      expect(response.status).toBe(201)
-      const { id } = (await response.json()) as { id: number }
-      return String(id)
-    }
-    const heard = (client: Awaited<ReturnType<typeof connect>>, key: string) =>
-      client.frames.some(([, , , event, payload]) => event === 'change' && payload.resource === 'posts' && payload.key === key)
-    const hears = (client: Awaited<ReturnType<typeof connect>>, key: string) =>
-      vi.waitFor(() => expect(heard(client, key)).toBe(true), { timeout: 20_000, interval: 100 })
 
     await hears(second, await post(firstHeaders, 1, 'Hello everyone'))
     const direct = await post(secondHeaders, 2, 'Hello to you')
@@ -332,27 +376,36 @@ describe.skipIf(!(await postgresTemplateReady('auth') && await postgresTemplateR
     await joinTopic(second, 'rooms/1', 'removed', 'error')
     expect(second.socket.readyState).toBe(npmWs.WebSocket.OPEN)
     const freshHeaders = await tokenHeaders(secondHeaders)
-    const notify = await fetch(`${base}/api/functions/notify`, { method: 'POST', headers: freshHeaders, body: '{}' })
-    expect(notify.status).toBe(204)
+    const own = await fetch(`${base}/api/status`, { headers: freshHeaders })
+    expect(await own.json()).toMatchObject({ status: { userId: secondUser, availability: 'do_not_disturb' } })
+    const others = await fetch(`${base}/api/status/people?${new URLSearchParams({ id: secondUser })}`, { headers: firstHeaders })
+    expect(await others.json()).toEqual({ statuses: [] })
+    const denied = await fetch(`${base}/api/status`, { method: 'PUT', headers: { ...freshHeaders, 'accept-language': 'nl' }, body: JSON.stringify({ availability: 'busy', text: null, clearsAt: null }) })
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toMatchObject({ detail: 'Je account kan geen status instellen.' })
+    const notify = async () => {
+      const response = await fetch(`${base}/api/functions/notify`, { method: 'POST', headers: freshHeaders, body: '{}' })
+      expect(response.status).toBe(204)
+    }
+    const prior = (await sql<{ id: string }>`select id from jobs.job where name = 'notifications.send'`.execute(database.db)).rows.map(({ id }) => id)
+    await notify()
     await vi.waitFor(async () => {
-      expect(await readFile(path.join(projectDir, 'test-push-deliveries'), 'utf8')).toBe('second-phone\n')
+      const job = await sql`select state from jobs.job where name = 'notifications.send' and not (id = any(${prior}))`.execute(database.db)
+      expect(job.rows).toEqual([{ state: 'completed' }])
     }, { timeout: 15_000, interval: 100 })
+    const deliveries = path.join(projectDir, 'test-push-deliveries')
+    await expect(readFile(deliveries, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
     const cleared = await fetch(`${base}/api/status`, { method: 'DELETE', headers: freshHeaders })
     expect(cleared.status).toBe(204)
+    await notify()
+    await vi.waitFor(async () => {
+      expect(await readFile(deliveries, 'utf8')).toBe('second-phone\n')
+    }, { timeout: 15_000, interval: 100 })
 
     // The existing control channel announces the newly available topics. The same socket can join them again.
     first.frames.splice(0)
     const granted = ['rooms/1', 'rooms/2', 'people/chat']
-    const waitForGrants = async () => {
-      const missing = new Set(granted)
-      for await (const [data] of on(second.socket, 'message', { close: ['close'] })) {
-        const [join, ref, topic, event, payload] = JSON.parse(String(data))
-        if (join === null && ref === null && topic === 'people' && event === 'joined') missing.delete(payload.channel)
-        if (missing.size === 0) return
-      }
-      throw new Error(`The socket closed before it heard joined for ${[...missing].join(', ')}`)
-    }
-    await Promise.all([waitForGrants(), setUserRole(auth, { email: 'second@example.com', role: 'admin' })])
+    await Promise.all([waitForGrants(second, granted), setUserRole(auth, { email: 'second@example.com', role: 'admin' })])
     for (const channel of granted) {
       await joinTopic(second, channel, `granted:${channel}`, 'ok')
     }

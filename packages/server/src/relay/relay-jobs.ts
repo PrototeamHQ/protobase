@@ -6,11 +6,14 @@ import type { MemberPair } from './organization-moves'
 import { RelayRefusal, type RelayClient, type RelayCommand } from './relay-commands'
 import { closeSessionsJob } from './sessions-sql'
 import type { Departure } from './departures-sql'
+import type { ObservedPresence } from './app-presence'
+import { relayPeopleSendJob } from './app-people-sql'
 import { ticketSeconds } from './ticket'
 
 type PeopleMove = {
   removed: readonly string[]
   channel: string
+  observed: readonly ObservedPresence[]
   commands: AsyncIterable<RelayCommand[]>
 }
 type RelayJobsInput = {
@@ -36,8 +39,10 @@ type RelayJobsInput = {
 
 /** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
 type PeoplePayload = { people: string[]; recheck?: true }
-type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] } | PeoplePayload
+type Commands = { commands: RelayCommand[] }
+type SendPayload = Commands | { members: MemberPair[] }
 const peopleRecheckJob = 'relay.people-recheck'
+const orderedSend = { ordered: true, maxAttempts: 1_000_000, retryDelay: '1 second', maxRetryDelay: '1 minute', timeout: '5 minutes' } as const
 
 /**
  * The relay's jobs:
@@ -52,6 +57,7 @@ const peopleRecheckJob = 'relay.people-recheck'
  *   where it is queued or read, since the relay would refuse it on every try. Once the relay took a move's commands,
  *   the departures it read before reading who is in each organization are settled; one recorded after that read stays
  *   for its own move.
+ * - `relay.people-send`, an app audience's sends and access changes, ordered together on the same queue.
  * - `relay.close-sessions`, which the delete of sign-in sessions queues: it closes their sockets.
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
@@ -76,28 +82,9 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
   })
 
   const send = defineJob<SendPayload>({
+    ...orderedSend,
     name: relaySendJob,
-    ordered: true,
-    maxAttempts: 1_000_000,
-    retryDelay: '1 second',
-    maxRetryDelay: '1 minute',
-    timeout: '5 minutes',
     run: async (payload, { db, job }): Promise<void> => {
-      if ('people' in payload) {
-        if (!people) return
-        const move = await people.moves(db, payload.people, job.id)
-        if (!move) return
-        for await (const commands of move.commands) {
-          for (const command of bounded(commands).flat()) await sendCommand(command)
-        }
-        await db.transaction().execute(async (trx) => {
-          await queue(trx, await people.presence(trx, move, job.id))
-          if (!payload.recheck) await peopleRecheck.enqueue(trx, { people: payload.people }, {
-            key: job.id, runAt: new Date(Date.now() + (ticketSeconds + 1) * 1000),
-          })
-        })
-        return
-      }
       const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
       for (const command of commands) await sendCommand(command)
@@ -105,11 +92,33 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     },
   })
 
+  const peopleSend = people && defineJob<PeoplePayload | Commands>({
+    ...orderedSend,
+    name: relayPeopleSendJob,
+    run: async (payload, { db, job }) => {
+      if ('commands' in payload) {
+        for (const command of payload.commands) await sendCommand(command)
+        return
+      }
+      const move = await people.moves(db, payload.people, job.id)
+      if (!move) return
+      for await (const commands of move.commands) {
+        for (const command of bounded(commands).flat()) await sendCommand(command)
+      }
+      await db.transaction().execute(async (trx) => {
+        await queue(trx, await people.presence(trx, move, job.id))
+        if (!payload.recheck) await peopleRecheck.enqueue(trx, { people: payload.people }, {
+          key: job.id, runAt: new Date(Date.now() + (ticketSeconds + 1) * 1000),
+        })
+      })
+    },
+  })
+
   const peopleRecheck = defineJob<{ people: string[] }>({
     name: peopleRecheckJob,
     retryDelay: '5 seconds',
     run: async ({ people }, { db }) => {
-      await send.enqueue(db, { people, recheck: true }, { group: relaySendGroup })
+      await peopleSend?.enqueue(db, { people, recheck: true }, { group: relaySendGroup })
     },
   })
 
@@ -136,7 +145,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
 
   // A dispatch's commands, in its transaction; nothing when it has none.
   const queue = async (db: Db, commands: readonly RelayCommand[]): Promise<void> => {
-    await send.enqueueMany(db, bounded(commands).map((batch) => ({ payload: { commands: batch }, options: { group: relaySendGroup } })))
+    await (peopleSend ?? send).enqueueMany(db, bounded(commands).map((batch) => ({ payload: { commands: batch }, options: { group: relaySendGroup } })))
   }
 
   const organizationMembers = defineJob<{ members: MemberPair[] }>({
@@ -148,7 +157,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
   })
 
   return {
-    jobs: [send, closeSessions, sessionExpiry, organizationMembers, ...(people ? [peopleRecheck] : [])],
+    jobs: [send, closeSessions, sessionExpiry, organizationMembers, ...(peopleSend ? [peopleSend, peopleRecheck] : [])],
     /** Queues a dispatch's commands, in its transaction; nothing when it has none. */
     queue,
     /** Queues the close of the session's sockets at its expiry, once for each session. */
@@ -166,6 +175,9 @@ export type RelayJobs = ReturnType<typeof relayJobs>
 export const idleRelayJobs = (people = false) => [
   defineJob<{ sessions: string[] }>({ name: closeSessionsJob, run: async () => {} }),
   defineJob<SendPayload>({ name: relaySendJob, ordered: true, run: async () => {} }),
-  ...(people ? [defineJob<{ people: string[] }>({ name: peopleRecheckJob, run: async () => {} })] : []),
+  ...(people ? [
+    defineJob<PeoplePayload | Commands>({ name: relayPeopleSendJob, ordered: true, run: async () => {} }),
+    defineJob<{ people: string[] }>({ name: peopleRecheckJob, run: async () => {} }),
+  ] : []),
   defineJob<{ members: MemberPair[] }>({ name: organizationMembersJob, run: async () => {} }),
 ]

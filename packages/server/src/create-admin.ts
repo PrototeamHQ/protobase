@@ -486,8 +486,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     acceptsId: appPeople?.acceptsId ?? ((id: string) => mayBeId(auth.options, id)),
     ...(appPeople ? { people: appPeople } : { members: auth.names.table('member') }),
   }
-  const muted = statusTables && (async (db: Db, ids: readonly string[]) =>
-    onDoNotDisturb(db, statusTables.statuses, appPeople ? await appPeople.eligible(ids) : ids))
+  const muted = statusTables && ((db: Db, ids: readonly string[]) => onDoNotDisturb(db, statusTables.statuses, ids))
   const pushKey = webPushKey(senders)
   const locale = localeSetting(options.locale)
   configureTemplates({ ...(locale && { locale }) })
@@ -722,7 +721,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (relay && supabaseCaller) app.route(relayJoinPath, relay.supabaseJoin(supabaseCaller))
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
-  if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables))))
+  if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables, locale))))
   // When the caller's own sign-in last proved a passkey or a second step, which a page's StepUp asks for
   if (auth) app.route(strongSignInPath(systemPath), guarded((routes) => void routes.route('/', strongSignInRoutes())))
   // People's consent choices: kept in the app's own records, or read from the platform's consent provider

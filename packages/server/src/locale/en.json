@@ -91,6 +91,9 @@
   "better-auth/people": {
     "denied": "Your account cannot see the people directory."
   },
+  "status": {
+    "setDenied": "Your account cannot set a status."
+  },
   "better-auth/connections": {
     "CONNECTION_NOT_FOUND": "You have no connected account with this id.",
     "FAILED_TO_UNLINK_LAST_ACCOUNT": "This is your only way to sign in: add another before you disconnect it.",
