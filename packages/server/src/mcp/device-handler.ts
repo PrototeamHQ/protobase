@@ -23,13 +23,16 @@ type Input = {
 export const deviceHandler = ({ auth, authenticate, server, tools, used }: Input) => {
   const { resource, devices } = auth.mcp!
   const endpoint = resource + '/device'
+  const address = new URL(endpoint)
   const invalid = () => unauthorized('Expected a fresh MCP device proof for this request')
   const tenant = authenticate.deviceTenant
   if (!devices || !tenant) throw new Error('MCP devices need the app authenticator and device settings')
   return async (request: Request) => {
     const header = request.headers.get('authorization')
     const host = request.headers.get('host')
-    if (request.url !== endpoint || (host && host !== new URL(endpoint).host) || !header?.startsWith('Device ')) throw invalid()
+    // A proxy can terminate TLS. Only the configured HTTPS address is a valid proof audience.
+    const incoming = new URL(request.url)
+    if (incoming.host !== address.host || (host && host !== address.host) || incoming.pathname !== address.pathname || /[?#]/.test(request.url) || !header?.startsWith('Device ')) throw invalid()
     const parsed = deviceRequest.safeParse(await request.json().catch(() => null))
     if (!parsed.success || !devices.providers.includes(parsed.data.provider)) throw invalid()
     const input = parsed.data

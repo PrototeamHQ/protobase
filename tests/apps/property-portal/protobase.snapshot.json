@@ -2,9 +2,9 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "id": "ab105d1c-a41d-4c47-ac8d-4f98987955c9"
+    "id": "519bd495-eb2c-49da-8550-b3ea5a68bb71"
   },
-  "modelHash": "a755b8c79646534a5bcaa80448ee44dd205515898dc549603a034c5ca5934f78",
+  "modelHash": "5314e1caee38c5d75e0f5accfeecd04ae88e0e23e00c21f06e08683933ab7baf",
   "model": {
     "auth": {
       "schema": "auth",
@@ -137,7 +137,8 @@
               "scope": "global",
               "columns": {
                 "rev": "rev",
-                "security": "security"
+                "security": "security",
+                "access_rev": "access_rev"
               },
               "indexes": {}
             },
@@ -366,6 +367,7 @@
       "auth.staff_sign_in_session_id_idx",
       "auth.staff_sign_in_started_at_idx",
       "auth.token_revision",
+      "auth.token_revision.access_rev",
       "auth.token_revision.id",
       "auth.token_revision.rev",
       "auth.token_revision.security",

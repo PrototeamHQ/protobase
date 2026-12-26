@@ -67,11 +67,11 @@ const apps = async (options: Partial<CreateAuthOptions> = {}, writes = false) =>
   const authenticate = betterAuthAuthenticator({ auth })
   const notes = resource('notes').table('notes').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id)
   const hidden = resource('hidden').table('hidden').fields({ id: f.integer().readOnly() }).primaryKey((r) => r.id)
-  const roles = defineRoles<'notes' | 'hidden'>({ reader: ['notes.read', 'notes.create'] })
+  const roles = defineRoles<'notes' | 'hidden'>({ admin: ['hidden.read'], reader: ['notes.read', 'notes.create'] })
   await store.exec("create table notes (id serial primary key, title text not null); insert into notes(title) values ('Readable'); create table hidden(id integer primary key)")
   const app = createAdmin({ db: store.db, auth, authenticate, resources: [notes, hidden], options: { roles, mcp: { writes, tools: [change] } } })
-  const post = (body: unknown, token: string, url = target.endpoint) => app.request(url, {
-    method: 'POST', headers: { authorization: 'Device ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  const post = (body: unknown, token: string, url = target.endpoint, host = new URL(url).host) => app.request(url, {
+    method: 'POST', headers: { host, authorization: 'Device ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body),
   })
   const send = async (body: DeviceRequest, changes?: Partial<DeviceConnection>) => post(body, await sign(body, changes))
   const request = (path: string, cookie: string, body?: unknown, challenge?: string) => app.request(origin + '/api/auth' + path, {
@@ -159,7 +159,10 @@ describe.skipIf(!ready)('a provider and an app on separate databases', () => {
     expect(claims.exp! - claims.iat!).toBe(60)
     expect(claims.sid).toBe(await sessionSid(origin, connection.sessionId))
     expect(claims.sub).not.toBe(connection.userId)
-    expect((await post(enroll, proof)).status).toBe(200)
+    const behindProxy = target.endpoint.replace('https:', 'http:')
+    expect((await post(enroll, proof, behindProxy, 'app.example.com:8443')).status).toBe(401)
+    expect((await post(enroll, proof, behindProxy.replace('app.', 'other.'))).status).toBe(401)
+    expect((await post(enroll, proof, behindProxy, 'app.example.com')).status).toBe(200)
     const token = await sign(read)
     expect(decodeJwt(token)).not.toHaveProperty('email')
     expect(decodeJwt(token).tool).toBe(read.tool)
@@ -190,10 +193,10 @@ describe.skipIf(!ready)('a provider and an app on separate databases', () => {
     expect((await send(enroll, { connectionId: 'new-connection' })).status).toBe(202)
   })
 
-  it('ends access on a ban, role, address or credential change, even after restoration', async () => {
+  it('ends access on a ban, address or credential change, even after restoration', async () => {
     const { store, send, auth, local } = await apps()
     for (const [field, changed, restored] of [
-      ['banned', 'true', 'false'], ['role', "'admin'", "'reader'"], ['email', "'new@example.com'", "'reader@example.com'"], ['email_verified', 'false', 'true'],
+      ['banned', 'true', 'false'], ['email', "'new@example.com'", "'reader@example.com'"], ['email_verified', 'false', 'true'],
     ]) {
       const connection = { connectionId: field }
       expect((await send(enroll, connection)).status).toBe(200)
@@ -234,10 +237,71 @@ describe.skipIf(!ready)('a provider and an app on separate databases', () => {
     await store.exec('update mcp_device set challenge_expires_at = now()')
     expect((await request('/two-factor/verify-totp', signed, factor, challenge)).status).toBe(403)
     expect((await send({ provider, operation: 'complete', challenge })).status).toBe(403)
-    expect((await send(read)).status).toBe(403)
+    const retry = await send(read)
+    expect(retry.status).toBe(202)
+    const { challenge: renewed } = await retry.json()
+    expect(renewed).not.toBe(challenge)
+    expect((await request('/two-factor/verify-totp', signed, factor, renewed)).status).toBe(200)
+    expect((await send({ provider, operation: 'complete', challenge })).status).toBe(403)
+    expect((await send({ provider, operation: 'complete', challenge: renewed })).status).toBe(200)
   })
 
-  it('pins a single membership and drops its authority on removal and re-invitation', async () => {
+  it('requires a new second step on a role change even if the previous role is restored', async () => {
+    const { store, setup, browser, send, request } = await apps()
+    const { signed, factor } = await setup(await browser())
+    const { challenge: original } = await (await send(enroll)).json()
+    expect((await request('/two-factor/verify-totp', signed, factor, original)).status).toBe(200)
+    expect((await send({ provider, operation: 'complete', challenge: original })).status).toBe(200)
+    await store.exec(`update "user" set role = 'admin' where email = 'reader@example.com'`)
+    await store.exec(`update "user" set role = 'reader' where email = 'reader@example.com'`)
+    const changed = await send(read)
+    expect(changed.status).toBe(202)
+    const { challenge: next } = await changed.json()
+    expect(next).not.toBe(original)
+    expect((await send({ provider, operation: 'complete', challenge: next })).status).toBe(403)
+    expect((await request('/two-factor/verify-totp', signed, factor, next)).status).toBe(200)
+    expect((await send({ provider, operation: 'complete', challenge: next })).status).toBe(200)
+  })
+
+  it('renews an expired enrollment and can finish without a second step once the app no longer requires setup', async () => {
+    const { store, send } = await apps({ signInPolicy: { twoFactor: 'required' } })
+    const { challenge } = await (await send(enroll)).json()
+    await store.exec('update mcp_device set challenge_expires_at = now()')
+    const retry = await send(list)
+    expect(retry.status).toBe(202)
+    const { challenge: next } = await retry.json()
+    expect(next).not.toBe(challenge)
+    const complete = { provider, operation: 'complete', challenge: next } as const
+    expect((await send(complete)).status).toBe(403)
+    await store.exec(`insert into sign_in_policy(id, password, email_code, passkey, two_factor, staff_access, platform_sign_in, created_at)
+      values ('policy', 'allowed', 'allowed', 'allowed', 'allowed', 'allowed', 'allowed', now())`)
+    expect((await send({ ...complete, challenge })).status).toBe(403)
+    expect((await send(complete)).status).toBe(200)
+    expect((await send(read)).status).toBe(200)
+  })
+
+  it('respects the phone policy that forbids platform sign-in when passkeys are required', async () => {
+    const { store, send } = await apps({ signInPolicy: { passkey: 'required' } })
+    expect((await send(enroll)).status).toBe(403)
+    expect((await sql`select id from mcp_device`.execute(store.db)).rows).toEqual([])
+  })
+
+  it('uses the single new role on a change and removes the old access immediately', async () => {
+    const { store, send } = await apps()
+    expect((await send(enroll)).status).toBe(200)
+    expect(await (await send(read)).text()).not.toContain('hidden')
+    await store.exec(`update "user" set role = 'admin' where email = 'reader@example.com'`)
+    const broader = await (await send(read)).text()
+    expect(broader).toContain('hidden')
+    expect(broader).not.toContain('notes')
+    await store.exec(`update "user" set role = 'reader' where email = 'reader@example.com'`)
+    const result = await send(read)
+    expect(result.status).toBe(200)
+    expect(await result.text()).not.toContain('hidden')
+    expect((await sql`select access->>'role' as role from mcp_device`.execute(store.db)).rows).toEqual([{ role: 'reader' }])
+  })
+
+  it('drops membership authority until the user is invited back', async () => {
     const { store, send } = await apps({ organizations: {}, roles: { reader: 'Reader' } })
     const organization = 'default'
     await store.exec(`update "user" set role = 'user' where email = 'reader@example.com'`)
@@ -251,7 +315,8 @@ describe.skipIf(!ready)('a provider and an app on separate databases', () => {
     await store.exec("delete from member where id = 'member'")
     expect((await send({ ...read, organization })).status).toBe(403)
     await invite()
-    expect((await send({ ...list, organization })).status).toBe(403)
+    expect((await send({ ...list, organization })).status).toBe(200)
+    expect((await send({ ...read, organization })).status).toBe(200)
   })
 
   it('checks both deadlines and ends outstanding proofs and links on back-channel logout', async () => {
@@ -270,6 +335,30 @@ describe.skipIf(!ready)('a provider and an app on separate databases', () => {
     await identity.backchannelLogoutJobs[0]!.options.run(delivery, { signal: new AbortController().signal } as never)
     expect((await post(read, token)).status).toBe(401)
     expect(await links(cookie)).toEqual([])
+  })
+
+  it('keeps the original phone sign-in outcomes for missing, unverified, linked and banned users', async () => {
+    const { identity, request, store, send } = await apps()
+    const phone = async (sub: string, address = email) => {
+      const iat = Math.floor(Date.now() / 1000)
+      const payload = { aud: origin, iat, exp: iat + 60, email: address, email_verified: true, sub, jti: crypto.randomUUID() }
+      const { token } = await identity.api.signJWT({ body: { payload } })
+      return request('/sign-in/social', '', { provider, idToken: { token } })
+    }
+    const missing = await phone('unknown', 'absent@example.com')
+    expect(missing.status).toBe(401)
+    expect(await missing.json()).toMatchObject({ code: 'OAUTH_LINK_ERROR', message: 'signup disabled' })
+    expect((await phone('known')).status).toBe(200)
+    await store.exec(`update "user" set email_verified = false where email = 'reader@example.com'`)
+    const unverified = await phone('new')
+    expect(unverified.status).toBe(401)
+    expect(await unverified.json()).toMatchObject({ code: 'OAUTH_LINK_ERROR', message: 'account not linked' })
+    expect((await send(enroll)).status).toBe(401)
+    expect((await phone('known')).status).toBe(200)
+    await store.exec(`update "user" set banned = true where email = 'reader@example.com'`)
+    const banned = await phone('known')
+    expect(banned.status).toBe(403)
+    expect(await banned.json()).toMatchObject({ code: 'BANNED_USER' })
   })
 
   it('keeps real phone, browser, host and device credentials on their own paths', async () => {

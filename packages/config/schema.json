@@ -3309,6 +3309,16 @@
                       "$ref": "#/definitions/EnvValue"
                     }
                   ]
+                },
+                "access_rev": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
                 }
               },
               "additionalProperties": false

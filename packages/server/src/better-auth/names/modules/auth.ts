@@ -85,7 +85,7 @@ export const auth = {
     // Each user's revision, by their id, which each revocation of theirs raises: a token's `rev` claim.
     token_revision: {
       scope: 'global',
-      columns: { rev: field('rev'), security: field('security') },
+      columns: { rev: field('rev'), security: field('security'), access_rev: field('accessRev') },
     },
     auth_steps: {
       scope: 'global',

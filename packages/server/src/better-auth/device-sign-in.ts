@@ -30,12 +30,12 @@ type DeviceUser = {
 export const acceptTokenSignIn = async (context: AuthContext, provider: string, devices: boolean, claims: JWTPayload, consume: () => Promise<boolean>) => {
   const accountId = claims.sub
   if (typeof accountId !== 'string' || !accountId || (devices && claims.purpose !== 'mcp-device' && /^mcp:[\w-]{43}$/.test(accountId))) throw new APIError('UNAUTHORIZED', invalidSignInToken)
-  const fresh = await consume()
   if (devices && await isRefusedAccount(context, provider, accountId)) throw new APIError('FORBIDDEN', deviceSignedOut)
   const sid = sidOf(claims)
   if (sid && await isEndedSid(context, provider, sid)) throw new APIError('UNAUTHORIZED', providerSessionEnded)
-  if (!fresh) throw new APIError('UNAUTHORIZED', signInTokenUsed)
-  if (!devices) return
+  if (!await consume()) throw new APIError('UNAUTHORIZED', signInTokenUsed)
+  // The phone continues through Better Auth's own link and session checks, including its original errors.
+  if (!devices || claims.purpose !== 'mcp-device') return
   const owner = await context.internalAdapter.findAccountOwnerByKey({ providerId: provider, accountId })
   const linking = context.options.account?.accountLinking
   const canLink = claims.email_verified === true && typeof claims.email === 'string' && linking?.enabled !== false && !linking?.disableImplicitLinking

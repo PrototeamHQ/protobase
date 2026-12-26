@@ -22,22 +22,27 @@ export const securityRevision: Step = {
     const a = account.columns
     const trigger = revocationRoutine(revision.name, 'secure')
     const fn = tableId(revision.schema, trigger)
-    // The existing revocations cover bans, roles and membership. Address and credential changes also invalidate
-    // device decisions, even when the previous value is restored. A first setup can finish a waiting enrollment.
+    // Remember user-wide revocations separately from session sign-outs. A role or membership change calls
+    // for a new local decision. A ban or a changed address or credential ends the connection for good.
     return [
-      ddl`alter table ${revision} add column ${r.security} uuid`,
+      ddl`alter table ${revision} add column ${r.security} uuid, add column ${r.access_rev} bigint`,
       ddl`create function ${fn}() returns trigger language plpgsql as $$
 begin
-  update ${revision} set ${r.security} = pg_catalog.gen_random_uuid()
-    where id = ((case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end) ->> tg_argv[0])
-      and ${r.security} is not null;
+  if tg_nargs = 0 then
+    update ${revision} set ${r.access_rev} = ${r.rev} where id = new.${e.user_id} and ${r.security} is not null;
+  else
+    update ${revision} set ${r.security} = pg_catalog.gen_random_uuid()
+      where id = ((case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end) ->> tg_argv[0])
+        and ${r.security} is not null;
+  end if;
   return null;
 end
 $$`,
       ddl`create trigger ${trigger} after insert on ${entries} for each row
-        when (new.${e.session_id} is null and new.${e.user_id} is not null) execute function ${fn}(${sql.lit(e.user_id.name)})`,
+        when (new.${e.session_id} is null and new.${e.user_id} is not null) execute function ${fn}()`,
       ...userDdl([ddl`create trigger ${trigger} after update on ${user} for each row
-        when (old.${u.email} is distinct from new.${u.email} or old.${u.email_verified} is distinct from new.${u.email_verified})
+        when (old.${u.banned} is distinct from new.${u.banned} or old.${u.ban_expires} is distinct from new.${u.ban_expires}
+          or old.${u.email} is distinct from new.${u.email} or old.${u.email_verified} is distinct from new.${u.email_verified})
         execute function ${fn}('id')`]),
       ddl`create trigger ${revocationRoutine(revision.name, 'password_added')} after insert on ${account} for each row
         when (new.${a.password} is not null) execute function ${fn}(${sql.lit(a.user_id.name)})`,

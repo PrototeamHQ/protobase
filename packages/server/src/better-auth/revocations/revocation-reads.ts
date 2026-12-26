@@ -14,6 +14,12 @@ export type RevokedAt = { key: string; rev: number }
  */
 export type RevocationsRead = { userTrigger: boolean; users: RevokedAt[]; sessions: RevokedAt[]; organizations: DeletedOrganization[]; whole: boolean; snapshot: string }
 
+/** The last role or membership revision, independent of ordinary sign-outs. */
+export const deviceAccessRevision = (store: StoreSql, userId: string) => {
+  const revision = store.table('token_revision')
+  return sql`(select ${revision.columns.access_rev}::text from ${revision} where id = ${userId})`
+}
+
 /** The security generation a device decision must still match. */
 export const deviceSecurity = (store: StoreSql, userId: string) => {
   const revision = store.table('token_revision')
