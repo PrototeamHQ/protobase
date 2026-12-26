@@ -121,13 +121,14 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
   })
 
   it('limits status reads to the requested people and still checks their memberships', async () => {
-    await setStatus('alice', { availability: 'busy', text: 'Reading', clearsAt: null })
+    await setStatus('alice', { availability: 'busy', text: 'Planning', clearsAt: null })
+    await setStatus('bob', { availability: 'busy', text: 'Reading', clearsAt: null })
     await setStatus('carol', { availability: 'busy', text: 'Writing', clearsAt: null })
-    const params = new URLSearchParams([['id', people.alice.id], ['id', people.carol.id]])
-    const page = await request(`/api/status/people?${params}`, as('bob'))
+    const params = new URLSearchParams([['id', people.bob.id], ['id', people.carol.id]])
+    const page = await request(`/api/status/people?${params}`, as('alice'))
     expect(page.status).toBe(200)
-    expect(await page.json()).toEqual({ statuses: [{ userId: people.alice.id, availability: 'busy', text: 'Reading', clearsAt: null }] })
-    const after = await request(`/api/status/people?${new URLSearchParams({ after: people.alice.id })}`, as('bob'))
+    expect(await page.json()).toEqual({ statuses: [{ userId: people.bob.id, availability: 'busy', text: 'Reading', clearsAt: null }] })
+    const after = await request(`/api/status/people?${new URLSearchParams({ id: people.bob.id, after: people.bob.id })}`, as('alice'))
     expect(await after.json()).toEqual({ statuses: [] })
   })
 
