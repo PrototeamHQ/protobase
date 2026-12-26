@@ -71,6 +71,34 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     await expect(app.authenticate.forScope('mcp', resource)(request)).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
   })
 
+  it('keeps an MCP grant usable and renewable when the same client loses API access', async () => {
+    const app = await serve({ oauth: { api: true } })
+    const client = await app.register()
+    const api = `${origin}/api`
+    // Each person has their own consent for this client, so both grants are live before the restart.
+    const grant = async (email: string, target: string) => {
+      const code = await app.connect(await app.signIn(email), client, { resource: target })
+      const issued = await app.exchange(client, code)
+      expect(issued.status, await issued.clone().text()).toBe(200)
+      return await issued.json() as Tokens
+    }
+    const mcpTokens = await grant('ana@example.com', resource)
+    const apiTokens = await grant('root@example.com', api)
+    const request = (target: string, token: Tokens) => new Request(target, { headers: { authorization: `Bearer ${token.access_token}` } })
+    const apiRequest = request(api, apiTokens)
+    expect(await app.authenticate(apiRequest)).toMatchObject({ client: { id: client, scopes: ['api', 'offline_access'] } })
+
+    const after = await app.restart({ oauth: { api: false } })
+    const verify = after.authenticate.forScope('mcp', resource)
+    const mcpClient = { client: { id: client, scopes: ['mcp', 'offline_access'] } }
+    expect(await verify(request(resource, mcpTokens))).toMatchObject(mcpClient)
+    const refreshed = await after.refresh(client, mcpTokens.refresh_token!)
+    expect(refreshed.status, await refreshed.clone().text()).toBe(200)
+    expect(await verify(request(resource, await refreshed.json() as Tokens))).toMatchObject(mcpClient)
+    await expect(after.authenticate(apiRequest)).rejects.toMatchObject({ status: 401 })
+    await after.refused(await after.refresh(client, apiTokens.refresh_token!))
+  })
+
   it('records each self-registration and binds the code, refresh and retry to the actual resource and client', async () => {
     const app = await serve()
     const cookie = await app.signIn('ana@example.com')
