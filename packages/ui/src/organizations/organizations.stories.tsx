@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession, type CurrentOrganization, type OrganizationMember, type RoleLabel } from '@protobase/client'
 import { ProfileMenu } from '../app-shell/profile-menu'
 import { Sidebar } from '../app-shell/sidebar'
 import { AuthProvider, useAuth } from '../auth/auth-provider'
+import { fakeApi } from '../app/testing/fake-api'
+import { ApiProvider } from '../data/api-provider'
 import { InvitationPage } from './invitation-page'
 import { InvitationsPage } from './invitations-page'
 import { MembersPage } from './members-page'
@@ -47,10 +49,11 @@ const sessionWith = (organizations: Partial<Organizations>): AuthSession => {
 // The members page reads its members as a query, as the app's pages do inside its query client
 const WithSession = ({ session, children }: { session: AuthSession; children: ReactNode }) => {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+  const [api] = useState(() => fakeApi({ resources: [], views: [], rows: {} }))
   return (
-    <QueryClientProvider client={client}>
+    <ApiProvider client={api.client} queryClient={client}>
       <AuthProvider session={session}>{children}</AuthProvider>
-    </QueryClientProvider>
+    </ApiProvider>
   )
 }
 

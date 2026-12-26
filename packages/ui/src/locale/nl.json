@@ -1051,7 +1051,7 @@
     "fieldType": "Het veldtype {name}"
   },
   "app/field-types/members": {
-    "needsOrganizations": "Leden kiezen vraagt om organisaties: zet ze aan in de auth-configuratie.",
+    "directoryUnavailable": "De personenlijst is niet beschikbaar.",
     "couldNotLoadMembers": "De leden konden niet worden geladen.",
     "unknownMember": "Onbekend lid",
     "searchMembers": "Leden zoeken"

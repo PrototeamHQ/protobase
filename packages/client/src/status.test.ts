@@ -22,4 +22,19 @@ describe('status', () => {
       { method: 'GET', url: 'https://app.example/api/status/people', body: undefined },
     ])
   })
+
+  it('reads only the requested status ids and keeps the continuation of a page', async () => {
+    const calls: URL[] = []
+    const fetch = (async (input: RequestInfo | URL) => {
+      calls.push(new URL(String(input)))
+      return Response.json({ statuses: [], next: 'u2' })
+    }) as typeof globalThis.fetch
+    const { status } = createClient({ fetch, baseUrl: 'https://app.example/api/v1', token: async () => 'token' })
+    expect(await status.peoplePage({ ids: ['u1', 'u2'] })).toEqual({ statuses: [], next: 'u2' })
+    expect([...calls[0]!.searchParams]).toEqual([['page', 'true'], ['id', 'u1'], ['id', 'u2']])
+    expect(await status.peoplePage({ after: 'u2' })).toEqual({ statuses: [], next: 'u2' })
+    expect([...calls[1]!.searchParams]).toEqual([['page', 'true'], ['after', 'u2']])
+    expect(await status.peoplePage({ ids: [] })).toEqual({ statuses: [] })
+    expect(calls).toHaveLength(2)
+  })
 })
