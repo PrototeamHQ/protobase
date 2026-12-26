@@ -34,6 +34,18 @@ describe('sameRowPlan', () => {
     expect(sameRowPlan(messages, { tenantValue: 7, rowFilter }, undefined)).toBeUndefined()
   })
 
+  it('never snapshots a grant through a parent, its own parent or a lookup', () => {
+    const rowFilter = checked(channels, where.or(where.eq('name', 'general'), inKeyQuery('name', () => compileFilter(channels, checked(channels, where.eq('name', 'private'))))))
+    const parent = { ...channelsParent, scope: { tenantValue: 7, rowFilter } }
+    const scope = { tenantValue: 7, parents: [{ field: messages.fields.channel_id!, parent }] }
+    expect(sameRowPlan(messages, scope, undefined)).toBeUndefined()
+    const thread = { model: messages, key: messages.fields.id!, scope }
+    expect(sameRowPlan(messages, { tenantValue: 7, parents: [{ field: messages.fields.thread_id!, parent: thread }] }, undefined)).toBeUndefined()
+    const read = lookupRead({ ...parent, value: channels.fields.name!, match: channels.fields.id!, link: messages.fields.channel_id! })
+    const model = { ...messages, fields: { ...messages.fields, channel_name: withLookupRead(messages.lookups!.channel_name!, read) } }
+    expect(sameRowPlan(model, { tenantValue: 7 }, checked(model, where.eq('channel_name', 'general')))).toBeUndefined()
+  })
+
   it('keeps a negated query through checking and refuses a copy that lost it', () => {
     const clause = inKeyQuery('author', () => { throw new Error('original predicate') })
     const rule = checked(messages, where.not(clause))

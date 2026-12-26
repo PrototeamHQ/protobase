@@ -542,7 +542,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(grantNames && {
       grantNames,
       targets: new Map(Object.entries(apiFunctions).flatMap(([name, { options }]) =>
-        !options.public && options.target ? [[name, parseCapability(options.capability!)] as const] : [])),
+        !options.public && options.target ? [[name, { ...parseCapability(options.capability!), target: options.target }] as const] : [])),
     }),
     functionGates: Object.fromEntries(Object.entries(apiFunctions).map(([name, fn]) => [name, shownGate(functionGate(name, fn.options, functionAccess), fn.options)])),
     settingsResources: settingsResources([...pageModels, accountModel]),

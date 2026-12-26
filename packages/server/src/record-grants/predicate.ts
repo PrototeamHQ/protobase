@@ -9,7 +9,7 @@ import { grantPath, type Path } from './path'
 
 type Part = RawBuilder<unknown>
 const and = (parts: Part[]) => sql.join(parts, sql` and `)
-const alias = (i: number) => `r${i}`
+export const alias = (i: number) => `r${i}`
 const column = (entry: Entry, field: string, name: string) => sql.id(name, entry.model.fields[field]!.column)
 export const primary = (entry: Entry, name: string) => entry.model.primaryKey.map((field) => column(entry, field, name))
 const tuple = (parts: Part[]) => sql`(${sql.join(parts)})`
@@ -27,15 +27,15 @@ export const memberOf = (names: ResolvedNames, session: Session, inFunction = fa
   return sql`select id from ${source} as m where ${m.user_id} = ${session.user.id} and ${m.organization_id} = ${session.organization!.id}`
 }
 
-/** One join per declared relation, always in the active organization and through live rows only. */
-export const branch = (path: Path, organization: KeyValue, outerLeaf = false) => {
+/** One join per declared relation, through live rows only. Only app deliveries can have no tenant. */
+export const branch = (path: Path, organization: KeyValue | undefined, outerLeaf = false) => {
   const tables = path.map(({ model }, i) => sql`${tableId(model)} as ${sql.id(alias(i))}`)
   const conditions = path.flatMap((entry, i) => {
     const { model } = entry
     const name = outerLeaf && i === path.length - 1 ? 't' : alias(i)
     const relation = model.recordGrants?.parent && model.fields[model.recordGrants.parent]!.relation
     return [
-      ...(model.tenant ? [sql`${column(entry, model.tenant, name)} = ${organization}`] : []),
+      ...(model.tenant && organization !== undefined ? [sql`${column(entry, model.tenant, name)} = ${organization}`] : []),
       ...(model.softDelete ? [sql`${column(entry, model.softDelete, name)} is null`] : []),
       ...(relation ? [sql`${tuple(relation.columns.map((c) => sql.id(name, c)))} = ${tuple(primary(path[i - 1]!, alias(i - 1)))}`] : []),
     ]

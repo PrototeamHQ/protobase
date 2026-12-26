@@ -130,7 +130,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     const id = tableId(subscription)
     const started = performance.now()
     const allowPrivateAddresses = id === undefined || Boolean(table?.allowPrivateAddresses)
-    const result = await attemptDelivery(subscription, event, { db, functions, records, documents, channels, live, attempt: tried, signal, allowPrivateAddresses })
+    const result = await attemptDelivery(subscription, event, { db, functions, findResource: deps.registry.find, records, documents, channels, live, attempt: tried, signal, allowPrivateAddresses })
     if (id !== undefined) await table!.subscriptions.record(db, id, event, tried, result, performance.now() - started)
     return result
   }

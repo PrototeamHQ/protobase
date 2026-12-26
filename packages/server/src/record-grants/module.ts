@@ -4,7 +4,7 @@ import { tableId } from '../better-auth/names/identifiers'
 import { generatedName } from '../better-auth/names/identifier-length'
 import { revocationRoutine } from '../better-auth/revocations/revocation-names'
 import type { StoreNames } from '../better-auth/store/store-names'
-import { quoteIdent, tableSql } from '../changes/capture-sql'
+import { dropTriggerSql, quoteIdent, tableSql } from '../changes/capture-sql'
 import { statementsDigest } from '../schema-modules/resource-difference'
 import { latestModel } from '../schema-modules/module-difference'
 import type { ModuleInput, ModuleNames, SchemaModule } from '../schema-modules/schema-module'
@@ -143,6 +143,8 @@ export const grantModule: SchemaModule = {
   resourceReplaceables: [{
     name: 'cleanup', title: 'Remove grants naming deleted keys', version: 1, compatibleFrom: 1, keptWhileOthers: false,
     sql: (_, input) => cleanupSql(input as Cleanup),
+    drop: (_, table, _column, name) => ['forget_', 'move_', 'clear_']
+      .map((prefix) => dropTriggerSql(generatedName(prefix + name), tableSql({ table })) + ';').join('\n'),
   }],
   read: async (db, input) => {
     const { rows } = await sql<{ found: boolean }>`select to_regclass('record_access.grants') is not null as found`.execute(db)

@@ -111,14 +111,16 @@ Each right lists resource names and primary keys from the root, followed by one 
 
 Give `read`, `update` and `delete` independently of app actions. Each must be listed to be grantable. The default role rules and `roles.can(...)` include these rights alongside existing role capabilities such as `orders.read.own`. Field rules and other conditions still apply. Moving a record to another parent requires update permission independent of record grants, even if a wildcard covers both parents.
 
-A view flow calling the function with `body: { id: '{{id}}' }` uses the record's `permissions.actions`. The API and MCP check the validated target and run the handler using the same database transaction. Use its `db` and the validated body key for the work. Without `target`, the function requires the role capability. <gap>A page or dialog button can stay visible without permission because its target is checked only when clicked, and the server refuses the call before running the handler.</gap>
+A view flow uses the record's `permissions.actions` for unconditional calls that pass the displayed record's key, such as `body: { id: '{{id}}' }`. Conditional calls and other targets are checked when the call runs. Lists still include action permissions when `rowPermissions` is off.
+
+The API and MCP check the validated target and run the handler in the same database transaction. Calls on the same record run one after another. Use the handler's `db` and the validated body key for the work. A targeted function cannot open a socket. Without `target`, the function requires the role capability. <gap>A page or dialog button can stay visible without permission because its target is checked only when clicked, and the server refuses the call before running the handler.</gap>
 
 An owner or administrator managing members can give or revoke only what they hold. A role must grant the whole capability without field or row limits. A record grant allows onward delegation only when given with `"delegable": true`. A specific key or action never covers its wildcard.
 
 - Send the same selector to `POST /api/record-grants/revoke` to remove it. Both calls return `{ changed: true }` for a change and `{ changed: false }` for a repeated request. To change delegation, revoke the grant and give it again.
 - `POST /api/record-grants/list` accepts `{ memberId: "m1" }`, `{ path: ["apps", 123] }` or both. A path includes grants on that record and below it, including matching wildcards. The result holds `grants` with `memberId`, `right` and `delegable`. Pass `next` back as `after` for another page. The default `limit` is 50, up to 100.
 
-Changes and their audit entries commit together. Removing a membership or person removes their grants. Deleting a record removes grants naming its key. Soft deletion removes the record's own grants and blocks access through it while deleted. Changes through the API [refresh open pages](/reference/live/#refreshing-access) and their live queries through the relay. <gap>A read that depends on a record grant uses the usual polling fallback because a static live token cannot recheck the grant when a key is reused.</gap>
+Changes and their audit entries commit together. Removing a membership or person removes their grants. Deleting a record removes grants naming its key. Soft deletion removes the record's own grants and blocks access through it while deleted. Changes through the API [refresh open pages](/reference/live/#refreshing-access) and their live queries through the relay. <gap>A read that depends on a record grant, including through a parent at any level, uses polling because a static live token cannot recheck the grant after revocation.</gap>
 
 ### Wildcards in has, can and holds
 

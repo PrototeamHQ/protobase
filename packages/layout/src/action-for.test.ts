@@ -12,9 +12,10 @@ describe('actionFor', () => {
     expect(actionFor(source, undefined)).toBeUndefined()
   })
 
-  it('offers a flow only on records allowing all its targeted actions', () => {
+  it('keeps a flow without hints and requires all targeted actions with hints', () => {
     const flow: ActionModel = { name: 'go', label: 'Go', bulk: false, run: { kind: 'flow', steps: [{ call: 'publish' }] }, requiresActions: ['build', 'deploy'] }
-    expect(actionFor(flow, { id: 1 })).toBeUndefined()
+    expect(actionFor(flow, { id: 1 })).toBe(flow)
+    expect(actionFor(flow, { id: 1 }, {}, [])).toBeUndefined()
     expect(actionFor(flow, { id: 1 }, {}, ['build'])).toBeUndefined()
     expect(actionFor(flow, { id: 1 }, {}, ['build', 'deploy'])).toBe(flow)
   })

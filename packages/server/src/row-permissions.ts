@@ -30,6 +30,19 @@ const elsewhere = (access: RequestAccess, row: Row) => {
   return access.model.tenantAcross !== undefined && tenant !== undefined && String(row[tenant]) !== String(access.session.tenant)
 }
 
+export const recordActions = ({ model }: RequestAccess['entry']) =>
+  model.recordGrants?.actions.filter((name) => Object.hasOwn(model.actionCapabilities ?? {}, name))
+
+// List callers can switch off update and delete hints without losing the action buttons.
+export const actionPermissions = async (trx: Db, access: RequestAccess, rows: Row[], actions: string[]) => {
+  const { entry, session } = access
+  const keys = rows.map((row) => entry.model.primaryKey.map((name) => row[name] as string | number))
+  const { registry, accessOptions, grantNames } = access.deps
+  const found = await actionRows(trx, { ...accessOptions, grantNames, findResource: registry.find }, session, entry, keys, actions)
+  const byKey = new Map(found.map(({ key, allowed }) => [JSON.stringify(key), actions.filter((_, i) => allowed[i])]))
+  return rows.map((row, i) => ({ actions: elsewhere(access, row) ? [] : byKey.get(JSON.stringify(keys[i])) ?? [] }))
+}
+
 /**
  * What the caller may do with each of these (exposed) rows: the row must be of the caller's tenant, the operation must
  * be allowed, the row must match the operation's row filter (checked in the database), a record-level rule must pass
@@ -63,13 +76,10 @@ export const rowPermissions = async (trx: Db, access: RequestAccess, rows: Row[]
       if (decision !== true) result[i]![operation] = (await matching(trx, access, [row], decision)).size > 0
     }
   }
-  const actions = entry.model.recordGrants?.actions.filter((name) => Object.hasOwn(entry.model.actionCapabilities ?? {}, name))
+  const actions = recordActions(entry)
   if (actions?.length) {
-    const keys = rows.map((row) => entry.model.primaryKey.map((name) => row[name] as string | number))
-    const { registry, accessOptions, grantNames } = access.deps
-    const found = await actionRows(trx, { ...accessOptions, grantNames, findResource: registry.find }, session, entry, keys, actions)
-    const byKey = new Map(found.map(({ key, allowed }) => [JSON.stringify(key), actions.filter((_, i) => allowed[i])]))
-    rows.forEach((row, i) => { result[i]!.actions = elsewhere(access, row) ? [] : byKey.get(JSON.stringify(keys[i])) ?? [] })
+    const permissions = await actionPermissions(trx, access, rows, actions)
+    permissions.forEach(({ actions }, i) => { result[i]!.actions = actions })
   }
   await withParents(trx, access, rows, result)
   return result

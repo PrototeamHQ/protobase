@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { settingsStoreNames } from '../better-auth/store/offline/settings-names'
+import { captureSchemaSql } from '../changes/capture-schema-sql'
 import { defineFunction } from '../functions/define-function'
 import { functionGate } from '../functions/function-gate'
 import { buildRegistry } from '../registry'
@@ -16,6 +17,12 @@ const authStore = settingsStoreNames({ organizations: { enabled: true }, generat
 describe('record grants are opt-in', () => {
   it('adds no module to apps without a declaration', () => {
     expect(neededModules({ ...base, models: [plain.toModel()], authStore }).record_grants).toBeUndefined()
+  })
+
+  it('captures a resource with grants without planning an auth migration', () => {
+    const capture = captureSchemaSql([apps.live().toModel()])
+    expect(capture).toContain('on "apps"')
+    expect(capture).not.toContain('record_access')
   })
 
   it('rejects an app with organizations off', () => {

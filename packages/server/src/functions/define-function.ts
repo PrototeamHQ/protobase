@@ -9,7 +9,7 @@ import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
-import { onTarget, type FunctionAccess } from '../record-grants/actions'
+import { onTarget, type TargetAccess } from '../record-grants/actions'
 import { readJson } from './read-json'
 import { readQuery } from './read-query'
 import type { FunctionRecords } from './records'
@@ -240,7 +240,7 @@ export const toApiFunction = (name: string, source: unknown): ApiFunction => {
 }
 
 /** Calls a function's handler or app with its request and context; anything but a Response is an error. */
-export const invokeFunction = async (name: string, fn: ApiFunction, request: Request, context: PublicFunctionContext | FunctionContext | KeyFunctionContext, access?: FunctionAccess) => {
+export const invokeFunction = async (name: string, fn: ApiFunction, request: Request, context: PublicFunctionContext | FunctionContext | KeyFunctionContext, access?: TargetAccess) => {
   const { handler } = fn
   if (!fn.options.public && fn.options.target) {
     if (!('session' in context) || typeof handler !== 'function') throw new Error(`The function "${name}" needs a signed-in caller and a handler`)

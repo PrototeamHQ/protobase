@@ -1,8 +1,8 @@
 import { sql } from 'kysely'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { createAdmin, defineFunction } from '@protobase/server'
+import { captureSchemaSql, createAdmin, defineFunction, subscription } from '@protobase/server'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { buildAuth } from '../../packages/server/src/better-auth/create-auth'
 import { storeNames } from '../../packages/server/src/better-auth/store/store-names'
@@ -10,7 +10,7 @@ import { issueToken } from '../../packages/server/src/better-auth/tokens'
 import { startJobs } from '../../packages/server/src/jobs/runtime'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { grantModule } from '../../packages/server/src/record-grants/module'
-import { latestModel } from '../../packages/server/src/schema-modules/module-difference'
+import { latestModel, moduleDifference } from '../../packages/server/src/schema-modules/module-difference'
 import { modulesSql } from '../../packages/server/src/schema-modules/modules-sql'
 import { neededModules } from '../../packages/server/src/schema-modules/needed-modules'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs } from '../../test-support/postgres-database'
@@ -28,19 +28,26 @@ const stock = resource('stock').table('stock').fields({ store: f.text(), item: f
   .primaryKey((r) => [r.store, r.item]).recordGrants({ actions: ['read'] })
 const labels = resource('labels').table('labels').fields({ code: f.text() })
   .primaryKey((r) => r.code).recordGrants({ actions: ['read'] })
+const builds = resource('builds').table('builds').fields({ id: f.integer(), branch_id: f.relation('branches') })
+  .primaryKey((r) => r.id).parent((r) => r.branch_id, 'read').live().events((e) => e.crud())
 const deploy = branches.actionCapability('deploy')
-const roles = defineRoles({
-  admin: ['*'], viewer: [], limited: [{ 'branches.read': { filter: 'id = 10' } }],
+const roles = defineRoles<'branches' | 'builds'>({
+  admin: ['*'], viewer: ['builds.read'], limited: [{ 'branches.read': { filter: 'id = 10' } }],
 })
 const right = (key: number | string, action: string) => ['apps', 1, 'branches', key, 'action:' + action]
 
-const prepare = async () => {
+const prepare = async (options: {
+  rowPermissions?: boolean | { except: string[] }
+  beforeWrite?: (pid: number) => Promise<void>
+  live?: boolean
+  deliver?: boolean
+} = {}) => {
   const database = await openPostgresDatabase('auth')
   const auth = await buildAuth({
     database: { dialect: database.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, mcp: true,
     organizations: { default: { id: 'default', name: 'Default', slug: 'default' } }, roles: { viewer: 'Viewer', limited: 'Limited' },
   })
-  const resources = [apps, branches, stock, labels]
+  const resources = [apps, branches, stock, labels, ...(options.live || options.deliver ? [builds] : [])]
   const modules = neededModules({ models: resources.map((r) => r.toModel()), signIn: true, authStore: storeNames(auth), jobs: [], views: [] })
   await database.exec(`
     create table stock (store text, item bigint, quantity int, primary key (store, item));
@@ -62,9 +69,23 @@ const prepare = async () => {
   const input = modules.record_grants!
   expect(await grantModule.read(database.db, input)).toEqual(latestModel(grantModule, input))
   await database.exec(jobsSchemaSql())
+  if (options.live || options.deliver) {
+    await database.exec(`
+      create table builds (id int primary key, branch_id int references branches);
+      create index on builds(branch_id);
+      insert into builds values (1,10);
+      ${captureSchemaSql(resources.map((r) => r.toModel()))}
+      create table changes.revocations (sid text, exp bigint);
+    `)
+  }
+  const authenticate = betterAuthAuthenticator({ auth })
   const app = createAdmin({
     realtime: { relay: { url: 'http://127.0.0.1:1', app: 'test', apiKey: 'a'.repeat(40), ticketKey: 't'.repeat(40), channels: {} } },
-    db: database.db, auth, authenticate: betterAuthAuthenticator({ auth }), resources,
+    db: database.db, auth, resources, liveAccess: 'a1',
+    authenticate: options.live ? Object.assign(async (req: Request) => ({ ...await authenticate(req), accessToken: { id: 'list', expiresAt: Infinity } }), authenticate) : authenticate,
+    subscriptions: options.deliver ? [subscription('on_build', {
+      events: ['builds.created'], function: 'publish', body: ({ data }) => ({ id: data.after!.branch_id }),
+    })] : [],
     views: [view<typeof branches>('branches').actions((a) => [a.flow('release', { label: 'Deploy', steps: [{ call: 'publish', body: { id: '{{id}}' } }] })])],
     functions: {
       publish: defineFunction({ capability: deploy, target: 'id', body: z.object({ id: z.number().int() }) }, async (_req, { body, db }) => {
@@ -72,19 +93,20 @@ const prepare = async () => {
         // Another connection cannot move the validated row or remove its parent while the function runs.
         expect((await sql`select id from branches where id = ${body.id} for update skip locked`.execute(database.db)).rows).toEqual([])
         expect((await sql`select id from apps where id = 1 for update skip locked`.execute(database.db)).rows).toEqual([])
+        if (options.beforeWrite) await options.beforeWrite((await sql<{ pid: number }>`select pg_backend_pid() as pid`.execute(db)).rows[0]!.pid)
         await sql`update branches set runs = runs + 1 where id = ${body.id}`.execute(db)
         return Response.json({ deployed: body.id })
       }),
     },
-    options: { roles, statementTimeoutMs, mcp: { writes: { rolesWithoutApproval: ['viewer'] } } },
+    options: { roles, statementTimeoutMs, rowPermissions: options.rowPermissions, mcp: { writes: { rolesWithoutApproval: ['viewer'] } } },
   })
   onTestFinished(() => app.stopHolding())
-  const jobs = await startJobs({ db: database.db, jobs: app.jobs, work: false, onError: (error) => { throw error } })
+  const jobs = await startJobs({ db: database.db, jobs: app.jobs, work: !!options.deliver, onError: (error) => { throw error } })
   onTestFinished(() => jobs.stop())
   const request = async (user: string, path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') => {
     const { token } = await issueToken(auth, { email: user + '@example.com', organization: 'default' })
     return app.request(origin + '/api/' + path, {
-      method, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'if-match': '*',
+      method, headers: { ...(options.live && { prefer: 'live' }), authorization: 'Bearer ' + token, 'content-type': 'application/json', 'if-match': '*',
         host: new URL(origin).host, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     })
@@ -100,7 +122,7 @@ const prepare = async () => {
     expect(await response.json()).toEqual({ changed: true })
   }
   const run = (id: number) => request('anna', 'functions/publish', { id })
-  return { database, request, mcp, grant, run }
+  return { database, request, mcp, grant, run, jobs, input, auth }
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgres', () => {
@@ -138,6 +160,86 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await run(10)).status).toBe(403)
     expect((await sql`select runs from branches order by id`.execute(database.db)).rows).toEqual([{ runs: 2 }, { runs: 0 }, { runs: 0 }])
     expect((await sql`select operation, actor, "right" from record_access.audit order by id desc limit 1`.execute(database.db)).rows).toEqual([{ operation: 'DELETE', actor: 'owner', right: right(10, 'deploy') }])
+  })
+
+  it('keeps a grant-dependent parent out of child live tokens before and after revocation', async () => {
+    const { database, request, grant } = await prepare({ live: true })
+    await grant(right(10, 'read'))
+    // An unrestricted read in the very same deployment must be able to obtain a token.
+    expect((await request('owner', 'v1/builds')).headers.get('protobase-live')).toBeTruthy()
+    const before = await request('anna', 'v1/builds')
+    expect(await before.json()).toMatchObject({ items: [{ id: 1 }] })
+    expect(before.headers.get('protobase-live')).toBeNull()
+    expect(await (await request('owner', 'record-grants/revoke', { memberId: 'b', right: right(10, 'read') })).json()).toEqual({ changed: true })
+    await database.exec('insert into builds values (2,10)')
+    const after = await request('anna', 'v1/builds')
+    expect(after.headers.get('protobase-live')).toBeNull()
+    expect(await after.json()).toMatchObject({ items: [] })
+    expect((await request('anna', 'v1/builds/2')).status).toBe(404)
+  })
+
+  it('delivers as the app to a validated, locked target without giving a person the same authority', async () => {
+    const { database, jobs, run } = await prepare({ deliver: true })
+    expect((await run(10)).status).toBe(403)
+    await database.exec('insert into builds values (2,10)')
+    expect((await jobs.drain(10)).drained).toBe(true)
+    expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 1 }])
+  })
+
+  it('serializes two calls writing the same target', async () => {
+    let signal!: (pid: number) => void
+    let release!: () => void
+    const entered = new Promise<number>((resolve) => { signal = resolve })
+    const proceed = new Promise<void>((resolve) => { release = resolve })
+    const { database, grant, run } = await prepare({ beforeWrite: (pid) => {
+      signal(pid)
+      return proceed
+    } })
+    await grant(right(10, 'deploy'))
+    const first = run(10)
+    const pid = await entered
+    const second = run(10)
+    try {
+      expect((await sql`select id from apps where id = 1 for share skip locked`.execute(database.db)).rows).toEqual([{ id: 1 }])
+      expect((await sql`select id from branches where id = 10 for share skip locked`.execute(database.db)).rows).toEqual([])
+      await vi.waitFor(async () => {
+        const waiting = await sql`select 1 from pg_stat_activity where datname = current_database() and ${pid} = any(pg_blocking_pids(pid))`.execute(database.db)
+        expect(waiting.rows).toHaveLength(1)
+      })
+    } finally {
+      release()
+    }
+    expect((await Promise.all([first, second])).map((r) => r.status)).toEqual([200, 200])
+    expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 2 }])
+  })
+
+  it('removes all cleanup triggers at the old table when a resource moves', async () => {
+    const { database, grant, input, auth } = await prepare()
+    await grant(right(10, 'read'))
+    const models = [apps, branches.table('new_branches'), stock, labels].map((r) => r.toModel())
+    const moved = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    const migration = moduleDifference(grantModule, moved, latestModel(grantModule, input))
+    expect(migration.breaks).toEqual(['it drops its cleanup of branches on the table it had, which the code before still runs with'])
+    await database.exec(`create table new_branches (like branches including all);
+      insert into new_branches select * from branches;
+      ${migration.sql}
+      delete from branches where id = 10;
+      truncate branches;`)
+    const rights = async () => (await sql`select "right" from record_access.grants`.execute(database.db)).rows
+    expect(await rights()).toEqual([{ right: right(10, 'read') }])
+    await database.exec('delete from new_branches where id = 10')
+    expect(await rights()).toEqual([])
+  })
+
+  it.each([false, { except: ['branches'] }])('keeps action permissions with rowPermissions %j', async (rowPermissions) => {
+    const { request, grant } = await prepare({ rowPermissions })
+    await grant(right('*', 'read'))
+    await grant(right(10, 'deploy'))
+    const list = await (await request('anna', 'v1/branches?fields=name&etag=false')).json()
+    expect(list.items).toEqual([
+      { name: 'Development', permissions: { actions: ['deploy'] } },
+      { name: 'Production', permissions: { actions: [] } },
+    ])
   })
 
   it('preserves composite key types, reserves the text wildcard and removes named grants on deletion', async () => {

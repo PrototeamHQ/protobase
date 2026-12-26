@@ -16,7 +16,7 @@ const holdsAll = (record: Record<string, unknown>, values: Record<string, unknow
  * record where that holds.
  */
 export const actionFor = (action: ActionModel, record: Record<string, unknown> | undefined, resources: Readonly<Record<string, unknown>> = {}, allowed?: readonly string[]): ActionModel | undefined => {
-  if (action.requiresActions?.some((name) => !allowed?.includes(name))) return
+  if (allowed && action.requiresActions?.some((name) => !allowed.includes(name))) return
   const shown = shownAction(action, record, resources)
   return shown && asksOn(shown, record)
 }

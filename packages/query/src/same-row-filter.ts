@@ -56,12 +56,28 @@ const asWritten = (keys: string[], type: string): string[] | undefined => {
   return spelled.every((key) => key !== undefined) ? (spelled as string[]) : undefined
 }
 
+// A grant can change without a row changing. Never freeze its result into a token, even as a set
+// of keys read from a parent, a related record or a lookup.
+const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean => {
+  const hasQuery = (node?: CheckedFilter): boolean => {
+    if (!node) return false
+    if (keyQuery(node)) return true
+    if (node.kind === 'and' || node.kind === 'or') return node.args.some(hasQuery)
+    if (node.kind === 'not') return hasQuery(node.arg)
+    const lookup = 'field' in node && lookupReadOf(node.field)
+    return !!lookup && needsGrant(lookup.scope)
+  }
+  return hasQuery(filter) || hasQuery(scope?.rowFilter) || hasQuery(scope?.within)
+    || !!scope?.parents?.some((read) => needsGrant(read.parent?.scope, read.related?.filter))
+}
+
 /**
  * The read's filter with every condition that reads another row (a parent the caller must read, a `related()` term, a
  * lookup field) resolved to the values it holds now, so the rest only reads the row itself: what a subscriber of the
- * read checks each changed row against. Undefined when a part cannot be made so: a search over a lookup field.
+ * read checks each changed row against. Undefined for a search over a lookup field or a read that depends on a grant.
  */
 export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filter: CheckedFilter | undefined) => {
+  if (needsGrant(scope, filter)) return
   const full = fullModelOf(model, scope)
   const subqueries: RawBuilder<unknown>[] = []
   const pending = (query: RawBuilder<unknown>) => subqueries.push(query) - 1
@@ -87,8 +103,6 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
   }
 
   const walk = (node: CheckedFilter): Part | undefined => {
-    // A grant can change without the row changing. Never seal its decision into a static stream filter.
-    if (keyQuery(node)) return
     if (node.kind === 'and' || node.kind === 'or') {
       const args = node.args.map(walk)
       if (args.some((arg) => arg === undefined)) return

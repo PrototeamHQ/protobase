@@ -10,7 +10,9 @@ import type { EventsOptions } from './events-options'
  * part of it (`jobsSchemaSql`), nor are the rollups and formulas of `models` (`computedSchemaSql`).
  */
 export const captureSchemaSql = (models: readonly ResourceModel[], events?: EventsOptions) => {
-  const targets = neededModules({ models, views: [], jobs: [], signIn: false, ...(events && { events }) })
+  // This helper plans capture alone. Only full migrations have an auth store to install grants against.
+  const captured = models.map((model) => model.recordGrants ? { ...model, recordGrants: undefined } : model)
+  const targets = neededModules({ models: captured, views: [], jobs: [], signIn: false, ...(events && { events }) })
   return targetIds(targets)
     .filter((id) => id !== 'jobs' && id !== 'computed')
     .map((id) => moduleDifference(schemaModules[id], targets[id]!, undefined).sql!)
