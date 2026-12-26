@@ -92,6 +92,34 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     expect((await (await app.restart(identity)).authorize(cookie, cimdClientId)).response.status).toBe(400)
   })
 
+  it('asks again when the client adds a redirect between showing consent and Allow', async () => {
+    const app = await serve()
+    const cookie = await app.signIn('ana@example.com')
+    const { location } = await app.authorize(cookie, cimdClientId)
+    const screen = await app.resume(cookie, app.queryOf(location))
+    const { url } = await screen.json() as { url: string }
+    expect(url.startsWith('/-/connect?')).toBe(true)
+
+    const added = 'http://127.0.0.1:33418/another'
+    const fetchClientMetadata = async () => Response.json({ ...cimdDocument, redirect_uris: [redirectUri, added] })
+    const changed = await app.restart({ mcp: { fetchClientMetadata } })
+    const authorize = () => changed.authorize(cookie, cimdClientId, { redirect_uri: added })
+    expect((await authorize()).location.startsWith('/-/connect?')).toBe(true)
+    const stale = await changed.answer(cookie, app.queryOf(url))
+    expect(await changed.consents('ana@example.com')).toEqual([])
+    expect((await authorize()).location.startsWith('/-/connect?')).toBe(true)
+
+    const retry = await stale.json() as { url: string }
+    const next = await changed.request(retry.url, { cookie, headers: { 'sec-fetch-mode': 'navigate', accept: 'text/html' } })
+    const current = next.headers.get('location')!
+    expect(current.startsWith('/-/connect?')).toBe(true)
+    const resumed = await changed.resume(cookie, changed.queryOf(current))
+    const fresh = await resumed.json() as { url: string }
+    const allowed = await changed.answer(cookie, changed.queryOf(fresh.url))
+    expect((await allowed.json() as { url: string }).url.startsWith(`${redirectUri}?code=`)).toBe(true)
+    expect((await authorize()).location.startsWith(`${added}?code=`)).toBe(true)
+  })
+
   it('keeps operator writes separate from concurrent declared discovery and exchanges only a live OpenID grant', async () => {
     const app = await serve(identity)
     const cookie = await app.signIn('ana@example.com')

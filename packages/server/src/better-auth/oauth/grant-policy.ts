@@ -4,8 +4,8 @@ import { APIError } from 'better-auth/api'
 import { withOfflineAccess } from '../mcp/request-defaults'
 import { declaredClientsSource } from '../openid-provider/declared-clients'
 import { tokenExchangeGrant } from '../openid-provider/openid-provider-options'
-import { allowsGrant, type ClientPolicies, type ClientPolicy } from './client-policy'
-import { clientStore, registrationWriter } from './client-store'
+import { allowsGrant, documentSource, type ClientPolicies, type ClientPolicy } from './client-policy'
+import { clientBinding, clientStore, registrationWriter } from './client-store'
 
 const invalidGrant = () => new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'Grant outside the current client policy.' })
 const invalidScope = () => new APIError('BAD_REQUEST', { error: 'invalid_scope', error_description: 'Scope outside the current grant.' })
@@ -42,6 +42,8 @@ export const grantPolicy = (policies: ClientPolicies) => {
         const scope = authorizationScope(policy, ctx.query.scope, resourcesOf(ctx.query.resource), !ctx.body?.oauth_query)
         if (!scope) throw invalidScope()
         ctx.query.scope = scope
+        // The provider signs this query for the connect page. Always replace any incoming binding.
+        if (source.id === documentSource) ctx.query.client_binding = clientBinding(client)
       }
       if (ctx.path === '/oauth2/token' && ctx.body.grant_type !== tokenExchangeGrant) {
         if (!policy.grantTypes.includes(ctx.body.grant_type)) throw new APIError('BAD_REQUEST', { error: 'unauthorized_client' })
