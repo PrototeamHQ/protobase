@@ -28,7 +28,7 @@ export const grantInput = (models: readonly ResourceModel[], store?: StoreNames)
     return [model.name, { table: model.table, input }]
   })))
   return {
-    names: { member: String(member), user: String(member.columns.user_id), id: store.uuidIds ? 'uuid' : 'text', revoke: String(revoke) },
+    names: { member: String(member), schema: member.schema ?? '', user: String(member.columns.user_id), id: store.uuidIds ? 'uuid' : 'text', revoke: String(revoke) },
     resources: { cleanup },
   }
 }
@@ -54,8 +54,11 @@ create table record_access.audit (
 
 // The transition table also covers grants lost to cascades or record cleanup. Deleting the member itself
 // already revokes that user's tokens through the auth store.
-const changed = ({ member, user, revoke }: ModuleNames) => `create or replace function record_access.changed() returns trigger language plpgsql as $$
+const changed = ({ member, schema, user, revoke }: ModuleNames) => `create or replace function record_access.changed() returns trigger
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
+  -- FOR SHARE needs UPDATE on a column. Never let a grant change without the revoke and grant audit entries.
+  if tg_op = 'UPDATE' then raise exception 'Revoke the record grant and grant it again'; end if;
   insert into record_access.audit (actor, operation, membership_id, "right", delegable)
     select nullif(current_setting('record_access.actor', true), ''), tg_op, membership_id, "right", delegable from changed;
   perform ${revoke}(array_agg(u), array_agg(null::text)) from (
@@ -64,6 +67,15 @@ begin
   return null;
 end
 $$;
+revoke execute on function record_access.changed() from public;
+${schema ? '' : `-- An unqualified auth store also uses unqualified names in its revocation routine. Pin its schema at migration time.
+do $$
+begin
+  execute format('alter function record_access.changed() set search_path = pg_catalog, %I, pg_temp',
+    (select n.nspname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.oid = ${literal(member!)}::regclass));
+end
+$$;
+`}create or replace trigger immutable before update on record_access.grants for each statement execute function record_access.changed();
 create or replace trigger granted after insert on record_access.grants referencing new table as changed for each statement execute function record_access.changed();
 create or replace trigger revoked after delete on record_access.grants referencing old table as changed for each statement execute function record_access.changed();`
 
@@ -95,7 +107,8 @@ const cleanupSql = (input: Cleanup) => {
   const changed = [...keys, ...(tenant ? ['old.' + tenant] : [])].map((key) => `${key} is distinct from new.${key.slice(4)}`).join(' or ')
   const removed = soft ? `old.${soft} is null and new.${soft} is not null` : 'false'
   const value = keys.length === 1 ? `to_jsonb(${keys[0]})` : `jsonb_build_array(${keys.join(', ')})`
-  return `${checkIndex(input)}create or replace function record_access.${fn}() returns trigger language plpgsql as $$
+  return `${checkIndex(input)}create or replace function record_access.${fn}() returns trigger
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   k jsonb;
 begin
@@ -112,6 +125,7 @@ begin
   return null;
 end
 $$;
+revoke execute on function record_access.${fn}() from public;
 create or replace trigger ${fn} after delete on ${table}
   for each row execute function record_access.${fn}(${literal(name)});
 create or replace trigger ${quoteIdent(generatedName('move_' + name))} after update on ${table}
@@ -135,9 +149,9 @@ export const grantModule: SchemaModule = {
     if (!rows[0]!.found) return
     const model = latestModel(grantModule, input)
     const { rows: triggers } = await sql<{ name: string; digest: string | null }>`select tgname as name, obj_description(t.oid, 'pg_trigger') as digest
-      from pg_trigger t join pg_proc p on t.tgfoid = p.oid where p.pronamespace = 'record_access'::regnamespace and t.tgenabled in ('O', 'A')`.execute(db)
+      from pg_trigger t join pg_proc p on t.tgfoid = p.oid where p.prosecdef and p.pronamespace = 'record_access'::regnamespace and t.tgenabled in ('O', 'A')`.execute(db)
     const active = new Map(triggers.map((trigger) => [trigger.name, trigger.digest]))
-    if (!active.has('granted') || !active.has('revoked')) model.replaceables = {}
+    if (!['granted', 'revoked', 'immutable'].every((name) => active.has(name))) model.replaceables = {}
     for (const name of Object.keys(model.resources?.cleanup ?? {})) {
       const expected = statementsDigest(JSON.stringify(input.resources.cleanup![name]!.input))
       if (active.get(generatedName('forget_' + name)) !== expected || !['move_', 'clear_'].every((prefix) => active.has(generatedName(prefix + name)))) delete model.resources!.cleanup![name]

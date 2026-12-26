@@ -195,7 +195,7 @@ const asFilter = (access: RequestAccess, expr: string | FilterExpr, operation: s
  * filter that the caller checks in the database, so its semantics match reads exactly. The rule gets a set encrypted
  * field of the stored record as `encrypted`, never its ciphertext; the input it gets as written.
  */
-export const recordDecision = async (access: RequestAccess, operation: AccessAction, record?: Row, input?: Row): Promise<boolean | CheckedFilter> => {
+export const recordDecision = async (access: RequestAccess, operation: AccessAction, record?: Row, input?: Row, roleOnly = false): Promise<boolean | CheckedFilter> => {
   const { entry, deps, full, session } = access
   const explicit = entry.source.accessRules[operation] ?? (operation === 'list' ? entry.source.accessRules.read : undefined)
   const fallback = deps.accessOptions.defaultAccess
@@ -205,7 +205,9 @@ export const recordDecision = async (access: RequestAccess, operation: AccessAct
       : () => true
   const rule = explicit ?? fallback
   const stored = record && maskEncrypted(full, record)
-  const result = await rule({ user: { id: session.user.id, roles: session.user.roles }, ...organizationOf(session, entry, deps), model: full, operation, record: stored }, stored, input)
+  const context = organizationOf(session, entry, deps)
+  if (roleOnly) delete context.recordFilter
+  const result = await rule({ user: { id: session.user.id, roles: session.user.roles }, ...context, model: full, operation, record: stored }, stored, input)
   if (typeof result === 'boolean') return result
   return asFilter(access, result, operation)
 }

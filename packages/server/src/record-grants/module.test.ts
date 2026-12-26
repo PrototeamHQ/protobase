@@ -27,6 +27,10 @@ describe('record grants are opt-in', () => {
     const migration = moduleDifference(grantModule, input, undefined)
     expect(migration.tables).toContain('membership_id uuid not null references "auth"."app_member" (id) on delete cascade')
     expect(migration.objects).toContain('after delete on "apps"')
+    expect(migration.objects).toContain('security definer set search_path = pg_catalog, pg_temp')
+    expect(migration.tables).toContain('security definer set search_path = pg_catalog, pg_temp')
+    expect(migration.tables).toContain('revoke execute on function record_access.changed() from public')
+    expect(migration.objects).toContain('revoke execute on function record_access."forget_apps"() from public')
     expect(moduleDifference(grantModule, input, migration.model).sql).toBeUndefined()
   })
 

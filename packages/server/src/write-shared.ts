@@ -50,8 +50,13 @@ export const denied = (entry: Entry, operation: string) => forbidden('access-den
 
 // A record-level rule decides with the stored record (and the input); a filter it returns is checked in the database.
 export const decide = async (access: RequestAccess, operation: 'create' | 'update' | 'delete', record?: Row, input?: Row) => {
-  if (!access.resolved.recordChecks.includes(operation)) return undefined
-  const decision = await recordDecision(access, operation, record, input)
+  // A grant can cover both parents. Moving a row into the scope of other grants needs independent permission.
+  const parent = operation === 'update' && access.full.recordGrants?.parent
+  const columns = parent && access.full.fields[parent]!.relation!.columns
+  const moving = !!columns && !!input && Object.keys(input).some((name) =>
+    columns.includes(access.full.fields[name]!.column) && input[name] !== record?.[name])
+  if (!moving && !access.resolved.recordChecks.includes(operation)) return
+  const decision = await recordDecision(access, operation, record, input, moving)
   if (decision === false) throw denied(access.entry, operation)
   return decision === true ? undefined : decision
 }

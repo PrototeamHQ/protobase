@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inKeyQuery } from './compile-filter'
+import { compileFilter, inKeyQuery } from './compile-filter'
 import { Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, type CompiledQuery, type DatabaseConnection, type Driver } from 'kysely'
 import { checkFilter, f, printFilter, resource, where, type ResourceModel } from '@protobase/schema'
 import { compiled } from '../../../test-support/compile-sql'
@@ -32,6 +32,17 @@ describe('sameRowPlan', () => {
     const clause = inKeyQuery('author', () => { throw new Error('must not execute') })
     const rowFilter = checked(messages, where.or(clause, where.eq('author', 'ann')))
     expect(sameRowPlan(messages, { tenantValue: 7, rowFilter }, undefined)).toBeUndefined()
+  })
+
+  it('keeps a negated query through checking and refuses a copy that lost it', () => {
+    const clause = inKeyQuery('author', () => { throw new Error('original predicate') })
+    const rule = checked(messages, where.not(clause))
+    expect(() => compileFilter(messages, rule)).toThrow('original predicate')
+    expect(sameRowPlan(messages, { tenantValue: 7, rowFilter: rule }, undefined)).toBeUndefined()
+    for (const rowFilter of [structuredClone(rule), JSON.parse(JSON.stringify(rule))]) {
+      expect(() => compileFilter(messages, rowFilter)).toThrow('lost its key query')
+      expect(() => sameRowPlan(messages, { tenantValue: 7, rowFilter }, undefined)).toThrow('lost its key query')
+    }
   })
 
   it('keeps the soft delete, the tenant, the row filter and the filter as they are, reading nothing', () => {

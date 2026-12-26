@@ -20,7 +20,8 @@ const apps = resource('apps').table('apps').fields({
   id: f.integer(), deleted_at: f.timestamp().optional().readOnly(), org: f.text(),
 }).primaryKey((r) => r.id).softDelete((r) => r.deleted_at).tenant((r) => r.org)
 const branches = resource('branches').table('branches').fields({
-  id: f.integer(), app_id: f.relation('apps').filterable(), name: f.text(), runs: f.integer().readOnly(),
+  id: f.integer(), app_id: f.relation('apps').filterable(), parent_ref: f.integer().column('app_id'),
+  name: f.text(), runs: f.integer().readOnly(), version: f.integer().readOnly(),
 }).primaryKey((r) => r.id).actionCapabilities({ deploy: 'Deploy' })
   .recordGrants({ parent: (r) => r.app_id, actions: ['read', 'update', 'deploy'] })
 const stock = resource('stock').table('stock').fields({ store: f.text(), item: f.bigint(), quantity: f.integer() })
@@ -47,7 +48,7 @@ const prepare = async () => {
     create table labels (code text primary key);
     insert into labels values ('*'),('another');
     create table apps (id int primary key, org text not null, deleted_at timestamptz);
-    create table branches (id int primary key, app_id int references apps, name text, runs int);
+    create table branches (id int primary key, app_id int references apps, name text, runs int, version int not null default 1);
     create index on branches(app_id);
     insert into apps values (1,'default'),(2,'default'),(3,'other');
     insert into branches values (10,1,'Development',0),(11,1,'Production',0),(12,2,'Another',0);
@@ -160,6 +161,47 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect(await holders()).toEqual({ grants: [] })
     await database.exec("delete from member where id = 'b'")
     expect((await sql`select * from record_access.grants`.execute(database.db)).rows).toEqual([])
+  })
+
+  it('requires an independent update rule to move a branch, even if a grant covers both parents', async () => {
+    const { request, grant, run } = await prepare()
+    await grant(['apps', '*', 'branches', 12, 'action:read'])
+    await grant(['apps', 2, 'branches', 12, 'action:update'])
+    await grant(right('*', 'deploy'))
+    const move = (user: string) => request(user, 'v1/branches/12', { app_id: 1 }, 'PATCH')
+    const batch = { ops: [{ op: 'update', resource: 'branches', key: 12, data: { app_id: 1 }, etag: '*' }] }
+    expect((await move('anna')).status).toBe(403)
+    await grant(['apps', '*', 'branches', 12, 'action:update'])
+    expect((await move('anna')).status).toBe(403)
+    expect((await request('anna', 'v1/branches/12', { parent_ref: 1 }, 'PATCH')).status).toBe(403)
+    expect((await request('anna', 'v1:batchWrite', batch)).status).toBe(403)
+    expect((await request('anna', 'v1/branches/12', { app_id: 2, name: 'Renamed' }, 'PATCH')).status).toBe(200)
+    expect((await run(12)).status).toBe(403)
+    expect((await move('owner')).status).toBe(200)
+    expect((await run(12)).status).toBe(200)
+  })
+
+  it('runs cleanup and audit as the migration owner when a different role serves writes', async () => {
+    const { database, grant } = await prepare()
+    await grant(right(10, 'read'))
+    const role = `"writer_${crypto.randomUUID()}"`
+    const client = await database.pool().connect()
+    try {
+      await client.query(`begin; create role ${role}; grant select, delete on branches to ${role}; set local role ${role}`)
+      expect((await client.query('delete from branches where id = 10')).rowCount).toBe(1)
+      await client.query(`reset role; grant usage on schema record_access to ${role};
+        grant select, insert, delete, update (membership_id) on record_access.grants to ${role}; set local role ${role}`)
+      expect((await client.query('select * from record_access.grants for share')).rows).toEqual([])
+      await client.query('insert into record_access.grants values ($1,$2,false)', ['b', JSON.stringify(right(11, 'read'))])
+      expect((await client.query("select has_table_privilege('record_access.audit', 'insert') as direct")).rows).toEqual([{ direct: false }])
+      await client.query('reset role')
+      expect((await client.query('select operation from record_access.audit order by id')).rows).toEqual([{ operation: 'INSERT' }, { operation: 'DELETE' }, { operation: 'INSERT' }])
+      await client.query(`set local role ${role}`)
+      await expect(client.query("update record_access.grants set membership_id = 'c'")).rejects.toThrow('Revoke the record grant')
+    } finally {
+      await client.query('rollback')
+      client.release()
+    }
   })
 
   it('rolls back the grant when the audit cannot be written', async () => {

@@ -14,13 +14,16 @@ export type CompileOptions = {
   byKey?: boolean
 }
 
-// A trusted IN subquery in a row rule. Only code can supply the symbol. A copy without the subquery
-// (including a serialized filter) matches the empty set, never every row.
+// Only code can supply the subquery. Keep a serializable marker so a copy that loses it fails even under NOT.
 const query = Symbol('key query')
 type KeyQuery = { predicate: (byKey: boolean) => Expression<SqlBool>; pages?: () => readonly [Expression<SqlBool>, Expression<SqlBool>] }
 export const inKeyQuery = (key: string, predicate: KeyQuery['predicate'], pages?: KeyQuery['pages']): FilterExpr =>
-  Object.assign(where.in(key, []), { [query]: { predicate, pages } })
-export const keyQuery = (node: CheckedFilter | FilterExpr) => (node as { [query]?: KeyQuery })[query]
+  Object.assign(where.in(key, []), { requiresKeyQuery: true, [query]: { predicate, pages } })
+export const keyQuery = (node: CheckedFilter | FilterExpr) => {
+  const term = node as { requiresKeyQuery?: boolean; [query]?: KeyQuery }
+  if (term.requiresKeyQuery && !term[query]) throw new QueryError('invalid_option', 'The access filter lost its key query')
+  return term[query]
+}
 
 const defaultSimilarity = 0.3
 
