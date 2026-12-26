@@ -8,7 +8,7 @@ import type { Extension } from '../project/extensions'
  * when it names none, after the configs of `extensions` and the configs it extends, with the `.env` nearest it read,
  * and the project's dev address when it sets no `url` (`withDevUrl`).
  */
-export const loadMigrationConfig = async (dir: string, extensions: Extension[] = []) => {
+export const loadMigrationConfig = async (dir: string, extensions: Extension[] = [], { fresh = false } = {}) => {
   loadNearestEnvFile(dir)
-  return withDevUrl(await loadSourceConfig(dir, { command: 'tool', extensions }), dir)
+  return withDevUrl(await loadSourceConfig(dir, { command: 'tool', extensions, fresh }), dir)
 }

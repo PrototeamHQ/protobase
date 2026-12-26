@@ -208,7 +208,13 @@ export const collectionsView = view('collections').list((r) => ({ columns: [r.id
       expect(await names()).toHaveLength(3)
       expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
 
-      await run('module', 'remove', `${packageName}/entries`)
+      const beforeWithdrawal = await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')
+      await expect(run('module', 'remove', `${packageName}/entries`)).rejects.toMatchObject({
+        stderr: expect.stringContaining(`Modules the proposed edit would disable: ${packageName}/entries, ${packageName}/collection_entries.`),
+      })
+      expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(beforeWithdrawal)
+
+      await write(dir, 'protobase.config.ts', appConfig('collections', 'collections()'))
       await migrate()
       expect((await read('entries')).status).toBe(404)
       expect((await read('collections')).status).toBe(200)
