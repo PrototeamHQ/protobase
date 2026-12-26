@@ -1,6 +1,6 @@
 {
   "(repeated)": [
-    {"sql":"select \"module\" as module, \"step\" as step, \"target\" as target from \"auth_steps\" order by 1, 2, 3","result":{"command":"SELECT","rowCount":34,"columns":[["module",25],["step",23],["target",25]],"rows":[
+    {"sql":"select \"module\" as module, \"step\" as step, \"target\" as target from \"auth_steps\" order by 1, 2, 3","result":{"command":"SELECT","rowCount":37,"columns":[["module",25],["step",23],["target",25]],"rows":[
       ["auth","1","auth"],
       ["auth","2","auth"],
       ["auth","3","auth"],
@@ -13,6 +13,8 @@
       ["auth","8","organizations"],
       ["auth","9","auth"],
       ["auth","10","auth"],
+      ["auth","11","auth"],
+      ["auth","11","two_factor"],
       ["mail_senders","1","mail_senders"],
       ["mail_senders","2","mail_senders"],
       ["mail_senders","3","mail_senders"],
@@ -30,6 +32,7 @@
       ["passkeys","2","passkeys"],
       ["personal_access_tokens","1","personal_access_tokens"],
       ["platform_devices","1","platform_devices"],
+      ["platform_devices","2","platform_devices"],
       ["sign_in_policy","1","sign_in_policy"],
       ["staff_sign_in","1","staff_sign_in"],
       ["staff_sign_in","2","staff_sign_in"],
