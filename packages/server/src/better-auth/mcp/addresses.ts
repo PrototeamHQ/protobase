@@ -1,7 +1,6 @@
 import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/server'
-import { checkAdditionalPath, reservedMcpPaths } from './reserved-paths'
-import { authBasePath } from '../auth-base-path'
-import { isOAuthWellKnownPath, protectedResourcePath } from '../origins'
+import { protectedResourcePath } from '../origins'
+import { checkMcpAddress } from './reserved-paths'
 
 // The edge may terminate TLS. Match the authority (including port) and path it preserved, then use
 // only the configured public URL for metadata, challenges, token verification and DPoP.
@@ -18,9 +17,10 @@ const additionalUrl = (value: unknown, index: number) => {
 }
 
 /** One endpoint per public address and one unambiguous resource per discovery document. */
-export const mcpAddresses = (primary: string, additional: string[], issuer: string, signInPages: string[]) => {
+export const mcpAddresses = (primary: string, additional: string[], issuer: string, origins: string[], connectPage: string) => {
   if (!Array.isArray(additional)) throw new Error('auth.mcp.additionalUrls must be a list of exact HTTPS URLs')
   const base = new URL(issuer)
+  const otherHosts = new Set(origins.map((origin) => new URL(origin).host))
   const resources = [primary, ...Array.from(additional, additionalUrl)]
   const endpoints = new Map<string, string>()
   const documents = new Map<string, string>()
@@ -29,10 +29,8 @@ export const mcpAddresses = (primary: string, additional: string[], issuer: stri
     const url = new URL(resource)
     const metadata = new URL(getOAuthProtectedResourceMetadataUrl(url))
     if (endpoints.has(key(url)) || documents.has(key(metadata))) throw new Error(`auth.mcp repeats the address or discovery path for ${resource}. List each address once.`)
-    if (resource !== primary) checkAdditionalPath(url, reservedMcpPaths, url.host === base.host ? signInPages : [])
-    else if (isOAuthWellKnownPath(url.pathname) || (url.host === base.host && (url.pathname === authBasePath || url.pathname.startsWith(`${authBasePath}/`)))) {
-      throw new Error(`auth.mcp cannot use ${resource} because sign-in and discovery need that path. Choose another MCP address.`)
-    }
+    const originSetting = url.host === base.host ? 'url' : otherHosts.has(url.host) ? 'auth.origins' : undefined
+    checkMcpAddress(url, resource === primary, originSetting, connectPage)
     if (resource.replace(/\/$/, '') === base.href.replace(/\/$/, '')) throw new Error(`auth.mcp.additionalUrls and auth.mcp.path must not use the app's own sign-in URL. Give ${resource} a separate path.`)
     endpoints.set(key(url), resource)
     documents.set(key(metadata), resource)

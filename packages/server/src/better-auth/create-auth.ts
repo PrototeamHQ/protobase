@@ -812,7 +812,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const origins = resolveOrigins(options.baseURL, options.origins ?? platformOrigins())
   const passkeyDomain = resolvePasskeyDomain(options.passkeyDomain ?? platformPasskeyDomain(), [options.baseURL, ...origins])
   const organizations = options.organizations && resolveOrganizations(options.organizations, definitions)
-  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp)
+  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp, origins)
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)

@@ -22,11 +22,12 @@ type Mcp = NonNullable<AdminAuth['mcp']>
 
 /** The route that answers this request, for both dispatch and the API's CORS exclusion. */
 export const matchMcpRoute = (mcp: Mcp, request: HonoRequest, closed: boolean) => {
+  const url = new URL(request.url)
   const single = mcp.resources.length === 1
-  if (single && request.path === mcp.path) return mcp.resource
+  if (single && url.pathname === mcp.path) return mcp.resource
   // Only the original endpoint also closes its descendants when a host serves MCP itself.
-  if (closed && request.path.startsWith(`${mcp.path}/`) && (single || new URL(request.url).host === new URL(mcp.resource).host)) return mcp.resource
-  if (!single) return mcp.endpoint(new URL(request.url))
+  if (closed && url.pathname.startsWith(`${mcp.path}/`) && (single || url.host === new URL(mcp.resource).host)) return mcp.resource
+  if (!single) return mcp.endpoint(url)
 }
 
 /** Match literal addresses before choosing the verifier, even when two hosts share a path. */

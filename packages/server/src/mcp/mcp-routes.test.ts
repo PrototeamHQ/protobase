@@ -55,6 +55,21 @@ describe('MCP paths on other hosts', () => {
   const other = 'https://tools.example.com'
   const mcp = { ...resolveMcp(origin, { additionalUrls: [`${other}/tools`] }), scope: 'mcp' }
 
+  it.each([false, true])('matches the literal encoded path for active and closed routes (multiple addresses: %s)', async (multiple) => {
+    const path = '/api/%6Dcp'
+    const config = { ...resolveMcp(origin, { path, additionalUrls: multiple ? [`${other}/tools`] : [] }), scope: 'mcp' }
+    for (const active of [true, false]) {
+      const app = new Hono()
+      configuredMcpRoutes(app, config, active ? (resource) => async () => new Response(resource) : undefined)
+      app.all('*', (c) => c.text('app'))
+      const endpoint = await app.request(origin + path)
+      expect(endpoint.status).toBe(active ? 200 : 404)
+      if (active) expect(await endpoint.text()).toBe(origin + path)
+      expect((await app.request(`${origin}${path}/child`)).status).toBe(active ? 200 : 404)
+      for (const suffix of ['', '/child']) expect(await (await app.request(`${origin}/api/mcp${suffix}`)).text()).toBe('app')
+    }
+  })
+
   it('leaves the same path on the app to its own routes, including when a host serves MCP itself', async () => {
     for (const active of [true, false]) {
       const app = new Hono()

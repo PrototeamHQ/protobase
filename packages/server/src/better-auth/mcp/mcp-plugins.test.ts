@@ -45,12 +45,36 @@ describe('additional MCP addresses', () => {
     expect(() => resolveMcp(`${origin}/tools`, { path: '/tools' })).toThrow('sign-in URL')
   })
 
-  it.each(['/api', '/api/jobs/drain', '/api/auth/sign-in/email', '/api/realtime/socket', '/.well-known', '/.well-known/webauthn', '/health', '/health/probe', '/-/connect', '/assets/style.css', '/frames', '/release.json', '/favicon.ico', '/protobase.sw.js', '/%61pi/auth'])('reserves %s on every host', (path) => {
+  it.each(['/api', '/api/jobs/drain', '/api/auth/sign-in/email', '/api/realtime/socket', '/.well-known', '/.well-known/webauthn', '/health', '/health/probe', '/assets/style.css', '/frames', '/release.json', '/favicon.ico', '/protobase.sw.js', '/%61pi/auth'])('reserves %s on every host', (path) => {
     for (const host of [origin, 'https://other.example.com']) expect(() => resolve(host + path)).toThrow('reserves')
   })
 
+  const secondary = 'https://other.example.com:8443'
+  const dedicated = 'https://other.example.com'
+  const connectPage = '/access/connect'
+  it.each(['/', '/-/sign-in', '/-/sign-in/step', '/-/connect', '/-/connect/step', connectPage, `${connectPage}/step`, '/access/%63onnect'])('protects the browser page %s only on hosts that serve the app', (path) => {
+    const primary = () => resolveMcp(origin, { path, connectPage }, [secondary])
+    expect(primary).toThrow(`auth.mcp.path cannot use ${origin}${path}`)
+    for (const [host, setting] of [[origin, 'url'], [secondary, 'auth.origins']] as const) {
+      const address = host + path
+      const additional = () => resolveMcp(origin, { connectPage, additionalUrls: [address] }, [secondary])
+      expect(additional).toThrow(`auth.mcp.additionalUrls cannot use ${address}`)
+      expect(additional).toThrow(setting)
+    }
+    const address = dedicated + path
+    const mcp = resolveMcp(origin, { connectPage, additionalUrls: [address] }, [secondary])
+    expect(mcp.endpoint(new URL(address))).toBe(address)
+  })
+
+  it('keeps the defaults with other app origins and allows the same page paths on a dedicated host', () => {
+    expect(resolveMcp(origin, true, [secondary])).toMatchObject({ path: '/api/mcp', connectPage: '/-/connect', resources: [primary] })
+    const additionalUrls = [dedicated, `${dedicated}/-/sign-in`, `${dedicated}/-/connect`]
+    expect(resolveMcp(origin, { additionalUrls }, [secondary]).resources).toEqual([primary, ...additionalUrls])
+    expect(() => resolveMcp(origin, { path: connectPage, connectPage })).toThrow(`auth.mcp.path cannot use ${origin}${connectPage} because auth.mcp.connectPage reserves ${connectPage}`)
+    expect(() => resolveMcp(origin, { additionalUrls: [secondary] }, [secondary])).toThrow('auth.origins')
+  })
+
   it('reserves the configured connect page and its children only on the app host', () => {
-    const connectPage = '/access/connect'
     const resolvePage = (address: string) => resolveMcp(origin, { connectPage, additionalUrls: [address] })
     for (const address of [`${origin}/access/connect`, `${origin}/access/connect/step`, `${origin}/access/%63onnect`]) {
       expect(() => resolvePage(address)).toThrow(`${address} because auth.mcp.connectPage reserves ${connectPage}`)
