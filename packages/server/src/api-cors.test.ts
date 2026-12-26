@@ -39,7 +39,7 @@ const app = (allowed: '*' | string[]) => {
   return hono
 }
 const from = (origin: string, init: RequestInit = {}) => ({ ...init, headers: { origin, ...init.headers } })
-const preflight = (origin: string) => from(origin, { method: 'OPTIONS', headers: { 'access-control-request-method': 'PATCH', 'access-control-request-headers': 'authorization,if-match' } })
+const preflight = (origin: string) => from(origin, { method: 'OPTIONS', headers: { 'access-control-request-method': 'PATCH', 'access-control-request-headers': 'authorization,dpop,if-match' } })
 
 describe('apiCors', () => {
   it('allows the app\'s own origins and the listed ones, each by name and varying by origin', async () => {
@@ -69,7 +69,7 @@ describe('apiCors', () => {
     expect(response.status).toBe(204)
     expect(Object.fromEntries(response.headers)).toMatchObject({
       'access-control-allow-origin': own,
-      'access-control-allow-headers': 'authorization,content-type,if-match,if-none-match,prefer,apikey,x-client-info,x-supabase-api-version',
+      'access-control-allow-headers': 'authorization,dpop,content-type,if-match,if-none-match,prefer,apikey,x-client-info,x-supabase-api-version',
       'access-control-allow-methods': 'GET,HEAD,POST,PUT,PATCH,DELETE',
       'access-control-max-age': '600',
     })
