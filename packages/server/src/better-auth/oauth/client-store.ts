@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
@@ -12,6 +13,8 @@ type Refresh = { clientId: string; scopes: string[]; resources?: string[] | null
 // Changing who can receive a code or redeem it requires a new Allow, even at the same document URL.
 const binding = (client: Client & { jwks?: unknown; jwksUri?: string; dpopBoundAccessTokens?: boolean }) =>
   [client.redirectUris, client.tokenEndpointAuthMethod, client.jwks, client.jwksUri, client.dpopBoundAccessTokens]
+
+export const clientBinding = (client: Client) => createHash('sha256').update(JSON.stringify(binding(client))).digest('base64url')
 
 const refused = () => new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: 'Client registration is outside the allowed policy.' })
 
