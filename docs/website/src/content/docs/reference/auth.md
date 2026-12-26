@@ -1089,7 +1089,7 @@ auth: { mcp: true, oauth: { api: true } }
 - The person signs in and allows the client on the connect page, as for an MCP client. The token acts as them, with the role and organization they worked in when they allowed it, under the same access rules as their own token. MCP's write approval does not apply to the API, so the API refuses MCP's tokens and the MCP endpoint refuses the API's.
 - Access tokens last 15 minutes and refresh for 30 days. On every request the API checks what the MCP endpoint checks: that the person still allows the client, still exists unbanned and still holds the token's role, so disconnecting the client on the account page, a ban, a lowered role or a deletion stops its tokens at the next request. Turning `oauth.api` off makes the API refuse them at once.
 - Notifications and calls refuse these tokens, as they refuse an MCP client's.
-- For a key-bound token, send `Authorization: DPoP <token>` and a fresh `DPoP` proof from the same key on every request. Sign the HTTP method and the exact request URL without its query or fragment. The API rejects a reused proof, a proof for a different path and a bound token sent as a bearer token.
+- For a key-bound token, send `Authorization: DPoP <token>` and a fresh `DPoP` proof from the same key on every request. Sign the HTTP method and the exact public request URL without its query or fragment. A proxy that terminates TLS must preserve the host, port and path. The API takes the scheme from the configured origin for that host and ignores forwarded headers. It rejects an unknown host, a reused proof, a proof for a different host or path and a bound token sent as a bearer token.
 
 ## OpenID provider for other apps
 

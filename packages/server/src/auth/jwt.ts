@@ -80,7 +80,7 @@ export const jwtVerifier = (options: JwtVerifyOptions) => {
 }
 
 /** Like `jwtAuthenticator`, and also returns the verified claims, for an authenticator that checks more of them. */
-export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { dpop?: { url?: string; replayStore: () => Promise<DpopReplayStore> } }) => {
+export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { dpop?: { url: string | ((request: Request) => string); replayStore: () => Promise<DpopReplayStore> } }) => {
   const { rolesClaim = 'roles', tenantClaim = 'tenant' } = options
   const verify = verifyJwt(options)
   return async (request: Request) => {
@@ -91,7 +91,8 @@ export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { dpop?: { url?:
     if (!options.dpop && payload.cnf !== undefined) throw unauthorized('The token is bound to a key, and this endpoint takes bearer tokens only')
     if (options.dpop && (authorization.scheme === 'DPoP' || payload.cnf !== undefined)) {
       if (payload.cnf !== undefined && !getDpopJktFromPayload(payload)) throw unauthorized('The token requires an unsupported proof')
-      const { url = request.url, replayStore } = options.dpop
+      const { url: target, replayStore } = options.dpop
+      const url = typeof target === 'string' ? target : target(request)
       const proofJwt = request.headers.get('dpop') ?? undefined
       await enforceDpopBinding({ payload, authorization, proofJwt, method: request.method, url, replayStore: { reserve: async (proof) => (await replayStore()).reserve(proof) } }).catch((error: unknown) => {
         if (isDpopBindingError(error)) throw unauthorized(error.message)

@@ -90,6 +90,18 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   let store: DpopReplayStore | undefined
   const replayStore = replaysDb && (async () => (store ??= dpopReplays(createSingleUse()(replaysDb()))))
 
+  // The proxy may terminate TLS. Only the configured host (including its port) selects a public origin.
+  const origins = new Map((auth?.origins ?? [issuer]).map((value) => {
+    const { host, origin } = new URL(value)
+    return [host, origin]
+  }))
+  const apiProofUrl = (request: Request) => {
+    const { host, pathname } = new URL(request.url)
+    const origin = origins.get(host)
+    if (!origin) throw unauthorized('Unknown API host')
+    return origin + pathname
+  }
+
   type Standing = (context: AuthContext, payload: JWTPayload, session: Session) => Promise<{ signIn?: Session['signIn']; organizationRole?: OrganizationRole }>
   // Against the revocations, unless `auth.tokens` asks the store for the token's roles, or the token or the store
   // leaves the revocations unable to tell (`revocationStanding`); the store also while organizations are off after
@@ -125,7 +137,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     const signed = jwtSessions({
       ...tokens, audience: audiences, tenant, oauthClient: true, rolesClaim: 'role',
       ...(organizations && { tenantClaim: 'org', extraRolesClaim: 'app_roles' }),
-      ...(replayStore && { dpop: { url: resource, replayStore } }),
+      ...(replayStore && { dpop: { url: resource ?? apiProofUrl, replayStore } }),
     })
 
     const verify = async (request: Request) => {

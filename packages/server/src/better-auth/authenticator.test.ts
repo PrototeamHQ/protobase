@@ -371,6 +371,7 @@ describe('DPoP proofs with a JWKS URL alone', () => {
 
 describe('one access check', () => {
   const api = `${issuer}/api`
+  const second = 'https://other.example.com:8443'
   const prefix = 'test_'
   const personal = newToken(prefix)
   const session = { id: 's1', userId: 'ana', expiresAt: new Date(Date.now() + 60_000), impersonatedBy: null }
@@ -384,7 +385,7 @@ describe('one access check', () => {
   const setup = async () => {
     const row = { id: 'p1', tokenHash: await tokenHash(personal), userId: 'ana', role: 'sales', permissions: ['api', 'mcp'], lastUsedAt: new Date() }
     const { tables, adapter } = fakeAdapter({ session: [session], user: [{ ...ana }], oauthClient: clients(), oauthConsent: [consent()], personalAccessToken: [row] })
-    const auth = Object.assign(authOver(adapter), { oauthApi: { resource: api }, personalAccessTokens: { prefix } })
+    const auth = Object.assign(authOver(adapter), { origins: [issuer, second], oauthApi: { resource: api }, personalAccessTokens: { prefix } })
     const check = betterAuthAuthenticator({ auth })
     return { tables, row, api: check.forPermission('api'), mcp: check.forPermission('mcp', resource) }
   }
@@ -429,6 +430,22 @@ describe('one access check', () => {
     const multiple = request(`Bearer ${await hostToken({}, [issuer, resource])}`)
     await refused(authenticator, multiple)
     await refused(mcp, multiple)
+  })
+
+  it.each([issuer, second])('checks API proofs against the configured public origin behind a proxy at %s', async (origin) => {
+    const current = await setup()
+    const bound = await token({ aud: api, cnf: { jkt }, claims: { permissions: ['api'] } })
+    const path = '/api/v1/companies'
+    const other = origin === issuer ? second : issuer
+    const call = async (target: string, htu: string) => new Request(`http://${new URL(target).host}${path}?page_size=1`, {
+      method: 'POST',
+      headers: { authorization: `DPoP ${bound}`, dpop: await proof(bound, { htu }), 'x-forwarded-host': new URL(other).host, 'x-forwarded-proto': 'https' },
+    })
+    expect(await current.api(await call(origin, origin + path))).toMatchObject({ client: { id: 'assistant' } })
+    await refused(current.api, await call(origin, other + path))
+    await refused(current.api, await call(origin, origin + '/api/v1'))
+    await refused(current.api, await call('https://unknown.example.com', other + path))
+    await refused(current.api, await call('https://other.example.com', 'https://other.example.com' + path))
   })
 
   it('requires a fresh proof for the actual API request path and method', async () => {
