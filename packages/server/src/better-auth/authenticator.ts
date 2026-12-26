@@ -11,6 +11,7 @@ import { accessTokenType, withAccessTokens } from './api-access-tokens'
 import { withTrustedApps, type TrustedApp } from './app-tokens'
 import type { AdminAuth } from './create-auth'
 import { cachedKeys, type JwksCacheOptions } from './jwks-cache'
+import { allowsGrant, clientPolicies, type Client } from './oauth/client-policy'
 import { checkMcpGrant } from './mcp/grant-standing'
 import { mcpScope } from './mcp/mcp-plugins'
 import { noGlobalRole } from './organizations/role-definitions'
@@ -170,11 +171,17 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     const trusted = tokens && pin === undefined && !checksDatabase(tokens, session.user.roles) ? await revocationStanding(tokens.revocations, context, payload, claims, organizations) : undefined
     return trusted ?? checkTokenStanding(context, claims, organizations, undefined, pin)
   }
+  const policies = auth?.mcp && clientPolicies({ mcp: auth.mcp, api: auth.oauthApi })
   // An access token's `sid` names the browser session that allowed the client, which may end long before the grant
   // does; revoking the grant ends its tokens instead (`revokeMcpGrants`), which the grant check sees. Its user and the
   // roles it carries are checked as the app's own tokens' are, so a ban, a lowered role or a deletion ends it at once.
   const grantStanding: Standing = async (context, payload, session) => {
-    await checkMcpGrant(context.adapter, { userId: payload.sub!, clientId: session.client?.id, issuedAt: payload.iat })
+    if (!policies || !session.client || typeof payload.aud !== 'string') throw unauthorized('The access token needs one resource and a client')
+    const clientId = session.client.id
+    const client = await context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }] })
+    const policy = client && policies.resolve(client)
+    if (!policy || !allowsGrant(policy, 'authorization_code', session.client.scopes, [payload.aud])) throw unauthorized('The client no longer has this access')
+    await checkMcpGrant(context.adapter, { userId: payload.sub!, clientId, issuedAt: payload.iat })
     const { sessionId: _, ...claims } = tokenClaims(payload, session.user.roles, organizations ? session.tenant : undefined)
     const organizationRole = await checkUserStanding(context, claims, organizations, undefined, await pinOf())
     return organizationRole ? { organizationRole } : {}

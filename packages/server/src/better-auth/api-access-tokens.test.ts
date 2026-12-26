@@ -19,11 +19,12 @@ const tables = () => ({
   user: [{ id: 'ana', role: 'user', banned: false, banExpires: null }],
   member: [{ id: 'm1', organizationId: '1', userId: 'ana', role: 'member', appRoles: ['sales'] }],
   organization: [{ id: '1' }],
+  oauthClient: ['watch', 'stranger'].map((clientId) => ({ clientId, clientDiscoveryId: 'dynamic', scopes: ['mcp', 'offline_access'], redirectUris: [`https://${clientId}.example.com/cb`] })),
   oauthConsent: [{ id: 'c-watch', userId: 'ana', clientId: 'watch', createdAt: allowedAt }],
 })
 
 const authOver = (adapter: unknown, oauthApi?: { resource: string }) =>
-  ({ issuer, oauthApi, api: { getJwks: async () => ({ keys: [appJwk] }) }, $context: Promise.resolve({ adapter }) }) as unknown as AdminAuth
+  ({ issuer, mcp: { resource: mcpResource }, oauthApi, api: { getJwks: async () => ({ keys: [appJwk] }) }, $context: Promise.resolve({ adapter }) }) as unknown as AdminAuth
 
 const withApi = betterAuthAuthenticator({ auth: authOver(fakeAdapter(tables()).adapter, { resource: apiResource }), organizations: true })
 

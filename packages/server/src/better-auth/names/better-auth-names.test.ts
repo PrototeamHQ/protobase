@@ -1,7 +1,7 @@
 import { getSchema } from 'better-auth/db'
 import { describe, expect, it } from 'vitest'
 import { betterAuthOptions, type CreateAuthOptions } from '../create-auth'
-import { mcpAuthPlugins } from '../mcp/mcp-auth-plugins'
+import { providerPlugins } from '../oauth/provider-plugins'
 import { resolveMcp } from '../mcp/mcp-plugins'
 import { resolveOperator } from '../operator-provider'
 import { resolveOrganizations } from '../organizations/options'
@@ -50,7 +50,7 @@ const optionsWith = (on: Feature[], tables?: TableNames) => {
         'https://app.example.com',
       ),
       ...(on.includes('organizations') && { organizations: resolveOrganizations({}, roleDefinitions({ sales: 'Sales' }, { organizations: true })) }),
-      ...(on.includes('mcp') && { mcp: resolveMcp(baseURL, true), mcpAuthPlugins }),
+      ...(on.includes('mcp') && { mcp: resolveMcp(baseURL, true), providerPlugins }),
       ...(on.includes('personalAccessTokens') && { personalAccessTokens: resolvePersonalAccessTokens({ prefix: 'test_' }) }),
     }),
   }

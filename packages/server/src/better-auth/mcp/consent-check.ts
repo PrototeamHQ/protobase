@@ -14,14 +14,15 @@ const disconnected = () => new APIError('BAD_REQUEST', { error: 'invalid_grant',
  */
 export const mcpConsentCheck = (): OAuthProviderExtension => ({
   claims: {
-    accessToken: async ({ ctx, client, user, referenceId }) => {
+    accessToken: async ({ ctx, client, user, referenceId, resources, scopes }) => {
       if (!user || !referenceId) throw disconnected()
       const where = [
         { field: 'clientId', value: client.clientId },
         { field: 'userId', value: user.id },
         { field: 'referenceId', value: referenceId },
       ]
-      if (!(await ctx.context.adapter.findOne({ model: consentModel, where }))) throw disconnected()
+      const consent = await ctx.context.adapter.findOne<{ scopes: string[]; resources?: string[] }>({ model: consentModel, where })
+      if (!consent || !scopes.every((scope) => consent.scopes.includes(scope)) || resources?.some((uri) => !consent.resources?.includes(uri))) throw disconnected()
       return {}
     },
   },

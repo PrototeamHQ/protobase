@@ -228,5 +228,5 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
   /** Whether `prompt=none` gives the client a code at once, as for a consent that is remembered. */
   const givesCodeSilently = async (cookie: string, clientId: string) => new URL((await authorize(cookie, clientId, { prompt: 'none' })).location).searchParams.has('code')
 
-  return { auth, store, app, authenticate, request, signIn, register, authorize, resume, answer, connect, exchange, refresh, grant, queryOf, refused, userId, consents, asksAgain, givesCodeSilently }
+  return { auth, store, app, authenticate, request, signIn, register, authorize, resume, answer, connect, token, exchange, refresh, grant, queryOf, refused, userId, consents, asksAgain, givesCodeSilently }
 }

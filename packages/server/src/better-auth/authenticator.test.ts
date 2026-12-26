@@ -37,7 +37,8 @@ const authOver = (adapter: unknown) =>
 const allowedAt = new Date(Date.now() - 60_000)
 const ana = { id: 'ana', role: 'sales', banned: false, banExpires: null }
 const consent = (clientId = 'assistant') => ({ id: `c-${clientId}`, userId: 'ana', clientId, createdAt: allowedAt })
-const grants = fakeAdapter({ oauthConsent: [consent()], user: [ana] })
+const clients = () => ['assistant', 'editor'].map((clientId) => ({ clientId, clientDiscoveryId: 'dynamic', scopes: ['mcp', 'offline_access'], redirectUris: [`https://${clientId}.example.com/cb`] }))
+const grants = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent()], user: [ana] })
 
 const authenticator = betterAuthAuthenticator({ auth: authOver(grants.adapter) })
 const mcp = authenticator.forAudience(resource)
@@ -129,7 +130,7 @@ describe('host-issued tokens at MCP', () => {
 
 describe("an MCP token's grant", () => {
   it('is read on every request: a token of a client the person no longer allows is refused at once', async () => {
-    const store = fakeAdapter({ oauthConsent: [consent(), consent('editor')], user: [ana] })
+    const store = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent(), consent('editor')], user: [ana] })
     const verify = betterAuthAuthenticator({ auth: authOver(store.adapter) }).forAudience(resource)
     const assistant = await token()
     const editor = await token({ client: 'editor' })
@@ -140,7 +141,7 @@ describe("an MCP token's grant", () => {
   })
 
   it('stays refused when the person allows the client again, and takes the tokens issued after', async () => {
-    const store = fakeAdapter({ oauthConsent: [consent()], user: [ana] })
+    const store = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent()], user: [ana] })
     const verify = betterAuthAuthenticator({ auth: authOver(store.adapter) }).forAudience(resource)
     const before = await token()
     store.tables.oauthConsent = [{ id: 'c2', userId: 'ana', clientId: 'assistant', createdAt: new Date(Date.now() + 60_000) }]
@@ -151,7 +152,7 @@ describe("an MCP token's grant", () => {
   })
 
   it('refuses the request when the store cannot be read, never answering on the claims alone', async () => {
-    const failing = { findMany: async () => { throw new Error('connection lost') } }
+    const failing = { findOne: grants.adapter.findOne, findMany: async () => { throw new Error('connection lost') } }
     const verify = betterAuthAuthenticator({ auth: authOver(failing) }).forAudience(resource)
     await expect(Promise.resolve().then(async () => verify(request(`Bearer ${await token()}`)))).rejects.toThrow('connection lost')
   })
@@ -159,7 +160,7 @@ describe("an MCP token's grant", () => {
 
 // Ana's store as a test changes it, with every lookup counted; and the MCP authenticator over it.
 const standingOf = (tables: Record<string, Record<string, unknown>[]>, organizations = false) => {
-  const store = fakeAdapter({ oauthConsent: [consent(), consent('editor')], user: [{ ...ana }], ...tables })
+  const store = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent(), consent('editor')], user: [{ ...ana }], ...tables })
   const lookups: string[] = []
   const counted = {
     findOne: async (query: { model: string }) => (lookups.push(query.model), store.adapter.findOne(query as never)),
@@ -228,9 +229,9 @@ describe("an MCP token's user", () => {
     expect(lookups).toEqual([])
   })
 
-  it('is refused when its user or membership cannot be read, never answered on the claims alone', async () => {
+  it('is refused when its client, user or membership cannot be read, never answered on the claims alone', async () => {
     const lost = async () => { throw new Error('connection lost') }
-    for (const lookup of ['user', 'member']) {
+    for (const lookup of ['oauthClient', 'user', 'member']) {
       const { store } = standingOf({ member: [{ id: 'm1', organizationId: '1', userId: 'ana', role: 'member', appRoles: [] }] }, true)
       const failing = { findMany: store.adapter.findMany, findOne: async (query: { model: string }) => (query.model === lookup ? lost() : store.adapter.findOne(query as never)) }
       const verify = betterAuthAuthenticator({ auth: authOver(failing), organizations: true }).forAudience(resource)
