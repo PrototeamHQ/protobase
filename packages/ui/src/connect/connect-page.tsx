@@ -4,6 +4,7 @@ import { useRouter } from '../app/router'
 import { authMessage } from '../auth/auth-messages'
 import { AuthLayout } from '../auth/auth-layout'
 import { useAuth } from '../auth/auth-provider'
+import { messages } from '../locale/messages'
 import { Button } from '../primitives/button'
 import { Spinner } from '../primitives/spinner'
 import { clientName } from './client-name'
@@ -12,6 +13,8 @@ import { allowDelayMs, isFramed as isFramedWindow, useArmedAfterFocus, useGuarde
 import { isSafeTarget, redirectTarget, type RedirectTarget } from './redirect-target'
 import { signedRequestFor } from './signed-request'
 import { useConnectAddress } from './use-connect-address'
+
+const text = messages('connect')
 
 // Why the request cannot go on, by the code the server answers with, in words for the person at the keyboard.
 const refusals: Record<string, string> = {
@@ -92,11 +95,11 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
           </p>
         )}
         <p className="mt-3 text-muted-foreground">
-          {scopes.includes('api') && 'The app can use the API to read and change data directly, without MCP write approvals.'}
-          {scopes.includes('mcp') && 'The app can use MCP tools to read and change data, subject to MCP write approvals.'}
-          {resource && <> The address is <bdi className="break-all">{resource}</bdi>.</>}
-          {' '}Your current role and organization limit its access.
-          {scopes.includes('offline_access') && ' It can renew access after you sign out. Disconnect it from your account page to stop access.'}
+          {scopes.includes('api') && text('apiAccess')}
+          {scopes.includes('mcp') && text('mcpAccess')}
+          {resource && <> {text.rich('resource', { address: <bdi className="break-all">{resource}</bdi> })}</>}
+          {' '}{text('accessLimit')}
+          {scopes.includes('offline_access') && <> {text('renewal')}</>}
         </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button disabled={busy} onClick={() => answer(false)}>
