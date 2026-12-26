@@ -61,7 +61,7 @@ export const edges = [
   { from: ['tests/realtime/dev-relay.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles, reads: ['tests/realtime/app/**'] },
   // The tests of the serve runtime start its sources, or in CI the executable scripts/serve-executable compiles from them.
   { from: ['packages/cli/tests/support/serve-runtime.ts'], starts: ['packages/cli/src/serve/main.ts', 'scripts/serve-executable/main.ts'] },
-  { from: ['tests/auth/mcp-host-token.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
+  { from: ['tests/auth/bundle-token.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
