@@ -18,8 +18,17 @@ it('reports all missing and incompatible requirements and their remedies', () =>
     expect((error as ModuleRequirementsError).issues.map(({ dependency, found }) => [dependency, found])).toEqual([
       ['fixtures/missing', undefined], ['fixtures/old', '1.0.0 (local copy)'], ['other/external', '1.0.0 (local copy)'],
     ])
-    expect((error as Error).message).toContain('Copy the source of fixtures/linked')
+    expect((error as Error).message).toContain('Edit the requirement and the source that uses it in the local copy of fixtures/linked.')
   }
+  expect(() => orderModules(given, '1.0.0', new Map(), (module) => module === given[0] ? 'installed' : undefined))
+    .toThrow('protobase module eject fixtures/linked')
+})
+
+it('allows unmet module dependencies for ejection while keeping the Protobase version check', () => {
+  const module = make('linked', '1.0.0', [needs('missing')])
+  const options = { allowUnmetDependencies: true }
+  expect(orderModules([module], '1.0.0', new Map(), () => undefined, options)).toEqual([module])
+  expect(() => orderModules([module], '2.0.0', new Map(), () => undefined, options)).toThrow('needs Protobase ^1 (found 2.0.0)')
 })
 
 it('allows mutual requirements from one installed release but checks a local copy', () => {

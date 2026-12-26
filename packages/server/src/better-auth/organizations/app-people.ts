@@ -5,6 +5,7 @@ import { mayBeId } from '../store/store-reads'
 import { withoutAppPlugins } from '../store/store-db'
 import { roleNames } from '../store/active-admin'
 import type { PinRead } from './kept-organizations'
+import { peopleNameMatches } from './people-page'
 
 export type PeoplePage = { q?: string; after?: string; ids?: readonly string[]; limit?: number; named?: boolean }
 
@@ -82,8 +83,7 @@ export const appPeople = ({ roles, tenant, kept, pinned, ...accounts }: Input) =
     const allowed = await predicate('u')
     const viewerAllowed = viewer === undefined ? sql`true` : await includes(sql.val(viewer))
     const selected = keys === undefined ? sql`` : sql`and u.id = any(${keys})`
-    const words = q.trim().split(/\s+/).filter(Boolean)
-    const contains = sql.join(words.map((word) => sql`and ${nameColumn} ilike ${`%${word.replace(/[\\%_]/g, '\\$&')}%`}`), sql` `)
+    const contains = peopleNameMatches(nameColumn, q)
     const next = after === undefined ? sql`` : sql`and u.id > ${after}`
     const namedOnly = named || viewer !== undefined ? sql`and ${nameColumn} <> ''` : sql``
     const sort = order === 'name' ? sql`${nameColumn}, u.id` : sql`u.id`

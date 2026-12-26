@@ -1,9 +1,14 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { OrganizationPerson, PersonStatus } from '@protobase/client'
+import type { AuthSession, OrganizationPerson, PersonStatus } from '@protobase/client'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { keys } from '../data/query-keys'
+import { useDebounced } from '../lib/use-debounced'
 import { useStatuses } from '../status/use-statuses'
+import { batchPeople } from './batch-people'
+
+type PeoplePageRead = NonNullable<AuthSession['organizations']['peoplePage']>
+const peopleById = batchPeople(async (read: PeoplePageRead, ids) => (await read({ ids })).people, ({ id }) => id)
 
 /** How old the list must be before an id it lacks, such as a newcomer's, reads it again. */
 export const unknownIdRefetchMs = 10_000
@@ -26,26 +31,29 @@ export const withStatuses = (people: readonly OrganizationPerson[], statuses: re
   })
 }
 
-/** Reads the current organization's directory, or searches a page of the app's people and looks up missing ids. */
-export const useMembers = (searchText = '') => {
+/** Searches directory pages for a picker, and looks up missing names by user id in batches. */
+export const useMembers = (searchText?: string, ids: readonly string[] = []) => {
   const auth = useOptionalAuth()
   const user = auth?.state.kind === 'signed-in' ? auth.state.user : undefined
   const organizations = auth?.session.organizations
-  const all = Boolean(auth?.organizations)
-  const directory = Boolean(all || auth?.peopleDirectory)
-  const q = searchText.trim()
+  const peoplePage = organizations?.peoplePage
+  const directory = Boolean(auth?.peopleDirectory)
+  const q = searchText?.trim().slice(0, 100)
+  const settled = useDebounced(q, 150)
+  const ready = q === settled
+  const key = keys.members(user?.id ?? '')
   const query = useInfiniteQuery({
-    queryKey: all ? keys.members(user?.id ?? '') : [...keys.members(user?.id ?? ''), q],
-    enabled: directory && user !== undefined,
+    queryKey: [...key, 'page', peoplePage ? settled : undefined],
+    enabled: directory && user !== undefined && (!peoplePage || (ready && settled !== undefined)),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<MembersPage> =>
-      all ? { people: await organizations!.people() } : organizations!.peoplePage({ q, ...(pageParam !== undefined && { after: pageParam }) }),
+      peoplePage ? peoplePage({ q: settled ?? '', ...(pageParam !== undefined && { after: pageParam }) }) : { people: await organizations!.people() },
     getNextPageParam: (page) => page.next,
   })
 
   // Rendering many messages can ask for many missing authors together. Read their ids in batches after render.
   const [lookup, setLookup] = useState<{ user: string | undefined; ids: string[] }>()
-  const wanted = lookup?.user === user?.id ? lookup?.ids ?? [] : []
+  const wanted = [...new Set([...ids, ...(lookup?.user === user?.id ? lookup?.ids ?? [] : [])])].sort()
   const pending = useRef(new Set<string>())
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => {
@@ -54,26 +62,22 @@ export const useMembers = (searchText = '') => {
     pending.current.clear()
   }, [user?.id])
   const found = useQuery({
-    queryKey: [...keys.members(user?.id ?? ''), 'ids', wanted],
-    enabled: directory && user !== undefined && !all && wanted.length > 0,
+    queryKey: [...key, 'ids', wanted],
+    enabled: directory && user !== undefined && Boolean(peoplePage) && wanted.length > 0,
     placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === user?.id ? previous : undefined,
-    queryFn: async () => {
-      const batches = []
-      for (let first = 0; first < wanted.length; first += 100) batches.push(organizations!.peoplePage({ ids: wanted.slice(first, first + 100) }))
-      return (await Promise.all(batches)).flatMap(({ people }) => people)
-    },
+    queryFn: () => peopleById(peoplePage!, user!.id, wanted),
   })
   const listed = useMemo(() => query.data?.pages.flatMap(({ people }) => people), [query.data])
-  const ids = [...(listed ?? []), ...(found.data ?? [])].map(({ id }) => id)
-  const statuses = useStatuses(ids).data
+  const listedIds = [...(listed ?? []), ...(found.data ?? [])].map(({ id }) => id)
+  const statuses = useStatuses(listedIds).data
   const data = useMemo(() => listed && (statuses ? withStatuses(listed, statuses) : listed), [listed, statuses])
   const byId = useMemo(() => new Map<string, Member>([...(statuses ? withStatuses(found.data ?? [], statuses) : found.data ?? []), ...(data ?? [])].map((person) => [person.id, person])), [data, found.data, statuses])
   const { refetch } = query
   const member = useCallback(
     (id: string) => {
       const person = byId.get(id)
-      if (!person && all && asksAgainFor(query)) setTimeout(() => void refetch(), 0)
-      if (!person && directory && !all && user && !wanted.includes(id)) {
+      if (!person && !peoplePage && asksAgainFor(query)) setTimeout(() => void refetch(), 0)
+      if (!person && directory && peoplePage && user && !wanted.includes(id)) {
         pending.current.add(id)
         timer.current ??= setTimeout(() => {
           const ids = [...pending.current]
@@ -87,16 +91,16 @@ export const useMembers = (searchText = '') => {
       }
       return person
     },
-    [all, byId, directory, query, refetch, user, wanted],
+    [byId, directory, peoplePage, query, refetch, user, wanted],
   )
   const search = async (q: string, after?: string) => {
     if (!directory) return { people: [] }
-    return all ? { people: listed ?? [] } : organizations!.peoplePage({ q: q.trim(), ...(after !== undefined && { after }) })
+    return peoplePage ? peoplePage({ q: q.trim().slice(0, 100), ...(after !== undefined && { after }) }) : { people: listed ?? [] }
   }
   return {
-    data, member, search, paged: directory && !all,
-    isLoading: query.isLoading, isError: query.isError,
-    more: query.hasNextPage,
-    loadMore: () => query.hasNextPage && !query.isFetching && query.fetchNextPage({ cancelRefetch: false }),
+    data: !peoplePage || ready ? data : undefined, member, search, paged: Boolean(peoplePage), directory,
+    isLoading: query.isLoading || found.isLoading || (Boolean(peoplePage) && !ready), isError: (query.isError && ready) || found.isError,
+    more: ready && query.hasNextPage,
+    loadMore: () => ready && query.hasNextPage && !query.isFetching && query.fetchNextPage({ cancelRefetch: false }),
   }
 }

@@ -18,6 +18,10 @@ export type SourceConfigOptions = {
   extensions?: Extension[]
   /** How the project's files load; default `importProjectFiles`. */
   importModules?: ImportModules
+  /** Read an edited config for validation before replacing the file. */
+  configText?: string
+  /** Ejection can copy code and let the app author resolve missing or incompatible module dependencies. */
+  allowUnmetDependencies?: boolean
   /** Check the config without writing the generated types. */
   readOnly?: boolean
   /** Read the app's resources and views from another folder, as doctor can request. */
@@ -28,7 +32,7 @@ export type SourceConfigOptions = {
  * The config of the project in `dir`: protobase.config.ts or protobase.config.json (or none), merged after the
  * extensions' configs, with the code each folder's conventions find. With modules, the resources and roles also load so their names and module requirements can be checked before work starts.
  */
-export const loadSourceConfig = async (dir: string, { command, extensions = [], importModules, readOnly = false, configDir }: SourceConfigOptions) => {
+export const loadSourceConfig = async (dir: string, { command, extensions = [], importModules, readOnly = false, configDir, configText, allowUnmetDependencies }: SourceConfigOptions) => {
   const load = importModules ?? ((files) => importProjectFiles(files, dir, undefined, { readOnly: true }))
   const configEnv = { command, env: process.env, root: dir }
   const extended = []
@@ -36,11 +40,11 @@ export const loadSourceConfig = async (dir: string, { command, extensions = [], 
     if (!extension.config) continue
     extended.push({ config: await readConfigFile(extension.config, configEnv, load), files: sourceFiles(extension.dir, load), label: path.basename(extension.dir) })
   }
-  const file = configFileOf(dir)
-  const own: ProtobaseConfig = file ? await readConfigFile(file, configEnv, load) : {}
+  const file = configText === undefined ? configFileOf(dir) : path.join(dir, 'protobase.config.ts')
+  const own: ProtobaseConfig = file ? await readConfigFile(file, configEnv, load, configText) : {}
   const sources = [...extended, { config: own, files: sourceFiles(dir, load, configDir), label: file ? path.basename(file) : 'config/index.ts' }]
   const version = sources.some(({ config }) => config.modules?.length) ? bundleProtobaseVersion(dir) : ''
-  const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module))
+  const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { allowUnmetDependencies })
   if (merged.appModules?.length) {
     const { checkModuleSqlTables } = await import('../modules/migrations')
     await checkModuleSqlTables(merged.appModules)

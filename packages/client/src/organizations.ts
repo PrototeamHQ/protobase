@@ -138,10 +138,10 @@ export const organizationsClient = (client: BetterAuthClient, refreshToken: () =
     /** The people of the organization the session works in, for any of its members; rejects for anyone else. */
     people: async () => (await call<{ people: OrganizationPerson[] }>('/organization/people', 'Could not read the people')).people,
 
-    /** A directory page with organizations off; search by name or look up a batch of up to 100 ids. */
+    /** A directory page; search by name or look up a batch of up to 100 user ids. */
     peoplePage: ({ q, after, ids }: { q?: string; after?: string; ids?: readonly string[] } = {}) =>
       call<{ people: OrganizationPerson[]; next?: string }>('/organization/people', 'Could not read the people', {
-        query: { ...(q !== undefined && { q }), ...(after !== undefined && { after }), ...(ids !== undefined && { ids: JSON.stringify(ids) }) },
+        query: { page: 'true', ...(q !== undefined && { q }), ...(after !== undefined && { after }), ...(ids !== undefined && { ids: JSON.stringify(ids) }) },
       }),
 
     setRole: (organizationId: string, memberId: string, role: OrganizationRole) =>

@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '../lib/cn'
+import { useLoadMoreInView } from '../lib/use-load-more-in-view'
 import type { MentionOption } from './mention-groups'
 import { text } from './messages'
 
@@ -21,21 +22,20 @@ export type PeopleListProps = {
 
 /** The groups and people a mention box offers for the `@` being typed, a group as its `@key` and label; a press keeps the focus in the box. */
 export const PeopleList = ({ id, optionId, options, active, onActive, onPick, failed, at, paged, more }: PeopleListProps) => {
-  const list = useRef<HTMLUListElement>(null)
+  const [list, setList] = useState<HTMLUListElement | null>(null)
+  const [sentinel, setSentinel] = useState<HTMLLIElement | null>(null)
+  useLoadMoreInView(list, sentinel, options.length, more)
   useEffect(() => {
-    if (paged) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [active, paged])
+    if (paged) list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [active, list, paged])
   // The list overlays the composer, which stays in view while the person browses additional pages.
   return (
     <ul
-      ref={list}
+      ref={setList}
       id={id}
       role="listbox"
       aria-label={text('peopleToMention')}
       className={cn('absolute z-30 w-full max-w-sm rounded-md border bg-background py-1 shadow-pop', at === 'above' ? 'bottom-full mb-1' : 'mt-1', paged && 'max-h-60 overflow-y-auto')}
-      onScroll={more && (({ currentTarget }) => {
-        if (currentTarget.scrollHeight - currentTarget.scrollTop <= currentTarget.clientHeight + 1) more()
-      })}
       onMouseDown={(event) => event.preventDefault()}
     >
       {options.map((option, index) => (
@@ -57,7 +57,8 @@ export const PeopleList = ({ id, optionId, options, active, onActive, onPick, fa
           )}
         </li>
       ))}
-      {options.length === 0 && <li className="px-3 py-1.5 text-muted-foreground">{failed ? text('couldNotSearch') : text('noOneFound')}</li>}
+      {more && <li ref={setSentinel} role="presentation" aria-hidden="true" className="h-px" />}
+      {options.length === 0 && !more && <li className="px-3 py-1.5 text-muted-foreground">{failed ? text('couldNotSearch') : text('noOneFound')}</li>}
     </ul>
   )
 }

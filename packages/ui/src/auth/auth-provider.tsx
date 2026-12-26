@@ -81,8 +81,8 @@ export type AuthApi = {
   staffSignIn?: string
   /** When the app has organizations: who may create them, and the roles with their labels. */
   organizations?: NonNullable<SetupStatus['organizations']>
-  /** Whether the app offers its own people directory with organizations off. */
-  peopleDirectory?: true
+  /** Whether the signed-in app has a directory for picking and naming people. */
+  peopleDirectory?: boolean
   /** Ends a staff session: the browser is signed out, and the log notes the end. */
   stopStaffSession: () => Promise<void>
   signOut: () => Promise<void>
@@ -182,7 +182,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const staffSignIn = status?.staffSignIn
   const deviceLinks = Boolean(status?.deviceLinks)
   const organizations = status?.organizations
-  const peopleDirectory = status?.peopleDirectory
+  const peopleDirectory = Boolean(organizations || status?.peopleDirectory)
   // Whether visitors may browse without signing in; signing out then goes back to browsing.
   const anonymous = Boolean(status?.anonymous)
   const signInOptions = status?.signIn ?? noSignInOptions
@@ -311,7 +311,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       deviceLinks,
       staffSignIn,
       ...(organizations && { organizations }),
-      ...(peopleDirectory && { peopleDirectory }),
+      peopleDirectory,
       markSignedOut,
       recheck,
       signInOptions,

@@ -1,5 +1,5 @@
 import type { AppAddress, ConversationPageModel } from '@protobase/schema'
-import type { PeopleSearch } from '../../mentions'
+import type { MentionPeopleSearch } from '../../mentions'
 import { useMembers } from '../../people/use-members'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import type { MessageSetup } from './message-setup'
@@ -14,7 +14,7 @@ type Input = {
   /** The keys of the messages shown, a list per page they were read in, whose reactions and files are read a page at a time. */
   pages: readonly (readonly string[])[]
   threadTo?: (key: string) => AppAddress
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
 }
 
 /**

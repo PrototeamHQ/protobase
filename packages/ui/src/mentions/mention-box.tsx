@@ -4,7 +4,7 @@ import { Textarea, type TextareaProps } from '../primitives/textarea'
 import { mentionOptions, type MentionGroup, type MentionOption } from './mention-groups'
 import { activeMention, insertMention, type PickedUser } from './mention-text'
 import { PeopleList } from './people-list'
-import { usePeopleSearch, type PeopleSearch } from './use-people-search'
+import { usePeopleSearch, type MentionPeopleSearch } from './use-people-search'
 
 /** What is written in a mention box: the text, and the people picked from its list, whom `@{name}` in it mentions. */
 export type MentionDraft = { text: string; picked: readonly PickedUser[] }
@@ -15,7 +15,7 @@ export type MentionBoxProps = Omit<TextareaProps, 'value' | 'onChange' | 'onKeyD
   value: MentionDraft
   onChange: (draft: MentionDraft) => void
   /** Finds the people `@` lists by the name typed after it; without it, `@` is plain text. */
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
   /** Named groups `@` lists above the people, such as `@here`; a picked one is written out as `@{key} `. */
   groups?: readonly MentionGroup[]
   /** Where the list opens: under the box, or above it for a box at the bottom of a chat. */

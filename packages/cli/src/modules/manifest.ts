@@ -3,6 +3,7 @@ import semver from 'semver'
 import { z } from 'zod'
 
 export const moduleEntry = 'module.ts'
+export const manifestKey = 'protobaseModule'
 export const moduleId = /^[a-z0-9][a-z0-9_-]*$/
 export const packageSpecifier = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
 

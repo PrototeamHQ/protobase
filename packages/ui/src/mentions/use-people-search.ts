@@ -2,20 +2,23 @@ import { useEffect, useRef, useState } from 'react'
 import { useDebounced } from '../lib/use-debounced'
 import type { PickedUser } from './mention-text'
 
-type Page = { people: readonly PickedUser[]; next?: string }
+type PeoplePage = { people: readonly PickedUser[]; next?: string }
 
 /** Finds the people whose name matches the text typed after `@`, such as the members of a channel. */
-export type PeopleSearch = (query: string, after?: string) => Promise<readonly PickedUser[] | Page>
+export type PeopleSearch<Result = readonly PickedUser[]> = (query: string, after?: string) => Promise<Result>
+
+/** A mention search that can return a complete list or a page and its continuation. */
+export type MentionPeopleSearch = PeopleSearch<readonly PickedUser[] | PeoplePage>
 
 type Found = { people: readonly PickedUser[]; paged?: boolean; more?: () => void } | { failed: true }
 
-const isPage = (result: readonly PickedUser[] | Page): result is Page => 'people' in result
+const isPage = (result: readonly PickedUser[] | PeoplePage): result is PeoplePage => 'people' in result
 
 /**
  * Ask after the query settles and keep the last answer while the next is on its way. A page is read only when asked
  * for, and an answer to a query since changed is dropped.
  */
-export const usePeopleSearch = (search: PeopleSearch | undefined, query: string | undefined): Found | undefined => {
+export const usePeopleSearch = (search: MentionPeopleSearch | undefined, query: string | undefined): Found | undefined => {
   const settled = useDebounced(query, 150)
   const [found, setFound] = useState<Found>()
   const latest = useRef(search)

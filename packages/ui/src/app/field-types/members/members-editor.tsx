@@ -11,15 +11,15 @@ import { useMembersField } from './use-members-field'
  */
 export const MembersEditor = ({ value, invalid, onChange }: FieldWidgetEditorProps) => {
   const search = usePickerSearch()
-  const members = useMembersField(search.text)
   const ids = memberIdsOf(value)
-  if (!members.hasSignIn) return <p className="py-1.5 text-muted-foreground">{text('needsSignIn')}</p>
+  const members = useMembersField(search.text, ids)
+  if (!members.directory) return <p className="py-1.5 text-muted-foreground">{text('directoryUnavailable')}</p>
   const labelOf = (id: string) => members.member(id)?.name ?? text('unknownMember')
   return (
     <div className="flex flex-col gap-2">
       <PickerCombobox
         search={search}
-        options={memberOptions(members.data ?? [], search.text)}
+        options={memberOptions(members.data ?? [], members.paged ? '' : search.text)}
         chosen={ids}
         several
         closedText=""

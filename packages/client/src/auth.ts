@@ -224,4 +224,10 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
   }
 }
 
-export type AuthSession = ReturnType<typeof createAuthSession>
+type LiveAuthSession = ReturnType<typeof createAuthSession>
+type Organizations = LiveAuthSession['organizations']
+
+/** A sign-in session. Custom sessions may supply a paged organization directory. */
+export type AuthSession = Omit<LiveAuthSession, 'organizations'> & {
+  organizations: Omit<Organizations, 'peoplePage'> & Partial<Pick<Organizations, 'peoplePage'>>
+}

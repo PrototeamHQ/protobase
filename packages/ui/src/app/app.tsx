@@ -90,7 +90,6 @@ import { useIsDesktop } from '../lib/use-media-query'
 import { LiveUpdateCheck } from './live-update/live-update-check'
 import { LiveUpdateResume } from './live-update/live-update-resume'
 import { useStatusMenu } from '../status/use-status-menu'
-import { useStatuses } from '../status/use-statuses'
 import { ShellFrames } from './frames/shell-frames'
 import { ShellDataProvider } from './shell-slots/shell-data'
 import { useShellReads } from './shell-slots/shell-reads'
@@ -230,8 +229,6 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   )
   // The person's own status, which only they set: staff signed in as them see no item.
   const status = useStatusMenu(Boolean(meta.status && user && !staff))
-  // Everyone's statuses, which the members page shows beside their names.
-  const statuses = useStatuses().data
   // Who is online or away, from the app's own presence, which the members page shows beside their statuses.
   const presence = usePresence()
   // The assistant is there when `/meta` names one, which it does only for the admin and ai roles.
@@ -304,7 +301,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
     ) : organizationPage && path === organizationPath ? (
       <OrganizationPage current={current} basePath={basePath} onChanged={organizations.reload} />
     ) : organizationPage && (path === membersPath || path === invitationsPath) ? (
-      !managesOrganization(current) ? <Notice title={appText('ownersOnly')}>{appText('onlyOwners')}</Notice> : path === membersPath ? <MembersPage current={current} statuses={statuses} presence={presence} /> : <InvitationsPage current={current} />
+      !managesOrganization(current) ? <Notice title={appText('ownersOnly')}>{appText('onlyOwners')}</Notice> : path === membersPath ? <MembersPage current={current} presence={presence} /> : <InvitationsPage current={current} />
     ) : organizationPage && path === organizationsPath ? (
       <OrganizationsPage state={organizations} basePath={basePath} />
     ) : organizationsPending && organizations.failed ? (

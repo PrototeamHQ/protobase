@@ -13,7 +13,9 @@ export class ModuleOptionsError extends Error {
 /** One module after flattening groups. */
 export type Selection = { module: AppModule; places: string[] }
 
-export const selectModules = (sources: readonly { label: string; config: ProtobaseConfig }[]) => {
+export const selectModules = (
+  sources: readonly { label: string; config: ProtobaseConfig }[], { checkOptions = true } = {},
+) => {
   const selected = new Map<string, Selection>()
   const include = (module: AppModule, place: string) => {
     const manifest = readManifest(module?.manifest, place)
@@ -32,8 +34,11 @@ export const selectModules = (sources: readonly { label: string; config: Protoba
       ? value.map((module, j) => ({ module: module as AppModule, place: `${place}[${j}]` }))
       : [{ module: value as AppModule, place }]
   }) ?? [])
-  const issues = entries.flatMap(({ module }) => (module?.validateOptions?.(unknownOptionKeys) ?? module?.invalidOptions ?? []).map((issue) => ({ ...issue, module: moduleKey(module.manifest) })))
-  if (issues.length) throw new ModuleOptionsError(issues)
-  for (const { module, place } of entries) include(module, place)
+  const checked = entries.map(({ module, place }) => ({
+    module, place, issues: module?.validateOptions?.(unknownOptionKeys) ?? module?.invalidOptions ?? [],
+  }))
+  const issues = checked.flatMap(({ module, issues }) => issues.map((issue) => ({ ...issue, module: moduleKey(module.manifest) })))
+  if (checkOptions && issues.length) throw new ModuleOptionsError(issues)
+  for (const { module, place, issues } of checked) include(issues.length ? { ...module, invalidOptions: issues } : module, place)
   return [...selected.values()]
 }

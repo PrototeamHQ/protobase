@@ -28,23 +28,9 @@ const people = [
 ]
 
 /** Sanne, signed in to Acme in an app with organizations, or in one without them. */
-const sessionOf = (organizations: boolean): AuthSession => {
+const sessionOf = (organizations: boolean, paged: boolean): AuthSession => {
   const base = createStaticSession('story-token', { id: 'u-sanne', email: 'sanne@acme.example', name: 'Sanne de Vries', role: 'user' })
-  if (!organizations) {
-    return {
-      ...base,
-      status: async () => ({ ...(await base.status()), peopleDirectory: true }),
-      organizations: {
-        ...base.organizations,
-        peoplePage: async ({ q, after, ids } = {}) => {
-          if (ids) return { people: people.filter(({ id }) => ids.includes(id)) }
-          if (q === 'jan') return after === 'u-bo' ? { people: [people[2]!] } : { people: [people[0]!], next: 'u-bo' }
-          if (q) return { people: people.filter(({ name }) => name.toLowerCase().includes(q.toLowerCase())) }
-          return { people: people.slice(0, 2) }
-        },
-      },
-    }
-  }
+  if (!organizations) return base
   return {
     ...base,
     status: async () => ({ ...(await base.status()), organizations: { create: 'everyone', roles: [] } }),
@@ -53,6 +39,14 @@ const sessionOf = (organizations: boolean): AuthSession => {
       list: async () => [acme],
       current: async () => ({ organization: acme, role: 'member', appRoles: [], memberId: 'm-sanne', globalRoles: [] }),
       people: async () => people,
+      ...(paged && {
+        peoplePage: async ({ q, after, ids } = {}) => {
+          if (ids) return { people: people.filter(({ id }) => ids.includes(id)) }
+          if (q === 'jan') return after === 'u-bo' ? { people: [people[2]!] } : { people: [people[0]!], next: 'u-bo' }
+          if (q) return { people: people.filter(({ name }) => name.toLowerCase().includes(q.toLowerCase())) }
+          return { people: people.slice(0, 2) }
+        },
+      }),
     },
   }
 }
@@ -63,12 +57,12 @@ const rows = { channels: [{ id: 1, name: 'general', member_ids: ['u-bo', 'u-gone
 // The channel the last create or save wrote, for the checks to read what was stored.
 let written: Record<string, unknown> | undefined
 
-const Workspace = ({ start, organizations = true }: { start: string; organizations?: boolean }) => {
+const Workspace = ({ start, organizations = true, paged = false }: { start: string; organizations?: boolean; paged?: boolean }) => {
   const [api] = useState(() => {
     written = undefined
     return fakeApi({ resources: [channels.toModel()], views: [channelsView.toModel()], rows, afterWrite: (_, row) => void (written = { ...row }) })
   })
-  const [session] = useState(() => sessionOf(organizations))
+  const [session] = useState(() => sessionOf(organizations, paged))
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl={start} workspace="Acme" />
@@ -142,23 +136,30 @@ export const InTheListChecks: StoryObj = {
   },
 }
 
-/** Without organizations the field finds people beyond the first directory page and stores their user ids. */
+/** The picker explains when no directory is available. */
 export const WithoutOrganizationsChecks: StoryObj = {
   ...WithoutOrganizations,
   name: 'Without organizations (checks)',
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await canvas.findByRole('heading', { name: 'general' })
+    expect((await canvas.findAllByText('The people directory is unavailable.'))[0]).toBeVisible()
+  },
+}
+
+/** Search reaches a name available only on the next page, while selected ids keep their names. */
+export const PagedDirectoryChecks: StoryObj = {
+  name: 'Searches directory pages (checks)',
+  tags: ['play', '!dev'],
+  render: () => <Workspace start="/channels/1" paged />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
     await expect(await canvas.findByRole('button', { name: 'Remove Bo Jansen' })).toBeVisible()
     const box = await members(canvasElement)
     await userEvent.click(box)
     await expect(await canvas.findByRole('option', { name: 'Sanne de Vries' })).toBeVisible()
     expect(canvas.queryByRole('option', { name: 'Jan Smit' })).toBeNull()
     await userEvent.type(box, 'jan')
-    await expect(await canvas.findByRole('option', { name: 'Jan Smit' })).toBeVisible()
-    await userEvent.clear(box)
-    await userEvent.type(box, 'smit')
     await userEvent.click(await canvas.findByRole('option', { name: 'Jan Smit' }))
     await expect(await canvas.findByRole('button', { name: 'Remove Jan Smit' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Save' }))

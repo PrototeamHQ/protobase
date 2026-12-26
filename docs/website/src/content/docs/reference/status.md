@@ -39,23 +39,21 @@ Each person has one status, shown in every organization they are in. Only they s
 | `GET /api/status` | the caller's own status, `{ status }`, `null` without one |
 | `PUT /api/status` | sets it from `{ availability, text, clearsAt }`, each required, `text` and `clearsAt` `null` for none and never; answers `{ status }` |
 | `DELETE /api/status` | clears the caller's own status even if they can no longer set one; answers `204` |
-| `GET /api/status/people` | `{ statuses }` for people who share an organization with the caller, or `{ statuses, next? }` for the app's people with organizations off |
+| `GET /api/status/people` | the statuses the caller can see, `{ statuses }` with an optional `next` on a page |
 
 A status is `{ userId, availability, text, clearsAt }`, with `availability` one of `automatic`, `busy` and `do_not_disturb`, and `clearsAt` an ISO time or `null`.
 
 ## Who sees it
 
-With organizations on, people see the statuses of those they share an organization with. <gap>Organization-based status reads return every visible status at once because paging them is not implemented.</gap>
+With organizations on, people see the statuses of those they share an organization with. With organizations off, people in the [app's audience](/reference/auth/#people-directory) can see one another's statuses. A caller outside the audience sees an empty list.
 
-With organizations off, people in the [app's audience](/reference/auth/#people-directory) can see one another's statuses. Send up to 100 repeated `id` parameters to look up selected users or omit them for pages of up to 50. Use the returned `next` as `after` to continue. A caller outside the audience sees an empty list.
+Send up to 100 repeated `id` parameters to look up selected users, or use `page=true` to browse pages of up to 50. Pass the returned `next` as `after` to continue. A request without parameters reads every visible status when organizations are on and the first page when they are off.
 
 ## How it clears
 
 A status ends at its clear time for everyone, also while the person has no page open: the server reads a status whose time has passed as none, and do not disturb ends with it.
 
 A page reads the statuses again every 15 seconds while it is in view, and when it comes back into view, over the connections it already has, so another person's change, or a status whose time has passed, shows within 15 seconds without reloading. It opens no connection of its own: a page near the 6 connections a browser keeps per server under HTTP/1.1 keeps working.
-
-Without organizations, `client.status.peoplePage({ ids })` reads statuses for up to 100 user ids. Omit `ids` for a page of up to 50 statuses. Pass the returned `next` as `after` to continue.
 
 ## Do not disturb
 
@@ -77,8 +75,10 @@ A status whose clear time has passed shows nothing, even before the page reads t
 
 ```ts
 const lunch = await client.status.set({ availability: 'busy', text: 'Having lunch', clearsAt: new Date(Date.now() + 3_600_000).toISOString() })
-const everyone = await client.status.people()
+const { statuses } = await client.status.peoplePage({ ids: ['user-id'] })
 await client.status.clear()
 ```
+
+Use `peoplePage({ ids })` for up to 100 people you already know, as the app does for member names and lists. To browse statuses, call `peoplePage()` and pass the returned `next` as `after` until there is no next page. Each page contains at most 50 statuses. Both calls apply the same visibility rules as `people()`.
 
 `set` rejects with an `ApiError` whose `slug` is `invalid-status-text`, `invalid-clear-time` or `invalid-status` for what the server refuses, and `own-sign-in-only` for staff signed in as the person.

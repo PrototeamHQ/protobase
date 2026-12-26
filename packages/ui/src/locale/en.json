@@ -1051,7 +1051,7 @@
     "fieldType": "The field type {name}"
   },
   "app/field-types/members": {
-    "needsSignIn": "Sign in to choose people.",
+    "directoryUnavailable": "The people directory is unavailable.",
     "couldNotLoadMembers": "Could not load the members.",
     "unknownMember": "Unknown member",
     "searchMembers": "Search members"

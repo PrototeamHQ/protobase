@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import type { Client } from '@protobase/client'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { useClient } from '../data/api-provider'
 import { keys } from '../data/query-keys'
 import { useMeta } from '../data/use-meta'
+import { batchPeople } from '../people/batch-people'
+
+const statusesById = batchPeople(async (client: Client, ids) => (await client.status.peoplePage({ ids })).statuses, ({ userId }) => userId)
 
 /**
  * How often a page reads the statuses again, over the connections it already has: another person's change, or a
@@ -18,26 +22,18 @@ const useStatusUser = () => {
 }
 
 /**
- * The statuses of everyone who shares an organization with the signed-in person, their own included, as the server
- * holds them now: read again every `statusRefreshMs` while the page is in view, and on focus. Disabled, with no data,
- * in an app without `status: {}` and for a visitor.
+ * The statuses the signed-in person is allowed to see for these user ids. Read again every `statusRefreshMs`
+ * while the page is in view, and on focus.
  */
-export const useStatuses = (ids?: readonly string[]) => {
-  const auth = useOptionalAuth()
+export const useStatuses = (ids: readonly string[]) => {
   const client = useClient()
   const userId = useStatusUser()
-  const all = Boolean(auth?.organizations)
-  const wanted = ids === undefined ? [] : [...new Set(ids)].sort()
+  const wanted = [...new Set(ids)].sort()
   return useQuery({
-    queryKey: all ? keys.statuses(userId ?? '') : [...keys.statuses(userId ?? ''), wanted],
-    enabled: userId !== undefined && (all || wanted.length > 0),
+    queryKey: [...keys.statuses(userId ?? ''), wanted],
+    enabled: userId !== undefined && wanted.length > 0,
     refetchInterval: statusRefreshMs,
-    queryFn: async () => {
-      if (all) return client.status.people()
-      const batches = []
-      for (let first = 0; first < wanted.length; first += 100) batches.push(client.status.peoplePage({ ids: wanted.slice(first, first + 100) }))
-      return (await Promise.all(batches)).flatMap(({ statuses }) => statuses)
-    },
+    queryFn: () => statusesById(client, userId!, wanted),
   })
 }
 

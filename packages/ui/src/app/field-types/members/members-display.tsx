@@ -7,10 +7,10 @@ import { text } from './messages'
 import { useMembersField } from './use-members-field'
 
 const Members = ({ value, line }: FieldWidgetProps & { line: boolean }) => {
-  const members = useMembersField()
   const ids = memberIdsOf(value)
+  const members = useMembersField(undefined, ids)
   if (ids.length === 0) return <span className="text-muted-foreground">—</span>
-  if (!members.hasSignIn) return <span className="text-muted-foreground">{text('needsSignIn')}</span>
+  if (!members.directory) return <span className="text-muted-foreground">{text('directoryUnavailable')}</span>
   if (members.failed) return <span className="text-muted-foreground">{text('couldNotLoadMembers')}</span>
   if (members.isLoading) return <Skeleton className="h-4 w-24" />
   return (

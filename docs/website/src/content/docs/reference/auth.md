@@ -834,7 +834,7 @@ A signed-in member can read the people in their active organization. With organi
 
 People in that audience can find one another in member fields, shared relay channels, presence, status, calls and mentions. If the app has neither `auth.people` nor a pinned organization, it serves no people directory. Notifications still go to the recipients the app names, including accounts outside the directory, while the account exists and is not banned.
 
-`GET /api/auth/organization/people` gives each person's id, name and optional image. With organizations off, it returns up to 50 people per page. Use `q` to search by name, or pass `next` back as `after` to continue a page. An `ids` query parameter takes a JSON array of up to 100 user ids for a single lookup. The sign-in client's `session.organizations.peoplePage({ q, after, ids })` uses that endpoint.
+With organizations off, `GET /api/auth/organization/people` returns the app's people in pages by default. Search and continuation work as they do for [finding people](#finding-people) in an organization.
 
 Functions and subscription `run` handlers receive `people` in an app with organizations off and an audience set by `auth.people` or a pinned organization. Use `people.eligible(ids)` to check a batch of recipients and `people.list({ q, after, limit })` to read a directory page in id order. `people.scope()` gives the tenant from the app's configuration or its pinned organization when it has one.
 
@@ -889,6 +889,12 @@ await isMemberByEmail(auth, organizationId, email)
 ```
 
 The app's own pages are under the profile menu: the switcher, "Manage organizations" (theirs, a new one, and for global roles any one), "Organization" (details, leaving, handing over, deleting), and for owners and admins "Members" and "Invitations". The Invitations page takes several addresses at once, typed or pasted with commas, spaces or new lines, with the app roles of `invitationAppRoles` ticked, and says for each address whether it was invited, keeping the refused ones to correct. With `sidebarInvite: true`, the sidebar has "Invite people" for the organization's owners and admins: a link to the Invitations page, which a new tab opens, that on a plain click opens the same form over the page instead, as a modal, or a sheet on a phone. The client has them as `session.organizations` (`list`, `current`, `switchTo`, `members`, `invite`, `inviteMany`, ...). `session.organizations.create({ name })` makes one from its name alone: the server makes the slug from the name, and when another organization has that slug, adds a dash and six random letters and digits, such as `acme-k3x9q2`. The organization page changes the slug afterwards.
+
+### Finding people
+
+The member picker and the conversation's mention list search the directory by name and load more results as you browse. The directory uses the organization the session works in. Each result contains the person's id, name and photo when they have one.
+
+Use `session.organizations.peoplePage({ q: 'jan smit' })` to search up to 50 results at a time. If the result has `next`, pass it as `after` with the same search. Use `peoplePage({ ids })` to find up to 100 known user ids, or `people()` to read the complete directory.
 
 ### The default organization
 

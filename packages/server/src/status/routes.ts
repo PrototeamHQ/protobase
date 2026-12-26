@@ -5,7 +5,7 @@ import { ownSignInUser } from '../notifications/caller'
 import { jsonBody, jsonOnly, limitedBody } from '../notifications/history-request'
 import type { AdminEnv, Session } from '../types'
 import { statusInput } from './status-input'
-import { clearStatus, ownStatus, setStatus, visibleStatuses, type StatusTables } from './status-store'
+import { clearStatus, ownStatus, setStatus, statusPageSize, visibleStatuses, type StatusTables } from './status-store'
 
 // Each answer is one person's view at a path that is the same for everyone: no cache may keep it.
 const noStore = { 'Cache-Control': 'no-store' }
@@ -16,8 +16,8 @@ const viewerOf = (session: Session) => (session.anonymous || session.client ? un
 /**
  * The status endpoints, mounted at `statusPath` behind the API's authenticator: `GET /` the caller's own status,
  * `PUT /` sets it, `DELETE /` clears it, and `GET /people` the statuses of everyone who shares an organization with
- * the caller. No request names whose status it sets: the person comes from the session alone, and only someone
- * signed in as themselves sets theirs, never staff signed in as them (see `ownSignInUser`).
+ * the caller, or the app's people with organizations off. The session names whose status to set. Only someone signed
+ * in as themselves sets theirs (see `ownSignInUser`).
  */
 export const statusRoutes = (db: Db, tables: StatusTables) => {
   const app = new Hono<AdminEnv>()
@@ -47,13 +47,14 @@ export const statusRoutes = (db: Db, tables: StatusTables) => {
   app.get('/people', async (c) => {
     const viewer = viewerOf(c.get('session'))
     if (viewer === undefined) return c.json({ statuses: [] }, 200, noStore)
-    const ids = 'people' in tables ? c.req.queries('id') : undefined
-    const after = 'people' in tables ? c.req.query('after') : undefined
+    const ids = c.req.queries('id')
+    const after = c.req.query('after')
+    const paged = 'people' in tables || c.req.query('page') === 'true' || ids !== undefined || after !== undefined
     if (ids && (ids.length > 100 || ids.some((id) => !id || id.length > 200))) throw badRequest('invalid-ids', 'Give up to 100 user ids')
     if (after !== undefined && (!after || after.length > 200)) throw badRequest('invalid-cursor', 'Give a user id as the cursor')
-    const statuses = await visibleStatuses(db, tables, viewer, ids, after)
-    if ('people' in tables && ids === undefined && statuses.length > 50) {
-      return c.json({ statuses: statuses.slice(0, 50), next: statuses[49]!.userId }, 200, noStore)
+    const statuses = await visibleStatuses(db, tables, viewer, paged ? { ids, after } : undefined)
+    if (paged && ids === undefined && statuses.length > statusPageSize) {
+      return c.json({ statuses: statuses.slice(0, statusPageSize), next: statuses[statusPageSize - 1]!.userId }, 200, noStore)
     }
     return c.json({ statuses }, 200, noStore)
   })

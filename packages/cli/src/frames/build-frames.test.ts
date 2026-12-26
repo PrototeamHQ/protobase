@@ -77,9 +77,9 @@ describe('findFrames', () => {
     expect([...(await findFrames(projectDir, [path.join(projectDir, 'config')])).keys()]).toEqual([])
   })
 
-  it('discovers selected module frames and ignores retained copies in the app scan', async () => {
+  it.each(['modules/retained', 'modules/@example/tools/retained'])('discovers selected module frames and ignores %s in the app scan', async (folder) => {
     const selected = path.join(projectDir, 'node_modules/selected')
-    const inactive = path.join(projectDir, 'modules/retained')
+    const inactive = path.join(projectDir, folder)
     const shared = path.join(projectDir, 'modules/shared')
     await Promise.all([selected, inactive, shared].map((dir) => mkdir(dir, { recursive: true })))
     await Promise.all([

@@ -86,6 +86,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### Features
 
+- Manage app module selections with the CLI and eject installed source to customize it.
+
 - Select typed app modules from packages or local folders, record their migrations, and customize them from a local copy.
 
 * **schema:** `.prepare((values, context) => values)` on a resource fills in or rewrites a create's or update's values on the server before they are written, inside the write's transaction, on every path through the resources: REST, batch writes, MCP, public forms and the assistant; the PostgREST-compatible API writes tables without it. It may set `.readOnly()` fields, such as a generated key, so a `not null` column only the server makes can be created through the standard `POST`, and it refuses a write with a `FieldIssue`, answered `422` with the field named. See [Preparing a record](https://docs.protobase.net/reference/data-config/#preparing-a-record).
