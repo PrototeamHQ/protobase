@@ -1,0 +1,131 @@
+import { decodeJwt, decodeProtectedHeader } from 'jose'
+import { describe, expect, it } from 'vitest'
+import { createUser } from '../src/better-auth/users'
+import { tokenExchangeGrant } from '../src/better-auth/openid-provider/openid-provider-options'
+import { accessTokenType, idTokenType } from '../src/better-auth/openid-provider/token-exchange'
+import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
+import { cimdClientId, cimdDocument, password, redirectUri, resource, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
+
+const serve = async (auth?: ServeMcpOptions['auth']) => {
+  const database = await openPostgresDatabase('auth')
+  const pool = database.pool()
+  const existing = { dialect: database.dialect, query: async (text: string, params?: readonly unknown[]) => ({ rows: (await pool.query(text, params as unknown[])).rows }) }
+  const restart = (auth?: ServeMcpOptions['auth']) => serveMcp(undefined, { existing, db: database.db, resources: [], auth })
+  const app = await restart(auth)
+  await createUser(app.auth, { email: 'root@example.com', password })
+  await createUser(app.auth, { email: 'ana@example.com', password, role: 'sales' })
+  return { ...app, restart, pool }
+}
+
+const proof = (clientId: string, access: string, audience: string) => ({
+  client_id: clientId, grant_type: tokenExchangeGrant, subject_token: access, subject_token_type: accessTokenType, requested_token_type: idTokenType, audience,
+})
+
+const phone = { name: 'Phone', clientId: 'native', type: 'public' as const, redirectUris: [redirectUri], exchange: true }
+const identity = { mcp: undefined, openIdProvider: { clients: [phone], audiences: ['https://*.example.app'] } }
+
+describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance across requests and deployments', () => {
+  it('records each self-registration and binds the code, refresh and retry to the actual resource and client', async () => {
+    const app = await serve()
+    const cookie = await app.signIn('ana@example.com')
+    const dynamic = await app.register({ client_id: phone.clientId, client_name: phone.name, scope: 'mcp', clientDiscoveryId: 'operator', metadata: { protobase_operator_client: true } })
+    expect(dynamic).not.toBe(phone.clientId)
+    for (const metadata of [{ scope: 'mcp openid' }, { grant_types: ['authorization_code', tokenExchangeGrant] }]) {
+      const response = await app.request('/api/auth/oauth2/register', { body: { redirect_uris: [redirectUri], ...metadata }, from: null })
+      expect(response.status).toBe(400)
+    }
+    for (const [id, source] of [[dynamic, 'dynamic'], [cimdClientId, 'cimd']] as const) {
+      const code = await app.connect(cookie, id, id === dynamic ? { scope: 'mcp' } : {})
+      const ambiguous = await app.request('/api/auth/oauth2/token?client_id=other', { form: { grant_type: 'authorization_code', client_id: id }, from: null })
+      expect(await ambiguous.json()).toMatchObject({ error: 'invalid_request' })
+      const rows = await app.pool.query('select client_discovery_id, scopes, grant_types, resource_id from oauth_client join oauth_client_resource using (client_id) where client_id = $1', [id])
+      expect(rows.rows).toEqual([{ client_discovery_id: source, scopes: ['mcp', 'offline_access'], grant_types: ['authorization_code'], resource_id: resource }])
+      const issued = await app.exchange(id, code)
+      expect(issued.status, await issued.clone().text()).toBe(200)
+      const tokens = await issued.json() as Tokens
+      const refresh = () => app.refresh(id, tokens.refresh_token!)
+      const rotated = await refresh()
+      expect(rotated.status, await rotated.clone().text()).toBe(200)
+      const next = await rotated.json() as Tokens
+      for (const result of [tokens, next]) {
+        expect(result).not.toHaveProperty('id_token')
+        expect(decodeProtectedHeader(result.access_token).typ).toBe('at+jwt')
+        expect(decodeJwt(result.access_token)).toMatchObject({ client_id: id, aud: resource, scope: 'mcp offline_access' })
+      }
+      expect((await app.token(proof(id, tokens.access_token, phone.clientId))).status).toBe(400)
+      expect((await app.request('/api/auth/oauth2/userinfo', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(404)
+      const verify = () => app.authenticate.forAudience(resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
+      expect(await verify()).toMatchObject({ client: { id, scopes: ['mcp', 'offline_access'] } })
+      expect((await refresh()).status).toBe(200)
+      await app.pool.query('update oauth_refresh_token set resources = null where client_id = $1 and revoked is not null', [id])
+      expect((await refresh()).status).toBe(400)
+      await app.pool.query("update oauth_client set scopes = '[\"mcp\"]'::jsonb where client_id = $1", [id])
+      await expect(Promise.resolve().then(verify)).rejects.toMatchObject({ status: 401 })
+      expect((await app.refresh(id, next.refresh_token!)).status).toBe(400)
+    }
+    const after = await app.restart(identity)
+    expect((await after.authorize(cookie, dynamic)).response.status).toBe(400)
+    expect((await after.authorize(cookie, cimdClientId)).response.status).toBe(400)
+  })
+
+  it('rechecks the document before replacing the row and refuses unclassified clients even with operator metadata', async () => {
+    const app = await serve()
+    const cookie = await app.signIn('ana@example.com')
+    const code = await app.connect(cookie, cimdClientId)
+    const fetchClientMetadata = async () => Response.json({ ...cimdDocument, grant_types: ['authorization_code', tokenExchangeGrant], client_name: 'Changed' })
+    const after = await app.restart({ mcp: { fetchClientMetadata } })
+    expect((await after.exchange(cimdClientId, code)).status).toBe(400)
+    expect((await app.pool.query('select client_discovery_id, name from oauth_client')).rows).toEqual([{ client_discovery_id: 'cimd', name: cimdDocument.client_name }])
+    expect((await app.pool.query('select id from oauth_refresh_token')).rows).toEqual([])
+    const updated = await app.restart({ mcp: { fetchClientMetadata: async () => Response.json({ ...cimdDocument, client_name: 'Updated' }) } })
+    await updated.authorize(cookie, cimdClientId)
+    expect((await app.pool.query('select client_discovery_id, name from oauth_client')).rows).toEqual([{ client_discovery_id: 'cimd', name: 'Updated' }])
+    expect((await app.pool.query('select client_id from oauth_consent')).rows).toEqual([{ client_id: cimdClientId }])
+    const redirects = [redirectUri, 'http://127.0.0.1:33418/another']
+    const changed = await app.restart({ mcp: { fetchClientMetadata: async () => Response.json({ ...cimdDocument, redirect_uris: redirects }) } })
+    await changed.authorize(cookie, cimdClientId)
+    expect((await app.pool.query('select client_id from oauth_consent')).rows).toEqual([])
+    expect((await changed.exchange(cimdClientId, code)).status).toBe(400)
+    const fresh = await changed.connect(cookie, cimdClientId)
+    await app.pool.query(`update oauth_client set client_discovery_id = null, metadata = '{"protobase_operator_client":true}'`)
+    expect((await changed.exchange(cimdClientId, fresh)).status).toBe(400)
+    expect((await (await app.restart(identity)).authorize(cookie, cimdClientId)).response.status).toBe(400)
+  })
+
+  it('keeps operator writes separate from concurrent declared discovery and exchanges only a live OpenID grant', async () => {
+    const app = await serve(identity)
+    const cookie = await app.signIn('ana@example.com')
+    const root = await app.signIn('root@example.com')
+    const [registered, code] = await Promise.all([
+      app.request('/api/auth/openid-provider/clients', { cookie: root, body: { name: 'Web', type: 'confidential', redirectUris: ['https://www.example.org/cb'] } }),
+      app.connect(cookie, phone.clientId, { scope: 'openid email profile offline_access' }),
+    ])
+    expect(registered.status, await registered.clone().text()).toBe(200)
+    const { clientId } = await registered.json() as { clientId: string }
+    expect((await app.pool.query('select client_id, client_discovery_id from oauth_client order by client_discovery_id')).rows).toEqual([
+      { client_id: phone.clientId, client_discovery_id: 'app-config' }, { client_id: clientId, client_discovery_id: 'operator' },
+    ])
+    expect((await app.pool.query('select * from oauth_client_resource')).rows).toEqual([])
+    const issued = await app.exchange(phone.clientId, code)
+    expect(issued.status, await issued.clone().text()).toBe(200)
+    const tokens = await issued.json() as Tokens & { id_token: string }
+    expect(decodeJwt(tokens.id_token).aud).toBe(phone.clientId)
+    const renewed = await app.refresh(phone.clientId, tokens.refresh_token!)
+    expect(renewed.status, await renewed.clone().text()).toBe(200)
+    const renewedTokens = await renewed.json() as Tokens & { id_token: string }
+    expect(decodeJwt(renewedTokens.id_token).aud).toBe(phone.clientId)
+    const exchange = () => app.token(proof(phone.clientId, tokens.access_token, clientId))
+    const exchanged = await exchange()
+    expect(exchanged.status, await exchanged.clone().text()).toBe(200)
+    expect(decodeJwt((await exchanged.json() as Tokens).access_token).aud).toBe(clientId)
+    const narrow = await app.exchange(phone.clientId, await app.connect(cookie, phone.clientId, { scope: 'email' }))
+    const email = await narrow.json() as Tokens
+    expect(email.scope).toBe('email')
+    expect(await (await app.token(proof(phone.clientId, email.access_token, clientId))).json()).toMatchObject({ error: 'invalid_grant' })
+    await app.pool.query("update oauth_client set client_discovery_id = null where client_id = $1", [clientId])
+    expect(await (await exchange()).json()).toMatchObject({ error: 'invalid_target' })
+    const limited = await app.restart({ mcp: undefined, openIdProvider: { clients: [{ ...phone, exchange: false }] } })
+    expect((await limited.refresh(phone.clientId, renewedTokens.refresh_token!)).status).toBe(400)
+    expect((await limited.token(proof(phone.clientId, tokens.access_token, 'https://site.example.app'))).status).toBe(400)
+  })
+})

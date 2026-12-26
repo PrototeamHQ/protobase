@@ -51,6 +51,7 @@ export const mcpUnusedPaths = [
   '/oauth2/client/rotate-keys',
   '/oauth2/public-client-prelogin',
   '/oauth2/userinfo',
+  '/oauth2/introspect',
   '/oauth2/end-session',
   '/oauth2/end-session/confirm',
   '/oauth2/get-consent',

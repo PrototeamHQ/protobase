@@ -47,9 +47,8 @@ import { lockedAccountsPlugin, readLockedAccounts } from './locked-accounts'
 import { selfDeletionCallbackPath, selfDeletionOptions, selfDeletionPath } from './self-deletion'
 import { userDeletion, type UserDeletion } from './user-deletion'
 import { revokeMcpGrants } from './mcp/revoke-grants'
-import type { mcpAuthPlugins } from './mcp/mcp-auth-plugins'
+import type { providerPlugins } from './oauth/provider-plugins'
 import { openIdUnusedPaths, resolveOpenIdProvider, type OpenIdProviderOptions, type ResolvedOpenIdProvider } from './openid-provider/openid-provider-options'
-import type { openIdProviderPlugins } from './openid-provider/openid-provider-plugins'
 import { resolveOAuthApi, type OAuthApiOptions, type OAuthApiResource } from './oauth-api'
 import { mcpScope, mcpUnusedPaths, resolveMcp, type McpAuthOptions, type ResolvedMcp } from './mcp/mcp-plugins'
 import { lastOrganizationField, sessionOrganizationHooks } from './organizations/session-organization'
@@ -477,15 +476,14 @@ type Resolved = {
 
 /**
  * The plugins only some apps use, which `loadAuthPlugins` imports when the options turn them on: the SSO plugin of
- * `sso.saml`, the OAuth provider of `mcp` and the OpenID provider of `openIdProvider`.
+ * `sso.saml` and the OAuth provider shared by `mcp` and `openIdProvider`.
  */
-export type AuthPlugins = { samlPlugin?: typeof samlPlugin; mcpAuthPlugins?: typeof mcpAuthPlugins; openIdProviderPlugins?: typeof openIdProviderPlugins }
+export type AuthPlugins = { samlPlugin?: typeof samlPlugin; providerPlugins?: typeof providerPlugins }
 
 /** The optional plugins `options` turns on, imported: an app without SAML, MCP or the OpenID provider loads none of them. */
 export const loadAuthPlugins = async (options: Pick<CreateAuthOptions, 'sso' | 'mcp' | 'openIdProvider'>): Promise<AuthPlugins> => ({
   ...((options.sso?.saml.length ?? 0) > 0 && { samlPlugin: (await import('./saml-plugin')).samlPlugin }),
-  ...(options.mcp && { mcpAuthPlugins: (await import('./mcp/mcp-auth-plugins')).mcpAuthPlugins }),
-  ...(options.openIdProvider && { openIdProviderPlugins: (await import('./openid-provider/openid-provider-plugins')).openIdProviderPlugins }),
+  ...((options.mcp || options.openIdProvider) && { providerPlugins: (await import('./oauth/provider-plugins')).providerPlugins }),
 })
 
 const loaded = <T>(plugin: T | undefined, option: string): T => {
@@ -683,8 +681,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // On whenever personal mail is, as the `mail_senders` module is, even with no provider to link.
       ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
-      ...(mcp ? loaded(plugins.mcpAuthPlugins, 'mcp')({ mcp, ...(api && { api }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
-      ...(openId ? loaded(plugins.openIdProviderPlugins, 'openIdProvider')({ openId, mail: Boolean(mailer), defaultPolicy: signInPolicy, names: named }) : []),
+      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ ...(mcp ? { mcp, api } : { openId: openId! }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       // The store's names, on the context, where the store's own SQL reads them.
       storeNamesPlugin(names),
     ].map((plugin) => named.plugin(plugin)),

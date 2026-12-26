@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { resolveMcp } from '../mcp/mcp-plugins'
+import { declaredClientRecord } from '../openid-provider/declared-client-discovery'
+import { resolveOpenIdProvider, tokenExchangeGrant } from '../openid-provider/openid-provider-options'
+import { allowsGrant, clientPolicies, type Client } from './client-policy'
+import { registrationWriter, registrationSource } from './client-store'
+import { authorizationScope, grantPolicy, registeredClients } from './grant-policy'
+
+const phone = { clientId: 'native', name: 'Native', type: 'public' as const, redirectUris: ['com.example:/login'], exchange: true }
+const basic = { ...phone, clientId: 'basic', exchange: false, redirectUris: ['https://basic.example.org/cb'] }
+const openId = resolveOpenIdProvider({ clients: [phone, basic], audiences: ['https://*.example.app'] }, undefined)
+const mcp = resolveMcp('https://auth.example.org', true)
+// Exercise all sources against the same ceilings even though the app still enables only one mode.
+const policies = clientPolicies({ openId, mcp })
+const { resolve } = policies
+const callback = 'https://client.example.org/cb'
+const code = 'authorization_code'
+const refresh = 'refresh_token'
+const offline = 'offline_access'
+const operator = { clientId: 'registered', clientDiscoveryId: 'operator', redirectUris: [callback], grantTypes: [code], scopes: ['openid', 'email', 'profile'] }
+const dynamic = { clientId: 'generated', clientDiscoveryId: 'dynamic', redirectUris: [callback], grantTypes: [code], scopes: ['mcp', offline] }
+const document = { ...dynamic, clientId: 'https://client.example.org/client.json', clientDiscoveryId: 'cimd' }
+const cases: { kind: string; client: Client; identity: boolean; exchange: boolean; refresh: boolean }[] = [
+  { kind: 'declared', client: declaredClientRecord(phone), identity: true, exchange: true, refresh: true },
+  { kind: 'declared without exchange', client: declaredClientRecord(basic), identity: true, exchange: false, refresh: false },
+  { kind: 'operator', client: operator, identity: true, exchange: false, refresh: false },
+  { kind: 'operator with exchange', client: { ...operator, grantTypes: [code, refresh, tokenExchangeGrant], scopes: [...operator.scopes, offline] }, identity: true, exchange: true, refresh: true },
+  { kind: 'dynamic public', client: { ...dynamic, tokenEndpointAuthMethod: 'none' }, identity: false, exchange: false, refresh: true },
+  { kind: 'dynamic confidential', client: { ...dynamic, tokenEndpointAuthMethod: 'client_secret_basic' }, identity: false, exchange: false, refresh: true },
+  { kind: 'metadata document', client: document, identity: false, exchange: false, refresh: true },
+]
+
+describe.each(cases)('$kind', ({ client, identity, exchange, refresh: renew }) => {
+  const scopes = identity ? ['openid', 'email', 'profile'] : ['mcp']
+  const resources = identity ? [] : [mcp.resource]
+  const extra = identity ? 'mcp' : 'openid'
+
+  it('takes its source from the writer and ignores names, metadata and type at lookup', () => {
+    const source = client.clientDiscoveryId
+    const writer = () => registrationSource(source === 'dynamic' ? '/oauth2/register' : undefined)
+    expect(registrationWriter.run(source!, writer)).toBe(source)
+    const claims = { name: phone.name, type: 'public', metadata: { protobase_operator_client: true, clientDiscoveryId: 'operator' } }
+    const policy = resolve({ ...claims, ...client })!
+    expect(policy.identity).toBe(identity)
+    expect(policy.resources).toEqual(resources)
+    expect(policy.scopes).toEqual(renew ? [...scopes, offline] : scopes)
+    expect(resolve({ ...client, disabled: true })).toBeUndefined()
+    expect(resolve({ ...client, clientDiscoveryId: null, ...claims })).toBeUndefined()
+    expect(resolve({ ...client, clientDiscoveryId: 'unknown' })).toBeUndefined()
+  })
+
+  it('permits document replacement only for a document with the same owner', async () => {
+    const discovery = grantPolicy(policies).discovery(registeredClients('cimd'))
+    const result = await discovery.resolve({} as never, client.clientId, client as never)
+    if (client.clientDiscoveryId === 'cimd') expect(result).toMatchObject({ clientDiscoveryId: 'cimd', scopes: ['mcp', offline] })
+    else expect(result).toBeNull()
+  })
+
+  it('uses the configuration or the minimum when the stored scope and grant lists are absent or empty', () => {
+    for (const empty of [null, [], undefined]) {
+      const current = resolve({ ...client, scopes: empty, grantTypes: empty })!
+      const declared = client.clientDiscoveryId === 'app-config'
+      expect(current.scopes).toEqual(declared ? client.scopes : [identity ? 'openid' : 'mcp'])
+      expect(current.grantTypes).toEqual(declared ? client.grantTypes : [code])
+    }
+  })
+
+  it('applies authorization defaults only within the registration, preserving narrower consent', () => {
+    const policy = resolve(client)!
+    expect(authorizationScope(policy, undefined, resources, true)).toBe(policy.scopes.join(' '))
+    expect(authorizationScope(policy, scopes.join(' '), resources, true)).toBe(identity ? scopes.join(' ') : 'mcp offline_access')
+    expect(authorizationScope(policy, scopes.join(' '), resources, false)).toBe(scopes.join(' '))
+    expect(authorizationScope(policy, [...scopes, extra].join(' '), resources, true)).toBeUndefined()
+    expect(authorizationScope(policy, '', resources, true)).toBeUndefined()
+    expect(authorizationScope(policy, undefined, ['https://other.example.org'], true)).toBeUndefined()
+    const minimal = resolve({ ...client, scopes: [], grantTypes: [] })!
+    expect(authorizationScope(minimal, undefined, resources, true)).toBe(minimal.scopes.join(' '))
+  })
+
+  it('bounds code redemption, refresh and exchange by the current registration', () => {
+    const policy = resolve(client)!
+    expect(allowsGrant(policy, code, scopes, resources)).toBe(true)
+    expect(allowsGrant(policy, refresh, [...scopes, offline], resources)).toBe(renew)
+    expect(allowsGrant(policy, tokenExchangeGrant, scopes, resources)).toBe(exchange)
+    for (const grant of [code, refresh, tokenExchangeGrant, 'client_credentials']) {
+      expect(allowsGrant(policy, grant, [...scopes, extra], resources)).toBe(false)
+      expect(allowsGrant(policy, grant, [], resources)).toBe(false)
+      expect(allowsGrant(policy, grant, scopes, ['https://other.example.org'])).toBe(false)
+      expect(allowsGrant(policy, grant, scopes, [mcp.resource, mcp.resource])).toBe(false)
+      if (!identity) expect(allowsGrant(policy, grant, scopes, [])).toBe(false)
+    }
+    expect(allowsGrant(policy, tokenExchangeGrant, ['email'], [])).toBe(false)
+  })
+})
+
+describe('registration ownership', () => {
+  it.each([operator, dynamic, document])('reserves configured ids and redirects for the declared client ($clientDiscoveryId)', (client) => {
+    expect(resolve({ ...client, clientId: phone.clientId })).toBeUndefined()
+    expect(resolve({ ...client, redirectUris: phone.redirectUris })).toBeUndefined()
+    expect(resolve({ ...client, clientId: 'https://shop.example.app/client' })).toBeUndefined()
+    expect(resolve({ ...client, redirectUris: ['https://shop.example.app/cb'] })).toBeUndefined()
+  })
+
+  it.each([dynamic, document])('rejects extra scopes, grants and consent bypass on creation or refresh ($clientDiscoveryId)', (client) => {
+    expect(resolve({ ...client, scopes: [...client.scopes, 'openid'] })).toBeUndefined()
+    expect(resolve({ ...client, grantTypes: [code, tokenExchangeGrant] })).toBeUndefined()
+    expect(resolve({ ...client, grantTypes: [code, 'client_credentials'] })).toBeUndefined()
+    expect(resolve({ ...client, skipConsent: true })).toBeUndefined()
+    expect(resolve({ ...client, requirePKCE: false })).toBeUndefined()
+    expect(clientPolicies({ openId }).resolve(client)).toBeUndefined()
+  })
+
+  it('never promotes a self-registration and never serves a removed or foreign client', () => {
+    expect(registrationWriter.run('app-config', () => registrationSource('/oauth2/register'))).toBe('dynamic')
+    expect(registrationWriter.run('operator', () => registrationSource('/oauth2/register'))).toBe('dynamic')
+    expect(registrationSource(undefined)).toBeNull()
+    expect(resolve({ ...declaredClientRecord(phone), clientId: 'removed' })).toBeUndefined()
+    expect(clientPolicies({ mcp }).resolve(operator)).toBeUndefined()
+    expect(clientPolicies({ mcp }).resolve(declaredClientRecord(phone))).toBeUndefined()
+  })
+})

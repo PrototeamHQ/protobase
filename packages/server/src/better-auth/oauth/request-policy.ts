@@ -1,0 +1,64 @@
+import { getOAuthProviderState } from '@better-auth/oauth-provider'
+import type { BetterAuthPlugin } from 'better-auth'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { mcpScope } from '../mcp/mcp-plugins'
+import { tokenRequestClientId } from '../openid-provider/operator-clients'
+import { allowsGrant, type Client, type ClientPolicies } from './client-policy'
+
+const invalidRequest = () => new APIError('BAD_REQUEST', { error: 'invalid_request', error_description: 'Ambiguous OAuth request.' })
+
+const single = (params: URLSearchParams) => {
+  for (const name of params.keys()) if (params.getAll(name).length > 1) throw invalidRequest()
+}
+
+/** Runs after the provider has verified any signed query, including on continue and consent. */
+export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
+  ({
+    id: 'protobase-oauth-request-policy',
+    hooks: {
+      before: [{
+        matcher: ({ path }) => !!path && ['/oauth2/authorize', '/oauth2/continue', '/oauth2/consent', '/oauth2/token'].includes(path),
+        handler: createAuthMiddleware(async (ctx) => {
+          const body = ctx.body ?? {}
+          const request = ctx.request
+          if (request) {
+            const query = new URL(request.url).searchParams
+            single(query)
+            if (request.method === 'POST' && query.size) throw invalidRequest()
+            if (request.headers.get('content-type')?.includes('application/x-www-form-urlencoded')) single(new URLSearchParams(await request.clone().text()))
+          }
+          const token = ctx.path === '/oauth2/token'
+          const resume = ctx.path === '/oauth2/continue' || ctx.path === '/oauth2/consent'
+          let params = ctx.method === 'POST' ? body : ctx.query
+          if (resume) {
+            const signed = new URLSearchParams((await getOAuthProviderState())?.query)
+            // The provider repeats ba_param once for each name covered by the signature.
+            signed.delete('ba_param')
+            single(signed)
+            if (body.client_id !== undefined || body.resource !== undefined || body.redirect_uri !== undefined) throw invalidRequest()
+            params = Object.fromEntries(signed)
+          }
+          if (ctx.path === '/oauth2/consent' && body.accept === true) {
+            // Consent is written before the provider re-enters authorize. Check the signed client first.
+            const client = await ctx.context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: params.client_id }] })
+            const policy = client && resolve(client)
+            if (!policy || policy.identity || !allowsGrant(policy, 'authorization_code', params.scope?.split(' ') ?? [], [params.resource])) throw invalidRequest()
+          }
+          if (token && ctx.headers?.get('authorization') && !tokenRequestClientId(body, ctx.headers.get('authorization'))) throw invalidRequest()
+          const { resource, scope } = params ?? {}
+          if (resource !== undefined && (typeof resource !== 'string' || !external?.resources.includes(resource))) {
+            // No redirect URI has been verified yet.
+            if (ctx.path === '/oauth2/authorize' && ctx.method === 'GET') throw ctx.redirect(`${ctx.context.baseURL}/error?error=invalid_target`)
+            throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
+          }
+          if (!external) return
+          if (resume && !resource) throw invalidRequest()
+          if (params?.claims !== undefined || body.claims !== undefined) throw invalidRequest()
+          for (const value of [scope, body.scope]) {
+            if (value === undefined) continue
+            if (typeof value !== 'string' || !value.split(' ').includes(mcpScope)) throw new APIError('BAD_REQUEST', { error: 'invalid_scope' })
+          }
+        }),
+      }],
+    },
+  }) satisfies BetterAuthPlugin
