@@ -1,4 +1,4 @@
-import { base64url, calculateJwkThumbprint, decodeJwt, decodeProtectedHeader, importJWK, SignJWT } from 'jose'
+import { calculateJwkThumbprint, decodeJwt, decodeProtectedHeader } from 'jose'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
@@ -8,6 +8,7 @@ import { createAdmin } from '../src/create-admin'
 import type { MailMessage } from '../src/mail/smtp-mailer'
 import { openSnapshotDb, type SnapshotDb } from '../../../test-support/sql-snapshot'
 import { authOn, cimdClientId, cookieOf, mcpStores, origin, password, redirectUri, resource, serveMcp, type McpStores, type Tokens } from './support/mcp-app'
+import { dpopJwk, dpopProof } from './support/mcp-proof'
 
 // Real scrypt hashing runs on this thread, CPU work a busy machine stretches past 5 s.
 vi.setConfig({ testTimeout: 30_000 })
@@ -47,16 +48,6 @@ const mcpTakes = (authenticate: { forAudience: (audience: string) => (request: R
 const reconnect = async (app: Awaited<ReturnType<typeof serve>>, cookie: string, clientId: string) => {
   expect((await app.exchange(clientId, await app.connect(cookie, clientId))).status).toBe(200)
   await app.store.query(`update oauth_consent set created_at = $1 where client_id = $2`, [new Date(Date.now() + 1000), clientId])
-}
-
-// A DPoP proof (RFC 9449) for `htu`, and for an access token when given. The provider keeps each proof's hash, so the
-// key is fixed and Ed25519, whose signatures, unlike ECDSA's, are the same in the recording and every replay.
-const dpopJwk = { kty: 'OKP', crv: 'Ed25519', x: 'zENySdtsCGMof7cw-f0U5aL39dT5cLxNWVb9ndTN1cU' }
-const dpopKey = await importJWK({ ...dpopJwk, d: 'h8lLaHGzX6-_iGD2Ve8SYxhm2jhcr1wPpq5RC-bmzQ0' }, 'EdDSA')
-let proofs = 0
-const dpopProof = async (htu: string, accessToken?: string) => {
-  const ath = accessToken && base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(accessToken))))
-  return new SignJWT({ htm: 'POST', htu, jti: `proof-${++proofs}`, ...(ath && { ath }) }).setProtectedHeader({ alg: 'EdDSA', typ: 'dpop+jwt', jwk: dpopJwk }).setIssuedAt().sign(dpopKey)
 }
 
 describe('the auth schema with MCP', () => {

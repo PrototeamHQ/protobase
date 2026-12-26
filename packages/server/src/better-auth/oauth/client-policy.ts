@@ -24,7 +24,7 @@ export type Client = {
 
 type Permissions = { scopes: string[]; grantTypes: string[]; resources: string[] }
 export type ClientPolicy = Permissions & { clientId: string; identity: boolean }
-export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resource'>; api?: OAuthApiResource }
+export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resources'>; api?: OAuthApiResource }
 
 export const identityPermissions = (exchange = false): Permissions => ({
   scopes: exchange ? [...openIdScopes, 'offline_access'] : openIdScopes,
@@ -32,10 +32,10 @@ export const identityPermissions = (exchange = false): Permissions => ({
   resources: [],
 })
 
-export const selfRegistration = (mcp: Pick<ResolvedMcp, 'resource'>, api?: OAuthApiResource): Permissions => ({
+export const selfRegistration = (mcp: Pick<ResolvedMcp, 'resources'>, api?: OAuthApiResource): Permissions => ({
   scopes: [mcpScope, 'offline_access'],
   grantTypes: ['authorization_code', 'refresh_token'],
-  resources: [...(api ? [api.resource] : []), mcp.resource],
+  resources: [...(api ? [api.resource] : []), ...mcp.resources],
 })
 
 const subset = (values: string[], allowed: string[]) => Array.isArray(values) && values.every((value) => allowed.includes(value))

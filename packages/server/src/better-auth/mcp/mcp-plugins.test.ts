@@ -18,3 +18,61 @@ describe('the MCP options', () => {
     expect(() => resolveMcp('https://admin.example.com', { connectPage: 'https://evil.example/connect' })).toThrow(/must be a path on the app's origin/)
   })
 })
+
+describe('additional MCP addresses', () => {
+  const origin = 'https://app.example.com'
+  const primary = `${origin}/api/mcp`
+  const alternate = 'https://tools.example.com/mcp'
+  const tools = 'https://tools.example.com:8443/tools'
+  const resolve = (...additionalUrls: string[]) => resolveMcp(origin, { additionalUrls })
+
+  it('keeps the original endpoint and accepts any number of exact hosts and paths', () => {
+    expect(resolveMcp(origin, true).resources).toEqual([primary])
+    expect(resolveMcp(`${origin}/`, { additionalUrls: [alternate] }).issuer).toBe(origin)
+    const mcp = resolve(alternate, tools, `${origin}/tools`, 'https://other.example.com/one/two')
+    expect(mcp.resources).toEqual([primary, alternate, tools, `${origin}/tools`, 'https://other.example.com/one/two'])
+    for (const address of mcp.resources) expect(mcp.endpoint(new URL(address))).toBe(address)
+    expect(mcp.endpoint(new URL('https://tools.example.com/tools'))).toBeUndefined()
+    expect(mcp.endpoint(new URL(`${tools}/`))).toBeUndefined()
+    expect(mcp.endpoint(new URL('http://tools.example.com:8443/tools'))).toBe(tools)
+  })
+
+  it('rejects repeated resources, issuer aliases and wildcard paths on the primary endpoint', () => {
+    expect(() => resolve(`${origin}/api/auth/oauth2/token`)).toThrow('reserves')
+    expect(() => resolve(`${origin}/.well-known/oauth-protected-resource/api/mcp`)).toThrow('reserves')
+    expect(() => resolveMcp(origin, { path: '/tools/*' })).toThrow('mcp.path')
+    expect(() => resolveMcp(origin, { path: '/tools', additionalUrls: [`${origin}/tools`] })).toThrow('List each address once')
+    expect(() => resolveMcp(`${origin}/tools`, { path: '/tools' })).toThrow('sign-in URL')
+  })
+
+  it.each(['/api', '/api/jobs/drain', '/api/auth/sign-in/email', '/api/realtime/socket', '/.well-known', '/.well-known/webauthn', '/health', '/health/probe', '/-/connect', '/assets/style.css', '/frames', '/release.json', '/favicon.ico', '/protobase.sw.js', '/%61pi/auth'])('reserves %s on every host', (path) => {
+    for (const host of [origin, 'https://other.example.com']) expect(() => resolve(host + path)).toThrow('reserves')
+  })
+
+  it('accepts a bare origin and distinct path segments, but no trailing slash on a path', () => {
+    for (const root of ['https://other.example.com', 'https://other.example.com/']) {
+      const mcp = resolve(root, `${origin}/apiary`, `${origin}/healthy`)
+      expect(mcp.endpoint(new URL(root))).toBe(root)
+      expect(mcp.discovery(new URL('/.well-known/oauth-protected-resource', root))).toBe(root)
+    }
+    expect(() => resolve(`${tools}/`)).toThrow('trailing slash')
+  })
+
+  it('serves a root fallback only on a host with one resource', () => {
+    const mcp = resolve(alternate, `${origin}/tools`)
+    const root = '/.well-known/oauth-protected-resource'
+    expect(mcp.discovery(new URL(root, origin))).toBeNull()
+    expect(mcp.discovery(new URL(root, alternate))).toBe(alternate)
+    expect(mcp.discovery(new URL(root, 'https://elsewhere.example.com'))).toBeUndefined()
+    expect(mcp.discovery(new URL(`${root}/tools`, alternate))).toBeUndefined()
+  })
+
+  it.each(['', '/tools', 'not a URL', 'http://localhost/tools', 'https://*.example.com/tools', 'https://app.example.com/t*', 'https://a:b@example.com/tools', `${tools}?`, `${tools}#`, `${tools}/../x`, `${tools}/%xx`, `${tools}/%ff`, `${origin}/api%2Fauth`, `${origin}//health`, origin, null])('refuses %s', (value) => {
+    expect(() => resolve(value as string)).toThrow('auth.mcp.additionalUrls')
+  })
+
+  it('rejects a non-list, repeated URLs and conflicting discovery paths', () => {
+    expect(() => resolveMcp(origin, { additionalUrls: tools as never })).toThrow('must be a list')
+    for (const urls of [[primary], [tools, tools], [tools, `${tools}/`]]) expect(() => resolve(...urls)).toThrow('List each address once')
+  })
+})

@@ -42,7 +42,8 @@ import { mcpApprovals } from './mcp/mcp-approval-store'
 import { mcpAuthenticator } from './mcp/mcp-authenticator'
 import { mcpToolContext } from './mcp/mcp-context'
 import { mcpHandler } from './mcp/mcp-handler'
-import { closedMcpRoutes, mcpRoutes } from './mcp/mcp-routes'
+import { checkAdditionalPath, reservedMcpPaths } from './better-auth/mcp/reserved-paths'
+import { configuredMcpRoutes } from './mcp/mcp-routes'
 import { mcpServer } from './mcp/mcp-server'
 import { mcpTools } from './mcp/mcp-tools'
 import { mcpServerInstructions } from './mcp/mcp-server-instructions'
@@ -463,6 +464,10 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (labelProblems.length > 0) throw new Error(`The labels of the database checks ask for values the app cannot give:\n${labelProblems.map((problem) => `  - ${problem}`).join('\n')}`)
   const forms = createFormsRuntime({ registry, views: viewModels, limits: options.roles?.limits ?? [], env: globalThis.process?.env ?? {}, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
   const systemPath = basePath.slice(0, basePath.lastIndexOf('/'))
+  if (auth?.mcp && !reservedMcpPaths.includes(systemPath)) {
+    const prefix = systemPath || basePath
+    for (const resource of auth.mcp.resources.slice(1)) checkAdditionalPath(new URL(resource), [prefix])
+  }
   const assistant = assistantSettings(options.assistant, globalThis.process?.env ?? {})
   const runtime = runtimeUrl(options.runtime, globalThis.process?.env ?? {})
   const firstAdmin = firstAdminUrl(globalThis.process?.env ?? {})
@@ -649,8 +654,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   const { report } = deps
   // Before the system endpoints, which want an app token for everything under them
-  if (auth?.mcp && options.mcp === false) closedMcpRoutes(app, auth.mcp.path)
-  else if (auth?.mcp && mcpAuthenticate) {
+  if (auth?.mcp && options.mcp === false) {
+    configuredMcpRoutes(app, auth.mcp)
+  } else if (auth?.mcp && mcpAuthenticate) {
     const writes = (options.mcp !== false && options.mcp?.writes) || false
     const commented = registry.entries.filter((entry) => entry.model.comments).map((entry) => entry.name)
     const tools = mcpTools({ db, sessionFacts: plugged.sessionFacts, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
@@ -663,7 +669,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
       const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls })
       return mcpServer({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
     }
-    mcpRoutes(app, { path: auth.mcp.path, handler: mcpHandler({ authenticate: mcpAuthenticate, resource: auth.mcp.resource, scope: auth.mcp.scope, server }) })
+    const mcp = auth.mcp
+    configuredMcpRoutes(app, mcp, (address) => {
+      const verify = address === resource ? mcpAuthenticate : mcpAuthenticator(authenticate, { resource: address }, options.mcp)!
+      return mcpHandler({ authenticate: verify, resource: address, scope: mcp.scope, server })
+    })
   }
   const upgradeAuthenticate = upgradeAuthenticator({ authenticate, ...(auth && { origins: auth.origins, sessionToken: betterAuthSessionToken(auth) }) })
   const decryptField = fieldDecrypter(deps)

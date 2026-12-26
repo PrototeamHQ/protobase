@@ -1,5 +1,3 @@
-import type { ResolvedMcp } from './mcp/mcp-plugins'
-
 /** The path of the app's API below its origin, which names it as an OAuth resource: `/api` and everything under it. */
 export const apiResourcePath = '/api'
 
@@ -21,7 +19,7 @@ const withoutSlash = (url: string) => url.replace(/\/+$/, '')
  * the issuer, whose tokens the API takes without a grant check, nor the MCP resource, whose tokens MCP's own write
  * approval guards. It needs the provider `mcp` turns on.
  */
-export const resolveOAuthApi = (baseURL: string, oauth: OAuthApiOptions | undefined, mcp: ResolvedMcp | undefined): OAuthApiResource | undefined => {
+export const resolveOAuthApi = (baseURL: string, oauth: OAuthApiOptions | undefined, mcp: { resource: string } | undefined): OAuthApiResource | undefined => {
   if (oauth?.api !== true) return
   if (!mcp) throw new Error("auth.oauth.api needs auth.mcp, whose OAuth provider issues the API's tokens")
   const resource = `${new URL(baseURL).origin}${apiResourcePath}`

@@ -131,6 +131,7 @@ const snapshotIsolated = [
   'packages/server/tests/many-users.test.ts',
   'packages/server/tests/personal-mail-no-provider.test.ts',
   'packages/server/tests/mcp-actions.test.ts',
+  'packages/server/tests/mcp-addresses.test.ts',
   'packages/server/tests/mcp-app-instructions.test.ts',
   'packages/server/tests/mcp-comments.test.ts',
   'packages/server/tests/mcp-endpoint.test.ts',

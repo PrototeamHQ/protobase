@@ -30,7 +30,7 @@ export const refusedRegistrationField = (body: unknown) => (isParams(body) ? ref
  * query, or the body of a form POST, wherever the parameters are); on `register`, refusing fields that would make the
  * server call a URL the client chose (`400 invalid_client_metadata`).
  */
-export const mcpRequestDefaults = (resource: string, grants: string[]) =>
+export const mcpRequestDefaults = (resources: string[], grants: string[]) =>
   ({
     id: 'protobase-mcp-request-defaults',
     hooks: {
@@ -38,10 +38,14 @@ export const mcpRequestDefaults = (resource: string, grants: string[]) =>
         {
           matcher: (context) => context.path === '/oauth2/authorize',
           handler: createAuthMiddleware(async (ctx) => {
-            // A form POST carries the parameters in its body; a GET, and the provider resuming from a signed query, in the query.
+            // A form POST carries the parameters in its body. A GET or a signed continuation uses the query.
             const inBody = isParams(ctx.body) && 'client_id' in ctx.body
-            if (inBody) return { context: { body: withResource(ctx.body as Params, resource) } }
-            return { context: { query: withResource(isParams(ctx.query) ? ctx.query : {}, resource) } }
+            const params = inBody ? ctx.body : ctx.query ?? {}
+            if (resources.length === 1) return { context: { [inBody ? 'body' : 'query']: withResource(params, resources[0]!) } }
+            // Only the client knows which endpoint it wants. A continuation already has a signed resource.
+            if (params.resource !== undefined || ctx.body?.oauth_query) return
+            if (ctx.method === 'GET') throw ctx.redirect(`${ctx.context.baseURL}/error?error=invalid_target`)
+            throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
           }),
         },
         {

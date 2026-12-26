@@ -1563,7 +1563,7 @@
           ]
         },
         "mcp": {
-          "description": "Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path` and the `connectPage`.",
+          "description": "Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path`, `additionalUrls` and `connectPage`.",
           "anyOf": [
             {
               "const": true
@@ -1576,6 +1576,27 @@
                   "anyOf": [
                     {
                       "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "additionalUrls": {
+                  "description": "Other exact HTTPS URLs that serve the same tools, each with its own OAuth audience. Defaults to none.",
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "$ref": "#/definitions/EnvValue"
+                          }
+                        ]
+                      }
                     },
                     {
                       "$ref": "#/definitions/EnvValue"

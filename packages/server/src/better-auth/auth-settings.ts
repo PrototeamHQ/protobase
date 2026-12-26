@@ -78,7 +78,7 @@ export type AuthSettings = Omit<CreateAuthOptions, 'database' | 'secret' | 'gene
    * off sets `enabled: false` and keeps `default`, whose organization then stands in for every one.
    */
   organizations?: Omit<OrganizationsOptions, 'generateId' | 'onCreated' | 'beforeDelete' | 'hooks'> & { enabled: boolean }
-  /** Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path` and the `connectPage`. */
+  /** Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path`, `additionalUrls` and `connectPage`. */
   mcp?: true | Omit<McpAuthOptions, 'fetchClientMetadata'>
 }
 

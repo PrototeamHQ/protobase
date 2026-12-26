@@ -18,6 +18,18 @@ export default defineConfig({ auth: { mcp: true } })
 
 Every auth store has the OAuth tables, so turning it on needs no migration. The endpoint verifies its tokens with the app's own sign-in, so an app whose authenticator is its own, `auth/authenticate.ts`, does not start with MCP on. The endpoint is `https://<app>/api/mcp`, or the path `auth.mcp.path` names. How clients register, how people sign in and allow them, and how they disconnect them is in [OAuth for MCP clients](/reference/auth/#oauth-for-mcp-clients).
 
+## Several addresses
+
+Use `auth.mcp.additionalUrls` to serve the same tools at more addresses alongside the app's own endpoint. Route each address and its discovery path to the server, preserving the host, port and path.
+
+```ts
+auth: { mcp: { additionalUrls: ['https://tools.example.com/mcp', 'https://tools.example.com/team/mcp'] } }
+```
+
+List each exact HTTPS URL once, without wildcards, credentials, queries or fragments. Omit the trailing slash except on a bare origin. Choose paths outside `/api`, `/.well-known`, `/health` and other paths reserved by Protobase on every host. Local and remote development serve MCP only at the app's own endpoint, so use each additional public URL directly.
+
+A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI tokens work at the original endpoint only.
+
 ## Connecting a client
 
 Signed-in people find the endpoint's address in the app: "Account" in the user menu, then Connected apps (`/-/account/apps`), shows it with a button that copies it and an "Add to Claude" link that opens Claude's dialog for a custom connector with the app's name and the address filled in. The tab shows only when MCP is on, and only on an account page that keeps the [`ConnectedApps` block](/reference/auth/#account-page).
