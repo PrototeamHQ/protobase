@@ -50,11 +50,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
       for (const result of [tokens, next]) {
         expect(result).not.toHaveProperty('id_token')
         expect(decodeProtectedHeader(result.access_token).typ).toBe('at+jwt')
-        expect(decodeJwt(result.access_token)).toMatchObject({ client_id: id, aud: resource, scope: 'mcp offline_access' })
+        expect(decodeJwt(result.access_token)).toMatchObject({ client_id: id, aud: resource, scope: 'mcp offline_access', standing: 'grant', permissions: ['mcp'] })
       }
       expect((await app.token(proof(id, tokens.access_token, phone.clientId))).status).toBe(400)
       expect((await app.request('/api/auth/oauth2/userinfo', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(404)
-      const verify = () => app.authenticate.forAudience(resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
+      const verify = () => app.authenticate.forPermission('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
       expect(await verify()).toMatchObject({ client: { id, scopes: ['mcp', 'offline_access'] } })
       expect((await refresh()).status).toBe(200)
       await app.pool.query('update oauth_refresh_token set resources = null where client_id = $1 and revoked is not null', [id])

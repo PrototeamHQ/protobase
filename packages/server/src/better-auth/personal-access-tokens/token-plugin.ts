@@ -77,6 +77,7 @@ export const personalAccessTokensPlugin = ({ options, definitions, names, organi
             userId: user.id,
             name: ctx.body.name,
             tokenHash: await tokenHash(token),
+            permissions: ['api', 'mcp'],
             role: active,
             organizationId: session.activeOrganizationId ?? null,
             createdAt: now,

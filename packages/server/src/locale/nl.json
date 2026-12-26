@@ -86,7 +86,7 @@
     "approve": "Goedkeuren"
   },
   "better-auth": {
-    "mcpTokenRequired": "Stuur een token van het commando protobase token of van een MCP-client."
+    "permissionRequired": "Dit toegangstoken heeft geen toestemming voor {permission}."
   },
   "better-auth/connections": {
     "CONNECTION_NOT_FOUND": "Je hebt geen gekoppeld account met deze id.",

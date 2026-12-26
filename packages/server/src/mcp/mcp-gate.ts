@@ -4,7 +4,7 @@ import { HttpProblem } from '../problem'
 import type { Authenticator, Session } from '../types'
 
 export type McpGateInput = {
-  /** Verifies the request's MCP access token, its audience and any DPoP proof, such as `betterAuthAuthenticator(...).forAudience(resource)`. */
+  /** Verifies the request's MCP access token, its audience and any DPoP proof, such as `betterAuthAuthenticator(...).forPermission('mcp', resource)`. */
   authenticate: Authenticator
   /** The endpoint's URL, the audience its tokens carry. */
   resource: string
@@ -34,6 +34,7 @@ export const mcpGate = ({ authenticate, resource, scope }: McpGateInput) => {
       verifyAccessToken: async (token: string): Promise<AuthInfo> => {
         const session = await Promise.resolve(authenticate(request)).catch((error: unknown) => {
           if (error instanceof HttpProblem && error.status === 401) throw new OAuthError(OAuthErrorCode.InvalidToken, error.detail)
+          if (error instanceof HttpProblem && error.status === 403) throw new OAuthError(OAuthErrorCode.InsufficientScope, error.detail)
           unexpected = { error }
           throw error
         })

@@ -59,8 +59,8 @@ describe('a personal access token', () => {
       const { rows } = await app.store.query<{ found: number }>(`select count(*)::int as found from "${name}" t where strpos(row_to_json(t)::text, $1) > 0`, [token.slice(prefix.length, -6)])
       expect(rows, name).toEqual([{ found: 0 }])
     }
-    const { rows } = await app.store.query<{ token_hash: string }>('select token_hash from personal_access_token')
-    expect(rows).toEqual([{ token_hash: expect.stringMatching(/^[0-9a-f]{64}$/) }])
+    const { rows } = await app.store.query<{ token_hash: string; permissions: string[] }>('select token_hash, permissions from personal_access_token')
+    expect(rows).toEqual([{ token_hash: expect.stringMatching(/^[0-9a-f]{64}$/), permissions: ['api', 'mcp'] }])
   })
 
   it('stops once it expired, its user is banned, or the role it carries is taken away', async () => {

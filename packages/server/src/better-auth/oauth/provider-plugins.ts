@@ -2,6 +2,7 @@ import { createCimdClientDiscovery } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { mcp as mcpProvider } from '@better-auth/mcp'
 import { oauthProvider, type OAuthOptions, type Scope } from '@better-auth/oauth-provider'
+import { APIError } from 'better-auth/api'
 import { mcpConnectedApps } from '../mcp/connected-apps'
 import { mcpConsentCheck } from '../mcp/consent-check'
 import { consentReference } from '../mcp/consent-reference'
@@ -68,7 +69,12 @@ export const providerPlugins = (options: Options) => {
     schema: names.moduleSchema('mcp'),
     ...(mcp && {
       clientRegistrationDefaultApplicationType: 'infer',
-      customAccessTokenClaims: async ({ user, referenceId }) => mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId),
+      // Grant policy requires exactly one approved resource, including on refresh. The OAuth scope is shared.
+      customAccessTokenClaims: async ({ user, referenceId, resources }) => {
+        if (resources?.length !== 1 || !external?.resources.includes(resources[0]!)) throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
+        const claims = await mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId)
+        return { ...claims, standing: 'grant', permissions: [resources[0] === options.api?.resource ? 'api' : 'mcp'] }
+      },
       extensions: [
         mcpConsentCheck(),
         { clientDiscovery: [

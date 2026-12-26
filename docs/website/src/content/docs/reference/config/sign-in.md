@@ -363,7 +363,7 @@ export default defineConfig({ auth: { mcp: true } })
 - **Type:** `{ api?: boolean }`
 - **Default:** off
 
-What the OAuth provider of [`auth.mcp`](#authmcp) serves besides MCP. `api: true` lets clients get access tokens for the app's API, such as a phone or watch app that signs people in on the connect page, which the API takes as `Authorization: Bearer <token>`. Needs `auth.mcp`; the server refuses to start without it. See [OAuth tokens for the API](/reference/auth/#oauth-tokens-for-the-api).
+What the OAuth provider of [`auth.mcp`](#authmcp) serves besides MCP. `api: true` lets clients get access tokens for the app's API, such as a phone or watch app that signs people in on the connect page, with the `api` permission. A key-bound token needs a DPoP proof on every request. Needs `auth.mcp`; the server refuses to start without it. See [OAuth tokens for the API](/reference/auth/#oauth-tokens-for-the-api).
 
 ```ts
 export default defineConfig({ auth: { mcp: true, oauth: { api: true } } })

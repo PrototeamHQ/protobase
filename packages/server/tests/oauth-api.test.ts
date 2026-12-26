@@ -30,7 +30,7 @@ describe("an OAuth client's access token for the API", () => {
   it("reads and writes the API as the person who allowed the client, as the person's own token does", async () => {
     const app = await served()
     const { cookie, tokens } = await apiGrant(app)
-    expect(decodeJwt(tokens.access_token)).toMatchObject({ aud: apiResource, role: 'sales' })
+    expect(decodeJwt(tokens.access_token)).toMatchObject({ aud: apiResource, role: 'sales', standing: 'grant', permissions: ['api'] })
     const own = ((await (await app.request('/api/auth/token', { cookie })).json()) as { token: string }).token
 
     const read = await api(app, tokens.access_token, 'organizations?order_by=id&page_size=1')
@@ -44,7 +44,7 @@ describe("an OAuth client's access token for the API", () => {
     const app = await served()
     const { clientId, cookie, tokens } = await apiGrant(app)
     const refreshed = (await (await app.refresh(clientId, tokens.refresh_token!)).json()) as Tokens
-    expect(decodeJwt(refreshed.access_token).aud).toBe(apiResource)
+    expect(decodeJwt(refreshed.access_token)).toMatchObject({ aud: apiResource, standing: 'grant', permissions: ['api'] })
     expect((await api(app, refreshed.access_token, 'organizations?page_size=1')).status).toBe(200)
 
     expect((await app.request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId } })).status).toBe(200)
@@ -54,10 +54,10 @@ describe("an OAuth client's access token for the API", () => {
   it("is refused by the MCP endpoint, and an MCP token by the API, whose writes MCP's approval guards", async () => {
     const app = await served()
     const { tokens } = await apiGrant(app)
-    await expect(Promise.resolve().then(() => app.authenticate.forAudience(mcpResource)(new Request(mcpResource, { method: 'POST', headers: { authorization: `Bearer ${tokens.access_token}` } })))).rejects.toMatchObject({ status: 401 })
+    await expect(Promise.resolve().then(() => app.authenticate.forPermission('mcp', mcpResource)(new Request(mcpResource, { method: 'POST', headers: { authorization: `Bearer ${tokens.access_token}` } })))).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
     const mcp = await app.grant('ana@example.com')
     expect(decodeJwt(mcp.tokens.access_token).aud).toBe(mcpResource)
-    expect((await api(app, mcp.tokens.access_token, 'organizations?page_size=1')).status).toBe(401)
+    expect((await api(app, mcp.tokens.access_token, 'organizations?page_size=1')).status).toBe(403)
   })
 
   it('cannot be asked for without oauth.api, at authorize or the code exchange', async () => {

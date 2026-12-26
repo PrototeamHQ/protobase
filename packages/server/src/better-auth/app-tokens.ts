@@ -1,7 +1,8 @@
 import { createRemoteJWKSet, decodeJwt, errors, type JWTVerifyGetKey } from 'jose'
 import { checkedUrl } from '../checked-url'
-import { jwtAuthenticator } from '../auth/jwt'
-import { forbidden } from '../problem'
+import { jwtSessions } from '../auth/jwt'
+import { requirePermission, signedStanding } from './access-tokens'
+import { forbidden, unauthorized } from '../problem'
 import type { Authenticator, Session, TenantValue } from '../types'
 import { authBasePath } from './create-auth'
 import { noGlobalRole } from './organizations/role-definitions'
@@ -34,10 +35,12 @@ const trustedAuthenticator = (app: TrustedApp, issuer: string): Authenticator =>
   // Its `baseURL` is in its tokens as it was written, with or without a trailing slash. `org` is read only to know
   // whether the token comes from an app with organizations, where the global role `user` stands for none.
   const forms = [issuer, `${issuer}/`]
-  const verify = jwtAuthenticator({ keys: app.keys ?? createRemoteJWKSet(new URL(`${authBasePath}/jwks`, issuer)), issuer: forms, audience: forms, rolesClaim: 'role', tenantClaim: 'org' })
+  const verify = jwtSessions({ keys: app.keys ?? createRemoteJWKSet(new URL(`${authBasePath}/jwks`, issuer)), issuer: forms, audience: forms, rolesClaim: 'role', tenantClaim: 'org' })
   const host = new URL(issuer).host
   return async (request) => {
-    const { user, tenant: organization } = await verify(request)
+    const { session: { user, tenant: organization }, payload, typ } = await verify(request)
+    if (signedStanding(payload, typ, forms) === 'grant') throw unauthorized('A grant is local to the issuing app')
+    requirePermission(payload.permissions, 'api', request)
     const global = organization === undefined ? user.roles : user.roles.filter((role) => role !== noGlobalRole)
     const roles = [...new Set(global.flatMap((role) => (Object.hasOwn(app.roles, role) ? app.roles[role]! : [])))]
     if (roles.length === 0) throw forbidden('no-role', `Your role in ${host} gives you no role here`)

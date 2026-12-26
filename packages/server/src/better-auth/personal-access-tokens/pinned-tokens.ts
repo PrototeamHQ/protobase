@@ -11,8 +11,8 @@ export const storePinnedToken = async (store: StoreSql, kept: ResolvedNames, dat
   const token = kept.table('personal_access_token')
   const c = token.columns
   const [row] = (
-    await sql<{ id: string }>`insert into ${token} (id, ${c.user_id}, ${c.name}, ${c.token_hash}, ${c.role}, ${c.organization_id}, ${c.created_at}, ${c.expires_at})
-values (${store.newId}, ${data.userId}, ${data.name}, ${data.tokenHash}, ${data.role}, ${data.organizationId}, ${data.createdAt}, ${data.expiresAt ?? null})
+    await sql<{ id: string }>`insert into ${token} (id, ${c.user_id}, ${c.name}, ${c.token_hash}, ${c.permissions}, ${c.role}, ${c.organization_id}, ${c.created_at}, ${c.expires_at})
+values (${store.newId}, ${data.userId}, ${data.name}, ${data.tokenHash}, ${JSON.stringify(data.permissions)}::jsonb, ${data.role}, ${data.organizationId}, ${data.createdAt}, ${data.expiresAt ?? null})
 returning id::text as id`.execute(store.db)
   ).rows
   return { ...data, id: row!.id, lastUsedAt: null }

@@ -1,10 +1,9 @@
+import type { BetterAuthAuthenticator } from '../better-auth/authenticator'
 import type { AdminOptions } from '../admin-options'
 import type { Authenticator } from '../types'
 import { isMcpWrites } from './mcp-writes'
 
-type AudienceAuthenticator = Authenticator & { forAudience: (audience: string) => Authenticator }
-
-const hasAudiences = (authenticate: Authenticator): authenticate is AudienceAuthenticator => typeof (authenticate as Partial<AudienceAuthenticator>).forAudience === 'function'
+const hasPermissions = (authenticate: Authenticator): authenticate is BetterAuthAuthenticator => typeof (authenticate as Partial<BetterAuthAuthenticator>).forPermission === 'function'
 
 // Anything else, such as `'false'`, `null` or `{ enabled: false }`, would serve the endpoint as if `options.mcp` were unset.
 const isMcpOptions = (options: unknown) =>
@@ -15,14 +14,13 @@ const isMcpOptions = (options: unknown) =>
 /**
  * The authenticator of the MCP endpoint's tokens, when MCP is on (`auth.mcp`); none when the host serves its
  * own (`options.mcp: false`). Stops the server at startup when `options.mcp` is neither `false` nor
- * `{ sql?: boolean; writes?: boolean | { resources?: string[]; rolesWithoutApproval?: string[] }; tools?: AssistantTool[]; instructions?: string }`, when it is set without MCP, or when `authenticate` cannot verify tokens for
- * another audience.
+ * `{ sql?: boolean; writes?: boolean | { resources?: string[]; rolesWithoutApproval?: string[] }; tools?: AssistantTool[]; instructions?: string }`, when it is set without MCP, or when `authenticate` cannot verify MCP access.
  */
 export const mcpAuthenticator = (authenticate: Authenticator, mcp: { resource: string } | undefined, options: AdminOptions['mcp']) => {
   if (!isMcpOptions(options)) throw new Error('options.mcp takes false or { sql?: boolean, writes?: boolean | { resources?: [<resource>, ...], rolesWithoutApproval?: [<role>, ...] }, tools?: [<tool>, ...], instructions?: string }')
   if (options === false) return undefined
   if (options && !mcp) throw new Error('mcpEndpoint needs auth.mcp in protobase.config.ts')
   if (!mcp) return undefined
-  if (!hasAudiences(authenticate)) throw new Error("MCP needs the app's own authenticator, whose forAudience verifies the MCP tokens: leave `authenticate` a module of your own out of protobase.config.ts")
-  return authenticate.forAudience(mcp.resource)
+  if (!hasPermissions(authenticate)) throw new Error("MCP needs the app's own authenticator, whose forPermission verifies MCP access: leave `authenticate` a module of your own out of protobase.config.ts")
+  return authenticate.forPermission('mcp', mcp.resource)
 }

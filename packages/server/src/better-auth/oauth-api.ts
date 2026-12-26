@@ -6,7 +6,7 @@ export const apiResourcePath = '/api'
 export type OAuthApiOptions = {
   /**
    * OAuth clients may ask for access tokens for the app's API (`resource=<origin>/api`), such as a native app that signs
-   * in through the connect page, and the API takes them as `Authorization: Bearer <token>`. Off by default.
+   * in through the connect page. Key-bound tokens need a DPoP proof on every request. Off by default.
    */
   api?: boolean
 }
