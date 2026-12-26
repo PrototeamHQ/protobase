@@ -24,7 +24,6 @@ const rowFor = async (token: string, row: Partial<PersonalAccessTokenRow> = {}):
   userId: 'u1',
   name: 'Weekly invoices',
   tokenHash: await tokenHash(token),
-  scopes: ['api', 'mcp'],
   role: 'sales',
   createdAt: new Date('2026-07-01T00:00:00Z'),
   ...row,

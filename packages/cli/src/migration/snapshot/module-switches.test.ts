@@ -30,7 +30,7 @@ describe('turning a module off', () => {
     expect(text).toContain('-- personal_access_tokens off: its tables and rows are kept as they are.')
     expect(text).not.toMatch(/\bdrop (table|column)/)
     const snapshot = (await readSnapshot(dir))!
-    expect(snapshot.decisions.modules.kept).toMatchObject([{ module: 'personal_access_tokens', step: 2, tables: { personal_access_token: { name: 'personal_access_token' } } }])
+    expect(snapshot.decisions.modules.kept).toMatchObject([{ module: 'personal_access_tokens', step: 1, tables: { personal_access_token: { name: 'personal_access_token' } } }])
     expect(snapshot.model.auth!.modules.personal_access_tokens).toBeUndefined()
     expect((await migrate(dir, {})).change).toBeUndefined()
     expect(await checkMigrations(dir, migrationsOf(dir), tokensOff, {})).toEqual([])
@@ -51,12 +51,8 @@ describe('turning a module off', () => {
     await migrate(dir, { auth: authOf({ organizations: { enabled: true } }, true) })
     const text = stepsText(await migrate(dir, { auth: tokensOnAfterOrganizations, off: 'keep' }))!
     expect(text).toContain('alter table "auth"."session" alter column "active_organization_id" drop not null;')
-    // The scopes step removes its temporary default. No existing constraint may be relaxed here.
-    expect(text.match(/alter table "auth"\."personal_access_token" alter column [^;$]+/g)).toEqual([
-      'alter table "auth"."personal_access_token" alter column "scopes" drop default',
-    ])
+    expect(text).not.toContain('alter table "auth"."personal_access_token" alter column')
     expect(text).toContain('-- personal_access_tokens 1 ')
-    expect(text).toContain('-- personal_access_tokens 2 token_scopes')
   })
 
   it('asks on a terminal, keep the default', async () => {
@@ -96,7 +92,7 @@ describe('turning a kept module on again', () => {
     expect(text).not.toContain('-- personal_access_tokens 1 ')
     const snapshot = (await readSnapshot(dir))!
     expect(snapshot.decisions.modules.kept).toEqual([])
-    expect(snapshot.model.auth!.modules.personal_access_tokens!.lastStep).toBe(2)
+    expect(snapshot.model.auth!.modules.personal_access_tokens!.lastStep).toBe(1)
     expect(await checkMigrations(dir, migrationsOf(dir), tokensOn, {})).toEqual([])
   })
 

@@ -122,7 +122,7 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     })
 
     const next = stepsText(await migrate(projectDir, dir))!
-    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences', '-- personal_access_tokens 2 token_scopes'])
+    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences'])
     await applyFramework(databaseUrl, projectDir, dir)
     expect(await steps(databaseUrl)).toEqual(everyStep)
     expect(await query(databaseUrl, "select to_regclass('auth.auth_migrations') is null as gone")).toEqual([{ gone: true }])
@@ -151,7 +151,7 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     await applyFramework(databaseUrl, projectDir, dir)
     // Older code writes tokens without an organization, which the step then refuses: the row that records it is not additive.
     expect(await query(databaseUrl, `select additive from migrations.history where id = '${next.change!.next.endsAt.id}'`)).toEqual([{ additive: false }])
-    expect(await query(databaseUrl, 'select id, organization_id, scopes from auth.personal_access_token')).toEqual([{ id: 'kept', organization_id: 'acme', scopes: ['api', 'mcp'] }])
+    expect(await query(databaseUrl, 'select id, organization_id from auth.personal_access_token')).toEqual([{ id: 'kept', organization_id: 'acme' }])
     const [column] = await query<{ is_nullable: string }>(databaseUrl, "select is_nullable from information_schema.columns where table_schema = 'auth' and table_name = 'personal_access_token' and column_name = 'organization_id'")
     expect(column).toEqual({ is_nullable: 'NO' })
     // The default organization is made beside the store's own, and no one becomes its member.

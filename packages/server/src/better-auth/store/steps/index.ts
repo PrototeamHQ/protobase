@@ -22,7 +22,6 @@ import { organizationIndex } from './organizations/002-organization-index'
 import { defaultOrganization } from './organizations/003-default-organization'
 import { passkeys } from './passkeys/001-passkeys'
 import { rpIdIndex } from './passkeys/002-rp-id-index'
-import { tokenScopes } from './personal-access-tokens/002-token-scopes'
 import { personalAccessTokens } from './personal-access-tokens/001-personal-access-tokens'
 import { platformDevices } from './platform-devices/001-platform-devices'
 import { signInPolicy } from './sign-in-policy/001-sign-in-policy'
@@ -40,7 +39,7 @@ export const moduleSteps: Record<ModuleId, Step[]> = {
   staff_sign_in: [staffSignIn, staffSignInIndexes],
   organizations: [organizations, organizationIndex, defaultOrganization],
   mcp: [mcp, sessionAudiences],
-  personal_access_tokens: [personalAccessTokens, tokenScopes],
+  personal_access_tokens: [personalAccessTokens],
   mail_senders: [mailSenders, mailSenderNames, senderAddressEvidence, senderVerifications, senderSharing],
   platform_devices: [platformDevices],
 }

@@ -3893,16 +3893,6 @@
                     }
                   ]
                 },
-                "scopes": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "$ref": "#/definitions/EnvValue"
-                    }
-                  ]
-                },
                 "token_hash": {
                   "anyOf": [
                     {

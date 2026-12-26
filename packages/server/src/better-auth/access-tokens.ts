@@ -25,7 +25,7 @@ export const signedStanding = (payload: JWTPayload, typ: string | undefined, app
 }
 
 /** Check the requested scope only after verification and standing, so an ended token always gets a 401. */
-export const requireScope = (scopes: string[], required: AccessScope, request: Request) => {
+export const requireScope = (scopes: readonly string[], required: AccessScope, request: Request) => {
   if (!Array.isArray(scopes) || !scopes.length || !scopes.every((s) => s === 'api' || s === 'mcp' || s === 'offline_access' || openIdScopes.includes(s))) throw invalid()
   if (!scopes.includes(required)) throw forbidden('insufficient-scope', text(headersLocale(request.headers))('scopeRequired', { scope: required }))
 }

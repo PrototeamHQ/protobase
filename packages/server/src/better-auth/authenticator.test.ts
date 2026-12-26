@@ -384,11 +384,11 @@ describe('one access check', () => {
     { name: 'MCP grant', issue: () => token({ claims: { sid: session.id } }), api: 403, mcp: 200, ends: 'oauthConsent' },
   ]
   const setup = async () => {
-    const row = { id: 'p1', tokenHash: await tokenHash(personal), userId: 'ana', role: 'sales', scopes: ['api', 'mcp'], lastUsedAt: new Date() }
+    const row = { id: 'p1', tokenHash: await tokenHash(personal), userId: 'ana', role: 'sales', lastUsedAt: new Date() }
     const { tables, adapter } = fakeAdapter({ session: [session], user: [{ ...ana }], oauthClient: clients().map((client) => ({ ...client, scopes: ['api', ...client.scopes] })), oauthConsent: [consent()], personalAccessToken: [row] })
     const auth = Object.assign(authOver(adapter), { origins: [issuer, second], oauthApi: { resource: api }, personalAccessTokens: { prefix } })
     const check = betterAuthAuthenticator({ auth })
-    return { tables, row, api: check.forScope('api'), mcp: check.forScope('mcp', resource) }
+    return { tables, api: check.forScope('api'), mcp: check.forScope('mcp', resource) }
   }
 
   for (const endpoint of ['api', 'mcp'] as const) {
@@ -417,9 +417,9 @@ describe('one access check', () => {
     const direct = request(`Bearer ${await hostToken({ scope: 'mcp' })}`)
     await expect(current.api(direct)).rejects.toMatchObject({ status: 403 })
     expect(await current.mcp(direct)).toMatchObject({ user: { id: 'ana' } })
-    current.row.scopes = ['api']
-    await expect(current.mcp(request(`Bearer ${personal}`))).rejects.toMatchObject({ status: 403 })
-    expect(await current.api(request(`Bearer ${personal}`))).toMatchObject({ accessToken: { id: 'p1' } })
+    const apiOnly = request(`Bearer ${await hostToken({ scope: 'api' })}`)
+    await expect(current.mcp(apiOnly)).rejects.toMatchObject({ status: 403 })
+    expect(await current.api(apiOnly)).toMatchObject({ user: { id: 'ana' } })
   })
 
   it('rejects missing or malformed claims, unknown standing and multiple audiences at either endpoint', async () => {
