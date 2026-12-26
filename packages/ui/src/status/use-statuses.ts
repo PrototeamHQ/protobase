@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import type { Client } from '@protobase/client'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { useClient } from '../data/api-provider'
 import { keys } from '../data/query-keys'
 import { useMeta } from '../data/use-meta'
+import { batchPeople } from '../people/batch-people'
+
+const statusesById = batchPeople(async (client: Client, ids) => (await client.status.peoplePage({ ids })).statuses, ({ userId }) => userId)
 
 /**
  * How often a page reads the statuses again, over the connections it already has: another person's change, or a
@@ -29,11 +33,7 @@ export const useStatuses = (ids: readonly string[]) => {
     queryKey: [...keys.statuses(userId ?? ''), wanted],
     enabled: userId !== undefined && wanted.length > 0,
     refetchInterval: statusRefreshMs,
-    queryFn: async () => {
-      const batches = []
-      for (let first = 0; first < wanted.length; first += 100) batches.push(client.status.peoplePage({ ids: wanted.slice(first, first + 100) }))
-      return (await Promise.all(batches)).flatMap(({ statuses }) => statuses)
-    },
+    queryFn: () => statusesById(client, userId!, wanted),
   })
 }
 

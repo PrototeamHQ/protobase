@@ -1,10 +1,14 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { OrganizationPerson, PersonStatus } from '@protobase/client'
+import type { AuthSession, OrganizationPerson, PersonStatus } from '@protobase/client'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { keys } from '../data/query-keys'
 import { useDebounced } from '../lib/use-debounced'
 import { useStatuses } from '../status/use-statuses'
+import { batchPeople } from './batch-people'
+
+type PeoplePageRead = NonNullable<AuthSession['organizations']['peoplePage']>
+const peopleById = batchPeople(async (read: PeoplePageRead, ids) => (await read({ ids })).people, ({ id }) => id)
 
 /** How old the list must be before an id it lacks, such as a newcomer's, reads it again. */
 export const unknownIdRefetchMs = 10_000
@@ -61,11 +65,7 @@ export const useMembers = (searchText?: string, ids: readonly string[] = []) => 
     queryKey: [...key, 'ids', wanted],
     enabled: directory && user !== undefined && Boolean(peoplePage) && wanted.length > 0,
     placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === user?.id ? previous : undefined,
-    queryFn: async () => {
-      const batches = []
-      for (let first = 0; first < wanted.length; first += 100) batches.push(peoplePage!({ ids: wanted.slice(first, first + 100) }))
-      return (await Promise.all(batches)).flatMap(({ people }) => people)
-    },
+    queryFn: () => peopleById(peoplePage!, user!.id, wanted),
   })
   const listed = useMemo(() => query.data?.pages.flatMap(({ people }) => people), [query.data])
   const listedIds = [...(listed ?? []), ...(found.data ?? [])].map(({ id }) => id)
