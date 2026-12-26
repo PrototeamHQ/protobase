@@ -62,7 +62,7 @@ export const updateRecordTool = (input: WriteRecordToolsInput = {}) =>
       },
       required: ['resource', 'key', 'data'],
     },
-    annotations: writes,
+    annotations: { ...writes, destructiveHint: true },
     run: async (args, context) => {
       const resource = resourceOf(args)
       const key = keyOf(args.key)

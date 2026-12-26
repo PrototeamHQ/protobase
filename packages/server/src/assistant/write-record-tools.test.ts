@@ -29,10 +29,10 @@ const contextWith = (answer: ApprovalAnswer, records: Partial<ToolRecords>) => {
 }
 
 describe('write record tools', () => {
-  it('create and update without destroying, then delete, in order', () => {
+  it('marks update and delete as potentially destructive and create as additive', () => {
     expect(writeRecordTools().map((tool) => [tool.name, tool.annotations])).toEqual([
       ['create_record', { readOnlyHint: false, destructiveHint: false, openWorldHint: false }],
-      ['update_record', { readOnlyHint: false, destructiveHint: false, openWorldHint: false }],
+      ['update_record', { readOnlyHint: false, destructiveHint: true, openWorldHint: false }],
       ['delete_record', { readOnlyHint: false, destructiveHint: true, openWorldHint: false }],
     ])
   })
