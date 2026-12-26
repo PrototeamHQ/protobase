@@ -1,3 +1,4 @@
+import { recordFilter } from './record-grants/predicate'
 import { checkFilter, restrictModel, resolveAccess, where, type AccessAction, type CheckedFilter, type FieldModel, type FilterExpr, type FormModel, type ResolvedAccess, type ResourceModel } from '@protobase/schema'
 import type { Deps } from './deps'
 import { maskEncrypted } from './encryption/mask-stored'
@@ -38,7 +39,12 @@ export type RequestAccess = {
 }
 
 // Access rules see the organization a request works in, with organizations on.
-const organizationOf = (session: Session) => (session.organization ? { organization: session.organization } : {})
+const organizationOf = (session: Session, entry: Entry, deps: Deps) => ({
+  ...(session.organization && { organization: session.organization }),
+  ...(entry.model.recordGrants && deps.grantNames && session.organization && !session.anonymous && {
+    recordFilter: recordFilter(entry, deps.registry.find, deps.grantNames, session),
+  }),
+})
 
 const withoutSensitive = (model: ResourceModel): ResourceModel => ({
   ...model,
@@ -92,7 +98,7 @@ const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
  * reading the one record there is, for a linked resource a picking lookup's filters read.
  */
 export const requestAccess = async (deps: Deps, entry: Entry, session: Session, form?: FormModel, chain: readonly string[] = [], options: { lookups?: LookupsToRead } = {}): Promise<RequestAccess> => {
-  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...organizationOf(session) }, deps.accessOptions)
+  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...organizationOf(session, entry, deps) }, deps.accessOptions)
   const allowed = form ? throughForm(all, form) : withoutAnonymousCreate(all, session)
   const resolved = deps.settingsResources.has(entry.name) ? ownOnly(allowed, entry, session) : allowed
   checkOwnerId(entry, session.user, resolved)
@@ -189,7 +195,7 @@ const asFilter = (access: RequestAccess, expr: string | FilterExpr, operation: s
  * filter that the caller checks in the database, so its semantics match reads exactly. The rule gets a set encrypted
  * field of the stored record as `encrypted`, never its ciphertext; the input it gets as written.
  */
-export const recordDecision = async (access: RequestAccess, operation: AccessAction, record?: Row, input?: Row): Promise<boolean | CheckedFilter> => {
+export const recordDecision = async (access: RequestAccess, operation: AccessAction, record?: Row, input?: Row, roleOnly = false): Promise<boolean | CheckedFilter> => {
   const { entry, deps, full, session } = access
   const explicit = entry.source.accessRules[operation] ?? (operation === 'list' ? entry.source.accessRules.read : undefined)
   const fallback = deps.accessOptions.defaultAccess
@@ -199,7 +205,9 @@ export const recordDecision = async (access: RequestAccess, operation: AccessAct
       : () => true
   const rule = explicit ?? fallback
   const stored = record && maskEncrypted(full, record)
-  const result = await rule({ user: { id: session.user.id, roles: session.user.roles }, ...organizationOf(session), model: full, operation, record: stored }, stored, input)
+  const context = organizationOf(session, entry, deps)
+  if (roleOnly) delete context.recordFilter
+  const result = await rule({ user: { id: session.user.id, roles: session.user.roles }, ...context, model: full, operation, record: stored }, stored, input)
   if (typeof result === 'boolean') return result
   return asFilter(access, result, operation)
 }

@@ -97,7 +97,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     })
   }
   // An update shows only while it would change the record, a link to a URL the record holds only while it holds one, its label naming the URL's host
-  const actions = (views[resource]?.actions ?? []).flatMap((action) => actionFor(action, scope?.record, resources) ?? [])
+  const actions = (views[resource]?.actions ?? []).flatMap((action) => actionFor(action, scope?.record, resources, scope?.permissions?.actions) ?? [])
 
   // Why `action` cannot run on `on`, the record it would act on.
   const blockedOn = (action: ActionModel, on: LayoutRecord | undefined) => {
@@ -303,12 +303,12 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   }
 
   /** Whether `action` shows and can run on `on`. */
-  const appliesOn = (action: ActionModel, on: LayoutRecord) => actionFor(action, on.record, resources) !== undefined && !blockedOn(action, on)
+  const appliesOn = (action: ActionModel, on: LayoutRecord) => actionFor(action, on.record, resources, on.permissions?.actions) !== undefined && !blockedOn(action, on)
 
   /** What a run over several records does with `on`: runs on it, refuses it as one the person may not change, or skips it. */
   const verdictOn = (action: ActionModel, on: LayoutRecord): EachVerdict => {
     if (appliesOn(action, on)) return 'run'
-    const shows = actionFor(action, on.record, resources) !== undefined && actionApplies(action, on.record)
+    const shows = actionFor(action, on.record, resources, on.permissions?.actions) !== undefined && actionApplies(action, on.record)
     return shows && refusedOn(action, on) ? 'refuse' : 'skip'
   }
 

@@ -33,6 +33,8 @@ export type AccessContext = {
    * does not count; without roles, it is what an operation without a rule gets.
    */
   holds?: (capability: string) => boolean
+  /** The server's row predicate for a grantable capability on this resource. Only available to row rules. */
+  recordFilter?: (action: string) => FilterExpr
   /** Set by the resolver; scoped capabilities (`.own`) need `model.owner`. */
   model?: ResourceModel
   [key: string]: unknown

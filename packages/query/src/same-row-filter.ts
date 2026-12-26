@@ -1,7 +1,7 @@
 import { sql, type RawBuilder, type SqlBool } from 'kysely'
 import type { CheckedFilter, FieldModel, FilterValue, Literal, ResourceModel } from '@protobase/schema'
 import { columnRef, tableSource } from './columns'
-import { compileFilter } from './compile-filter'
+import { compileFilter, keyQuery } from './compile-filter'
 import type { Db } from './db'
 import { lookupReadOf } from './lookup-read'
 import { parentKeys } from './parent-keys'
@@ -56,12 +56,28 @@ const asWritten = (keys: string[], type: string): string[] | undefined => {
   return spelled.every((key) => key !== undefined) ? (spelled as string[]) : undefined
 }
 
+// A grant can change without a row changing. Never freeze its result into a token, even as a set
+// of keys read from a parent, a related record or a lookup.
+const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean => {
+  const hasQuery = (node?: CheckedFilter): boolean => {
+    if (!node) return false
+    if (keyQuery(node)) return true
+    if (node.kind === 'and' || node.kind === 'or') return node.args.some(hasQuery)
+    if (node.kind === 'not') return hasQuery(node.arg)
+    const lookup = 'field' in node && lookupReadOf(node.field)
+    return !!lookup && needsGrant(lookup.scope)
+  }
+  return hasQuery(filter) || hasQuery(scope?.rowFilter) || hasQuery(scope?.within)
+    || !!scope?.parents?.some((read) => needsGrant(read.parent?.scope, read.related?.filter))
+}
+
 /**
  * The read's filter with every condition that reads another row (a parent the caller must read, a `related()` term, a
  * lookup field) resolved to the values it holds now, so the rest only reads the row itself: what a subscriber of the
- * read checks each changed row against. Undefined when a part cannot be made so: a search over a lookup field.
+ * read checks each changed row against. Undefined for a search over a lookup field or a read that depends on a grant.
  */
 export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filter: CheckedFilter | undefined) => {
+  if (needsGrant(scope, filter)) return
   const full = fullModelOf(model, scope)
   const subqueries: RawBuilder<unknown>[] = []
   const pending = (query: RawBuilder<unknown>) => subqueries.push(query) - 1

@@ -4,6 +4,7 @@ import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { ScopedDb } from '@protobase/query'
 import { invokeFunction, type ApiFunction, type FunctionCaller, type PublicFunctionContext } from '../functions/define-function'
 import type { FunctionRecords } from '../functions/records'
+import type { Registry } from '../registry'
 import type { Session } from '../types'
 import { retryAfterMs } from './retry-schedule'
 import { standardWebhookHeaders } from './standard-webhooks'
@@ -20,6 +21,7 @@ export type AttemptContext = {
   /** The delivering job's database, which works in no organization, as does a function it calls. */
   db: ScopedDb
   functions: Record<string, ApiFunction>
+  findResource?: Registry['find']
   records: (session: Session) => FunctionRecords
   /** The app's documents as a caller; without them, drawing one rejects. */
   documents?: (session: Session) => FunctionDocuments
@@ -76,7 +78,10 @@ const callFunction = async (name: string, subscription: SubscriptionDefinition, 
     throw new Error(`The function "${name}" accepted a WebSocket, but a webhook delivery is no upgrade`)
   }
   const functionContext: PublicFunctionContext = { name, db: context.db, channels: context.channels, live: context.live, caller: async () => caller, acceptWebSocket, calls: { join: async () => acceptWebSocket(), remove: noCalls, of: noCalls } }
-  return invokeFunction(name, fn, new Request('http://protobase.internal/', await delivery(event, options, signal)), fn.options.public ? functionContext : { ...functionContext, ...caller })
+  // Configured deliveries call as the app, without the HTTP capability gate. The synthetic session
+  // scopes records, never grants. A targeted call still validates and locks the live target.
+  const access = { findResource: context.findResource, delivery: { tenant: subscription.options.tenant ?? event.data.tenant } }
+  return invokeFunction(name, fn, new Request('http://protobase.internal/', await delivery(event, options, signal)), fn.options.public ? functionContext : { ...functionContext, ...caller }, access)
 }
 
 // A refused address is not tried again; any other error is.

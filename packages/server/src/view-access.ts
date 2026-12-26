@@ -319,6 +319,7 @@ const actionWhenShape = (model: ResourceModel) => s.map<string>((when) => (actio
 const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>, leads: Leads, creatable: Readonly<Record<string, readonly string[]>>) =>
   s.object<ActionModel>(
     {
+      requiresActions: s.data,
       name: s.data,
       label: s.data,
       icon: s.data,

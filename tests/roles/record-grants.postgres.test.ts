@@ -1,0 +1,378 @@
+import { sql } from 'kysely'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { z } from 'zod'
+import { defineRoles, f, resource, view } from '@protobase/schema'
+import { captureSchemaSql, createAdmin, defineFunction, subscription } from '@protobase/server'
+import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
+import { buildAuth } from '../../packages/server/src/better-auth/create-auth'
+import { storeNames } from '../../packages/server/src/better-auth/store/store-names'
+import { issueToken } from '../../packages/server/src/better-auth/tokens'
+import { startJobs } from '../../packages/server/src/jobs/runtime'
+import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
+import { grantModule } from '../../packages/server/src/record-grants/module'
+import { latestModel, moduleDifference } from '../../packages/server/src/schema-modules/module-difference'
+import { modulesSql } from '../../packages/server/src/schema-modules/modules-sql'
+import { neededModules } from '../../packages/server/src/schema-modules/needed-modules'
+import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs } from '../../test-support/postgres-database'
+import { origin, rpcResult, secret } from '../auth/host-token-support'
+
+const apps = resource('apps').table('apps').fields({
+  id: f.integer(), deleted_at: f.timestamp().optional().readOnly(), org: f.text(),
+}).primaryKey((r) => r.id).softDelete((r) => r.deleted_at).tenant((r) => r.org)
+const branches = resource('branches').table('branches').fields({
+  id: f.integer(), app_id: f.relation('apps').filterable(), parent_ref: f.integer().column('app_id'),
+  name: f.text(), runs: f.integer().readOnly(), version: f.integer().readOnly(),
+}).primaryKey((r) => r.id).actionCapabilities({ deploy: 'Deploy' })
+  .recordGrants({ parent: (r) => r.app_id, actions: ['read', 'update', 'deploy'] })
+const stock = resource('stock').table('stock').fields({ store: f.text(), item: f.bigint(), quantity: f.integer() })
+  .primaryKey((r) => [r.store, r.item]).recordGrants({ actions: ['read'] })
+const labels = resource('labels').table('labels').fields({ code: f.text() })
+  .primaryKey((r) => r.code).recordGrants({ actions: ['read'] })
+const builds = resource('builds').table('builds').fields({ id: f.integer(), branch_id: f.relation('branches') })
+  .primaryKey((r) => r.id).parent((r) => r.branch_id, 'read').live().events((e) => e.crud())
+const deploy = branches.actionCapability('deploy')
+const roles = defineRoles<'branches' | 'builds'>({
+  admin: ['*'], viewer: ['builds.read'], limited: [{ 'branches.read': { filter: 'id = 10' } }],
+})
+const right = (key: number | string, action: string) => ['apps', 1, 'branches', key, 'action:' + action]
+
+const prepare = async (options: {
+  rowPermissions?: boolean | { except: string[] }
+  beforeWrite?: (pid: number) => Promise<void>
+  live?: boolean
+  deliver?: boolean
+} = {}) => {
+  const database = await openPostgresDatabase('auth')
+  const auth = await buildAuth({
+    database: { dialect: database.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, mcp: true,
+    organizations: { default: { id: 'default', name: 'Default', slug: 'default' } }, roles: { viewer: 'Viewer', limited: 'Limited' },
+  })
+  const resources = [apps, branches, stock, labels, ...(options.live || options.deliver ? [builds] : [])]
+  const modules = neededModules({ models: resources.map((r) => r.toModel()), signIn: true, authStore: storeNames(auth), jobs: [], views: [] })
+  await database.exec(`
+    create table stock (store text, item bigint, quantity int, primary key (store, item));
+    insert into stock values ('A',9007199254740993,4),('B',9007199254740993,6);
+    create table labels (code text primary key);
+    insert into labels values ('*'),('another');
+    create table apps (id int primary key, org text not null, deleted_at timestamptz);
+    create table branches (id int primary key, app_id int references apps, name text, runs int, version int not null default 1);
+    create index on branches(app_id);
+    insert into apps values (1,'default'),(2,'default'),(3,'other');
+    insert into branches values (10,1,'Development',0),(11,1,'Production',0),(12,2,'Another',0);
+    insert into "user" (id, name, email, email_verified, role)
+      select id,id,id || '@example.com',true,case when id='owner' then 'admin' else 'user' end from unnest(array['owner','anna','sam','pat']) id;
+    insert into member (id, organization_id, user_id, role, created_at, app_roles) values
+      ('a','default','owner','owner',now(),'[]'),('b','default','anna','admin',now(),'["viewer"]'),
+      ('c','default','sam','member',now(),'["viewer"]'),('d','default','pat','admin',now(),'["limited"]');
+    ${modulesSql({ record_grants: modules.record_grants })}
+  `)
+  const input = modules.record_grants!
+  expect(await grantModule.read(database.db, input)).toEqual(latestModel(grantModule, input))
+  await database.exec(jobsSchemaSql())
+  if (options.live || options.deliver) {
+    await database.exec(`
+      create table builds (id int primary key, branch_id int references branches);
+      create index on builds(branch_id);
+      insert into builds values (1,10);
+      ${captureSchemaSql(resources.map((r) => r.toModel()))}
+      create table changes.revocations (sid text, exp bigint);
+    `)
+  }
+  const authenticate = betterAuthAuthenticator({ auth })
+  const app = createAdmin({
+    realtime: { relay: { url: 'http://127.0.0.1:1', app: 'test', apiKey: 'a'.repeat(40), ticketKey: 't'.repeat(40), channels: {} } },
+    db: database.db, auth, resources, liveAccess: 'a1',
+    authenticate: options.live ? Object.assign(async (req: Request) => ({ ...await authenticate(req), accessToken: { id: 'list', expiresAt: Infinity } }), authenticate) : authenticate,
+    subscriptions: options.deliver ? [subscription('on_build', {
+      events: ['builds.created'], function: 'publish', body: ({ data }) => ({ id: data.after!.branch_id }),
+    })] : [],
+    views: [view<typeof branches>('branches').actions((a) => [a.flow('release', { label: 'Deploy', steps: [{ call: 'publish', body: { id: '{{id}}' } }] })])],
+    functions: {
+      publish: defineFunction({ capability: deploy, target: 'id', body: z.object({ id: z.number().int() }) }, async (_req, { body, db }) => {
+        expect(db.isTransaction).toBe(true)
+        // Another connection cannot move the validated row or remove its parent while the function runs.
+        expect((await sql`select id from branches where id = ${body.id} for update skip locked`.execute(database.db)).rows).toEqual([])
+        expect((await sql`select id from apps where id = 1 for update skip locked`.execute(database.db)).rows).toEqual([])
+        if (options.beforeWrite) await options.beforeWrite((await sql<{ pid: number }>`select pg_backend_pid() as pid`.execute(db)).rows[0]!.pid)
+        await sql`update branches set runs = runs + 1 where id = ${body.id}`.execute(db)
+        return Response.json({ deployed: body.id })
+      }),
+    },
+    options: { roles, statementTimeoutMs, rowPermissions: options.rowPermissions, mcp: { writes: { rolesWithoutApproval: ['viewer'] } } },
+  })
+  onTestFinished(() => app.stopHolding())
+  const jobs = await startJobs({ db: database.db, jobs: app.jobs, work: !!options.deliver, onError: (error) => { throw error } })
+  onTestFinished(() => jobs.stop())
+  const request = async (user: string, path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') => {
+    const { token } = await issueToken(auth, { email: user + '@example.com', organization: 'default' })
+    return app.request(origin + '/api/' + path, {
+      method, headers: { ...(options.live && { prefer: 'live' }), authorization: 'Bearer ' + token, 'content-type': 'application/json', 'if-match': '*',
+        host: new URL(origin).host, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    })
+  }
+  const mcp = async (name: string, key: number) => {
+    const args = { resource: 'branches', key, ...(name === 'run_action' && { action: 'release' }) }
+    const result = await rpcResult(await request('anna', 'mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))
+    return JSON.parse(result.content[0].text)
+  }
+  const grant = async (selector: unknown[], delegable = false) => {
+    const response = await request('owner', 'record-grants/grant', { memberId: 'b', right: selector, delegable })
+    expect(response.status, await response.clone().text()).toBe(200)
+    expect(await response.json()).toEqual({ changed: true })
+  }
+  const run = (id: number) => request('anna', 'functions/publish', { id })
+  return { database, request, mcp, grant, run, jobs, input, auth }
+}
+
+describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgres', () => {
+  it('keeps siblings separate on reads, writes, function calls and MCP, including after revocation', async () => {
+    const { database, request, mcp, grant, run } = await prepare()
+    // Metadata can describe the action before any authorization query is possible.
+    await database.exec('alter table record_access.grants rename to unavailable')
+    expect((await request('anna', 'meta')).status).toBe(200)
+    await database.exec('alter table record_access.unavailable rename to grants')
+    await grant(right(10, 'read'))
+    await grant(right(10, 'deploy'))
+    await grant(right(10, 'update'))
+    const list = await request('anna', 'v1/branches')
+    expect(await list.json()).toMatchObject({ items: [{ id: 10, permissions: { update: true, actions: ['deploy'] } }] })
+    expect((await request('anna', 'v1/branches/11')).status).toBe(404)
+    expect((await run(11)).status).toBe(403)
+    expect((await request('anna', 'functions/publish', { id: '10' })).status).toBe(400)
+    expect((await request('anna', 'v1/branches/11', { name: 'New' }, 'PATCH')).status).toBe(404)
+    expect(await mcp('get_record', 11)).toMatchObject({ error: 'not-found' })
+    expect(await mcp('run_action', 11)).toMatchObject({ error: 'not-found' })
+    expect(await mcp('get_record', 10)).toMatchObject({ actions: [{ name: 'release' }] })
+    expect((await run(10)).status).toBe(200)
+    await mcp('run_action', 10)
+    expect((await request('anna', 'v1/branches/10', { name: 'New' }, 'PATCH')).status).toBe(200)
+    await grant(right(11, 'read'))
+    expect(await (await request('anna', 'v1/branches/11')).json()).toMatchObject({ permissions: { update: false, actions: [] } })
+    expect(await mcp('run_action', 11)).toMatchObject({ error: 'does-not-apply' })
+    const revision = async () => (await sql<{ rev: string }>`select rev from token_revision where id = 'anna'`.execute(database.db)).rows[0]!.rev
+    const before = Number(await revision())
+    expect(await (await request('owner', 'record-grants/revoke', { memberId: 'b', right: right(10, 'deploy') })).json()).toEqual({ changed: true })
+    expect(Number(await revision())).toBe(before + 1)
+    const notices = await sql`select data->'commands' as sent from jobs.job where name = 'relay.send'`.execute(database.db)
+    expect(notices.rows).toHaveLength(5)
+    for (const notice of notices.rows) expect(notice).toMatchObject({ sent: [{ channel: 'people', users: ['anna'], event: 'refresh' }] })
+    expect((await run(10)).status).toBe(403)
+    expect((await sql`select runs from branches order by id`.execute(database.db)).rows).toEqual([{ runs: 2 }, { runs: 0 }, { runs: 0 }])
+    expect((await sql`select operation, actor, "right" from record_access.audit order by id desc limit 1`.execute(database.db)).rows).toEqual([{ operation: 'DELETE', actor: 'owner', right: right(10, 'deploy') }])
+  })
+
+  it('keeps a grant-dependent parent out of child live tokens before and after revocation', async () => {
+    const { database, request, grant } = await prepare({ live: true })
+    await grant(right(10, 'read'))
+    // An unrestricted read in the very same deployment must be able to obtain a token.
+    expect((await request('owner', 'v1/builds')).headers.get('protobase-live')).toBeTruthy()
+    const before = await request('anna', 'v1/builds')
+    expect(await before.json()).toMatchObject({ items: [{ id: 1 }] })
+    expect(before.headers.get('protobase-live')).toBeNull()
+    expect(await (await request('owner', 'record-grants/revoke', { memberId: 'b', right: right(10, 'read') })).json()).toEqual({ changed: true })
+    await database.exec('insert into builds values (2,10)')
+    const after = await request('anna', 'v1/builds')
+    expect(after.headers.get('protobase-live')).toBeNull()
+    expect(await after.json()).toMatchObject({ items: [] })
+    expect((await request('anna', 'v1/builds/2')).status).toBe(404)
+  })
+
+  it('delivers as the app to a validated, locked target without giving a person the same authority', async () => {
+    const { database, jobs, run } = await prepare({ deliver: true })
+    expect((await run(10)).status).toBe(403)
+    await database.exec('insert into builds values (2,10)')
+    expect((await jobs.drain(10)).drained).toBe(true)
+    expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 1 }])
+  })
+
+  it('lets another connection commit a child insert while the target is locked', async () => {
+    const { database, grant, run } = await prepare({ beforeWrite: async (pid) => {
+      // The handler cannot finish until this separate transaction has committed.
+      await database.db.transaction().execute(async (trx) => {
+        await sql`set local lock_timeout = '500ms'`.execute(trx)
+        await sql`insert into deployments (branch_id, writer) values (10, pg_backend_pid())`.execute(trx)
+      })
+      expect((await sql`select branch_id from deployments where writer <> ${pid}`.execute(database.db)).rows).toEqual([{ branch_id: 10 }])
+    } })
+    await database.exec('create table deployments (branch_id int references branches, writer int)')
+    await grant(right(10, 'deploy'))
+    expect((await run(10)).status).toBe(200)
+  })
+
+  it('serializes two calls writing the same target', async () => {
+    let signal!: (pid: number) => void
+    let release!: () => void
+    const entered = new Promise<number>((resolve) => { signal = resolve })
+    const proceed = new Promise<void>((resolve) => { release = resolve })
+    const { database, grant, run } = await prepare({ beforeWrite: (pid) => {
+      signal(pid)
+      return proceed
+    } })
+    await grant(right(10, 'deploy'))
+    const first = run(10)
+    const pid = await entered
+    const second = run(10)
+    try {
+      expect((await sql`select id from apps where id = 1 for share skip locked`.execute(database.db)).rows).toEqual([{ id: 1 }])
+      expect((await sql`select id from branches where id = 10 for share skip locked`.execute(database.db)).rows).toEqual([])
+      await vi.waitFor(async () => {
+        const waiting = await sql`select 1 from pg_stat_activity where datname = current_database() and ${pid} = any(pg_blocking_pids(pid))`.execute(database.db)
+        expect(waiting.rows).toHaveLength(1)
+      })
+    } finally {
+      release()
+    }
+    expect((await Promise.all([first, second])).map((r) => r.status)).toEqual([200, 200])
+    expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 2 }])
+  })
+
+  it('removes all cleanup triggers at the old table when a resource moves', async () => {
+    const { database, grant, input, auth } = await prepare()
+    await grant(right(10, 'read'))
+    const models = [apps, branches.table('new_branches'), stock, labels].map((r) => r.toModel())
+    const moved = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    const migration = moduleDifference(grantModule, moved, latestModel(grantModule, input))
+    expect(migration.breaks).toEqual(['it drops its cleanup of branches on the table it had, which the code before still runs with'])
+    await database.exec(`create table new_branches (like branches including all);
+      insert into new_branches select * from branches;
+      ${migration.sql}
+      delete from branches where id = 10;
+      truncate branches;`)
+    const rights = async () => (await sql`select "right" from record_access.grants`.execute(database.db)).rows
+    expect(await rights()).toEqual([{ right: right(10, 'read') }])
+    await database.exec('delete from new_branches where id = 10')
+    expect(await rights()).toEqual([])
+  })
+
+  it.each([false, { except: ['branches'] }])('keeps action permissions with rowPermissions %j', async (rowPermissions) => {
+    const { request, grant } = await prepare({ rowPermissions })
+    await grant(right('*', 'read'))
+    await grant(right(10, 'deploy'))
+    const list = await (await request('anna', 'v1/branches?fields=name&etag=false')).json()
+    expect(list.items).toEqual([
+      { name: 'Development', permissions: { actions: ['deploy'] } },
+      { name: 'Production', permissions: { actions: [] } },
+    ])
+  })
+
+  it('preserves composite key types, reserves the text wildcard and removes named grants on deletion', async () => {
+    const { database, request, grant } = await prepare()
+    const key = ['A', '9007199254740993']
+    const list = async () => (await request('anna', 'v1/stock')).json()
+    await grant(['stock', key, 'action:read'])
+    expect(await list()).toMatchObject({ items: [{ store: 'A', item: key[1], quantity: 4 }] })
+    expect((await request('anna', 'v1/stock/B,9007199254740993')).status).toBe(404)
+    const holders = () => request('owner', 'record-grants/list', { path: ['stock', key] }).then((res) => res.json())
+    expect(await holders()).toEqual({ grants: [{ memberId: 'b', right: ['stock', key, 'action:read'], delegable: false }] })
+    const named = { memberId: 'b', right: ['labels', '*', 'action:read'] }
+    expect((await request('owner', 'record-grants/grant', named)).status).toBe(400)
+    expect((await request('owner', 'record-grants/grant', { ...named, all: true })).status).toBe(200)
+    await database.exec("delete from labels where code = '*'; delete from stock where store = 'A'; insert into stock values ('A',9007199254740993,9)")
+    expect(await holders()).toEqual({ grants: [] })
+    expect(await list()).toMatchObject({ items: [] })
+    expect(await (await request('anna', 'v1/labels')).json()).toMatchObject({ items: [{ code: 'another' }] })
+    await grant(['stock', key, 'action:read'])
+    await database.exec("truncate stock; insert into stock values ('A',9007199254740993,8)")
+    expect(await holders()).toEqual({ grants: [] })
+    await database.exec("delete from member where id = 'b'")
+    expect((await sql`select * from record_access.grants`.execute(database.db)).rows).toEqual([])
+  })
+
+  it('requires an independent update rule to move a branch, even if a grant covers both parents', async () => {
+    const { request, grant, run } = await prepare()
+    await grant(['apps', '*', 'branches', 12, 'action:read'])
+    await grant(['apps', 2, 'branches', 12, 'action:update'])
+    await grant(right('*', 'deploy'))
+    const move = (user: string) => request(user, 'v1/branches/12', { app_id: 1 }, 'PATCH')
+    const batch = { ops: [{ op: 'update', resource: 'branches', key: 12, data: { app_id: 1 }, etag: '*' }] }
+    expect((await move('anna')).status).toBe(403)
+    await grant(['apps', '*', 'branches', 12, 'action:update'])
+    expect((await move('anna')).status).toBe(403)
+    expect((await request('anna', 'v1/branches/12', { parent_ref: 1 }, 'PATCH')).status).toBe(403)
+    expect((await request('anna', 'v1:batchWrite', batch)).status).toBe(403)
+    expect((await request('anna', 'v1/branches/12', { app_id: 2, name: 'Renamed' }, 'PATCH')).status).toBe(200)
+    expect((await run(12)).status).toBe(403)
+    expect((await move('owner')).status).toBe(200)
+    expect((await run(12)).status).toBe(200)
+  })
+
+  it('runs cleanup and audit as the migration owner when a different role serves writes', async () => {
+    const { database, grant } = await prepare()
+    await grant(right(10, 'read'))
+    const role = `"writer_${crypto.randomUUID()}"`
+    const client = await database.pool().connect()
+    try {
+      await client.query(`begin; create role ${role}; grant select, delete on branches to ${role}; set local role ${role}`)
+      expect((await client.query('delete from branches where id = 10')).rowCount).toBe(1)
+      await client.query(`reset role; grant usage on schema record_access to ${role};
+        grant select, insert, delete, update (membership_id) on record_access.grants to ${role}; set local role ${role}`)
+      expect((await client.query('select * from record_access.grants for share')).rows).toEqual([])
+      await client.query('insert into record_access.grants values ($1,$2,false)', ['b', JSON.stringify(right(11, 'read'))])
+      expect((await client.query("select has_table_privilege('record_access.audit', 'insert') as direct")).rows).toEqual([{ direct: false }])
+      await client.query('reset role')
+      expect((await client.query('select operation from record_access.audit order by id')).rows).toEqual([{ operation: 'INSERT' }, { operation: 'DELETE' }, { operation: 'INSERT' }])
+      await client.query(`set local role ${role}`)
+      await expect(client.query("update record_access.grants set membership_id = 'c'")).rejects.toThrow('Revoke the record grant')
+    } finally {
+      await client.query('rollback')
+      client.release()
+    }
+  })
+
+  it('rolls back the grant when the audit cannot be written', async () => {
+    const { database, request, run } = await prepare()
+    await database.exec("alter table record_access.audit add constraint only_removals check (operation = 'DELETE')")
+    const response = await request('owner', 'record-grants/grant', { memberId: 'b', right: right(10, 'deploy') })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ type: 'urn:protobase:problem:invalid-record', detail: 'A check constraint rejected the record' })
+    expect((await run(10)).status).toBe(403)
+    expect((await sql`select * from record_access.grants`.execute(database.db)).rows).toEqual([])
+  })
+
+  it('refuses escalation in either direction and follows the current live ancestry', async () => {
+    const { database, request, grant, run } = await prepare()
+    await grant(right(10, 'deploy'), true)
+    const change = (user: string, right: unknown[], op = 'grant') => request(user, 'record-grants/' + op, { memberId: 'c', right })
+    expect((await change('sam', right(10, 'deploy'))).status).toBe(403)
+    expect((await change('anna', right('*', 'deploy'))).status).toBe(403)
+    expect((await change('anna', right(10, '*'), 'revoke')).status).toBe(403)
+    expect((await change('pat', right(10, 'read'))).status).toBe(403)
+    expect((await change('anna', right(10, 'deploy'))).status).toBe(200)
+    expect((await change('owner', right(12, 'deploy'))).status).toBe(404)
+    await grant(['apps', '*', 'branches', 12, 'action:read'])
+    const page = (after?: unknown) => request('owner', 'record-grants/list', { memberId: 'b', limit: 1, after }).then((res) => res.json())
+    const first = await page()
+    const cursor = { memberId: 'b', right: ['apps', '*', 'branches', 12, 'action:read'] }
+    expect(first).toEqual({ grants: [{ ...cursor, delegable: false }], next: cursor })
+    expect(await page(first.next)).toEqual({ grants: [{ memberId: 'b', right: right(10, 'deploy'), delegable: true }] })
+    const below = (app: number) => request('owner', 'record-grants/list', { path: ['apps', app] }).then((res) => res.json())
+    expect(await below(1)).toMatchObject({ grants: [{ memberId: 'b', right: right(10, 'deploy') }, { memberId: 'c', right: right(10, 'deploy') }] })
+    expect(await below(2)).toMatchObject({ grants: [{ memberId: 'b', right: ['apps', '*', 'branches', 12, 'action:read'] }] })
+    await database.exec("update apps set deleted_at = now() where id = 1")
+    expect((await run(10)).status).toBe(403)
+    await database.exec("update apps set deleted_at = null where id = 1; delete from branches where id = 10; insert into branches values (10,1,'Reused',0)")
+    expect((await run(10)).status).toBe(403)
+    await grant(right('*', '*'))
+    await database.exec("insert into branches values (13,1,'Later',0)")
+    expect((await run(13)).status).toBe(200)
+    expect((await run(12)).status).toBe(403)
+    expect((await change('anna', right(13, 'deploy'))).status).toBe(403)
+    await database.exec("update apps set deleted_at = now() where id = 1")
+    expect((await request('anna', 'v1/branches/13')).status).toBe(404)
+    expect(await (await request('anna', 'v1/branches')).json()).toMatchObject({ items: [{ id: 12 }] })
+    await database.exec("update apps set deleted_at = null where id = 1")
+    const holders = () => request('owner', 'record-grants/list', { path: ['apps', 1, 'branches', 13] }).then((res) => res.json())
+    expect(await holders()).toEqual({ grants: [{ memberId: 'b', right: right('*', '*'), delegable: false }] })
+    await grant(['apps', '*', 'branches', '*', 'action:read'])
+    await database.exec("insert into branches values (14,3,'Private',0)")
+    expect(await (await request('anna', 'v1/branches')).json()).toMatchObject({ items: [{ id: 10 }, { id: 11 }, { id: 12 }, { id: 13 }] })
+    const firstBranch = await (await request('anna', 'v1/branches?page_size=1')).json()
+    expect(firstBranch).toMatchObject({ items: [{ id: 10 }], next_page_token: expect.any(String) })
+    const next = await request('anna', 'v1/branches?page_size=1&page_token=' + encodeURIComponent(firstBranch.next_page_token))
+    expect(await next.json()).toMatchObject({ items: [{ id: 11 }] })
+    expect((await request('anna', 'v1/branches/14')).status).toBe(404)
+    await database.exec(`delete from "user" where id = 'anna'`)
+    expect(await holders()).toEqual({ grants: [] })
+  })
+})

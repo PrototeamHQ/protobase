@@ -56,7 +56,9 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 - **`sequence`** grows with every change of a record, so a receiver can drop an event older than one it already has.
 - **`actor`** is the caller of a write through the API, `null` for any other write (`source: "database"`).
 
-A function target is called as the subscription's `as`, so `context.caller()` and its records are those roles; without `as`, as a caller without roles.
+A subscription in the app's config calls its function as the app itself. This in-process call skips the HTTP capability check. The subscription's `as` roles still govern `context.caller()` and its records. Without `as`, the caller has no roles.
+
+For a [record target](/reference/access/#record-grants), the app checks the body and locks the live target and its parents in the handler's transaction. The subscription's tenant, or the event's tenant when present, limits the target. No person's grants authorize the delivery.
 
 ## Delivery and retries
 

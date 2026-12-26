@@ -39,7 +39,7 @@ export const functionCalls = (input: FunctionCallsInput): FunctionCalls => {
       const caller = { session, records: input.records(session), documents: (input.documents ?? noDocuments)(session) }
       if (fn.options.public) return invokeFunction(name, fn, request, await publicContext(input, name, async () => caller, noSocket))
       await requireCaller(name, gates[name]!, fn.options, session)
-      return invokeFunction(name, fn, request, await protectedContext(input, name, caller, request.headers, noSocket))
+      return invokeFunction(name, fn, request, await protectedContext(input, name, caller, request.headers, noSocket), input.access)
     })
   }
 }

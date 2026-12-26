@@ -1,4 +1,5 @@
 import type { ResourceModel } from '@protobase/schema'
+import { grantInput } from '../record-grants/module'
 import { queryInput } from '../assistant/query-runner/query-input'
 import type { StoreNames } from '../better-auth/store/store-names'
 import { capturedBy, streamOnly } from '../changes/capture-sql'
@@ -81,6 +82,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   const limits = app.signIn || Boolean(app.calls || app.workflows || app.functions) || app.views.some((view) => (view.forms ?? []).length > 0)
   return {
     ...(jobs && { jobs: noInput }),
+    ...(app.models.some((model) => model.recordGrants) && { record_grants: grantInput(app.models, app.authStore) }),
     ...(app.mailFeedback && { mail_feedback: noInput }),
     ...(app.models.some(computedOn) && { computed: computedInput(app.models) }),
     ...(changes && { changes: changesInput(captured, app.events) }),

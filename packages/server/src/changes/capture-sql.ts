@@ -22,7 +22,7 @@ export const identifier = (name: string, bytes = 63) => {
 }
 
 /** The table as SQL names it, qualified when the resource names a schema. */
-export const tableSql = (model: ResourceModel) => qualified(model.table)
+export const tableSql = (model: Pick<ResourceModel, 'table'>) => qualified(model.table)
 
 /**
  * Whether a resource's own declarations need its changes captured: its events, history, live updates, whose changes the

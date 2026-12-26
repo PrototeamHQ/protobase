@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { compileFilter, inKeyQuery } from './compile-filter'
 import { Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, type CompiledQuery, type DatabaseConnection, type Driver } from 'kysely'
 import { checkFilter, f, printFilter, resource, where, type ResourceModel } from '@protobase/schema'
 import { compiled } from '../../../test-support/compile-sql'
@@ -27,6 +28,35 @@ const text = (planned: ReturnType<typeof sameRowPlan>, resolved: string[][] = []
 }
 
 describe('sameRowPlan', () => {
+  it('never seals a mutable access query into a token that could outlive a grant', () => {
+    const clause = inKeyQuery('author', () => { throw new Error('must not execute') })
+    const rowFilter = checked(messages, where.or(clause, where.eq('author', 'ann')))
+    expect(sameRowPlan(messages, { tenantValue: 7, rowFilter }, undefined)).toBeUndefined()
+  })
+
+  it('never snapshots a grant through a parent, its own parent or a lookup', () => {
+    const rowFilter = checked(channels, where.or(where.eq('name', 'general'), inKeyQuery('name', () => compileFilter(channels, checked(channels, where.eq('name', 'private'))))))
+    const parent = { ...channelsParent, scope: { tenantValue: 7, rowFilter } }
+    const scope = { tenantValue: 7, parents: [{ field: messages.fields.channel_id!, parent }] }
+    expect(sameRowPlan(messages, scope, undefined)).toBeUndefined()
+    const thread = { model: messages, key: messages.fields.id!, scope }
+    expect(sameRowPlan(messages, { tenantValue: 7, parents: [{ field: messages.fields.thread_id!, parent: thread }] }, undefined)).toBeUndefined()
+    const read = lookupRead({ ...parent, value: channels.fields.name!, match: channels.fields.id!, link: messages.fields.channel_id! })
+    const model = { ...messages, fields: { ...messages.fields, channel_name: withLookupRead(messages.lookups!.channel_name!, read) } }
+    expect(sameRowPlan(model, { tenantValue: 7 }, checked(model, where.eq('channel_name', 'general')))).toBeUndefined()
+  })
+
+  it('keeps a negated query through checking and refuses a copy that lost it', () => {
+    const clause = inKeyQuery('author', () => { throw new Error('original predicate') })
+    const rule = checked(messages, where.not(clause))
+    expect(() => compileFilter(messages, rule)).toThrow('original predicate')
+    expect(sameRowPlan(messages, { tenantValue: 7, rowFilter: rule }, undefined)).toBeUndefined()
+    for (const rowFilter of [structuredClone(rule), JSON.parse(JSON.stringify(rule))]) {
+      expect(() => compileFilter(messages, rowFilter)).toThrow('lost its key query')
+      expect(() => sameRowPlan(messages, { tenantValue: 7, rowFilter }, undefined)).toThrow('lost its key query')
+    }
+  })
+
   it('keeps the soft delete, the tenant, the row filter and the filter as they are, reading nothing', () => {
     const planned = sameRowPlan(messages, { tenantValue: 7, rowFilter: checked(messages, where.eq('author', 'ann')) }, checked(messages, where.eq('body', 'hi')))
     expect(planned!.subqueries).toEqual([])

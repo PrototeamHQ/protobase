@@ -1,5 +1,5 @@
 export { effectiveSort } from './sort'
-export { compileFilter, type CompileOptions } from './compile-filter'
+export { compileFilter, inKeyQuery, keyQuery, type CompileOptions } from './compile-filter'
 export { relatedRows, buildRelatedRows, type PerValue, type RelatedRowsQuery } from './related-rows'
 export { listPerValue, listPerValueQuery, perValuePage, type LimitPer } from './list-per-value'
 export { listQuery, buildListQuery, listPlan, listPage, maxLimit, type ListResult, type ListPlan, type ListOptions, type ExtraColumn } from './list-query'

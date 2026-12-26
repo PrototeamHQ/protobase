@@ -12,7 +12,7 @@ import { requestAccess, requireOperation } from './request-access'
 import type { Entry } from './registry'
 import { etagOf } from './etag'
 import { presentFiles } from './files/present'
-import { rowPermissions } from './row-permissions'
+import { actionPermissions, recordActions, rowPermissions } from './row-permissions'
 import { etagAlias } from './sql-parts'
 import { labelRequests, relatedLabels } from './related-labels'
 import { photosRequest, recordPhotos } from './list-photos'
@@ -66,7 +66,8 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
   // download URL names its row, photos are matched to it and row permissions are decided by it, so a selection with a
   // file field, photos or row permissions reads the key too
   const permitted = deps.rowPermissions(entry.name)
-  const keyed = permitted || photos !== undefined || stored?.some((name) => model.fields[name]!.type === 'file')
+  const actions = permitted ? undefined : recordActions(entry)
+  const keyed = permitted || !!actions?.length || photos !== undefined || stored?.some((name) => model.fields[name]!.type === 'file')
   const withKey = keyed && stored ? [...new Set([...stored, ...entry.model.primaryKey.filter((name) => model.fields[name])])] : stored
   // A list across tenants reads each row's tenant too, which tells its row permissions whether it is the caller's own
   const across = model.tenantAcross && model.tenant !== undefined ? [model.tenant] : []
@@ -104,7 +105,7 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
     const rows = page.rows.map((row) => exposeRow(model, row))
     const [permissions, related, token] = await reader.each((trx) =>
       Promise.all([
-        permitted ? rowPermissions(trx, access, rows) : undefined,
+        permitted ? rowPermissions(trx, access, rows) : actions?.length ? actionPermissions(trx, access, rows, actions) : undefined,
         params.labels !== undefined ? relatedLabels(trx, labels, rows) : undefined,
         subject && deps.liveTokens!.seal(trx, subject, { model: queryModel, scope, ...(filter && { filter }), fields: columns ?? Object.keys(model.fields), ...(live && live.every && { every: live.every }) }),
       ]),
