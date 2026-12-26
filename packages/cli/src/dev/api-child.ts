@@ -5,6 +5,7 @@ import type { ApiProcessMessage, ApiProcessOptions, ApiProcessStart } from './ap
 
 export type ApiChild = {
   port: number
+  mcpResources: string[]
   /** Whether the auth store has a user yet, for the banner's sign-in line; undefined without one. */
   anyUsers: boolean | undefined
   /** How the auth store's tables differ from what the project's Better Auth needs; none when they match. */
@@ -50,7 +51,7 @@ export const forkApiChild = (options: ApiProcessOptions, onExit: (code: number) 
       throw new Error(message.failed)
     }
     ready = true
-    return { port: message.ready.port, anyUsers: message.ready.anyUsers, authDrift: message.ready.authDrift }
+    return { ...message.ready, anyUsers: message.ready.anyUsers }
   }
 
   return { start, stop }

@@ -28,6 +28,7 @@ describe('additional MCP addresses', () => {
 
   it('keeps the original endpoint and accepts any number of exact hosts and paths', () => {
     expect(resolveMcp(origin, true).resources).toEqual([primary])
+    expect(resolveMcp(`${origin}/`, { additionalUrls: [alternate] }).issuer).toBe(origin)
     const mcp = resolve(alternate, tools, `${origin}/tools`, 'https://other.example.com/one/two')
     expect(mcp.resources).toEqual([primary, alternate, tools, `${origin}/tools`, 'https://other.example.com/one/two'])
     for (const address of mcp.resources) expect(mcp.endpoint(new URL(address))).toBe(address)
@@ -37,6 +38,8 @@ describe('additional MCP addresses', () => {
   })
 
   it('rejects repeated resources, issuer aliases and wildcard paths on the primary endpoint', () => {
+    expect(() => resolve(`${origin}/api/auth/oauth2/token`)).toThrow('sign-in and discovery')
+    expect(() => resolve(`${origin}/.well-known/oauth-protected-resource/api/mcp`)).toThrow('sign-in and discovery')
     expect(() => resolveMcp(origin, { path: '/tools/*' })).toThrow('mcp.path')
     expect(() => resolveMcp(origin, { path: '/tools', additionalUrls: [`${origin}/tools`] })).toThrow('List each address once')
     expect(() => resolveMcp(`${origin}/tools`, { path: '/tools' })).toThrow('sign-in URL')

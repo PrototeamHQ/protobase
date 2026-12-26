@@ -83,6 +83,9 @@ devRealtimePrune(admin)
 // The push worker, with notifications() alone.
 export default withDevServiceWorker(new Hono(), Boolean(project.notifications)).route('/', admin)
 
+// The dev server also forwards MCP addresses outside its usual API prefixes.
+export const mcpResources = project.auth?.mcp?.resources ?? []
+
 /** Whether the auth store has a user yet, for the banner's sign-in line; undefined without one. */
 export const anyUsers = () => (project.auth ? hasUsers(project.auth) : Promise.resolve(undefined))
 

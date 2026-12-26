@@ -29,14 +29,25 @@ export const closedMcpRoutes = <E extends Env>(app: Hono<E>, path: string) => {
 }
 
 /** Dispatch by the full address before choosing the verifier, even when two hosts share a path. */
-export const configuredMcpRoutes = <E extends Env>(app: Hono<E>, mcp: NonNullable<AdminAuth['mcp']>, build: (resource: string) => McpRoutesInput['handler']) => {
-  if (mcp.resources.length === 1) return mcpRoutes(app, { path: mcp.path, handler: build(mcp.resource) })
+export const configuredMcpRoutes = <E extends Env>(app: Hono<E>, mcp: NonNullable<AdminAuth['mcp']>, build?: (resource: string) => McpRoutesInput['handler']) => {
+  if (mcp.resources.length === 1) {
+    if (!build) return closedMcpRoutes(app, mcp.path)
+    return mcpRoutes(app, { path: mcp.path, handler: build(mcp.resource) })
+  }
+  if (!build) {
+    const addresses = mcp.resources.map((resource) => new URL(resource))
+    app.use('*', async (c, next) => {
+      const url = new URL(c.req.url)
+      const closed = addresses.some(({ host, pathname }) => host === url.host && (url.pathname === pathname || url.pathname.startsWith(`${pathname}/`)))
+      return closed ? c.text('404 Not Found', 404) : next()
+    })
+    return
+  }
   const handlers = new Map(mcp.resources.map((resource) => [resource, build(resource)]))
   // Match literal URL paths here. A path supplied as a router pattern could introduce parameters.
-  app.use('*', async (c, next) => {
-    const url = new URL(c.req.url)
-    const resource = mcp.endpoint(url)
-    if (!resource) return mcp.paths.includes(url.pathname) ? c.notFound() : next()
+  app.use('*', (c, next) => {
+    const resource = mcp.endpoint(new URL(c.req.url))
+    if (!resource) return next()
     return open(c, async () => { c.res = await handlers.get(resource)!(c.req.raw) })
   })
 }

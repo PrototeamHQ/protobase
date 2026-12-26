@@ -84,7 +84,8 @@ export const runDev = async (options: DevOptions, out: (text: string) => void) =
     throw error
   }
   const { createAppServer } = await import('./app-server')
-  const server = await createAppServer({ ...options, appDir, extensions }, [apiForward(() => api.then((child) => child.port), relayPort), stopApiOnClose]).catch(stopApiAndThrow)
+  const mcp: URL[] = []
+  const server = await createAppServer({ ...options, appDir, extensions }, [apiForward(() => api.then((child) => child.port), relayPort, mcp), stopApiOnClose]).catch(stopApiAndThrow)
   const closeAndThrow = async (error: Error): Promise<never> => {
     await server.close()
     throw error
@@ -95,6 +96,7 @@ export const runDev = async (options: DevOptions, out: (text: string) => void) =
   if (server.httpServer) await alsoOnIpv6(server.httpServer as HttpServer, port).catch(closeAndThrow)
   // It loads the API once at its start, so a missing authenticator or a broken config stops startup instead of failing requests.
   const started = await apiChild.start(devAddress(port)).catch(closeAndThrow)
+  for (const resource of started.mcpResources) mcp.push(new URL(resource))
   apiReady(started)
   const { anyUsers, authDrift } = started
   out(

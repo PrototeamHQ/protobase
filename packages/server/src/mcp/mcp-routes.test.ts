@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
-import { closedMcpRoutes, mcpRoutes } from './mcp-routes'
+import { resolveMcp } from '../better-auth/mcp/mcp-plugins'
+import { closedMcpRoutes, configuredMcpRoutes, mcpRoutes } from './mcp-routes'
 
 const app = new Hono()
 mcpRoutes(app, { path: '/api/mcp', handler: async (request) => Response.json({ method: request.method }) })
@@ -45,5 +46,24 @@ describe('closedMcpRoutes', () => {
         expect(response.status, `${method} ${path}`).toBe(404)
         expect(response.headers.get('content-type')).not.toContain('html')
       }
+  })
+})
+
+describe('MCP paths on other hosts', () => {
+  const origin = 'https://app.example.com'
+  const other = 'https://tools.example.com'
+  const mcp = { ...resolveMcp(origin, { additionalUrls: [`${other}/api`] }), scope: 'mcp' }
+
+  it('leaves the same path on the app to its own routes, including when a host serves MCP itself', async () => {
+    for (const active of [true, false]) {
+      const app = new Hono()
+      configuredMcpRoutes(app, mcp, active ? (resource) => async () => new Response(resource) : undefined)
+      app.all('/api', (c) => c.text('app'))
+      app.all('/api/info', (c) => c.text('info'))
+      expect(await (await app.request(`${origin}/api`)).text()).toBe('app')
+      expect(await (await app.request(`${origin}/api/info`)).text()).toBe('info')
+      expect((await app.request(`${other}/api`)).status).toBe(active ? 200 : 404)
+      if (!active) expect((await app.request(`${other}/api/info`)).status).toBe(404)
+    }
   })
 })

@@ -13,7 +13,8 @@ import { isRelaySocketRequest, relayPath } from './relay-forward'
  */
 export const apiRequestPattern = /^(\/api(\/|\?|$)|\/\.well-known\/webauthn(\?|$)|\/\.well-known\/(oauth-authorization-server|oauth-protected-resource|openid-configuration)(\/|\?|$)|\/protobase\.sw\.js(\?|$))/
 
-export const isApiRequest = (url: string) => apiRequestPattern.test(url)
+export const isApiRequest = (url: string, host?: string, mcp: URL[] = []) =>
+  apiRequestPattern.test(url) || mcp.some((address) => address.host === host && address.pathname === url.split('?', 1)[0])
 
 // Headers of one connection, which the dev server sets for its own.
 const hopByHop = new Set(['connection', 'keep-alive', 'transfer-encoding'])
@@ -60,13 +61,13 @@ const forwardUpgrade = (port: number, path: string, request: IncomingMessage, so
  * to the relay on `relayPort` without their prefix (`isRelaySocketRequest`), after Vite's host check and CORS as
  * before; a request that comes while the API process starts waits for it.
  */
-export const apiForward = (port: () => Promise<number>, relayPort: number): Plugin => ({
+export const apiForward = (port: () => Promise<number>, relayPort: number, mcp: URL[] = []): Plugin => ({
   name: 'protobase-api-forward',
   configureServer: (server) => {
     server.middlewares.use((request, response, next) => {
       const url = request.url ?? ''
       if (isRelaySocketRequest(url)) return forwardRequest(relayPort, relayPath(url), request, response, next)
-      if (!isApiRequest(url)) return next()
+      if (!isApiRequest(url, request.headers.host, mcp)) return next()
       port().then((ready) => forwardRequest(ready, url, request, response, next), next)
     })
     const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {

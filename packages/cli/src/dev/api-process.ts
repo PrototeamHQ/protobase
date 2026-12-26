@@ -16,7 +16,7 @@ import { startupLogger } from './startup-logger'
 
 export type ApiProcessOptions = ApiViteOptions
 
-export type ApiProcessMessage = { ready: { port: number; anyUsers?: boolean; authDrift: string[] } } | { failed: string }
+export type ApiProcessMessage = { ready: { port: number; mcpResources: string[]; anyUsers?: boolean; authDrift: string[] } } | { failed: string }
 
 /** What run.ts sends once its server listens: the app's origin, whose /api/sb functions call as SUPABASE_URL. */
 export type ApiProcessStart = { start: { devUrl: string } }
@@ -100,7 +100,7 @@ const start = async () => {
   logging.started()
   server = createAdaptorServer({ fetch, overrideGlobalObjects: false, websocket: { server: sockets } }) as Server
   const port = await listen(server)
-  process.send!({ ready: { port, anyUsers, authDrift } } satisfies ApiProcessMessage)
+  process.send!({ ready: { port, mcpResources: api.mcpResources, anyUsers, authDrift } } satisfies ApiProcessMessage)
 }
 
 process.on('SIGINT', () => undefined)
