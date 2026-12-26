@@ -12,9 +12,9 @@ const collect = (value: string, previous: string[]) => [...previous, value]
 // The folder options every `migration` command takes, and the config's auth store they compare.
 type FolderOptions = { dir: string; extend: string[] }
 
-const loadAuthTarget = async (opts: FolderOptions) => {
+const loadAuthTarget = async (opts: FolderOptions, { fresh = false } = {}) => {
   const [{ loadMigrationConfig }, { authTarget }, { resolveExtensions }] = await Promise.all([import('./load-project'), import('./snapshot/auth-target'), import('../project/extensions')])
-  const config = await loadMigrationConfig(process.cwd(), resolveExtensions(opts.extend))
+  const config = await loadMigrationConfig(process.cwd(), resolveExtensions(opts.extend), { fresh })
   return { config, auth: await authTarget(config) }
 }
 
@@ -56,7 +56,7 @@ export const registerMigration = (program: Command) => {
     if (opts.after && !opts.custom) throw new Error('--after goes with --custom <name>')
     const { withProjectConfigLock } = await import('../project/config-lock')
     await withProjectConfigLock(process.cwd(), async () => {
-      const { config, auth } = await loadAuthTarget(opts)
+      const { config, auth } = await loadAuthTarget(opts, { fresh: true })
       const dir = path.resolve(opts.dir)
       if (opts.custom) {
         const [{ writeCustomMigration }, { readSnapshot }, { moduleKey }, { moduleHistory, unfinishedForget }] = await Promise.all([

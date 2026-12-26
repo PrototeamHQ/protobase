@@ -123,10 +123,11 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
     else sourceArg = value?.getText()
   }
   const call = `${entry.alias}(${sourceArg ?? (!constructor && Object.keys(module.options).length ? JSON.stringify(module.options) : '')})`
+  const removeSelection = grouped
+    ? `Turn off ${key} in ${constructor?.getExpression().getText() ?? 'the group'}, or replace the group with the individual module calls you want to keep.`
+    : `Remove ${constructor?.getText() ?? `the call selecting ${key}`} from modules, or turn off its option in the group.`
   const manual = (removed: string[] = []) => manualEdit(action, key, action === 'remove'
-    ? removed.length ? `Adjust the group options or replace the group with the individual module calls you want to keep.\nModules the proposed edit would disable: ${removed.join(', ')}.`
-      : prop ? `Remove ${prop.getText()} from ${constructor!.getExpression().getText()}.`
-      : `Remove ${constructor?.getText() ?? `the call selecting ${key}`} from modules, or turn off its option in the group.`
+    ? removeSelection + (removed.length ? `\nModules the proposed edit would disable: ${removed.join(', ')}.` : '')
     : action === 'configure'
       ? `Pass ${JSON.stringify(options)} to the constructor for ${key}.`
       : `Copy ${from} to ${destination}.\n${editor.textImport(entry)}\nReplace the module call or the group option value that selects it with ${call}.`)

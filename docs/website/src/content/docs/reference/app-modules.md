@@ -47,6 +47,8 @@ Install module packages with your package manager before running `add`. If a sel
 
 `eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name.
 
+Module config edits and `protobase migration` use a per-checkout lock in the system temporary directory. When multiple OS accounts edit the same checkout, use a temporary directory shared by those accounts.
+
 ## Customize a local copy
 
 Copy the module's source folder into your app and import the constructor from the local folder. Keep its package, ID and version so the app recognizes the installed schema and numbered steps. You can make this change while a dependency is missing, then edit the copy's requirement and the code that uses it. When a group accepts a configured module, pass the local constructor's result in the group's option.

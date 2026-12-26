@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -34,6 +34,21 @@ describe('lockFile', () => {
     expect(() => lockFile(lock, 100, 'busy')).toThrow('busy')
     unlock()
     lockFile(lock, 100, 'busy')()
+    expect(readdirSync(lock)).toEqual([])
+  })
+
+  it('publishes the shared directory and its tickets with permissions for other accounts', () => {
+    const unlock = lockFile(lock, 100, 'busy', { shared: true })
+    try {
+      const [ticket] = readdirSync(lock)
+      expect(ticket).toMatch(/\.ticket$/)
+      if (process.platform !== 'win32') {
+        expect(statSync(lock).mode & 0o7777).toBe(0o1777)
+        expect(statSync(path.join(lock, ticket!)).mode & 0o777).toBe(0o644)
+      }
+    } finally {
+      unlock()
+    }
     expect(readdirSync(lock)).toEqual([])
   })
 

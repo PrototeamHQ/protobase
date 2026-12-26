@@ -1,11 +1,10 @@
-import { exec, execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import type { ModuleManifest } from '@protobase/config'
 import { findPackageDirSync, packageName } from '../build/packages/package-dir'
 import { importProjectFiles } from '../project/import-project-file'
 import { manifestKey, moduleEntry, moduleId, moduleKey, packageSpecifier, readManifest } from './manifest'
+import { npmView } from './npm-view'
 
 const manifests = (value: unknown, from: string) => {
   const values = Array.isArray(value) ? value : [value]
@@ -26,11 +25,7 @@ export const catalog = async (projectDir: string, target: string, remote = false
   let data: unknown
   if (dir) data = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'))[manifestKey]
   else if (remote) {
-    const args = ['view', pkg, manifestKey, '--json']
-    // Windows installs npm.cmd. The only variable argument has already passed packageSpecifier.
-    const { stdout } = process.platform === 'win32'
-      ? await promisify(exec)(`npm ${args.join(' ')}`, { cwd: projectDir })
-      : await promisify(execFile)('npm', args, { cwd: projectDir })
+    const { stdout } = await npmView(projectDir, pkg)
     if (stdout.trim()) data = JSON.parse(stdout)
   } else throw new Error(`Install ${pkg} with your package manager, then run protobase module add ${target}`)
   if (data === undefined) throw new Error(`${pkg} publishes no ${manifestKey} metadata`)

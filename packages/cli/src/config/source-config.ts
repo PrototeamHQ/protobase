@@ -24,6 +24,8 @@ export type SourceConfigOptions = {
   allowUnmetDependencies?: boolean
   /** Check the config without writing the generated types. */
   readOnly?: boolean
+  /** Reread project files even when Bun has already loaded them. */
+  fresh?: boolean
   /** Read the app's resources and views from another folder, as doctor can request. */
   configDir?: string
 }
@@ -32,8 +34,8 @@ export type SourceConfigOptions = {
  * The config of the project in `dir`: protobase.config.ts or protobase.config.json (or none), merged after the
  * extensions' configs, with the code each folder's conventions find. With modules, the resources and roles also load so their names and module requirements can be checked before work starts.
  */
-export const loadSourceConfig = async (dir: string, { command, extensions = [], importModules, readOnly = false, configDir, configText, allowUnmetDependencies }: SourceConfigOptions) => {
-  const load = importModules ?? ((files) => importProjectFiles(files, dir, undefined, { readOnly: true }))
+export const loadSourceConfig = async (dir: string, { command, extensions = [], importModules, readOnly = false, fresh = false, configDir, configText, allowUnmetDependencies }: SourceConfigOptions) => {
+  const load = importModules ?? ((files) => importProjectFiles(files, dir, undefined, { readOnly: true, fresh }))
   const configEnv = { command, env: process.env, root: dir }
   const extended = []
   for (const extension of extensions) {

@@ -107,6 +107,18 @@ it('names every module a group would lose and leaves the config intact', async (
   expect(await readFile(file, 'utf8')).toBe(text)
 })
 
+it('prints manual instructions when removing a group option still selects the module', async () => {
+  const dir = await project()
+  await writeModule(dir, 'feature', `${source}
+export const defaultGroup = ({ notes: enabled = true } = {}) => enabled ? [notes()] : []
+`)
+  const { file, text } = await writeConfig(dir, 'defaultGroup', 'defaultGroup({ notes: true })')
+  await expect(editModule(dir, 'remove', 'notes')).rejects.toThrow(
+    'Turn off @example/fixture-notes/notes in defaultGroup, or replace the group with the individual module calls you want to keep.',
+  )
+  expect(await readFile(file, 'utf8')).toBe(text)
+})
+
 it('removes a module and its unused import', async () => {
   const dir = await project()
   await writeModule(dir, 'feature')
