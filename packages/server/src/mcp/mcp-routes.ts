@@ -1,4 +1,4 @@
-import type { Env, Hono } from 'hono'
+import type { Env, Hono, HonoRequest } from 'hono'
 import { cors } from 'hono/cors'
 import type { AdminAuth } from '../better-auth/create-auth'
 
@@ -18,36 +18,25 @@ export const mcpRoutes = <E extends Env>(app: Hono<E>, { path, handler }: McpRou
   app.all(path, (c) => handler(c.req.raw))
 }
 
-/**
- * Answers 404 at `path` and under it, to every method and before any token check, where the host serves its own MCP
- * endpoint in front of this app. It answers itself rather than through `c.notFound()`, which a host mounting this app
- * would answer with its own page.
- */
-export const closedMcpRoutes = <E extends Env>(app: Hono<E>, path: string) => {
-  app.all(path, (c) => c.text('404 Not Found', 404))
-  app.all(`${path}/*`, (c) => c.text('404 Not Found', 404))
+type Mcp = NonNullable<AdminAuth['mcp']>
+
+/** The route that answers this request, for both dispatch and the API's CORS exclusion. */
+export const matchMcpRoute = (mcp: Mcp, request: HonoRequest, closed: boolean) => {
+  const single = mcp.resources.length === 1
+  if (single && request.path === mcp.path) return mcp.resource
+  // Only the original endpoint also closes its descendants when a host serves MCP itself.
+  if (closed && request.path.startsWith(`${mcp.path}/`) && (single || new URL(request.url).host === new URL(mcp.resource).host)) return mcp.resource
+  if (!single) return mcp.endpoint(new URL(request.url))
 }
 
-/** Dispatch by the full address before choosing the verifier, even when two hosts share a path. */
-export const configuredMcpRoutes = <E extends Env>(app: Hono<E>, mcp: NonNullable<AdminAuth['mcp']>, build?: (resource: string) => McpRoutesInput['handler']) => {
-  if (mcp.resources.length === 1) {
-    if (!build) return closedMcpRoutes(app, mcp.path)
-    return mcpRoutes(app, { path: mcp.path, handler: build(mcp.resource) })
-  }
-  if (!build) {
-    const primary = new URL(mcp.resource)
-    app.use('*', async (c, next) => {
-      const url = new URL(c.req.url)
-      const belowPrimary = url.host === primary.host && url.pathname.startsWith(`${primary.pathname}/`)
-      return mcp.endpoint(url) || belowPrimary ? c.text('404 Not Found', 404) : next()
-    })
-    return
-  }
-  const handlers = new Map(mcp.resources.map((resource) => [resource, build(resource)]))
-  // Match literal URL paths here. A path supplied as a router pattern could introduce parameters.
-  app.use('*', (c, next) => {
-    const resource = mcp.endpoint(new URL(c.req.url))
+/** Match literal addresses before choosing the verifier, even when two hosts share a path. */
+export const configuredMcpRoutes = <E extends Env>(app: Hono<E>, mcp: Mcp, build?: (resource: string) => McpRoutesInput['handler']) => {
+  const handlers = build && new Map(mcp.resources.map((resource) => [resource, build(resource)]))
+  app.use('*', async (c, next) => {
+    const resource = matchMcpRoute(mcp, c.req, !handlers)
     if (!resource) return next()
+    // Answer here so a host's own not-found page cannot turn a disabled endpoint into a 200.
+    if (!handlers) return c.text('404 Not Found', 404)
     return open(c, async () => { c.res = await handlers.get(resource)!(c.req.raw) })
   })
 }

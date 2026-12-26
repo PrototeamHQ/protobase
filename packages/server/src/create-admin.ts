@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type HonoRequest } from 'hono'
 import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
@@ -43,7 +43,7 @@ import { mcpAuthenticator } from './mcp/mcp-authenticator'
 import { mcpToolContext } from './mcp/mcp-context'
 import { mcpHandler } from './mcp/mcp-handler'
 import { checkAdditionalPath, reservedMcpPaths } from './better-auth/mcp/reserved-paths'
-import { configuredMcpRoutes } from './mcp/mcp-routes'
+import { configuredMcpRoutes, matchMcpRoute } from './mcp/mcp-routes'
 import { mcpServer } from './mcp/mcp-server'
 import { mcpTools } from './mcp/mcp-tools'
 import { mcpServerInstructions } from './mcp/mcp-server-instructions'
@@ -627,8 +627,10 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const ownOrigins = auth?.origins ?? []
   if (corsOrigins !== undefined || ownOrigins.length > 1) {
     // Better Auth checks origins itself, and a function with its own `cors` answers for itself.
-    const answering = [authBasePath, ...(auth?.mcp ? [auth.mcp.path] : []), ...Object.entries(apiFunctions).filter(([, fn]) => fn.options.cors).flatMap(([name]) => [`${systemPath}/functions/${name}`, `${supabaseFunctionsPath}/${name}`])]
-    const skip = (path: string) => answering.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+    const answering = [authBasePath, ...Object.entries(apiFunctions).filter(([, fn]) => fn.options.cors).flatMap(([name]) => [`${systemPath}/functions/${name}`, `${supabaseFunctionsPath}/${name}`])]
+    const skip = (request: HonoRequest) =>
+      answering.some((prefix) => request.path === prefix || request.path.startsWith(`${prefix}/`)) ||
+      Boolean(auth?.mcp && matchMcpRoute(auth.mcp, request, options.mcp === false))
     const cors = apiCors({ own: ownOrigins, allowed: corsOrigins ?? [], skip })
     app.use(`${systemPath}/*`, cors)
     // supabase-js on the app's other origins, or another website, calls `/api/sb` too, and reads why it is not served.

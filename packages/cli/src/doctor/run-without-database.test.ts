@@ -32,6 +32,10 @@ it('reports invalid MCP addresses in the server build doctor runs without a data
   for (const address of ['https://*.example.com/tools', `${url}/api/mcp`, 'http://example.com/tools', 'https://other.example.com/api/jobs/drain', 'https://other.example.com/.well-known/webauthn', 'https://other.example.com/health', 'https://other.example.com/tools/']) {
     await expect(checkServerBuild({ ...config, auth: { mcp: { additionalUrls: [address] } } })).rejects.toThrow('auth.mcp')
   }
+  for (const address of [`${url}/connect`, `${url}/connect/step`]) {
+    const mcp = { connectPage: '/connect', additionalUrls: [address] }
+    await expect(checkServerBuild({ ...config, auth: { mcp } })).rejects.toThrow(`${address} because auth.mcp.connectPage reserves /connect`)
+  }
   await expect(checkServerBuild({ ...config, apiPath: '/custom/v1', auth: { mcp: { additionalUrls: ['https://other.example.com/custom/meta'] } } })).rejects.toThrow('reserves /custom')
 })
 

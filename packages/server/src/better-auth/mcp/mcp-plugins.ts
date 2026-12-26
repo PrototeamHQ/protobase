@@ -37,7 +37,7 @@ export const resolveMcp = (baseURL: string, options: true | McpAuthOptions): Res
   if (typeof path !== 'string' || !path.startsWith('/') || path.length < 2 || /[?#*]/.test(path) || new URL(mcpResource(baseURL, path)).pathname !== path) throw new Error(`mcp.path "${path}" must be a path below the app's origin, such as ${defaultMcpPath}`)
   if (!connectPage.startsWith('/')) throw new Error(`mcp.connectPage "${connectPage}" must be a path on the app's origin, such as ${connectRoute}`)
   const resource = mcpResource(baseURL, path)
-  return { path, connectPage, resource, ...mcpAddresses(resource, additionalUrls, baseURL), ...(fetchClientMetadata && { fetchClientMetadata }) }
+  return { path, connectPage, resource, ...mcpAddresses(resource, additionalUrls, baseURL, [connectPage]), ...(fetchClientMetadata && { fetchClientMetadata }) }
 }
 
 /**

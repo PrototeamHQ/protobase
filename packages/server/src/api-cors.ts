@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from 'hono'
+import type { HonoRequest, MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 import { readList } from './better-auth/origins'
 import { capacitorOrigins } from './mobile-config'
@@ -44,7 +44,7 @@ export type ApiCorsInput = {
   /** The other websites allowed, or `*` for any. */
   allowed: CorsOrigins
   /** Paths that answer CORS themselves, or not at all, such as Better Auth's. */
-  skip: (path: string) => boolean
+  skip: (request: HonoRequest) => boolean
 }
 
 /**
@@ -57,5 +57,5 @@ export const apiCors = ({ own, allowed, skip }: ApiCorsInput): MiddlewareHandler
     return own.includes(requestOrigin) || allowed.includes(requestOrigin) ? requestOrigin : null
   }
   const handler = cors({ origin, allowHeaders, exposeHeaders, maxAge: 600, allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] })
-  return (c, next) => (skip(c.req.path) ? next() : handler(c, next))
+  return (c, next) => (skip(c.req) ? next() : handler(c, next))
 }

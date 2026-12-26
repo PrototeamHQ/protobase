@@ -49,6 +49,17 @@ describe('additional MCP addresses', () => {
     for (const host of [origin, 'https://other.example.com']) expect(() => resolve(host + path)).toThrow('reserves')
   })
 
+  it('reserves the configured connect page and its children only on the app host', () => {
+    const connectPage = '/access/connect'
+    const resolvePage = (address: string) => resolveMcp(origin, { connectPage, additionalUrls: [address] })
+    for (const address of [`${origin}/access/connect`, `${origin}/access/connect/step`, `${origin}/access/%63onnect`]) {
+      expect(() => resolvePage(address)).toThrow(`${address} because auth.mcp.connectPage reserves ${connectPage}`)
+    }
+    for (const address of [`${origin}/access/connected`, 'https://other.example.com/access/connect', 'https://app.example.com:8443/access/connect/step']) {
+      expect(resolvePage(address).endpoint(new URL(address))).toBe(address)
+    }
+  })
+
   it('accepts a bare origin and distinct path segments, but no trailing slash on a path', () => {
     for (const root of ['https://other.example.com', 'https://other.example.com/']) {
       const mcp = resolve(root, `${origin}/apiary`, `${origin}/healthy`)

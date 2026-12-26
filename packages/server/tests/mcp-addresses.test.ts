@@ -75,3 +75,18 @@ it('binds each grant and proof to just one address through refresh and disconnec
   expect((await request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId: client } })).status).toBe(200)
   for (const [resource, token] of issued) expect((await call(resource, token)).status).toBe(401)
 })
+
+it.each([false, true])('keeps API CORS below /api and skips it only at MCP addresses (additional host: %s)', async (multiple) => {
+  const from = 'https://client.example.com'
+  const mcp = { path: '/api', additionalUrls: multiple ? [`${other}/tools`] : [] }
+  const { request } = await serveMcp(stores, { auth: { baseURL: issuer, mcp }, admin: { cors: [from] }, existing: await stores.migrated.clone() })
+  const preflight = { from, method: 'OPTIONS', headers: { 'access-control-request-method': 'POST', 'access-control-request-headers': 'dpop' } }
+  for (const host of [issuer, other]) {
+    const api = `${host}/api/v1/widgets`
+    expect((await request(api, { from })).headers.get('access-control-allow-origin')).toBe(from)
+    expect((await request(api, preflight)).headers.get('access-control-allow-origin')).toBe(from)
+    const endpoint = await request(`${host}/api`, preflight)
+    expect(endpoint.headers.get('access-control-allow-origin')).toBe(multiple && host !== issuer ? from : '*')
+  }
+  if (multiple) expect((await request(`${other}/tools`, preflight)).headers.get('access-control-allow-origin')).toBe('*')
+})

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { resolveMcp } from '../better-auth/mcp/mcp-plugins'
-import { closedMcpRoutes, configuredMcpRoutes, mcpRoutes } from './mcp-routes'
+import { configuredMcpRoutes, mcpRoutes } from './mcp-routes'
 
 const app = new Hono()
 mcpRoutes(app, { path: '/api/mcp', handler: async (request) => Response.json({ method: request.method }) })
@@ -20,7 +20,8 @@ describe('mcpRoutes', () => {
   })
 })
 
-describe('closedMcpRoutes', () => {
+describe('disabled MCP routes', () => {
+  const closedMcpRoutes = (app: Hono, path: string) => configuredMcpRoutes(app, { ...resolveMcp('https://app.example.com', { path }), scope: 'mcp' })
   const methods = ['POST', 'GET', 'DELETE', 'OPTIONS', 'HEAD']
   const paths = ['/api/mcp', '/api/mcp/', '/api/mcp/x']
 
