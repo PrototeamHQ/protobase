@@ -9,6 +9,7 @@ import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
+import { onTarget, type FunctionAccess } from '../record-grants/actions'
 import { readJson } from './read-json'
 import { readQuery } from './read-query'
 import type { FunctionRecords } from './records'
@@ -134,6 +135,8 @@ export type ProtectedFunctionOptions = SharedOptions & {
    * 403 problem. Needs the app's `roles`; not together with `roles` here.
    */
   capability?: Capability
+  /** The validated JSON body field holding the target primary key of a grantable action. Runs in a transaction. */
+  target?: string
   /**
    * The call needs a sign-in that proved a passkey or a second step in the last `minutes` (15 by default), or, for an
    * account with neither, an emailed confirmation code, as a field's `.strongSignIn()` does; otherwise it is a 403
@@ -201,21 +204,21 @@ export function defineFunction(options: ProtectedFunctionOptions, handler: Funct
 export function defineFunction(first: FunctionOptions | FunctionHandler | FunctionApp, handler?: unknown): ApiFunction {
   if (handler === undefined) return { kind: 'function', options: {}, handler: first as FunctionHandler | FunctionApp }
   const { query, body, ...options } = first as FunctionOptions & GivenSchemas
+  if ('target' in options && !body) throw new Error('A record target needs a body schema')
   if (!query && !body) return { kind: 'function', options, handler } as ApiFunction
   if (typeof handler !== 'function') throw new Error('A function with a query or body schema takes a (request, context) handler, not an app')
   const schemas = { ...(query && { query }), ...(body && { body }) }
-  return { kind: 'function', options, handler: withInput(schemas, handler as FunctionHandler), schemas } as ApiFunction
+  return { kind: 'function', options, handler: 'target' in options ? handler as FunctionHandler : withInput(schemas, handler as FunctionHandler), schemas } as ApiFunction
 }
 
-/** The handler that parses the query, then the body, before `handler` runs, leaving the request's own body unread. */
-const withInput = ({ query, body }: GivenSchemas, handler: FunctionHandler): FunctionHandler =>
-  async (request, context) => {
-    const input = {
-      ...(query && { query: await validateAsync(query, readQuery(request), 'invalid-query') }),
-      ...(body && { body: await readJson(request.clone(), body) }),
-    }
-    return handler(request, { ...context, ...input })
-  }
+// Parse the query, then the body, leaving the request's own body unread.
+const readInput = async (request: Request, { query, body }: GivenSchemas) => ({
+  ...(query && { query: await validateAsync(query, readQuery(request), 'invalid-query') }),
+  ...(body && { body: await readJson(request.clone(), body) }),
+})
+
+const withInput = (schemas: GivenSchemas, handler: FunctionHandler): FunctionHandler =>
+  async (request, context) => handler(request, { ...context, ...await readInput(request, schemas) })
 
 const isApp = (value: unknown): value is FunctionApp => typeof value === 'object' && value !== null && typeof (value as FunctionApp).fetch === 'function'
 
@@ -228,6 +231,7 @@ export const functionNamePattern = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 export const toApiFunction = (name: string, source: unknown): ApiFunction => {
   if (!functionNamePattern.test(name)) throw new Error(`The function name "${name}" is not a URL segment: use letters, digits, - and _`)
   if (isApiFunction(source)) {
+    if ('target' in source.options && (!source.schemas?.body || typeof source.handler !== 'function')) throw new Error(`The function "${name}" needs a body schema and a handler for its target`)
     if (typeof source.handler !== 'function' && !isApp(source.handler)) throw new Error(`The function "${name}" has no handler: pass a (request, context) function or a Hono app`)
     return source
   }
@@ -236,8 +240,20 @@ export const toApiFunction = (name: string, source: unknown): ApiFunction => {
 }
 
 /** Calls a function's handler or app with its request and context; anything but a Response is an error. */
-export const invokeFunction = async (name: string, fn: ApiFunction, request: Request, context: PublicFunctionContext | FunctionContext | KeyFunctionContext) => {
+export const invokeFunction = async (name: string, fn: ApiFunction, request: Request, context: PublicFunctionContext | FunctionContext | KeyFunctionContext, access?: FunctionAccess) => {
   const { handler } = fn
+  if (!fn.options.public && fn.options.target) {
+    if (!('session' in context) || typeof handler !== 'function') throw new Error(`The function "${name}" needs a signed-in caller and a handler`)
+    const { target, capability } = fn.options
+    const input = await readInput(request, fn.schemas!)
+    const body = input.body
+    const key = body && typeof body === 'object' && Object.hasOwn(body, target) ? Reflect.get(body, target) : undefined
+    return onTarget(access, context.session, capability!, key, context.db, async (db) => {
+      const response = await handler(request, { ...context, ...input, db })
+      if (!(response instanceof Response)) throw new Error(`The function "${name}" returned no Response`)
+      return response
+    })
+  }
   const response: unknown = isApp(handler) ? await handler.fetch(request, context as FunctionContext) : await (handler as FunctionHandler)(request, context as FunctionContext)
   if (!(response instanceof Response)) throw new Error(`The function "${name}" returned no Response`)
   return response

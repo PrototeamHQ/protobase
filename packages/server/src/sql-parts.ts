@@ -47,8 +47,8 @@ export const scopeConditions = (model: ResourceModel, tenant?: TenantValue, dele
 export const keyConditions = (model: ResourceModel, key: readonly (string | number)[]) =>
   model.primaryKey.map((name, i) => sql<SqlBool>`${columnId(model.fields[name]!)} = ${key[i]!}`)
 
-export const filterCondition = (model: ResourceModel, filter?: CheckedFilter) =>
-  filter ? [compileFilter(model, filter)] : []
+export const filterCondition = (model: ResourceModel, filter?: CheckedFilter, byKey = true) =>
+  filter ? [compileFilter(model, filter, { byKey })] : []
 
 export const whereClause = (conditions: Expression<SqlBool>[]) =>
   conditions.length === 0 ? sql`` : sql` where ${sql.join(conditions, sql` and `)}`

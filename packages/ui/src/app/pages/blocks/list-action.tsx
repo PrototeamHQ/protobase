@@ -73,7 +73,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
   const on = readiness.on
   if (on.length === 0) {
     // Disabled on a record it shows on, with why: the first such record's reason
-    const disabled = action.otherwise === 'disable' ? records.find((record) => actionFor(action, record.record, resources) !== undefined) : undefined
+    const disabled = action.otherwise === 'disable' ? records.find((record) => actionFor(action, record.record, resources, record.permissions?.actions) !== undefined) : undefined
     const reason = disabled && runner.blockedOn(action, disabled)
     if (!reason) return null
     return (

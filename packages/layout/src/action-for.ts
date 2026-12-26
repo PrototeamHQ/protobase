@@ -15,7 +15,8 @@ const holdsAll = (record: Record<string, unknown>, values: Record<string, unknow
  * link's label becomes the host its target opens, without `www.`. An action with `confirmWhen` asks its `confirm` only on a
  * record where that holds.
  */
-export const actionFor = (action: ActionModel, record: Record<string, unknown> | undefined, resources: Readonly<Record<string, unknown>> = {}): ActionModel | undefined => {
+export const actionFor = (action: ActionModel, record: Record<string, unknown> | undefined, resources: Readonly<Record<string, unknown>> = {}, allowed?: readonly string[]): ActionModel | undefined => {
+  if (action.requiresActions?.some((name) => !allowed?.includes(name))) return
   const shown = shownAction(action, record, resources)
   return shown && asksOn(shown, record)
 }

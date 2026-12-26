@@ -176,6 +176,9 @@ import { createEncryptionRuntime } from './encryption/runtime'
 import { toApiFunction, type FunctionSource } from './functions/define-function'
 import { callerRecords } from './functions/records'
 import { callerDocuments } from './documents/render-document'
+import { parseCapability } from '@protobase/schema/internal'
+import { grantPath } from './record-grants/path'
+import { grantRoutes } from './record-grants/routes'
 import { functionGate, shownGate } from './functions/function-gate'
 import { functionRoutes, noPersonalMail } from './functions/routes'
 import { socketTicketUseSeconds } from './functions/socket-ticket'
@@ -499,7 +502,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const model = withAi ? aiModel(options.assistant, globalThis.process?.env ?? {}) : undefined
   const fill = withAiFields ? fillJob(() => deps) : undefined
   const accessOptions = { ...(options.roles && { roles: options.roles }), ...(options.defaultAccess && { defaultAccess: options.defaultAccess }) }
-  const functionAccess = { ...accessOptions, findResource: registry.find }
+  const grants = registry.entries.filter((entry) => entry.model.recordGrants)
+  if (grants.length && !auth?.organizations) throw new Error('recordGrants requires auth.organizations enabled. A grant belongs to an organization membership.')
+  if (grants.length && !options.roles?.holds) throw new Error('recordGrants requires roles from defineRoles')
+  for (const entry of grants) grantPath(entry, registry.find)
+  const grantNames = grants.length ? auth!.names : undefined
+  const functionAccess = { ...accessOptions, findResource: registry.find, grantNames }
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp, (line) => console.log(line))
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its
@@ -531,6 +539,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(auth?.organizations && { memberNames: betterAuthMemberNames(auth) }),
     report: options.onUnhandledError ?? ((error: unknown) => console.error(error)),
     accessOptions,
+    ...(grantNames && {
+      grantNames,
+      targets: new Map(Object.entries(apiFunctions).flatMap(([name, { options }]) =>
+        !options.public && options.target ? [[name, parseCapability(options.capability!)] as const] : [])),
+    }),
     functionGates: Object.fromEntries(Object.entries(apiFunctions).map(([name, fn]) => [name, shownGate(functionGate(name, fn.options, functionAccess), fn.options)])),
     settingsResources: settingsResources([...pageModels, accountModel]),
     rowPermissions: (resource: string) => (typeof options.rowPermissions === 'object' ? !options.rowPermissions.except.includes(resource) : options.rowPermissions !== false),
@@ -609,6 +622,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     app.route('/', recordRoutes(deps))
   }, withAnonymous(authenticate, options.roles))
   const system = guarded((app) => {
+    if (grantNames) app.route('/record-grants', grantRoutes(deps, personPages.refresh))
     app.route('/', docsRoutes(deps, appName, apiFunctions))
   })
   // `/meta` tells anonymous visitors what they may read, for the admin app they browse without signing in.

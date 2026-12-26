@@ -1,5 +1,6 @@
 import { sql, type QueryResult } from 'kysely'
 import type { CheckedFilter, ListQuery, ResourceModel } from '@protobase/schema'
+import { keyQuery } from './compile-filter'
 import { baseQuery } from './base-query'
 import { columnRef, findField } from './columns'
 import { decodeCursor, encodeCursor } from './cursor'
@@ -67,16 +68,22 @@ const selectPage = (db: Db, model: ResourceModel, query: ListQuery, scope: Scope
   // A picking lookup among them is read for the whole page at once, after the page
   const picks = pagePicks(fields)
   const direction = (key: SortKey) => (reverse ? flip(key.direction) : key.direction)
-  let select = baseQuery(db, model, query.filter, scope)
+  // A complete row rule may have two mutually exclusive plans. Apply the same filters, seek, order
+  // and page size to each before combining them, so even a rule that covers every row can seek.
+  const plans = scope?.rowFilter && keyQuery(scope.rowFilter)?.pages?.()
+  let select = baseQuery(db, model, query.filter, plans ? { ...scope, rowFilter: undefined } : scope)
     .select(fields.filter(field => !picks.some(pick => pick.name === field.name)).map(field => sql`${columnRef(field)}`.as(field.name)))
     .select(extraSelections(model, options.extraColumns))
     .select(keys.map((key, i) => sql`${columnRef(key.field)}::text`.as(keyAlias(i))))
   if (cursorValues) select = select.where(seekCondition(keys, cursorValues, reading))
   for (const key of keys) select = select.orderBy(orderTerm(key, direction(key)))
   const page = select.limit(clampLimit(query.limit) + 1)
-  if (picks.length === 0) return page
+  if (!plans && picks.length === 0) return page
   const sorted = page.select(keys.map((key, i) => sql`${columnRef(key.field)}`.as(sortAlias(i)))).select(pageRowSelections(picks))
-  return withPicks(db, sorted, picks, keys.map((key, i) => orderTerm(key, direction(key), sql.id(pageAlias, sortAlias(i)))))
+  const rows = plans
+    ? db.selectFrom(sql`(${sorted.where(plans[0])} union all ${sorted.where(plans[1])})`.as(pageAlias)).selectAll()
+    : sorted
+  return withPicks(db, rows, picks, keys.map((key, i) => orderTerm(key, direction(key), sql.id(pageAlias, sortAlias(i)))))
 }
 
 /** Validates the request and builds, without executing, the query listQuery runs; `listPage` reads its answer. */

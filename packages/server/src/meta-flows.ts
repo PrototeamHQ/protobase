@@ -20,7 +20,7 @@ const servedChangeRules = (view: ViewModel, model: ResourceModel | undefined, ow
  * without; its dialogs without the buttons whose functions they may not call; and its change rules without those whose
  * `then` they cannot run. The API refuses the call anyway; the button is left out so it never fails.
  */
-export const withServedFlows = (whole: ViewModel, model: ResourceModel | undefined, dialogs: readonly DialogModel[], functions: (name: string) => boolean): ViewModel => {
+export const withServedFlows = (whole: ViewModel, model: ResourceModel | undefined, dialogs: readonly DialogModel[], functions: (name: string) => boolean, targets?: Map<string, { name: string; action: string }>): ViewModel => {
   const own = dialogs.filter((dialog) => dialog.resource === whole.resource)
   const view = servedChangeRules(whole, model, own, functions)
   const served = view.actions.flatMap((action) => {
@@ -28,6 +28,11 @@ export const withServedFlows = (whole: ViewModel, model: ResourceModel | undefin
     if (run?.kind !== 'flow') return [action]
     const steps = callableButtons(run.steps, functions)
     if (model === undefined || flowStepProblems(steps, model, own, functions).length > 0) return []
+    const required = targets && steps.flatMap((step) => {
+      const target = 'call' in step && targets.get(step.call)
+      return target && target.name === whole.resource ? [target.action] : []
+    })
+    if (required?.length) return [{ ...action, run: { ...run, steps }, requiresActions: required }]
     return [steps.every((step, index) => step === run.steps[index]) ? action : { ...action, run: { ...run, steps } }]
   })
   return served.length === view.actions.length && served.every((action, index) => action === view.actions[index]) ? view : { ...view, actions: served }

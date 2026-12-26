@@ -1,6 +1,7 @@
 import type { ResolveOptions } from '@protobase/schema'
+import { parseCapability } from '@protobase/schema/internal'
+import type { FunctionAccess } from '../record-grants/actions'
 import { actionCapabilityResource } from '../check-action-capabilities'
-import type { Registry } from '../registry'
 import { forbidden } from '../problem'
 import { requireStrongSignIn, strongSignInDefaultMinutes } from '../strong-sign-in'
 import type { Session } from '../types'
@@ -9,7 +10,7 @@ import type { FunctionOptions } from './define-function'
 /** Whether a caller may call a function; a public one asks nobody. */
 export type FunctionGate = (session: Session) => boolean
 
-export type FunctionAccess = ResolveOptions & { findResource?: Registry['find'] }
+export type { FunctionAccess }
 
 const open: FunctionGate = () => true
 
@@ -25,6 +26,9 @@ const holdsOf = (name: string, access: ResolveOptions) => {
  * an app without roles lets in every signed-in caller.
  */
 export const functionGate = (name: string, options: FunctionOptions, access: FunctionAccess): FunctionGate => {
+  if ('target' in options && (options.public || !options.capability || !options.target || options.supabase)) {
+    throw new Error(`The function "${name}" needs a protected capability and a target field`)
+  }
   if (options.public) {
     if ('capability' in options) throw new Error(`The function "${name}" has a capability and is public: give one`)
     return open
@@ -36,6 +40,13 @@ export const functionGate = (name: string, options: FunctionOptions, access: Fun
     if (!access.roles) throw new Error(`The function "${name}" needs the capability "${capability}", but the app defines no roles`)
     const model = actionCapabilityResource(capability, `function "${name}"`, access.findResource)
     const holds = holdsOf(name, access)
+    if (options.target) {
+      if (!model?.recordGrants?.actions.includes(parseCapability(capability).action) || !access.grantNames) {
+        throw new Error(`The function "${name}" needs a declared recordGrants action for "${capability}"`)
+      }
+      // Only a candidate until invokeFunction checks the validated key in the handler's transaction.
+      return (session) => Boolean(session.organization && !session.anonymous)
+    }
     return (session) => holds(session.user, capability, model)
   }
   if (!access.roles || access.defaultAccess === 'allow') return open

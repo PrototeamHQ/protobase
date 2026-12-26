@@ -1,0 +1,147 @@
+import { sql } from 'kysely'
+import { keyTypes, type ResourceModel } from '@protobase/schema'
+import { tableId } from '../better-auth/names/identifiers'
+import { generatedName } from '../better-auth/names/identifier-length'
+import { revocationRoutine } from '../better-auth/revocations/revocation-names'
+import type { StoreNames } from '../better-auth/store/store-names'
+import { quoteIdent, tableSql } from '../changes/capture-sql'
+import { statementsDigest } from '../schema-modules/resource-difference'
+import { latestModel } from '../schema-modules/module-difference'
+import type { ModuleInput, ModuleNames, SchemaModule } from '../schema-modules/schema-module'
+import { ancestry } from './path'
+
+export const grantInput = (models: readonly ResourceModel[], store?: StoreNames): ModuleInput => {
+  if (!store?.names.tables.member) throw new Error('recordGrants requires auth.organizations enabled. A grant belongs to an organization membership.')
+  const member = store.names.table('member')
+  const revocations = store.names.table('token_revocation')
+  const revoke = tableId(revocations.schema, revocationRoutine(revocations.name, 'revoke'))
+  const find = (name: string) => models.find((model) => model.name === name)
+  const paths = models.filter((model) => model.recordGrants).map((leaf) => ancestry(leaf, find))
+  const cleanup = Object.fromEntries(paths.flatMap((path) => path.map((model, depth) => {
+    const types = keyTypes(model, find)
+    const keys = model.primaryKey.map((name, i) => `old.${quoteIdent(model.fields[name]!.column)}${types[i] === 'bigint' ? '::text' : ''}`)
+    const soft = model.softDelete && quoteIdent(model.fields[model.softDelete]!.column)
+    const tenant = model.tenant && quoteIdent(model.fields[model.tenant]!.column)
+    const parent = model.recordGrants?.parent
+    const link = parent ? model.fields[parent]!.relation!.columns : []
+    const input = { name: model.name, table: tableSql(model), depth, keys, soft, tenant, link }
+    return [model.name, { table: model.table, input }]
+  })))
+  return {
+    names: { member: String(member), user: String(member.columns.user_id), id: store.uuidIds ? 'uuid' : 'text', revoke: String(revoke) },
+    resources: { cleanup },
+  }
+}
+
+const tables = ({ member, id }: ModuleNames) => `create schema if not exists record_access;
+create table record_access.grants (
+  membership_id ${id} not null references ${member} (id) on delete cascade,
+  "right" jsonb not null,
+  delegable boolean not null,
+  primary key (membership_id, "right")
+);
+create index grants_elements on record_access.grants using gin ("right" jsonb_path_ops);
+create index grants_any_root on record_access.grants (membership_id, "right") where "right" -> 1 = '"*"'::jsonb;
+create table record_access.audit (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default clock_timestamp(),
+  actor text,
+  operation text not null,
+  membership_id ${id} not null,
+  "right" jsonb not null,
+  delegable boolean not null
+);`
+
+// The transition table also covers grants lost to cascades or record cleanup. Deleting the member itself
+// already revokes that user's tokens through the auth store.
+const changed = ({ member, user, revoke }: ModuleNames) => `create or replace function record_access.changed() returns trigger language plpgsql as $$
+begin
+  insert into record_access.audit (actor, operation, membership_id, "right", delegable)
+    select nullif(current_setting('record_access.actor', true), ''), tg_op, membership_id, "right", delegable from changed;
+  perform ${revoke}(array_agg(u), array_agg(null::text)) from (
+    select distinct m.${user}::text as u from changed c join ${member} m on m.id = c.membership_id
+  ) affected having count(*) > 0;
+  return null;
+end
+$$;
+create or replace trigger granted after insert on record_access.grants referencing new table as changed for each statement execute function record_access.changed();
+create or replace trigger revoked after delete on record_access.grants referencing old table as changed for each statement execute function record_access.changed();`
+
+type Cleanup = { name: string; table: string; depth: number; keys: string[]; link: string[]; soft?: string; tenant?: string }
+
+const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
+
+// A filterable field alone says nothing about the database's indexes. Check the actual leading columns.
+const checkIndex = ({ table, link }: Cleanup) => link.length ? `do $$
+begin
+  if not exists (
+    select from pg_index i join pg_class c on c.oid = i.indexrelid join pg_am am on am.oid = c.relam
+    where i.indrelid = ${literal(table)}::regclass and i.indisvalid and i.indpred is null and am.amname = 'btree'
+    and i.indnkeyatts >= ${link.length} and array(
+      select a.attname::text from unnest(i.indkey) with ordinality as k(num, pos)
+      join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.num
+      where k.pos <= ${link.length} order by k.pos
+    ) @> array[${link.map(literal).join(', ')}]
+  ) then raise exception 'recordGrants needs a B-tree index on % (%)', ${literal(table)}, ${literal(link.join(', '))};
+  end if;
+end
+$$;
+` : ''
+
+const cleanupSql = (input: Cleanup) => {
+  const { name, table, depth, keys, soft, tenant } = input
+  const pos = depth * 2
+  const fn = quoteIdent(generatedName('forget_' + name))
+  const changed = [...keys, ...(tenant ? ['old.' + tenant] : [])].map((key) => `${key} is distinct from new.${key.slice(4)}`).join(' or ')
+  const removed = soft ? `old.${soft} is null and new.${soft} is not null` : 'false'
+  const value = keys.length === 1 ? `to_jsonb(${keys[0]})` : `jsonb_build_array(${keys.join(', ')})`
+  return `${checkIndex(input)}create or replace function record_access.${fn}() returns trigger language plpgsql as $$
+declare
+  k jsonb;
+begin
+  if tg_op = 'TRUNCATE' then
+    delete from record_access.grants where "right" ->> ${pos} = tg_argv[0] and "right" -> ${pos + 1} <> '"*"'::jsonb;
+    return null;
+  end if;
+  k := ${value};
+  if k <> '"*"'::jsonb then
+    delete from record_access.grants where "right" @> jsonb_build_array(k)
+      and "right" ->> ${pos} = tg_argv[0] and "right" -> ${pos + 1} = k
+      and (tg_op = 'DELETE' or ${changed} or jsonb_array_length("right") = ${pos + 3});
+  end if;
+  return null;
+end
+$$;
+create or replace trigger ${fn} after delete on ${table}
+  for each row execute function record_access.${fn}(${literal(name)});
+create or replace trigger ${quoteIdent(generatedName('move_' + name))} after update on ${table}
+  for each row when (${changed} or (${removed})) execute function record_access.${fn}(${literal(name)});
+create or replace trigger ${quoteIdent(generatedName('clear_' + name))} after truncate on ${table}
+  for each statement execute function record_access.${fn}(${literal(name)});
+comment on trigger ${fn} on ${table} is '${statementsDigest(JSON.stringify(input))}';`
+}
+
+export const grantModule: SchemaModule = {
+  label: 'record grants',
+  title: 'Rights on individual records',
+  steps: [{ step: 1, name: 'grants', title: 'Membership grants and their audit', additive: true, sql: tables }],
+  replaceables: [{ name: 'changed', title: 'Audit and invalidate changed rights', version: 1, compatibleFrom: 1, sql: changed }],
+  resourceReplaceables: [{
+    name: 'cleanup', title: 'Remove grants naming deleted keys', version: 1, compatibleFrom: 1, keptWhileOthers: false,
+    sql: (_, input) => cleanupSql(input as Cleanup),
+  }],
+  read: async (db, input) => {
+    const { rows } = await sql<{ found: boolean }>`select to_regclass('record_access.grants') is not null as found`.execute(db)
+    if (!rows[0]!.found) return
+    const model = latestModel(grantModule, input)
+    const { rows: triggers } = await sql<{ name: string; digest: string | null }>`select tgname as name, obj_description(t.oid, 'pg_trigger') as digest
+      from pg_trigger t join pg_proc p on t.tgfoid = p.oid where p.pronamespace = 'record_access'::regnamespace and t.tgenabled in ('O', 'A')`.execute(db)
+    const active = new Map(triggers.map((trigger) => [trigger.name, trigger.digest]))
+    if (!active.has('granted') || !active.has('revoked')) model.replaceables = {}
+    for (const name of Object.keys(model.resources?.cleanup ?? {})) {
+      const expected = statementsDigest(JSON.stringify(input.resources.cleanup![name]!.input))
+      if (active.get(generatedName('forget_' + name)) !== expected || !['move_', 'clear_'].every((prefix) => active.has(generatedName(prefix + name)))) delete model.resources!.cleanup![name]
+    }
+    return model
+  },
+}

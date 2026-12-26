@@ -1,5 +1,5 @@
 import { sql, type Expression, type SqlBool } from 'kysely'
-import type { CheckedFilter, ResourceModel } from '@protobase/schema'
+import { where, type CheckedFilter, type FilterExpr, type ResourceModel } from '@protobase/schema'
 import { jsonHas, jsonPresent } from './fields/json'
 import { compileCompare, compileIn } from './compile-compare'
 import { compileRegex, compileSearch, compileSimilar } from './compile-text-match'
@@ -10,7 +10,17 @@ import { lookupReadOf, type LookupRead } from './lookup-read'
 export type CompileOptions = {
   /** Minimum pg_trgm similarity for `similar`, from 0.3 (the `%` operator's own floor) to 1. */
   similarityThreshold?: number
+  /** An indexed candidate row is already known, as for a read or write by key. */
+  byKey?: boolean
 }
+
+// A trusted IN subquery in a row rule. Only code can supply the symbol. A copy without the subquery
+// (including a serialized filter) matches the empty set, never every row.
+const query = Symbol('key query')
+type KeyQuery = { predicate: (byKey: boolean) => Expression<SqlBool>; pages?: () => readonly [Expression<SqlBool>, Expression<SqlBool>] }
+export const inKeyQuery = (key: string, predicate: KeyQuery['predicate'], pages?: KeyQuery['pages']): FilterExpr =>
+  Object.assign(where.in(key, []), { [query]: { predicate, pages } })
+export const keyQuery = (node: CheckedFilter | FilterExpr) => (node as { [query]?: KeyQuery })[query]
 
 const defaultSimilarity = 0.3
 
@@ -34,15 +44,17 @@ const lookupTerm = (node: Term, read: LookupRead, threshold: number) => {
   return node.kind === 'isNull' ? sql<SqlBool>`not ${linked}` : linked
 }
 
-const compileNode = (model: ResourceModel, node: CheckedFilter, threshold: number): Expression<SqlBool> => {
+const compileNode = (model: ResourceModel, node: CheckedFilter, threshold: number, byKey = false): Expression<SqlBool> => {
+  const keys = keyQuery(node)
+  if (keys) return keys.predicate(byKey)
   const read = 'field' in node ? lookupReadOf(node.field) : undefined
   if (read) return lookupTerm(node as Term, read, threshold)
   switch (node.kind) {
     case 'and':
     case 'or':
-      return combine(node.args.map(arg => compileNode(model, arg, threshold)), node.kind)
+      return combine(node.args.map(arg => compileNode(model, arg, threshold, byKey)), node.kind)
     case 'not':
-      return sql<SqlBool>`not ${compileNode(model, node.arg, threshold)}`
+      return sql<SqlBool>`not ${compileNode(model, node.arg, threshold, byKey)}`
     case 'compare':
       return compileCompare(node)
     case 'in':
@@ -70,5 +82,5 @@ export const compileFilter = (model: ResourceModel, filter: CheckedFilter, optio
   if (!(threshold >= defaultSimilarity && threshold <= 1)) {
     throw new QueryError('invalid_option', `similarityThreshold must be between ${defaultSimilarity} and 1`)
   }
-  return compileNode(model, filter, threshold)
+  return compileNode(model, filter, threshold, options.byKey)
 }

@@ -2,6 +2,7 @@ import type { createAuthMiddleware } from 'better-auth/api'
 import { sql, type RawBuilder } from 'kysely'
 import { acrossOrganizations, inOrganization } from '../../organization-scope/sign-in-organization'
 import { parseAppRoles } from './app-roles'
+import { superuserRole } from './role-definitions'
 
 // Storage goes through Better Auth's adapter, which maps the models and fields to the store's snake_case names.
 // Written against better-auth 1.7.7. A read of one organization's members works in that organization
@@ -27,6 +28,10 @@ export const organizationRoleOf = (member: Pick<StoredMember, 'role'>): Organiza
   const roles = member.role.split(',').map((name) => name.trim())
   return roles.includes('owner') ? 'owner' : roles.includes('admin') ? 'admin' : 'member'
 }
+
+/** Who can manage grants and app roles in this organization. */
+export const managesMembers = (global: readonly string[], member?: Pick<StoredMember, 'role'>) =>
+  global.includes(superuserRole) || (member !== undefined && organizationRoleOf(member) !== 'member')
 
 /** A member who is an owner, in SQL: `owner` is one of the names in their role, as `organizationRoleOf` reads it. */
 export const isOwner = (role: RawBuilder<unknown>) => sql`'owner' = any(regexp_split_to_array(regexp_replace(${role}, '^\\s+|\\s+$', '', 'g'), '\\s*,\\s*'))`

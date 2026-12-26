@@ -134,7 +134,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
       await requireCaller(name, gate, options, caller.session)
       const recheck = () => recheckCaller(name, gate, raw, caller.session)
       const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })
-      return acceptor.answer(name, await invokeFunction(name, fn, request, await protectedContext(contextInput, name, caller, raw.headers, acceptor.accept)))
+      return acceptor.answer(name, await invokeFunction(name, fn, request, await protectedContext(contextInput, name, caller, raw.headers, acceptor.accept), access))
     }))
   }
   app.all('/*', (c) => {

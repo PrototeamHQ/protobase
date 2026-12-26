@@ -47,10 +47,10 @@ export const actionEntry = (action: ActionModel) => ({
  * The actions `record` offers, as its page shows their buttons: one whose `when` does not hold is left out, or listed
  * with `disabled` and its reason; an update that would change nothing and a link with nowhere to go are left out.
  */
-export const recordActions = (actions: readonly ActionModel[], record: Record<string, unknown>, resources: ReadonlySet<string>) => {
+export const recordActions = (actions: readonly ActionModel[], record: Record<string, unknown>, resources: ReadonlySet<string>, allowed?: string[]) => {
   const known = Object.fromEntries([...resources].map((name) => [name, true]))
   return actions.flatMap((action) => {
-    const shown = actionFor(action, record, known)
+    const shown = actionFor(action, record, known, allowed)
     if (!shown) return []
     const entry = { name: shown.name, label: shown.label, kind: actionKind(shown), ...(shown.variant === 'danger' && { danger: true }) }
     return actionApplies(shown, record) ? [entry] : [{ ...entry, disabled: shown.reason ?? 'It does not apply to this record' }]

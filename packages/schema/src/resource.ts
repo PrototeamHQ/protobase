@@ -379,6 +379,19 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
     )
   }
 
+  /**
+   * Makes these actions grantable on individual records in an organization. The optional parent is an indexed
+   * relation. See [Record grants](docs/website/src/content/docs/reference/access.mdx#record-grants).
+   */
+  recordGrants({ actions, parent }: { actions: readonly ('read' | 'update' | 'delete' | A)[]; parent?: (r: FieldRefs<F>) => Ref }) {
+    for (const action of actions) {
+      if (!['read', 'update', 'delete'].includes(action) && !Object.hasOwn(this.state.actionCapabilities ?? {}, action)) {
+        throw new Error(`Resource "${this.state.name}" cannot grant undeclared action "${action}" on records`)
+      }
+    }
+    return this.next({ recordGrants: { actions: [...new Set(actions)], ...(parent && { parent: parent(this.refs()).name }) } })
+  }
+
   /** The capability string of a declared action, such as `workspaces.deploy`. */
   actionCapability<const Action extends A>(action: Action): ActionCapability<N, Action> {
     if (!Object.hasOwn(this.state.actionCapabilities ?? {}, action)) {

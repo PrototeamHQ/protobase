@@ -1,3 +1,4 @@
+import { grantModule } from '../record-grants/module'
 import { callsModule } from '../calls/calls-module'
 import { channelSendsModule } from '../channels/sends-module'
 import { computedModule } from '../computed/computed-module'
@@ -41,6 +42,7 @@ import { latestModel } from './module-difference'
 // The functions' privileges go last, after every module's functions.
 export const schemaModules = {
   jobs: jobsModule,
+  record_grants: grantModule,
   mail_feedback: mailFeedbackModule,
   computed: computedModule,
   changes: changesModule,

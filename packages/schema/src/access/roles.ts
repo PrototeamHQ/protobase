@@ -99,13 +99,17 @@ const rolePolicy = <Name extends string = string>(
      * A rule that allows when the user's roles grant the capability: `true` for an unscoped
      * grant, a row filter for `.own`, `.team` and a limit's filter, `false` otherwise. Refuses a wildcard. On a resource
      * with `.explicitGrants()`, a role's wildcard over resources such as `*.read` grants nothing.
-     * An app action needs an unqualified grant and a rule on the resource that declares it.
+     * An app action needs the declaring resource and either an unqualified role grant or its record predicate.
      */
     can: (capability: ExactCapability<Name>): Rule => {
       const wanted = parseExactCapability(capability)
+      const records = (ctx: AccessContext) =>
+        !ctx.holds && ctx.operation !== 'create' && !wanted.scope && ctx.model?.name === wanted.name && ctx.model.recordGrants?.actions.includes(wanted.action)
+          ? ctx.recordFilter?.(wanted.action) ?? false
+          : false
       if (isCustomAction(wanted.action)) {
-        return capabilityRule(capability, ({ user, model }) =>
-          model?.name === wanted.name && Object.hasOwn(model.actionCapabilities ?? {}, wanted.action) && holds(user ?? {}, capability, model),
+        return capabilityRule(capability, (ctx) =>
+          ctx.model?.name === wanted.name && Object.hasOwn(ctx.model.actionCapabilities ?? {}, wanted.action) && (holds(ctx.user ?? {}, capability, ctx.model) || records(ctx)),
         )
       }
       return rule(async (ctx) => {
@@ -117,7 +121,7 @@ const rolePolicy = <Name extends string = string>(
           const rows = grant === 'all' ? true : await scoped(ctx, grant, capability)
           return filter ? andResults(rows, filter) : rows
         }))
-        return filters.reduce<boolean | FilterExpr>((result, filter) => orResults(result, filter), false)
+        return filters.reduce<boolean | FilterExpr>((result, filter) => orResults(result, filter), records(ctx))
       })
     },
 

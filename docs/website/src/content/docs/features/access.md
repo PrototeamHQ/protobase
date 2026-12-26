@@ -5,6 +5,7 @@ description: Decide who may read and change which records and fields.
 
 - [Roles and capabilities](/reference/access/#capabilities): Roles defined in code grant capabilities per resource and action. A project with roles denies anything not granted.
 - [Action capabilities](/reference/access/#action-capabilities): Give roles access to actions an app defines, such as deploying a workspace. The action button and the function call follow the same capability.
+- [Record grants](/reference/access/#record-grants): An organization can give a member one action on one record, or on all current and future records under a parent. The API, action buttons and MCP check the same right. The API follows the [project’s versioning rules](/reference/versioning/).
 - [Field and row limits](/reference/access/#capabilities): A role can be limited to listed fields and to rows that match a filter. A field added later stays hidden from that role until it is listed, and the server does not start with a limit on a field or resource that does not exist.
 - [Capability checks](/reference/access/#wildcards-in-has-can-and-holds): Your code asks whether a user holds one capability, or all of a wildcard such as `vms.*`, and a check that could pass by accident is refused.
 - [Named grants for secrets](/reference/access/#resources-that-need-named-grants): A resource that holds secrets, such as webhook subscriptions, can be left out of wildcards like `*.read`, so only admins and roles that name it reach it.

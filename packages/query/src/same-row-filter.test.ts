@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { inKeyQuery } from './compile-filter'
 import { Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, type CompiledQuery, type DatabaseConnection, type Driver } from 'kysely'
 import { checkFilter, f, printFilter, resource, where, type ResourceModel } from '@protobase/schema'
 import { compiled } from '../../../test-support/compile-sql'
@@ -27,6 +28,12 @@ const text = (planned: ReturnType<typeof sameRowPlan>, resolved: string[][] = []
 }
 
 describe('sameRowPlan', () => {
+  it('never seals a mutable access query into a token that could outlive a grant', () => {
+    const clause = inKeyQuery('author', () => { throw new Error('must not execute') })
+    const rowFilter = checked(messages, where.or(clause, where.eq('author', 'ann')))
+    expect(sameRowPlan(messages, { tenantValue: 7, rowFilter }, undefined)).toBeUndefined()
+  })
+
   it('keeps the soft delete, the tenant, the row filter and the filter as they are, reading nothing', () => {
     const planned = sameRowPlan(messages, { tenantValue: 7, rowFilter: checked(messages, where.eq('author', 'ann')) }, checked(messages, where.eq('body', 'hi')))
     expect(planned!.subqueries).toEqual([])

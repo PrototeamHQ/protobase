@@ -16,7 +16,7 @@ import { runWrite } from '../write-pipeline'
 export type RecordKeyInput = string | number | Array<string | number>
 
 /** A record as the user may see it, with the ETag a later update can pass to fail when someone changed it since. */
-export type ToolRecord = { record: Row; etag: string }
+export type ToolRecord = { record: Row; etag: string; allowedActions?: string[] }
 
 /** The list parameters of the REST API (AIP-132), as values rather than query text. */
 export type ListParams = {
@@ -123,8 +123,8 @@ export const assistantRecords = (deps: Deps, session: Session): ToolRecords => {
     aggregate: async (resource, params) => (await aggregate(deps, entryOf(resource), session, params, await within(resource, params.belongs_to))).body as RecordGroups,
     get: async (resource, input, { show_deleted, fields } = {}) => {
       const { entry, key } = keyOf(resource, input)
-      const { record, etag } = await readRecord(deps, entry, session, key, show_deleted)
-      return { record: recordFields(entry.model, record, fields), etag }
+      const { record, etag, permissions } = await readRecord(deps, entry, session, key, show_deleted)
+      return { record: recordFields(entry.model, record, fields), etag, ...(permissions.actions && { allowedActions: permissions.actions }) }
     },
     create: async (resource, data) => runWrite(deps, entryOf(resource), session, { operation: 'create', body: data }),
     update: async (resource, input, data, { etag } = {}) => {

@@ -14,7 +14,7 @@ import { pickFields } from './rows'
 import { snapshotReadTransaction } from './transactions'
 import type { Session } from './types'
 
-export type RecordPermissions = { update: boolean; delete: boolean; fields: Record<string, 'edit' | 'read'> }
+export type RecordPermissions = { update: boolean; delete: boolean; actions?: string[]; fields: Record<string, 'edit' | 'read'> }
 
 /**
  * `edit` for fields the caller may change on this record, `read` for the rest (sensitive ones included); hidden fields

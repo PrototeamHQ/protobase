@@ -1,7 +1,7 @@
 import { sql, type RawBuilder, type SqlBool } from 'kysely'
 import type { CheckedFilter, FieldModel, FilterValue, Literal, ResourceModel } from '@protobase/schema'
 import { columnRef, tableSource } from './columns'
-import { compileFilter } from './compile-filter'
+import { compileFilter, keyQuery } from './compile-filter'
 import type { Db } from './db'
 import { lookupReadOf } from './lookup-read'
 import { parentKeys } from './parent-keys'
@@ -87,6 +87,8 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
   }
 
   const walk = (node: CheckedFilter): Part | undefined => {
+    // A grant can change without the row changing. Never seal its decision into a static stream filter.
+    if (keyQuery(node)) return
     if (node.kind === 'and' || node.kind === 'or') {
       const args = node.args.map(walk)
       if (args.some((arg) => arg === undefined)) return

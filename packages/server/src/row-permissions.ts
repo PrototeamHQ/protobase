@@ -2,6 +2,7 @@ import { sql, type SqlBool } from 'kysely'
 
 import type { Db } from '@protobase/query'
 import { compileFilter } from '@protobase/query'
+import { actionRows } from './record-grants/actions'
 import { parentGuard } from './parent-access'
 import { fetchRecords, recordKey } from './records'
 import { andFilters, recordDecision, type RequestAccess } from './request-access'
@@ -9,7 +10,7 @@ import { aliasedColumn, columnId, scopeConditions, tableId, whereClause } from '
 import { tenantScope } from './tenant'
 import type { Row } from './types'
 
-export type RowPermissions = { update: boolean; delete: boolean }
+export type RowPermissions = { update: boolean; delete: boolean; actions?: string[] }
 
 // Keys among `rows` that satisfy a row filter, decided by the database with the same semantics as reads.
 const matching = async (trx: Db, access: RequestAccess, rows: Row[], filter: NonNullable<ReturnType<typeof andFilters>>) => {
@@ -17,7 +18,7 @@ const matching = async (trx: Db, access: RequestAccess, rows: Row[], filter: Non
   const keyFields = full.primaryKey.map((name) => full.fields[name]!)
   const tuples = rows.map((row) => sql`(${sql.join(keyFields.map((field) => row[field.name] as string | number))})`)
   const tenant = tenantScope(access.entry, access.session)?.tenantValue
-  const conditions = [...scopeConditions(full, tenant), compileFilter(full, filter), sql<SqlBool>`(${sql.join(keyFields.map(columnId))}) in (${sql.join(tuples)})`]
+  const conditions = [...scopeConditions(full, tenant), compileFilter(full, filter, { byKey: true }), sql<SqlBool>`(${sql.join(keyFields.map(columnId))}) in (${sql.join(tuples)})`]
   const found = await sql<Row>`select ${sql.join(keyFields.map(aliasedColumn))} from ${tableId(full)} as t${whereClause(conditions)}`.execute(trx)
   return new Set(found.rows.map((row) => recordKey(access.entry, row)))
 }
@@ -61,6 +62,14 @@ export const rowPermissions = async (trx: Db, access: RequestAccess, rows: Row[]
       if (decision === false) { result[i]![operation] = false; continue }
       if (decision !== true) result[i]![operation] = (await matching(trx, access, [row], decision)).size > 0
     }
+  }
+  const actions = entry.model.recordGrants?.actions.filter((name) => Object.hasOwn(entry.model.actionCapabilities ?? {}, name))
+  if (actions?.length) {
+    const keys = rows.map((row) => entry.model.primaryKey.map((name) => row[name] as string | number))
+    const { registry, accessOptions, grantNames } = access.deps
+    const found = await actionRows(trx, { ...accessOptions, grantNames, findResource: registry.find }, session, entry, keys, actions)
+    const byKey = new Map(found.map(({ key, allowed }) => [JSON.stringify(key), actions.filter((_, i) => allowed[i])]))
+    rows.forEach((row, i) => { result[i]!.actions = elsewhere(access, row) ? [] : byKey.get(JSON.stringify(keys[i])) ?? [] })
   }
   await withParents(trx, access, rows, result)
   return result
