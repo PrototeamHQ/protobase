@@ -10,7 +10,7 @@ const cli = path.resolve(__dirname, '../../bin/protobase-source.mjs')
 // The oldest version of the CLI's minor, which the CLI runs a project locked to.
 const older = `${semver.major(protobaseVersion)}.${semver.minor(protobaseVersion)}.0`
 
-const config = ["import { defineConfig } from '@protobase/config'", "import { resource } from '@protobase/schema'", '', "export default defineConfig({ resources: { notes: resource('notes', {}) } })", ''].join('\n')
+const config = ["import { defineConfig } from '@protobase/config'", "import '@protobase/schema'", '', "export default defineConfig({ resources: 'none' })", ''].join('\n')
 
 // A project locked to an older version, whose installed copies of the @protobase packages fail when they load.
 describe('protobase build of a locked project', () => {
@@ -33,7 +33,7 @@ describe('protobase build of a locked project', () => {
     it(`reads the config with the CLI's own copies under ${runtime}, loading none of the project's`, () => {
       const result = spawnSync(runtime, [cli, 'build', '--out', 'dist'], { cwd: projectDir, encoding: 'utf8' })
       expect(result.stderr).not.toContain("loaded the project's own")
-      expect(result.status).toBe(0)
+      expect(result.status, result.stderr).toBe(0)
     }, 60_000)
   }
 })

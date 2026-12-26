@@ -100,7 +100,7 @@ it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either or
       const doctor = await run('doctor', '--without-database').catch((error: { stderr: string }) => error.stderr)
       expect(doctor).toContain('fixture-modules/collections, option "mode": Choose "classic" or "compact".')
       expect(doctor).toContain('fixture-modules/collections, option "misspelled": Unknown option.')
-      expect(doctor).toContain('fixture-modules/entries, option "count": Expected a value of type number.')
+      expect(doctor).toContain('fixture-modules/entries, option "count": Expected a number.')
       await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))
       for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
         await expect(run(command, '--json')).rejects.toMatchObject({
