@@ -1,5 +1,6 @@
 import { Command, Option } from 'commander'
 import { rejectPasswordArgument } from '../users/password'
+import { tokenOptions, type TokenOptions } from '../users/token-options'
 
 export type CreateAdminOptions = { name?: string; passwordStdin: boolean; generatePassword: boolean }
 
@@ -9,6 +10,7 @@ export type RuntimeActions = {
   migrate: (bundle: string) => Promise<void>
   migrateRelease: (bundle: string, options: { plan: boolean }) => Promise<void>
   createAdmin: (bundle: string, email: string, options: CreateAdminOptions) => Promise<void>
+  token: (bundle: string, email: string, options: TokenOptions) => Promise<void>
 }
 
 /**
@@ -50,6 +52,9 @@ export const runtimeProgram = (actions: RuntimeActions) => {
       rejectPasswordArgument(opts.password)
       return actions.createAdmin(bundle, email, { name: opts.name, passwordStdin: opts.passwordStdin, generatePassword: opts.generatePassword })
     })
+
+  tokenOptions(program.command('token').argument('<bundle>'))
+    .action((bundle: string, email: string, options: TokenOptions) => actions.token(bundle, email, options))
 
   return program
 }

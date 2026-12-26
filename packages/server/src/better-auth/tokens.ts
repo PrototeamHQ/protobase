@@ -18,11 +18,13 @@ export type IssueTokenOptions = {
    * Default: the one a new session of theirs would start in.
    */
   organization?: string
+  /** Refuse a user whose email address the app's auth store has not verified. */
+  verifiedOnly?: boolean
 }
 
 const defaultTtlSeconds = 15 * 60
 
-type TokenUser = { id: string; email: string; role?: string | null; lastRole?: string | null; lastOrganizationId?: string | null; banned?: boolean }
+type TokenUser = { id: string; email: string; emailVerified: boolean; role?: string | null; lastRole?: string | null; lastOrganizationId?: string | null; banned?: boolean }
 
 // The organization the token works in: the one named, which the person must be able to enter, else the one a new
 // session of theirs starts in.
@@ -48,13 +50,15 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
   if (options.organization !== undefined && !auth.organizations) throw new Error('Organizations are off: a token cannot name an organization')
   const context = (await auth.$context) as unknown as AuthContext
   const { adapter } = context
-  const found = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'email', value: options.email.toLowerCase() }] })
+  const email = options.email.toLowerCase()
+  const found = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'email', value: email }] })
   if (!found) throw new Error(`No user with email ${options.email}`)
   // `rev` before the user and their memberships are read for the claims (`userRevision`).
   const rev = await userRevision(storeSqlOf(context), found.id)
   const user = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'id', value: found.id }] })
-  if (!user) throw new Error(`No user with email ${options.email}`)
+  if (!user || user.email.toLowerCase() !== email) throw new Error(`No user with email ${options.email}`)
   if (user.banned) throw new Error(`${options.email} is banned`)
+  if (options.verifiedOnly && user.emailVerified !== true) throw new Error(`${options.email} is not verified`)
   const organizationId = auth.organizations ? await organizationOf(auth, adapter, user, options.organization) : undefined
   const claims = await tokenClaims(user, { wanted: [user.lastRole], organizationId, ...(auth.organizations && { organizations: adapter }) })
   const issuedAt = Math.floor(Date.now() / 1000)

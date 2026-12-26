@@ -1,7 +1,7 @@
 import { Command, Option } from 'commander'
 import { createInterface } from 'node:readline/promises'
 import { pinOptions } from '../organizations/register'
-import { parseTtl } from './ttl'
+import { tokenOptions, type TokenOptions } from './token-options'
 
 // The modules that load the project's auth, and @protobase/server with it, are imported when a command runs.
 const out = (text: string) => process.stdout.write(text)
@@ -131,19 +131,9 @@ export const registerUsers = (program: Command) => {
     })
 }
 
-// Prints only the token on stdout, so `$(protobase token me@example.com)` works in scripts.
-export const registerToken = (program: Command) => {
-  program
-    .command('token')
-    .description('Print a bearer token (JWT) for an existing user')
-    .argument('<email>')
-    .option('--ttl <duration>', 'lifetime: 30s, 15m, up to 24h', '15m')
-    .option('--organization <slug|id>', 'with organizations, the one the token works in (default: where a new session starts)')
-    .action(async (email: string, opts) => {
-      const ttlSeconds = parseTtl(opts.ttl)
-      const [{ issueToken }, auth] = await Promise.all([import('@protobase/server'), loadAuth()])
-      const { token } = await issueToken(auth, { email, ttlSeconds, ...(opts.organization !== undefined && { organization: opts.organization }) })
-      out(`${token}\n`)
-      finish(0)
+export const registerToken = (program: Command) =>
+  tokenOptions(program.command('token'))
+    .action(async (email: string, options: TokenOptions) => {
+      const { tokenCommand } = await import('./token')
+      return tokenCommand(async () => (await import('./load-auth')).loadToolConfig(process.cwd()), email, options, out)
     })
-}

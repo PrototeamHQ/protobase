@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { oauthWellKnownPaths, pngIcons, type AppIcons } from '@protobase/server'
@@ -6,6 +7,12 @@ import type { relayAppPart } from '../relay/app-entry'
 
 // The deploy bundle's table of contents, read by `protobase serve <dir>` and by any host that serves a bundle.
 export const manifestFile = 'protobase.bundle.json'
+
+/** The config module of a bundle from `protobase build`, given its folder or the module itself. */
+export const bundleConfigFile = async (bundle: string) => {
+  if (!statSync(bundle).isDirectory()) return bundle
+  return path.join(bundle, (await readManifest(bundle)).server)
+}
 
 /**
  * The prebuilt app the bundle's `public` holds a copy of: the Protobase version it is, the paths that are its
