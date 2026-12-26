@@ -42,7 +42,7 @@ export default defineConfig({
     // secrets, and the assistant never reads one.
     schema: 'app_auth',
     tables: { user: { name: 'users', columns: { role: 'app_role' } } },
-    users: { metadata: 'raw_user_meta_data', guardedSchemas: ['auth'], keyTable: { schema: 'auth', table: 'users' } },
+    users: { metadata: 'raw_user_meta_data', guardedSchemas: ['auth'], keyTable: { schema: 'auth', table: 'users' }, accessChanges: [{ schema: 'auth', table: 'users', columns: ['banned_until', 'deleted_at', 'email', 'is_anonymous'] }, { schema: 'app_auth', table: 'user_extra', columns: ['app_role', 'banned', 'ban_expires'] }] },
     passwordHashes: ['bcrypt'],
     generateUserId: 'uuid',
     roles: ['admin'],

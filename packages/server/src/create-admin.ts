@@ -1,3 +1,4 @@
+import { checkPeople, peopleFeature } from './better-auth/organizations/people-options'
 import { Hono } from 'hono'
 import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
@@ -114,6 +115,7 @@ import { deviceRoutes } from './notifications/routes'
 import { notificationSenders, webPushKey } from './notifications/senders-of'
 import { pushJob } from './notifications/push-job'
 import { onDoNotDisturb } from './status/do-not-disturb'
+import type { StatusTables } from './status/status-store'
 import { checkStatusAuth, statusNames, type StatusOptions } from './status/options'
 import { statusRoutes } from './status/routes'
 import { strongSignInRoutes } from './strong-sign-in-route'
@@ -473,14 +475,20 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const maps = mapSettings(options.maps, globalThis.process?.env ?? {})
   // At startup, so a wrong VAPID or APNs variable stops the server; the sending code calls them through these.
   const senders = notifications ? notificationSenders(notifications, globalThis.process?.env ?? {}, mobile) : []
-  // Who sees a status follows organizations, so an app without them stops here.
   if (status) checkStatusAuth(auth)
   // The tables whose rows belong to one organization, which the app's functions and jobs see only one organization of.
   // Jobs get the tables alone: a job works in the organization it was enqueued in, and one enqueued in none sees none
   // of their rows, while organizations are off after being on too, as with them on.
   const scope = appScope({ organizations: Boolean(auth?.organizations), names: auth?.names, ...(auth && { pinned: auth.pinnedOrganization }) })
   const organizationScope = async () => (await scope()).tables
-  const statusTables = status && auth && { statuses: statusNames(status), members: auth.names.table('member'), acceptsId: (id: string) => mayBeId(auth.options, id) }
+  const appPeople = auth?.appPeople
+  const verifyPeople = checkPeople(!auth?.organizations ? peopleFeature(ownViewModels, realtime?.relay?.channels, status, auth && calls) : undefined, appPeople)
+  const statusTables: StatusTables | undefined = status && auth && {
+    statuses: statusNames(status),
+    acceptsId: appPeople?.acceptsId ?? ((id: string) => mayBeId(auth.options, id)),
+    ...(appPeople ? { people: appPeople } : { members: auth.names.table('member') }),
+  }
+  const muted = statusTables && ((db: Db, ids: readonly string[]) => onDoNotDisturb(db, statusTables.statuses, ids))
   const pushKey = webPushKey(senders)
   const locale = localeSetting(options.locale)
   configureTemplates({ ...(locale && { locale }) })
@@ -528,6 +536,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     hooks: [...(options.writeHooks ?? []), ...served.hooks, ...(table ? [subscriptionWriteCheck(registry.entries.map((entry) => entry.model))] : []), ...(engine?.hooks ?? []), ...(fill ? [fillHook(() => deps, fill)] : [])],
     writeChecks: [...(table?.checkUrl ? [subscriptionUrlCheck(table.checkUrl)] : []), ...(engine?.writeChecks ?? [])],
     audit: options.audit ?? consoleAuditQueue(),
+    ...(appPeople && { appPeople }),
+    ...(appPeople && realtime?.relay?.presence && { peoplePresence: realtime.relay.presence.resource }),
     ...(auth?.organizations && { memberNames: betterAuthMemberNames(auth) }),
     report: options.onUnhandledError ?? ((error: unknown) => console.error(error)),
     accessOptions,
@@ -561,8 +571,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
         announce: (callsDb, record) => recordCalls(callsDb, record),
         notifications: Boolean(notifications),
         organizations: Boolean(auth?.organizations),
+        ...(appPeople && { people: appPeople }),
         ...(auth?.origins[0] && { origin: auth.origins[0] }),
-        ...(statusTables && { doNotDisturb: (ringDb: Db, userIds: readonly string[]) => onDoNotDisturb(ringDb, statusTables.statuses, userIds) }),
+        ...(muted && { doNotDisturb: muted }),
       }),
     }),
     ...(tokens && { liveTokens: tokens }),
@@ -575,7 +586,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // A record's readers hear its calls changed on its relay channel, or on its own channel without the relay.
   const recordCalls = announceCalls(relay?.announceCalls, () => channels)
   // Sign-outs queue the close of their sockets once the app's database has the relay's trigger, the relay on or not.
-  const relayJobList = relay ? relay.jobs : appRelayChannels(realtime?.relay, relayApp) ? idleRelayJobs() : []
+  const relayJobList = relay ? relay.jobs : appRelayChannels(realtime?.relay, relayApp) ? idleRelayJobs(Boolean(appPeople)) : []
   const typingErrors = typingViewErrors(viewModels, relaySettings && new Set(Object.keys(relaySettings.channels)))
   if (typingErrors.length > 0) throw new Error(typingErrors.join('\n'))
 
@@ -672,7 +683,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const channels = channelSender(registry, hubs.records.broadcasts)
   // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
   const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
-  const functionInput = { functions: apiFunctions, access: functionAccess, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
+  const functionInput = { functions: apiFunctions, access: functionAccess, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }), ...(appPeople && { people: appPeople }) }
   const ownCalls = functionCalls(functionInput)
   app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret, spendTicket: async (id: string) => (await deps.limiter.take(`socket-ticket|${id}`, { window: socketTicketUseSeconds, max: 1 })) === 0 }), report }))
   // Tickets that open a function's socket as the page that asked, for a sandboxed frame that holds no credential
@@ -713,7 +724,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (relay && supabaseCaller) app.route(relayJoinPath, relay.supabaseJoin(supabaseCaller))
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
-  if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables))))
+  if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables, locale))))
   // When the caller's own sign-in last proved a passkey or a second step, which a page's StepUp asks for
   if (auth) app.route(strongSignInPath(systemPath), guarded((routes) => void routes.route('/', strongSignInRoutes())))
   // People's consent choices: kept in the app's own records, or read from the platform's consent provider
@@ -769,5 +780,5 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })
   // The requests held open waiting, as runners' claims are, answered at once as the process closes.
   const stopHolding = async () => void (await engine?.stop())
-  return Object.assign(app, { startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined)] : [])] })
+  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), muted, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
 }

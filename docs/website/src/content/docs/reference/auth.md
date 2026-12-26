@@ -828,6 +828,18 @@ A session acts with one role, as it works in one [organization](#organizations):
 
 The app offers the roles in the profile menu, below the organizations, for someone holding more than one. The client has them as `session.roles` (`current`, `switchTo`). With organizations, the roles held are the global ones and those of the membership in the organization the session works in; a role not held there leaves the session with the person's first role there. Managing organizations (creating, entering, inviting and giving app roles) follows every role held. The session keeps its role in `session.active_role`; every store has both columns (see [migrations](#migrations)).
 
+### People directory
+
+A signed-in member can read the people in their active organization. With organizations off, set `auth.people` to the roles that may use the directory. For example, an app with `staff` and `customer` roles can set `auth: { people: ['staff'] }` for its staff. The directory includes accounts holding one of those roles while they have no active ban. An app that [kept an organization](#the-default-organization) uses its unbanned members without setting `auth.people`.
+
+People in that audience can find one another in member fields, shared relay channels, presence, status, calls and mentions. If the app has neither `auth.people` nor a pinned organization, it serves no people directory. Notifications still go to the recipients the app names, including accounts outside the directory, while the account exists and is not banned.
+
+With organizations off, `GET /api/auth/organization/people` returns the app's people in pages by default. Search and continuation work as they do for [finding people](#finding-people) in an organization.
+
+Functions and subscription `run` handlers receive `people` in an app with organizations off and an audience set by `auth.people` or a pinned organization. Use `people.eligible(ids)` to check a batch of recipients and `people.list({ q, after, limit })` to read a directory page in id order. `people.scope()` gives the tenant from the app's configuration or its pinned organization when it has one.
+
+When upgrading an app with its own sign-in and organizations off, declare `auth.people` before using shared relay channels, members fields, status or calls. A pinned organization already provides the audience. `protobase doctor` and startup name the setting if one of those features needs it. Run `protobase migration` and `protobase migrate` when the app uses the relay so changes to the audience update channel access on open connections.
+
 ## Organizations
 
 Off by default: without `organizations`, an app is one organization, as above. Turned on, people work in one organization at a time, `.tenant` resources show only its rows, and the organization comes from the signed-in person instead of `authenticate.tenant`:

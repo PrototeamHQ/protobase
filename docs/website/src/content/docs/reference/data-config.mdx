@@ -194,7 +194,7 @@ A **reader field** is a value that differs for each person reading and is stored
 | --- | --- |
 | `caller` | Who reads: `id`, `roles`, `organization` with organizations on, and `anonymous` for a request without a token. |
 | `db` | The app's database, with no access rules or organization scope, so the function keeps to the caller itself. For the record a write returns, it is the write's transaction. |
-| `memberNames(ids)` | The names of these user ids among the members of the caller's organization, by user id, in one read; empty without organizations. |
+| `memberNames(ids)` | Reads names by user id for members of the caller's organization. With organizations off, callers in the [app's people audience](/reference/auth/#people-directory) can look up names within that audience. Visitors and client sessions have no access to the app directory. |
 
 - It shows in lists, record pages, `/meta` and the API as any read-only field does, and views, sidebar [marks](/reference/sidebar/#marks-per-reader) and [titles per reader](/reference/ui-config/#titles-per-reader) may name it.
 - It is not stored, so the record's ETag, events, history, live updates and the filters of access rules do not see it, as for a [lookup](#lookups). An open page reads it again when it reads its records again.

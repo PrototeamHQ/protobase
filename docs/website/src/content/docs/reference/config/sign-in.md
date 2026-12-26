@@ -47,6 +47,13 @@ The role of a user created without one. Without a default, and with more than on
 export default defineConfig({ auth: { roles: ['admin', 'sales', 'warehouse'], defaultRole: 'sales' } })
 ```
 
+## auth.people
+
+- **Type:** a nonempty list of [app roles](#authroles)
+- **Default:** unset
+
+With organizations off, each account that holds one of these roles and has no active ban can use the [people directory](/reference/auth/#people-directory). For example, `auth: { roles: ['staff', 'customer'], people: ['staff'] }` lets staff find each other without opening the directory to customers. The same audience is used for shared relay channels, presence, member fields, status and calls. An app with a pinned organization uses its members. Notification recipients still come from the app's send.
+
 ## auth.organizations
 
 - **Type:** `{ enabled: boolean; default?: { id: string; name: string; slug: string }; existingUsersRole?: string; create?: 'admins' | 'everyone'; names?: { singular: string; plural: string }; createDescription?: string; creatorAppRoles?: 'all' | string[]; invitationAppRoles?: string[]; sidebarInvite?: boolean; invitationDays?: number; membershipLimit?: number; deleteRecords?: 'refuse' | 'cascade'; invitationUrl?: string }`
@@ -276,10 +283,10 @@ export default defineConfig({
 
 ## auth.users
 
-- **Type:** `{ metadata?: string; keyTable?: { schema: string; table: string }; guardedSchemas?: string[] }`
+- **Type:** `{ metadata?: string; keyTable?: { schema: string; table: string }; accessChanges?: { schema: string; table: string; columns: string[] }[]; guardedSchemas?: string[] }`
 - **Default:** none
 
-The user table, when another system made it, such as Supabase's `auth.users`: a JSON column for each user's metadata, and what else the store must know of it; [`auth.tables`](#authtables)`.user` names it and its columns. See [An existing users table](/reference/auth/#an-existing-users-table). `keyTable` makes the user table a view of the app's own over another system's, the table it names, which holds the user ids: the store's migrations leave the view to the app and point their foreign keys at that table. See [A view over another system's users](/reference/auth/#a-view-over-another-systems-users). `guardedSchemas` names the schemas the other system keeps the rest of its sign-in data in, such as Supabase Auth's `auth`: no resource may be over any table in them, and the assistant's queries never read one.
+The user table, when another system made it, such as Supabase's `auth.users`: a JSON column for each user's metadata, and what else the store must know of it; [`auth.tables`](#authtables)`.user` names it and its columns. See [An existing users table](/reference/auth/#an-existing-users-table). `keyTable` makes the user table a view of the app's own over another system's, the table it names, which holds the user ids: the store's migrations leave the view to the app and point their foreign keys at that table. See [A view over another system's users](/reference/auth/#a-view-over-another-systems-users). With organizations off, a user view used by relay presence or any member channel, including a private channel, needs `auth.schema` and `accessChanges`. List the underlying tables and every column that controls eligibility, including the roles, bans and any conditions that hide accounts from the view. Each table uses `id` for the user id. When these columns change, the relay updates the affected user's channel access. `guardedSchemas` names the schemas the other system keeps the rest of its sign-in data in, such as Supabase Auth's `auth`: no resource may be over any table in them, and the assistant's queries never read one.
 
 ```ts
 export default defineConfig({

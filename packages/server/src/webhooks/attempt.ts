@@ -1,3 +1,4 @@
+import type { AppPeopleDirectory } from '../better-auth/organizations/app-people'
 import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
 import type { ChannelSender } from '../channels/channel-sender'
 import type { LiveRefresh } from '../live/refresh/live-refresh'
@@ -17,6 +18,7 @@ export type AttemptResult = { ok: true; status?: number } | { ok: false; error: 
 
 /** What a try needs of the app. */
 export type AttemptContext = {
+  people?: AppPeopleDirectory
   /** The delivering job's database, which works in no organization, as does a function it calls. */
   db: ScopedDb
   functions: Record<string, ApiFunction>
@@ -75,7 +77,7 @@ const callFunction = async (name: string, subscription: SubscriptionDefinition, 
   const acceptWebSocket = () => {
     throw new Error(`The function "${name}" accepted a WebSocket, but a webhook delivery is no upgrade`)
   }
-  const functionContext: PublicFunctionContext = { name, db: context.db, channels: context.channels, live: context.live, caller: async () => caller, acceptWebSocket, calls: { join: async () => acceptWebSocket(), remove: noCalls, of: noCalls } }
+  const functionContext: PublicFunctionContext = { name, db: context.db, channels: context.channels, live: context.live, ...(context.people && { people: context.people }), caller: async () => caller, acceptWebSocket, calls: { join: async () => acceptWebSocket(), remove: noCalls, of: noCalls } }
   return invokeFunction(name, fn, new Request('http://protobase.internal/', await delivery(event, options, signal)), fn.options.public ? functionContext : { ...functionContext, ...caller })
 }
 
@@ -88,7 +90,7 @@ export const attemptDelivery = async (subscription: SubscriptionDefinition, even
   const { options } = subscription
   try {
     if ('run' in options) {
-      await options.run(event, { db: context.db, attempt: context.attempt, signal })
+      await options.run(event, { db: context.db, attempt: context.attempt, signal, ...(context.people && { people: context.people }) })
       return { ok: true }
     }
     if ('function' in options) return await resultOf(await callFunction(options.function, subscription, event, options, context, signal))

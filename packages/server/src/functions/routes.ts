@@ -1,3 +1,4 @@
+import type { AppPeople } from '../better-auth/organizations/app-people'
 import { Hono, type ErrorHandler } from 'hono'
 import { cors } from 'hono/cors'
 import type { UpgradeWebSocket } from 'hono/ws'
@@ -56,6 +57,7 @@ export type FunctionRoutesInput = {
   spendTicket?: (id: string) => Promise<boolean>
   /** The app's calls, which functions admit members to; without them, `calls.join` rejects. */
   calls?: CallsService
+  people?: AppPeople
   report: (error: unknown) => void
 }
 
@@ -80,7 +82,7 @@ const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerC
  * A function may answer an upgrade with a socket, only once it returned. While it is open, its caller is checked again
  * every minute: a protected function's always, a public one's once `caller()` resolved.
  */
-export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, spendTicket = spentTickets().spend, calls, report, scope }: FunctionRoutesInput) => {
+export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, spendTicket = spentTickets().spend, calls, people, report, scope }: FunctionRoutesInput) => {
   const app = new Hono().basePath(basePath)
   app.onError(onError)
   // An upgrade with a socket ticket comes as the page that asked for it, with the ticket's parameters, only with a fresh
@@ -103,7 +105,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
     return { session, records: records(session), documents: documents(session) }
   }
   const call = (fn: ApiFunction, subject: string, work: () => Promise<Response>) => runCall(fn, subject, wake, work)
-  const contextInput = { db, scope, channels, live, decryptField, personalMailer, ...(calls && { calls }) }
+  const contextInput = { db, scope, channels, live, decryptField, personalMailer, ...(calls && { calls }), ...(people && { people }) }
   // The caller as they would be now: refused, or changed, closes the socket so it reconnects as who they are.
   const recheckCaller = async (name: string, gate: FunctionGate, request: Request, first: Session) => {
     const again = await upgradeAuthenticate(request)

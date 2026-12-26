@@ -64,6 +64,10 @@ export type Deps = {
   functionGates?: Record<string, (session: Session) => boolean>
   /** The resources the pages' `Settings` blocks show: every caller, an admin too, reads and writes only their own records. */
   settingsResources: ReadonlySet<string>
+  /** The app's people while organizations are off. */
+  appPeople?: import('./better-auth/organizations/app-people').AppPeople
+  /** The presence resource restricted to the app's people. */
+  peoplePresence?: string
   /** The names of user ids among an organization's members, for reader fields (`ReaderContext.memberNames`); none without organizations. */
   memberNames?: (organization: TenantValue, ids: readonly string[]) => Promise<Record<string, string>>
   /** Where reveals of sensitive fields are published. */

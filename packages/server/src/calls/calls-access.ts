@@ -55,7 +55,10 @@ export const callsAccess = (service: CallsService | undefined, caller: () => Pro
       if (session.anonymous || session.user.id === anonymousUserId) throw forbidden('call-needs-user', 'Sign in to join a call')
       const { resource, key } = member.record
       const record = service.recordOf(resource, key)
-      const mayRead = () => records.get(resource, key)
+      const mayRead = async () => {
+        if (service.eligible && !(await service.eligible(String(session.user.id)))) throw forbidden('not-in-people-audience', 'Your account cannot join a call')
+        return records.get(resource, key)
+      }
       await mayRead()
       const ring = member.ring && checkRing(member.ring)
       const by = { user: String(session.user.id), ...(ring && { ring }), ...(member.invites === true && { invites: true }), ...(member.name !== undefined && { name: member.name }) }

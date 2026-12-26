@@ -19,9 +19,11 @@ import { createAdmin } from '../src/create-admin'
 import { defineFunction } from '../src/functions/define-function'
 import { honorSocketMessageCaps } from '../src/functions/socket-message-cap'
 import { jobsSchemaSql } from '../src/jobs/jobs-module'
+import { jobsSchema } from '../src/jobs/schema'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
 import { relayClientEvents } from '../src/relay/client-events'
+import { relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
 import { callsSchemaSql, liveAccessSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { subscription, type SubscriptionEvent } from '../src/webhooks/subscription'
 import { npmWs } from './support/npm-ws'
@@ -31,7 +33,7 @@ import { realtimeBinary } from '../../../test-support/realtime-binary'
 // The app's side of the realtime relay against a real relay process and real Postgres: tickets, change notices to a
 // conversation's members, membership that follows the members table, open channels of public records only, and a
 // sign-out closing that session's sockets, and presence the relay reports, kept in the app's own resource, raising its
-// events and published to those who share a conversation, client events the config declares on a channel resource, a
+// events that reach the app's people audience, client events the config declares on a channel resource, a
 // person added to a conversation told alone which one, so their socket joins it, and a conversation's calls published
 // on its channel.
 // The relay is the Protobase Realtime release protobase dev runs (test-support/realtime-binary.ts).
@@ -124,7 +126,7 @@ const relaySocket = async (url: string, ticket: string) => {
   }
   const events = () => frames.filter((frame) => frame[3] === 'client_event').map((frame) => frame[4])
   const notices = () => frames.filter((frame) => frame[3] === 'change').map((frame) => frame[4])
-  const presences = (user: string) => frames.filter((frame) => frame[2] === 'people' && frame[3] === 'presence_changed' && frame[4].user === user).map((frame) => frame[4].status)
+  const presences = (user: string, channel: string) => frames.filter((frame) => frame[2] === channel && frame[3] === 'presence_changed' && frame[4].user === user).map((frame) => frame[4].status)
   return { socket, frames, join, joinWith, send, events, notices, presences, closed: () => closed }
 }
 
@@ -172,7 +174,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
-    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, signInPerMinute: 100 })
+    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, signInPerMinute: 100, people: ['admin', 'user'] })
     await auth.$context
     for (const name of ['alice', 'bob', 'carol', 'dave'] as const) people[name] = String((await createUser(auth, { email: `${name}@example.com`, name, password })).id)
     await pg.exec(jobsSchemaSql())
@@ -261,7 +263,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(await carol.join('conversations/2')).toBe('ok')
     // The answer lists the channels the ticket does, so a client joins them without reading the ticket.
     const answer = await request('/api/relay/ticket', { token: (await signIn('carol@example.com')).token })
-    expect(((await answer.json()) as { channels: string[] }).channels).toEqual(['people', 'conversations/2'])
+    expect(((await answer.json()) as { channels: string[] }).channels).toEqual(['people', 'conversations/2', 'people/chat'])
 
     const [{ id }] = (await sql<{ id: number }>`insert into messages (conversation_id, body) values (1, 'Hi') returning id`.execute(pg.db)).rows as [{ id: number }]
     await drained()
@@ -308,18 +310,38 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await drained()
     await vi.waitFor(() => expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1))
 
-    await sql`delete from conversation_members where conversation_id = 1 and user_id = ${people.carol}`.execute(pg.db)
+    const bob = await connect((await signIn('bob@example.com')).token)
+    expect(await bob.join('conversations/1')).toBe('ok')
+    const removed = await pg.db.transaction().execute(async (trx) => {
+      const { rows } = await sql<{ id: number }>`insert into messages (conversation_id, body) values (1, 'While removing a member') returning id`.execute(trx)
+      await sql`delete from conversation_members where conversation_id = 1 and user_id = ${people.carol}`.execute(trx)
+      return String(rows[0]!.id)
+    })
     await drained()
     await vi.waitFor(() => expect(carol.frames.some((frame) => frame[2] === 'conversations/1' && frame[3] === 'phx_close')).toBe(true))
+    await vi.waitFor(() => expect(bob.notices()).toContainEqual({ kind: 'create', resource: 'messages', key: removed, channel: 'conversations/1' }))
+    expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1)
     await sql`insert into messages (conversation_id, body) values (1, 'After you left')`.execute(pg.db)
     await drained()
-    // Bob hears it; by then the relay would have sent Carol hers too.
-    const bob = await connect((await signIn('bob@example.com')).token)
-    await bob.join('conversations/1')
     await sql`insert into messages (conversation_id, body) values (1, 'Once more')`.execute(pg.db)
     await drained()
-    await vi.waitFor(() => expect(bob.notices()).toHaveLength(1))
+    await vi.waitFor(() => expect(bob.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(3))
     expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1)
+  })
+
+  it('keeps a valid private grant when a removal from the original queue finishes later', async () => {
+    const bob = await connect((await signIn('bob@example.com')).token)
+    const channel = 'conversations/1'
+    expect(await bob.join(channel)).toBe('ok')
+    const payload = { kind: 'update', resource: 'conversations', key: '1', channel }
+    const commands = [
+      { kind: 'remove', channel, users: [people.bob] },
+      { kind: 'publish', id: 'legacy-notice', channel, event: 'change', payload },
+    ]
+    await sql`select ${sql.id(jobsSchema, 'enqueue')}(${relaySendJob}, ${JSON.stringify({ commands })}::jsonb, group_key => ${relaySendGroup})`.execute(pg.db)
+    await drained()
+    await vi.waitFor(() => expect(bob.notices()).toContainEqual(payload))
+    expect(bob.frames.some((frame) => frame[2] === channel && frame[3] === 'phx_close')).toBe(false)
   })
 
   it('tells only the person added to a conversation which one, so their socket joins it and hears its next message', async () => {
@@ -364,12 +386,15 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect((await request('/api/relay/ticket', { token: phone.token })).status).toBeGreaterThanOrEqual(401)
   })
 
-  it('keeps the presence the relay reports, raises the offline event once, and tells only those who share a conversation', async () => {
+  it("keeps the presence the relay reports, raises the offline event once, and tells the app's people", async () => {
     const statusOf = async (user: string) => (await sql<{ status: string; since: Date }>`select status, since from presences where user_id = ${user}`.execute(pg.db)).rows[0]
     const bob = await connect((await signIn('bob@example.com')).token)
     const carol = await connect((await signIn('carol@example.com')).token)
     expect(await bob.join('people')).toBe('ok')
     expect(await carol.join('people')).toBe('ok')
+
+    expect(await bob.join('people/chat')).toBe('ok')
+    expect(await carol.join('people/chat')).toBe('ok')
 
     const alice = await connect((await signIn('alice@example.com')).token)
     await vi.waitFor(async () => expect((await statusOf(people.alice))?.status).toBe('online'), { timeout: 10_000, interval: 200 })
@@ -379,7 +404,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     alice.socket.close()
     await vi.waitFor(async () => expect((await statusOf(people.alice))?.status).toBe('offline'), { timeout: 10_000, interval: 200 })
     await drained()
-    await vi.waitFor(() => expect(bob.presences(people.alice).at(-1)).toBe('offline'))
+    await vi.waitFor(() => expect(bob.presences(people.alice, 'people/chat').at(-1)).toBe('offline'))
     expect(wentOffline.filter((event) => event.data.key === people.alice)).toHaveLength(offlineBefore + 1)
 
     // The relay sends a report again when it hears no answer: the same change changes nothing and raises nothing.
@@ -393,8 +418,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(again.status).toBe(204)
     await drained()
     expect(wentOffline.filter((event) => event.data.key === people.alice)).toHaveLength(offlineBefore + 1)
-    // Carol shares no conversation with Alice: she hears none of her presence.
-    expect(carol.presences(people.alice)).toEqual([])
+    // Carol shares no conversation with Alice, but both accounts belong to the app-wide audience.
+    await vi.waitFor(() => expect(carol.presences(people.alice, 'people/chat').at(-1)).toBe('offline'))
+    expect(carol.presences(people.alice, 'people')).toEqual([])
     expect((await fetch(`${appUrl}/api/relay/presence`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401)
     // A report with another key changes no one's presence.
     const forged = await fetch(`${appUrl}/api/relay/presence`, {

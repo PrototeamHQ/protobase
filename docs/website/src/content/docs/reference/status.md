@@ -20,7 +20,7 @@ export default defineConfig({
 
 Then run `protobase migration`, which records the statuses table, `status.statuses`, in the project's snapshot, and `protobase migrate`, which makes it. `status: { schema: 'presence' }` puts the table in another schema. Its user column points at the auth store's users table, or the one [`users.keyTable`](/reference/auth/#a-view-over-another-systems-users) names, and is `uuid` when auth's users have uuid ids, else `text`. `protobase dev` and `protobase serve` refuse to start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks the table. Once it is written, changing `schema` is refused, since Protobase does not write renames. Without `status` there is none of it: no menu item, no endpoints, no table and no migration, and notifications go out as before.
 
-People see the statuses of those they share an [organization](/reference/auth/#organizations) with, so status needs organizations: an app without them stops at startup, and `protobase migration` says why.
+Status uses the app's own sign-in. With [organizations](/reference/auth/#organizations) on, people see the statuses of those they share an organization with. With organizations off, they see the statuses of the [app's people](/reference/auth/#people-directory), defined by `auth.people` or the pinned organization.
 
 ## Setting a status
 
@@ -38,14 +38,16 @@ Each person has one status, shown in every organization they are in. Only they s
 | --- | --- |
 | `GET /api/status` | the caller's own status, `{ status }`, `null` without one |
 | `PUT /api/status` | sets it from `{ availability, text, clearsAt }`, each required, `text` and `clearsAt` `null` for none and never; answers `{ status }` |
-| `DELETE /api/status` | clears it; answers `204` |
-| `GET /api/status/people` | `{ statuses }`, the statuses of everyone who shares an organization with the caller, their own among them |
+| `DELETE /api/status` | clears the caller's own status even if they can no longer set one; answers `204` |
+| `GET /api/status/people` | the statuses the caller can see, `{ statuses }` with an optional `next` on a page |
 
 A status is `{ userId, availability, text, clearsAt }`, with `availability` one of `automatic`, `busy` and `do_not_disturb`, and `clearsAt` an ISO time or `null`.
 
 ## Who sees it
 
-The members of every organization the person is in see their status. Someone who shares no organization with them gets nothing, as for a person they cannot see: `GET /api/status/people` leaves them out. A visitor, signed in as no one, is refused with a `401`. <gap>`GET /api/status/people` cannot page because paging statuses is not implemented, so it answers every status set by those who share an organization with the caller, which suits a team, not thousands of people.</gap>
+With organizations on, people see the statuses of those they share an organization with. With organizations off, people in the [app's audience](/reference/auth/#people-directory) can see one another's statuses. A caller outside the audience sees an empty list.
+
+Send up to 100 repeated `id` parameters to look up selected users, or use `page=true` to browse pages of up to 50. Pass the returned `next` as `after` to continue. A request without parameters reads every visible status when organizations are on and the first page when they are off.
 
 ## How it clears
 
@@ -57,7 +59,9 @@ A page reads the statuses again every 15 seconds while it is in view, and when i
 
 While someone is on do not disturb, when a [send](/reference/notifications/#sending)'s job runs, the send pushes to none of their devices, through any sender, built-in or the app's own. A send for the inbox still keeps the notification in their history, so the bell shows it and counts it unread. Nothing of that send is pushed later, when do not disturb ends. The others in the same send are pushed as usual. A send to devices, `{ deviceIds }`, holds the devices of someone on do not disturb too. Busy is a mark only, and holds nothing.
 
-Your own server code asks the same question with `onDoNotDisturb(db, statusNames(options), userIds)` from `@protobase/server`, which answers the set of those on do not disturb now, so whatever else alerts people holds it alike.
+People can still see and clear their own saved do-not-disturb status after they leave the audience. It continues to hold back their push notifications until they clear it or it expires.
+
+Your own server code can check stored statuses with `onDoNotDisturb(db, statusNames(options), userIds)` from `@protobase/server`, which answers the set of people whose do-not-disturb status still holds.
 
 ## In the app
 
@@ -71,7 +75,6 @@ A status whose clear time has passed shows nothing, even before the page reads t
 
 ```ts
 const lunch = await client.status.set({ availability: 'busy', text: 'Having lunch', clearsAt: new Date(Date.now() + 3_600_000).toISOString() })
-const everyone = await client.status.people()
 const { statuses } = await client.status.peoplePage({ ids: ['user-id'] })
 await client.status.clear()
 ```

@@ -1083,7 +1083,7 @@
       "additionalProperties": false
     },
     "status": {
-      "description": "People set their own status and see those they share an organization with (see `StatusOptions`); `{}` turns it on, and it needs organizations.",
+      "description": "People set and share their status (see `StatusOptions`). With organizations off, configure `auth.people` or keep a pinned organization.",
       "$ref": "#/definitions/StatusOptions"
     },
     "calls": {
@@ -1800,6 +1800,27 @@
         },
         "trustedOrigins": {
           "description": "Extra origins that may call the auth endpoints, such as the exact host of a dev tunnel. `baseURL` and `origins` are always trusted.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "people": {
+          "description": "The auth roles who may use the app's people directory, presence and calls with organizations off.",
           "anyOf": [
             {
               "type": "array",
@@ -5531,6 +5552,68 @@
           ],
           "additionalProperties": false
         },
+        "accessChanges": {
+          "description": "With a user view, the tables keyed by user id and the columns whose changes may change the user's access.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/definitions/EnvValue"
+                      }
+                    ]
+                  },
+                  "table": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/definitions/EnvValue"
+                      }
+                    ]
+                  },
+                  "columns": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/EnvValue"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "$ref": "#/definitions/EnvValue"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "schema",
+                  "table",
+                  "columns"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
         "guardedSchemas": {
           "description": "Schemas the other system that made the user table keeps its sign-in data in, such as `['auth']` for Supabase Auth's\nidentities, sessions, refresh tokens and two-factor secrets: every table in them, today's or one added later,\ncounts among the store's tables. Name only a schema that holds none of the app's own tables.",
           "anyOf": [
@@ -7417,7 +7500,7 @@
           ]
         },
         "organization": {
-          "description": "`'when-null'`: a record whose field is null reaches every member of its tenant's organization, such as a public\nchannel beside private ones that list their members; an empty list still reaches nobody. Needs a `.tenant` resource\nand organizations.",
+          "description": "`'when-null'`: a record whose field is null reaches every member of its tenant's organization, such as a public\nchannel beside private ones that list their members; an empty list still reaches nobody. With organizations off,\na null field reaches the app's people, or the kept organization's people when it is pinned.",
           "anyOf": [
             {
               "const": "when-null"

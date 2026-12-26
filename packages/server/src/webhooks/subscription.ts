@@ -1,3 +1,4 @@
+import type { AppPeopleDirectory } from '../better-auth/organizations/app-people'
 import type { Db } from '@protobase/query'
 import type { EventActor, EventOperation } from '@protobase/schema'
 import type { Row, TenantValue } from '../types'
@@ -37,6 +38,8 @@ export type RunContext = {
   /** 1 for the first try. */
   attempt: number
   signal: AbortSignal
+  /** The app's people, when it has its own sign-in with organizations off. */
+  people?: AppPeopleDirectory
 }
 
 /** What every subscription may set beside its target. */

@@ -1,3 +1,4 @@
+import { appPeopleDirectory } from '../better-auth/organizations/app-people'
 import type { Db, ScopedDb } from '@protobase/query'
 import { capturedBy, dispatchJobName } from '../changes/capture-sql'
 import { coalesce, type CapturedRow } from '../changes/coalesce'
@@ -130,7 +131,8 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     const id = tableId(subscription)
     const started = performance.now()
     const allowPrivateAddresses = id === undefined || Boolean(table?.allowPrivateAddresses)
-    const result = await attemptDelivery(subscription, event, { db, functions, records, documents, channels, live, attempt: tried, signal, allowPrivateAddresses })
+    const people = await appPeopleDirectory(deps.appPeople)
+    const result = await attemptDelivery(subscription, event, { db, functions, records, documents, channels, live, attempt: tried, signal, allowPrivateAddresses, ...(people && { people }) })
     if (id !== undefined) await table!.subscriptions.record(db, id, event, tried, result, performance.now() - started)
     return result
   }

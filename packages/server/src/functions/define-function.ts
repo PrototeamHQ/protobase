@@ -1,3 +1,4 @@
+import type { AppPeopleDirectory } from '../better-auth/organizations/app-people'
 import type { FunctionDocuments } from '../documents/function-documents'
 import type { ScopedDb } from '@protobase/query'
 import type { Capability } from '@protobase/schema'
@@ -41,6 +42,8 @@ export type PublicFunctionContext = {
   calls: CallsAccess
   /** Tells a person's open pages to read again once their access changed: `live.refresh({ user })`, see `LiveRefresh`. */
   live: LiveRefresh
+  /** The app's people, when it has its own sign-in with organizations off. */
+  people?: AppPeopleDirectory
 }
 
 /** Who called a function, and the app's resources as them. */
