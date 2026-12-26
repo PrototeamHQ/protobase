@@ -1,9 +1,8 @@
 import { Hono } from 'hono'
 import { notFound } from '../problem'
 import type { AdminEnv } from '../types'
-import type { ResolveOptions } from '@protobase/schema'
 import type { ApiFunction } from './define-function'
-import { functionGate, requireCaller } from './function-gate'
+import { functionGate, requireCaller, type FunctionAccess } from './function-gate'
 import { readJson } from './read-json'
 import { socketParams } from './socket-params'
 import { sealSocketTicket } from './socket-ticket'
@@ -17,7 +16,7 @@ const bodyOf = async (request: Request): Promise<unknown> => ((await request.clo
  * Only a caller the function's own gate lets call it gets one, as its socket would refuse any other, and only with
  * params its query schema takes (`socketParams`); the ticket is no use for anything else. No cache may keep it.
  */
-export const socketTicketRoutes = (functions: Readonly<Record<string, ApiFunction>>, access: ResolveOptions, secret: string) => {
+export const socketTicketRoutes = (functions: Readonly<Record<string, ApiFunction>>, access: FunctionAccess, secret: string) => {
   const app = new Hono<AdminEnv>()
   app.post('/:name', async (c) => {
     const name = c.req.param('name')

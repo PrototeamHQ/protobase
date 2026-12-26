@@ -8,7 +8,7 @@ import { withDevUrl } from '../config/tool-url'
 import { loadNearestEnvFile } from '../dev/env'
 import { openAppDatabase } from '../project/pg-db'
 
-const loadToolConfig = async (projectDir: string) => {
+export const loadToolConfig = async (projectDir: string) => {
   loadNearestEnvFile(projectDir)
   return withDevUrl(await loadSourceConfig(projectDir, { command: 'tool' }), projectDir)
 }

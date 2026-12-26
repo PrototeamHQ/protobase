@@ -1,5 +1,6 @@
 import type { ResolveOptions } from '@protobase/schema'
-import { parseCapability } from '@protobase/schema/internal'
+import { actionCapabilityResource } from '../check-action-capabilities'
+import type { Registry } from '../registry'
 import { forbidden } from '../problem'
 import { requireStrongSignIn, strongSignInDefaultMinutes } from '../strong-sign-in'
 import type { Session } from '../types'
@@ -7,6 +8,8 @@ import type { FunctionOptions } from './define-function'
 
 /** Whether a caller may call a function; a public one asks nobody. */
 export type FunctionGate = (session: Session) => boolean
+
+export type FunctionAccess = ResolveOptions & { findResource?: Registry['find'] }
 
 const open: FunctionGate = () => true
 
@@ -21,16 +24,19 @@ const holdsOf = (name: string, access: ResolveOptions) => {
  * `capability`. Without either, an app with roles lets in only callers holding `*`, unless `defaultAccess` is `allow`;
  * an app without roles lets in every signed-in caller.
  */
-export const functionGate = (name: string, options: FunctionOptions, access: ResolveOptions): FunctionGate => {
-  if (options.public) return open
+export const functionGate = (name: string, options: FunctionOptions, access: FunctionAccess): FunctionGate => {
+  if (options.public) {
+    if ('capability' in options) throw new Error(`The function "${name}" has a capability and is public: give one`)
+    return open
+  }
   const { roles, capability } = options
-  if (roles && capability) throw new Error(`The function "${name}" has both roles and a capability: give one`)
+  if (roles && capability !== undefined) throw new Error(`The function "${name}" has both roles and a capability: give one`)
   if (roles) return (session) => roles.some((role) => session.user.roles.includes(role))
-  if (capability) {
+  if (capability !== undefined) {
     if (!access.roles) throw new Error(`The function "${name}" needs the capability "${capability}", but the app defines no roles`)
-    parseCapability(capability)
+    const model = actionCapabilityResource(capability, `function "${name}"`, access.findResource)
     const holds = holdsOf(name, access)
-    return (session) => holds(session.user, capability)
+    return (session) => holds(session.user, capability, model)
   }
   if (!access.roles || access.defaultAccess === 'allow') return open
   const holds = holdsOf(name, access)

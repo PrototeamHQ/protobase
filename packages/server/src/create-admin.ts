@@ -139,6 +139,7 @@ import type { SubscriptionDefinition } from './webhooks/subscription'
 import { visitorsBrowse, withAnonymous } from './anonymous'
 import { checkBottomBars, checkShell } from './check-shell'
 import { checkOwnerFields } from './check-owners'
+import { checkActionCapabilities } from './check-action-capabilities'
 import { checkRoleLimits } from './check-roles'
 import { checkBuckets } from './check-buckets'
 import { checkParents, parentWarnings } from './check-parents'
@@ -414,6 +415,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkLookups(registry)
   checkViews(registry, viewModels, pageModels.map((entry) => entry.name))
   checkRoleLimits(registry, options.roles?.limits ?? [])
+  checkActionCapabilities(registry, options.roles?.definitions)
   checkBuckets(registry, options.roles?.definitions)
   checkOwnerFields(registry, authenticate.userIdType, auth)
   const mcpAuthenticate = mcpAuthenticator(authenticate, auth?.mcp, options.mcp)
@@ -505,6 +507,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const model = withAi ? aiModel(options.assistant, globalThis.process?.env ?? {}) : undefined
   const fill = withAiFields ? fillJob(() => deps) : undefined
   const accessOptions = { ...(options.roles && { roles: options.roles }), ...(options.defaultAccess && { defaultAccess: options.defaultAccess }) }
+  const functionAccess = { ...accessOptions, findResource: registry.find }
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp, (line) => console.log(line))
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its
@@ -538,7 +541,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(auth?.organizations && { memberNames: betterAuthMemberNames(auth) }),
     report: options.onUnhandledError ?? ((error: unknown) => console.error(error)),
     accessOptions,
-    functionGates: Object.fromEntries(Object.entries(apiFunctions).map(([name, fn]) => [name, shownGate(functionGate(name, fn.options, accessOptions), fn.options)])),
+    functionGates: Object.fromEntries(Object.entries(apiFunctions).map(([name, fn]) => [name, shownGate(functionGate(name, fn.options, functionAccess), fn.options)])),
     settingsResources: settingsResources([...pageModels, accountModel]),
     rowPermissions: (resource: string) => (typeof options.rowPermissions === 'object' ? !options.rowPermissions.except.includes(resource) : options.rowPermissions !== false),
     ...(assistant && { assistant: assistant.kind === 'external' ? assistant.url : `${systemPath}/assistant` }),
@@ -680,11 +683,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const channels = channelSender(registry, hubs.records.broadcasts)
   // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
   const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
-  const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }), ...(appPeople && { people: appPeople }) }
+  const functionInput = { functions: apiFunctions, access: functionAccess, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }), ...(appPeople && { people: appPeople }) }
   const ownCalls = functionCalls(functionInput)
   app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret, spendTicket: async (id: string) => (await deps.limiter.take(`socket-ticket|${id}`, { window: socketTicketUseSeconds, max: 1 })) === 0 }), report }))
   // Tickets that open a function's socket as the page that asked, for a sandboxed frame that holds no credential
-  if (secret) app.route(socketTicketsPath(systemPath), guarded((routes) => void routes.route('/', socketTicketRoutes(apiFunctions, deps.accessOptions, secret))))
+  if (secret) app.route(socketTicketsPath(systemPath), guarded((routes) => void routes.route('/', socketTicketRoutes(apiFunctions, functionAccess, secret))))
   // Channels named by records, with presence and broadcasts, for whoever may read the record, a visitor too.
   if (upgradeWebSocket) {
     const visitors = (caller: Authenticator) => withAnonymous(caller, options.roles)

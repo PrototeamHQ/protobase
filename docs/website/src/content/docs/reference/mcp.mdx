@@ -35,7 +35,7 @@ Give the client the endpoint's address. It finds the app's sign-in from there, o
 
 ### Using a CLI token
 
-When `auth.mcp` is on, a script can send `Authorization: Bearer <token>` to the MCP endpoint using the output of [`protobase token <email>`](/reference/cli/#token). The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
 
 ## The app's icon
 
