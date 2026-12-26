@@ -1,7 +1,9 @@
 import { APIError, createAuthEndpoint, sessionMiddleware } from 'better-auth/api'
 import { sql } from 'kysely'
 import { acrossOrganizations } from '../../organization-scope/sign-in-organization'
+import { mayBeId } from '../store/store-reads'
 import { storeSqlOf } from '../store/store-sql'
+import { peopleNameMatches, peoplePageQuery, peoplePageSize } from './people-page'
 import { findMember, type AuthContext } from './store'
 
 type UserRow = { id: string; name?: string | null; image?: string | null }
@@ -20,7 +22,7 @@ export const peopleOf = (users: readonly UserRow[]): Person[] =>
  * `{ people: Person[] }`, to show authors and offer mentions. The organization comes from the session alone, never
  * from the request, and someone who is not a member of it, a global role included, is refused.
  */
-export const peopleEndpoint = createAuthEndpoint('/organization/people', { method: 'GET', use: [sessionMiddleware] }, async (ctx) => {
+export const peopleEndpoint = createAuthEndpoint('/organization/people', { method: 'GET', query: peoplePageQuery, use: [sessionMiddleware] }, async (ctx) => {
   const { adapter } = ctx.context
   const { user, session } = ctx.context.session
   const organizationId = (session as { activeOrganizationId?: string | null }).activeOrganizationId
@@ -29,7 +31,20 @@ export const peopleEndpoint = createAuthEndpoint('/organization/people', { metho
   const store = storeSqlOf(ctx.context as unknown as AuthContext)
   const users = store.table('user')
   const m = store.table('member').columns
-  const { rows } = await acrossOrganizations("users are read with their membership of the session's organization, which the SQL names itself", () => sql<UserRow>`select u.id, u.${users.columns.name} as name, u.${users.columns.image} as image
-    from ${users} u where exists (select from ${store.table('member')} m where m.${m.user_id} = u.id and m.${m.organization_id} = ${organizationId})`.execute(store.db))
-  return ctx.json({ people: peopleOf(rows) })
+  const { page, q, ids, after } = ctx.query
+  const paged = page !== undefined || q !== undefined || ids !== undefined || after !== undefined
+  const keys = ids?.filter((id) => mayBeId(ctx.context.options, id))
+  const headers = { 'Cache-Control': 'no-store' }
+  if (keys?.length === 0 || (after !== undefined && !mayBeId(ctx.context.options, after))) return ctx.json({ people: [] }, { headers })
+  const name = sql`u.${users.columns.name}`
+  const narrow = sql`${keys === undefined ? sql`` : sql`and u.id = any(${keys})`}
+    ${after === undefined ? sql`` : sql`and u.id > ${after}`}
+    ${peopleNameMatches(name, q ?? '')}`
+  const pageSql = paged ? sql`and ${name} <> '' ${narrow} order by u.id limit ${keys?.length ?? peoplePageSize + 1}` : sql``
+  const { rows } = await acrossOrganizations("users are read with their membership of the session's organization, which the SQL names itself", () => sql<UserRow>`select u.id, ${name} as name, u.${users.columns.image} as image
+    from ${users} u where exists (select from ${store.table('member')} m where m.${m.user_id} = u.id and m.${m.organization_id} = ${organizationId})${pageSql}`.execute(store.db))
+  if (paged && ids === undefined && rows.length > peoplePageSize) {
+    return ctx.json({ people: peopleOf(rows.slice(0, peoplePageSize)), next: rows[peoplePageSize - 1]!.id }, { headers })
+  }
+  return ctx.json({ people: peopleOf(rows) }, { headers })
 })

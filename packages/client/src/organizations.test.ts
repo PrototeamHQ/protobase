@@ -80,6 +80,16 @@ describe('the organizations client', () => {
     expect(calls[0]!.query).toContain('organizationId=1')
   })
 
+  it('reads a directory page, with a name search and the continuation', async () => {
+    const found = { people: [{ id: '2', name: 'Jan Smit' }], next: '2' }
+    const { calls, session } = setup(() => json(found))
+    expect(await session.organizations.peoplePage({ q: 'jan', after: '1' })).toEqual(found)
+    expect(calls[0]).toMatchObject({ path: '/organization/people', method: 'GET' })
+    expect(Object.fromEntries(new URLSearchParams(calls[0]!.query))).toEqual({ page: 'true', q: 'jan', after: '1' })
+    await session.organizations.peoplePage({ ids: ['1', '2'] })
+    expect(Object.fromEntries(new URLSearchParams(calls[1]!.query))).toEqual({ page: 'true', ids: '["1","2"]' })
+  })
+
   it('gives the link back with an invitation only when the server sends one', async () => {
     const raw = { id: 'i1', email: 'jan@ledger.example', role: 'member', appRoles: ['accountant'], status: 'pending', expiresAt: '2026-10-17T00:00:00Z' }
     const withLink = setup(() => json({ ...raw, link: 'http://localhost/-/invitation?token=t' }))

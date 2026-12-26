@@ -120,6 +120,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
     expect((await statusesOf('alice')).map((status) => status.text)).toEqual(['On vacation 🌴'])
   })
 
+  it('limits status reads to the requested people and still checks their memberships', async () => {
+    await setStatus('alice', { availability: 'busy', text: 'Reading', clearsAt: null })
+    await setStatus('carol', { availability: 'busy', text: 'Writing', clearsAt: null })
+    const params = new URLSearchParams([['id', people.alice.id], ['id', people.carol.id]])
+    const page = await request(`/api/status/people?${params}`, as('bob'))
+    expect(page.status).toBe(200)
+    expect(await page.json()).toEqual({ statuses: [{ userId: people.alice.id, availability: 'busy', text: 'Reading', clearsAt: null }] })
+    const after = await request(`/api/status/people?${new URLSearchParams({ after: people.alice.id })}`, as('bob'))
+    expect(await after.json()).toEqual({ statuses: [] })
+  })
+
   it('sets only the status of the person signed in, whatever person the request names', async () => {
     const naming = await setStatus('alice', { availability: 'do_not_disturb', text: null, clearsAt: null, userId: people.bob.id })
     expect(naming.status).toBe(400)

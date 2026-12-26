@@ -167,6 +167,7 @@ import { createLimiter } from './limits/limiter'
 import { createSingleUse } from './limits/single-use'
 import { currentSecret } from './better-auth/current-secret'
 import { withoutAppPlugins } from './better-auth/store/store-db'
+import { mayBeId } from './better-auth/store/store-reads'
 import { createFormsRuntime } from './forms/runtime'
 import { createFilesRuntime } from './files/runtime'
 import { fieldDecrypter } from './encryption/decrypt-field'
@@ -477,7 +478,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // of their rows, while organizations are off after being on too, as with them on.
   const scope = appScope({ organizations: Boolean(auth?.organizations), names: auth?.names, ...(auth && { pinned: auth.pinnedOrganization }) })
   const organizationScope = async () => (await scope()).tables
-  const statusTables = status && auth && { statuses: statusNames(status), members: auth.names.table('member') }
+  const statusTables = status && auth && { statuses: statusNames(status), members: auth.names.table('member'), acceptsId: (id: string) => mayBeId(auth.options, id) }
   const pushKey = webPushKey(senders)
   const locale = localeSetting(options.locale)
   configureTemplates({ ...(locale && { locale }) })
