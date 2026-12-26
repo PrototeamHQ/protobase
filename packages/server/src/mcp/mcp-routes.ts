@@ -1,5 +1,8 @@
 import type { Env, Hono } from 'hono'
 import { cors } from 'hono/cors'
+import type { AdminAuth } from '../better-auth/create-auth'
+
+const open = cors({ origin: '*', exposeHeaders: ['www-authenticate', 'mcp-session-id'] })
 
 export type McpRoutesInput = {
   path: string
@@ -11,7 +14,7 @@ export type McpRoutesInput = {
  * A preflight gets back the headers it asks for, such as `authorization`, `dpop` and `mcp-protocol-version`.
  */
 export const mcpRoutes = <E extends Env>(app: Hono<E>, { path, handler }: McpRoutesInput) => {
-  app.use(path, cors({ origin: '*', exposeHeaders: ['www-authenticate', 'mcp-session-id'] }))
+  app.use(path, open)
   app.all(path, (c) => handler(c.req.raw))
 }
 
@@ -23,4 +26,17 @@ export const mcpRoutes = <E extends Env>(app: Hono<E>, { path, handler }: McpRou
 export const closedMcpRoutes = <E extends Env>(app: Hono<E>, path: string) => {
   app.all(path, (c) => c.text('404 Not Found', 404))
   app.all(`${path}/*`, (c) => c.text('404 Not Found', 404))
+}
+
+/** Dispatch by the full address before choosing the verifier, even when two hosts share a path. */
+export const configuredMcpRoutes = <E extends Env>(app: Hono<E>, mcp: NonNullable<AdminAuth['mcp']>, build: (resource: string) => McpRoutesInput['handler']) => {
+  if (mcp.resources.length === 1) return mcpRoutes(app, { path: mcp.path, handler: build(mcp.resource) })
+  const handlers = new Map(mcp.resources.map((resource) => [resource, build(resource)]))
+  // Match literal URL paths here. A path supplied as a router pattern could introduce parameters.
+  app.use('*', async (c, next) => {
+    const url = new URL(c.req.url)
+    const resource = mcp.endpoint(url)
+    if (!resource) return mcp.paths.includes(url.pathname) ? c.notFound() : next()
+    return open(c, async () => { c.res = await handlers.get(resource)!(c.req.raw) })
+  })
 }

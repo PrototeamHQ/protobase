@@ -11,6 +11,7 @@ import { fakeAdapter } from './testing/fake-adapter'
 const issuer = 'https://admin.example.com'
 const resource = `${issuer}/api/mcp`
 
+const alternate = 'https://tools.example.com/mcp'
 const appKeys = await generateKeyPair('EdDSA')
 const appJwk = { ...(await exportJWK(appKeys.publicKey)), alg: 'EdDSA', kid: 'app' }
 const otherKeys = await generateKeyPair('EdDSA')
@@ -28,7 +29,7 @@ const storeDatabase = recordedDb((statement) => {
 const authOver = (adapter: unknown) =>
   ({
     issuer,
-    mcp: { resource },
+    mcp: { resource, resources: [resource, alternate] },
     options: { database: { db: storeDatabase.db, type: 'postgres' } },
     api: { getJwks: async () => ({ keys: [appJwk] }) },
     pinnedOrganization: async () => undefined,
@@ -43,7 +44,7 @@ const grants = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent()], 
 const authenticator = betterAuthAuthenticator({ auth: authOver(grants.adapter) })
 const mcp = authenticator.forAudience(resource)
 
-type TokenInput = { aud?: string; typ?: string; cnf?: { jkt: string }; key?: CryptoKey; client?: string; claims?: Record<string, unknown>; exp?: string | number }
+type TokenInput = { aud?: string | string[]; typ?: string; cnf?: { jkt: string }; key?: CryptoKey; client?: string; claims?: Record<string, unknown>; exp?: string | number }
 const token = ({ aud = resource, typ = 'at+jwt', cnf, key = appKeys.privateKey, client = 'assistant', claims = {}, exp = '5m' }: TokenInput = {}) =>
   new SignJWT({ role: 'sales', client_id: client, azp: client, scope: 'mcp offline_access', ...(cnf && { cnf }), ...claims })
     .setProtectedHeader({ alg: 'EdDSA', kid: 'app', typ })
@@ -75,6 +76,15 @@ describe('tokens for another audience', () => {
     const mcpToken = await token()
     expect(await mcp(request(`Bearer ${mcpToken}`))).toEqual({ user: { id: 'ana', roles: ['sales'] }, client: { id: 'assistant', scopes: ['mcp', 'offline_access'] } })
     await refused(authenticator, request(`Bearer ${mcpToken}`))
+  })
+
+  it('accepts a single OAuth audience at its own address only', async () => {
+    const other = authenticator.forAudience(alternate)
+    const bearer = `Bearer ${await token({ aud: alternate })}`
+    expect(await other(request(bearer))).toMatchObject({ client: { id: 'assistant' } })
+    await refused(mcp, request(bearer))
+    await refused(other, request(`Bearer ${await token()}`))
+    await refused(other, request(`Bearer ${await token({ aud: [resource, alternate] })}`))
   })
 
   it("refuse browser tokens, another audience's, a token that is not an access token, and another key's", async () => {

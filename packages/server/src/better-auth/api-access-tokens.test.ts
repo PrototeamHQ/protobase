@@ -24,7 +24,7 @@ const tables = () => ({
 })
 
 const authOver = (adapter: unknown, oauthApi?: { resource: string }) =>
-  ({ issuer, mcp: { resource: mcpResource }, oauthApi, api: { getJwks: async () => ({ keys: [appJwk] }) }, $context: Promise.resolve({ adapter }) }) as unknown as AdminAuth
+  ({ issuer, mcp: { resource: mcpResource, resources: [mcpResource] }, oauthApi, api: { getJwks: async () => ({ keys: [appJwk] }) }, $context: Promise.resolve({ adapter }) }) as unknown as AdminAuth
 
 const withApi = betterAuthAuthenticator({ auth: authOver(fakeAdapter(tables()).adapter, { resource: apiResource }), organizations: true })
 

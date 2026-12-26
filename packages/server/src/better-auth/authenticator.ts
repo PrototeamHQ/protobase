@@ -95,7 +95,7 @@ export const betterAuthTokens = (options: Pick<BetterAuthAuthenticatorOptions, '
  * a token works until it expires. With organizations and `auth`, the session's `memberships` reads the person's
  * organizations from the store when a list across them asks (`sessionMemberships`). With `apps`, the tokens of those apps are admitted too, with the roles each gives
  * its users here. With `auth.personalAccessTokens`, a bearer token with its prefix is a personal access token, looked up
- * in the store (`personalAccessTokenSessions`), here and for every audience, where it is the client with that audience's scope.
+ * in the store (`personalAccessTokenSessions`), here and on the primary MCP endpoint. Additional MCP addresses take only their own OAuth tokens.
  * With `auth.oauthApi`, an OAuth access token (`typ: at+jwt`) is verified for the API's resource as `forAudience` verifies
  * one, as a bearer token only: the session keeps its `client`, and a token for another audience, such as MCP's, is refused.
  */
@@ -115,7 +115,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   // The app's claims as a session, for its own tokens and those of another audience alike; with `auth`, also whether
   // the token still stands, as `standing` reads it from the store.
   type Standing = (context: AuthContext, payload: JWTPayload, session: Session, request: Request) => Promise<{ signIn?: Session['signIn']; organizationRole?: OrganizationRole }>
-  const sessionOf = (verifyOptions: Partial<JwtOptions>, standing: Standing): Authenticator => {
+  const sessionOf = (verifyOptions: Partial<JwtOptions>, standing: Standing, allowPersonal = true): Authenticator => {
     const sessions = jwtSessions({
       ...tokens,
       rolesClaim: 'role',
@@ -124,7 +124,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       ...verifyOptions,
     })
     const verify: Authenticator = async (request) => {
-      const token = personal && personalAccessTokenOf(request, personal.prefix)
+      const token = personal && allowPersonal ? personalAccessTokenOf(request, personal.prefix) : undefined
       if (personal && token !== undefined) {
         const { session, id, expiresAt } = await personal.sessionOf(token)
         // At the MCP endpoint, the token is the client, with the endpoint's scope: it can do what its user can.
@@ -204,7 +204,8 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   const api = auth?.oauthApi && sessionOf({ audience: auth.oauthApi.resource, typ: accessTokenType, oauthClient: true }, grantStanding)
   return Object.assign(withTrustedApps(api ? withAccessTokens(own, api) : own, issuer, options.apps ?? []), {
     forAudience: (audience: string) => {
-      const oauth = sessionOf({ audience, typ: accessTokenType, dpop: { url: audience, replayStore: (dpopReplayStore ??= replays()) }, oauthClient: true }, grantStanding)
+      const additional = auth?.mcp && audience !== auth.mcp.resource && auth.mcp.resources.includes(audience)
+      const oauth = sessionOf({ audience, typ: accessTokenType, dpop: { url: audience, replayStore: (dpopReplayStore ??= replays()) }, oauthClient: true }, grantStanding, !additional)
       return audience === auth?.mcp?.resource ? withAccessTokens(hostMcp, oauth, { dpop: true }) : oauth
     },
   })
