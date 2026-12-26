@@ -17,6 +17,15 @@ describe('bundleModule', () => {
 })
 
 describe('bundledConfig', () => {
+  it('refuses a config function whose settings are invalid only when it serves', async () => {
+    const bundle = bundleModule(module(({ command }: { command: string }) => command === 'build' ? {} : { jobz: {}, locale: 'xx' }), 'bundle.js')
+    await expect(bundledConfig(bundle, 'build', '/srv/app')).resolves.toBeDefined()
+    await expect(bundledConfig(bundle, 'serve', '/srv/app')).rejects.toThrow(
+      'Invalid config settings:\n  protobase.config.ts · jobz: Unknown option. Did you mean "jobs"?\n' +
+      '  protobase.config.ts · locale: Choose "en" or "nl".',
+    )
+  })
+
   it('reads the config again with the environment where it serves, and fills in the defaults', async () => {
     process.env.PROTOBASE_BUNDLE_TEST = 'nl'
     process.env.PROTOBASE_URL = 'https://shop.example.com'

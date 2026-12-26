@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import Ajv from 'ajv'
 import { describe, expect, it } from 'vitest'
-import { configSchemaText, schemaFile } from './config-schema'
+import { configSchemaText, runtimeSchemaFile, runtimeSchemaText, schemaFile } from './config-schema'
 
 const root = path.join(import.meta.dirname, '..', '..')
 const published = readFileSync(schemaFile, 'utf8')
@@ -11,6 +11,10 @@ const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(
 describe('the JSON Schema of protobase.config.json', () => {
   it('is the one ProtobaseConfig makes now: bun run config:schema writes it again', () => {
     expect(published).toBe(configSchemaText())
+  }, 60_000)
+
+  it('keeps the runtime schema in sync with all settings and code values in ProtobaseConfig', () => {
+    expect(readFileSync(runtimeSchemaFile, 'utf8')).toBe(runtimeSchemaText())
   }, 60_000)
 
   it("takes the ERP's config as JSON, with its $env values", () => {
@@ -25,9 +29,15 @@ describe('the JSON Schema of protobase.config.json', () => {
     expect(validate({ files: { providers: { archive: { kind: 'ftp' } } } })).toBe(false)
   })
 
-  it('takes an $env value wherever a value goes', () => {
+  it('takes $env for settings that read text or lists', () => {
     expect(validate({ secret: { $env: 'PROTOBASE_SECRET' }, jobs: { nightly: { schedule: { $env: 'NIGHTLY', default: '0 2 * * *' } } } })).toBe(true)
+    expect(validate({ previousSecrets: { $env: 'OLD_SECRETS', split: ',' } })).toBe(true)
     expect(validate({ secret: { $env: 'PROTOBASE_SECRET', fallback: 'x' } })).toBe(false)
+  })
+
+  it('takes a number for numeric settings', () => {
+    expect(validate({ jobs: { nightly: { maxAttempts: 5 } } })).toBe(true)
+    expect(validate({ jobs: { nightly: { maxAttempts: { $env: 'ATTEMPTS' } } } })).toBe(false)
   })
 
   it('takes a boolean key only as true or false, not as an $env value that reads as text', () => {

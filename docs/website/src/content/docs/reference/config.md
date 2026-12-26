@@ -32,6 +32,12 @@ Each key is described with its type and default in the option pages:
 | [Jobs and events options](/reference/config/jobs-and-events/) | `jobs`, `events`, `history`, `webhooks`, `workflows`, `notifications`, `status`, `unsubscribe`, `mailFeedback` |
 | [Files options](/reference/config/files/) | `files` |
 
+## Checking the config
+
+Run `protobase doctor --without-database` from the app's folder to check its settings without connecting to a database. Doctor reports problems together. Each error names the setting and explains what it accepts. For a misspelling, Doctor suggests a nearby name when one exists. Fix the reported values and remove or rename unknown settings, then run Doctor again.
+
+`protobase dev`, `protobase build`, `protobase migrate` and `protobase serve` check the settings they load even when the project has never run a TypeScript check. A config function is checked after it returns, using the command and environment where it runs. Existing deploy bundles with valid settings can be used as they are. If a bundle contains a wrong setting, fix it in the source config and rebuild the bundle.
+
 ## Config types
 
 `defineConfig` from `@protobase/config` types every key and returns its argument as it is, so the editor completes and checks the config without anything running. The package exports the types too: `ProtobaseConfig` is the object, and `AuthConfig` and `FilesConfig` are its `auth` and `files`.
@@ -56,7 +62,7 @@ export default defineConfig(({ command, env }) => ({
 
 | | |
 | --- | --- |
-| `command` | `dev`, `build` (also `protobase ios` and `protobase android`, which build the app's files as a deploy bundle), `serve` (also `protobase worker` and the serve runtime's `create-admin` and `token`), or `tool` for commands such as `migration`, `users` and `doctor` |
+| `command` | `dev`, `build` (also `protobase ios` and `protobase android`, which build the app's files as a deploy bundle), `serve` (also `protobase worker` and the serve runtime's `create-admin` and `token`), or `tool` for commands such as `migration`, `migrate`, `users` and `doctor` |
 | `env` | `process.env`, with the project's `.env` loaded |
 | `root` | the project's folder |
 
@@ -86,7 +92,9 @@ export default defineConfig(({ env }) => ({
 }))
 ```
 
-A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or empty, and `"split": ","` for a list of its non-empty parts, each trimmed. A value whose variable is unset and has no default is left out, as if the key were not written (an item of a list stays, as `undefined`). An `$env` value is always text, the variable's or the `default` as written: `"30"` is not the number 30, and `"false"` is not `false`, so a key that takes a number or a boolean takes it written in the config, or from a TypeScript config that converts it. A TypeScript config may write `$env` values too, but its types do not know them; `env` is the typed way.
+A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or empty, and `"split": ","` for a list of its non-empty parts, each trimmed. An unset variable without a default leaves an optional setting out. An item in a list keeps its place as `undefined`. A variable supplies text, or a list of text with `split`. The default is used as written and must match the setting's type. A TypeScript config can use `$env` values too. Read `env` directly to keep TypeScript's type checks.
+
+For a setting that takes a number, write the number in JSON. To read it from the environment, convert it in `protobase.config.ts`, for example with `Number(env.INVITATION_DAYS)`.
 
 The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONNECTIONS`; neither is a key of the config.
 
@@ -105,7 +113,7 @@ The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONN
 }
 ```
 
-JSON cannot branch on the command or compute a value; a config that needs to is written in TypeScript. `$schema` points the editor at the file's JSON Schema, which `@protobase/config` ships as `schema.json`, made from the same types as a TypeScript config: it completes and checks every key and value as it is typed, and takes an `$env` value wherever text, a number or a list goes, but not for a boolean or an object, which `$env` text cannot be. Protobase itself leaves `$schema` out. Where a key holds the settings of a library underneath, such as `auth.socialProviders`, the schema takes any object, and the app checks it when it starts.
+JSON cannot branch on the command or compute a value; a config that needs to is written in TypeScript. `$schema` points the editor at the file's JSON Schema, which `@protobase/config` ships as `schema.json`, made from the same types as a TypeScript config. It completes and checks every key and value as it is typed, and offers `$env` where a setting takes text or a list. Protobase itself leaves `$schema` out. Where a key holds the settings of a library underneath, such as `auth.socialProviders`, the schema takes any object, and the app checks it when it starts.
 
 ## One config per project
 

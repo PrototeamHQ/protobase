@@ -28,10 +28,10 @@ describe('reading a config', () => {
 
   it('reads a TypeScript config, with the values it imports and the environment it branches on', async () => {
     await write({
-      'protobase.config.ts': "import { roles } from './roles'\nexport default ({ env }: { env: Record<string, string | undefined> }) => ({ auth: { baseURL: env.URL ?? 'http://x', roles } })\n",
+      'protobase.config.ts': "import { roles } from './roles'\nexport default ({ env }: { env: Record<string, string | undefined> }) => ({ url: env.URL ?? 'http://x', auth: { roles } })\n",
       'roles.ts': "export const roles = ['admin', 'sales']\n",
     })
-    expect(await readConfigFile(path.join(dir, 'protobase.config.ts'), configEnv({ URL: 'https://shop.example.com' }), importModules)).toEqual({ auth: { baseURL: 'https://shop.example.com', roles: ['admin', 'sales'] } })
+    expect(await readConfigFile(path.join(dir, 'protobase.config.ts'), configEnv({ URL: 'https://shop.example.com' }), importModules)).toEqual({ url: 'https://shop.example.com', auth: { roles: ['admin', 'sales'] } })
   })
 
   it('refuses a config that loads a part of itself later', async () => {
@@ -42,7 +42,7 @@ describe('reading a config', () => {
   it('loads the config of a project whose tsconfig.json extends the .protobase/tsconfig.json no command has written yet', async () => {
     await write({
       'tsconfig.json': JSON.stringify({ extends: './.protobase/tsconfig.json', compilerOptions: { strict: true } }),
-      'protobase.config.ts': "import { roles } from './roles'\nexport default { auth: { baseURL: 'http://x', roles } }\n",
+      'protobase.config.ts': "import { roles } from './roles'\nexport default { url: 'http://x', auth: { roles } }\n",
       'roles.ts': "export const roles = ['admin']\n",
     })
     const config = await loadSourceConfig(dir, { command: 'tool' })
@@ -51,12 +51,32 @@ describe('reading a config', () => {
   })
 
   it('reads a JSON config, with the values it takes from the environment', async () => {
-    await write({ 'protobase.config.json': JSON.stringify({ auth: { baseURL: { $env: 'URL', default: 'http://localhost:5173' }, secret: { $env: 'SECRET' }, trustedOrigins: { $env: 'ORIGINS', split: ',' } } }) })
+    await write({ 'protobase.config.json': JSON.stringify({ url: { $env: 'URL', default: 'http://localhost:5173' }, secret: { $env: 'SECRET' }, auth: { trustedOrigins: { $env: 'ORIGINS', split: ',' } } }) })
     const file = path.join(dir, 'protobase.config.json')
     expect(await readConfigFile(file, configEnv({ SECRET: 's', ORIGINS: 'https://a.example,https://b.example' }), importModules)).toEqual({
-      auth: { baseURL: 'http://localhost:5173', secret: 's', trustedOrigins: ['https://a.example', 'https://b.example'] },
+      url: 'http://localhost:5173', secret: 's', auth: { trustedOrigins: ['https://a.example', 'https://b.example'] },
     })
-    expect(await readConfigFile(file, configEnv(), importModules)).toEqual({ auth: { baseURL: 'http://localhost:5173' } })
+    expect(await readConfigFile(file, configEnv(), importModules)).toEqual({ url: 'http://localhost:5173', auth: {} })
+  })
+
+  it('refuses each invalid source config before any extension can override it', async () => {
+    await write({
+      'protobase.config.ts': 'export default async () => ({ timezone: "UTC", auth: { organizations: "yes" } })',
+      'extension/protobase.config.json': '{"timezone":"Unknown/Zone"}',
+    })
+    const extension = path.join(dir, 'extension')
+    await expect(loadSourceConfig(dir, {
+      command: 'build', extensions: [{ dir: extension, config: path.join(extension, 'protobase.config.json') }],
+    })).rejects.toThrow(
+      'Invalid config settings:\n  extension/protobase.config.json · timezone: Choose a time zone such as "UTC" or "Europe/Amsterdam".\n' +
+      '  protobase.config.ts · auth.organizations: Expected an object. For example, write { enabled: true }.',
+    )
+  })
+
+  it.each(['null', '[]', '"settings"'])('refuses a JSON config whose root is %s', async (input) => {
+    await write({ 'protobase.config.json': input })
+    await expect(readConfigFile(path.join(dir, 'protobase.config.json'), { ...configEnv(), root: dir }, importModules))
+      .rejects.toThrow('protobase.config.json: Expected an object.')
   })
 
   it('leaves out the $schema an editor checks a JSON config with', async () => {

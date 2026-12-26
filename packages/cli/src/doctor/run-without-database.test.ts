@@ -29,6 +29,35 @@ describe('doctor without a database', () => {
     edit.snapshot = (snapshot) => snapshot
   })
 
+  it.each([false, true])('checks settings of a deliberately empty app (invalid settings: %s)', async (invalid) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-empty-'))
+    try {
+      const configDir = path.join(projectDir, 'config')
+      await mkdir(configDir)
+      await Promise.all([
+        writeFile(path.join(configDir, 'index.ts'), 'export {}\n'),
+        writeFile(path.join(projectDir, 'protobase.config.json'), JSON.stringify({
+          resources: 'none',
+          auth: false,
+          authenticate: { jwksUrl: 'https://auth.example.invalid/keys', issuer: 'https://auth.example.invalid' },
+          ...(invalid && { jobz: {}, apiKeys: 'maybe' }),
+        })),
+      ])
+      if (invalid) {
+        await expect(doctor(projectDir)).rejects.toThrow(
+          'Invalid config settings:\n  protobase.config.json · jobz: Unknown option. Did you mean "jobs"?\n' +
+          '  protobase.config.json · apiKeys: Expected false or an object.',
+        )
+      } else {
+        const { errors, text } = await doctor(projectDir)
+        expect(errors).toBe(0)
+        expect(text).toContain("Checked 0 resources, and the server's build of the app, without a database: 0 errors, 0 warnings.")
+      }
+    } finally {
+      await rm(projectDir, { recursive: true, force: true })
+    }
+  })
+
   it('passes an example from its config and migrations alone, and lists the checks it skipped', async () => {
     const { errors, skipped, text } = await doctor(appDir('real-estate'))
     expect(errors).toBe(0)

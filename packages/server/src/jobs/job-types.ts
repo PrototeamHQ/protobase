@@ -63,7 +63,10 @@ export type JobOptions<Payload> = {
    * run per time, however many workers run. A run missed while no worker ran happens once, as soon as one does.
    */
   schedule?: string
-  /** The time zone `schedule` is read in, such as `Europe/Amsterdam`. Default `UTC`. */
+  /**
+   * The time zone `schedule` is read in, such as `Europe/Amsterdam`. Default `UTC`.
+   * @configFormat time-zone
+   */
   timezone?: string
   /** The roles it reads records as through `documents`, such as `['accountant']`. Default none. */
   roles?: string[]

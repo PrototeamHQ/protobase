@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { ConfigEnv, ConfigInput } from '@protobase/config'
+import type { ConfigEnv } from '@protobase/config'
 import { calledConfig } from './called-config'
 import { lazyImports, type Node } from './lazy-imports'
 
@@ -24,7 +24,7 @@ export const configFileOf = (dir: string) => {
 const parser = async () => import('rolldown/utils')
 
 // A TypeScript config's default export, refused when its source loads any part of itself later with `import()`.
-const typescriptInput = async (file: string, importModules: ImportModules, text?: string): Promise<ConfigInput> => {
+const typescriptInput = async (file: string, importModules: ImportModules, text?: string): Promise<unknown> => {
   const { parseSync } = await parser()
   const parsed = parseSync(file, text ?? await readFile(file, 'utf8'))
   if (parsed.errors.length > 0) throw new Error(`${file}: ${parsed.errors[0]!.message}`)
@@ -34,17 +34,11 @@ const typescriptInput = async (file: string, importModules: ImportModules, text?
   }
   const [module] = await importModules([file])
   if (module!.default === undefined) throw new Error(`${file} has no default export: export default defineConfig({ ... })`)
-  return module!.default as ConfigInput
-}
-
-// A JSON config's object, without the `$schema` an editor checks it with.
-const jsonInput = async (file: string) => {
-  const { $schema: _, ...config } = JSON.parse(await readFile(file, 'utf8')) as ConfigInput & { $schema?: string }
-  return config as ConfigInput
+  return module!.default
 }
 
 /** The config of a config file: a JSON object, or a TypeScript module's default export, called with `configEnv`. */
 export const readConfigFile = async (file: string, configEnv: ConfigEnv, importModules: ImportModules, text?: string) => {
-  const input = file.endsWith('.json') ? await jsonInput(file) : await typescriptInput(file, importModules, text)
-  return calledConfig(input, configEnv, path.basename(file))
+  const input: unknown = file.endsWith('.json') ? JSON.parse(await readFile(file, 'utf8')) : await typescriptInput(file, importModules, text)
+  return calledConfig(input, configEnv, path.relative(configEnv.root, file))
 }

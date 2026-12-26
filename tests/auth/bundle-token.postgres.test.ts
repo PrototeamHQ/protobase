@@ -1,11 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { AuthConfig } from '@protobase/config'
 import { decodeJwt } from 'jose'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bin, run, runFile } from '../../packages/cli/tests/support/auth-project'
 import { serveRuntime } from '../../packages/cli/tests/support/serve-runtime'
 import { authSchemaMigration } from '../../packages/server/src/better-auth/auth-schema'
-import { buildAppAuth, type AuthSettings } from '../../packages/server/src/better-auth/auth-settings'
+import { buildAppAuth } from '../../packages/server/src/better-auth/auth-settings'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { issueToken } from '../../packages/server/src/better-auth/tokens'
 import { createUser, setUserBanned } from '../../packages/server/src/better-auth/users'
@@ -36,15 +37,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
     await mkdir(join(project, 'workflows/plugins'), { recursive: true })
     await writeFile(join(project, 'workflows/plugins/example.ts'), `export default ${JSON.stringify(plugin)}\n`)
     const settings = {
-      baseURL: origin,
-      secret,
       mailer: false,
       mcp: true,
       encryptOAuthTokens: true,
       roles: ['admin', 'sales'],
       tables: { user: { name: 'app_users', columns: { email_verified: 'address_confirmed' } } },
       connections: { 'example:account': { clientId: 'example-client', clientSecret: 'example-client-secret' } },
-    } satisfies AuthSettings
+    } satisfies AuthConfig
     await writeFile(join(project, 'protobase.config.ts'), `
       export default ({ command }) => {
         if (command === 'serve') console.log('Loading app config')
@@ -55,7 +54,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
     const built = await run([bin, 'build', '--bun', '--out', bundle], project, env)
     expect(built.status, built.stderr).toBe(0)
 
-    const auth = await buildAppAuth(settings, {
+    const auth = await buildAppAuth({ ...settings, baseURL: origin, secret }, {
       db: database.db,
       workflowConnections: { declared: [{ plugin: plugin.name, name: 'account', declaration: account }], allowPrivateAddresses: false },
     })
