@@ -2,6 +2,7 @@ import pg from 'pg'
 import type { AdminAuth } from '@protobase/server'
 import { projectAuth } from '../config/build-project'
 import type { MergedConfig } from '../config/merge-config'
+import { projectWorkflows } from '../config/project-parts'
 import { openAppDatabase } from '../project/pg-db'
 
 export type LoadUserCommandConfig = () => Promise<MergedConfig>
@@ -13,7 +14,8 @@ export const withUserCommandAuth = async <T>(loadConfig: LoadUserCommandConfig, 
   if (!process.env.DATABASE_URL) throw new Error('No database: set DATABASE_URL')
   const database = openAppDatabase(pg, process.env.DATABASE_URL)
   try {
-    return await run((await projectAuth(config, database))!)
+    const workflows = await projectWorkflows(config)
+    return await run((await projectAuth(config, database, workflows))!)
   } finally {
     await database.db.destroy()
   }

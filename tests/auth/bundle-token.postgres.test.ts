@@ -1,17 +1,29 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { decodeJwt } from 'jose'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bin, run, runFile } from '../../packages/cli/tests/support/auth-project'
 import { serveRuntime } from '../../packages/cli/tests/support/serve-runtime'
 import { authSchemaMigration } from '../../packages/server/src/better-auth/auth-schema'
 import { buildAppAuth, type AuthSettings } from '../../packages/server/src/better-auth/auth-settings'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
+import { issueToken } from '../../packages/server/src/better-auth/tokens'
 import { createUser, setUserBanned } from '../../packages/server/src/better-auth/users'
 import { createAdmin } from '../../packages/server/src/create-admin'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 import { email, origin, readRole, rpcResult, secret } from './host-token-support'
+
+const account = {
+  label: 'Workflow account',
+  scopes: ['openid'],
+  oauth: {
+    authorization_url: 'https://identity.example.com/authorize',
+    token_url: 'https://identity.example.com/token',
+    user_info_url: 'https://identity.example.com/userinfo',
+  },
+}
+const plugin = { name: 'example', label: 'Example', connections: { account } }
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token from a built bundle', () => {
   it('uses the app’s user store and issues a bearer token accepted by the API and MCP', { timeout: 120_000 }, async () => {
@@ -21,20 +33,34 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
     const project = join(dir, 'source')
     const bundle = join(dir, 'bundle')
     await mkdir(join(project, 'functions'), { recursive: true })
-    const settings = { baseURL: origin, secret, mailer: false, mcp: true, roles: ['admin', 'sales'], tables: { user: { name: 'app_users', columns: { email_verified: 'address_confirmed' } } } } satisfies AuthSettings
+    await mkdir(join(project, 'workflows/plugins'), { recursive: true })
+    await writeFile(join(project, 'workflows/plugins/example.ts'), `export default ${JSON.stringify(plugin)}\n`)
+    const settings = {
+      baseURL: origin,
+      secret,
+      mailer: false,
+      mcp: true,
+      encryptOAuthTokens: true,
+      roles: ['admin', 'sales'],
+      tables: { user: { name: 'app_users', columns: { email_verified: 'address_confirmed' } } },
+      connections: { 'example:account': { clientId: 'example-client', clientSecret: 'example-client-secret' } },
+    } satisfies AuthSettings
     await writeFile(join(project, 'protobase.config.ts'), `
       export default ({ command }) => {
         if (command === 'serve') console.log('Loading app config')
-        return ${JSON.stringify({ url: origin, secret, auth: settings })}
+        return ${JSON.stringify({ url: origin, secret, auth: settings, workflows: {} })}
       }`)
     await writeFile(join(project, 'functions/unused.ts'), 'throw new Error("Unrelated API function loaded"); export default () => null\n')
     const env = { DATABASE_URL: database.url }
     const built = await run([bin, 'build', '--bun', '--out', bundle], project, env)
     expect(built.status, built.stderr).toBe(0)
 
-    const auth = await buildAppAuth(settings, { db: database.db })
+    const auth = await buildAppAuth(settings, {
+      db: database.db,
+      workflowConnections: { declared: [{ plugin: plugin.name, name: 'account', declaration: account }], allowPrivateAddresses: false },
+    })
     await database.exec((await authSchemaMigration(auth))!)
-    await createUser(auth, { email: 'root@example.com' })
+    const root = await createUser(auth, { email: 'root@example.com' })
     await createUser(auth, { email, role: 'sales' })
     const setVerified = (verified: boolean) => database.db.updateTable('auth.app_users').set({ address_confirmed: verified }).where('email', '=', email).execute()
 
@@ -50,6 +76,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
     expect(issued.stderr.includes(token)).toBe(false)
     const { iat, exp } = decodeJwt(token)
     expect(exp! - iat!).toBe(300)
+    const source = await run([bin, 'token', email, '--verified-only'], project, env)
+    expect(source.status, source.stderr).toBe(0)
+    expect(/^[\w-]+\.[\w-]+\.[\w-]+\n$/.test(source.stdout)).toBe(true)
 
     const app = createAdmin({ auth, authenticate: betterAuthAuthenticator({ auth }), db: database.db, resources: [], options: { mcp: { tools: [readRole] } } })
     const api = `${origin}/api/openapi.json`
@@ -77,5 +106,16 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
     await setUserBanned(auth, { email, banned: true })
     expectRefusal(await issue(email), `${email} is banned`)
     expectRefusal(await issue('missing@example.com'), 'No user with email missing@example.com')
+
+    // Change the verified address after the initial lookup, before issuance reads the claims.
+    const { adapter } = await auth.$context
+    const findOne = adapter.findOne.bind(adapter)
+    const lookup = vi.spyOn(adapter, 'findOne').mockImplementationOnce(async (query) => {
+      const found = await findOne(query)
+      await database.db.updateTable('auth.app_users').set({ email: 'new@example.com' }).where('id', '=', root.id).execute()
+      return found
+    })
+    onTestFinished(() => { lookup.mockRestore() })
+    await expect(issueToken(auth, { email: root.email, verifiedOnly: true })).rejects.toThrow(`No user with email ${root.email}`)
   })
 })
