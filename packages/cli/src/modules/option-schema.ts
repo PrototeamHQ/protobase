@@ -1,8 +1,9 @@
 import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js'
+import { suggestOption } from '../config/option-suggestion'
 
 const pathParts = (pointer: string) => pointer.split('/').slice(1).map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))
 
-const unknownKey = (error: ErrorObject) => [...pathParts(error.instancePath), String(error.params.additionalProperty ?? error.params.unevaluatedProperty)].join('.')
+const unknownKey = (error: ErrorObject) => String(error.params.additionalProperty ?? error.params.unevaluatedProperty)
 
 const within = (value: string, parent: string) => value === parent || value.startsWith(`${parent}/`)
 
@@ -23,7 +24,7 @@ export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknow
   // Without a matching alternative the validator can name the union but cannot attribute individual keys.
   const unions = errors.filter(({ keyword }) => keyword === 'anyOf' || keyword === 'oneOf')
   const keys = new Set<string>()
-  const known = new Map<string, readonly string[]>()
+  const suggestions = new Map<string, string>()
   const unmatched = new Set<string>()
   for (const error of errors) {
     const { keyword, schemaPath, instancePath } = error
@@ -34,9 +35,11 @@ export const unknownOptionKeys = (schema: Record<string, unknown>, input: unknow
     if (union) unmatched.add(union.instancePath)
     else {
       const key = unknownKey(error)
-      keys.add(key)
-      known.set(key, Object.keys(error.parentSchema?.properties ?? {}))
+      const path = [...pathParts(instancePath), key].join('.')
+      keys.add(path)
+      const suggestion = suggestOption(key, Object.keys(error.parentSchema?.properties ?? {}))
+      if (suggestion) suggestions.set(path, suggestion)
     }
   }
-  return { keys: [...keys], unmatched: [...unmatched].map(pathParts), known }
+  return { keys: [...keys], unmatched: [...unmatched].map(pathParts), suggestions }
 }

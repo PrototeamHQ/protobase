@@ -61,7 +61,7 @@ describe('reading a config', () => {
 
   it('refuses each invalid source config before any extension can override it', async () => {
     await write({
-      'protobase.config.ts': 'export default async () => ({ timezone: "UTC", auth: { organizations: true } })',
+      'protobase.config.ts': 'export default async () => ({ timezone: "UTC", auth: { organizations: "yes" } })',
       'extension/protobase.config.json': '{"timezone":"Unknown/Zone"}',
     })
     const extension = path.join(dir, 'extension')

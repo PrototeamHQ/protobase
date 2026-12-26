@@ -77,12 +77,29 @@ describe('runtime config settings', () => {
     expect(runtimeOptions({
       locale: { $env: 'DUMMY', spllt: ',' },
       secret: { $env: 7 },
-      userTables: { $env: 'UNSET' },
-    }, { DUMMY: 'private value' }).issues).toEqual([
+      userTables: { $env: 'TABLES' },
+    }, { DUMMY: 'private value', TABLES: 'true' }).issues).toEqual([
       { path: 'locale.spllt', message: 'Unknown option. Did you mean "split"?' },
       { path: 'locale', message: 'Choose "en" or "nl".' },
       { path: 'secret.$env', message: 'Expected text.' },
       { path: 'userTables', message: 'Expected true or false.' },
     ])
+  })
+
+  it('keeps typed defaults, organization shorthand and unset environment references in lists', () => {
+    expect(runtimeOptions({
+      auth: { $env: 'UNSET', default: { organizations: true } },
+      userTables: { $env: 'UNSET', default: true },
+      previousSecrets: [{ $env: 'UNSET' }, 'last-secret'],
+      apiKeys: { $env: 'UNSET', default: false },
+    }, {})).toEqual({
+      value: {
+        auth: { organizations: { enabled: true } },
+        userTables: true,
+        previousSecrets: [undefined, 'last-secret'],
+        apiKeys: false,
+      },
+      issues: [],
+    })
   })
 })

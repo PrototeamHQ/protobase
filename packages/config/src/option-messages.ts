@@ -1,5 +1,3 @@
-import { closest, distance } from 'fastest-levenshtein'
-
 export const optionValues = (values: readonly unknown[]) => `Choose ${values.map((value) => JSON.stringify(value)).join(' or ')}.`
 
 export const optionType = (type: string) => {
@@ -16,8 +14,7 @@ export const optionType = (type: string) => {
 
 export const expectedOption = (choices: readonly string[]) => `Expected ${[...new Set(choices)].join(' or ')}.`
 
-export const unknownOption = (key: string, known: readonly string[], owner: string) => {
-  const near = known.length ? closest(key, known) : undefined
-  const help = near && distance(key, near) <= 2 ? `Did you mean "${near}"?` : `Remove it or use an option declared by ${owner}.`
+export const unknownOption = (owner: string, suggestion?: string) => {
+  const help = suggestion ? `Did you mean "${suggestion}"?` : `Remove it or use an option declared by ${owner}.`
   return `Unknown option. ${help}`
 }

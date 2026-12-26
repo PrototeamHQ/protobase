@@ -1,4 +1,7 @@
 import { expectedOption, optionType, optionValues, unknownOption } from '@protobase/config/internal'
+import { envValue } from './env-values'
+import { suggestOption } from './option-suggestion'
+import { currentOrganizations } from './organizations-shape'
 import schema from './runtime-schema.json' with { type: 'json' }
 
 type RuntimeSchema = {
@@ -33,14 +36,6 @@ const hasKind = (rule: RuntimeSchema, value: unknown) =>
   (!rule.type || rule.type === kind(value)) && (rule.type !== 'number' || Number.isFinite(value))
 
 const literals = (rule: RuntimeSchema) => rule.enum ?? (Object.hasOwn(rule, 'const') ? [rule.const] : [])
-const readsEnv = (rule: RuntimeSchema): boolean => {
-  if (rule.anyOf) return rule.anyOf.some(readsEnv)
-  if (rule.$ref) return false
-  const allowed = literals(rule)
-  if (allowed.length) return allowed.some((value) => typeof value !== 'boolean')
-  return rule.type !== 'boolean' && rule.type !== 'object' && rule.type !== 'function'
-}
-
 const choices = (rule: RuntimeSchema) => literals(rule).map((value) => JSON.stringify(value))
 const expected = (rules: RuntimeSchema[]) => {
   const allowed = rules.flatMap(literals)
@@ -65,23 +60,18 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
   const issues: ConfigIssue[] = []
   const ancestors = new Set<object>()
 
-  const visit = (rule: RuntimeSchema, value: unknown, path: string, problems: ConfigIssue[], optional = false, readEnv = true): unknown => {
+  const visit = (rule: RuntimeSchema, value: unknown, path: string, problems: ConfigIssue[], optional: boolean | 'environment' = false, readEnv = true): unknown => {
     const report = (message: string) => problems.push({ path, message })
     if (readEnv && path && plainObject(value) && Object.hasOwn(value, '$env')) {
-      if (!readsEnv(rule)) {
-        const shape = definition(rule)
-        report(expected(shape.anyOf?.map(definition) ?? [shape]))
-        return value
-      }
       const { $env, split, default: fallback } = record(definitions.EnvValue!, value, path, problems, false)
       if (typeof $env !== 'string' || (split !== undefined && typeof split !== 'string')) return
-      const text = Object.hasOwn(env, $env) ? env[$env]?.trim() : undefined
-      const resolved = text ? (split === undefined ? text : text.split(split).map((part) => part.trim()).filter(Boolean)) : fallback
-      return visit(rule, resolved, path, problems, optional, false)
+      const resolved = envValue({ $env, split, default: fallback }, env)
+      return visit(rule, resolved, path, problems, optional !== false, false)
     }
+    if (path === 'auth.organizations') value = currentOrganizations(value)
     rule = definition(rule)
-    if (optional && value === undefined) return
-    if (rule.anyOf) return union(rule.anyOf.map(definition), value, path, problems)
+    if (optional === true && value === undefined) return
+    if (rule.anyOf) return union(rule.anyOf.map(definition), value, path, problems, readEnv)
     if (!hasKind(rule, value) || (literals(rule).length && !literals(rule).includes(value))) {
       report(expected([rule]))
       return value
@@ -105,30 +95,30 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
     }
     ancestors.add(value)
     const result = Array.isArray(value)
-      ? list(rule.items!, value, path, problems)
-      : record(rule, value, path, problems)
+      ? list(rule.items!, value, path, problems, readEnv)
+      : record(rule, value, path, problems, readEnv)
     ancestors.delete(value)
     return result
   }
 
-  const list = (items: NonNullable<RuntimeSchema['items']>, value: unknown[], path: string, problems: ConfigIssue[]) => {
+  const list = (items: NonNullable<RuntimeSchema['items']>, value: unknown[], path: string, problems: ConfigIssue[], readEnv: boolean) => {
     if (Array.isArray(items) && value.length !== items.length) {
       problems.push({ path, message: `Expected a list of ${items.length} items.` })
     }
     return Array.from(value, (item, i) => {
       const rule = Array.isArray(items) ? items[i] : items
-      return rule ? visit(rule, item, `${path}[${i}]`, problems) : item
+      return rule ? visit(rule, item, `${path}[${i}]`, problems, 'environment', readEnv) : item
     })
   }
 
-  const record = (rule: RuntimeSchema, value: Record<string, unknown>, path: string, problems: ConfigIssue[], readEnv = true) => {
+  const record = (rule: RuntimeSchema, value: Record<string, unknown>, path: string, problems: ConfigIssue[], readEnv: boolean) => {
     const properties = rule.properties ?? {}
     const entries: [string, unknown][] = []
     for (const [key, item] of Object.entries(value)) {
       const at = childPath(path, key)
       const child = Object.hasOwn(properties, key) ? properties[key] : rule.additionalProperties
       if (child === false) {
-        problems.push({ path: at, message: unknownOption(key, Object.keys(properties), 'Protobase') })
+        problems.push({ path: at, message: unknownOption('Protobase', suggestOption(key, Object.keys(properties))) })
       } else {
         const checked = typeof child === 'object' ? visit(child, item, at, problems, !rule.required?.includes(key), readEnv) : item
         if (checked !== undefined) entries.push([key, checked])
@@ -144,7 +134,7 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
     return Object.fromEntries(entries)
   }
 
-  const union = (rules: RuntimeSchema[], value: unknown, path: string, problems: ConfigIssue[]) => {
+  const union = (rules: RuntimeSchema[], value: unknown, path: string, problems: ConfigIssue[], readEnv: boolean) => {
     let candidates = rules.filter((rule) => hasKind(rule, value) && (!literals(rule).length || literals(rule).includes(value)))
     if (!candidates.length) {
       problems.push({ path, message: expected(rules) })
@@ -166,7 +156,7 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
     let best: { value: unknown; found: ConfigIssue[] } | undefined
     for (const rule of candidates) {
       const found: ConfigIssue[] = []
-      const checked = visit(rule, value, path, found, false, false)
+      const checked = visit(rule, value, path, found, false, readEnv)
       if (!found.length) return checked
       if (!best || found.length < best.found.length) best = { value: checked, found }
     }

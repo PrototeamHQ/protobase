@@ -65,13 +65,13 @@ export const strictOptionSchema = (schema: Record<string, unknown>, module: stri
   return mapped
 }
 
-export const describeModuleOptions = (schema: Record<string, unknown>, unknownKeys: readonly string[], issues: readonly SchemaIssue[], unmatched: readonly (readonly string[])[] = [], known: ReadonlyMap<string, readonly string[]> = new Map()): ModuleOptionIssue[] => {
+export const describeModuleOptions = (schema: Record<string, unknown>, unknownKeys: readonly string[], issues: readonly SchemaIssue[], unmatched: readonly (readonly string[])[] = [], suggestions?: ReadonlyMap<string, string>): ModuleOptionIssue[] => {
   const unknown = new Set([
     ...issues.flatMap(({ path, keys }) => (keys ?? []).map((key) => optionName([...path, key]))),
     ...unknownKeys,
   ])
   const rejected = [...unknown].map((option) => ({
-    option, message: unknownOption(option.split('.').at(-1)!, known.get(option) ?? [], 'the module'),
+    option, message: unknownOption('the module', suggestions?.get(option)),
   }))
   for (const { code, expected, message, path, values, keys, errors } of issues) {
     if (keys) continue

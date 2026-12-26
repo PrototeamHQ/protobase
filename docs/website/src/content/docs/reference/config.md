@@ -92,7 +92,7 @@ export default defineConfig(({ env }) => ({
 }))
 ```
 
-A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or empty, and `"split": ","` for a list of its non-empty parts, each trimmed. An unset variable without a default leaves an optional setting out. A required setting or a list item still needs a value of the allowed type. A variable supplies text, or a list of text with `split`. Write numbers and booleans directly or convert them in a TypeScript config. A TypeScript config can use `$env` values too. Read `env` directly to keep TypeScript's type checks.
+A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or empty, and `"split": ","` for a list of its non-empty parts, each trimmed. An unset variable without a default leaves an optional setting out. An item in a list keeps its place as `undefined`. A variable supplies text, or a list of text with `split`. A default uses the value as written, so a numeric default stays a number. For numbers and booleans from variables, convert them in a TypeScript config. A TypeScript config can use `$env` values too. Read `env` directly to keep TypeScript's type checks.
 
 The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONNECTIONS`; neither is a key of the config.
 
