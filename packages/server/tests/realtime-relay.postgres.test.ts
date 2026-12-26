@@ -308,17 +308,22 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await drained()
     await vi.waitFor(() => expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1))
 
-    await sql`delete from conversation_members where conversation_id = 1 and user_id = ${people.carol}`.execute(pg.db)
+    const bob = await connect((await signIn('bob@example.com')).token)
+    expect(await bob.join('conversations/1')).toBe('ok')
+    const removed = await pg.db.transaction().execute(async (trx) => {
+      const { rows } = await sql<{ id: number }>`insert into messages (conversation_id, body) values (1, 'While removing a member') returning id`.execute(trx)
+      await sql`delete from conversation_members where conversation_id = 1 and user_id = ${people.carol}`.execute(trx)
+      return String(rows[0]!.id)
+    })
     await drained()
     await vi.waitFor(() => expect(carol.frames.some((frame) => frame[2] === 'conversations/1' && frame[3] === 'phx_close')).toBe(true))
+    await vi.waitFor(() => expect(bob.notices()).toContainEqual({ kind: 'create', resource: 'messages', key: removed, channel: 'conversations/1' }))
+    expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1)
     await sql`insert into messages (conversation_id, body) values (1, 'After you left')`.execute(pg.db)
     await drained()
-    // Bob hears it; by then the relay would have sent Carol hers too.
-    const bob = await connect((await signIn('bob@example.com')).token)
-    await bob.join('conversations/1')
     await sql`insert into messages (conversation_id, body) values (1, 'Once more')`.execute(pg.db)
     await drained()
-    await vi.waitFor(() => expect(bob.notices()).toHaveLength(1))
+    await vi.waitFor(() => expect(bob.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(3))
     expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1)
   })
 

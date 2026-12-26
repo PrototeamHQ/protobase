@@ -10,7 +10,7 @@ import type { Deps } from '../deps'
 import { runningJobs } from '../jobs/current'
 import { channelAccess } from '../realtime/channel-access'
 import { callsCommands } from './calls-commands'
-import { changeCommands, joinedEvent, openChannels, organizationsNoticed } from './change-commands'
+import { changeCommands, changeEvent, joinedEvent, openChannels, organizationsNoticed } from './change-commands'
 import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
 import { coMembers } from './members-sql'
 import { organizationAudience, presenceOrganizations } from './organization-audience'
@@ -73,6 +73,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, batch))
     if (await audience?.available(trx) && audience) {
       const pending: RelayCommand[] = []
+      const notices: RelayCommand[] = []
       const flush = async (commands: readonly RelayCommand[]) => {
         if (commands.length === 0) return
         const channels = await audience.scopedChannels(trx, commands.filter(({ kind }) => kind !== 'remove').map(({ channel }) => channel))
@@ -90,9 +91,14 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
           await flush(pending.splice(0))
           await jobs.queue(db, commands)
         })
-        pending.push(...changeCommands(models, [change], open, undefined, undefined, moved))
+        for (const command of changeCommands(models, [change], open, undefined, undefined, moved)) {
+          if (command.kind === 'publish' && command.event === changeEvent) notices.push(command)
+          else pending.push(command)
+        }
       }
+      // Apply membership changes in their original order before anyone hears this batch's record notices.
       await flush(pending)
+      await flush(notices)
       await jobs.queue(trx, presenceCommands(models, batch, await audience.presence(trx, presencePeople(models, batch))))
       return
     }

@@ -28,7 +28,7 @@ export const clearPeoplePresence = async (tx: Db, presence: PresenceModel, move:
   const [user, status, at] = [userColumn, statusColumn, timeColumn].map((field) => sql.id(field))
   const table = sql.raw(tableSql(presence.model))
   const { rows } = await sql<{ user: string; at: Date }>`update ${table} as kept set ${status} = 'offline',
-    ${at} = greatest(clock_timestamp(), kept.${at} + interval '1 millisecond')
+    ${at} = kept.${at} + interval '1 microsecond'
     from jsonb_populate_recordset(null::${table}, ${JSON.stringify(before)}::jsonb) as observed
     where kept.${user} = observed.${user} and kept.${at} = observed.${at} and kept.${status} <> 'offline'
     returning kept.${user}::text as "user", kept.${at} as at`.execute(tx)

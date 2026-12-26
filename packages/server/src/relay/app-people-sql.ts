@@ -15,7 +15,7 @@ export type AppPeopleTables = {
   pin?: { id: string; members: string; organization: string; user: string }
 }
 
-export const appPeopleVersion = 3
+export const appPeopleVersion = 4
 
 const changeFunction = `${relaySchema}.app_people_updated`
 const changed = `${changeFunction}()`

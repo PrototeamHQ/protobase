@@ -131,6 +131,28 @@ describe('relayJobs', () => {
     expect(peopleSends).toHaveBeenLastCalledWith(db, [{ payload: { commands: [remove] }, options: { group: 'relay' } }])
   })
 
+  it('reconciles stored grants from the original queue while delivering its removals and notices', async () => {
+    const client = fakeClient()
+    const relay = relayJobs({
+      client, report: vi.fn(), requestBytes,
+      sessionEnd: async () => undefined, moves: async () => [], departures: async () => [], settle: async () => {},
+      people: { moves: async () => undefined, presence: async () => [] },
+    })
+    const [send, , , , peopleSend] = relay.jobs
+    const enqueue = vi.spyOn(peopleSend!, 'enqueueMany').mockResolvedValue([])
+    const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['u3'] }
+    const publish = { kind: 'publish' as const, id: 'notice', channel: 'rooms/1', event: 'change', payload: {} }
+    const commands = [
+      { kind: 'add' as const, channel: 'rooms/1', users: ['u1'] },
+      remove,
+      { kind: 'add' as const, channel: 'rooms/2', users: ['u1', 'u2'] },
+      publish,
+    ]
+    await send!.options.run({ commands } as never, { db, job: { id: 'previous-send' } } as never)
+    expect(client.send.mock.calls).toEqual([[remove], [publish]])
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(db, [{ payload: { people: ['u1', 'u2'] }, options: { group: 'relay' } }])
+  })
+
   it("queues the moves of an organization's members an earlier trigger queued after the sends queued before, and no job without any", async () => {
     const add = { kind: 'add' as const, channel: 'channels/1', users: ['ann'] }
     const moves = vi.fn(async (_db: unknown, pairs: readonly unknown[]) => (pairs.length > 0 ? [add] : []))

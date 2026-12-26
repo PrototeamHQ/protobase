@@ -1,6 +1,7 @@
 import { defineJob } from '../jobs/define-job'
 import type { Db } from '@protobase/query'
 import { commandBatches, droppedError } from './command-batches'
+import { usersInGroups } from './command-users'
 import { organizationMembersJob, relaySendGroup, relaySendJob } from './organization-members-sql'
 import type { MemberPair } from './organization-moves'
 import { RelayRefusal, type RelayClient, type RelayCommand } from './relay-commands'
@@ -87,7 +88,18 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     run: async (payload, { db, job }): Promise<void> => {
       const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
-      for (const command of commands) await sendCommand(command)
+      const reconcile = new Set<string>()
+      for (const command of commands) {
+        if (peopleSend && command.kind === 'add') {
+          for (const user of command.users) reconcile.add(user)
+        } else {
+          await sendCommand(command)
+        }
+      }
+      if (peopleSend && reconcile.size) {
+        // An add carried over from the original queue may name someone who has since lost access.
+        await peopleSend.enqueueMany(db, usersInGroups([...reconcile]).map((people) => ({ payload: { people }, options: { group: relaySendGroup } })))
+      }
       await settle(db, read)
     },
   })

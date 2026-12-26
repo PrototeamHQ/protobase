@@ -5,6 +5,7 @@ import { resolveNames } from '../../packages/server/src/better-auth/names/resolv
 import { activeAccountIds, appPeople } from '../../packages/server/src/better-auth/organizations/app-people'
 import { keptNames, pinnedOrganization } from '../../packages/server/src/better-auth/organizations/kept-organizations'
 import { clearPeoplePresence, observePeoplePresence } from '../../packages/server/src/relay/app-presence'
+import { presenceUpsert } from '../../packages/server/src/relay/presence-sql'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Postgres', () => {
@@ -89,5 +90,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('people audience in Pos
     expect(events).toMatchObject([{ channel: 'people/app', payload: { user: 'left', status: 'offline' } }])
     const { rows } = await sql`select user_id, status from presences order by user_id`.execute(database.db)
     expect(rows).toEqual([{ user_id: 'left', status: 'offline' }, { user_id: 'returned', status: 'online' }])
+
+    const at = Date.parse('2020-01-01T00:00:00.000Z')
+    const statusOfLeft = async () => (await sql<{ status: string }>`select status from presences where user_id = 'left'`.execute(database.db)).rows[0]?.status
+    await presenceUpsert(presence, [{ user: 'left', status: 'online', at }]).execute(database.db)
+    expect(await statusOfLeft()).toBe('offline')
+    await presenceUpsert(presence, [{ user: 'left', status: 'online', at: at + 1 }]).execute(database.db)
+    expect(await statusOfLeft()).toBe('online')
   })
 })
