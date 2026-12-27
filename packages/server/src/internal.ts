@@ -59,3 +59,4 @@ export { schemaModules, latestModules, targetIds, type ModuleTargets, type Modul
 export { moduleDifference, retiredDifference } from './schema-modules/module-difference'
 export { noInput, type ModuleInput, type ModuleModel, type SchemaModule } from './schema-modules/schema-module'
 export { liveTokenKey } from './live/token/live-key'
+export { workspaceMcpTools, type McpWorkspace, type WorkspaceConnection, type WorkspaceTarget } from './mcp/workspace-tools'

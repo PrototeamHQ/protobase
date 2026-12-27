@@ -86,6 +86,16 @@
     "cannotAsk": "This client cannot ask you to approve a change, so nothing was written; use a client that supports MCP elicitation.",
     "approve": "Approve"
   },
+  "mcp/workspaces": {
+    "unknown": "Unknown workspace address. Call list_protobase_urls for the addresses chosen for this connection.",
+    "unchosen": "This workspace was not chosen for this connection. Call list_protobase_urls to see the chosen workspaces.",
+    "read": "This connection cannot read this workspace.",
+    "change": "This connection cannot change this workspace.",
+    "directory": "Could not get workspace access for this connection.",
+    "approval": "This approval is invalid or expired. Start the call again.",
+    "unavailable": "The workspace did not return a usable response.",
+    "unknownOutcome": "The outcome of this change is unknown. Read the affected records before trying again."
+  },
   "better-auth": {
     "scopeRequired": "This access token lacks the {scope} scope."
   },

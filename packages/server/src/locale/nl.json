@@ -86,6 +86,16 @@
     "cannotAsk": "Deze client kan je niet vragen een wijziging goed te keuren, dus er is niets opgeslagen; gebruik een client die MCP-elicitation ondersteunt.",
     "approve": "Goedkeuren"
   },
+  "mcp/workspaces": {
+    "unknown": "Onbekend werkruimteadres. Gebruik list_protobase_urls voor de adressen die voor deze verbinding zijn gekozen.",
+    "unchosen": "Deze werkruimte is niet gekozen voor deze verbinding. Gebruik list_protobase_urls om de gekozen werkruimtes te zien.",
+    "read": "Deze verbinding kan deze werkruimte niet lezen.",
+    "change": "Deze verbinding kan deze werkruimte niet wijzigen.",
+    "directory": "Kan geen toegang tot werkruimtes krijgen voor deze verbinding.",
+    "approval": "Deze goedkeuring is ongeldig of verlopen. Start de aanroep opnieuw.",
+    "unavailable": "De werkruimte heeft geen bruikbaar antwoord gegeven.",
+    "unknownOutcome": "Het resultaat van deze wijziging is onbekend. Lees de betreffende records voordat je het opnieuw probeert."
+  },
   "better-auth": {
     "scopeRequired": "Dit toegangstoken heeft geen toestemming voor {scope}."
   },

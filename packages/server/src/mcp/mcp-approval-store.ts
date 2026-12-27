@@ -75,21 +75,26 @@ const approvalKey = async (secret: string) => {
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: encoder.encode('protobase mcp approvals') }, material, 256))
 }
 
+// Read and derive the key only on the first round trip. A failed read can be tried again.
+export const withApprovalKey = <T>(secret: () => Promise<string>, open: (key: Uint8Array) => T) => {
+  let store: Promise<T> | undefined
+  return () =>
+    (store ??= secret()
+      .then(approvalKey)
+      .then(open)
+      .catch((error: unknown) => {
+        store = undefined
+        throw error
+      }))
+}
+
 /**
  * The approvals of an app's MCP endpoint: built once at startup, with a key derived from the app's secret (`secret`,
  * read when it first asks or checks) and the nonces claimed in `used`, so an approval asked for on one instance is
  * answered on any other, once.
  */
 export const mcpApprovals = ({ secret, used }: { secret: () => Promise<string>; used: SingleUse }): McpApprovals => {
-  let store: Promise<McpApprovals> | undefined
-  // A failed read of the secret is not kept, so the next ask or check reads it again.
-  const opened = () =>
-    (store ??= secret()
-      .then(async (value) => approvalStore({ key: await approvalKey(value), used }))
-      .catch((error: unknown) => {
-        store = undefined
-        throw error
-      }))
+  const opened = withApprovalKey(secret, (key) => approvalStore({ key, used }))
   return {
     ask: async (scope, call) => (await opened()).ask(scope, call),
     check: async (scope, call, state) => (await opened()).check(scope, call, state),

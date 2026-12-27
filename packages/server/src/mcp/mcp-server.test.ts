@@ -5,6 +5,8 @@ import { defineTool, type ToolContext } from '../assistant/tools'
 import { writeRecordTools } from '../assistant/write-record-tools'
 import { forbidden } from '../problem'
 import { testApprovals } from './testing/test-approvals'
+import { workspaceMcpTools } from './workspace-tools'
+import { workspaceClient } from './testing/workspace-client'
 import { mcpInstructions } from './mcp-instructions'
 import { mcpServer, type McpServerInput } from './mcp-server'
 
@@ -112,6 +114,22 @@ describe('mcpServer', () => {
     compiled.calls = 0
     for (let built = 0; built < 50; built++) mcpServer({ info: { name: 'App', version: '1.0.0' }, tools, context, report: () => {}, approvals })
     expect(compiled.calls).toBe(tools.length)
+  })
+
+  it('compiles the workspace tools once at startup without consulting the directory on discovery', async () => {
+    compiled.calls = 0
+    const secret = vi.fn()
+    const register = workspaceMcpTools({ secret })
+    expect(compiled.calls).toBe(12)
+    const list = vi.fn()
+    const resolve = vi.fn()
+    const first = await workspaceClient(register, { id: 'first', list, resolve }).tools()
+    expect(await workspaceClient(register, { id: 'second', list, resolve }).tools()).toEqual(first)
+    expect(first).toHaveLength(12)
+    expect(compiled.calls).toBe(12)
+    expect(list).not.toHaveBeenCalled()
+    expect(resolve).not.toHaveBeenCalled()
+    expect(secret).not.toHaveBeenCalled()
   })
 
   it('answers a query the database stopped with the statement-timeout slug and the tool it names, and reports it', async () => {

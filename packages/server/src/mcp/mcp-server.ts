@@ -1,11 +1,11 @@
-import { CLIENT_CAPABILITIES_META_KEY, McpServer, type CallToolResult, type ClientCapabilities, type Icon, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server'
+import { McpServer, type CallToolResult, type Icon, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server'
 import { checkedTools } from '../assistant/checked-tools'
 import { refusalOf } from '../assistant/record-tool-args'
 import { messages } from '../locale/messages'
 import { isReadOnly } from '../error-handler'
 import type { AssistantTool, BaseToolContext, ToolContext } from '../assistant/tools'
 import { ApprovalNeeded } from '../assistant/approval'
-import { approvalAsked, approvedUnasked, mcpApproval, writesUnasked } from './mcp-approval'
+import { approvalAsked, approvedUnasked, capabilitiesOf, mcpApproval, writesUnasked } from './mcp-approval'
 import type { McpApprovals } from './mcp-approval-store'
 import { callHash, callScope, scopeHash } from './mcp-call-hash'
 import { inputSchemaMemo } from './mcp-input-schemas'
@@ -30,9 +30,6 @@ export type McpServerInput<Context extends BaseToolContext = ToolContext> = {
   /** The approvals asked for and not yet answered, `mcpApprovals()` built once for every server the endpoint builds. */
   approvals: McpApprovals
 }
-
-// The SDK's published types leave the envelope's shape empty; on the 2026 protocol it carries the client's capabilities.
-const capabilitiesOf = (envelope: object | undefined) => (envelope as Record<string, ClientCapabilities | undefined> | undefined)?.[CLIENT_CAPABILITIES_META_KEY]
 
 // Far more than the tools any app offers, so only schemas no server uses any more are dropped.
 const inputSchemaOf = inputSchemaMemo(1000)

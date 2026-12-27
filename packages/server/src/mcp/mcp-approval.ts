@@ -1,4 +1,4 @@
-import { inputRequired, inputResponse, type CallToolResult, type ClientCapabilities, type InputRequiredResult } from '@modelcontextprotocol/server'
+import { CLIENT_CAPABILITIES_META_KEY, inputRequired, inputResponse, type CallToolResult, type ClientCapabilities, type InputRequiredResult } from '@modelcontextprotocol/server'
 import type { Locale } from '@protobase/schema/internal'
 import { ApprovalNeeded, type ApprovalAnswer, type ApprovalRequest } from '../assistant/approval'
 import { messages } from '../locale/messages'
@@ -39,8 +39,11 @@ export const writesUnasked = (exempt: readonly string[], roles: unknown) => Arra
 /** `ToolContext.approve` over MCP for a user whose writes need no approval: approved, without asking the client. */
 export const approvedUnasked = (): Promise<ApprovalAnswer> => Promise.resolve('approved')
 
+// The SDK's published types leave the envelope's shape empty; on the 2026 protocol it carries the client's capabilities.
+export const capabilitiesOf = (envelope: object | undefined) => (envelope as Record<string, ClientCapabilities | undefined> | undefined)?.[CLIENT_CAPABILITIES_META_KEY]
+
 // The SDK's rule: `elicitation: {}` means form support, as does `elicitation.form`; `elicitation.url` alone does not.
-const asksForms = (capabilities: ClientCapabilities | undefined) => {
+export const asksForms = (capabilities: ClientCapabilities | undefined) => {
   const elicitation = capabilities?.elicitation
   return elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined)
 }
