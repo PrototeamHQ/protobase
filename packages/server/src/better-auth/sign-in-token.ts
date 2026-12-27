@@ -25,6 +25,7 @@ export const signInTokenAlgorithms = (named: string[] | undefined) => (named ? n
  * asks for none: a token is used once by its claims (`useSignInToken`).
  */
 export const signInTokenProblem = (payload: JWTPayload, clientId: string, now = Date.now()) => {
+  if (payload.standing !== undefined) return 'it is an access token'
   const audience = Array.isArray(payload.aud) ? payload.aud : [payload.aud]
   if (audience.length !== 1 || audience[0] !== clientId) return 'its audience is not this app alone'
   if (typeof payload.email !== 'string' || payload.email === '') return 'it has no email'
@@ -41,7 +42,7 @@ export const signInTokenProblem = (payload: JWTPayload, clientId: string, now = 
  */
 export const verifySignInToken = async (token: string, verification: IdTokenVerification, clientId: string, now = Date.now()) => {
   try {
-    const { payload } = await jwtVerify(token, verification.jwks, {
+    const { payload, protectedHeader } = await jwtVerify(token, verification.jwks, {
       issuer: verification.issuer,
       audience: clientId,
       algorithms: signInTokenAlgorithms(verification.algorithms),
@@ -50,6 +51,7 @@ export const verifySignInToken = async (token: string, verification: IdTokenVeri
       requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat'],
       currentDate: new Date(now),
     })
+    if (protectedHeader.typ?.toLowerCase() === 'at+jwt') return
     return signInTokenProblem(payload, clientId, now) === undefined ? payload : undefined
   } catch {
     return

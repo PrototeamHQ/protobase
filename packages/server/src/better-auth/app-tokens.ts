@@ -18,13 +18,13 @@ import { noGlobalRole } from './organizations/role-definitions'
  */
 export type TrustedApp = { issuer: string; roles: Record<string, string | string[]>; tenant?: TenantValue; keys?: JWTVerifyGetKey }
 
-// The issuer a token claims, unverified and without a trailing slash: it only picks which keys verify it.
-const claimedIssuer = (request: Request) => {
+// The issuer a token claims, unverified: it only picks which keys verify it.
+export const claimedIssuer = (request: Request) => {
   const [scheme, token] = (request.headers.get('authorization') ?? '').split(' ')
   if (scheme?.toLowerCase() !== 'bearer' || !token) return undefined
   try {
     const { iss } = decodeJwt(token)
-    return typeof iss === 'string' ? iss.replace(/\/+$/, '') : undefined
+    return typeof iss === 'string' ? iss : undefined
   } catch (error) {
     if (error instanceof errors.JOSEError) return undefined
     throw error
@@ -63,7 +63,7 @@ export const withTrustedApps = (own: Authenticator, ownIssuer: string, apps: rea
   }))
   return (request) => {
     const issuer = claimedIssuer(request)
-    const trusted = issuer === undefined ? undefined : byIssuer.get(issuer)
+    const trusted = issuer === undefined ? undefined : byIssuer.get(issuer.replace(/\/+$/, ''))
     return trusted ? trusted(request) : own(request)
   }
 }
