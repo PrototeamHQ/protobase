@@ -56,6 +56,15 @@ export type McpStores = Awaited<ReturnType<typeof mcpStores>>
 
 let client = 0
 
+// The JSON-RPC answer, sent as JSON or as one server-sent event.
+export const resultOf = async (response: Response) => {
+  const text = await response.text()
+  const data = text.trimStart().startsWith('{') ? text : text.split('\n').find((line) => line.startsWith('data: '))!.slice('data: '.length)
+  const message = JSON.parse(data) as { result?: Record<string, unknown>; error?: unknown }
+  expect(message.error).toBeUndefined()
+  return message.result!
+}
+
 export const cookieOf = (response: Response) => response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
 
 export const pkce = async () => {

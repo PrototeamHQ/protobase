@@ -36,6 +36,8 @@ export type CallScope = {
   tenant: TenantValue | null
   organization: TenantValue | null
   client: string | null
+  /** A device keeps its local session across access token renewals. Signing in again starts a new one. */
+  deviceSession?: string
 }
 
 const isUserId = (id: unknown): id is string | number => (typeof id === 'string' && id !== '') || (typeof id === 'number' && Number.isFinite(id))
@@ -44,7 +46,14 @@ const isUserId = (id: unknown): id is string | number => (typeof id === 'string'
 export const callScope = (session: Session, resource: URL | undefined): CallScope => {
   if (session.anonymous || !isUserId(session.user.id)) throw new Error('An approval needs a signed-in user')
   if (!resource) throw new Error('An approval needs the MCP resource the token was verified for')
-  return { resource: resource.href, user: session.user.id, tenant: session.tenant ?? null, organization: session.organization?.id ?? null, client: session.client?.id ?? null }
+  return {
+    resource: resource.href,
+    user: session.user.id,
+    tenant: session.tenant ?? null,
+    organization: session.organization?.id ?? null,
+    client: session.client?.id ?? null,
+    ...(session.client?.deviceSession && { deviceSession: session.client.deviceSession }),
+  }
 }
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
