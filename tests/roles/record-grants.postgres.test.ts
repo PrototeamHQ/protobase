@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, defineFunction, subscription } from '@protobase/server'
+import { captureSchemaSql, createAdmin, defineFunction } from '@protobase/server'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { buildAuth } from '../../packages/server/src/better-auth/create-auth'
 import { storeNames } from '../../packages/server/src/better-auth/store/store-names'
@@ -10,7 +10,7 @@ import { issueToken } from '../../packages/server/src/better-auth/tokens'
 import { startJobs } from '../../packages/server/src/jobs/runtime'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { grantModule } from '../../packages/server/src/record-grants/module'
-import { latestModel, moduleDifference } from '../../packages/server/src/schema-modules/module-difference'
+import { latestModel, moduleDifference, retiredDifference } from '../../packages/server/src/schema-modules/module-difference'
 import { modulesSql } from '../../packages/server/src/schema-modules/modules-sql'
 import { neededModules } from '../../packages/server/src/schema-modules/needed-modules'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs } from '../../test-support/postgres-database'
@@ -29,7 +29,7 @@ const stock = resource('stock').table('stock').fields({ store: f.text(), item: f
 const labels = resource('labels').table('labels').fields({ code: f.text() })
   .primaryKey((r) => r.code).recordGrants({ actions: ['read'] })
 const builds = resource('builds').table('builds').fields({ id: f.integer(), branch_id: f.relation('branches') })
-  .primaryKey((r) => r.id).parent((r) => r.branch_id, 'read').live().events((e) => e.crud())
+  .primaryKey((r) => r.id).parent((r) => r.branch_id, 'read').live()
 const deploy = branches.actionCapability('deploy')
 const roles = defineRoles<'branches' | 'builds'>({
   admin: ['*'], viewer: ['builds.read'], limited: [{ 'branches.read': { filter: 'id = 10' } }],
@@ -40,19 +40,20 @@ const prepare = async (options: {
   rowPermissions?: boolean | { except: string[] }
   beforeWrite?: (pid: number) => Promise<void>
   live?: boolean
-  deliver?: boolean
+  socket?: boolean
+  padded?: boolean
 } = {}) => {
   const database = await openPostgresDatabase('auth')
   const auth = await buildAuth({
     database: { dialect: database.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, mcp: true,
     organizations: { default: { id: 'default', name: 'Default', slug: 'default' } }, roles: { viewer: 'Viewer', limited: 'Limited' },
   })
-  const resources = [apps, branches, stock, labels, ...(options.live || options.deliver ? [builds] : [])]
+  const resources = [apps, branches, stock, labels, ...(options.live ? [builds] : [])]
   const modules = neededModules({ models: resources.map((r) => r.toModel()), signIn: true, authStore: storeNames(auth), jobs: [], views: [] })
   await database.exec(`
     create table stock (store text, item bigint, quantity int, primary key (store, item));
     insert into stock values ('A',9007199254740993,4),('B',9007199254740993,6);
-    create table labels (code text primary key);
+    create table labels (code ${options.padded ? 'char(7)' : 'text'} primary key);
     insert into labels values ('*'),('another');
     create table apps (id int primary key, org text not null, deleted_at timestamptz);
     create table branches (id int primary key, app_id int references apps, name text, runs int, version int not null default 1);
@@ -69,7 +70,7 @@ const prepare = async (options: {
   const input = modules.record_grants!
   expect(await grantModule.read(database.db, input)).toEqual(latestModel(grantModule, input))
   await database.exec(jobsSchemaSql())
-  if (options.live || options.deliver) {
+  if (options.live) {
     await database.exec(`
       create table builds (id int primary key, branch_id int references branches);
       create index on builds(branch_id);
@@ -83,25 +84,23 @@ const prepare = async (options: {
     realtime: { relay: { url: 'http://127.0.0.1:1', app: 'test', apiKey: 'a'.repeat(40), ticketKey: 't'.repeat(40), channels: {} } },
     db: database.db, auth, resources, liveAccess: 'a1',
     authenticate: options.live ? Object.assign(async (req: Request) => ({ ...await authenticate(req), accessToken: { id: 'list', expiresAt: Infinity } }), authenticate) : authenticate,
-    subscriptions: options.deliver ? [subscription('on_build', {
-      events: ['builds.created'], function: 'publish', body: ({ data }) => ({ id: data.after!.branch_id }),
-    })] : [],
     views: [view<typeof branches>('branches').actions((a) => [a.flow('release', { label: 'Deploy', steps: [{ call: 'publish', body: { id: '{{id}}' } }] })])],
     functions: {
-      publish: defineFunction({ capability: deploy, target: 'id', body: z.object({ id: z.number().int() }) }, async (_req, { body, db }) => {
+      publish: defineFunction({ capability: deploy, target: 'id', body: z.object({ id: z.number().int() }) }, async (_req, { body, db, acceptWebSocket }) => {
         expect(db.isTransaction).toBe(true)
         // Another connection cannot move the validated row or remove its parent while the function runs.
         expect((await sql`select id from branches where id = ${body.id} for update skip locked`.execute(database.db)).rows).toEqual([])
         expect((await sql`select id from apps where id = 1 for update skip locked`.execute(database.db)).rows).toEqual([])
         if (options.beforeWrite) await options.beforeWrite((await sql<{ pid: number }>`select pg_backend_pid() as pid`.execute(db)).rows[0]!.pid)
         await sql`update branches set runs = runs + 1 where id = ${body.id}`.execute(db)
+        if (options.socket) return acceptWebSocket({})
         return Response.json({ deployed: body.id })
       }),
     },
     options: { roles, statementTimeoutMs, rowPermissions: options.rowPermissions, mcp: { writes: { rolesWithoutApproval: ['viewer'] } } },
   })
   onTestFinished(() => app.stopHolding())
-  const jobs = await startJobs({ db: database.db, jobs: app.jobs, work: !!options.deliver, onError: (error) => { throw error } })
+  const jobs = await startJobs({ db: database.db, jobs: app.jobs, work: false, onError: (error) => { throw error } })
   onTestFinished(() => jobs.stop())
   const request = async (user: string, path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') => {
     const { token } = await issueToken(auth, { email: user + '@example.com', organization: 'default' })
@@ -122,7 +121,7 @@ const prepare = async (options: {
     expect(await response.json()).toEqual({ changed: true })
   }
   const run = (id: number) => request('anna', 'functions/publish', { id })
-  return { database, request, mcp, grant, run, jobs, input, auth }
+  return { database, request, mcp, grant, run, input, auth }
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgres', () => {
@@ -178,12 +177,13 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await request('anna', 'v1/builds/2')).status).toBe(404)
   })
 
-  it('delivers as the app to a validated, locked target without giving a person the same authority', async () => {
-    const { database, jobs, run } = await prepare({ deliver: true })
-    expect((await run(10)).status).toBe(403)
-    await database.exec('insert into builds values (2,10)')
-    expect((await jobs.drain(10)).drained).toBe(true)
-    expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 1 }])
+  it('rolls back a targeted handler that tries to open a socket after writing', async () => {
+    const { database, grant, run } = await prepare({ socket: true })
+    await grant(right(10, 'deploy'))
+    const response = await run(10)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ type: 'urn:protobase:problem:invalid-socket-target' })
+    expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 0 }])
   })
 
   it('lets another connection commit a child insert while the target is locked', async () => {
@@ -227,6 +227,31 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await sql`select runs from branches where id = 10`.execute(database.db)).rows).toEqual([{ runs: 2 }])
   })
 
+  it('revokes retired grants through the audit trigger, even when keeping the module tables', async () => {
+    const { database, grant, input, auth, run } = await prepare()
+    await database.exec("insert into labels values ('branches')")
+    const other = ['labels', 'branches', 'action:read']
+    await grant(other)
+    await grant(right(10, 'deploy'))
+    await grant(right('*', 'read'))
+    const models = [stock, labels].map((r) => r.toModel())
+    const rest = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    const removed = moduleDifference(grantModule, rest, latestModel(grantModule, input))
+    const revision = async () => Number((await sql<{ rev: string }>`select rev from token_revision where id = 'anna'`.execute(database.db)).rows[0]!.rev)
+    const before = await revision()
+    await database.exec(removed.sql!)
+    expect(await revision()).toBeGreaterThan(before)
+    expect((await sql`select "right" from record_access.grants`.execute(database.db)).rows).toEqual([{ right: other }])
+    const retired = retiredDifference(grantModule, removed.model)
+    await database.exec(retired.sql!)
+    expect((await sql`select * from record_access.grants`.execute(database.db)).rows).toEqual([])
+    expect((await sql`select "right" from record_access.audit where operation = 'DELETE'`.execute(database.db)).rows)
+      .toEqual(expect.arrayContaining([{ right: right(10, 'deploy') }, { right: right('*', 'read') }, { right: other }]))
+    await database.exec(`delete from branches where id = 10; insert into branches values (10,1,'Reused',0);
+      ${moduleDifference(grantModule, input, retired.model).sql}`)
+    expect((await run(10)).status).toBe(403)
+  })
+
   it('removes all cleanup triggers at the old table when a resource moves', async () => {
     const { database, grant, input, auth } = await prepare()
     await grant(right(10, 'read'))
@@ -254,6 +279,26 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
       { name: 'Development', permissions: { actions: ['deploy'] } },
       { name: 'Production', permissions: { actions: [] } },
     ])
+  })
+
+  it('uses the locked char(n) key for reads, delegation, lookup, revocation and cleanup on reuse', async () => {
+    const { database, request, grant } = await prepare({ padded: true })
+    await database.exec("insert into labels values ('A')")
+    const selector = ['labels', 'A', 'action:read']
+    await grant(selector, true)
+    const list = async () => (await request('anna', 'v1/labels')).json()
+    expect(await list()).toMatchObject({ items: [{ code: 'A      ' }] })
+    expect((await request('anna', 'v1/labels/A')).status).toBe(200)
+    expect(await (await request('owner', 'record-grants/list', { path: ['labels', 'A'] })).json()).toEqual({
+      grants: [{ memberId: 'b', right: ['labels', 'A      ', 'action:read'], delegable: true }],
+    })
+    const delegated = { memberId: 'c', right: selector }
+    expect(await (await request('anna', 'record-grants/grant', delegated)).json()).toEqual({ changed: true })
+    expect(await (await request('anna', 'record-grants/revoke', delegated)).json()).toEqual({ changed: true })
+    await database.exec("delete from labels where code = 'A'; insert into labels values ('A')")
+    expect((await sql`select * from record_access.grants`.execute(database.db)).rows).toEqual([])
+    expect(await list()).toMatchObject({ items: [] })
+    expect((await request('anna', 'v1/labels/A')).status).toBe(404)
   })
 
   it('preserves composite key types, reserves the text wildcard and removes named grants on deletion', async () => {
@@ -291,6 +336,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await move('anna')).status).toBe(403)
     expect((await request('anna', 'v1/branches/12', { parent_ref: 1 }, 'PATCH')).status).toBe(403)
     expect((await request('anna', 'v1:batchWrite', batch)).status).toBe(403)
+    expect((await request('anna', 'v1/branches/12', { app_id: '2', name: 'Same parent' }, 'PATCH')).status).toBe(200)
     expect((await request('anna', 'v1/branches/12', { app_id: 2, name: 'Renamed' }, 'PATCH')).status).toBe(200)
     expect((await run(12)).status).toBe(403)
     expect((await move('owner')).status).toBe(200)

@@ -7,6 +7,7 @@ import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
 import { listRecords } from '../list-service'
 import { notFound } from '../problem'
+import type { RowPermissions } from '../row-permissions'
 import { readRecord } from '../read-service'
 import { recordFields } from './record-fields'
 import type { Row, Session } from '../types'
@@ -38,11 +39,11 @@ export type ListParams = {
 }
 
 /**
- * A page of records as the REST API lists it: each item with its `etag` and, unless the resource opts out, whether the
+ * A page of records as the REST API lists it: each item with its `etag`, grantable actions and, unless the resource opts out, whether the
  * caller may update and delete it; and the token of the next page, empty on the last.
  */
 export type RecordPage = {
-  items: Array<Row & { etag?: string; permissions?: { update: boolean; delete: boolean } }>
+  items: Array<Row & { etag?: string; permissions?: Partial<RowPermissions> }>
   next_page_token: string
   total_size_estimate: number
   total_size?: number

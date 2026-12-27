@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
+import { z } from 'zod'
+import { defineFunction } from '../functions/define-function'
 import type { ResourceChange } from '../changes/resource-change'
 import { subscriptionProblems, subscriptionRouter } from './route-events'
 import { subscriptionEvent } from './subscriber-view'
@@ -36,7 +38,16 @@ const run = () => {}
 describe('subscriptionProblems', () => {
   it('accepts names, resource wildcards and everything', () => {
     const subscriptions = [subscription('a', { events: ['orders.large', 'notes.*', '*'], run })]
-    expect(subscriptionProblems(subscriptions, models, [])).toEqual([])
+    expect(subscriptionProblems(subscriptions, models)).toEqual([])
+  })
+
+  it('rejects subscriptions calling functions with a record target before delivery', () => {
+    const hooks = [subscription('on_order', { events: ['orders.*'], function: 'sync' })]
+    const sync = defineFunction({ target: 'id', body: z.object({ id: z.number() }) }, () => new Response())
+    expect(subscriptionProblems(hooks, models, { sync })).toEqual([
+      'Subscription "on_order" calls "sync", which has a record target. Put the shared work in a plain function and call it from both handlers',
+    ])
+    expect(subscriptionProblems(hooks, models, { sync: defineFunction(() => new Response()) })).toEqual([])
   })
 
   it('names patterns without events, bad filters, missing functions, empty urls and roles', () => {
@@ -48,7 +59,7 @@ describe('subscriptionProblems', () => {
       subscription('off', { events: ['orders.created'], url: undefined, enabled: false }),
       subscription('nobody', { events: ['orders.created'], as: { roles: [] }, run }),
     ]
-    expect(subscriptionProblems(subscriptions, models, ['other'])).toEqual([
+    expect(subscriptionProblems(subscriptions, models, { other: defineFunction(() => new Response()) })).toEqual([
       'Subscription "typo" "order.created" matches no declared event',
       'Subscription "typo" "orders.big" matches no declared event',
       'Subscription "filtered" when Unknown field "total" on notes',

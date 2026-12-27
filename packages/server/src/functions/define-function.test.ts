@@ -7,6 +7,11 @@ import { defineFunction, toApiFunction, type FunctionContext, type FunctionHandl
 const handler = () => new Response('hi')
 
 describe('toApiFunction', () => {
+  it('types the action hints even when a list omits update and delete permissions', () => {
+    type Page = Awaited<ReturnType<FunctionContext['records']['list']>>
+    expectTypeOf<Page['items'][number]['permissions']>().toEqualTypeOf<{ update?: boolean; delete?: boolean; actions?: string[] } | undefined>()
+  })
+
   it('takes defineFunction(...), a bare handler or a Hono app, the last two protected', () => {
     const defined = defineFunction({ public: true }, handler)
     expect(toApiFunction('hook', defined)).toBe(defined)

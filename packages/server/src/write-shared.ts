@@ -1,5 +1,5 @@
 import type { Db } from '@protobase/query'
-import type { CheckedFilter } from '@protobase/schema'
+import { fitsKeyType, type CheckedFilter, type KeyType } from '@protobase/schema'
 import { maskEncrypted } from './encryption/mask-stored'
 import { ifMatchSatisfied } from './etag'
 import type { Deps } from './deps'
@@ -48,13 +48,23 @@ export const changedWhileWriting = () =>
 
 export const denied = (entry: Entry, operation: string) => forbidden('access-denied', `You may not ${operation} this ${entry.name} record`)
 
+// Relation inputs can use the URL spelling of a key. Never round a bigint through a JS number.
+const sameKeyPart = (type: KeyType, before: unknown, after: unknown) => {
+  if (before === after) return true
+  if (type === 'text' || before == null || after == null) return false
+  if (type === 'uuid') return String(before).toLowerCase() === String(after).toLowerCase()
+  return fitsKeyType(String(before), type) && fitsKeyType(String(after), type) && BigInt(String(before)) === BigInt(String(after))
+}
+
 // A record-level rule decides with the stored record (and the input); a filter it returns is checked in the database.
 export const decide = async (access: RequestAccess, operation: 'create' | 'update' | 'delete', record?: Row, input?: Row) => {
   // A grant can cover both parents. Moving a row into the scope of other grants needs independent permission.
   const parent = operation === 'update' && access.full.recordGrants?.parent
-  const columns = parent && access.full.fields[parent]!.relation!.columns
-  const moving = !!columns && !!input && Object.keys(input).some((name) =>
-    columns.includes(access.full.fields[name]!.column) && input[name] !== record?.[name])
+  const relation = parent && access.full.fields[parent]!.relation!
+  const moving = !!relation && !!input && Object.keys(input).some((name) => {
+    const index = relation.columns.indexOf(access.full.fields[name]!.column)
+    return index >= 0 && !sameKeyPart(access.deps.registry.find(relation.resource)!.keyTypes[index]!, record?.[name], input[name])
+  })
   if (!moving && !access.resolved.recordChecks.includes(operation)) return
   const decision = await recordDecision(access, operation, record, input, moving)
   if (decision === false) throw denied(access.entry, operation)

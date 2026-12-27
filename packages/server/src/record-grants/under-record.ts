@@ -33,7 +33,6 @@ export const underRecord = (registry: Registry, organization: KeyValue, prefix: 
   if (!prefix.length || prefix.length % 2 || !paths.length) throw badRequest('invalid-path', 'Name a record and its parents in order')
   const path = paths[0]!.slice(0, prefix.length / 2)
   const keys = path.map((node, i) => namedKey(node, prefix[2 * i + 1]))
-  const matches = path.map((_, i) => sql`${keyAt(i)} in (${star}, ${JSON.stringify(prefix[2 * i + 1])}::jsonb)`)
   const descendants = paths.map((candidate) => {
     const conditions = [
       sql`jsonb_array_length(g."right") = ${candidate.length * 2 + 1}`,
@@ -42,14 +41,17 @@ export const underRecord = (registry: Registry, organization: KeyValue, prefix: 
     if (candidate.length > path.length) conditions.push(below(candidate, keys, organization))
     return sql`(${sql.join(conditions, sql` and `)})`
   })
+  return { path, keys, where: (locked: Right) => sql`${positions(path, locked)} and (${sql.join(descendants, sql` or `)})` }
+}
+
+const positions = (path: Path, locked: Right) => {
+  const matches = locked.map((key, i) => sql`${keyAt(i)} in (${star}, ${JSON.stringify(key)}::jsonb)`)
   // Containment alone ignores order and can even find a scalar inside a composite key.
   // Use the nearest named key for each wildcard suffix. A wildcard at the root has its own partial
   // index, so it never probes the common "*" element of every other branch.
   const candidates = path.map((_, i) => {
     const suffix = path.slice(i + 1).map((_, j) => sql`${keyAt(i + j + 1)} = ${star}`)
-    return sql`(${sql.join([sql`g."right" @> ${JSON.stringify([prefix[2 * i + 1]])}::jsonb`, ...suffix], sql` and `)})`
+    return sql`(${sql.join([sql`g."right" @> ${JSON.stringify([locked[i]])}::jsonb`, ...suffix], sql` and `)})`
   })
-  const where = sql`(${sql.join(candidates, sql` or `)} or ${keyAt(0)} = ${star})
-    and ${sql.join(matches, sql` and `)} and (${sql.join(descendants, sql` or `)})`
-  return { path, keys, where }
+  return sql`(${sql.join(candidates, sql` or `)} or ${keyAt(0)} = ${star}) and ${sql.join(matches, sql` and `)}`
 }

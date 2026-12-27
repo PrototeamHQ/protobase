@@ -27,15 +27,15 @@ export const memberOf = (names: ResolvedNames, session: Session, inFunction = fa
   return sql`select id from ${source} as m where ${m.user_id} = ${session.user.id} and ${m.organization_id} = ${session.organization!.id}`
 }
 
-/** One join per declared relation, through live rows only. Only app deliveries can have no tenant. */
-export const branch = (path: Path, organization: KeyValue | undefined, outerLeaf = false) => {
+/** One join per declared relation, always in the active organization and through live rows only. */
+export const branch = (path: Path, organization: KeyValue, outerLeaf = false) => {
   const tables = path.map(({ model }, i) => sql`${tableId(model)} as ${sql.id(alias(i))}`)
   const conditions = path.flatMap((entry, i) => {
     const { model } = entry
     const name = outerLeaf && i === path.length - 1 ? 't' : alias(i)
     const relation = model.recordGrants?.parent && model.fields[model.recordGrants.parent]!.relation
     return [
-      ...(model.tenant && organization !== undefined ? [sql`${column(entry, model.tenant, name)} = ${organization}`] : []),
+      ...(model.tenant ? [sql`${column(entry, model.tenant, name)} = ${organization}`] : []),
       ...(model.softDelete ? [sql`${column(entry, model.softDelete, name)} is null`] : []),
       ...(relation ? [sql`${tuple(relation.columns.map((c) => sql.id(name, c)))} = ${tuple(primary(path[i - 1]!, alias(i - 1)))}`] : []),
     ]
@@ -83,6 +83,11 @@ export const atNamedKey = (entry: Entry, i: number) => {
   const fields = primary(entry, alias(i))
   return fields.map((field, j) => {
     const part = fields.length === 1 ? sql`(${key}) #>> '{}'` : sql`(${key}) ->> ${sql.lit(j)}`
+    // Text fields can be char(n). Cast to the column's own type so the index and padding both match.
+    if (entry.keyTypes[j] === 'text') {
+      const name = entry.model.fields[entry.model.primaryKey[j]!]!.column
+      return sql`${field} = (jsonb_populate_record(null::${tableId(entry.model)}, jsonb_build_object(${name}::text, ${part}))).${sql.id(name)}`
+    }
     return sql`${field} = (${part})::${sql.raw(entry.keyTypes[j]!)}`
   })
 }

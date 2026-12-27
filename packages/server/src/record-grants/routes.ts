@@ -10,7 +10,7 @@ import { badRequest, forbidden, notFound } from '../problem'
 import { writeTransaction } from '../transactions'
 import type { AdminEnv, Session } from '../types'
 import { namedKey, parseRight, type Path, type Right } from './path'
-import { branch, namedConditions, variants } from './predicate'
+import { alias, branch, keyJson, namedConditions, star, variants } from './predicate'
 import { underRecord } from './under-record'
 
 const part = z.union([z.string(), z.number().int()])
@@ -48,10 +48,16 @@ type Manager = Awaited<ReturnType<typeof manager>>
 // Lock every named record and the links between them against deletion or a move until the grant commits.
 // A wildcard suffix includes future rows and need not have an example yet.
 const lockPath = async (trx: Db, organization: string | number, path: Path, keys: (ReturnType<typeof namedKey> | undefined)[]) => {
-  const { tables, conditions } = branch(path, organization)
-  const where = [...conditions, ...namedConditions(path, keys)]
-  const { rows } = await sql`select 1 from ${sql.join(tables)} where ${sql.join(where, sql` and `)} for share`.execute(trx)
-  if (!rows.length) throw notFound('There is no live record at this path')
+  const prefix = path.slice(0, keys.findLastIndex(Boolean) + 1)
+  if (!prefix.length) return []
+  const { tables, conditions } = branch(prefix, organization)
+  const where = [...conditions, ...namedConditions(prefix, keys)]
+  // Use the same JSON as the predicates and deletion triggers, including padding on char(n) keys.
+  const parts = prefix.map((entry, i) => keys[i] ? keyJson(entry, alias(i)) : star)
+  const { rows: [row] } = await sql<{ parts: Right }>`select jsonb_build_array(${sql.join(parts)}) as parts
+    from ${sql.join(tables)} where ${sql.join(where, sql` and `)} for share`.execute(trx)
+  row?.parts.forEach((value, i) => { if (keys[i]) namedKey(path[i]!, value) })
+  return row?.parts
 }
 
 const authorize = async (trx: Db, deps: Deps, caller: Manager, input: z.infer<typeof change>, giving: boolean) => {
@@ -59,15 +65,18 @@ const authorize = async (trx: Db, deps: Deps, caller: Manager, input: z.infer<ty
   if (!input.all && path.some((node, i) => !keys[i] && node.keyTypes.length === 1 && node.keyTypes[0] === 'text')) {
     throw badRequest('reserved-key', 'The text key "*" cannot be named. For a wildcard over text keys, send all: true.')
   }
+  const locked = await lockPath(trx, caller.organization, path, keys)
+  // A grant can still be revoked by its stored selector after a move or soft deletion.
+  const right = input.right.map((part, i) => i % 2 ? locked?.[(i - 1) / 2] ?? part : part)
   if (!deps.accessOptions.roles!.holds!(caller.user, `${entry.name}.${action}`, entry.model)) {
     if (!caller.actor) throw denied()
-    const wanted = variants(path, keys.map((_, i) => sql`${JSON.stringify(input.right[2 * i + 1])}::jsonb`), action)
+    const wanted = variants(path, keys.map((_, i) => sql`${JSON.stringify(right[2 * i + 1])}::jsonb`), action)
     const { rows } = await sql`select from record_access.grants where membership_id = ${caller.actor}
       and delegable and "right" in (${wanted}) for share`.execute(trx)
     if (!rows.length) throw denied()
   }
-  const length = keys.findLastIndex((key) => key !== undefined) + 1
-  if (giving && length) await lockPath(trx, caller.organization, path.slice(0, length), keys.slice(0, length))
+  if (giving && !locked) throw notFound('There is no live record at this path')
+  return right
 }
 
 const changeGrant = async (trx: Db, deps: Deps, caller: Manager, input: z.infer<typeof change>, giving: boolean) => {
@@ -76,8 +85,7 @@ const changeGrant = async (trx: Db, deps: Deps, caller: Manager, input: z.infer<
     select id, ${member.columns.user_id} as "user", set_config('record_access.actor', ${String(caller.user.id)}, true)
     from ${member} where id = ${input.memberId} and ${member.columns.organization_id} = ${organization} for share`.execute(trx)
   if (!target) throw notFound('No such membership in this organization')
-  await authorize(trx, deps, caller, input, giving)
-  const right = JSON.stringify(input.right)
+  const right = JSON.stringify(await authorize(trx, deps, caller, input, giving))
   const write = giving
     ? sql`insert into record_access.grants values (${target.id}, ${right}::jsonb, ${input.delegable === true}) on conflict do nothing`
     : sql`delete from record_access.grants where membership_id = ${target.id} and "right" = ${right}::jsonb`
@@ -95,8 +103,9 @@ const readGrants = async (trx: Db, deps: Deps, caller: Manager, { memberId, path
   ]
   if (path) {
     const record = underRecord(deps.registry, organization, path)
-    await lockPath(trx, organization, record.path, record.keys)
-    conditions.push(record.where)
+    const locked = await lockPath(trx, organization, record.path, record.keys)
+    if (!locked) throw notFound('There is no live record at this path')
+    conditions.push(record.where(locked))
   }
   const { rows } = await sql<{ memberId: string; right: Right; delegable: boolean }>`
     select g.membership_id as "memberId", g."right", g.delegable from record_access.grants g

@@ -24,7 +24,7 @@ export const grantInput = (models: readonly ResourceModel[], store?: StoreNames)
     const tenant = model.tenant && quoteIdent(model.fields[model.tenant]!.column)
     const parent = model.recordGrants?.parent
     const link = parent ? model.fields[parent]!.relation!.columns : []
-    const input = { name: model.name, table: tableSql(model), depth, keys, soft, tenant, link }
+    const input = { name: model.name, table: tableSql(model), depth, keys, soft, tenant, link, groupOnly: !model.recordGrants?.actions.length }
     return [model.name, { table: model.table, input }]
   })))
   return {
@@ -79,7 +79,7 @@ $$;
 create or replace trigger granted after insert on record_access.grants referencing new table as changed for each statement execute function record_access.changed();
 create or replace trigger revoked after delete on record_access.grants referencing old table as changed for each statement execute function record_access.changed();`
 
-type Cleanup = { name: string; table: string; depth: number; keys: string[]; link: string[]; soft?: string; tenant?: string }
+type Cleanup = { name: string; table: string; depth: number; groupOnly: boolean; keys: string[]; link: string[]; soft?: string; tenant?: string }
 
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
 
@@ -107,7 +107,9 @@ const cleanupSql = (input: Cleanup) => {
   const changed = [...keys, ...(tenant ? ['old.' + tenant] : [])].map((key) => `${key} is distinct from new.${key.slice(4)}`).join(' or ')
   const removed = soft ? `old.${soft} is null and new.${soft} is not null` : 'false'
   const value = keys.length === 1 ? `to_jsonb(${keys[0]})` : `jsonb_build_array(${keys.join(', ')})`
-  return `${checkIndex(input)}create or replace function record_access.${fn}() returns trigger
+  // A former grant target can still be needed to group descendants.
+  const retire = input.groupOnly ? `delete from record_access.grants where "right" ->> -3 = ${literal(name)};\n` : ''
+  return `${retire}${checkIndex(input)}create or replace function record_access.${fn}() returns trigger
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   k jsonb;
@@ -143,8 +145,13 @@ export const grantModule: SchemaModule = {
   resourceReplaceables: [{
     name: 'cleanup', title: 'Remove grants naming deleted keys', version: 1, compatibleFrom: 1, keptWhileOthers: false,
     sql: (_, input) => cleanupSql(input as Cleanup),
-    drop: (_, table, _column, name) => ['forget_', 'move_', 'clear_']
-      .map((prefix) => dropTriggerSql(generatedName(prefix + name), tableSql({ table })) + ';').join('\n'),
+    drop: (_, table, _column, name, moving) => {
+      const drops = ['forget_', 'move_', 'clear_'].map((prefix) => dropTriggerSql(generatedName(prefix + name), tableSql({ table })) + ';')
+      // Only resource positions count. A text key may itself be another resource's name.
+      if (!moving) drops.push(`delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)
+  and exists (select from generate_series(0, jsonb_array_length("right") - 3, 2) i where "right" ->> i = ${literal(name)});`)
+      return drops.join('\n')
+    },
   }],
   read: async (db, input) => {
     const { rows } = await sql<{ found: boolean }>`select to_regclass('record_access.grants') is not null as found`.execute(db)

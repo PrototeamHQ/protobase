@@ -41,6 +41,17 @@ describe('record grants are opt-in', () => {
     expect(moduleDifference(grantModule, input, migration.model).sql).toBeUndefined()
   })
 
+  it('revokes a resource’s own rights when it remains only as the parent of grantable records', () => {
+    const child = resource('branches').table('branches').fields({ id: f.integer(), app_id: f.relation('apps') })
+      .primaryKey((r) => r.id).recordGrants({ actions: ['read'], parent: (r) => r.app_id })
+    const input = (parent: typeof plain) => neededModules({ ...base, models: [parent.toModel(), child.toModel()], authStore }).record_grants!
+    const before = moduleDifference(grantModule, input(apps), undefined)
+    const retired = moduleDifference(grantModule, input(plain), before.model)
+    expect(retired.objects).toContain(`delete from record_access.grants where "right" ->> -3 = 'apps';`)
+    expect(retired.tables).toBeUndefined()
+    expect(moduleDifference(grantModule, input(plain), retired.model).sql).toBeUndefined()
+  })
+
   it('only admits a target with a body schema, capability and grantable action', () => {
     const capability = apps.actionCapability('deploy')
     expect(() => defineFunction({ target: 'id', capability }, () => new Response())).toThrow('body schema')
