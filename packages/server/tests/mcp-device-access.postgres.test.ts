@@ -10,7 +10,7 @@ import { deviceStanding } from '../src/better-auth/device-standing'
 import { issueDeviceToken } from '../src/better-auth/openid-provider/device-tokens'
 import { signProviderToken } from '../src/better-auth/openid-provider/provider-tokens'
 import { clockToleranceSeconds } from '../src/better-auth/sign-in-token'
-import { DeviceSignInError, sendDeviceCode, signInDevice, verifyDeviceCode } from '../src/better-auth/openid-provider/sign-in-device'
+import { chooseDeviceRole, DeviceSignInError, sendDeviceCode, signInDevice, verifyDeviceCode } from '../src/better-auth/openid-provider/sign-in-device'
 import { addMember, createOrganization, removeMember, setMemberRoles } from '../src/better-auth/organizations/host'
 import type { AuthContext } from '../src/better-auth/organizations/store'
 import { createUser, setUserBanned, setUserRole } from '../src/better-auth/users'
@@ -126,6 +126,14 @@ const pair = async ({ writes = false, ...options }: Partial<CreateAuthOptions> &
   const person = await createUser(receiver, { email, password, role: options.organizations ? 'user' : 'editor' })
   const owner = cookieOf(await atApp('/sign-in/email', { email, password }))
   const login = async (proof?: string) => atApp('/sign-in/social', { provider, idToken: { token: proof ?? await issue('sign-in') } })
+  // Tests that need the app cookie or a particular sign-in token do the helper's last step themselves.
+  const loginAsEditor = async (proof?: string) => {
+    const response = await login(proof)
+    expect(response.status).toBe(200)
+    const cookie = cookieOf(response)
+    expect((await atApp('/role/switch', { role: 'editor', initial: true }, cookie)).status).toBe(200)
+    return cookie
+  }
   const signOut = async (cookie = owner) => {
     const { links } = await (await atApp('/account/device-links', undefined, cookie)).json() as { links: { id: string; sessions: string[] }[] }
     expect(links).toEqual([expect.objectContaining({ device: connection.deviceName, provider, sessions: [expect.any(String)] })])
@@ -134,12 +142,66 @@ const pair = async ({ writes = false, ...options }: Partial<CreateAuthOptions> &
   const checked = async () => deviceStanding(await receiver.$context as unknown as AuthContext, receiver, provider, decodeJwt(token))
   const deadline = async () => (await sql<{ expires: Date }>`select expires_at as expires from session s join device_session d on d.session_id = s.id`.execute(local.db)).rows[0]?.expires
   const age = () => local.exec("update session set expires_at = expires_at - interval '25 hours', updated_at = updated_at - interval '25 hours' where id in (select session_id from device_session)")
-  return { auth, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, connect, signOut, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
+  return { auth, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, loginAsEditor, connect, signOut, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a signed-in device', () => {
+  it('offers the browser preference but keeps the choice on the device alone', async () => {
+    const { auth, connection, receiver, atApp, owner, connect, check, rpc, local, person } = await pair()
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    const switchBrowser = async (role: string) => expect((await atApp('/role/switch', { role }, owner)).status).toBe(200)
+    await switchBrowser('reader')
+    const pending = await connect()
+    if (pending.status !== 'choose-role') throw new Error('Expected a choice of roles')
+    const roles = [{ name: 'editor', label: 'Editor' }, { name: 'reader', label: 'Reader' }]
+    expect(pending).toEqual({ status: 'choose-role', roles, active: 'reader', challenge: expect.any(String) })
+    expect(pending.challenge).not.toContain('session_token')
+    const denied = await rpc('tools/list')
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toMatchObject({ error: 'insufficient_scope', error_uri: 'urn:protobase:problem:device-role-required' })
+    await expect(chooseDeviceRole(auth, { ...connection, connectionId: 'other' }, pending.challenge, 'editor')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    await expect(sendDeviceCode(auth, connection, pending.challenge)).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    const choose = (role: string) => chooseDeviceRole(auth, connection, pending.challenge, role)
+    await expect(choose('admin')).rejects.toMatchObject({ code: 'ROLE_NOT_HELD' })
+    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
+    expect(await choose('editor')).toEqual({ status: 'signed-in' })
+    await expect(choose('reader')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    expect((await sql`select last_role from "user" where id = ${person.id}`.execute(local.db)).rows).toEqual([{ last_role: 'reader' }])
+    expect(await (await atApp('/role/current', undefined, owner)).json()).toEqual({ active: 'reader', roles })
+    expect((await check()).user.roles).toEqual(['editor'])
+    await switchBrowser('editor')
+    await switchBrowser('reader')
+    expect((await check()).user.roles).toEqual(['editor'])
+    await setUserRole(receiver, { email, role: 'reader' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('checks the role again at the app and leaves an abandoned choice unable to act', async () => {
+    const { auth, connection, receiver, connect, check } = await pair()
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    const pending = await connect()
+    if (pending.status !== 'choose-role') throw new Error('Expected a choice of roles')
+    await setUserRole(receiver, { email, role: 'reader' })
+    await expect(chooseDeviceRole(auth, connection, pending.challenge, 'editor')).rejects.toMatchObject({ code: 'ROLE_NOT_HELD' })
+    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 600_000 })
+    await expect(chooseDeviceRole(auth, connection, pending.challenge, 'reader')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+  })
+
+  it('keeps ordinary phone sign-in and role switching independent of the MCP requirement', async () => {
+    const { receiver, atApp, login, check } = await pair()
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    const phone = cookieOf(await login())
+    const tokenRole = async () => decodeJwt((await (await atApp('/token', undefined, phone)).json() as { token: string }).token).role
+    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
+    expect(await tokenRole()).toBe('editor')
+    expect((await atApp('/role/switch', { role: 'reader' }, phone)).status).toBe(200)
+    expect(await tokenRole()).toBe('reader')
+  })
+
   it('uses the existing second step and asks for approval for a custom tool with record writes off', async () => {
-    const { auth, connection, owner, atApp, login, connect, check, rpc, signOut, person } = await pair()
+    const { auth, connection, owner, atApp, login, connect, check, rpc, signOut, person, receiver } = await pair()
+    await setUserRole(receiver, { email, role: 'editor,reader' })
     const { totpURI } = await (await atApp('/two-factor/enable', { password, method: 'totp' }, owner)).json() as { totpURI: string }
     const signedIn = cookieOf(await atApp('/two-factor/verify-totp', { code: authenticatorCode(totpURI) }, owner))
     const pending = await connect()
@@ -150,7 +212,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await expect(sendDeviceCode(auth, connection, pending.challenge)).rejects.toMatchObject({ code: 'UNSUPPORTED_METHOD' })
     await expect(verifyDeviceCode(auth, { ...connection, audience: other }, pending.challenge, 'totp', '123456')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
     expect((await rpc('tools/list')).status).toBe(401)
-    expect(await verifyDeviceCode(auth, connection, pending.challenge, 'totp', authenticatorCode(totpURI))).toEqual({ status: 'signed-in' })
+    await expect(chooseDeviceRole(auth, connection, pending.challenge, 'editor')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    const choice = await verifyDeviceCode(auth, connection, pending.challenge, 'totp', authenticatorCode(totpURI))
+    if (choice.status !== 'choose-role') throw new Error('Expected a choice after the second step')
+    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
+    expect(await chooseDeviceRole(auth, connection, choice.challenge, 'editor')).toEqual({ status: 'signed-in' })
     expect((await check()).user).toEqual({ id: person.id, email, roles: ['editor'] })
     const tools = await rpc('tools/list')
     expect(tools.status).toBe(200)
@@ -183,10 +249,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('rejects another device of the same person, a changed call, a declined answer and a new sign-in', async () => {
-    const { login, atApp, issue, create, titles, check } = await pair({ writes: true })
-    const cookie = cookieOf(await login())
+    const { loginAsEditor, atApp, issue, create, titles, check } = await pair({ writes: true })
+    const cookie = await loginAsEditor()
     const second = { connectionId: 'connection-2' }
-    expect((await login(await issue('sign-in', second))).status).toBe(200)
+    await loginAsEditor(await issue('sign-in', second))
     const bearer = await issue('access', second)
     expect((await check(bearer)).user).toEqual((await check()).user)
     const ask = async (action?: string) => approval(await resultOf(await create('First')), 'First', action)
@@ -199,7 +265,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     const pending = await ask()
     expect((await atApp('/sign-out', {}, cookie)).status).toBe(200)
     expect((await create('First', pending)).status).toBe(401)
-    expect((await login()).status).toBe(200)
+    await loginAsEditor()
     expect(await resultOf(await create('First', pending))).toMatchObject({ resultType: 'input_required' })
     expect(await titles()).toEqual([])
   })
@@ -209,6 +275,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect(await connect()).toEqual({ status: 'signed-in' })
     expect(await resultOf(await create('Unasked'))).toMatchObject({ resultType: 'complete' })
     await setUserRole(receiver, { email, role: 'reader' })
+    expect((await create('Asked')).status).toBe(401)
+    expect(await connect()).toEqual({ status: 'signed-in' })
     approval(await resultOf(await create('Asked')), 'Asked')
     expect(await titles()).toEqual([{ title: 'Unasked' }])
   })
@@ -260,11 +328,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('separates ID and access tokens, origins, connections, permissions and local standing', async () => {
-    const { issue, token, login, check, authenticate, receiver, person } = await pair()
+    const { issue, token, login, loginAsEditor, connect, check, authenticate, receiver, person } = await pair()
     const proof = await issue('sign-in')
     await expect(check(token)).rejects.toMatchObject({ status: 401 })
     expect((await login(token)).status).toBe(401)
-    expect((await login(proof)).status).toBe(200)
+    await loginAsEditor(proof)
     const additional = audience + '/api/extra'
     await expect(authenticate.forScope('mcp', additional)(new Request(additional, { headers: headers(token) }))).rejects.toMatchObject({ status: 401 })
     expect((await login(proof)).status).toBe(401)
@@ -274,6 +342,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await expect(authenticate(new Request(audience, { headers: headers(token) }))).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
     expect((await check()).user).toEqual({ id: person.id, email, roles: ['editor'] })
     await setUserRole(receiver, { email, role: 'reader' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toEqual({ status: 'signed-in' })
     expect((await check()).user.roles).toEqual(['reader'])
     // Change only the ban so the same session and token exercise the live user check.
     const { internalAdapter } = await receiver.$context
@@ -321,8 +391,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('tolerates clock differences only within the sign-in window, including at the MCP gate', async () => {
-    const { auth, login, token, rpc } = await pair()
-    expect((await login()).status).toBe(200)
+    const { auth, connect, token, rpc } = await pair()
+    expect(await connect()).toEqual({ status: 'signed-in' })
     const now = Math.floor(Date.now() / 1000)
     const call = async (iat: number, exp: number) => {
       const shifted = await signProviderToken(await auth.$context as unknown as AuthContext, { ...decodeJwt(token), iat, exp }, 'at+jwt')
@@ -335,9 +405,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('follows the same linked subject and session as the phone after either address changes', async () => {
-    const { atId, local, parent, person, login, issue, check, connection, token } = await pair()
+    const { atId, local, parent, person, connect, issue, check, connection, token } = await pair()
     expect(decodeJwt(token)).not.toHaveProperty('email')
-    expect((await login()).status).toBe(200)
+    expect(await connect()).toEqual({ status: 'signed-in' })
     const cookie = cookieOf(await atId('/sign-in/email', { email, password }))
     const { session } = await (await atId('/get-session', undefined, cookie)).json() as { session: { id: string } }
     await expect(check(await issue('access', { sessionId: session.id }))).rejects.toMatchObject({ status: 401 })
@@ -351,8 +421,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('extends only after the refresh age and cannot recreate a session signed out after the check', async () => {
-    const { login, age, deadline, check, checked, signOut, receiver, local, authenticate, token } = await pair()
-    expect((await login()).status).toBe(200)
+    const { connect, age, deadline, check, checked, signOut, receiver, local, authenticate, token } = await pair()
+    expect(await connect()).toEqual({ status: 'signed-in' })
     const original = await deadline()
     await check()
     expect(await deadline()).toEqual(original)
@@ -377,8 +447,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('never extends an expired session even if it passed the check just before expiry', async () => {
-    const { login, local, checked, deadline, check } = await pair()
-    expect((await login()).status).toBe(200)
+    const { connect, local, checked, deadline, check } = await pair()
+    expect(await connect()).toEqual({ status: 'signed-in' })
     const admitted = await checked()
     await local.exec("update session set expires_at = clock_timestamp() - interval '1 second' where id in (select session_id from device_session)")
     const expired = await deadline()
@@ -388,10 +458,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('asks again if the same device switches organizations before answering', async () => {
-    const { receiver, login, atApp, rpc, check, root } = await pair({ organizations: {} })
+    const { receiver, loginAsEditor, atApp, rpc, check, root } = await pair({ organizations: {} })
     const { organization: first } = await createOrganization(receiver, { slug: 'one', name: 'One', owner: root })
     await addMember(receiver, { organization: first.id, email, appRoles: ['editor'] })
-    const cookie = cookieOf(await login())
+    const cookie = await loginAsEditor()
     expect((await check()).organization?.id).toBe(first.id)
     const answer = approval(await resultOf(await rpc('tools/call', 'change')), 'Make a change?')
 
@@ -403,13 +473,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('stays in its own organization and loses the rights removed there', async () => {
-    const { receiver, login, check, root } = await pair({ organizations: {} })
+    const { receiver, connect, check, root } = await pair({ organizations: {} })
+    await expect(connect()).rejects.toMatchObject({ code: 'ROLE_NOT_HELD' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
     const { organization } = await createOrganization(receiver, { slug: 'one', name: 'One', owner: root })
     const member = { organization: organization.id, email }
     await addMember(receiver, { ...member, appRoles: ['editor'] })
-    expect((await login()).status).toBe(200)
+    expect(await connect()).toEqual({ status: 'signed-in' })
     expect(await check()).toMatchObject({ organization: { id: organization.id, role: 'member' }, user: { roles: ['editor'] } })
     await setMemberRoles(receiver, { ...member, appRoles: ['reader'] })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toEqual({ status: 'signed-in' })
     expect((await check()).user.roles).toEqual(['reader'])
     await removeMember(receiver, member)
     await expect(check()).rejects.toMatchObject({ status: 401 })
@@ -434,11 +508,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('stops issuing tokens on provider sign-out and ends existing access by back-channel logout', async () => {
-    const { auth, parent, login, check, issue, atId, ownerAtId, rpc } = await pair()
+    const { auth, parent, connect, check, issue, atId, ownerAtId, rpc } = await pair()
     const errors: unknown[] = []
     const runtime = await startJobs({ db: parent.db, jobs: auth.backchannelLogoutJobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
     try {
-      expect((await login()).status).toBe(200)
+      expect(await connect()).toEqual({ status: 'signed-in' })
       expect((await check()).user.roles).toEqual(['editor'])
       const answer = approval(await resultOf(await rpc('tools/call', 'change')), 'Make a change?')
       expect((await atId('/sign-out', {}, ownerAtId)).status).toBe(200)

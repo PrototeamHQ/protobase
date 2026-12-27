@@ -830,6 +830,8 @@ A session acts with one role, as it works in one [organization](#organizations):
 
 The app offers the roles in the profile menu, below the organizations, for someone holding more than one. The client has them as `session.roles` (`current`, `switchTo`). With organizations, the roles held are the global ones and those of the membership in the organization the session works in; a role not held there leaves the session with the person's first role there. Managing organizations (creating, entering, inviting and giving app roles) follows every role held. The session keeps its role in `session.active_role`; every store has both columns (see [migrations](#migrations)).
 
+[MCP devices connected through a provider](/reference/mcp/#signing-in-a-device-through-a-provider) use `POST /api/auth/role/switch` with `{ role, initial: true }` to set the role for that session alone. This leaves `user.last_role` unchanged and fails with `409 ROLE_ALREADY_CHOSEN` if the session already has a saved role. MCP refuses the device if the person loses that role.
+
 ## Organizations
 
 Off by default: without `organizations`, an app is one organization, as above. Turned on, people work in one organization at a time, `.tenant` resources show only its rows, and the organization comes from the signed-in person instead of `authenticate.tenant`:
