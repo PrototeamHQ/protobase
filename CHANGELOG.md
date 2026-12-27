@@ -6,6 +6,12 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **auth:** OAuth client IDs starting with `host-client:` are reserved. If you use that prefix, change the ID in `auth.openIdProvider.clients` and in the client, then sign in again.
+
+* **auth:** For people who hold several roles, pass `--role <role>` to `protobase token` and `protobase-serve token`, or set `role` in the options to `issueToken`. The commands prompt in a terminal. Noninteractive calls that omit the role now stop and list the choices.
+
+* **auth:** [MCP devices connected through a provider](https://docs.protobase.net/reference/mcp/#signing-in-a-device-through-a-provider) now keep a role of their own. Upgrade the app and provider together. Handle `choose-role` from both `signInDevice` and `verifyDeviceCode`. Show the labels in `roles` with `active` selected and call `chooseDeviceRole(auth, options, challenge, name)` with the chosen role name. Wait for `signed-in` before issuing access tokens. Restart pending sign-ins and reconnect devices without a saved role.
+
 * **auth:** Apps with `auth.openIdProvider` need a migration before startup. A trigger queues [back-channel logout](https://docs.protobase.net/reference/auth/#back-channel-logout-to-the-origins) in the transaction that deletes the session. Run `protobase migration`, commit `protobase.snapshot.json` and run `protobase migrate` before serving the new version. This also installs the jobs schema for providers with no other jobs. Repeat these steps when turning the provider off or on. MCP alone needs no change.
 
 * **auth:** Device lists and linked devices now use session ids as sign-out handles. Upgrade the client and server together. Custom account pages should pass the handle from `sessions()` to `revokeSession`. HTTP clients should send the listed `id` to `POST /api/auth/account/end-session`. Discard saved session tokens.
@@ -89,6 +95,10 @@ The releases of Protobase that the release workflow cut with a release commit. L
 * **client:** `invoke` resolves to a `Blob` when the function answers a type other than JSON or `text/*`, such as `application/pdf`, instead of reading it as text. A function sends a file as a plain `Response` with its content type, and the caller gets its bytes and `type`. See [Calling a function](https://docs.protobase.net/guides/api-functions/#calling-a-function).
 
 ### Features
+
+* **auth:** Personal access tokens now identify the same client at the API and MCP. They keep live queries, live-only relay tickets and API lists across memberships.
+
+* **auth:** Identify a script at the API and MCP with `--client "Import script"` on either token command or `client` in `issueToken`. MCP write approvals stay with the individual token.
 
 - Manage app module selections with the CLI and eject installed source to customize it.
 

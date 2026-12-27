@@ -3,6 +3,7 @@ import type { DpopReplayStore } from 'better-auth/oauth2'
 import type { Db } from '@protobase/query'
 import type { JWTPayload } from 'jose'
 import { jwtSessions, type JwtVerifyOptions } from '../auth/jwt'
+import { accessTokenSession, outsideClient } from '../auth/token-session'
 import { unauthorized } from '../problem'
 import type { Authenticator, Membership, Session, TenantValue } from '../types'
 import { requireScope, signedStanding } from './access-tokens'
@@ -31,8 +32,7 @@ import { plainStoreDb, withoutAppPlugins } from './store/store-db'
 import { createSingleUse } from '../limits/single-use'
 import { dpopReplays } from './dpop-replays'
 
-/** The client id of a personal access token at the MCP endpoint, where every request comes from a client. */
-const personalAccessTokenClient = (id: string) => `personal-access-token:${id}`
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('base64url')
 
 export type BetterAuthAuthenticatorOptions = {
   /** The Better Auth instance of this process: keys are read from it directly, no HTTP round trip. */
@@ -176,6 +176,9 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
         const local = await deviceStanding(await context(), auth!, device!.provider, payload, tenant)
         return { ...local, token, scopes }
       }
+      if (scope === 'mcp' && owner === 'host' && session.client) {
+        session.client.hostTokenHash = tokenHash(token)
+      }
       if (auth) {
         const { signIn, organizationRole, extend } = await standing[owner](await context(), payload, session)
         if (signIn) session.signIn = signIn
@@ -190,17 +193,18 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       const { session, scopes, token } = verified
       requireScope(scopes, scope, request)
       if (scope === 'mcp' && 'extend' in verified) await verified.extend()
-      if (scope === 'mcp' && !session.client) {
-        // Direct credentials each have their own approval identity. Never put the secret itself in a client id.
-        const id = session.accessToken ? personalAccessTokenClient(session.accessToken.id) : `host-token:${createHash('sha256').update(token).digest('base64url')}`
-        session.client = { id, scopes: [mcpScope], ...(session.accessToken && { expiresAt: session.accessToken.expiresAt }) }
+      if (session.accessToken) {
+        session.client = { id: accessTokenSession(session.accessToken.id), scopes: [scope], expiresAt: session.accessToken.expiresAt }
+      } else if (scope === 'mcp' && !session.client) {
+        // An unnamed host token has its own approval identity. Never put the secret itself in a client id.
+        session.client = { id: `host-token:${tokenHash(token)}`, scopes: [mcpScope] }
       }
       if (organizations) {
         const { user } = session
         user.roles = user.roles.filter((role) => role !== noGlobalRole)
         if (session.tenant !== undefined) session.organization ??= { id: session.tenant }
         // A client's grant only covers the organization in which the user allowed it.
-        if (auth && !session.client) {
+        if (auth && !outsideClient(session)) {
           let memberships: Promise<Membership[]> | undefined
           session.memberships = async () => (memberships ??= context().then((store) => sessionMemberships(store, String(user.id), user.roles)))
         }

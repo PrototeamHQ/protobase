@@ -105,6 +105,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('personal access tokens 
 
   it("binds a read's live token and a live-only ticket to the token, and refuses channels", async () => {
     const { token, id } = await newToken('bob@example.com', { name: 'Sync', expiresInDays: 30 })
+    const session = await betterAuthAuthenticator({ auth })(new Request(origin, { headers: { authorization: `Bearer ${token}` } }))
+    expect(session.client).toEqual({ id: `personal-access-token:${id}`, scopes: ['api'], expiresAt: session.accessToken!.expiresAt })
+    expect(await session.memberships?.()).toContainEqual({ tenant: session.tenant, roles: ['admin'] })
     const live = (await liveToken(token))!
     const userId = String((await sql<{ id: string }>`select id from "user" where email = 'bob@example.com'`.execute(db.db)).rows[0]!.id)
     expect(live).toMatchObject({ sub: userId, sid: `personal-access-token:${id}` })

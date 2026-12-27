@@ -36,6 +36,7 @@ export type CallScope = {
   tenant: TenantValue | null
   organization: TenantValue | null
   client: string | null
+  hostTokenHash?: string
   /** A device keeps its local session across access token renewals. Signing in again starts a new one. */
   deviceSession?: string
 }
@@ -52,6 +53,7 @@ export const callScope = (session: Session, resource: URL | undefined): CallScop
     tenant: session.tenant ?? null,
     organization: session.organization?.id ?? null,
     client: session.client?.id ?? null,
+    ...(session.client?.hostTokenHash && { hostTokenHash: session.client.hostTokenHash }),
     ...(session.client?.deviceSession && { deviceSession: session.client.deviceSession }),
   }
 }

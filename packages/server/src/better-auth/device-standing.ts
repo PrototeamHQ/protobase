@@ -7,7 +7,6 @@ import { isEndedSid } from './ended-sids'
 import type { AuthContext } from './organizations/store'
 import { extendDeviceSession, liveDeviceSession } from './platform-device-store'
 import { readSignInPolicy } from './policy-store'
-import { resolveActiveRole } from './roles/active-role'
 import { setupRequired } from './sign-in-enforcement'
 import { effectiveSignInPolicy, needsTwoFactorSetup } from './sign-in-policy'
 import { clockToleranceSeconds, signInTokenAlgorithms, type IdTokenVerification } from './sign-in-token'
@@ -30,8 +29,15 @@ type DeviceUser = {
   banned?: boolean | null
   banExpires?: Date | null
   role?: string | null
-  lastRole?: string | null
   twoFactorEnabled?: boolean | null
+}
+
+/** Only the role saved at sign-in may act. Losing all but one role must not complete an abandoned choice. */
+export const deviceRole = (held: readonly string[], active: string | null) => {
+  if (!held.length) throw revoked()
+  if (!active) throw forbidden('device-role-required', 'Choose a role for this device at the provider.')
+  if (!held.includes(active)) throw revoked()
+  return active
 }
 
 /** Resolve every permission locally. A setup session stays insufficient even if another device finishes setup. */
@@ -52,8 +58,8 @@ export const deviceStanding = async (context: AuthContext, auth: AdminAuth, prov
   const organizationId = matched.organizationId ?? undefined
   const pin = organizations ? undefined : (await auth.pinnedOrganization())?.id
   const held = await heldWhere(context, user, organizations, organizationId, pin)
-  const role = held && resolveActiveRole(held.roles, [matched.activeRole, user.lastRole])
-  if (!role) throw revoked()
+  if (!held) throw revoked()
+  const role = deviceRole(held.roles, matched.activeRole)
   const session: Session = {
     user: { id: user.id, email: user.email, roles: [role] },
     client: { id: `device:${matched.accountId}`, scopes: ['mcp'], device: true, deviceSession: matched.id, expiresAt: payload.exp! + clockToleranceSeconds },
