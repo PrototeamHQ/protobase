@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { AuthError, createStaticSession, type AuthSession, type Client, type ConnectingClient, type MetaResult } from '@protobase/client'
+import { AuthError, createStaticSession, type AuthSession, type Client, type ConnectingClient, type InvokeOptions, type MetaResult } from '@protobase/client'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 import { AuthProvider } from '../auth/auth-provider'
+import { StartCacheProvider, type StartCache } from '../data/start-cache/start-cache'
+import { ClientProvider } from '../data/api-provider'
 import { Router } from '../app/router'
 import { ConnectPage, type ConnectPageProps } from './connect-page'
 
@@ -14,12 +16,24 @@ export default meta
 const signed = (clientId: string, redirectUri: string, scope = 'mcp offline_access') =>
   new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri, scope, state: 'st4te', exp: '1790000000', sig: 'c2lnbmF0dXJl' }).toString()
 
-type Args = { client: ConnectingClient; redirectUri: string; refusal?: AuthError; assign: (url: string) => void; isFramed?: () => boolean; resumed?: string }
+type Args = {
+  client: ConnectingClient
+  redirectUri: string
+  refusal?: AuthError
+  assign: (url: string) => void
+  isFramed?: () => boolean
+  resumed?: string
+  status?: AuthSession['status']
+  invoke?: (name: string, options: InvokeOptions) => Promise<unknown>
+  answer?: AuthSession['connect']['answer']
+}
+
+const user = { id: 'u-sanne', email: 'sanne@veldhuis-supply.example', name: 'Sanne Veldhuis', role: 'user' }
 
 /** Sanne, signed in, on the connect page with the request a client's authorize sent there. */
 const sessionFor = ({ client, redirectUri, refusal, resumed }: Pick<Args, 'client' | 'redirectUri' | 'refusal' | 'resumed'>): AuthSession => {
   const query = signed(client.client_id, redirectUri)
-  const base = createStaticSession('story-token', { id: 'u-sanne', email: 'sanne@veldhuis-supply.example', name: 'Sanne Veldhuis', role: 'user' })
+  const base = createStaticSession('story-token', user)
   return {
     ...base,
     connect: {
@@ -30,14 +44,23 @@ const sessionFor = ({ client, redirectUri, refusal, resumed }: Pick<Args, 'clien
   }
 }
 
-const ConnectStory = ({ client, redirectUri, refusal, assign, isFramed, resumed }: Args) => {
+const ConnectStory = ({ client, redirectUri, refusal, assign, isFramed, resumed, status, invoke, answer }: Args) => {
   const query = signed(client.client_id, redirectUri)
-  const session = sessionFor({ client, redirectUri, refusal, resumed })
+  const base = sessionFor({ client, redirectUri, refusal, resumed })
+  const session = {
+    ...base,
+    ...(status && { status }),
+    ...(answer && { connect: { ...base.connect, answer } }),
+  }
+  const api = fakeApi({ resources: [], rows: {} }).client
+  if (invoke) api.invoke = invoke as Client['invoke']
   const props: ConnectPageProps = { email: 'sanne@veldhuis-supply.example', appName: 'Veldhuis Supply', assign, ...(isFramed && { isFramed }) }
   return (
     <AuthProvider session={session}>
       <Router initialUrl={`/-/connect?${query}`}>
-        <ConnectPage {...props} />
+        <ClientProvider client={api} resourceClient={() => api}>
+          <ConnectPage {...props} />
+        </ClientProvider>
       </Router>
     </AuthProvider>
   )
@@ -69,14 +92,16 @@ export const AsksForAnAppOnThisComputer: StoryObj<Args> = {
 export const AsksForASeparateSession: StoryObj<Args> = {
   tags: ['play'],
   args: {
-    client: exampleEditor, redirectUri: 'https://editor.example/cb', assign: fn(),
+    client: exampleEditor, redirectUri: 'https://editor.example/cb', assign: fn(), invoke: fn(),
     resumed: `/-/connect?${signed(exampleEditor.client_id, 'https://editor.example/cb')}&resource=https://app.example/mcp&connection_session=true`,
   },
   render: (args) => <ConnectStory {...args} />,
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     expect(await canvas.findByText(/Its session lasts seven days and renews at most once a day while in use. End it under Account → Devices/)).toBeVisible()
     expect(canvas.getByText('https://app.example/mcp')).toBeVisible()
+    expect(canvas.queryByRole('checkbox')).toBeNull()
+    expect(args.invoke).not.toHaveBeenCalled()
     expect(canvas.queryByText(/renew access after you sign out/)).toBeNull()
   },
 }
@@ -182,10 +207,11 @@ export const AddressNotVerified: StoryObj<Args> = {
 // Inside another site's frame the page asks nothing of the server and offers no Allow.
 export const Framed: StoryObj<Args> = {
   tags: ['play'],
-  args: { client: exampleEditor, redirectUri: 'http://127.0.0.1:33418/callback', assign: fn(), isFramed: () => true },
+  args: { client: exampleEditor, redirectUri: 'http://127.0.0.1:33418/callback', assign: fn(), isFramed: () => true, resumed: `/-/connect?${signed(exampleEditor.client_id, 'http://127.0.0.1:33418/callback')}&connection_session=true&connect_page_section=notebooks`, invoke: fn() },
   render: (args) => <ConnectStory {...args} />,
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
+    expect(args.invoke).not.toHaveBeenCalled()
     expect(canvas.getByText('This page cannot be used inside another site')).toBeVisible()
     expect(canvas.getByRole('link', { name: 'Open it on its own' })).toHaveAttribute('target', '_blank')
     expect(canvas.queryByRole('button', { name: 'Allow' })).toBeNull()
@@ -194,14 +220,15 @@ export const Framed: StoryObj<Args> = {
 
 // A client allowed before is sent its code at once. Its redirect may have this page's path and a query of its choosing,
 // on its own host: the page goes there, and never shows that query as a request.
-const lookalike = `http://127.0.0.1:4000/-/connect?${signed('https://assistant.example/oauth/client.json', 'https://assistant.example/cb')}&code=c0de`
+const lookalike = `http://127.0.0.1:4000/-/connect?${signed('https://assistant.example/oauth/client.json', 'https://assistant.example/cb')}&connection_session=true&connect_page_section=notebooks&code=c0de`
 
 export const AllowedBeforeWithALookalikeRedirect: StoryObj<Args> = {
   tags: ['play'],
-  args: { client: { client_id: 'https://assistant.example/oauth/client.json', client_name: 'Example Assistant' }, redirectUri: 'http://127.0.0.1:4000/-/connect', resumed: lookalike, assign: fn() },
+  args: { client: { client_id: 'https://assistant.example/oauth/client.json', client_name: 'Example Assistant' }, redirectUri: 'http://127.0.0.1:4000/-/connect', resumed: lookalike, assign: fn(), invoke: fn() },
   render: (args) => <ConnectStory {...args} />,
   play: async ({ canvasElement, args }) => {
     await waitFor(() => expect(args.assign).toHaveBeenCalledWith(lookalike))
+    expect(args.invoke).not.toHaveBeenCalled()
     expect(within(canvasElement).queryByText(/Published by/)).toBeNull()
     expect(within(canvasElement).queryByRole('button', { name: 'Allow' })).toBeNull()
   },
@@ -248,5 +275,228 @@ export const VisitorAloneInTheApp: StoryObj = {
     expect(await canvas.findByText('Sign in to connect an app')).toBeVisible()
     expect(canvas.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', expect.stringContaining('/-/sign-in'))
     withoutShell(canvasElement)
+  },
+}
+
+const choices = {
+  title: 'Which notebooks can this app use?',
+  options: [
+    { value: 'research', label: 'Research notes', description: 'Interviews and observations from field visits.' },
+    { value: 'plans', label: 'Project plans' },
+  ],
+}
+const callback = 'https://editor.example/cb'
+const approved = { url: `${callback}?code=ok`, consentId: 'approved' }
+const connection = `${signed(exampleEditor.client_id, callback)}&resource=https://app.example/mcp&connection_session=true`
+const verified = `${connection}&connect_page_section=notebooks`
+const withSection = (): Args => ({
+  client: exampleEditor, redirectUri: callback, resumed: `/-/connect?${verified}`, assign: fn(),
+  answer: fn(async (accept) => accept ? approved : { url: `${callback}?error=access_denied` }),
+  invoke: fn(async (_, { method }) => method === 'GET' ? choices : null),
+})
+
+const allowAfterFocus = async (canvasElement: HTMLElement) => {
+  const button = await within(canvasElement).findByRole('button', { name: 'Allow' })
+  await waitFor(() => expect(button).toBeEnabled(), { timeout: 2000 })
+  return button
+}
+
+const readChoices = { method: 'GET', cache: 'no-store' }
+const saveChoices = (values: string[]) => ({ method: 'POST', body: { consent_id: 'approved', values } })
+
+const oldStatus: Awaited<ReturnType<AuthSession['status']>> = {
+  needsAdmin: false, signInMethods: ['password'], passwordReset: false, socialProviders: [], samlProviders: [], mcp: { url: 'https://app.example/mcp' },
+}
+const cache: StartCache = {
+  session: () => ({ user, status: oldStatus }), queries: () => undefined,
+  saveSession: async () => {}, saveQueries: async () => {}, clear: async () => {},
+}
+export const SignedChoicesWithCachedStatus: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), status: () => new Promise(() => {}) },
+  render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText(choices.title)).toBeVisible()
+    expect(args.invoke).toHaveBeenCalledWith('notebooks', readChoices)
+    await userEvent.click(await allowAfterFocus(canvasElement))
+    await waitFor(() => expect(args.invoke).toHaveBeenNthCalledWith(2, 'notebooks', saveChoices([])))
+  },
+}
+
+export const AllowWithoutStatusRefresh: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), resumed: `/-/connect?${connection}`, status: async () => { throw new Error('Offline') } },
+  render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(await allowAfterFocus(canvasElement))
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(approved.url))
+    expect(args.answer).toHaveBeenCalledWith(true, connection)
+    expect(args.invoke).not.toHaveBeenCalled()
+  },
+}
+
+let finishStatus: () => void
+let finishDeny: () => void
+
+export const DenyDuringStatusRefresh: StoryObj<Args> = {
+  tags: ['play'],
+  args: {
+    ...withSection(),
+    status: () => new Promise((resolve) => { finishStatus = () => resolve(oldStatus) }),
+    answer: fn(() => new Promise<{ url: string }>((resolve) => { finishDeny = () => resolve({ url: `${callback}?error=access_denied` }) })),
+  },
+  render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText(choices.title)
+    await userEvent.click(canvas.getByRole('button', { name: 'Deny' }))
+    finishStatus()
+    await userEvent.click(canvas.getByRole('button', { name: 'Deny' }))
+    expect(canvas.getByRole('button', { name: 'Deny' })).toBeDisabled()
+    expect(args.answer).toHaveBeenCalledTimes(1)
+    expect(args.answer).toHaveBeenCalledWith(false, verified)
+    finishDeny()
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(`${callback}?error=access_denied`))
+    expect(args.invoke).toHaveBeenCalledTimes(1)
+  },
+}
+
+export const DenyWhileLoadingChoices: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), invoke: fn(() => new Promise(() => {})) },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('Loading choices…')).toBeVisible()
+    expect(canvas.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Deny' }))
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(`${callback}?error=access_denied`))
+    expect(args.answer).toHaveBeenCalledWith(false, verified)
+    expect(args.invoke).toHaveBeenCalledTimes(1)
+    expect(args.invoke).toHaveBeenCalledWith('notebooks', readChoices)
+  },
+}
+
+let finishSave: () => void
+
+export const SaveChoicesBeforeLeaving: StoryObj<Args> = {
+  tags: ['play'],
+  args: {
+    ...withSection(),
+    invoke: fn(async (_, { method }) => method === 'GET' ? choices : new Promise<void>((resolve) => { finishSave = resolve })),
+  },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const all = await canvas.findByRole('checkbox', { name: 'Select all' })
+    const notes = canvas.getByRole('checkbox', { name: 'Research notes' })
+    const plans = canvas.getByRole('checkbox', { name: 'Project plans' })
+    expect(canvas.getByText(choices.title)).toBeVisible()
+    expect(canvas.getByText(choices.options[0]!.description!)).toBeVisible()
+    for (const box of [all, notes, plans]) expect(box).not.toBeChecked()
+    await userEvent.click(all)
+    for (const box of [all, notes, plans]) expect(box).toBeChecked()
+    await userEvent.click(plans)
+    expect(all).toHaveAttribute('aria-checked', 'mixed')
+    const allow = await allowAfterFocus(canvasElement)
+    // A click without an armed press must still do nothing.
+    allow.click()
+    expect(args.answer).not.toHaveBeenCalled()
+    await userEvent.click(allow)
+    await waitFor(() => expect(args.invoke).toHaveBeenNthCalledWith(2, 'notebooks', saveChoices(['research'])))
+    expect(args.answer).toHaveBeenCalledTimes(1)
+    expect(args.answer).toHaveBeenCalledWith(true, verified)
+    expect(args.invoke).toHaveBeenNthCalledWith(1, 'notebooks', readChoices)
+    for (const control of [all, notes, plans, allow, canvas.getByRole('button', { name: 'Deny' })]) expect(control).toBeDisabled()
+    expect(args.assign).not.toHaveBeenCalled()
+    finishSave()
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(approved.url))
+    expect(args.assign).toHaveBeenCalledTimes(1)
+  },
+}
+
+export const SaveEmptyChoice: StoryObj<Args> = {
+  tags: ['play'],
+  args: withSection(),
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(await allowAfterFocus(canvasElement))
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(approved.url))
+    expect(args.invoke).toHaveBeenNthCalledWith(2, 'notebooks', saveChoices([]))
+  },
+}
+
+export const ChoicesUnavailable: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), invoke: fn(async () => { throw new Error('Unavailable') }) },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('alert')).toHaveTextContent('Could not load your choices')
+    expect(canvas.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: 'Deny' })).toBeEnabled()
+    expect(args.answer).not.toHaveBeenCalled()
+  },
+}
+
+const stopped = async (canvasElement: HTMLElement, args: Args, message: string) => {
+  await userEvent.click(await allowAfterFocus(canvasElement))
+  const canvas = within(canvasElement)
+  expect(await canvas.findByText(message)).toBeVisible()
+  expect(canvas.queryByRole('button', { name: 'Allow' })).toBeNull()
+  expect(args.assign).not.toHaveBeenCalled()
+  expect(args.answer).toHaveBeenCalledTimes(1)
+  expect(args.answer).toHaveBeenCalledWith(true, verified)
+}
+
+const restart = 'Could not confirm your choices. Connect again from your app.'
+
+export const ChoiceRejected: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), invoke: fn(async (_, { method }) => {
+    if (method === 'GET') return choices
+    throw new Error('Save refused')
+  }) },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    await stopped(canvasElement, args, restart)
+    expect(args.invoke).toHaveBeenCalledTimes(2)
+  },
+}
+
+export const MissingConnectionId: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), answer: fn(async () => ({ url: approved.url })) },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    await stopped(canvasElement, args, restart)
+    expect(args.invoke).toHaveBeenCalledTimes(1)
+    expect(args.invoke).toHaveBeenCalledWith('notebooks', readChoices)
+  },
+}
+
+export const UnsafeRedirectSkipsSave: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), answer: fn(async () => ({ ...approved, url: 'data:text/plain,unsafe?code=ok' })) },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    await stopped(canvasElement, args, 'The app asked to be sent somewhere this page will not go.')
+    expect(args.invoke).toHaveBeenCalledTimes(1)
+    expect(args.invoke).toHaveBeenCalledWith('notebooks', readChoices)
+  },
+}
+
+const reauthorize = '/api/auth/oauth2/authorize?client_id=client&scope=mcp'
+
+export const ChangedClientSkipsSave: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), answer: fn(async () => ({ url: reauthorize })) },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(await allowAfterFocus(canvasElement))
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(reauthorize))
+    expect(args.invoke).toHaveBeenCalledTimes(1)
+    expect(args.invoke).toHaveBeenCalledWith('notebooks', readChoices)
   },
 }
