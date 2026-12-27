@@ -383,7 +383,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     const id = await reconnect()
     expect(await jobs()).toEqual([replaced])
     const ended = await reached(id, 'https://two.example.app')
-    const end = () => app.request('/api/auth/account/end-connection', { cookie, body: { id } })
+    const end = () => app.request('/api/auth/account/end-session', { cookie, body: { id } })
     expect((await end()).status).toBe(200)
     expect((await end()).status).toBe(200)
     expect(await jobs()).toEqual([replaced, ended])
@@ -392,6 +392,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     expect((await app.pool.query('select id from session where id = $1', [unused])).rows).toEqual([])
     expect(await jobs()).toEqual([replaced, ended])
     expect((await app.pool.query('select session_id, audience from session_audience')).rows).toEqual([{ session_id: browser.session.id, audience: 'https://browser.example.app' }])
+    const other = await app.signIn('ana@example.com')
+    expect((await app.request('/api/auth/account/end-session', { cookie: other, body: { id: browser.session.id } })).status).toBe(200)
+    const audience = 'https://browser.example.app'
+    expect(await jobs()).toEqual([{ audience, sub: subject, sid: await sessionSid(audience, browser.session.id) }, replaced, ended])
   })
 
   it('keeps operator writes separate from concurrent declared discovery and exchanges only a live OpenID grant', async () => {

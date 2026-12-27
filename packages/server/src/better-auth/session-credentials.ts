@@ -13,12 +13,11 @@ export const isConnectionToken = (value: unknown) => typeof value === 'string' &
 export const sessionCredentials = () => ({
   id: 'protobase-session-credentials',
   endpoints: {
-    endConnectionSession: createAuthEndpoint('/account/end-connection', {
+    endAccountSession: createAuthEndpoint('/account/end-session', {
       method: 'POST', use: [sensitiveSessionMiddleware], body: z.object({ id: z.string().min(1) }),
     }, async (ctx) => {
       await ctx.context.adapter.deleteMany({ model: 'session', where: [
         { field: 'id', value: ctx.body.id }, { field: 'userId', value: ctx.context.session.user.id },
-        { field: 'token', operator: 'starts_with', value: connectionTokenPrefix },
       ] })
       return ctx.json({ status: true })
     }),
@@ -38,8 +37,8 @@ export const sessionCredentials = () => ({
         if (input.where?.some(({ field }) => field === 'token')) return rows.filter((row) => !isConnectionToken((row as { token?: string }).token))
         if (path !== '/list-sessions' && path !== '/admin/list-user-sessions') return rows
         return rows.map((row) => {
-          const { token, ...device } = row as { token: string; id: string }
-          return isConnectionToken(token) ? { ...device, revokeId: `connection:${device.id}` } as T : row
+          const { token: _, ...device } = row as { token: string }
+          return device as T
         })
       },
     })

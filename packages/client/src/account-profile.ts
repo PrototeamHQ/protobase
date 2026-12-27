@@ -23,7 +23,7 @@ export type DeviceSession = {
 /**
  * A device signed in to the account by a platform sign-in provider whose accounts are devices: the id of its link (to
  * sign it out), the provider's id and name, the device's own name when its token gave one, when it was linked, and the
- * tokens of the sessions it began, which `sessions` also lists.
+ * sign-out handles of the sessions it began, which `sessions` also lists.
  */
 export type DeviceLink = { id: string; provider: string; name: string; device?: string; linkedAt: string; sessions: string[] }
 
@@ -75,9 +75,9 @@ export const accountProfile = (client: BetterAuthClient) => ({
     if (list.error || !list.data) throw authError(list.error, 'Could not read your devices')
     const currentId = own.data?.session.id
     return list.data.map((session) => {
-      const { impersonatedBy: staff, signInProvider: provider, deviceName: device, revokeId } = session as { revokeId?: string; impersonatedBy?: string | null; signInProvider?: string | null; deviceName?: string | null }
+      const { impersonatedBy: staff, signInProvider: provider, deviceName: device } = session as { impersonatedBy?: string | null; signInProvider?: string | null; deviceName?: string | null }
       return {
-        token: revokeId ?? session.token,
+        token: session.id,
         current: session.id === currentId,
         ...(session.userAgent && { userAgent: session.userAgent }),
         ...(session.ipAddress && { ipAddress: session.ipAddress }),
@@ -92,10 +92,8 @@ export const accountProfile = (client: BetterAuthClient) => ({
   },
 
   /** Signs out one device, by its handle from `sessions`. */
-  revokeSession: async (token: string) => {
-    const { error } = token?.startsWith('connection:')
-      ? await client.$fetch('/account/end-connection', { method: 'POST', body: { id: token.slice('connection:'.length) } })
-      : await client.revokeSession({ token })
+  revokeSession: async (id: string) => {
+    const { error } = await client.$fetch('/account/end-session', { method: 'POST', body: { id } })
     if (error) throw authError(error, 'Could not sign out the device')
   },
 

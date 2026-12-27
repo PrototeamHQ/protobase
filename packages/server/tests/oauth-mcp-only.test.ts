@@ -25,12 +25,12 @@ it('never turns a shared grant into a standalone MCP permission', async () => {
   await expect(call(rotated.access_token)).rejects.toMatchObject({ status: 401 })
 
   const devices = await standalone.request('/api/auth/list-sessions', { cookie })
-  const rows = await devices.json() as { id: string; revokeId?: string }[]
-  const retained = rows.filter((row) => row.revokeId)
+  const rows = await devices.json() as { id: string; deviceName?: string }[]
+  const retained = rows.filter((row) => row.deviceName === 'Test Client')
   expect(retained).toHaveLength(2)
-  for (const { id, revokeId } of retained) {
-    expect(revokeId).toBe(`connection:${id}`)
-    expect((await standalone.request('/api/auth/account/end-connection', { cookie, body: { id } })).status).toBe(200)
+  for (const { id } of retained) {
+    expect(id).toEqual(expect.any(String))
+    expect((await standalone.request('/api/auth/account/end-session', { cookie, body: { id } })).status).toBe(200)
   }
   expect((await shared.store.query('select id from session where device_name is not null')).rows).toEqual([])
 

@@ -34,16 +34,16 @@ it('binds Allow, code, refresh, retry and access to the same live connection', a
   expect(await issued(await retry())).toEqual(rotated)
   expect(await call(rotated.access_token)).toMatchObject({ client: { id: client } })
   const devices = await app.request('/api/auth/list-sessions', { cookie: otherSession })
-  const listed = await devices.json() as { deviceName?: string; revokeId?: string; id: string }[]
+  const listed = await devices.json() as { deviceName?: string; id: string }[]
   expect(listed).toHaveLength(2)
   const device = listed.find((row) => row.deviceName === 'Test Client')!
   const sid = decodeJwt(rotated.access_token).sid
-  expect(device).toMatchObject({ id: sid, revokeId: `connection:${sid}` })
-  expect(device).not.toHaveProperty('token')
+  expect(device.id).toBe(sid)
+  for (const row of listed) expect(row).not.toHaveProperty('token')
   const { rows } = await store.query('select token from session where id = $1', [sid])
   expect(JSON.stringify([listed, rotated])).not.toContain(rows[0].token)
   expect(await (await app.auth.$context).internalAdapter.findSession(rows[0].token)).toBeNull()
-  const end = await app.request('/api/auth/account/end-connection', { cookie: otherSession, body: { id: device.id } })
+  const end = await app.request('/api/auth/account/end-session', { cookie: otherSession, body: { id: device.id } })
   expect(end.status).toBe(200)
   await nothing(await retry())
   await nothing(await app.refresh(client, rotated.refresh_token!))
