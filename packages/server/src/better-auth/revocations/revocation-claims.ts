@@ -6,7 +6,7 @@ import { bannedNow } from '../token-standing'
 import { userRevision } from './revocation-reads'
 
 type ClaimsSession = RoleSession & { id: string; userId: string; expiresAt: Date | string; impersonatedBy?: string | null }
-type ClaimsUser = RoleUser & { email: string; banned?: boolean | null; banExpires?: Date | null }
+type ClaimsUser = RoleUser & { email: string; emailVerified: boolean; twoFactorEnabled?: boolean | null; banned?: boolean | null; banExpires?: Date | null }
 
 const ended = () => new APIError('UNAUTHORIZED', { message: 'The session ended: sign in again' })
 

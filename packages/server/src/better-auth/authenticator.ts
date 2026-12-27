@@ -6,8 +6,9 @@ import { jwtSessions, type JwtVerifyOptions } from '../auth/jwt'
 import { unauthorized } from '../problem'
 import type { Authenticator, Membership, Session, TenantValue } from '../types'
 import { requireScope, signedStanding } from './access-tokens'
-import { withTrustedApps, type TrustedApp } from './app-tokens'
+import { claimedIssuer, withTrustedApps, type TrustedApp } from './app-tokens'
 import type { AdminAuth } from './create-auth'
+import { deviceStanding, deviceVerifier } from './device-standing'
 import { cachedKeys, type JwksCacheOptions } from './jwks-cache'
 import { apiChallenges } from './oauth-api'
 import { allowsGrant, clientPolicies, type Client } from './oauth/client-policy'
@@ -139,6 +140,8 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   }
   const standing = { session: ownStanding, host: ownStanding, grant: grantStanding }
   const app = options.audience ?? issuer
+  const devices = new Map(auth?.mcpDevices?.map((device) => [device.issuer, device]))
+  if (devices.has(issuer)) throw new Error('An MCP device must use a separate sign-in provider')
 
   const forScope: BetterAuthAuthenticator['forScope'] = (...[scope, resource]) => {
     if (scope === 'mcp' && !replayStore) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for MCP')
@@ -161,8 +164,14 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       if (auth && scope === 'mcp' && (!resource || policies?.external?.resourceScopes.get(resource) !== mcpScope)) throw unauthorized('Unknown MCP resource')
       const opaque = direct && personal && personalAccessTokenOf(request, personal.prefix)
       if (personal && opaque) return { ...await personal.sessionOf(opaque), token: opaque }
-      const { payload, session, scopes, typ, token } = await signed(request)
-      const owner = signedStanding(payload, typ, app)
+      const device = direct && devices.size ? devices.get(claimedIssuer(request) ?? '') : undefined
+      const verifySignature = device ? deviceVerifier(await context(), device) : signed
+      const { payload, session, scopes, typ, token } = await verifySignature(request)
+      const owner = signedStanding(payload, typ, app, device)
+      if (owner === 'device') {
+        const local = await deviceStanding(await context(), auth!, device!.provider, payload, tenant)
+        return { ...local, token, scopes }
+      }
       if (auth) {
         const { signIn, organizationRole } = await standing[owner](await context(), payload, session)
         if (signIn) session.signIn = signIn
@@ -172,8 +181,10 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     }
 
     const check: Authenticator = async (request) => {
-      const { session, scopes, token } = await verify(request)
+      const verified = await verify(request)
+      const { session, scopes, token } = verified
       requireScope(scopes, scope, request)
+      if ('extend' in verified) await verified.extend()
       if (scope === 'mcp' && !session.client) {
         // Direct credentials each have their own approval identity. Never put the secret itself in a client id.
         const id = session.accessToken ? personalAccessTokenClient(session.accessToken.id) : `host-token:${createHash('sha256').update(token).digest('base64url')}`

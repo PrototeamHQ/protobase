@@ -1,6 +1,7 @@
 import { CLIENT_CAPABILITIES_META_KEY, McpServer, type CallToolResult, type ClientCapabilities, type Icon, type InputRequiredResult, type ServerContext } from '@modelcontextprotocol/server'
 import { checkedTools } from '../assistant/checked-tools'
 import { refusalOf } from '../assistant/record-tool-args'
+import { messages } from '../locale/messages'
 import { isReadOnly } from '../error-handler'
 import type { AssistantTool, BaseToolContext, ToolContext } from '../assistant/tools'
 import { ApprovalNeeded } from '../assistant/approval'
@@ -36,6 +37,8 @@ const capabilitiesOf = (envelope: object | undefined) => (envelope as Record<str
 // Far more than the tools any app offers, so only schemas no server uses any more are dropped.
 const inputSchemaOf = inputSchemaMemo(1000)
 
+const approvalText = messages('mcp/approval')
+
 const failed: CallToolResult = { content: [{ type: 'text', text: 'The server failed to answer.' }], isError: true }
 
 const refusal = (text: string): CallToolResult => ({ content: [{ type: 'text', text }], isError: true })
@@ -58,6 +61,8 @@ const stopped = (tool: string): CallToolResult => ({
  */
 export const mcpServer = <Context extends BaseToolContext = ToolContext>({ info, instructions = mcpInstructions, tools, context, report, rolesWithoutApproval = [], approvals }: McpServerInput<Context>) => {
   const server = new McpServer(info, { instructions })
+  // A provider device cannot ask for approval or answer an earlier request.
+  const device = context.session.client?.device
   const unasked = writesUnasked(rolesWithoutApproval, context.session.user.roles)
   for (const tool of checkedTools(tools)) {
     const config = {
@@ -77,12 +82,13 @@ export const mcpServer = <Context extends BaseToolContext = ToolContext>({ info,
         const { scope, call } = bound()
         return approvals.check(scope, call, state)
       }
-      const approve = unasked ? approvedUnasked : mcpApproval({ inputResponses: ctx.mcpReq.inputResponses, requestState: ctx.mcpReq.requestState(), check })
+      const approve = unasked ? approvedUnasked : mcpApproval({ inputResponses: ctx.mcpReq.inputResponses, requestState: device ? undefined : ctx.mcpReq.requestState(), check })
       try {
         // The context without `approve`, given it back: TypeScript cannot tell that this makes a whole `Context`.
         return { content: [{ type: 'text', text: await tool.run(structuredClone(args), { ...context, approve } as Context) }] }
       } catch (error) {
         if (!(error instanceof ApprovalNeeded)) throw error
+        if (device) return refusal(approvalText(context.locale ?? 'en')('deviceApproval'))
         const { scope, call } = bound()
         return approvalAsked(error.request, capabilitiesOf(ctx.mcpReq.envelope), () => approvals.ask(scope, call), context.locale)
       }

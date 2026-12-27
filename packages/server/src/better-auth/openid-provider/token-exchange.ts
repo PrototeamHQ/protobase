@@ -52,13 +52,12 @@ const subjectOf = async (subject: Subject, user: ExchangeUser, stored: StoredAcc
 }
 
 /**
- * An ID token for an origin of `audiences`, signed with the app's keys, as the provider signs its own. An origin has
- * no client record, which every token the provider stores must point at, so `issueTokens` cannot mint for it; this
- * issues the ID token alone, with the claims the provider's carry, `extra`, and a `jti` of its own.
+ * The claims for a token sign-in at an allowed origin. The origin has no client record for `issueTokens`,
+ * so the exchange and the provider's server code sign these claims directly, each time with a new `jti`.
  */
-const originIdToken = async (ctx: GrantInput['ctx'], user: ExchangeUser, audience: string, sub: string, extra: Record<string, unknown>) => {
+export const originIdTokenClaims = (user: ExchangeUser, audience: string, sub: string, extra: Record<string, unknown>) => {
   const iat = Math.floor(Date.now() / 1000)
-  return signIdToken(ctx, { sub, aud: audience, iat, exp: iat + idTokenSeconds, jti: crypto.randomUUID(), ...idTokenClaims({ user, scopes: openIdScopes }), ...extra })
+  return { sub, aud: audience, iat, exp: iat + idTokenSeconds, jti: crypto.randomUUID(), ...idTokenClaims({ user, scopes: openIdScopes }), ...extra }
 }
 
 /**
@@ -73,7 +72,7 @@ const originIdToken = async (ctx: GrantInput['ctx'], user: ExchangeUser, audienc
  * so the person's own devices list names it. An origin is noted against that session (`recordAudience`), which its
  * back-channel logout reaches. Anything else is refused. For a registered client the provider
  * issues the ID token, and the access token it mints with it is deleted at once, so only the ID token leaves; for an
- * origin, `originIdToken` does.
+ * origin, `originIdTokenClaims` supplies its claims.
  */
 export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'user') => async ({ ctx, provider }: GrantInput) => {
   const request = exchangeRequest((ctx.body ?? {}) as Record<string, unknown>)
@@ -110,7 +109,7 @@ export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'us
   if (device && stored.sessionId) await ctx.context.adapter.update({ model: 'session', where: [{ field: 'id', value: stored.sessionId }], update: { deviceName: device } })
   if (origin) {
     await recordAudience(ctx.context, stored.sessionId, { audience: request.audience, subject: sub })
-    return exchanged(await originIdToken(ctx, user as ExchangeUser, request.audience, sub, extra))
+    return exchanged(await signIdToken(ctx, originIdTokenClaims(user as ExchangeUser, request.audience, sub, extra)))
   }
 
   const issued = await provider.issueTokens({ client: target!, scopes: openIdScopes, user: user! })

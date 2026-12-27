@@ -58,12 +58,13 @@ const scopesOf = (claim: unknown) => (typeof claim === 'string' ? claim.split(' 
 export type JwtVerifyOptions = Pick<JwtOptions, 'jwksUrl' | 'keys' | 'issuer' | 'audience' | 'algorithms' | 'typ'>
 
 /** Verifies a JWT against a JWKS and returns its claims; a token that does not verify is a 401 problem. */
-const verifyJwt = (options: JwtVerifyOptions) => {
+const verifyJwt = (options: JwtVerifyOptions & { clockTolerance?: number }) => {
   const keys = options.keys ?? (options.jwksUrl ? createRemoteJWKSet(new URL(options.jwksUrl)) : undefined)
   if (!keys) throw new Error('jwtAuthenticator needs jwksUrl or keys')
   return async (token: string) => {
     return jwtVerify(token, keys, {
       algorithms: options.algorithms ?? asymmetric,
+      clockTolerance: options.clockTolerance,
       ...(options.issuer && { issuer: options.issuer }),
       ...(options.audience && { audience: options.audience }),
       ...(options.typ && { typ: options.typ }),
@@ -80,7 +81,7 @@ export const jwtVerifier = (options: JwtVerifyOptions) => {
 }
 
 /** Like `jwtAuthenticator`, and also returns the verified claims, for an authenticator that checks more of them. */
-export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { dpop?: { url: string | ((request: Request) => string); replayStore: () => Promise<DpopReplayStore> } }) => {
+export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { clockTolerance?: number; dpop?: { url: string | ((request: Request) => string); replayStore: () => Promise<DpopReplayStore> } }) => {
   const { rolesClaim = 'roles', tenantClaim = 'tenant' } = options
   const verify = verifyJwt(options)
   return async (request: Request) => {
