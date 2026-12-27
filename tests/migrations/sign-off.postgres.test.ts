@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import postgres from 'postgres'
+import { jobsSchemaSql } from '@protobase/server'
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { writeContract } from '../../packages/cli/src/migration/sign-off/contract'
@@ -69,6 +70,46 @@ const keysInto = async (sql: postgres.Sql, schema: string) =>
   sql`select conname from pg_constraint join pg_class target on target.oid = confrelid join pg_class source on source.oid = conrelid where contype = 'f' and target.relnamespace = ${schema}::regnamespace and source.relnamespace <> ${schema}::regnamespace`
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleting a module turned off, on real Postgres', () => {
+  it('keeps session deletion working while the provider is off and queues once after each revival', async () => {
+    const on = authOf({
+      organizations: { enabled: true },
+      openIdProvider: true,
+      tables: { session_audience: { name: 'origins', columns: { session_id: 'login', audience: 'site', subject: 'person' } } },
+    }, true)
+    const { sql, migration, migrate, run, changeOf, appliedAgo } = await project(on)
+    const signOut = async (id: string) => {
+      await sql`insert into auth.session (id, expires_at, token, updated_at, user_id) values (${id}, now() + interval '1 day', ${id}, now(), 'ana')`
+      await sql`insert into auth.origins (login, site, person, created_at) values (${id}, 'https://app.example.com', ${id}, now())`
+      await sql`delete from auth.session where id = ${id}`
+    }
+    const subjects = async () => (await sql`select data->>'sub' as subject from jobs.job where name = 'protobase.backchannel-logout' order by 1`).map((row) => row.subject)
+    try {
+      await sql.unsafe(jobsSchemaSql())
+      await migration({ auth: organizationsOn, off: 'keep' })
+      await migrate()
+      await migration({})
+      await migrate()
+      await signOut('kept')
+      expect(await subjects()).toEqual(['kept'])
+
+      const offId = changeOf(await migration({ auth: organizationsOn, off: 'archive' }))
+      await migrate()
+      await writeContract({ ...run, hours: 24 })
+      await appliedAgo(offId, 25)
+      await migrate()
+      expect(await schemaOf(sql, 'origins')).toEqual(['protobase_archive_1'])
+      expect(await sql`delete from auth.session where id = 's1' returning id`).toEqual([{ id: 's1' }])
+      expect(await subjects()).toEqual(['kept'])
+
+      await migration({})
+      await migrate()
+      await signOut('fresh')
+      expect(await subjects()).toEqual(['fresh', 'kept'])
+    } finally {
+      await sql.end()
+    }
+  })
+
   it('archives only once signed off, away from the app, and deletes only once nothing wrote it for the period', async () => {
     const { sql, migration, migrate, run, idOf, changeOf, appliedAgo, asApp, app } = await project()
     try {

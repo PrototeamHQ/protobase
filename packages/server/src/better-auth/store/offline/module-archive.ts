@@ -3,8 +3,9 @@ import { generatedName } from '../../names/identifier-length'
 import { columnId, tableId } from '../../names/identifiers'
 import type { ModuleId } from '../../names/modules'
 import { ddl } from '../ddl'
+import { sessionLogoutTrigger, sessionLogouts } from '../steps/mcp/003-session-logouts'
 import { retiredSchema, watchBaseStatements, watchTrigger, watchTriggerName, wholeTable } from './retired-watch'
-import type { DeferredOff, KeptModule, RetiredName } from './store-model'
+import type { DeferredOff, KeptModule, RetiredName, StoreModel } from './store-model'
 
 // The archive of a sign-in module turned off with `--off archive` or `--off delete`, once its update is signed off:
 // its tables move to a schema of their own that the app's roles cannot use, with no foreign key between them and the
@@ -55,11 +56,16 @@ $archive$`
  * function where missing, the foreign keys between its tables and the others dropped, its tables moved, each watched
  * as a whole, and each column it retired renamed to its archive and watched under it, counted as the column.
  */
-export const archiveStatements = (store: string | null, schema: string, kept: KeptModule & { off: DeferredOff }) => {
+export const archiveStatements = (model: StoreModel, schema: string, kept: KeptModule & { off: DeferredOff }) => {
+  const store = model.schema
   const tables = Object.values(kept.tables).map(({ name }) => name)
   return [
     ...watchBaseStatements(),
     ddl`create schema if not exists ${schema}`,
+    // The session table stays live. Stop reading the origins just before they leave the store.
+    ...(kept.module === 'mcp' && kept.step >= sessionLogouts.step
+      ? [ddl`drop trigger if exists ${sessionLogoutTrigger} on ${qualified(store, model.modules.auth!.tables.session!.name)}`]
+      : []),
     dropCrossingKeys(regclasses(tables.map((table) => qualified(store, table)))),
     ...tables.map((table) => ddl`alter table ${qualified(store, table)} set schema ${schema}`),
     ...tables.map((table) => ddl`create trigger ${tableWatchTrigger} after insert or update or delete on ${tableId(schema, table)} for each row execute function ${retiredSchema}.${'count_write'}(${sql.lit(wholeTable)})`),

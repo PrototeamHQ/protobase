@@ -109,8 +109,7 @@ export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'us
   const extra = { ...(sid && { [sidClaim]: sid }), ...(device && { [deviceNameClaim]: device }) }
   if (device && stored.sessionId) await ctx.context.adapter.update({ model: 'session', where: [{ field: 'id', value: stored.sessionId }], update: { deviceName: device } })
   if (origin) {
-    // The origin is noted against the session, so the session's end signs the person out there (`backchannelLogoutPlugin`).
-    if (stored.sessionId) await recordAudience(ctx.context, stored.sessionId, { audience: request.audience, subject: sub })
+    await recordAudience(ctx.context, stored.sessionId, { audience: request.audience, subject: sub })
     return exchanged(await originIdToken(ctx, user as ExchangeUser, request.audience, sub, extra))
   }
 

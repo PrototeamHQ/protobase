@@ -15,6 +15,9 @@ import { readSnapshot } from '../../src/migration/snapshot/snapshot-file'
 import { protobaseVersion } from '../../src/version/version'
 import { applyMigrations, lockTaken } from '../../src/migration/apply-migrations'
 import { startServe } from '../../src/serve/lifecycle'
+import { startWorker } from '../../src/worker/start-worker'
+import { configModules } from '../../src/config/project-modules'
+import { migrationProject } from '../../src/migration/migration-project'
 import { loadBundle } from '../../src/serve/load-bundle'
 import { migrateRelease } from '../../src/serve/migrate-release'
 import { manifestFile } from '../../src/bundle/manifest'
@@ -415,6 +418,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
       '-- organizations 3 default_organization',
       '-- organizations 3 default_organization',
       '-- mcp 2 session_audiences',
+      '-- mcp 3 session_logouts',
     ])
     await applyText(databaseUrl, text)
     expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
@@ -489,6 +493,26 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await migrateStore(databaseUrl, authOn(databaseUrl))
     const readOnly = authOn(databaseUrl, { options: '-c default_transaction_read_only=on' })
     await expect(checkRecord(readOnly)).resolves.toBeUndefined()
+  })
+
+  it('migrates the queue and starts a separate worker for a provider with no other jobs', async () => {
+    const databaseUrl = await createDatabase()
+    const config = servedConfig({ url: 'http://localhost:1', secret, assistant: false, auth: { openIdProvider: true } })
+    const modules = await configModules(config)
+    const project = await migrationProject(config, databaseUrl)
+    try {
+      expect(project.modules).toEqual(modules)
+      await migrateStore(databaseUrl, project.auth!, { modules })
+    } finally {
+      await project.close()
+    }
+    const worker = await startWorker({ config, databaseUrl })
+    try {
+      expect(worker.jobs).toBe(1)
+      expect(await query(databaseUrl, "select name from jobs.queue where name = 'protobase.backchannel-logout'")).toEqual([{ name: 'protobase.backchannel-logout' }])
+    } finally {
+      await worker.stop()
+    }
   })
 
   it('keeps protobase serve from starting while the store is behind', async () => {

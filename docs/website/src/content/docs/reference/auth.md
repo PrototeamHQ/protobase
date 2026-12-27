@@ -1185,9 +1185,11 @@ grant_type=urn:ietf:params:oauth:grant-type:token-exchange
 
 The app sends a logout token to each origin of `audiences` the token exchange issued ID tokens for in a session, once that session ends: by signing out, revoking it or the other sessions, a password change, a ban or the person's deletion. The other app's [back-channel logout](#back-channel-logout) then ends the sessions that began there with those tokens, so signing a phone out here signs it out of every app it reached.
 
-- **Which origins:** each exchange for an origin notes it against the session, with the subject its tokens named, in the `session_audience` table (`mcp` step 2), once per session and origin. The notes go with the session. A registered client gets none.
-- **Not on expiry:** a session that expired, as from disuse, sends none: it is no device lost. The ones that end while they live do.
-- **Delivery:** each origin gets a job, `protobase.backchannel-logout`, enqueued before the session is deleted, so a failure to enqueue keeps the session rather than losing its logouts. Each try signs a fresh logout token with the app's [signing keys](#signing-keys), header `typ` `logout+jwt`, with `iss`, `aud` (the origin), `sub`, `sid`, `events`, `iat`, `exp` (2 minutes) and a `jti`, and posts it to `<origin>/api/auth/backchannel-logout`, following no redirect. Anything but `200` tries again: a minute later, doubling up to an hour, then hourly, for seven days in all. An app on a Protobase without back-channel logout keeps its sessions.
+Apps with `auth.openIdProvider` or `auth.mcp` need `mcp` step 3. Run `protobase migration`, commit `protobase.snapshot.json` and run `protobase migrate` before serving the new version. This also installs the [jobs schema](/reference/jobs/) for a provider with no other jobs.
+
+- **Which origins receive logout?** The token exchange records each origin and subject once per session in `session_audience`. If sign-out races the first exchange, either the origin gets a logout job or the exchange returns `400 invalid_grant` without issuing an ID token. Registered clients receive no back-channel logout through this exchange.
+- **Expiry** sends no logout, even when the expired session is later deleted.
+- **Delivery** uses one `protobase.backchannel-logout` job per origin. A trigger queues the jobs in the transaction that deletes the session, including a direct SQL delete. A failed enqueue rolls back the deletion. A rolled-back deletion leaves no jobs. Each try signs a fresh logout token with the app's [signing keys](#signing-keys), header `typ` `logout+jwt`, with `iss`, `aud` (the origin), `sub`, `sid`, `events`, `iat`, `exp` (2 minutes) and a `jti`, and posts it to `<origin>/api/auth/backchannel-logout`, following no redirect. Anything but `200` tries again: a minute later, doubling up to an hour, then hourly, for seven days in all. An app on a Protobase without back-channel logout keeps its sessions.
 
 
 ## Several origins

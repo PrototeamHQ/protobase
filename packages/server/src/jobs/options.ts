@@ -12,7 +12,7 @@ const positive = (value: number, label: string) => {
 export const defaultMaxAttempts = 10
 
 /** The pg-boss queue a job definition runs in: its policy, retries with backoff and timeout. */
-export const queueOptions = (options: JobOptions<unknown>) => {
+export const queueOptions = <Payload>(options: JobOptions<Payload>) => {
   const label = `Job "${options.name}"`
   return {
     policy: options.ordered ? 'key_strict_fifo' : 'standard',

@@ -31,6 +31,8 @@ export type ModuleApp = {
   /** The app's own jobs. */
   jobs: readonly unknown[]
   signIn: boolean
+  /** The OpenID provider queues back-channel logout even in an app without jobs of its own. */
+  openIdProvider?: boolean
   /** The auth store's names with sign-in on, whose users the notifications and statuses tables point at and whose sessions the relay's trigger is on. */
   authStore?: StoreNames
   mailFeedback?: boolean
@@ -73,7 +75,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   // refreshed by one.
   // A live table only the change stream serves takes no trigger, but the change capture's step logs its old rows whole.
   const changes = captured.some(capturedBy(captured)) || captured.some(streamOnly)
-  const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.webhooks || app.workflows || app.notifications || relayChannels)
+  const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.openIdProvider || app.webhooks || app.workflows || app.notifications || relayChannels)
   // The history table lives in the changes schema too.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
   // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks; its single-use

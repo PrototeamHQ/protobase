@@ -49,7 +49,7 @@ export const deliverLogout = async (delivery: LogoutDelivery, sign: SignLogoutTo
   if (answer.status !== 200) throw new Error(`${logoutUrl(delivery.audience)} answered ${answer.status} to a logout token`)
 }
 
-/** The job that delivers each logout `backchannelLogoutPlugin` enqueues, signing with `sign`. */
+/** The job that delivers each logout the session deletion trigger enqueues, signing with `sign`. */
 export const logoutDeliveryJob = (sign: SignLogoutToken) =>
   defineJob({
     name: logoutDeliveryJobName,
