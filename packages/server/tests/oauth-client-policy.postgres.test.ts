@@ -4,7 +4,7 @@ import { createUser } from '../src/better-auth/users'
 import { tokenExchangeGrant } from '../src/better-auth/openid-provider/openid-provider-options'
 import { accessTokenType, idTokenType } from '../src/better-auth/openid-provider/token-exchange'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
-import { cimdClientId, cimdDocument, password, redirectUri, resource, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
+import { cimdClientId, cimdDocument, origin, password, redirectUri, resource, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
 
 const serve = async (auth?: ServeMcpOptions['auth']) => {
   const database = await openPostgresDatabase('auth')
@@ -25,6 +25,80 @@ const phone = { name: 'Phone', clientId: 'native', type: 'public' as const, redi
 const identity = { mcp: undefined, openIdProvider: { clients: [phone], audiences: ['https://*.example.app'] } }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance across requests and deployments', () => {
+  it.each([[`${origin}/api`, 'api', 'mcp'], [resource, 'mcp', 'api']] as const)('keeps the scope of %s through consent, exchange and refresh', async (target, scope, other) => {
+    const app = await serve({ oauth: { api: true } })
+    const cookie = await app.signIn('ana@example.com')
+    const client = await app.register({ scope: 'api mcp offline_access' })
+    const invalid = async (response: Response) => {
+      expect(response.status, await response.clone().text()).toBe(400)
+      expect(await response.json()).toMatchObject({ error: 'invalid_scope' })
+    }
+    await invalid((await app.authorize(cookie, client, { resource: target, scope: other })).response)
+    const params = { resource: target, scope }
+    const { location } = await app.authorize(cookie, client, params)
+    const resumed = await app.resume(cookie, app.queryOf(location))
+    const { url } = await resumed.json() as { url: string }
+    const oauth_query = app.queryOf(url)
+    expect(new URLSearchParams(oauth_query).get('scope')).toBe(`${scope} offline_access`)
+    await invalid(await app.request('/api/auth/oauth2/consent', { cookie, body: { accept: true, oauth_query, scope: other } }))
+    expect(await app.consents('ana@example.com')).toEqual([])
+    await invalid(await app.exchange(client, await app.connect(cookie, client, params), {}, { scope: other }))
+    const issued = await app.exchange(client, await app.connect(cookie, client, { resource: target }))
+    expect(issued.status, await issued.clone().text()).toBe(200)
+    const tokens = await issued.json() as Tokens
+    expect(decodeJwt(tokens.access_token)).toMatchObject({ aud: target, scope: `${scope} offline_access` })
+    expect(decodeJwt(tokens.access_token)).not.toHaveProperty('permissions')
+    await invalid(await app.refresh(client, tokens.refresh_token!, {}, { scope: `${scope} ${other} offline_access` }))
+    const refreshed = await app.refresh(client, tokens.refresh_token!)
+    expect(refreshed.status, await refreshed.clone().text()).toBe(200)
+    expect(decodeJwt((await refreshed.json() as Tokens).access_token)).toMatchObject({ aud: target, scope: `${scope} offline_access` })
+  })
+
+  it.each(['api', undefined])('registers a metadata document without scopes and grants only the API with scope %s', async (scope) => {
+    const app = await serve({ oauth: { api: true } })
+    const cookie = await app.signIn('ana@example.com')
+    const api = `${origin}/api`
+    expect(cimdDocument).not.toHaveProperty('scope')
+    const code = await app.connect(cookie, cimdClientId, { resource: api, scope })
+    const stored = await app.pool.query('select client_discovery_id, scopes from oauth_client where client_id = $1', [cimdClientId])
+    expect(stored.rows).toEqual([{ client_discovery_id: 'cimd', scopes: ['api', 'mcp', 'offline_access'] }])
+    const issued = await app.exchange(cimdClientId, code)
+    expect(issued.status, await issued.clone().text()).toBe(200)
+    const { access_token } = await issued.json() as Tokens
+    expect(decodeJwt(access_token)).toMatchObject({ client_id: cimdClientId, aud: api, scope: 'api offline_access' })
+    const request = new Request(api, { headers: { authorization: `Bearer ${access_token}` } })
+    expect(await app.authenticate(request)).toMatchObject({ client: { id: cimdClientId, scopes: ['api', 'offline_access'] } })
+    await expect(app.authenticate.forScope('mcp', resource)(request)).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
+  })
+
+  it('keeps an MCP grant usable and renewable when the same client loses API access', async () => {
+    const app = await serve({ oauth: { api: true } })
+    const client = await app.register()
+    const api = `${origin}/api`
+    // Each person has their own consent for this client, so both grants are live before the restart.
+    const grant = async (email: string, target: string) => {
+      const code = await app.connect(await app.signIn(email), client, { resource: target })
+      const issued = await app.exchange(client, code)
+      expect(issued.status, await issued.clone().text()).toBe(200)
+      return await issued.json() as Tokens
+    }
+    const mcpTokens = await grant('ana@example.com', resource)
+    const apiTokens = await grant('root@example.com', api)
+    const request = (target: string, token: Tokens) => new Request(target, { headers: { authorization: `Bearer ${token.access_token}` } })
+    const apiRequest = request(api, apiTokens)
+    expect(await app.authenticate(apiRequest)).toMatchObject({ client: { id: client, scopes: ['api', 'offline_access'] } })
+
+    const after = await app.restart({ oauth: { api: false } })
+    const verify = after.authenticate.forScope('mcp', resource)
+    const mcpClient = { client: { id: client, scopes: ['mcp', 'offline_access'] } }
+    expect(await verify(request(resource, mcpTokens))).toMatchObject(mcpClient)
+    const refreshed = await after.refresh(client, mcpTokens.refresh_token!)
+    expect(refreshed.status, await refreshed.clone().text()).toBe(200)
+    expect(await verify(request(resource, await refreshed.json() as Tokens))).toMatchObject(mcpClient)
+    await expect(after.authenticate(apiRequest)).rejects.toMatchObject({ status: 401 })
+    await after.refused(await after.refresh(client, apiTokens.refresh_token!))
+  })
+
   it('records each self-registration and binds the code, refresh and retry to the actual resource and client', async () => {
     const app = await serve()
     const cookie = await app.signIn('ana@example.com')
@@ -50,11 +124,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
       for (const result of [tokens, next]) {
         expect(result).not.toHaveProperty('id_token')
         expect(decodeProtectedHeader(result.access_token).typ).toBe('at+jwt')
-        expect(decodeJwt(result.access_token)).toMatchObject({ client_id: id, aud: resource, scope: 'mcp offline_access' })
+        expect(decodeJwt(result.access_token)).toMatchObject({ client_id: id, aud: resource, scope: 'mcp offline_access', standing: 'grant' })
       }
       expect((await app.token(proof(id, tokens.access_token, phone.clientId))).status).toBe(400)
       expect((await app.request('/api/auth/oauth2/userinfo', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(404)
-      const verify = () => app.authenticate.forAudience(resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
+      const verify = () => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
       expect(await verify()).toMatchObject({ client: { id, scopes: ['mcp', 'offline_access'] } })
       expect((await refresh()).status).toBe(200)
       await app.pool.query('update oauth_refresh_token set resources = null where client_id = $1 and revoked is not null', [id])

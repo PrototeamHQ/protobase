@@ -7,6 +7,7 @@ import { betterAuthAuthenticator } from './authenticator'
 import type { Authenticator } from '../types'
 import type { AdminAuth } from './create-auth'
 import { fakeAdapter } from './testing/fake-adapter'
+import { newToken, tokenHash } from './personal-access-tokens/token-format'
 
 const issuer = 'https://admin.example.com'
 const resource = `${issuer}/api/mcp`
@@ -41,11 +42,11 @@ const clients = () => ['assistant', 'editor'].map((clientId) => ({ clientId, cli
 const grants = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent()], user: [ana] })
 
 const authenticator = betterAuthAuthenticator({ auth: authOver(grants.adapter) })
-const mcp = authenticator.forAudience(resource)
+const mcp = authenticator.forScope('mcp', resource)
 
 type TokenInput = { aud?: string; typ?: string; cnf?: { jkt: string }; key?: CryptoKey; client?: string; claims?: Record<string, unknown>; exp?: string | number }
 const token = ({ aud = resource, typ = 'at+jwt', cnf, key = appKeys.privateKey, client = 'assistant', claims = {}, exp = '5m' }: TokenInput = {}) =>
-  new SignJWT({ role: 'sales', client_id: client, azp: client, scope: 'mcp offline_access', ...(cnf && { cnf }), ...claims })
+  new SignJWT({ standing: 'grant', role: 'sales', client_id: client, azp: client, scope: 'mcp offline_access', ...(cnf && { cnf }), ...claims })
     .setProtectedHeader({ alg: 'EdDSA', kid: 'app', typ })
     .setSubject('ana')
     .setIssuer(issuer)
@@ -71,10 +72,10 @@ const request = (authorization: string, dpop?: string) =>
 const refused = (authenticate: Authenticator, req: Request) => expect(Promise.resolve().then(() => authenticate(req))).rejects.toMatchObject({ status: 401 })
 
 describe('tokens for another audience', () => {
-  it("are taken by forAudience with the client, and refused by the app's own API", async () => {
+  it("are taken by forScope with the client, and refused by the app's own API", async () => {
     const mcpToken = await token()
     expect(await mcp(request(`Bearer ${mcpToken}`))).toEqual({ user: { id: 'ana', roles: ['sales'] }, client: { id: 'assistant', scopes: ['mcp', 'offline_access'] } })
-    await refused(authenticator, request(`Bearer ${mcpToken}`))
+    await expect(authenticator(request(`Bearer ${mcpToken}`))).rejects.toMatchObject({ status: 403, detail: 'This access token lacks the api scope.' })
   })
 
   it("refuse browser tokens, another audience's, a token that is not an access token, and another key's", async () => {
@@ -85,8 +86,8 @@ describe('tokens for another audience', () => {
   })
 })
 
-const hostToken = (claims: Record<string, unknown> = {}, audience = issuer) =>
-  new SignJWT({ role: 'sales', rev: 0, ...claims }).setProtectedHeader({ alg: 'EdDSA', kid: 'app' })
+const hostToken = (claims: Record<string, unknown> = {}, audience: string | string[] = issuer) =>
+  new SignJWT({ standing: 'host', scope: 'api mcp', role: 'sales', rev: 0, ...claims }).setProtectedHeader({ alg: 'EdDSA', kid: 'app' })
     .setSubject('ana').setIssuer(issuer).setAudience(audience).setIssuedAt().setExpirationTime('5m').sign(appKeys.privateKey)
 
 describe('host-issued tokens at MCP', () => {
@@ -101,23 +102,24 @@ describe('host-issued tokens at MCP', () => {
   })
 
   it('is limited to the configured MCP resource and refuses browser and unrelated JWTs', async () => {
-    await refused(authenticator.forAudience(`${issuer}/another-resource`), request(`Bearer ${await hostToken()}`))
+    await refused(authenticator.forScope('mcp', `${issuer}/another-resource`), request(`Bearer ${await hostToken()}`))
     await refused(mcp, request(`Bearer ${await hostToken({ sid: 'browser-session' })}`))
     await refused(mcp, request(`Bearer ${await hostToken({}, resource)}`))
     await refused(mcp, request(`Bearer ${await hostToken({ rev: undefined })}`))
   })
 
   it('refuses browser sessions in the language requested by the client', async () => {
-    const bearer = `Bearer ${await hostToken({ sid: 'browser-session' })}`
-    const req = request(bearer)
+    const store = fakeAdapter({ user: [ana], session: [{ id: 's1', userId: 'ana', expiresAt: new Date(Date.now() + 60_000) }] })
+    const verify = betterAuthAuthenticator({ auth: authOver(store.adapter) }).forScope('mcp', resource)
+    const req = request(`Bearer ${await hostToken({ standing: 'session', scope: 'api', sid: 's1' })}`)
     req.headers.set('accept-language', 'nl-BE, en;q=0.8')
-    await expect(mcp(req)).rejects.toMatchObject({ status: 401, detail: 'Stuur een token van het commando protobase token of van een MCP-client.' })
+    await expect(verify(req)).rejects.toMatchObject({ status: 403, detail: 'Dit toegangstoken heeft geen toestemming voor mcp.' })
   })
 
   it('checks the user like the API and needs no consent row', async () => {
     const store = fakeAdapter({ user: [{ ...ana }] })
     const authenticate = betterAuthAuthenticator({ auth: authOver(store.adapter) })
-    const verify = authenticate.forAudience(resource)
+    const verify = authenticate.forScope('mcp', resource)
     const bearer = `Bearer ${await hostToken()}`
     expect(await verify(request(bearer))).toMatchObject({ user: { id: 'ana' } })
     store.tables.user![0]!.role = 'viewer'
@@ -131,7 +133,7 @@ describe('host-issued tokens at MCP', () => {
 describe("an MCP token's grant", () => {
   it('is read on every request: a token of a client the person no longer allows is refused at once', async () => {
     const store = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent(), consent('editor')], user: [ana] })
-    const verify = betterAuthAuthenticator({ auth: authOver(store.adapter) }).forAudience(resource)
+    const verify = betterAuthAuthenticator({ auth: authOver(store.adapter) }).forScope('mcp', resource)
     const assistant = await token()
     const editor = await token({ client: 'editor' })
     expect(await verify(request(`Bearer ${assistant}`))).toMatchObject({ client: { id: 'assistant' } })
@@ -142,7 +144,7 @@ describe("an MCP token's grant", () => {
 
   it('stays refused when the person allows the client again, and takes the tokens issued after', async () => {
     const store = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent()], user: [ana] })
-    const verify = betterAuthAuthenticator({ auth: authOver(store.adapter) }).forAudience(resource)
+    const verify = betterAuthAuthenticator({ auth: authOver(store.adapter) }).forScope('mcp', resource)
     const before = await token()
     store.tables.oauthConsent = [{ id: 'c2', userId: 'ana', clientId: 'assistant', createdAt: new Date(Date.now() + 60_000) }]
     await refused(verify, request(`Bearer ${before}`))
@@ -153,7 +155,7 @@ describe("an MCP token's grant", () => {
 
   it('refuses the request when the store cannot be read, never answering on the claims alone', async () => {
     const failing = { findOne: grants.adapter.findOne, findMany: async () => { throw new Error('connection lost') } }
-    const verify = betterAuthAuthenticator({ auth: authOver(failing) }).forAudience(resource)
+    const verify = betterAuthAuthenticator({ auth: authOver(failing) }).forScope('mcp', resource)
     await expect(Promise.resolve().then(async () => verify(request(`Bearer ${await token()}`)))).rejects.toThrow('connection lost')
   })
 })
@@ -166,7 +168,7 @@ const standingOf = (tables: Record<string, Record<string, unknown>[]>, organizat
     findOne: async (query: { model: string }) => (lookups.push(query.model), store.adapter.findOne(query as never)),
     findMany: async (query: { model: string }) => (lookups.push(query.model), store.adapter.findMany(query as never)),
   }
-  const verify = betterAuthAuthenticator({ auth: authOver(counted), organizations }).forAudience(resource)
+  const verify = betterAuthAuthenticator({ auth: authOver(counted), organizations }).forScope('mcp', resource)
   return { store, lookups, verify, user: () => store.tables.user![0]! }
 }
 
@@ -234,7 +236,7 @@ describe("an MCP token's user", () => {
     for (const lookup of ['oauthClient', 'user', 'member']) {
       const { store } = standingOf({ member: [{ id: 'm1', organizationId: '1', userId: 'ana', role: 'member', appRoles: [] }] }, true)
       const failing = { findMany: store.adapter.findMany, findOne: async (query: { model: string }) => (query.model === lookup ? lost() : store.adapter.findOne(query as never)) }
-      const verify = betterAuthAuthenticator({ auth: authOver(failing), organizations: true }).forAudience(resource)
+      const verify = betterAuthAuthenticator({ auth: authOver(failing), organizations: true }).forScope('mcp', resource)
       await expect(Promise.resolve().then(async () => verify(request(`Bearer ${await token({ claims: { org: '1' } })}`)))).rejects.toThrow('connection lost')
     }
   })
@@ -275,7 +277,7 @@ describe('the memberships of a session', () => {
     const lookups: string[] = []
     const counted = { findOne: async (query: { model: string }) => (lookups.push(query.model), store.adapter.findOne(query as never)), findMany: async (query: { model: string }) => (lookups.push(query.model), store.adapter.findMany(query as never)) }
     const own = betterAuthAuthenticator({ auth: authOver(counted), organizations: true })
-    const appToken = await token({ aud: issuer, typ: 'JWT', claims: { role: 'user', org: '1', app_roles: ['sales'] } })
+    const appToken = await hostToken({ role: 'user', org: '1', app_roles: ['sales'] })
     const session = await own(request(`Bearer ${appToken}`))
     const read = lookups.length
     expect(await session.memberships!()).toEqual([{ tenant: '1', roles: ['sales'] }, { tenant: '2', roles: ['sales'] }])
@@ -323,7 +325,7 @@ describe("the app's own tokens with auth.tokens", () => {
   const revocations = { standing: async ({ userId }: { userId: string }) => (reads.push(userId), 'standing' as const) }
   const withTokens = (tokens: { check: 'revocations' | 'database'; databaseRoles: string[] }) =>
     betterAuthAuthenticator({ auth: Object.assign(authOver(store.adapter), { tokens: { ...tokens, revocations } }) })
-  const own = (claims: Record<string, unknown>) => token({ aud: issuer, typ: 'JWT', claims: { sid: 's1', ...claims } })
+  const own = (claims: Record<string, unknown>) => hostToken({ standing: 'session', scope: 'api', sid: 's1', rev: undefined, ...claims })
 
   it('checks a token with rev against the revocations, which read nothing of the store, so a token whose session is gone still works', async () => {
     const gone = fakeAdapter({ user: [ana] })
@@ -354,7 +356,7 @@ describe('DPoP proofs with a JWKS URL alone', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ keys: [appJwk] }))
     let claimed = false
     const recorded = recordedDb((statement) => (statement.sql.startsWith('insert') && !claimed ? ((claimed = true), [{ claimed: 1 }]) : []))
-    const verify = remote(recorded.db).forAudience(resource)
+    const verify = remote(recorded.db).forScope('mcp', resource)
     const bound = await token({ cnf: { jkt } })
     const once = await proof(bound)
     expect(await verify(request(`DPoP ${bound}`, once))).toMatchObject({ user: { id: 'ana' } })
@@ -362,7 +364,101 @@ describe('DPoP proofs with a JWKS URL alone', () => {
     expect(recorded.statements.filter((statement) => statement.sql.startsWith('insert into "limits"."single_use"'))).toHaveLength(2)
   })
 
-  it('need the database: forAudience fails without one', () => {
-    expect(() => remote().forAudience(resource)).toThrow('needs `db` for forAudience')
+  it('need the database: forScope fails without one', () => {
+    expect(() => remote().forScope('mcp', resource)).toThrow('needs `db` for MCP')
+  })
+})
+
+describe('one access check', () => {
+  const api = `${issuer}/api`
+  const second = 'https://other.example.com:8443'
+  const prefix = 'test_'
+  const personal = newToken(prefix)
+  const session = { id: 's1', userId: 'ana', expiresAt: new Date(Date.now() + 60_000), impersonatedBy: null }
+  const credentials = [
+    { name: 'browser', issue: () => hostToken({ standing: 'session', sid: session.id, scope: 'api' }), api: 200, mcp: 403, ends: 'session' },
+    ...['openid', 'offline_access'].map((scope) => ({ name: scope, issue: () => hostToken({ scope }), api: 403, mcp: 403, ends: 'user' })),
+    { name: 'host', issue: () => hostToken(), api: 200, mcp: 200, ends: 'user' },
+    { name: 'personal', issue: () => personal, api: 200, mcp: 200, ends: 'personalAccessToken' },
+    { name: 'API grant', issue: () => token({ aud: api, claims: { scope: 'api', sid: session.id } }), api: 200, mcp: 403, ends: 'oauthConsent' },
+    { name: 'MCP grant', issue: () => token({ claims: { sid: session.id } }), api: 403, mcp: 200, ends: 'oauthConsent' },
+  ]
+  const setup = async () => {
+    const row = { id: 'p1', tokenHash: await tokenHash(personal), userId: 'ana', role: 'sales', lastUsedAt: new Date() }
+    const { tables, adapter } = fakeAdapter({ session: [session], user: [{ ...ana }], oauthClient: clients().map((client) => ({ ...client, scopes: ['api', ...client.scopes] })), oauthConsent: [consent()], personalAccessToken: [row] })
+    const auth = Object.assign(authOver(adapter), { origins: [issuer, second], oauthApi: { resource: api }, personalAccessTokens: { prefix } })
+    const check = betterAuthAuthenticator({ auth })
+    return { tables, api: check.forScope('api'), mcp: check.forScope('mcp', resource) }
+  }
+
+  for (const endpoint of ['api', 'mcp'] as const) {
+    it.each(credentials)(`checks $name at ${endpoint} against its scopes and live standing`, async (entry) => {
+      const current = await setup()
+      const { tables } = current
+      const req = request(`Bearer ${await entry.issue()}`)
+      const status = () => Promise.resolve().then(() => current[endpoint](req)).then(() => 200, (error) => error.status)
+      expect(await status()).toBe(entry[endpoint])
+      tables.user![0]!.banned = true
+      expect(await status()).toBe(401)
+      tables.user = [{ ...ana, role: 'viewer' }]
+      expect(await status()).toBe(401)
+      tables.user = []
+      expect(await status()).toBe(401)
+      tables.user = [{ ...ana }]
+      tables.session = []
+      expect(await status()).toBe(entry.ends === 'session' ? 401 : entry[endpoint])
+      tables[entry.ends] = []
+      expect(await status()).toBe(401)
+    })
+  }
+
+  it('uses the scopes written on each credential, even for the same standing', async () => {
+    const current = await setup()
+    const direct = request(`Bearer ${await hostToken({ scope: 'mcp' })}`)
+    await expect(current.api(direct)).rejects.toMatchObject({ status: 403 })
+    expect(await current.mcp(direct)).toMatchObject({ user: { id: 'ana' } })
+    const apiOnly = request(`Bearer ${await hostToken({ scope: 'api' })}`)
+    await expect(current.mcp(apiOnly)).rejects.toMatchObject({ status: 403 })
+    expect(await current.api(apiOnly)).toMatchObject({ user: { id: 'ana' } })
+  })
+
+  it('rejects missing or malformed claims, unknown standing and multiple audiences at either endpoint', async () => {
+    for (const claims of [{ scope: undefined }, { scope: ['api'] }, { scope: 'api unknown' }, { standing: undefined }, { standing: 'other' }, { standing: 'session' }]) {
+      const req = request(`Bearer ${await hostToken(claims)}`)
+      await refused(authenticator, req)
+      await refused(mcp, req)
+    }
+    const multiple = request(`Bearer ${await hostToken({}, [issuer, resource])}`)
+    await refused(authenticator, multiple)
+    await refused(mcp, multiple)
+  })
+
+  it.each([issuer, second])('checks API proofs against the configured public origin behind a proxy at %s', async (origin) => {
+    const current = await setup()
+    const bound = await token({ aud: api, cnf: { jkt }, claims: { scope: 'api' } })
+    const path = '/api/v1/companies'
+    const other = origin === issuer ? second : issuer
+    const call = async (target: string, htu: string) => new Request(`http://${new URL(target).host}${path}?page_size=1`, {
+      method: 'POST',
+      headers: { authorization: `DPoP ${bound}`, dpop: await proof(bound, { htu }), 'x-forwarded-host': new URL(other).host, 'x-forwarded-proto': 'https' },
+    })
+    expect(await current.api(await call(origin, origin + path))).toMatchObject({ client: { id: 'assistant' } })
+    await refused(current.api, await call(origin, other + path))
+    await refused(current.api, await call(origin, origin + '/api/v1'))
+    await refused(current.api, await call('https://unknown.example.com', other + path))
+    await refused(current.api, await call('https://other.example.com', 'https://other.example.com' + path))
+  })
+
+  it('requires a fresh proof for the actual API request path and method', async () => {
+    const current = await setup()
+    const bound = await token({ aud: api, cnf: { jkt }, claims: { scope: 'api' } })
+    const htu = `${api}/v1/companies`
+    const call = (dpop: string) => new Request(`${htu}?page_size=1`, { method: 'POST', headers: { authorization: `DPoP ${bound}`, dpop } })
+    await refused(current.api, request(`Bearer ${bound}`))
+    await refused(current.api, call(await proof(bound, { htu: api })))
+    await refused(current.api, call(await proof(bound, { htu, htm: 'GET' })))
+    const once = await proof(bound, { htu })
+    expect(await current.api(call(once))).toMatchObject({ client: { id: 'assistant' } })
+    await refused(current.api, call(once))
   })
 })

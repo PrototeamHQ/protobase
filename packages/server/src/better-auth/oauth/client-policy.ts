@@ -22,7 +22,7 @@ export type Client = {
   clientCredentialsScopes?: string[] | null
 }
 
-type Permissions = { scopes: string[]; grantTypes: string[]; resources: string[] }
+type Permissions = { scopes: string[]; grantTypes: string[]; resources: string[]; resourceScopes?: Map<string, string> }
 export type ClientPolicy = Permissions & { clientId: string; identity: boolean }
 export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resource'>; api?: OAuthApiResource }
 
@@ -32,11 +32,25 @@ export const identityPermissions = (exchange = false): Permissions => ({
   resources: [],
 })
 
-export const selfRegistration = (mcp: Pick<ResolvedMcp, 'resource'>, api?: OAuthApiResource): Permissions => ({
-  scopes: [mcpScope, 'offline_access'],
-  grantTypes: ['authorization_code', 'refresh_token'],
-  resources: [...(api ? [api.resource] : []), mcp.resource],
-})
+export const selfRegistration = (mcp: Pick<ResolvedMcp, 'resource'>, api?: OAuthApiResource) => {
+  const resourceScopes = new Map<string, string>()
+  if (api) resourceScopes.set(api.resource, 'api')
+  resourceScopes.set(mcp.resource, mcpScope)
+  return {
+    scopes: [...new Set(resourceScopes.values()), 'offline_access'],
+    grantTypes: ['authorization_code', 'refresh_token'],
+    resources: [...resourceScopes.keys()],
+    resourceScopes,
+  }
+}
+
+/** Each grant covers one resource and its own scope. Only offline access can accompany it. */
+export const matchesResource = (policy: Permissions, resource: string, scopes: string[]) => {
+  const required = policy.resourceScopes?.get(resource)
+  return !!required && scopes.includes(required) && scopes.every((scope) => scope === required || scope === 'offline_access')
+}
+
+const registrationScopes = ['api', mcpScope, 'offline_access']
 
 const subset = (values: string[], allowed: string[]) => Array.isArray(values) && values.every((value) => allowed.includes(value))
 
@@ -60,13 +74,15 @@ export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
     const self = source === dynamicSource || source === documentSource
     const ceiling = identity ? identityPermissions(client.grantTypes?.includes(tokenExchangeGrant)) : self && external
     if (!ceiling || (!identity && client.skipConsent)) return
-    const scopes = client.scopes?.length ? client.scopes : [identity ? 'openid' : mcpScope]
+    const registered = client.scopes?.length ? client.scopes : [identity ? 'openid' : mcpScope]
     const grants = client.grantTypes?.length ? client.grantTypes : ['authorization_code']
-    if (!subset(scopes, ceiling.scopes) || !subset(grants, ceiling.grantTypes) || !grants.includes('authorization_code')) return
-    if (!identity && !scopes.includes(mcpScope)) return
+    if (!subset(registered, identity ? ceiling.scopes : registrationScopes) || !subset(grants, ceiling.grantTypes) || !grants.includes('authorization_code')) return
+    // A registration can outlive a resource. Narrow it to the scopes still offered, never the grant itself.
+    const scopes = registered.filter((scope) => ceiling.scopes.includes(scope))
+    if (!identity && !scopes.some((scope) => scope === mcpScope || scope === 'api')) return
     // The provider supports refresh with the code grant when offline access was allowed at consent.
     const grantTypes = !identity && scopes.includes('offline_access') ? ceiling.grantTypes : grants
-    return { clientId, identity, scopes, grantTypes, resources: ceiling.resources }
+    return { ...ceiling, clientId, identity, scopes, grantTypes }
   }
   return { resolve, declared, audiences, external }
 }
@@ -79,5 +95,5 @@ export const allowsGrant = (policy: ClientPolicy, grant: string, scopes: string[
   if (grant === tokenExchangeGrant && (!policy.identity || !scopes.includes('openid'))) return false
   if (grant === 'refresh_token' && !policy.scopes.includes('offline_access')) return false
   if (policy.identity) return resources.length === 0
-  return scopes.includes(mcpScope) && resources.length === 1 && subset(resources, policy.resources)
+  return resources.length === 1 && matchesResource(policy, resources[0]!, scopes)
 }

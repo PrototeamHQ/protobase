@@ -2209,6 +2209,13 @@
     "rows": "{count, plural, one {# row} other {# rows}}",
     "cutOff": ", cut off at the limit"
   },
+  "connect": {
+    "apiAccess": "The app can use the API to read and change data directly, without MCP write approvals.",
+    "mcpAccess": "The app can use MCP tools to read and change data, subject to MCP write approvals.",
+    "resource": "The address is {address}.",
+    "accessLimit": "Your current role and organization limit its access.",
+    "renewal": "It can renew access after you sign out. Disconnect it from your account page to stop access."
+  },
   "data-grid": {
     "unsortable": "This column can't be sorted",
     "columnMenu": "{header} column menu",

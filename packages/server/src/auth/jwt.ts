@@ -1,4 +1,4 @@
-import { enforceDpopBinding, isDpopBindingError, parseAccessTokenAuthorization, type DpopReplayStore } from 'better-auth/oauth2'
+import { enforceDpopBinding, getDpopJktFromPayload, isDpopBindingError, parseAccessTokenAuthorization, type DpopReplayStore } from 'better-auth/oauth2'
 import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose'
 import { MissingCredentials, unauthorized } from '../problem'
 import type { Authenticator, Session, TenantValue } from '../types'
@@ -58,11 +58,11 @@ const scopesOf = (claim: unknown) => (typeof claim === 'string' ? claim.split(' 
 export type JwtVerifyOptions = Pick<JwtOptions, 'jwksUrl' | 'keys' | 'issuer' | 'audience' | 'algorithms' | 'typ'>
 
 /** Verifies a JWT against a JWKS and returns its claims; a token that does not verify is a 401 problem. */
-export const jwtVerifier = (options: JwtVerifyOptions) => {
+const verifyJwt = (options: JwtVerifyOptions) => {
   const keys = options.keys ?? (options.jwksUrl ? createRemoteJWKSet(new URL(options.jwksUrl)) : undefined)
   if (!keys) throw new Error('jwtAuthenticator needs jwksUrl or keys')
-  return async (token: string): Promise<JWTPayload> => {
-    const verified = await jwtVerify(token, keys, {
+  return async (token: string) => {
+    return jwtVerify(token, keys, {
       algorithms: options.algorithms ?? asymmetric,
       ...(options.issuer && { issuer: options.issuer }),
       ...(options.audience && { audience: options.audience }),
@@ -71,24 +71,30 @@ export const jwtVerifier = (options: JwtVerifyOptions) => {
       if (error instanceof errors.JOSEError) throw unauthorized('The bearer token is invalid or expired')
       throw error
     })
-    return verified.payload
   }
 }
 
+export const jwtVerifier = (options: JwtVerifyOptions) => {
+  const verify = verifyJwt(options)
+  return async (token: string): Promise<JWTPayload> => (await verify(token)).payload
+}
+
 /** Like `jwtAuthenticator`, and also returns the verified claims, for an authenticator that checks more of them. */
-export const jwtSessions = (options: JwtOptions) => {
+export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { dpop?: { url: string | ((request: Request) => string); replayStore: () => Promise<DpopReplayStore> } }) => {
   const { rolesClaim = 'roles', tenantClaim = 'tenant' } = options
-  const verify = jwtVerifier(options)
-  return async (request: Request): Promise<{ payload: JWTPayload; session: Session }> => {
+  const verify = verifyJwt(options)
+  return async (request: Request) => {
     const header = request.headers.get('authorization')
     if (header === null) throw new MissingCredentials('Send a bearer token in the Authorization header')
     const authorization = authorizationOf(header, Boolean(options.dpop))
-    const payload = await verify(authorization.token)
+    const { payload, protectedHeader } = await verify(authorization.token)
     if (!options.dpop && payload.cnf !== undefined) throw unauthorized('The token is bound to a key, and this endpoint takes bearer tokens only')
-    if (options.dpop) {
-      const { url, replayStore } = options.dpop
+    if (options.dpop && (authorization.scheme === 'DPoP' || payload.cnf !== undefined)) {
+      if (payload.cnf !== undefined && !getDpopJktFromPayload(payload)) throw unauthorized('The token requires an unsupported proof')
+      const { url: target, replayStore } = options.dpop
+      const url = typeof target === 'string' ? target : target(request)
       const proofJwt = request.headers.get('dpop') ?? undefined
-      await enforceDpopBinding({ payload, authorization, proofJwt, method: request.method, url, replayStore: await replayStore() }).catch((error: unknown) => {
+      await enforceDpopBinding({ payload, authorization, proofJwt, method: request.method, url, replayStore: { reserve: async (proof) => (await replayStore()).reserve(proof) } }).catch((error: unknown) => {
         if (isDpopBindingError(error)) throw unauthorized(error.message)
         throw error
       })
@@ -99,10 +105,11 @@ export const jwtSessions = (options: JwtOptions) => {
     const claimed = typeof tenant === 'string' || typeof tenant === 'number' ? tenant : undefined
     const tenantValue = options.tenant === undefined ? claimed : typeof options.tenant === 'function' ? await options.tenant() : options.tenant
     const { client_id: clientId, scope } = payload
-    const client = options.oauthClient && typeof clientId === 'string' ? { client: { id: clientId, scopes: scopesOf(scope) } } : {}
+    const scopes = scopesOf(scope)
+    const client = options.oauthClient && typeof clientId === 'string' ? { client: { id: clientId, scopes } } : {}
     const { email } = payload
-    const session = { user: { id: sub, roles: [...new Set([...rolesOf(roles), ...extraRoles])], ...(typeof email === 'string' && { email }) }, ...(tenantValue !== undefined && { tenant: tenantValue }), ...client }
-    return { payload, session }
+    const session: Session = { user: { id: sub, roles: [...new Set([...rolesOf(roles), ...extraRoles])], ...(typeof email === 'string' && { email }) }, ...(tenantValue !== undefined && { tenant: tenantValue }), ...client }
+    return { payload, session, scopes, typ: protectedHeader.typ, token: authorization.token }
   }
 }
 

@@ -27,8 +27,10 @@ import type { SignInPolicy } from '../sign-in-policy'
 import { clientPolicies, dynamicSource, identityPermissions, operatorSource, type ProviderConfig } from './client-policy'
 import { grantPolicy, registeredClients } from './grant-policy'
 import { requestPolicy } from './request-policy'
+import { resourceMetadata } from './resource-metadata'
 
 type Options = Pick<ProviderConfig, 'api'> & ({ mcp: ResolvedMcp; openId?: never } | { openId: ResolvedOpenIdProvider; mcp?: never }) & {
+  issuer: string
   organizations: boolean
   mail: boolean
   defaultPolicy: SignInPolicy
@@ -68,7 +70,10 @@ export const providerPlugins = (options: Options) => {
     schema: names.moduleSchema('mcp'),
     ...(mcp && {
       clientRegistrationDefaultApplicationType: 'infer',
-      customAccessTokenClaims: async ({ user, referenceId }) => mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId),
+      customAccessTokenClaims: async ({ user, referenceId }) => ({
+        ...await mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId),
+        standing: 'grant',
+      }),
       extensions: [
         mcpConsentCheck(),
         { clientDiscovery: [
@@ -94,6 +99,7 @@ export const providerPlugins = (options: Options) => {
     ...(mcp ? [mcpRequestDefaults(mcp.resource, grantTypes)] : []),
     mcpSetupGate({ mail, defaultPolicy, connectPage }),
     ...(openId ? [operatorClientsOnly(openId.audiences, openId.clients)] : []),
+    ...(mcp && external && options.api ? [resourceMetadata(options.issuer, mcp.resource, external.resourceScopes)] : []),
     // The MCP wrapper adds protected resource discovery and its 30-second refresh retry window.
     mcp ? mcpProvider({ ...provider, resource: mcp.resource }) : oauthProvider(provider),
     requestPolicy(policies),
