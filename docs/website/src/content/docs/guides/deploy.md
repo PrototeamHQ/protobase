@@ -129,11 +129,12 @@ COPY dist /app
 CMD ["/app"]
 ```
 
-The image runs three commands:
+The image includes these commands:
 
 - `/app` serves the admin app and its API.
 - `migrate /app` applies the bundle's pending migrations and the framework's steps its snapshot records. It loads the bundle's config for their names, which imports the resources' modules and `auth/hooks.ts`, so it needs `DATABASE_URL` and whatever those modules need when they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant.
 - `create-admin /app <email>` creates an admin, with `--generate-password` (printed once) or `--password-stdin`. It refuses a schema that is behind.
+- `token /app <email>` prints a bearer token for an existing user with the same options as [`protobase token`](/reference/cli/#token).
 
 ### Compose template
 
@@ -303,6 +304,14 @@ docker compose run --rm --no-deps app create-admin /app you@example.com --genera
 ```
 
 Then open the address in `PROTOBASE_URL` and sign in with that email and the printed password: `https://app.example.com` once the proxy is in front, `http://localhost:8787` (or the SSH tunnel) only while `PROTOBASE_URL` is still `http://localhost:8787`, since sign-in from any other address is refused as another origin. `--no-deps` keeps compose from running `migrate` first, which during an upgrade would migrate under the old version while it serves; use it with every `docker compose run … app`. Where container logs leave the host, pass the password on stdin instead: `docker compose run --rm --no-deps -T app create-admin /app you@example.com --password-stdin < password.txt`.
+
+### Issue a bearer token
+
+```sh
+docker compose exec -T app /opt/protobase/protobase-serve token /app you@example.com --ttl 15m --verified-only
+```
+
+The command prints the token to stdout. Use it as a bearer token for the app's API or configure it in an MCP client when the app has [MCP enabled](/reference/mcp/#using-a-cli-token).
 
 ### Upgrade
 

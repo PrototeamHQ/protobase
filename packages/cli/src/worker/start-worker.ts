@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
 import { checkMigrationRecord, configExports, hasBuckets, isCaptured, startJobs } from '@protobase/server'
@@ -6,17 +5,11 @@ import { buildProject, type AppDatabase } from '../config/build-project'
 import { builtRuntimeModel } from '../config/project-modules'
 import type { MergedConfig } from '../config/merge-config'
 import { projectAdmin } from '../project/project-admin'
-import { readManifest } from '../bundle/manifest'
+import { bundleConfigFile, readManifest } from '../bundle/manifest'
 import { openAppDatabase } from '../project/pg-db'
 import { checkBundleManifest } from '../serve/bundle-manifest'
 import { loadBundle } from '../serve/load-bundle'
 import { protobaseVersion } from '../version/version'
-
-// The config module of a bundle from `protobase build`, given its folder or the module itself.
-export const bundleConfigFile = async (bundle: string) => {
-  if (!statSync(bundle).isDirectory()) return bundle
-  return path.join(bundle, (await readManifest(bundle)).server)
-}
 
 export type WorkerOptions = {
   /** The bundle's config, read with this process's environment (`loadBundle`). */
@@ -41,7 +34,7 @@ export const startWorker = async ({ config, databaseUrl, builtAt, openDb = (url)
     const project = await buildProject(config, database)
     // Events and history are captured, mentions in comments mailed, AI fields filled and time rollups refreshed by
     // Protobase's own jobs.
-    const builtIn = configExports(project.config).resources.some((resource) => {
+    const builtIn = project.auth?.openIdProvider || configExports(project.config).resources.some((resource) => {
       const model = resource.toModel()
       return isCaptured(model) || model.live || model.comments || Object.values(model.fields).some((field) => field.ai) || hasBuckets(model)
     })

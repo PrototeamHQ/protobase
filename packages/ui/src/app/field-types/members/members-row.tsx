@@ -25,8 +25,8 @@ export const MembersRow = ({ value }: FieldWidgetProps) => {
   const reader = auth?.state.kind === 'signed-in' ? String(auth.state.user.id) : undefined
   const ids = otherMembers(value, reader)
   useShownPeople(ids)
-  const people = rowPeople(ids, usePresence(), useStatuses().data)
-  const members = useMembersField()
+  const people = rowPeople(ids, usePresence(), useStatuses(ids).data)
+  const members = useMembersField(undefined, ids)
   const words = rowPeopleWords(people, (id) => members.member(id)?.name ?? text('unknownMember'))
   if (words === '') return null
   // The words name the people on hover anywhere on the marks, and once for screen readers

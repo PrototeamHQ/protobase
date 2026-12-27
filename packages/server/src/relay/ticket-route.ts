@@ -16,7 +16,7 @@ import { hasMembers, type RelayModels } from './relay-models'
 import type { RealtimeRelaySettings } from './relay-options'
 import { joinKey } from './join-key'
 import { signTicket, type TicketSubject } from './ticket'
-import { accessTokenSession } from '../live/token/token-session'
+import { accessTokenSession, outsideClient } from '../auth/token-session'
 
 /** Where the ticket endpoint is mounted under the system path. */
 export const relayTicketPath = (systemPath: string) => `${systemPath}/relay/ticket`
@@ -82,7 +82,7 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
   const subjectOf = async (session: Session): Promise<TicketSubject> => {
     if (session.anonymous) return { anonymous: true, session: `anonymous:${crypto.randomUUID()}` }
     const refused = () => forbidden('sign-in-session-required', 'A ticket is for someone signed in with a session of the app, a personal access token, or a visitor')
-    if (session.client) throw refused()
+    if (outsideClient(session)) throw refused()
     // Admitted with the token a moment ago; its revocation closes the socket, and its live tokens end at its expiry.
     if (session.accessToken) return { user: String(session.user.id), session: accessTokenSession(session.accessToken.id), liveOnly: true }
     const id = session.signIn?.session

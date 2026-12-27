@@ -2,30 +2,54 @@ import { useEffect, useRef, useState } from 'react'
 import { useDebounced } from '../lib/use-debounced'
 import type { PickedUser } from './mention-text'
 
-/** Finds the people whose name matches the text typed after `@`, such as the members of a channel. */
-export type PeopleSearch = (query: string) => Promise<readonly PickedUser[]>
+type PeoplePage = { people: readonly PickedUser[]; next?: string }
 
-type Found = { people: readonly PickedUser[] } | { failed: true }
+/** Finds the people whose name matches the text typed after `@`, such as the members of a channel. */
+export type PeopleSearch<Result = readonly PickedUser[]> = (query: string, after?: string) => Promise<Result>
+
+/** A mention search that can return a complete list or a page and its continuation. */
+export type MentionPeopleSearch = PeopleSearch<readonly PickedUser[] | PeoplePage>
+
+type Found = { people: readonly PickedUser[]; paged?: boolean; more?: () => void } | { failed: true }
+
+const isPage = (result: readonly PickedUser[] | PeoplePage): result is PeoplePage => 'people' in result
 
 /**
- * The people `search` finds for `query`, asked 150 ms after it last changed; `undefined` until the first answer and
- * while `query` is `undefined`. The last answer stays up while the next one is on its way, so the list does not flicker
- * as a name is typed, and an answer to a query since changed is dropped.
+ * Ask after the query settles and keep the last answer while the next is on its way. A page is read only when asked
+ * for, and an answer to a query since changed is dropped.
  */
-export const usePeopleSearch = (search: PeopleSearch | undefined, query: string | undefined): Found | undefined => {
+export const usePeopleSearch = (search: MentionPeopleSearch | undefined, query: string | undefined): Found | undefined => {
   const settled = useDebounced(query, 150)
   const [found, setFound] = useState<Found>()
-  // The search the caller gave last, so one written inline does not ask again on every render
   const latest = useRef(search)
   latest.current = search
+  const asked = useRef(query)
+  asked.current = query
   useEffect(() => {
     const ask = latest.current
     if (settled === undefined || !ask) return
     let current = true
-    ask(settled).then(
-      (people) => current && setFound({ people }),
-      () => current && setFound({ failed: true }),
-    )
+    let loading = false
+    const load = async (after?: string, read: readonly PickedUser[] = []) => {
+      if (!current || loading || (after !== undefined && asked.current !== settled)) return
+      loading = true
+      try {
+        const result = await (after === undefined ? ask(settled) : ask(settled, after))
+        if (!current) return
+        if (!isPage(result)) {
+          setFound({ people: result })
+          return
+        }
+        const people = [...read, ...result.people]
+        const next = result.next
+        setFound({ people, paged: true, ...(next !== undefined && { more: () => void load(next, people) }) })
+      } catch {
+        if (current) setFound({ failed: true })
+      } finally {
+        loading = false
+      }
+    }
+    void load()
     return () => {
       current = false
     }

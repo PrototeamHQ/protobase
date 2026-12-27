@@ -15,9 +15,7 @@ export type SignLogoutToken = (claims: Record<string, unknown>) => Promise<strin
 
 // The tries: within the first hour a minute after the first failure, doubling, then every hour, for seven days in all,
 // the longest a session lives at an app that has not been used since; a session in use is signed out at its next try.
-const firstRetry = '1 minute'
-const lastRetry = '1 hour'
-const deliveryAttempts = 7 + 7 * 24
+export const logoutDeliveryQueue = { name: logoutDeliveryJobName, maxAttempts: 7 + 7 * 24, retryDelay: '1 minute', maxRetryDelay: '1 hour' }
 
 /** The claims of a logout token for `delivery`, issued at `now`, in seconds, with a `jti` of its own. */
 export const logoutClaims = ({ audience, sub, sid }: LogoutDelivery, now: number) => ({
@@ -49,13 +47,10 @@ export const deliverLogout = async (delivery: LogoutDelivery, sign: SignLogoutTo
   if (answer.status !== 200) throw new Error(`${logoutUrl(delivery.audience)} answered ${answer.status} to a logout token`)
 }
 
-/** The job that delivers each logout `backchannelLogoutPlugin` enqueues, signing with `sign`. */
+/** The job that delivers each logout the session deletion trigger enqueues, signing with `sign`. */
 export const logoutDeliveryJob = (sign: SignLogoutToken) =>
   defineJob({
-    name: logoutDeliveryJobName,
+    ...logoutDeliveryQueue,
     payload: logoutDelivery,
-    maxAttempts: deliveryAttempts,
-    retryDelay: firstRetry,
-    maxRetryDelay: lastRetry,
     run: (delivery, { signal }) => deliverLogout(delivery, sign, signal),
   })

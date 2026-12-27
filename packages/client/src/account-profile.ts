@@ -2,7 +2,7 @@ import { authError } from './auth-error'
 import type { BetterAuthClient } from './better-auth-client'
 
 /**
- * A browser or app signed in to the account: its session token (to sign it out), whether it is this one, its user agent
+ * A browser or app signed in to the account: its sign-out handle, whether it is this one, its user agent
  * and IP address when known, when it signed in, was last active and expires, and the staff member's address for a
  * staff session. A session that began with a provider's token names that provider's id (`provider`), which can sign it
  * in again until it is signed out there too, and the device's own name when the token gave one (`device`).
@@ -23,7 +23,7 @@ export type DeviceSession = {
 /**
  * A device signed in to the account by a platform sign-in provider whose accounts are devices: the id of its link (to
  * sign it out), the provider's id and name, the device's own name when its token gave one, when it was linked, and the
- * tokens of the sessions it began, which `sessions` also lists.
+ * sign-out handles of the sessions it began, which `sessions` also lists.
  */
 export type DeviceLink = { id: string; provider: string; name: string; device?: string; linkedAt: string; sessions: string[] }
 
@@ -73,12 +73,12 @@ export const accountProfile = (client: BetterAuthClient) => ({
   sessions: async (): Promise<DeviceSession[]> => {
     const [list, own] = await Promise.all([client.listSessions(), client.getSession()])
     if (list.error || !list.data) throw authError(list.error, 'Could not read your devices')
-    const currentToken = own.data?.session.token
+    const currentId = own.data?.session.id
     return list.data.map((session) => {
       const { impersonatedBy: staff, signInProvider: provider, deviceName: device } = session as { impersonatedBy?: string | null; signInProvider?: string | null; deviceName?: string | null }
       return {
-        token: session.token,
-        current: session.token === currentToken,
+        token: session.id,
+        current: session.id === currentId,
         ...(session.userAgent && { userAgent: session.userAgent }),
         ...(session.ipAddress && { ipAddress: session.ipAddress }),
         createdAt: isoDate(session.createdAt),
@@ -91,9 +91,9 @@ export const accountProfile = (client: BetterAuthClient) => ({
     })
   },
 
-  /** Signs out one device, by its session token from `sessions`. */
-  revokeSession: async (token: string) => {
-    const { error } = await client.revokeSession({ token })
+  /** Signs out one device, by its handle from `sessions`. */
+  revokeSession: async (id: string) => {
+    const { error } = await client.$fetch('/account/end-session', { method: 'POST', body: { id } })
     if (error) throw authError(error, 'Could not sign out the device')
   },
 

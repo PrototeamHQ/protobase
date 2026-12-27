@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { AttachmentsModel, MentionGroupsModel } from '@protobase/schema'
 import { Composer } from '../../chat'
-import type { PeopleSearch } from '../../mentions'
+import type { MentionPeopleSearch } from '../../mentions'
 import { useClient } from '../../data/api-provider'
 import { acceptOf } from '../../live/file-values'
 import { AttachmentPicker } from '../conversation-page/attachment-picker'
@@ -23,7 +23,7 @@ export type MessageComposerProps = {
   values?: Record<string, unknown>
   placeholder?: string
   /** Finds the people `@` lists; without it, `@` is plain text. */
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
   /** The JSON field the ids of the people a message mentions go in. */
   mentions?: string
   /** Named groups `@` lists above the people, and the JSON field the keys of those a message mentions go in. */

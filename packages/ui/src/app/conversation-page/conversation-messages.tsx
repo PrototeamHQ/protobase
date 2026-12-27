@@ -3,7 +3,7 @@ import { ChatDivider, ChatThread } from '../../chat'
 import { useLiveList } from '../../data/use-live-list'
 import { recordKey as keyOf } from '../../live/model-helpers'
 import { listLabels, withLabels } from '../../live/relation-labels'
-import { MentionedText, type PeopleSearch } from '../../mentions'
+import { MentionedText, type MentionPeopleSearch } from '../../mentions'
 import { ErrorBanner } from '../error-banner'
 import { useAdminMeta } from '../meta-gate'
 import { Quiet } from '../pages/blocks/card-frame'
@@ -28,7 +28,7 @@ type Props = {
   /** The address that opens a message's thread, for a conversation with threads. */
   threadTo?: (key: string) => AppAddress
   /** Finds the people `@` lists while editing a message. */
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
 }
 
 /** How long a hidden tab keeps following the open conversation, in milliseconds, before it reads it again on its return. */

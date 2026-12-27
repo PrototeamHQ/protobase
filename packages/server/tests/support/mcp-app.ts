@@ -21,8 +21,8 @@ export const redirectUri = 'http://127.0.0.1:33418/callback'
 // A client metadata document (CIMD) the stub serves instead of the network.
 export const cimdClientId = 'https://client.example.com/oauth/client.json'
 export const cimdDocument = { client_id: cimdClientId, client_name: 'Example Client', redirect_uris: [redirectUri], token_endpoint_auth_method: 'none' }
-export const fetchClientMetadata = async (url: string | URL) =>
-  String(url) === cimdClientId ? new Response(JSON.stringify(cimdDocument), { headers: { 'content-type': 'application/json' } }) : new Response('not found', { status: 404 })
+export const fetchClientMetadata = async (url: string | URL | Request) =>
+  (url instanceof Request ? url.url : String(url)) === cimdClientId ? new Response(JSON.stringify(cimdDocument), { headers: { 'content-type': 'application/json' } }) : new Response('not found', { status: 404 })
 
 // Made, then given the time to check its schema in the background, so its queries come before the test's.
 export const authOn = async (store: McpStore, options: Partial<CreateAuthOptions> = {}) => {
@@ -34,7 +34,7 @@ export const authOn = async (store: McpStore, options: Partial<CreateAuthOptions
     signInPerMinute: 100,
     roles: ['admin', 'sales', 'accountant'],
     defaultRole: 'sales',
-    mcp: { fetchClientMetadata: fetchClientMetadata as never },
+    mcp: { fetchClientMetadata },
     ...options,
   })
   await auth.$context
@@ -55,6 +55,15 @@ export const mcpStores = async () => {
 export type McpStores = Awaited<ReturnType<typeof mcpStores>>
 
 let client = 0
+
+// The JSON-RPC answer, sent as JSON or as one server-sent event.
+export const resultOf = async (response: Response) => {
+  const text = await response.text()
+  const data = text.trimStart().startsWith('{') ? text : text.split('\n').find((line) => line.startsWith('data: '))!.slice('data: '.length)
+  const message = JSON.parse(data) as { result?: Record<string, unknown>; error?: unknown }
+  expect(message.error).toBeUndefined()
+  return message.result!
+}
 
 export const cookieOf = (response: Response) => response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
 
@@ -115,6 +124,7 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
   }
   const authenticate = betterAuthAuthenticator({ auth, ...(tenant !== undefined && { tenant }) })
   const app = createAdmin({ resources, db, authenticate: wrap(authenticate), auth, ...(workflows && { workflows }), ...(files && { files }), ...(views && { views }), ...(dialogs && { dialogs }), ...(functions && { functions }), ...(admin && { options: admin }) })
+  const origin = auth.issuer
   const address = `198.51.100.${++client}`
 
   type Init = { body?: unknown; form?: Record<string, string>; cookie?: string; headers?: Record<string, string>; method?: string; from?: string | null }
@@ -228,5 +238,5 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
   /** Whether `prompt=none` gives the client a code at once, as for a consent that is remembered. */
   const givesCodeSilently = async (cookie: string, clientId: string) => new URL((await authorize(cookie, clientId, { prompt: 'none' })).location).searchParams.has('code')
 
-  return { auth, store, app, authenticate, request, signIn, register, authorize, resume, answer, connect, exchange, refresh, grant, queryOf, refused, userId, consents, asksAgain, givesCodeSilently }
+  return { auth, store, app, authenticate, request, signIn, register, authorize, resume, answer, connect, token, exchange, refresh, grant, queryOf, refused, userId, consents, asksAgain, givesCodeSilently }
 }

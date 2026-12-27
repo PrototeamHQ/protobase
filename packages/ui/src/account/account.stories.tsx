@@ -327,6 +327,7 @@ const connectedApps: ConnectedAppsSectionProps['apps'] = [
   { clientId: 'https://assistant.example/oauth/client-metadata', name: 'Example Assistant', allowedAt: '2026-10-18T09:30:00.000Z', access: [{ role: 'Sales', organization: 'Acme' }, { role: 'Accountant', organization: 'Acme' }] },
   { clientId: 'Wm2Rbc8Hn4kPqZ9vTzA', name: 'Example Editor', allowedAt: '2026-10-02T15:40:00.000Z', access: [{ role: 'Sales' }] },
   { clientId: 'r4nd0m', allowedAt: '2026-09-21T11:00:00.000Z', access: [{ role: 'Sales' }] },
+  { clientId: 'previous', name: 'Previous client', allowedAt: '2026-09-20T11:00:00.000Z', access: [] },
 ]
 
 export const ConnectedApps: StoryObj<ConnectedAppsSectionProps> = {
@@ -338,6 +339,7 @@ export const ConnectedApps: StoryObj<ConnectedAppsSectionProps> = {
     expect(canvas.getByText(/Published by assistant.example/)).toBeVisible()
     expect(canvas.getByText(/as Sales in Acme, as Accountant in Acme/)).toBeVisible()
     expect(canvas.getByText('An unnamed app')).toBeVisible()
+    expect(canvas.getByText(/Disconnected. You can still remove the earlier permission./)).toBeVisible()
     await userEvent.click(canvas.getAllByRole('button', { name: 'Disconnect' })[1]!)
     const dialog = within(within(document.body).getByRole('dialog', { name: 'Disconnect Example Editor?' }))
     await userEvent.click(dialog.getByRole('button', { name: 'Disconnect' }))

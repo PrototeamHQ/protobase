@@ -2,7 +2,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ConfigCommand, ConfigInput } from '@protobase/config'
 import { AppError } from '@protobase/server'
-import { bundleBasePath } from '../bundle/manifest'
+import { bundleBasePath, bundleConfigFile } from '../bundle/manifest'
 import { withDefaults } from '../config/config-defaults'
 import { type MergedConfig } from '../config/merge-config'
 import { checkUserTables } from '../config/user-tables-config'
@@ -14,6 +14,7 @@ import { selectModules } from '../modules/selection'
 import { checkBundledModuleSql, type ModuleSql } from '../modules/module-sql'
 import { moduleKey } from '../modules/manifest'
 import { protobaseVersion } from '../version/version'
+import { checkBundleManifest } from './bundle-manifest'
 
 type Module = Record<string, unknown>
 
@@ -89,3 +90,10 @@ export const bundledConfig = async (bundle: BundleModule, command: ConfigCommand
 /** The config of the bundle's config module `file`, read again for `command` with the environment of this process. */
 export const loadBundle = async (file: string, command: ConfigCommand = 'serve'): Promise<MergedConfig> =>
   bundledConfig(bundleModule(await import(pathToFileURL(path.resolve(file)).href), file), command, path.dirname(path.resolve(file)))
+
+/** Load the runtime config from a bundle folder or its config module. */
+export const loadRuntimeBundle = async (bundle: string) => {
+  const file = await bundleConfigFile(bundle)
+  checkBundleManifest(file)
+  return loadBundle(file)
+}

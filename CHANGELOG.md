@@ -6,6 +6,22 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **auth:** OAuth client IDs starting with `host-client:` are reserved. If you use that prefix, change the ID in `auth.openIdProvider.clients` and in the client, then sign in again.
+
+* **auth:** For people who hold several roles, pass `--role <role>` to `protobase token` and `protobase-serve token`, or set `role` in the options to `issueToken`. The commands prompt in a terminal. Noninteractive calls that omit the role now stop and list the choices.
+
+* **auth:** [MCP devices connected through a provider](https://docs.protobase.net/reference/mcp/#signing-in-a-device-through-a-provider) now keep a role of their own. Upgrade the app and provider together. Handle `choose-role` from both `signInDevice` and `verifyDeviceCode`. Show the labels in `roles` with `active` selected and call `chooseDeviceRole(auth, options, challenge, name)` with the chosen role name. Wait for `signed-in` before issuing access tokens. Restart pending sign-ins and reconnect devices without a saved role.
+
+* **auth:** Apps with `auth.openIdProvider` need a migration before startup. A trigger queues [back-channel logout](https://docs.protobase.net/reference/auth/#back-channel-logout-to-the-origins) in the transaction that deletes the session. Run `protobase migration`, commit `protobase.snapshot.json` and run `protobase migrate` before serving the new version. This also installs the jobs schema for providers with no other jobs. Repeat these steps when turning the provider off or on. MCP alone needs no change.
+
+* **auth:** Device lists and linked devices now use session ids as sign-out handles. Upgrade the client and server together. Custom account pages should pass the handle from `sessions()` to `revokeSession`. HTTP clients should send the listed `id` to `POST /api/auth/account/end-session`. Discard saved session tokens.
+
+* **auth:** [Enabling MCP and OpenID together](https://docs.protobase.net/reference/auth/#serving-mcp-and-openid-together) gives each MCP connection a separate session and omits email and profile claims. If you already serve both, restart pending authorizations and reconnect each MCP client once with **Allow**. Existing browser-bound connections stop working. End all MCP connections before running any older version against the same auth store. Sign out the client under **Account → Devices** to end its access. When enabling both, first turn off `auth.oauth.api` and choose one `connectPage`. Then restart pending sign-ins and reconnect existing MCP clients. Metadata documents with `jwks_uri` are unsupported in this configuration. Use the signed subject to identify the user. Only apps serving both need to reconnect MCP clients.
+
+* **mcp:** The app now fails to start if `auth.mcp.path` equals `auth.mcp.connectPage` or lies below it. To keep the endpoint, change `auth.mcp.connectPage` and serve the connect page at the new path in the UI. Alternatively, set `auth.mcp.path` to a separate path such as `/api/mcp` and reconnect clients to the new endpoint.
+
+* **auth:** The API and MCP now check [token scopes](https://docs.protobase.net/reference/auth/#tokens-and-roles). Previously issued access JWTs get `401` for the rest of their lifetime (normally 15 minutes, up to 24 hours for host tokens). Reload the app, refresh MCP tokens or reconnect, and rerun `protobase token` for scripts. Existing OAuth API clients must register again and reconnect with `scope=api` and the API resource. Upgrade trusted source apps too. Custom hosts must replace `authenticate.forAudience(resource)` with `authenticate.forScope('mcp', resource)`. A valid token missing the requested scope now returns `403`.
+
 * **mobile:** `release.json` is now the signed JSON binding. The live updater reads `Protobase-Release-Signature` from the same response and saves its lowercase hex value in `release.json.sig`. Rebuild and distribute the native app, then rebuild the signed bundle with `protobase build` and redeploy it with both release files. If the server sets `PROTOBASE_SHELL`, replace any shell directory from an older version with a matching new shell when upgrading the server. Custom hosts and proxies must send the contents of the redeployed `release.json.sig` as `Protobase-Release-Signature` on the matching `release.json` response and preserve the JSON bytes. Apps installed with the old updater take no more updates until they get a new binary.
 
 
@@ -79,6 +95,10 @@ The releases of Protobase that the release workflow cut with a release commit. L
 * **client:** `invoke` resolves to a `Blob` when the function answers a type other than JSON or `text/*`, such as `application/pdf`, instead of reading it as text. A function sends a file as a plain `Response` with its content type, and the caller gets its bytes and `type`. See [Calling a function](https://docs.protobase.net/guides/api-functions/#calling-a-function).
 
 ### Features
+
+* **auth:** Personal access tokens now identify the same client at the API and MCP. They keep live queries, live-only relay tickets and API lists across memberships.
+
+* **auth:** Identify a script at the API and MCP with `--client "Import script"` on either token command or `client` in `issueToken`. MCP write approvals stay with the individual token.
 
 - Manage app module selections with the CLI and eject installed source to customize it.
 

@@ -86,7 +86,7 @@
     "approve": "Approve"
   },
   "better-auth": {
-    "mcpTokenRequired": "Send a token from the protobase token command or an MCP client."
+    "scopeRequired": "This access token lacks the {scope} scope."
   },
   "better-auth/connections": {
     "CONNECTION_NOT_FOUND": "You have no connected account with this id.",

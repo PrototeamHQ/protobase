@@ -4,7 +4,7 @@ import { Textarea, type TextareaProps } from '../primitives/textarea'
 import { mentionOptions, type MentionGroup, type MentionOption } from './mention-groups'
 import { activeMention, insertMention, type PickedUser } from './mention-text'
 import { PeopleList } from './people-list'
-import { usePeopleSearch, type PeopleSearch } from './use-people-search'
+import { usePeopleSearch, type MentionPeopleSearch } from './use-people-search'
 
 /** What is written in a mention box: the text, and the people picked from its list, whom `@{name}` in it mentions. */
 export type MentionDraft = { text: string; picked: readonly PickedUser[] }
@@ -15,7 +15,7 @@ export type MentionBoxProps = Omit<TextareaProps, 'value' | 'onChange' | 'onKeyD
   value: MentionDraft
   onChange: (draft: MentionDraft) => void
   /** Finds the people `@` lists by the name typed after it; without it, `@` is plain text. */
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
   /** Named groups `@` lists above the people, such as `@here`; a picked one is written out as `@{key} `. */
   groups?: readonly MentionGroup[]
   /** Where the list opens: under the box, or above it for a box at the bottom of a chat. */
@@ -55,7 +55,8 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
   const mention = searchPeople || groups.length > 0 ? activeMention(value.text, caret) : undefined
   const open = editable && focused && mention !== undefined && mention.start !== closed
   const found = usePeopleSearch(searchPeople, open ? mention.query : undefined)
-  const people = found && 'people' in found ? found.people.slice(0, shownPeople) : []
+  const matches = found && 'people' in found ? found : undefined
+  const people = matches?.paged ? matches.people : matches?.people.slice(0, shownPeople) ?? []
   const options = open ? mentionOptions(groups, mention.query, people) : []
   // Without a search, the groups list at once; with one, once it answered, so the list does not jump as people arrive
   const listed = open && (found !== undefined || !searchPeople)
@@ -86,6 +87,11 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Only the list shown takes keys, so Enter still sends while the first search for people runs
     if (listed && mention) {
+      if (event.key === 'ArrowDown' && active === options.length - 1 && matches?.more) {
+        event.preventDefault()
+        matches.more()
+        return
+      }
       const target = menuKeyTarget(event.key, active, options.length)
       if (target !== undefined && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()
@@ -140,7 +146,7 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
         onKeyDown={keyDown}
       />
       {listed && (
-        <PeopleList id={listId} optionId={optionId} options={options} active={active} onActive={setActive} onPick={pick} failed={found !== undefined && 'failed' in found} at={listAt} />
+        <PeopleList id={listId} optionId={optionId} options={options} active={active} onActive={setActive} onPick={pick} failed={found !== undefined && 'failed' in found} at={listAt} paged={matches?.paged} more={matches?.more} />
       )}
     </div>
   )

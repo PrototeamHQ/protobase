@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { MentionBox, mentionedGroups, mentionedIds, type MentionDraft, type MentionGroup, type PeopleSearch, type PickedUser } from '../../mentions'
+import { MentionBox, mentionedGroups, mentionedIds, type MentionDraft, type MentionGroup, type MentionPeopleSearch, type PickedUser } from '../../mentions'
 import { Button } from '../../primitives/button'
 import { text } from './messages'
 
@@ -9,7 +9,7 @@ type Props = {
   /** The people it mentions, by id and name, kept while their `@name` stays in the text. */
   picked: PickedUser[]
   /** Finds the people `@` lists; without it, `@` is plain text. */
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
   /** Named groups `@` lists above the people, such as `@here`. */
   groups?: readonly MentionGroup[]
   /** Gets the text, the ids of the people and the keys of the groups it mentions; resolves true once saved, false leaves the box open, as the server refused it. */

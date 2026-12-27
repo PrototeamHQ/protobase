@@ -9,6 +9,7 @@ import { useAuth } from '../auth/auth-provider'
 import { PersonRow } from '../people/person-row'
 import { presenceOf, useShownPeople, type Presence, type PresenceByUser } from '../presence/presence'
 import { StatusMark } from '../status/status-mark'
+import { useStatuses } from '../status/use-statuses'
 import { Button } from '../primitives/button'
 import { Spinner } from '../primitives/spinner'
 import { AppRolesPicker } from './app-roles-picker'
@@ -72,7 +73,10 @@ export const MembersPage = ({ current, statuses, presence }: { current?: Current
   // A query, so the start cache keeps the members and the page's first frame lists them
   const query = useQuery({ queryKey: keys.organizationMembers(organizationId ?? ''), queryFn: () => session.organizations.members(organizationId!), enabled: Boolean(organizationId), retry: false })
   const members = query.data
-  useShownPeople(members?.map((member) => member.userId) ?? [])
+  const ids = members?.map((member) => member.userId) ?? []
+  useShownPeople(ids)
+  const readStatuses = useStatuses(statuses ? [] : ids).data
+  const byUser = new Map((statuses ?? readStatuses ?? []).map((status) => [status.userId, status]))
   const error = query.error ? (query.error instanceof AuthError ? authMessage(query.error) : text('couldNotReadMembers')) : undefined
   const { refetch } = query
   const load = useCallback(() => void refetch(), [refetch])
@@ -84,7 +88,7 @@ export const MembersPage = ({ current, statuses, presence }: { current?: Current
         <SectionError message={error} />
         {members ? (
           <ul className="divide-y rounded-md border">
-            {members.map((member) => <MemberRow key={`${member.id}/${member.role}/${member.appRoles.join()}`} member={member} current={current} status={statuses?.find((status) => status.userId === member.userId)} presence={presenceOf(presence, member.userId)} onChanged={load} />)}
+            {members.map((member) => <MemberRow key={`${member.id}/${member.role}/${member.appRoles.join()}`} member={member} current={current} status={byUser.get(member.userId)} presence={presenceOf(presence, member.userId)} onChanged={load} />)}
           </ul>
         ) : (
           !error && <div className="flex items-center gap-2 text-muted-foreground"><Spinner /> {text('loading')}</div>

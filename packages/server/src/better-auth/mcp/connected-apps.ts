@@ -1,6 +1,7 @@
 import type { BetterAuthPlugin } from 'better-auth'
 import { createAuthEndpoint, sessionMiddleware } from 'better-auth/api'
 import * as z from 'zod'
+import { isSessionConsent, sessionConsents } from '../oauth/session-consent'
 import { everyRow } from '../organizations/store'
 import type { RoleDefinitions } from '../organizations/role-definitions'
 import { consentModel } from './consent-check'
@@ -19,7 +20,8 @@ const allowedAt = (consent: ConsentRow) => new Date(consent.updatedAt ?? consent
 
 /**
  * The person's consents as the apps they allowed, newest first: one entry per client, with the role (as its label)
- * and organization (as its name) of each consent it holds. A consent whose client is gone is left out.
+ * and organization (as its name) of each consent it holds. An earlier standalone permission has no live
+ * access after enabling OpenID. It stays visible with empty access so the person can remove it.
  */
 export const connectedApps = (
   consents: readonly ConsentRow[],
@@ -32,7 +34,7 @@ export const connectedApps = (
     .filter((client) => byClient.has(client.clientId))
     .map((client) => {
       const own = byClient.get(client.clientId)!.toSorted((a, b) => allowedAt(b).getTime() - allowedAt(a).getTime())
-      const access = own.map((consent) => readGrantReference(consent.referenceId)).map(({ role, organization }) => ({
+      const access = own.filter((consent) => consent.referenceId !== null).map((consent) => readGrantReference(consent.referenceId)).map(({ role, organization }) => ({
         role: role ? roleLabel(role) : '',
         ...(organization && { organization: organizationName(organization) }),
       }))
@@ -48,13 +50,16 @@ const idsIn = (field: string, values: string[]) => [{ field, value: values, oper
  * `POST /account/connected-apps/disconnect { clientId }`: disconnects one, forgetting its consents and revoking its
  * tokens (`revokeMcpGrants`); one with nothing left is no error. Both act on the session's own person only.
  */
-export const mcpConnectedApps = ({ definitions }: { definitions: RoleDefinitions }) =>
+export const mcpConnectedApps = ({ definitions, combined }: { definitions: RoleDefinitions; combined?: boolean }) =>
   ({
     id: 'protobase-mcp-connected-apps',
     endpoints: {
       listConnectedApps: createAuthEndpoint('/account/connected-apps', { method: 'GET', use: [sessionMiddleware] }, async (ctx) => {
         const { adapter } = ctx.context
-        const consents = await adapter.findMany<ConsentRow>({ model: consentModel, where: [{ field: 'userId', value: ctx.context.session.user.id }], limit: everyRow })
+        const userId = ctx.context.session.user.id
+        const consents = combined
+          ? await sessionConsents(ctx.context, userId)
+          : (await adapter.findMany<ConsentRow>({ model: consentModel, where: [{ field: 'userId', value: userId }], limit: everyRow })).filter((row) => !isSessionConsent(row.referenceId))
         const clientIds = [...new Set(consents.map((consent) => consent.clientId))]
         const clients = clientIds.length === 0 ? [] : await adapter.findMany<ClientRow>({ model: 'oauthClient', where: idsIn('clientId', clientIds), limit: everyRow })
         const organizationIds = [...new Set(consents.map((consent) => readGrantReference(consent.referenceId).organization).filter((id) => id !== undefined))]
@@ -68,7 +73,7 @@ export const mcpConnectedApps = ({ definitions }: { definitions: RoleDefinitions
         '/account/connected-apps/disconnect',
         { method: 'POST', use: [sessionMiddleware], body: z.object({ clientId: z.string().min(1) }) },
         async (ctx) => {
-          await revokeMcpGrants(ctx.context.adapter, ctx.context.session.user.id, ctx.body.clientId)
+          await revokeMcpGrants(ctx.context.adapter, ctx.context.session.user.id, ctx.body.clientId, combined ? ctx.context : undefined)
           return ctx.json({ disconnected: true })
         },
       ),

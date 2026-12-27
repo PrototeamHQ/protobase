@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { cn } from '../../lib/cn'
+import { useLoadMoreInView } from '../../lib/use-load-more-in-view'
 import { Input } from '../../primitives/input'
 import { text as appText } from '../messages'
 
@@ -42,16 +43,6 @@ export type PickerComboboxProps = {
   noneText?: string
   /** A refused search, said under the box in place of the list. */
   failure?: string
-}
-
-/** Loads the next page while `sentinel` is in view of the list; it re-arms after each page, in case it still is. */
-const useLoadMoreInView = (list: HTMLElement | null, sentinel: HTMLElement | null, loaded: number, loadMore: (() => unknown) | undefined) => {
-  useEffect(() => {
-    if (!list || !sentinel || !loadMore) return
-    const observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && loadMore(), { root: list })
-    observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [list, sentinel, loaded, loadMore])
 }
 
 /**

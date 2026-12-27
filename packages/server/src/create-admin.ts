@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type HonoRequest } from 'hono'
 import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
@@ -42,7 +42,8 @@ import { mcpApprovals } from './mcp/mcp-approval-store'
 import { mcpAuthenticator } from './mcp/mcp-authenticator'
 import { mcpToolContext } from './mcp/mcp-context'
 import { mcpHandler } from './mcp/mcp-handler'
-import { closedMcpRoutes, mcpRoutes } from './mcp/mcp-routes'
+import { checkAdditionalPath, reservedMcpPaths } from './better-auth/mcp/reserved-paths'
+import { configuredMcpRoutes, matchMcpRoute } from './mcp/mcp-routes'
 import { mcpServer } from './mcp/mcp-server'
 import { mcpTools } from './mcp/mcp-tools'
 import { mcpServerInstructions } from './mcp/mcp-server-instructions'
@@ -137,6 +138,7 @@ import type { SubscriptionDefinition } from './webhooks/subscription'
 import { visitorsBrowse, withAnonymous } from './anonymous'
 import { checkBottomBars, checkShell } from './check-shell'
 import { checkOwnerFields } from './check-owners'
+import { checkActionCapabilities } from './check-action-capabilities'
 import { checkRoleLimits } from './check-roles'
 import { checkBuckets } from './check-buckets'
 import { checkParents, parentWarnings } from './check-parents'
@@ -167,6 +169,7 @@ import { createLimiter } from './limits/limiter'
 import { createSingleUse } from './limits/single-use'
 import { currentSecret } from './better-auth/current-secret'
 import { withoutAppPlugins } from './better-auth/store/store-db'
+import { mayBeId } from './better-auth/store/store-reads'
 import { createFormsRuntime } from './forms/runtime'
 import { createFilesRuntime } from './files/runtime'
 import { fieldDecrypter } from './encryption/decrypt-field'
@@ -411,6 +414,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkLookups(registry)
   checkViews(registry, viewModels, pageModels.map((entry) => entry.name))
   checkRoleLimits(registry, options.roles?.limits ?? [])
+  checkActionCapabilities(registry, options.roles?.definitions)
   checkBuckets(registry, options.roles?.definitions)
   checkOwnerFields(registry, authenticate.userIdType, auth)
   const mcpAuthenticate = mcpAuthenticator(authenticate, auth?.mcp, options.mcp)
@@ -460,6 +464,10 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (labelProblems.length > 0) throw new Error(`The labels of the database checks ask for values the app cannot give:\n${labelProblems.map((problem) => `  - ${problem}`).join('\n')}`)
   const forms = createFormsRuntime({ registry, views: viewModels, limits: options.roles?.limits ?? [], env: globalThis.process?.env ?? {}, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
   const systemPath = basePath.slice(0, basePath.lastIndexOf('/'))
+  if (auth?.mcp && !reservedMcpPaths.includes(systemPath)) {
+    const prefix = systemPath || basePath
+    for (const resource of auth.mcp.resources.slice(1)) checkAdditionalPath(new URL(resource), [prefix])
+  }
   const assistant = assistantSettings(options.assistant, globalThis.process?.env ?? {})
   const runtime = runtimeUrl(options.runtime, globalThis.process?.env ?? {})
   const firstAdmin = firstAdminUrl(globalThis.process?.env ?? {})
@@ -477,7 +485,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // of their rows, while organizations are off after being on too, as with them on.
   const scope = appScope({ organizations: Boolean(auth?.organizations), names: auth?.names, ...(auth && { pinned: auth.pinnedOrganization }) })
   const organizationScope = async () => (await scope()).tables
-  const statusTables = status && auth && { statuses: statusNames(status), members: auth.names.table('member') }
+  const statusTables = status && auth && { statuses: statusNames(status), members: auth.names.table('member'), acceptsId: (id: string) => mayBeId(auth.options, id) }
   const pushKey = webPushKey(senders)
   const locale = localeSetting(options.locale)
   configureTemplates({ ...(locale && { locale }) })
@@ -496,6 +504,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const model = withAi ? aiModel(options.assistant, globalThis.process?.env ?? {}) : undefined
   const fill = withAiFields ? fillJob(() => deps) : undefined
   const accessOptions = { ...(options.roles && { roles: options.roles }), ...(options.defaultAccess && { defaultAccess: options.defaultAccess }) }
+  const functionAccess = { ...accessOptions, findResource: registry.find }
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp, (line) => console.log(line))
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its
@@ -527,7 +536,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(auth?.organizations && { memberNames: betterAuthMemberNames(auth) }),
     report: options.onUnhandledError ?? ((error: unknown) => console.error(error)),
     accessOptions,
-    functionGates: Object.fromEntries(Object.entries(apiFunctions).map(([name, fn]) => [name, shownGate(functionGate(name, fn.options, accessOptions), fn.options)])),
+    functionGates: Object.fromEntries(Object.entries(apiFunctions).map(([name, fn]) => [name, shownGate(functionGate(name, fn.options, functionAccess), fn.options)])),
     settingsResources: settingsResources([...pageModels, accountModel]),
     rowPermissions: (resource: string) => (typeof options.rowPermissions === 'object' ? !options.rowPermissions.except.includes(resource) : options.rowPermissions !== false),
     ...(assistant && { assistant: assistant.kind === 'external' ? assistant.url : `${systemPath}/assistant` }),
@@ -618,8 +627,10 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const ownOrigins = auth?.origins ?? []
   if (corsOrigins !== undefined || ownOrigins.length > 1) {
     // Better Auth checks origins itself, and a function with its own `cors` answers for itself.
-    const answering = [authBasePath, ...(auth?.mcp ? [auth.mcp.path] : []), ...Object.entries(apiFunctions).filter(([, fn]) => fn.options.cors).flatMap(([name]) => [`${systemPath}/functions/${name}`, `${supabaseFunctionsPath}/${name}`])]
-    const skip = (path: string) => answering.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+    const answering = [authBasePath, ...Object.entries(apiFunctions).filter(([, fn]) => fn.options.cors).flatMap(([name]) => [`${systemPath}/functions/${name}`, `${supabaseFunctionsPath}/${name}`])]
+    const skip = (request: HonoRequest) =>
+      answering.some((prefix) => request.path === prefix || request.path.startsWith(`${prefix}/`)) ||
+      Boolean(auth?.mcp && matchMcpRoute(auth.mcp, request, options.mcp === false))
     const cors = apiCors({ own: ownOrigins, allowed: corsOrigins ?? [], skip })
     app.use(`${systemPath}/*`, cors)
     // supabase-js on the app's other origins, or another website, calls `/api/sb` too, and reads why it is not served.
@@ -645,8 +656,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   const { report } = deps
   // Before the system endpoints, which want an app token for everything under them
-  if (auth?.mcp && options.mcp === false) closedMcpRoutes(app, auth.mcp.path)
-  else if (auth?.mcp && mcpAuthenticate) {
+  if (auth?.mcp && options.mcp === false) {
+    configuredMcpRoutes(app, auth.mcp)
+  } else if (auth?.mcp && mcpAuthenticate) {
     const writes = (options.mcp !== false && options.mcp?.writes) || false
     const commented = registry.entries.filter((entry) => entry.model.comments).map((entry) => entry.name)
     const tools = mcpTools({ db, sessionFacts: plugged.sessionFacts, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
@@ -659,7 +671,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
       const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls })
       return mcpServer({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
     }
-    mcpRoutes(app, { path: auth.mcp.path, handler: mcpHandler({ authenticate: mcpAuthenticate, resource: auth.mcp.resource, scope: auth.mcp.scope, server }) })
+    const mcp = auth.mcp
+    configuredMcpRoutes(app, mcp, (address) => {
+      const verify = address === resource ? mcpAuthenticate : mcpAuthenticator(authenticate, { resource: address }, options.mcp)!
+      return mcpHandler({ authenticate: verify, resource: address, scope: mcp.scope, server })
+    })
   }
   const upgradeAuthenticate = upgradeAuthenticator({ authenticate, ...(auth && { origins: auth.origins, sessionToken: betterAuthSessionToken(auth) }) })
   const decryptField = fieldDecrypter(deps)
@@ -668,11 +684,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const channels = channelSender(registry, hubs.records.broadcasts)
   // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
   const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
-  const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
+  const functionInput = { functions: apiFunctions, access: functionAccess, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
   const ownCalls = functionCalls(functionInput)
   app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret, spendTicket: async (id: string) => (await deps.limiter.take(`socket-ticket|${id}`, { window: socketTicketUseSeconds, max: 1 })) === 0 }), report }))
   // Tickets that open a function's socket as the page that asked, for a sandboxed frame that holds no credential
-  if (secret) app.route(socketTicketsPath(systemPath), guarded((routes) => void routes.route('/', socketTicketRoutes(apiFunctions, deps.accessOptions, secret))))
+  if (secret) app.route(socketTicketsPath(systemPath), guarded((routes) => void routes.route('/', socketTicketRoutes(apiFunctions, functionAccess, secret))))
   // Channels named by records, with presence and broadcasts, for whoever may read the record, a visitor too.
   if (upgradeWebSocket) {
     const visitors = (caller: Authenticator) => withAnonymous(caller, options.roles)

@@ -94,7 +94,7 @@ describe('capabilities', () => {
     }
     expect(compileTime).toBeTypeOf('function')
     expect(() => defineRoles({ x: ['nope.read'] }, { names: ['orders'] })).toThrow('"nope" is not a known resource or area')
-    expect(() => defineRoles({ x: ['orders.fly'] as never })).toThrow('Invalid capability')
+    expect(() => defineRoles({ x: ['orders.fly-away'] as never })).toThrow('Invalid capability')
     expect(() => roles.is('ghost')).toThrow('Unknown role')
   })
 })

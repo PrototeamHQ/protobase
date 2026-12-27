@@ -81,7 +81,7 @@ const realPostgres = ['packages/*/tests/**/*.postgres.test.ts', 'tests/{auth,cha
 const smoke = ['tests/smoke/**/*.test.ts']
 // What a deployed app runs, the serve runtime and its commands: with the smoke test, project `integration-serve`, which
 // CI runs on the executable the image runs, compiled once per run (packages/cli/tests/support/serve-runtime.ts).
-const serveRuntime = ['packages/cli/tests/serve/start-failure.integration.test.ts', 'packages/cli/tests/serve/migrate-command.integration.test.ts', 'tests/migrations/migrate-release.postgres.test.ts']
+const serveRuntime = ['packages/cli/tests/serve/start-failure.integration.test.ts', 'packages/cli/tests/serve/migrate-command.integration.test.ts', 'tests/auth/bundle-token.postgres.test.ts', 'tests/migrations/migrate-release.postgres.test.ts']
 // Real Postgres beyond what every push needs: the ERP's medium seed and the planner's statistics on its million rows,
 // reads by an index past more rows than a recording holds, and the job queue and event delivery through PgBouncer.
 // `bun run test:postgres`, after `bun run test:db postgres`; CI runs it when SQL or the Postgres setup changes, and
@@ -131,12 +131,26 @@ const snapshotIsolated = [
   'packages/server/tests/many-users.test.ts',
   'packages/server/tests/personal-mail-no-provider.test.ts',
   'packages/server/tests/mcp-actions.test.ts',
+  'packages/server/tests/mcp-addresses.test.ts',
   'packages/server/tests/mcp-app-instructions.test.ts',
   'packages/server/tests/mcp-comments.test.ts',
   'packages/server/tests/mcp-endpoint.test.ts',
   'packages/server/tests/mcp-oauth.test.ts',
   'packages/server/tests/mobile-sign-in.test.ts',
   'packages/server/tests/oauth-api.test.ts',
+  'packages/server/tests/oauth-issuer.test.ts',
+  'packages/server/tests/oauth-identity-grants.test.ts',
+  'packages/server/tests/oauth-operator-grants.test.ts',
+  'packages/server/tests/oauth-registration-changes.test.ts',
+  'packages/server/tests/oauth-mcp-grants.test.ts',
+  'packages/server/tests/oauth-document-grants.test.ts',
+  'packages/server/tests/oauth-session-consent.test.ts',
+  'packages/server/tests/oauth-client-consent.test.ts',
+  'packages/server/tests/oauth-renewal.test.ts',
+  'packages/server/tests/oauth-disconnect.test.ts',
+  'packages/server/tests/oauth-live-apps.test.ts',
+  'packages/server/tests/oauth-mcp-only.test.ts',
+  'packages/server/tests/oauth-authorization.test.ts',
   'packages/server/tests/prepare.test.ts',
   'packages/server/tests/notifications-auth-browser.test.ts',
   'packages/server/tests/notifications-auth-device-store.test.ts',
@@ -175,7 +189,6 @@ const snapshotIsolated = [
   'packages/server/tests/openid-token-exchange-audiences.test.ts',
   'packages/server/tests/openid-declared-clients.test.ts',
   'packages/server/tests/openid-session-ids.test.ts',
-  'packages/server/tests/openid-backchannel-logout.test.ts',
   'packages/server/tests/platform-backchannel-logout.test.ts',
   'packages/server/tests/platform-backchannel-logout-sign-ins.test.ts',
   'packages/server/tests/platform-token-sign-in-sessions.test.ts',

@@ -25,8 +25,9 @@ const withPeople = (useMarks: MarksOf | undefined) =>
   useMarks &&
   ((records: readonly NavRecord[]) => {
     const marks = useMarks(records)
-    useShownPeople(Object.values(marks ?? {}).flatMap((mark) => mark.person ?? []))
-    return markPeople(marks, usePresence(), useStatuses().data)
+    const ids = Object.values(marks ?? {}).flatMap((mark) => mark.person ?? [])
+    useShownPeople(ids)
+    return markPeople(marks, usePresence(), useStatuses(ids).data)
   })
 
 // The fields are in the key, so a changed row tree reads its new fields at once

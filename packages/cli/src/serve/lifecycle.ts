@@ -79,7 +79,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
     // no jobs at all, as it may serve with a role that changes nothing; while an update holds the writes, once they return.
     const retiring = !jobs && env.runJobs ? await writeWhenAllowed(() => retireSchedules(db, builtAt), (error) => console.error(error)) : undefined
-    const app = createServeApp({ admin, requestLog: env.requestLog, site, ...(jobs && { jobs }), ...(env.drainToken && { drainToken: env.drainToken }) })
+    const app = createServeApp({ admin, requestLog: env.requestLog, site, mcp: project.auth?.mcp, ...(jobs && { jobs }), ...(env.drainToken && { drainToken: env.drainToken }) })
     // WebSockets for the record channels and the app's functions, upgraded by the app's own routes. Each request names
     // its client in X-Forwarded-For.
     const sockets = apiWebSocketServer()

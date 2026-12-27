@@ -1,16 +1,18 @@
 import { Hono } from 'hono'
+import { outsideClient } from '../auth/token-session'
 import type { Db } from '@protobase/query'
+import { badRequest } from '../problem'
 import { ownSignInUser } from '../notifications/caller'
 import { jsonBody, jsonOnly, limitedBody } from '../notifications/history-request'
 import type { AdminEnv, Session } from '../types'
 import { statusInput } from './status-input'
-import { clearStatus, ownStatus, setStatus, visibleStatuses, type StatusTables } from './status-store'
+import { clearStatus, ownStatus, setStatus, statusPageSize, visibleStatuses, type StatusTables } from './status-store'
 
 // Each answer is one person's view at a path that is the same for everyone: no cache may keep it.
 const noStore = { 'Cache-Control': 'no-store' }
 
 // A visitor, or an outside app acting for the user, sees no one's status.
-const viewerOf = (session: Session) => (session.anonymous || session.client ? undefined : String(session.user.id))
+const viewerOf = (session: Session) => (session.anonymous || outsideClient(session) ? undefined : String(session.user.id))
 
 /**
  * The status endpoints, mounted at `statusPath` behind the API's authenticator: `GET /` the caller's own status,
@@ -40,7 +42,17 @@ export const statusRoutes = (db: Db, tables: StatusTables) => {
 
   app.get('/people', async (c) => {
     const viewer = viewerOf(c.get('session'))
-    return c.json({ statuses: viewer === undefined ? [] : await visibleStatuses(db, tables, viewer) }, 200, noStore)
+    if (viewer === undefined) return c.json({ statuses: [] }, 200, noStore)
+    const ids = c.req.queries('id')
+    const after = c.req.query('after')
+    const paged = c.req.query('page') === 'true' || ids !== undefined || after !== undefined
+    if (ids && (ids.length > 100 || ids.some((id) => !id || id.length > 200))) throw badRequest('invalid-ids', 'Give up to 100 user ids')
+    if (after !== undefined && (!after || after.length > 200)) throw badRequest('invalid-cursor', 'Give a user id as the cursor')
+    const statuses = await visibleStatuses(db, tables, viewer, paged ? { ids, after } : undefined)
+    if (paged && ids === undefined && statuses.length > statusPageSize) {
+      return c.json({ statuses: statuses.slice(0, statusPageSize), next: statuses[statusPageSize - 1]!.userId }, 200, noStore)
+    }
+    return c.json({ statuses }, 200, noStore)
   })
 
   return app

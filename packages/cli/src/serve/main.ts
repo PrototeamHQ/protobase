@@ -1,11 +1,13 @@
 // The serve runtime that `protobase build-serve` bundles into one file: `bun protobase-serve.js [serve] <bundle>`,
-// `migrate <bundle>`, `migrate-release <bundle>` and `create-admin <bundle> <email>` (runtime-program.ts). It owns the
+// `migrate <bundle>`, `migrate-release <bundle>`, `create-admin` and `token` (runtime-program.ts). It owns the
 // process: environment, database pool, HTTP server and shutdown; the bundle only carries the config, the app and its
 // migrations.
 import type { IsAppFile } from '@protobase/server'
 import { appFilesIn } from '../project/app-files'
+import { tokenCommand } from '../users/token'
 import { createAdminInBundle } from './create-admin'
 import { provideHostModules } from './host-modules'
+import { loadRuntimeBundle } from './load-bundle'
 import { migrateBundle } from './migrate-bundle'
 import { migrateRelease } from './migrate-release'
 import { runtimeProgram } from './runtime-program'
@@ -47,6 +49,10 @@ await runtimeProgram({
   createAdmin: async (bundle, email, options) => {
     await createAdminInBundle(ofApp(bundle), email, options, out)
     exitWhenWritten()
+  },
+  token: (bundle, email, options) => {
+    ofApp(bundle)
+    return tokenCommand(() => loadRuntimeBundle(bundle), email, options, out)
   },
 })
   .parseAsync(process.argv)

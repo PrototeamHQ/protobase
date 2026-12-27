@@ -25,6 +25,14 @@ describe('liveSubject', () => {
     expect(await liveSubject(viaToken(Number.POSITIVE_INFINITY), endingAt(undefined), now)).toEqual({ user: '7', session: 'personal-access-token:t1', expiresAt: hourLater })
   })
 
+  it('accepts the personal token as its own API client, never another client or its MCP scope', async () => {
+    const session = { user: { id: 7, roles: [] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY } }
+    const client = { id: 'personal-access-token:t1', scopes: ['api'] }
+    expect(await liveSubject({ ...session, client }, endingAt(undefined), now)).toEqual({ user: '7', session: client.id, expiresAt: hourLater })
+    expect(await liveSubject({ ...session, client: { ...client, scopes: ['mcp'] } }, endingAt(undefined), now)).toBeUndefined()
+    expect(await liveSubject({ ...session, client: { ...client, id: 'host-client:Import' } }, endingAt(undefined), now)).toBeUndefined()
+  })
+
   it('gives none for an ended session, a caller without one, or an outside app', async () => {
     expect(await liveSubject(signedIn, endingAt(undefined), now)).toBeUndefined()
     expect(await liveSubject(signedIn, endingAt(now), now)).toBeUndefined()

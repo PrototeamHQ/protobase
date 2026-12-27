@@ -72,7 +72,10 @@ A status whose clear time has passed shows nothing, even before the page reads t
 ```ts
 const lunch = await client.status.set({ availability: 'busy', text: 'Having lunch', clearsAt: new Date(Date.now() + 3_600_000).toISOString() })
 const everyone = await client.status.people()
+const { statuses } = await client.status.peoplePage({ ids: ['user-id'] })
 await client.status.clear()
 ```
+
+Use `peoplePage({ ids })` for up to 100 people you already know, as the app does for member names and lists. To browse statuses, call `peoplePage()` and pass the returned `next` as `after` until there is no next page. Each page contains at most 50 statuses. Both calls apply the same visibility rules as `people()`.
 
 `set` rejects with an `ApiError` whose `slug` is `invalid-status-text`, `invalid-clear-time` or `invalid-status` for what the server refuses, and `own-sign-in-only` for staff signed in as the person.

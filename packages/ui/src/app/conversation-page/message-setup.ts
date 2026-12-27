@@ -1,6 +1,6 @@
 import type { ResourcePermissions } from '@protobase/client'
 import type { AppAddress, ConversationPageModel } from '@protobase/schema'
-import type { PeopleSearch } from '../../mentions'
+import type { MentionPeopleSearch } from '../../mentions'
 import type { Member } from '../../people/use-members'
 import type { Attachment } from './attachments'
 import type { EmojiEntry } from './reactions'
@@ -23,5 +23,5 @@ export type MessageSetup = {
   reactionsOf: (key: string) => readonly Record<string, unknown>[]
   attachmentsOf: (key: string) => readonly Attachment[]
   threadTo?: (key: string) => AppAddress
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
 }

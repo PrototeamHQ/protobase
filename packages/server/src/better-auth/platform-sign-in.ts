@@ -58,6 +58,8 @@ export type PlatformSignIn = {
    * Needs `tokenSignIn` without a `clientSecret`: a device signs in by token alone. Default off.
    */
   devices?: boolean
+  /** Accept this provider's MCP access tokens for its signed-in devices. Needs `devices` and the app origin as client id. Default off. */
+  mcp?: boolean
 }
 
 /** What a sign-in provider id may be: lowercase letters, digits or "-", starting with a letter. */
@@ -84,6 +86,7 @@ export const resolvePlatformSignIn = (signIn: PlatformSignIn, baseURL: string) =
   const taken = Object.keys(authorizationParams).find((name) => flowParams.includes(name))
   if (taken) throw new Error(`The platform sign-in provider "${provider}" cannot fix the authorization parameter ${taken}: the sign-in sets it itself`)
   const clientId = signIn.clientId ?? new URL(baseURL).origin
+  if (signIn.mcp === true && (signIn.devices !== true || clientId !== new URL(baseURL).origin)) throw new Error(`The platform sign-in provider "${provider}" needs devices: true and the app origin as clientId for MCP`)
   return { ...signIn, clientId, pages, provider, name: signIn.name ?? (provider === 'github' ? 'GitHub' : 'SSO'), scopes: signIn.scopes ?? [], authorizationParams, tokenSignIn: signIn.tokenSignIn === true, hidden: signIn.hidden === true, button: signIn.button !== false, devices: signIn.devices === true }
 }
 
@@ -94,6 +97,9 @@ export const resolvePlatformSignIns = (signIns: readonly PlatformSignIn[], baseU
   const resolved = signIns.map((signIn) => resolvePlatformSignIn(signIn, baseURL))
   const twice = resolved.find(({ provider }, index) => resolved.findIndex((other) => other.provider === provider) !== index)
   if (twice) throw new Error(`Two platform sign-in providers have the id "${twice.provider}": give each its own provider id`)
+  const devices = resolved.filter(({ mcp }) => mcp === true)
+  const shared = devices.find(({ issuer }, index) => devices.findIndex((other) => other.issuer === issuer) !== index)
+  if (shared) throw new Error(`Choose one device provider for MCP per issuer: ${shared.issuer}`)
   return resolved
 }
 

@@ -4,6 +4,7 @@
     "noAccount": "Geen accountpagina",
     "noAccountDescription": "Deze app heeft geen accountpagina voor je.",
     "signInPolicy": "Inlogbeleid",
+    "appDisconnected": "Verbinding verbroken. Je kunt de eerdere toestemming nog intrekken.",
     "couldNotReadMethods": "Kon je inlogmethoden niet lezen",
     "couldNotReadProfile": "Kon je profiel niet lezen",
     "profile": "Profiel",
@@ -1051,7 +1052,7 @@
     "fieldType": "Het veldtype {name}"
   },
   "app/field-types/members": {
-    "needsOrganizations": "Leden kiezen vraagt om organisaties: zet ze aan in de auth-configuratie.",
+    "directoryUnavailable": "De personenlijst is niet beschikbaar.",
     "couldNotLoadMembers": "De leden konden niet worden geladen.",
     "unknownMember": "Onbekend lid",
     "searchMembers": "Leden zoeken"
@@ -2208,6 +2209,22 @@
     "noRows": "Geen rijen.",
     "rows": "{count, plural, one {# rij} other {# rijen}}",
     "cutOff": ", afgekapt bij de limiet"
+  },
+  "connect": {
+    "connectTitle": "Log in om een app te koppelen",
+    "connectMcp": "Een app wil namens jou MCP-tools gebruiken. Log in om het verzoek te bekijken.",
+    "connectApi": "Een app wil namens jou de API gebruiken. Log in om het verzoek te bekijken.",
+    "signInTitle": "Log in bij een andere app",
+    "signInAccess": "De app wil bevestigen wie je bent. Na het inloggen ga je terug naar die app.",
+    "shareEmail": "De app vraagt om je geverifieerde e-mailadres.",
+    "shareProfile": "De app vraagt om je naam en profielfoto.",
+    "sessionAccess": "Deze app blijft verbonden als je uitlogt. De sessie duurt zeven dagen en wordt bij gebruik hoogstens één keer per dag verlengd. Beëindig de sessie via Account → Apparaten.",
+    "shortAccess": "De toegang duurt 15 minuten. Je kunt de toegang eerder beëindigen via Account → Apparaten.",
+    "apiAccess": "De app kan via de API rechtstreeks gegevens lezen en wijzigen, zonder goedkeuring voor schrijfacties via MCP.",
+    "mcpAccess": "De app kan via MCP-tools gegevens lezen en wijzigen. Voor wijzigingen gelden de goedkeuringsregels van MCP.",
+    "resource": "Het adres is {address}.",
+    "accessLimit": "Je huidige rol en organisatie bepalen waartoe de app toegang heeft.",
+    "renewal": "De app kan de toegang verlengen nadat je bent uitgelogd. Ontkoppel de app op je accountpagina om de toegang te beëindigen."
   },
   "data-grid": {
     "unsortable": "Op deze kolom kan niet worden gesorteerd",

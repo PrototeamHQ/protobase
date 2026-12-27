@@ -1,7 +1,8 @@
 import { createRemoteJWKSet, decodeJwt, errors, type JWTVerifyGetKey } from 'jose'
 import { checkedUrl } from '../checked-url'
-import { jwtAuthenticator } from '../auth/jwt'
-import { forbidden } from '../problem'
+import { jwtSessions } from '../auth/jwt'
+import { requireScope, signedStanding } from './access-tokens'
+import { forbidden, unauthorized } from '../problem'
 import type { Authenticator, Session, TenantValue } from '../types'
 import { authBasePath } from './create-auth'
 import { noGlobalRole } from './organizations/role-definitions'
@@ -17,13 +18,13 @@ import { noGlobalRole } from './organizations/role-definitions'
  */
 export type TrustedApp = { issuer: string; roles: Record<string, string | string[]>; tenant?: TenantValue; keys?: JWTVerifyGetKey }
 
-// The issuer a token claims, unverified and without a trailing slash: it only picks which keys verify it.
-const claimedIssuer = (request: Request) => {
+// The issuer a token claims, unverified: it only picks which keys verify it.
+export const claimedIssuer = (request: Request) => {
   const [scheme, token] = (request.headers.get('authorization') ?? '').split(' ')
   if (scheme?.toLowerCase() !== 'bearer' || !token) return undefined
   try {
     const { iss } = decodeJwt(token)
-    return typeof iss === 'string' ? iss.replace(/\/+$/, '') : undefined
+    return typeof iss === 'string' ? iss : undefined
   } catch (error) {
     if (error instanceof errors.JOSEError) return undefined
     throw error
@@ -34,14 +35,16 @@ const trustedAuthenticator = (app: TrustedApp, issuer: string): Authenticator =>
   // Its `baseURL` is in its tokens as it was written, with or without a trailing slash. `org` is read only to know
   // whether the token comes from an app with organizations, where the global role `user` stands for none.
   const forms = [issuer, `${issuer}/`]
-  const verify = jwtAuthenticator({ keys: app.keys ?? createRemoteJWKSet(new URL(`${authBasePath}/jwks`, issuer)), issuer: forms, audience: forms, rolesClaim: 'role', tenantClaim: 'org' })
+  const verify = jwtSessions({ keys: app.keys ?? createRemoteJWKSet(new URL(`${authBasePath}/jwks`, issuer)), issuer: forms, audience: forms, oauthClient: true, rolesClaim: 'role', tenantClaim: 'org' })
   const host = new URL(issuer).host
   return async (request) => {
-    const { user, tenant: organization } = await verify(request)
+    const { session: { user, tenant: organization, client }, payload, scopes, typ } = await verify(request)
+    if (signedStanding(payload, typ, forms) === 'grant') throw unauthorized('A grant is local to the issuing app')
+    requireScope(scopes, 'api', request)
     const global = organization === undefined ? user.roles : user.roles.filter((role) => role !== noGlobalRole)
     const roles = [...new Set(global.flatMap((role) => (Object.hasOwn(app.roles, role) ? app.roles[role]! : [])))]
     if (roles.length === 0) throw forbidden('no-role', `Your role in ${host} gives you no role here`)
-    const session: Session = { user: { id: `${user.id}@${host}`, roles }, ...(app.tenant !== undefined && { tenant: app.tenant }) }
+    const session: Session = { user: { id: `${user.id}@${host}`, roles }, ...(client && { client }), ...(app.tenant !== undefined && { tenant: app.tenant }) }
     return session
   }
 }
@@ -60,7 +63,7 @@ export const withTrustedApps = (own: Authenticator, ownIssuer: string, apps: rea
   }))
   return (request) => {
     const issuer = claimedIssuer(request)
-    const trusted = issuer === undefined ? undefined : byIssuer.get(issuer)
+    const trusted = issuer === undefined ? undefined : byIssuer.get(issuer.replace(/\/+$/, ''))
     return trusted ? trusted(request) : own(request)
   }
 }

@@ -42,7 +42,11 @@ export const ConversationPage = ({ page, scope }: Props) => {
   const members = useMembers()
   const model = resources[page.resource]!
   const position = useReadPosition({ position: page.readPosition, model: page.readPosition && resources[page.readPosition.resource], owner: scope.model, recordKey: scope.key, me })
-  const searchPeople = page.mentions === undefined ? undefined : async (query: string) => matchingMembers(members.data ?? [], query, me)
+  const searchPeople = page.mentions === undefined ? undefined : async (query: string, after?: string) => {
+    const page = await members.search(query, after)
+    if (!members.paged) return matchingMembers(page.people, query, me)
+    return { ...page, people: page.people.filter(({ id }) => id !== me) }
+  }
   const thread = useThreadAddress(scope.model.name, scope.key)
   const threaded = page.thread && { ...page, thread: page.thread }
   const channel = `${scope.model.name}/${scope.key}`

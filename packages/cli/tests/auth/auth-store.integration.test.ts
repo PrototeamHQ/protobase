@@ -15,6 +15,10 @@ import { readSnapshot } from '../../src/migration/snapshot/snapshot-file'
 import { protobaseVersion } from '../../src/version/version'
 import { applyMigrations, lockTaken } from '../../src/migration/apply-migrations'
 import { startServe } from '../../src/serve/lifecycle'
+import { startWorker } from '../../src/worker/start-worker'
+import { configModules } from '../../src/config/project-modules'
+import { releaseSteps } from '../../src/migration/release/release-steps'
+import { migrationProject } from '../../src/migration/migration-project'
 import { loadBundle } from '../../src/serve/load-bundle'
 import { migrateRelease } from '../../src/serve/migrate-release'
 import { manifestFile } from '../../src/bundle/manifest'
@@ -489,6 +493,55 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await migrateStore(databaseUrl, authOn(databaseUrl))
     const readOnly = authOn(databaseUrl, { options: '-c default_transaction_read_only=on' })
     await expect(checkRecord(readOnly)).resolves.toBeUndefined()
+  })
+
+  it.each([true, false])('retires the logout trigger when a release turns the last job off and restores it once (keep MCP: %s)', async (keepMcp) => {
+    const databaseUrl = await createDatabase()
+    const release = async (provider: boolean) => {
+      const tables = { session_audience: { name: 'origins$$', columns: { audience: "site's name" } } }
+      const auth = provider || keepMcp ? { ...storeAuth, tables, mcp: true as const, ...(provider && { openIdProvider: true as const }) } : false
+      const project = await migrationProject(servedConfig({ url: 'http://localhost:1', secret, assistant: false, auth }), databaseUrl)
+      try {
+        expect(Boolean(project.modules.jobs)).toBe(provider)
+        const steps = await releaseSteps(project)
+        await applyText(databaseUrl, steps.map(({ sql }) => sql).join('\n'))
+        expect(await releaseSteps(project)).toEqual([])
+      } finally {
+        await project.close()
+      }
+    }
+    await release(true)
+    await query(databaseUrl, `insert into "user" (id, name, email, email_verified) values ('ana', 'Ana', 'ana@example.com', true)`)
+    await query(databaseUrl, `insert into session (id, expires_at, token, updated_at, user_id)
+      values ('one', now() + interval '1 day', 't1', now(), 'ana'), ('two', now() + interval '1 day', 't2', now(), 'ana')`)
+    await query(databaseUrl, `insert into "origins$$" (session_id, "site's name", subject, created_at)
+      values ('one', 'https://app.example.com', 'one', now()), ('two', 'https://app.example.com', 'two', now())`)
+    await release(false)
+    expect(await query(databaseUrl, "delete from session where id = 'one' returning id")).toEqual([{ id: 'one' }])
+    expect(await query(databaseUrl, "select name from jobs.job")).toEqual([])
+    await release(true)
+    expect(await query(databaseUrl, "delete from session where id = 'two' returning id")).toEqual([{ id: 'two' }])
+    expect(await query(databaseUrl, "select data->>'sub' as subject from jobs.job where name = 'protobase.backchannel-logout'")).toEqual([{ subject: 'two' }])
+  })
+
+  it('migrates the queue and starts a separate worker for a provider with no other jobs', async () => {
+    const databaseUrl = await createDatabase()
+    const config = servedConfig({ url: 'http://localhost:1', secret, assistant: false, auth: { openIdProvider: true } })
+    const modules = await configModules(config)
+    const project = await migrationProject(config, databaseUrl)
+    try {
+      expect(project.modules).toEqual(modules)
+      await migrateStore(databaseUrl, project.auth!, { modules })
+    } finally {
+      await project.close()
+    }
+    const worker = await startWorker({ config, databaseUrl })
+    try {
+      expect(worker.jobs).toBe(1)
+      expect(await query(databaseUrl, "select name from jobs.queue where name = 'protobase.backchannel-logout'")).toEqual([{ name: 'protobase.backchannel-logout' }])
+    } finally {
+      await worker.stop()
+    }
   })
 
   it('keeps protobase serve from starting while the store is behind', async () => {

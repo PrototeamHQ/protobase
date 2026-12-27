@@ -43,6 +43,24 @@ export const Mentions: StoryObj = {
   },
 }
 
+const searchPages = fn(async (_query: string, after?: string) =>
+  after ? { people: [people[2]!] } : { people: [people[0]!], next: people[0]!.id },
+)
+
+/** The mention list can pick a person from a later search page. */
+export const PagedMentions: StoryObj = {
+  tags: ['play', '!dev'],
+  render: () => <Composer onSend={send} searchPeople={searchPages} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(canvas.getByRole('combobox', { name: 'Message' }), '@vr')
+    await userEvent.click(await canvas.findByRole('option', { name: 'Vera Vrij' }))
+    expect(searchPages.mock.calls).toEqual([['vr'], ['vr', 'ann']])
+    await userEvent.keyboard('{Enter}')
+    expect(send).toHaveBeenLastCalledWith('@Vera Vrij', ['vera'], [])
+  },
+}
+
 /** A mention whose name was edited away is no mention, and a failed search says so. */
 export const MentionsEditedAway: StoryObj = {
   tags: ['play'],

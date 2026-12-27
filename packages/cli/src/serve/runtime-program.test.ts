@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { runtimeProgram } from './runtime-program'
 
 const parse = async (...args: string[]) => {
-  const actions = { serve: vi.fn(async () => {}), migrate: vi.fn(async () => {}), migrateRelease: vi.fn(async () => {}), createAdmin: vi.fn(async () => {}) }
+  const actions = { serve: vi.fn(async () => {}), migrate: vi.fn(async () => {}), migrateRelease: vi.fn(async () => {}), createAdmin: vi.fn(async () => {}), token: vi.fn(async () => {}) }
   const program = runtimeProgram(actions)
     .exitOverride()
     .configureOutput({ writeErr: () => {}, writeOut: () => {} })
@@ -55,5 +55,13 @@ describe('runtimeProgram', () => {
       expect(error?.message).not.toContain('hunter2')
       expect(actions.createAdmin).not.toHaveBeenCalled()
     }
+  })
+
+  it('issues a token for the bundle and email with the source CLI options', async () => {
+    const defaults = await parse('token', '/app', 'a@b.c')
+    expect(defaults.actions.token).toHaveBeenCalledWith('/app', 'a@b.c', { ttl: '15m' })
+    expect(defaults.actions.serve).not.toHaveBeenCalled()
+    const configured = await parse('token', '/app/protobase.config.js', 'a@b.c', '--ttl', '30s', '--organization', 'team', '--verified-only')
+    expect(configured.actions.token).toHaveBeenCalledWith('/app/protobase.config.js', 'a@b.c', { ttl: '30s', organization: 'team', verifiedOnly: true })
   })
 })

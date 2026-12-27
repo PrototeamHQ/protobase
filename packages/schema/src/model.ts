@@ -204,6 +204,8 @@ export type ResourceModel = {
   liveTriggers?: false
   /** The field whose change makes a record's new ETag (`.etagFrom()`), in place of a `version` or `updated_at` column found by name. */
   etagFrom?: string
+  /** The app's declared action capabilities, by name with their display labels. */
+  actionCapabilities?: Readonly<Record<string, string>>
   /** Whether role wildcards such as `*.read` leave it out, so only `*` and capabilities naming it grant it (`.explicitGrants()`). */
   explicitGrants?: true
   /**

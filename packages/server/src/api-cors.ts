@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from 'hono'
+import type { HonoRequest, MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 import { readList } from './better-auth/origins'
 import { capacitorOrigins } from './mobile-config'
@@ -32,11 +32,11 @@ export const withMobileOrigins = (allowed: CorsOrigins | undefined, mobile: bool
   return [...new Set([...(allowed ?? []), ...capacitorOrigins])]
 }
 
-// Bearer tokens, not cookies, so no credentials. A write sends its ETag back in `If-Match`, `/meta` in `If-None-Match`,
+// Access tokens and any DPoP proof are sent as headers, without cookies. A write sends its ETag back in `If-Match`, `/meta` in `If-None-Match`,
 // a read asks for a live token in `Prefer` and gets it in `Protobase-Live`, or why it gets none in
 // `Protobase-Live-Unavailable`, and the columns it reads in `Protobase-Live-Columns`; supabase-js sends the app's key in `apikey` and names itself in `x-client-info` and `x-supabase-api-version`.
-const allowHeaders = ['authorization', 'content-type', 'if-match', 'if-none-match', 'prefer', 'apikey', 'x-client-info', 'x-supabase-api-version']
-const exposeHeaders = ['location', 'etag', 'x-meta-version', 'x-protobase-warning', 'preference-applied', 'protobase-live', 'protobase-live-unavailable', 'protobase-live-columns']
+const allowHeaders = ['authorization', 'dpop', 'content-type', 'if-match', 'if-none-match', 'prefer', 'apikey', 'x-client-info', 'x-supabase-api-version']
+const exposeHeaders = ['www-authenticate', 'location', 'etag', 'x-meta-version', 'x-protobase-warning', 'preference-applied', 'protobase-live', 'protobase-live-unavailable', 'protobase-live-columns']
 
 export type ApiCorsInput = {
   /** The app's own origins, always allowed: browser code on one may call the API on another. */
@@ -44,7 +44,7 @@ export type ApiCorsInput = {
   /** The other websites allowed, or `*` for any. */
   allowed: CorsOrigins
   /** Paths that answer CORS themselves, or not at all, such as Better Auth's. */
-  skip: (path: string) => boolean
+  skip: (request: HonoRequest) => boolean
 }
 
 /**
@@ -57,5 +57,5 @@ export const apiCors = ({ own, allowed, skip }: ApiCorsInput): MiddlewareHandler
     return own.includes(requestOrigin) || allowed.includes(requestOrigin) ? requestOrigin : null
   }
   const handler = cors({ origin, allowHeaders, exposeHeaders, maxAge: 600, allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] })
-  return (c, next) => (skip(c.req.path) ? next() : handler(c, next))
+  return (c, next) => (skip(c.req) ? next() : handler(c, next))
 }

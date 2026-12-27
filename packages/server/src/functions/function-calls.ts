@@ -1,9 +1,8 @@
-import type { ResolveOptions } from '@protobase/schema'
 import { HttpProblem, notFound } from '../problem'
 import type { Session } from '../types'
 import { invokeFunction, type ApiFunction } from './define-function'
 import { protectedContext, publicContext, runCall, type FunctionContextInput } from './function-context'
-import { functionGate, requireCaller } from './function-gate'
+import { functionGate, requireCaller, type FunctionAccess } from './function-gate'
 import type { FunctionRecords } from './records'
 import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
 
@@ -17,7 +16,7 @@ export type FunctionCalls = (name: string, request: Request, session: Session) =
 export type FunctionCallsInput = FunctionContextInput & {
   functions: Record<string, ApiFunction>
   /** The app's roles and default access, which decide who may call a protected function (see `functionGate`). */
-  access: ResolveOptions
+  access: FunctionAccess
   records: (session: Session) => FunctionRecords
   /** The app's documents as a caller; without them, drawing one rejects. */
   documents?: (session: Session) => FunctionDocuments

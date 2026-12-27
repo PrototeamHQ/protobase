@@ -4,31 +4,15 @@ import * as z from 'zod'
 import { adminOnly } from '../admin-only'
 import { onAudienceHost, type AudiencePattern } from './audience-patterns'
 import { isDeclaredClient, type DeclaredClient } from './declared-clients'
-import { openIdScopes, tokenExchangeGrant } from './openid-provider-options'
-
-// A client the operator registered carries this in its metadata; any other in the store, such as one an MCP client
-// registered while the app had `mcp` on, gets nothing from the OpenID provider.
-const operatorMark = 'protobase_operator_client'
+import { tokenExchangeGrant } from './openid-provider-options'
+import { identityPermissions, operatorSource } from '../oauth/client-policy'
+import { registrationWriter } from '../oauth/client-store'
+import { everyRow } from '../organizations/store'
 
 /** A client as the operator API lists it. */
 export type OperatorClient = { clientId: string; name: string; redirectUris: string[]; type: 'confidential' | 'public'; exchange: boolean }
 
-type StoredClient = { clientId: string; name?: string | null; redirectUris?: string[] | null; tokenEndpointAuthMethod?: string | null; grantTypes?: string[] | null; metadata?: unknown; clientDiscoveryId?: string | null }
-
-const metadataOf = (client: Pick<StoredClient, 'metadata'>) => {
-  const { metadata } = client
-  const parsed = typeof metadata === 'string' ? (JSON.parse(metadata) as unknown) : metadata
-  return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {}
-}
-
-/** Whether the operator registered `client`, so the OpenID provider serves it. */
-export const isOperatorClient = (client: Pick<StoredClient, 'metadata'> | null | undefined) => Boolean(client && metadataOf(client)[operatorMark] === true)
-
-/**
- * Whether the OpenID provider serves `client`, one the operator registered or the config declares; the provider's own
- * lookup already drops a declared client the config no longer declares.
- */
-export const isServedClient = (client: Pick<StoredClient, 'metadata' | 'clientDiscoveryId'> | null | undefined) => isOperatorClient(client) || isDeclaredClient(client)
+type StoredClient = { clientId: string; disabled?: boolean; name?: string | null; redirectUris?: string[] | null; tokenEndpointAuthMethod?: string | null; grantTypes?: string[] | null; clientDiscoveryId?: string | null }
 
 /** Whether the operator let `client` exchange its access token for other clients' ID tokens. */
 export const mayExchange = (client: Pick<StoredClient, 'grantTypes'>) => (client.grantTypes ?? []).includes(tokenExchangeGrant)
@@ -59,18 +43,20 @@ export type OperatorRegistration = z.infer<typeof registration>
  * The provider's client registration for `input`: consent skipped, PKCE required, the OpenID scopes, and the code
  * grant; a client that may exchange also gets refresh tokens and the exchange grant.
  */
-export const registrationBody = ({ name, redirectUris, type, exchange = false }: OperatorRegistration) => ({
-  client_name: name,
-  redirect_uris: redirectUris,
-  token_endpoint_auth_method: type === 'public' ? 'none' : 'client_secret_basic',
-  application_type: type === 'public' ? 'native' : 'web',
-  grant_types: ['authorization_code', ...(exchange ? ['refresh_token', tokenExchangeGrant] : [])],
-  response_types: ['code'],
-  scope: [...openIdScopes, ...(exchange ? ['offline_access'] : [])].join(' '),
-  skip_consent: true,
-  require_pkce: true,
-  metadata: { [operatorMark]: true },
-})
+export const registrationBody = ({ name, redirectUris, type, exchange }: OperatorRegistration) => {
+  const { grantTypes, scopes } = identityPermissions(exchange)
+  return {
+    client_name: name,
+    redirect_uris: redirectUris,
+    token_endpoint_auth_method: type === 'public' ? 'none' : 'client_secret_basic',
+    application_type: type === 'public' ? 'native' : 'web',
+    grant_types: grantTypes,
+    response_types: ['code'],
+    scope: scopes.join(' '),
+    skip_consent: true,
+    require_pkce: true,
+  }
+}
 
 type Adapter = Pick<DBAdapter, 'findMany' | 'deleteMany'>
 
@@ -106,16 +92,16 @@ export const operatorClientsPlugin = (audiences: readonly AudiencePattern[]) =>
         const onHost = ctx.body.redirectUris.find((uri) => onAudienceHost(audiences, uri))
         if (onHost) throw onAudienceHostRefusal(onHost)
         // Called as Better Auth's own plugins call another endpoint: with this request's context, answering its body.
-        const { response: created } = (await provider.endpoints.adminCreateOAuthClient({ ...ctx, body: registrationBody(ctx.body), asResponse: false, returnHeaders: true })) as { response: { client_id: string; client_secret?: string } }
+        const { response: created } = (await registrationWriter.run(operatorSource, () => provider.endpoints.adminCreateOAuthClient({ ...ctx, body: registrationBody(ctx.body), asResponse: false, returnHeaders: true }))) as { response: { client_id: string; client_secret?: string } }
         return ctx.json({ clientId: created.client_id, ...(created.client_secret && { clientSecret: created.client_secret }) })
       }),
       listOperatorClients: createAuthEndpoint('/openid-provider/clients', { method: 'GET', use: [operatorOnly] }, async (ctx) => {
-        const clients = await ctx.context.adapter.findMany<StoredClient>({ model: 'oauthClient' })
-        return ctx.json(clients.filter(isOperatorClient).map(listed))
+        const clients = await ctx.context.adapter.findMany<StoredClient>({ model: 'oauthClient', where: [{ field: 'clientDiscoveryId', value: operatorSource }], limit: everyRow })
+        return ctx.json(clients.map(listed))
       }),
       deleteOperatorClient: createAuthEndpoint('/openid-provider/clients/delete', { method: 'POST', use: [operatorOnly], body: z.object({ clientId: z.string().min(1) }) }, async (ctx) => {
         const [client] = await ctx.context.adapter.findMany<StoredClient>({ model: 'oauthClient', where: [{ field: 'clientId', value: ctx.body.clientId }] })
-        if (!isOperatorClient(client)) throw new APIError('NOT_FOUND', { code: 'CLIENT_NOT_FOUND', message: 'No client the operator registered has this id.' })
+        if (client?.clientDiscoveryId !== operatorSource) throw new APIError('NOT_FOUND', { code: 'CLIENT_NOT_FOUND', message: 'No client the operator registered has this id.' })
         await deleteOperatorClient(ctx.context.adapter, ctx.body.clientId)
         return ctx.json({ clientId: ctx.body.clientId })
       }),
@@ -176,10 +162,11 @@ export const operatorClientsOnly = (audiences: readonly AudiencePattern[], decla
             const [client] = await ctx.context.adapter.findMany<StoredClient>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }], limit: 1 })
             if (declaredIds.has(clientId)) {
               // No record yet: the provider writes it on this first use.
-              if (client && !isDeclaredClient(client)) throw declaredTwice()
+              if (client && !isDeclaredClient(client)) throw client.clientDiscoveryId === operatorSource ? declaredTwice() : unregistered()
+              if (client?.disabled) throw unregistered()
               return
             }
-            if (!isOperatorClient(client)) throw unregistered()
+            if (client?.clientDiscoveryId !== operatorSource) throw unregistered()
           }),
         },
       ],

@@ -17,6 +17,15 @@ export const statusClient = (send: Transport) => ({
     await send({ method: 'DELETE', path: statusPath(''), system: true })
   },
   people: async (): Promise<PersonStatus[]> => ((await (await send({ method: 'GET', path: statusPath('', 'people'), system: true })).json()) as { statuses: PersonStatus[] }).statuses,
+  /** A page of statuses, or a batch for up to 100 user ids. */
+  peoplePage: async ({ ids, after }: { ids?: readonly string[]; after?: string } = {}) => {
+    const params = new URLSearchParams({ page: 'true' })
+    if (after !== undefined) params.set('after', after)
+    for (const id of ids ?? []) params.append('id', id)
+    if (ids?.length === 0) return { statuses: [] as PersonStatus[] }
+    const response = await send({ method: 'GET', path: statusPath('', 'people'), query: `?${params}`, system: true })
+    return await response.json() as { statuses: PersonStatus[]; next?: string }
+  },
 })
 
 export type StatusClient = ReturnType<typeof statusClient>

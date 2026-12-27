@@ -156,6 +156,25 @@ describe.each(Object.entries(calls))('%s over MCP', (name, args) => {
 })
 
 describe('an MCP approval', () => {
+  it('keeps a device approval with the same person, tenant, organization, app and device sign-in', async () => {
+    const client = { id: 'device:one', scopes: ['mcp'], device: true as const, deviceSession: 'first' }
+    const session: Session = { ...ann, client, tenant: 4, organization: { id: 4 } }
+    const args = calls.create_record!
+    const asked = await ask('create_record', args, { session })
+    for (const caller of [
+      { session: { ...session, user: { ...session.user, id: 2 } } },
+      { session: { ...session, tenant: 5 } },
+      { session: { ...session, organization: { id: 5 } } },
+      { session, resource: new URL('https://other.example/api/mcp') },
+      { session: { ...session, client: { ...client, id: 'device:two' } } },
+      { session: { ...session, client: { ...client, deviceSession: 'second' } } },
+      { session: { ...session, client: { id: client.id, scopes: ['mcp'] } } },
+    ]) asksAgain(await answer('create_record', args, asked, caller))
+    expect(writes()).toBe(0)
+    expect(await answer('create_record', args, asked, { session })).toMatchObject({ resultType: 'complete' })
+    expect(writes()).toBe(1)
+  })
+
   it('asks in the language the request accepts, saying a delete is for good', async () => {
     const { result } = await send('delete_record', calls.delete_record!, {}, { acceptLanguage: 'nl-BE, en;q=0.5' })
     const { params } = Object.values(result.inputRequests as Record<string, { params: { message: string; requestedSchema: { properties: { approve: { title: string } } } } }>)[0]!

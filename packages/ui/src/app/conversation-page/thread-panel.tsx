@@ -3,7 +3,7 @@ import { ChatDivider, ChatThread } from '../../chat'
 import { useLiveList } from '../../data/use-live-list'
 import { recordKey as keyOf } from '../../live/model-helpers'
 import { listLabels, withLabels } from '../../live/relation-labels'
-import { MentionedText, type PeopleSearch } from '../../mentions'
+import { MentionedText, type MentionPeopleSearch } from '../../mentions'
 import { SidePanel } from '../../side-panel'
 import { authorOf } from '../conversation/thread-items'
 import { MessageComposer } from '../conversation/message-composer'
@@ -30,7 +30,7 @@ type Props = {
   /** The key of the thread's first message. */
   first: string
   me: string | undefined
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
   /** The conversation's typing, which the panel shows and sends for its own thread alone. */
   typing?: ConversationTyping
   onClose: () => void

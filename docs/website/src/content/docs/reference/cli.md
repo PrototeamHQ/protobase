@@ -463,9 +463,10 @@ bun --no-install protobase-serve.js [serve] <bundle>                 # the folde
 bun --no-install protobase-serve.js migrate <bundle>                 # apply the bundle's migrations and the framework's steps its snapshot records to DATABASE_URL
 bun --no-install protobase-serve.js migrate-release <bundle>         # [--plan] apply this release's own schema steps to DATABASE_URL
 bun --no-install protobase-serve.js create-admin <bundle> <email>    # [--name <name>] [--generate-password | --password-stdin]
+bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
 
-`migrate` loads the bundle's config for the names of the framework's steps, which imports the resources' modules and `auth/hooks.ts`, and needs `DATABASE_URL`, whatever those modules need as they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant; `create-admin` loads the app with its settings and refuses an auth schema that is behind; without `--generate-password` or `--password-stdin` it asks for the password at a hidden prompt. Given the folder, the runtime serves the bundle's own copy of the app. [Deploy](/guides/deploy/#a-self-hosted-image) puts `serve`, `migrate` and `create-admin` in a self-hosted image.
+`migrate` loads the bundle's config for the names of the framework's steps, which imports the resources' modules and `auth/hooks.ts`, and needs `DATABASE_URL`, whatever those modules need as they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant; `create-admin` loads the app with its settings and refuses an auth schema that is behind; without `--generate-password` or `--password-stdin` it asks for the password at a hidden prompt. Given the folder, the runtime serves the bundle's own copy of the app. See [`token`](#token) for issuing a bearer token from the bundle and [Deploy](/guides/deploy/#a-self-hosted-image) for running these commands in a self-hosted image.
 
 ### Release steps
 
@@ -547,7 +548,7 @@ The relay's variables were named `PROTOBASE_REALTIME_URL`, `PROTOBASE_REALTIME_A
 
 The app's address and secret are `PROTOBASE_URL` and `PROTOBASE_SECRET` unless its config sets `url` and `secret` (see [App options](/reference/config/app/)); its other settings are the project's own variables, read by its config, which the runtime reads again at start with the host's environment. `protobase serve` also loads the nearest `.env`, like `dev`; the runtime takes the environment as it is.
 
-- **Routes:** `createAdmin` (`/api/v1`, `/api/meta`, `/api/functions/*`, `/api/auth/*`, ...) and `GET /health`, which answers `{"status":"ok"}` without a token and without touching the database. The runtime never serves the UI; `protobase serve <bundle>` serves `public/` for every path outside the manifest's `api` and `/.well-known/webauthn`, after `/health`, with `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'; frame-src 'none'`, so no other site frames its pages and a page loads no frame but those it writes itself.
+- **Routes:** `createAdmin` (`/api/v1`, `/api/meta`, `/api/functions/*`, `/api/auth/*`, ...) and `GET /health`, which answers `{"status":"ok"}` without a token and without touching the database. The runtime never serves the UI; `protobase serve <bundle>` serves `public/` for every path outside the manifest's `api` and `/.well-known/webauthn`, after `/health` and the [configured MCP endpoints](/reference/mcp/#several-addresses), with `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'; frame-src 'none'`, so no other site frames its pages and a page loads no frame but those it writes itself.
 - **Manifest:** a config module needs its `protobase.bundle.json` beside it. The runtime checks no version: the host picks the runtime from the manifest's `protobase` (see [Versioning](/reference/versioning/#bundles-and-runtimes)).
 - **Startup:** a config module that `protobase build` did not write, a config with an `apiPath` other than `/api/v1`, or one with sign-in on and no secret or URL, stops startup with a one-line error, and the runtime with the [exit code](#exit-codes) of a failure the app must fix, as does a missing `DATABASE_URL`, an auth store that has not applied every migration of this version, or has a newer one (see [`migrate`](#migrate)), a resource over a table of the auth store, a resource whose [events](/reference/events/) or [history](/reference/history/) lack their triggers or have out-of-date ones, or a missing history or [comments](/reference/comments/#the-table) table, a [rollup or formula field](/reference/data-config/#rollups-and-formulas) whose column or trigger is missing or out of date, a jobs schema that is missing or behind for a config with [jobs](/reference/jobs/#the-jobs-schema) (see [`migration`](#migration)), an [AI field or action](/reference/ai/#the-model) without a model key, [encrypted fields](/reference/data-config/#encrypted-fields) without a key, or another resource over their column, while a taken port or a missing `DATABASE_URL` is the host's; `PROTOBASE_STARTUP_CHECKS=false` skips the checks of those schemas and the key. `protobase serve listening on port <port>` means it is ready.
 - **Jobs:** with [jobs](/reference/jobs/) in the config it runs them beside the API, unless `PROTOBASE_JOBS=false`, and with `PROTOBASE_JOBS_DRAIN_TOKEN` it answers `POST /api/jobs/drain` for the operator.
@@ -816,17 +817,23 @@ Prints a fresh RSA key pair for the app's [live updater](#the-live-updater): `PR
 ## `token`
 
 ```sh
-protobase token <email> [--ttl 15m] [--organization <slug|id>]
+protobase token <email> [--role <role>] [--client <name>] [--ttl 15m] [--organization <slug|id>] [--verified-only]
+protobase-serve token <bundle> <email> [--role <role>] [--client <name>] [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
 
-Prints a bearer token (JWT, signed with the project's Better Auth keys, same claims as a browser token) for an existing user. The lifetime is `30s`, `15m`, `24h`, ... up to 24 hours, default 15 minutes. With [organizations](/reference/auth/#organizations), `--organization` names the one the token works in; without it, the token works where a new session of the user would start. Only the token goes to stdout and errors go to stderr, so it composes in scripts:
+Prints a signed bearer token with the [`api` and `mcp` scopes](/reference/auth/#tokens-and-roles) for an existing user. The lifetime is `30s`, `15m`, `24h`, ... up to 24 hours, default 15 minutes. With [organizations](/reference/auth/#organizations), `--organization` names the one the token works in; without it, the token works where a new session of the user would start. Only the token goes to stdout and errors go to stderr, so it composes in scripts:
 
 ```sh
-curl -H "Authorization: Bearer $(protobase token me@x)" http://localhost:23456/api/v1/orders?page_size=1
+curl -H "Authorization: Bearer $(protobase token me@x --role sales)" http://localhost:23456/api/v1/orders?page_size=1
 ```
 
-With `auth.mcp` on, the same token also works as a bearer token at [the app's MCP endpoint](/reference/mcp/#using-a-cli-token). Write approvals still apply.
-CLI tokens use the API's account checks at MCP, including for users with an unverified email address or unfinished sign-in setup.
+Pass `--role sales` to choose a role the person holds globally or in that organization. If the person holds one role, both commands select it automatically. With several roles, they ask on stderr if stdin is a terminal. Otherwise they stop and list the choices. The role last used in the app has no effect.
+
+Pass `--client "Import script"` to identify a script acting for the user. The [token](/reference/auth/#tokens-for-scripts-and-curl) carries that name in its client ID. Use a nonblank name of up to 100 characters.
+
+Use `protobase token` from the source project or `protobase-serve token` with the built bundle's directory or config module. The runtime command uses the app's sign-in settings and `DATABASE_URL` from the deployment. It needs an existing auth schema and starts only the auth instance.
+
+Both commands refuse banned or missing users. Pass `--verified-only` to also require a verified address in the app's user store, including a custom user table. With `auth.mcp` on, the same token works as a bearer token at [the app's MCP endpoint](/reference/mcp/#using-a-cli-token). Write approvals still apply.
 
 ## `skill`
 

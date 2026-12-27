@@ -1,6 +1,6 @@
 import { SendHorizontal } from 'lucide-react'
 import { useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
-import { emptyDraft, MentionBox, mentionedGroups, mentionedIds, type MentionDraft, type MentionGroup, type PeopleSearch } from '../mentions'
+import { emptyDraft, MentionBox, mentionedGroups, mentionedIds, type MentionDraft, type MentionGroup, type MentionPeopleSearch } from '../mentions'
 import { Button } from '../primitives/button'
 import { carriesFiles, pastedFiles } from './composer-files'
 import { canSend } from './composer-send'
@@ -18,7 +18,7 @@ export type ComposerProps = {
   placeholder?: string
   inputRef?: Ref<HTMLTextAreaElement>
   /** Finds the people `@` lists by the name typed after it, such as a channel's members; without it, `@` is plain text. */
-  searchPeople?: PeopleSearch
+  searchPeople?: MentionPeopleSearch
   /** Named groups `@` lists above the people, such as `@here`, whose keys a message mentions as `@key`. */
   groups?: readonly MentionGroup[]
   /** Drawn inside the composer above the box, such as a tray of the files picked for the message. */
