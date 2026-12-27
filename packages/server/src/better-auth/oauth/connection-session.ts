@@ -124,8 +124,14 @@ export const extendConnection = async (context: SessionContext, sessionId: strin
   const session = store.table('session')
   const s = session.columns
   const { expiresIn, updateAge } = context.sessionConfig
-  await sql`update ${session} s set ${s.expires_at} = statement_timestamp() + ${expiresIn} * interval '1 second', ${s.updated_at} = statement_timestamp()
-    where s.id = ${sessionId} and s.${s.user_id} = ${userId} and s.${s.token} like ${connectionTokenPrefix + '%'} and s.${s.impersonated_by} is null
-      and s.${s.expires_at} > clock_timestamp()
-      and s.${s.expires_at} <= statement_timestamp() + ${expiresIn - updateAge} * interval '1 second'`.execute(store.db)
+  // Lock only a due row. Materialize it before testing the deadline, since Postgres can
+  // otherwise test expiry before waiting and never recheck an unchanged row.
+  await sql`with due as materialized (
+    select id, ${s.expires_at} as deadline from ${session}
+    where id = ${sessionId} and ${s.user_id} = ${userId} and ${s.token} like ${connectionTokenPrefix + '%'} and ${s.impersonated_by} is null
+      and ${s.expires_at} > statement_timestamp()
+      and ${s.expires_at} <= statement_timestamp() + ${expiresIn - updateAge} * interval '1 second'
+    for no key update
+  ) update ${session} s set ${s.expires_at} = statement_timestamp() + ${expiresIn} * interval '1 second', ${s.updated_at} = statement_timestamp()
+    from due where s.id = due.id and due.deadline > clock_timestamp()`.execute(store.db)
 }

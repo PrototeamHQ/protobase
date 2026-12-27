@@ -1113,7 +1113,9 @@ auth: { openIdProvider: { connectPage: '/-/connect', audiences: ['https://*.exam
 
 Set `auth: { openIdProvider: true, mcp: true }` to share one issuer, signing keys, OAuth tables and connect page. Set a custom `connectPage` on either option. Declared and admin-registered clients keep their sign-in and token exchange permissions. They cannot request MCP access. Self-registered clients need permission for one exact MCP address. They receive an MCP access token and, with `offline_access`, a refresh token. Neither can sign anyone in or call the app's API.
 
-Choosing **Allow** gives the client its own session under **Account → Devices**, listed by the name the client supplied. Signing out of the browser leaves the connection active. To end access immediately, sign out that device or disconnect the client under **Connected apps**. Disconnecting ends the client’s sessions at every address. When the same client connects again at the same address, it replaces the previous connection only when it redeems the new code. An unfinished approval leaves the working connection in place.
+Choosing **Allow** gives the client its own session under **Account → Devices**, listed by the name the client supplied. Signing out of the browser leaves the connection active. When the same client connects again at the same address, the previous connection keeps working until the client redeems the new code.
+
+Sign out that device to end one connection, or disconnect the client under **Connected apps** to end its sessions at every address. The app stops accepting its tokens immediately. A host that checks tokens with `jwksUrl` alone cannot see the revocation and keeps accepting an issued access token until it expires, up to 15 minutes.
 
 The session expires with the authorization code unless the client redeems it. After redemption the session lasts seven days. Using the connection or refreshing its tokens renews the session for another seven days at most once a day. Expired sessions cannot be renewed. Without `offline_access` the client can use only its 15-minute access token.
 

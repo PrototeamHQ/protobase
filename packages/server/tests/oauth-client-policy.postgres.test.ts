@@ -275,6 +275,32 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     expect((await app.pool.query('select id from session where device_name is not null')).rows).toEqual([])
   })
 
+  it('does not renew a connection that expires while waiting on an unchanged row', async () => {
+    const app = await serve({ openIdProvider: true })
+    const { clientId, tokens } = await app.grant()
+    const sid = decodeJwt(tokens.access_token).sid
+    const call = () => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
+    const { holder, waiting } = await hold(app)
+    const lock = () => holder.query('select id from session where id = $1 for update', [sid])
+    // A new connection is not due. Its requests do not need the row lock.
+    await lock()
+    expect(await call()).toMatchObject({ client: { id: clientId } })
+    await holder.query('commit')
+
+    await app.pool.query("update session set expires_at = clock_timestamp() + interval '1 second' where id = $1", [sid])
+    await holder.query('begin')
+    await lock()
+    const inFlight = call()
+    await waiting(1)
+    // Let the deadline pass without writing the row. An UPDATE that tested expiry before
+    // waiting would have no new row version to make it recheck the predicate.
+    await holder.query('select pg_sleep_until(expires_at) from session where id = $1', [sid])
+    await holder.query('commit')
+    await inFlight
+    expect((await app.pool.query('select expires_at <= clock_timestamp() as expired from session where id = $1', [sid])).rows).toEqual([{ expired: true }])
+    await expect(call()).rejects.toMatchObject({ status: 401 })
+  })
+
   it('refuses redemption if the pending session expires while the exchange waits for its lock', async () => {
     const app = await serve({ openIdProvider: true })
     const cookie = await app.signIn('ana@example.com')
