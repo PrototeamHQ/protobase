@@ -1,8 +1,14 @@
 import { decodeJwt, decodeProtectedHeader } from 'jose'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { createUser } from '../src/better-auth/users'
+import { logoutDeliveryJobName, type LogoutDelivery } from '../src/better-auth/openid-provider/logout-delivery'
 import { tokenExchangeGrant } from '../src/better-auth/openid-provider/openid-provider-options'
+import { recordAudience } from '../src/better-auth/openid-provider/session-audiences'
+import { sessionSid } from '../src/better-auth/openid-provider/session-ids'
+import { logoutJobsInput } from '../src/better-auth/openid-provider/session-logouts'
 import { accessTokenType, idTokenType } from '../src/better-auth/openid-provider/token-exchange'
+import { storeNames } from '../src/better-auth/store/store-names'
+import { modulesSql } from '../src/schema-modules/modules-sql'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
 import { cimdClientId, cimdDocument, origin, password, redirectUri, resource, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
 
@@ -350,6 +356,42 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     expect(await devices()).toEqual([])
     await expect(call()).rejects.toMatchObject({ status: 401 })
     await app.refused(await app.refresh(client, tokens.refresh_token!))
+  })
+
+  it('queues logout once per origin recorded for the connection being replaced or ended', async () => {
+    const app = await serve({ openIdProvider: identity.openIdProvider })
+    await app.pool.query(modulesSql({ jobs: logoutJobsInput(storeNames(app.auth)) }))
+    const { cookie, clientId, tokens } = await app.grant()
+    const context = await app.auth.$context
+    const subject = await app.userId('ana@example.com')
+    const browser = await (await app.request('/api/auth/get-session', { cookie })).json() as { session: { id: string } }
+    await recordAudience(context, browser.session.id, { audience: 'https://browser.example.app', subject })
+    const jobs = async () => (await app.pool.query<{ data: LogoutDelivery }>(`select data from jobs.job where name = $1 order by data->>'audience'`, [logoutDeliveryJobName])).rows.map(({ data }) => data)
+    // MCP cannot exchange tokens for ID tokens. Seed the trigger's inputs through the same
+    // registration as an exchange, keeping the browser's origin on its own session.
+    const reached = async (id: string, audience: string) => {
+      await recordAudience(context, id, { audience, subject })
+      await recordAudience(context, id, { audience, subject })
+      return { audience, sub: subject, sid: await sessionSid(audience, id) }
+    }
+    const replaced = await reached(decodeJwt(tokens.access_token).sid as string, 'https://one.example.app')
+    const reconnect = async () => {
+      const response = await app.exchange(clientId, await app.connect(cookie, clientId))
+      expect(response.status, await response.clone().text()).toBe(200)
+      return decodeJwt((await response.json() as Tokens).access_token).sid as string
+    }
+    const id = await reconnect()
+    expect(await jobs()).toEqual([replaced])
+    const ended = await reached(id, 'https://two.example.app')
+    const end = () => app.request('/api/auth/account/end-connection', { cookie, body: { id } })
+    expect((await end()).status).toBe(200)
+    expect((await end()).status).toBe(200)
+    expect(await jobs()).toEqual([replaced, ended])
+    const unused = await reconnect()
+    expect((await app.request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId } })).status).toBe(200)
+    expect((await app.pool.query('select id from session where id = $1', [unused])).rows).toEqual([])
+    expect(await jobs()).toEqual([replaced, ended])
+    expect((await app.pool.query('select session_id, audience from session_audience')).rows).toEqual([{ session_id: browser.session.id, audience: 'https://browser.example.app' }])
   })
 
   it('keeps operator writes separate from concurrent declared discovery and exchanges only a live OpenID grant', async () => {
