@@ -1,10 +1,11 @@
 import type { OAuthProviderExtension } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
-import { matchesAudience, type AudiencePattern } from './audience-patterns'
+import { matchesAudience } from './audience-patterns'
 import { sidClaim } from '../session-sign-in'
 import { deviceNameClaim, deviceNameOf, grantSubject, resignedIdToken, signIdToken } from './grant-subjects'
 import { idTokenClaims } from './id-token-claims'
-import { isServedClient, mayExchange } from './operator-clients'
+import { liveSession } from '../oauth/session-consent'
+import { allowsGrant, type ClientPolicies } from '../oauth/client-policy'
 import { idTokenSeconds, openIdScopes, tokenExchangeGrant, type Subject } from './openid-provider-options'
 import { recordAudience } from './session-audiences'
 import { addressSubject, sessionSid } from './session-ids'
@@ -14,7 +15,7 @@ export const idTokenType = 'urn:ietf:params:oauth:token-type:id_token'
 
 type GrantInput = Parameters<NonNullable<OAuthProviderExtension['grants']>[string]>[0]
 
-type StoredAccessToken = { clientId?: string | null; userId?: string | null; authorizationCodeId?: string | null; sessionId?: string | null }
+type StoredAccessToken = { scopes: string[]; resources?: string[] | null; clientId?: string | null; userId?: string | null; authorizationCodeId?: string | null; sessionId?: string | null }
 
 type ExchangeUser = { id: string; email: string; emailVerified: boolean; name?: string | null; image?: string | null; banned?: boolean | null }
 
@@ -23,6 +24,8 @@ const refused = (error: string, description: string) => new APIError('BAD_REQUES
 /** What an exchange request asks for, or why it is refused: an access token of the caller's in, an ID token for `audience` out. */
 export const exchangeRequest = (body: Record<string, unknown>) => {
   const { subject_token: subjectToken, subject_token_type: subjectType, requested_token_type: requestedType, audience } = body
+  if (body.resource !== undefined) return { problem: refused('invalid_target', 'the token exchange takes no resource') }
+  if (body.scope !== undefined) return { problem: refused('invalid_scope', 'the token exchange takes no scope') }
   if (subjectType !== accessTokenType) return { problem: refused('invalid_request', `subject_token_type must be ${accessTokenType}`) }
   if (requestedType !== idTokenType) return { problem: refused('invalid_request', `requested_token_type must be ${idTokenType}`) }
   if (typeof subjectToken !== 'string' || !subjectToken) return { problem: refused('invalid_request', 'subject_token is required') }
@@ -49,17 +52,16 @@ const subjectOf = async (subject: Subject, user: ExchangeUser, stored: StoredAcc
 }
 
 /**
- * An ID token for an origin of `audiences`, signed with the app's keys, as the provider signs its own. An origin has
- * no client record, which every token the provider stores must point at, so `issueTokens` cannot mint for it; this
- * issues the ID token alone, with the claims the provider's carry, `extra`, and a `jti` of its own.
+ * The claims for a token sign-in at an allowed origin. The origin has no client record for `issueTokens`,
+ * so the exchange and the provider's server code sign these claims directly, each time with a new `jti`.
  */
-const originIdToken = async (ctx: GrantInput['ctx'], user: ExchangeUser, audience: string, sub: string, extra: Record<string, unknown>) => {
+export const originIdTokenClaims = (user: ExchangeUser, audience: string, sub: string, extra: Record<string, unknown>) => {
   const iat = Math.floor(Date.now() / 1000)
-  return signIdToken(ctx, { sub, aud: audience, iat, exp: iat + idTokenSeconds, jti: crypto.randomUUID(), ...idTokenClaims({ user, scopes: openIdScopes }), ...extra })
+  return { sub, aud: audience, iat, exp: iat + idTokenSeconds, jti: crypto.randomUUID(), ...idTokenClaims({ user, scopes: openIdScopes }), ...extra }
 }
 
 /**
- * The token exchange (RFC 8693) for a client the operator or the config let exchange (`mayExchange`), such as a phone
+ * The token exchange (RFC 8693) for a client the operator or the config let exchange, such as a phone
  * app signed in once: it posts its own access token as `subject_token` and, as `audience`, another client the operator
  * registered or the config declares, or an origin one of `audiences` stands for, and gets an ID token for it alone,
  * living `idTokenSeconds`, with no browser and no consent. The subject is always the person the access token acts for, by their id or, with `subject` `grant`,
@@ -70,16 +72,18 @@ const originIdToken = async (ctx: GrantInput['ctx'], user: ExchangeUser, audienc
  * so the person's own devices list names it. An origin is noted against that session (`recordAudience`), which its
  * back-channel logout reaches. Anything else is refused. For a registered client the provider
  * issues the ID token, and the access token it mints with it is deleted at once, so only the ID token leaves; for an
- * origin, `originIdToken` does.
+ * origin, `originIdTokenClaims` supplies its claims.
  */
-export const exchangeIdToken = (audiences: readonly AudiencePattern[], subject: Subject = 'user') => async ({ ctx, provider }: GrantInput) => {
+export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'user') => async ({ ctx, provider }: GrantInput) => {
   const request = exchangeRequest((ctx.body ?? {}) as Record<string, unknown>)
   if ('problem' in request) throw request.problem
   const { client: caller } = await provider.authenticateClient({ requireCredentials: false })
-  if (!isServedClient(caller) || !mayExchange(caller)) throw refused('unauthorized_client', 'client may not exchange tokens')
+  const policy = policies.resolve(caller)
+  if (!policy?.identity || !policy.grantTypes.includes(tokenExchangeGrant)) throw refused('unauthorized_client', 'client may not exchange tokens')
 
   const stored = await ctx.context.adapter.findOne<StoredAccessToken>({ model: 'oauthAccessToken', where: [{ field: 'token', value: await provider.hashToken(request.subjectToken, 'access_token') }] })
-  if (!stored?.userId || stored.clientId !== caller.clientId) throw refused('invalid_grant', 'subject_token is not an access token of this client')
+  if (!stored?.userId || stored.clientId !== caller.clientId || !allowsGrant(policy, tokenExchangeGrant, stored.scopes, stored.resources ?? [])) throw refused('invalid_grant', 'subject_token is not an access token of this client')
+  if (policies.combined && (!stored.sessionId || !await liveSession(ctx.context.adapter, stored.userId, stored.sessionId))) throw refused('invalid_grant', 'subject_token has no live session')
   // Expired, revoked, or its session ended: the provider refuses it, and so does the exchange.
   try {
     await provider.requireActiveAccessToken(request.subjectToken, caller.clientId)
@@ -87,9 +91,11 @@ export const exchangeIdToken = (audiences: readonly AudiencePattern[], subject: 
     throw refused('invalid_grant', 'subject_token is not active')
   }
 
-  const origin = matchesAudience(audiences, request.audience)
+  if (policies.external?.resources.includes(request.audience)) throw refused('invalid_target', 'an MCP resource is not a sign-in audience')
+  const origin = matchesAudience(policies.audiences, request.audience)
   const target = origin ? undefined : await provider.getClient(request.audience)
-  if (!origin && (!target || target.disabled || !isServedClient(target) || target.clientId === caller.clientId || !target.scopes?.includes('openid'))) {
+  const destination = target && policies.resolve(target)
+  if (!origin && (!destination?.identity || destination.clientId === caller.clientId || !openIdScopes.every((scope) => destination.scopes.includes(scope)))) {
     throw refused('invalid_target', 'audience is not another client or an origin of this provider')
   }
   const user = await ctx.context.internalAdapter.findUserById(stored.userId)
@@ -104,7 +110,7 @@ export const exchangeIdToken = (audiences: readonly AudiencePattern[], subject: 
   if (origin) {
     // The origin is noted against the session, so the session's end signs the person out there (`backchannelLogoutPlugin`).
     if (stored.sessionId) await recordAudience(ctx.context, stored.sessionId, { audience: request.audience, subject: sub })
-    return exchanged(await originIdToken(ctx, user as ExchangeUser, request.audience, sub, extra))
+    return exchanged(await signIdToken(ctx, originIdTokenClaims(user as ExchangeUser, request.audience, sub, extra)))
   }
 
   const issued = await provider.issueTokens({ client: target!, scopes: openIdScopes, user: user! })
@@ -114,4 +120,4 @@ export const exchangeIdToken = (audiences: readonly AudiencePattern[], subject: 
 }
 
 /** The provider extension with the exchange grant. */
-export const tokenExchange = (audiences: readonly AudiencePattern[], subject: Subject = 'user'): OAuthProviderExtension => ({ grants: { [tokenExchangeGrant]: exchangeIdToken(audiences, subject) } })
+export const tokenExchange = (policies: ClientPolicies, subject: Subject = 'user'): OAuthProviderExtension => ({ grants: { [tokenExchangeGrant]: exchangeIdToken(policies, subject) } })

@@ -29,7 +29,9 @@ export const personalAccessTokenOf = (request: Request, prefix: string) => {
 }
 
 /** A token's session, with the token's id and when it expires, in seconds since the epoch (`Infinity` for never). */
-export type PersonalAccessTokenSession = { session: Session; id: string; expiresAt: number }
+export type PersonalAccessTokenSession = { session: Session; scopes: readonly string[]; id: string; expiresAt: number }
+
+const personalTokenScopes = ['api', 'mcp'] as const
 
 const refused = () => unauthorized('The personal access token is invalid, expired or revoked')
 
@@ -61,5 +63,5 @@ export const personalAccessTokenSessions = ({ prefix, context, organizations, pi
     ...(tenantValue !== undefined && { tenant: tenantValue }),
     ...(organizationId !== undefined && { organization: { id: organizationId, ...(organizationRole && { role: organizationRole }) } }),
   }
-  return { session, id: row.id, expiresAt }
+  return { session, scopes: personalTokenScopes, id: row.id, expiresAt }
 }

@@ -5,8 +5,8 @@ import type { ProtobaseConfig } from '@protobase/config'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mergeConfig } from '../config/merge-config'
 import type { Snapshot } from '../migration/snapshot/snapshot-file'
-import { runDoctorWithoutDatabase } from './run-without-database'
 import { checkServerBuild } from './startup'
+import { runDoctorWithoutDatabase } from './run-without-database'
 
 // Building the app's sign-in gives its pool, which connects nothing until a query.
 vi.unmock('pg')
@@ -26,6 +26,27 @@ const doctor = async (projectDir: string) => {
   const result = await runDoctorWithoutDatabase({ configDir: path.join(projectDir, 'config'), projectDir }, (chunk) => (text += chunk))
   return { ...result, text }
 }
+
+it('reports invalid MCP addresses in the server build doctor runs without a database', async () => {
+  const url = 'https://app.example.com'
+  const files = { functions: {}, module: () => undefined, folder: () => [], package: async () => ({}) }
+  const config = { url, sources: [{ label: 'app', files }], jobs: {}, writeHooks: [] }
+  for (const address of ['https://*.example.com/tools', `${url}/api/mcp`, 'http://example.com/tools', 'https://other.example.com/api/jobs/drain', 'https://other.example.com/.well-known/webauthn', 'https://other.example.com/health', 'https://other.example.com/tools/']) {
+    await expect(checkServerBuild({ ...config, auth: { mcp: { additionalUrls: [address] } } })).rejects.toThrow('auth.mcp')
+  }
+  for (const address of [`${url}/connect`, `${url}/connect/step`]) {
+    const mcp = { connectPage: '/connect', additionalUrls: [address] }
+    await expect(checkServerBuild({ ...config, auth: { mcp } })).rejects.toThrow(`${address} because auth.mcp.connectPage reserves /connect`)
+  }
+  const secondary = 'https://other.example.com'
+  const origins = [secondary]
+  await expect(checkServerBuild({ ...config, auth: { origins, mcp: { path: '/connect/step', connectPage: '/connect' } } })).rejects.toThrow('auth.mcp.connectPage reserves /connect')
+  for (const address of [secondary, `${secondary}/connect`, `${secondary}/-/sign-in`]) {
+    const mcp = { connectPage: '/connect', additionalUrls: [address] }
+    await expect(checkServerBuild({ ...config, auth: { origins, mcp } })).rejects.toThrow('auth.origins')
+  }
+  await expect(checkServerBuild({ ...config, apiPath: '/custom/v1', auth: { mcp: { additionalUrls: ['https://other.example.com/custom/meta'] } } })).rejects.toThrow('reserves /custom')
+})
 
 describe('doctor without a database', () => {
   afterEach(() => {
