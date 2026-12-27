@@ -189,7 +189,6 @@ const snapshotIsolated = [
   'packages/server/tests/openid-token-exchange-audiences.test.ts',
   'packages/server/tests/openid-declared-clients.test.ts',
   'packages/server/tests/openid-session-ids.test.ts',
-  'packages/server/tests/openid-backchannel-logout.test.ts',
   'packages/server/tests/platform-backchannel-logout.test.ts',
   'packages/server/tests/platform-backchannel-logout-sign-ins.test.ts',
   'packages/server/tests/platform-token-sign-in-sessions.test.ts',

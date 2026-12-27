@@ -43,9 +43,15 @@ describe('verifySignInToken', () => {
   const keys = async () => {
     const { privateKey, publicKey } = await generateKeyPair('EdDSA')
     const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), alg: 'EdDSA', kid: 'k' }] })
-    const sign = (claims: JWTPayload) => new SignJWT(claims).setProtectedHeader({ alg: 'EdDSA', kid: 'k' }).sign(privateKey)
+    const sign = (claims: JWTPayload, typ?: string) => new SignJWT(claims).setProtectedHeader({ alg: 'EdDSA', kid: 'k', typ }).sign(privateKey)
     return { sign, verification: { jwks, issuer, audience: clientId, algorithms: ['EdDSA'] } }
   }
+
+  it('keeps access tokens out even when they have valid sign-in claims', async () => {
+    const { sign, verification } = await keys()
+    expect(await verifySignInToken(await sign(valid, 'at+jwt'), verification, clientId, now)).toBeUndefined()
+    expect(await verifySignInToken(await sign({ ...valid, standing: 'device' }, 'JWT'), verification, clientId, now)).toBeUndefined()
+  })
 
   it("answers the claims of a token the provider's key signed for this app", async () => {
     const { sign, verification } = await keys()

@@ -1,6 +1,6 @@
 import { APIError } from 'better-auth/api'
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
-import { admin, emailOTP, genericOAuth, jwt, signJWT, type JwtOptions } from 'better-auth/plugins'
+import { admin, emailOTP, genericOAuth, jwt, type JwtOptions } from 'better-auth/plugins'
 import { adminAc, userAc } from 'better-auth/plugins/admin/access'
 import { appNameOver, defaultAppName } from '../app-name'
 import { goTrueIssuer, goTrueKeyPair } from '../gotrue/keys'
@@ -89,6 +89,7 @@ import { defaultSignInPolicy, type SignInPolicy } from './sign-in-policy'
 import { assertNoEndpointKeyClashes } from './endpoint-key-clashes'
 import { idTokenSignInPlugin } from './id-token-sign-in'
 import { backchannelLogoutPlugin } from './backchannel-logout'
+import { signProviderToken } from './openid-provider/provider-tokens'
 import { logoutTokenType } from './logout-token'
 import { logoutDeliveryJob, type SignLogoutToken } from './openid-provider/logout-delivery'
 import type { samlPlugin } from './saml-plugin'
@@ -824,11 +825,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   let instance: { $context: Promise<AuthContext> } | undefined
   const context = () => instance?.$context ?? Promise.reject(new Error('The auth instance is not made yet'))
   // Signs a logout token with the JWT plugin's keys, as it signs the ID tokens, outside any request.
-  const signLogoutToken: SignLogoutToken = async (claims) => {
-    const authContext = await context()
-    const { options: jwtOptions } = authContext.getPlugin('jwt') as unknown as { options: JwtOptions }
-    return signJWT({ context: authContext } as never, { options: jwtOptions, payload: claims, header: { typ: logoutTokenType } })
-  }
+  const signLogoutToken: SignLogoutToken = async (claims) => signProviderToken(await context(), claims, logoutTokenType)
   const mobile = mobileRequests()
   const deletion = userDeletion()
   const senderUse = mailSenderUseCheck()
@@ -926,6 +923,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     operator: operator?.name,
     /** The platform's sign-in providers: each one's id, name, whether people sign in through its pages, whether it takes token sign-in, whether it is off the account page, whether the sign-in page shows its button, and whether its accounts are devices. */
     platformSignIn: platformSignIn.map(({ provider, name, pages, tokenSignIn, hidden, button, devices }) => ({ provider, name, pages, tokens: tokenSignIn === true, hidden, button, devices })),
+    /** Only the device providers the app explicitly admits at MCP. */
+    mcpDevices: mcp ? platformSignIn.filter((entry) => entry.mcp === true).map(({ provider, issuer, clientId }) => ({ provider, issuer, clientId })) : [],
     /** The id and name of each SAML provider, for the sign-in page. */
     samlProviders: saml.map(({ id, name }) => ({ id, name })),
     /** The mail providers people link their own mailbox with (`personalMail`). */
@@ -955,6 +954,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */
     openIdProvider: Boolean(openId),
+    deviceAudiences: openId?.audiences ?? [],
     /** Personal access tokens, when on: the prefix every token starts with. */
     personalAccessTokens,
     /**

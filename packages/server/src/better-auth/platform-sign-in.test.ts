@@ -45,6 +45,18 @@ describe('a provider without a button', () => {
 })
 
 describe('a provider of devices', () => {
+  it('only allows MCP by explicit opt-in for one device provider per issuer at this origin', () => {
+    const app = 'https://app.example.com'
+    const phone = { issuer: settings.issuer, tokenSignIn: true, devices: true }
+    expect(resolvePlatformSignIn(phone, app).mcp).toBeUndefined()
+    const trusted = { ...phone, mcp: true }
+    expect(resolvePlatformSignIn(trusted, app).mcp).toBe(true)
+    expect(() => resolvePlatformSignIn({ ...trusted, devices: false }, app)).toThrow('devices: true')
+    expect(() => resolvePlatformSignIn({ ...trusted, clientId: 'other' }, app)).toThrow('app origin')
+    expect(() => resolvePlatformSignIns([trusted, { ...trusted, provider: 'another' }], app)).toThrow('one device provider')
+    expect(resolvePlatformSignIns([trusted, { ...trusted, issuer: 'https://second.example.com', provider: 'another' }], app)).toHaveLength(2)
+  })
+
   it('signs in by token alone', () => {
     expect(resolvePlatformSignIn({ issuer: settings.issuer, tokenSignIn: true, devices: true }, 'https://app.example.com')).toMatchObject({ devices: true, pages: false })
     expect(resolvePlatformSignIn(settings, 'https://app.example.com').devices).toBe(false)

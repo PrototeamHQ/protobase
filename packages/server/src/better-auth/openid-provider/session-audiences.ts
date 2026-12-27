@@ -1,30 +1,32 @@
+import { APIError } from 'better-auth/api'
 import { sql } from 'kysely'
 import type { AuthContext } from '../organizations/store'
 import { storeSqlOf } from '../store/store-sql'
 
-type Context = Pick<AuthContext, 'options'>
-
 /** An origin a session of the provider got ID tokens for, with the subject they named. */
-export type SessionAudience = { audience: string; subject: string }
+type SessionAudience = { audience: string; subject: string }
+
+const ended = () => new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'subject_token has no live session' })
 
 /**
- * Notes that the provider's session `sessionId` got an ID token for the origin `audience` naming `subject`: once per
- * session and origin, so a session that exchanges again writes nothing new.
+ * Lock the session through registration, even for a repeat exchange that inserts nothing. If a delete
+ * wins the lock there is no session to return, and the caller must issue no proof. Otherwise the delete
+ * waits until its trigger can see this origin.
  */
-export const recordAudience = async (context: Context, sessionId: string, { audience, subject }: SessionAudience) => {
+export const recordAudience = async (context: Pick<AuthContext, 'options'>, sessionId: string | null | undefined, { audience, subject }: SessionAudience) => {
+  if (!sessionId) throw ended()
   const store = storeSqlOf(context)
+  const session = store.table('session')
   const table = store.table('session_audience')
   const a = table.columns
-  await sql`insert into ${table} (${a.session_id}, ${a.audience}, ${a.subject}, ${a.created_at})
-values (${sessionId}, ${audience}, ${subject}, ${new Date()})
-on conflict (${a.session_id}, ${a.audience}) do nothing`.execute(store.db)
-}
-
-/** The origins the provider's session `sessionId` got ID tokens for, in one read its index serves. */
-export const audiencesOf = async (context: Context, sessionId: string) => {
-  const store = storeSqlOf(context)
-  const table = store.table('session_audience')
-  const a = table.columns
-  const { rows } = await sql<SessionAudience>`select ${a.audience} as audience, ${a.subject} as subject from ${table} where ${a.session_id} = ${sessionId} order by ${a.audience}`.execute(store.db)
-  return rows
+  const now = new Date()
+  const { rows } = await sql`with live as (
+  select id from ${session} where id = ${sessionId} and ${session.columns.expires_at} > ${now} for key share
+), recorded as (
+  insert into ${table} (${a.session_id}, ${a.audience}, ${a.subject}, ${a.created_at})
+  select id, ${audience}, ${subject}, ${now} from live
+  on conflict (${a.session_id}, ${a.audience}) do nothing
+)
+select id from live`.execute(store.db)
+  if (rows.length === 0) throw ended()
 }

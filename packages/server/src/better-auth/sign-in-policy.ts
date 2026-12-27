@@ -65,9 +65,11 @@ export const effectiveSignInPolicy = (policy: SignInPolicy, { mail }: { mail: bo
  */
 export type AccountMethods = { password: boolean; passkeys: number; twoFactor: boolean; authenticatorApp: boolean; socialSignIn: boolean }
 
+export const needsTwoFactorSetup = (policy: SignInPolicy, enabled?: boolean | null) => policy.twoFactor === 'required' && !enabled
+
 /** The required methods `account` has not set up yet, in the order a setup page asks for them. */
 export const missingRequiredMethods = (policy: SignInPolicy, account: Pick<AccountMethods, 'passkeys' | 'twoFactor'>) => [
-  ...(policy.twoFactor === 'required' && !account.twoFactor ? (['twoFactor'] as const) : []),
+  ...(needsTwoFactorSetup(policy, account.twoFactor) ? (['twoFactor'] as const) : []),
   ...(policy.passkey === 'required' && account.passkeys === 0 ? (['passkey'] as const) : []),
 ]
 

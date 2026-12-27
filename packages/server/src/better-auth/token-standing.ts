@@ -37,7 +37,7 @@ export const bannedNow = (user: Pick<StandingUser, 'banned' | 'banExpires'>, now
 // The roles the user holds where the token works: globally, and in its organization as a member, with their
 // organization role there; `undefined` when they may no longer work in that organization at all. While organizations
 // are off after being on, that is the pinned one, `pin`, where they must still be a member.
-const heldWhere = async ({ adapter }: AuthContext, user: StandingUser, organizations: boolean, organizationId?: string, pin?: string): Promise<{ roles: string[]; organizationRole?: OrganizationRole } | undefined> => {
+export const heldWhere = async ({ adapter }: AuthContext, user: StandingUser, organizations: boolean, organizationId?: string, pin?: string): Promise<{ roles: string[]; organizationRole?: OrganizationRole } | undefined> => {
   if (!organizations && pin !== undefined && !(await findMember(adapter, { organizationId: pin, userId: user.id }))) return
   if (!organizations) return { roles: parseRoles(user.role) }
   const global = globalRoles(user.role)
