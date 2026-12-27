@@ -12,6 +12,7 @@ import { newToken, tokenHash } from './personal-access-tokens/token-format'
 const issuer = 'https://admin.example.com'
 const resource = `${issuer}/api/mcp`
 
+const alternate = 'https://tools.example.com/mcp'
 const appKeys = await generateKeyPair('EdDSA')
 const appJwk = { ...(await exportJWK(appKeys.publicKey)), alg: 'EdDSA', kid: 'app' }
 const otherKeys = await generateKeyPair('EdDSA')
@@ -29,7 +30,7 @@ const storeDatabase = recordedDb((statement) => {
 const authOver = (adapter: unknown) =>
   ({
     issuer,
-    mcp: { resource },
+    mcp: { resource, resources: [resource, alternate] },
     options: { database: { db: storeDatabase.db, type: 'postgres' } },
     api: { getJwks: async () => ({ keys: [appJwk] }) },
     pinnedOrganization: async () => undefined,
@@ -44,7 +45,7 @@ const grants = fakeAdapter({ oauthClient: clients(), oauthConsent: [consent()], 
 const authenticator = betterAuthAuthenticator({ auth: authOver(grants.adapter) })
 const mcp = authenticator.forScope('mcp', resource)
 
-type TokenInput = { aud?: string; typ?: string; cnf?: { jkt: string }; key?: CryptoKey; client?: string; claims?: Record<string, unknown>; exp?: string | number }
+type TokenInput = { aud?: string | string[]; typ?: string; cnf?: { jkt: string }; key?: CryptoKey; client?: string; claims?: Record<string, unknown>; exp?: string | number }
 const token = ({ aud = resource, typ = 'at+jwt', cnf, key = appKeys.privateKey, client = 'assistant', claims = {}, exp = '5m' }: TokenInput = {}) =>
   new SignJWT({ standing: 'grant', role: 'sales', client_id: client, azp: client, scope: 'mcp offline_access', ...(cnf && { cnf }), ...claims })
     .setProtectedHeader({ alg: 'EdDSA', kid: 'app', typ })
@@ -78,6 +79,15 @@ describe('tokens for another audience', () => {
     await expect(authenticator(request(`Bearer ${mcpToken}`))).rejects.toMatchObject({ status: 403, detail: 'This access token lacks the api scope.' })
   })
 
+  it('accepts a single OAuth audience at its own address only', async () => {
+    const other = authenticator.forScope('mcp', alternate)
+    const bearer = `Bearer ${await token({ aud: alternate })}`
+    expect(await other(request(bearer))).toMatchObject({ client: { id: 'assistant' } })
+    await refused(mcp, request(bearer))
+    await refused(other, request(`Bearer ${await token()}`))
+    await refused(other, request(`Bearer ${await token({ aud: [resource, alternate] })}`))
+  })
+
   it("refuse browser tokens, another audience's, a token that is not an access token, and another key's", async () => {
     await refused(mcp, request(`Bearer ${await token({ aud: issuer, typ: 'JWT' })}`))
     await refused(mcp, request(`Bearer ${await token({ aud: `${issuer}/api/other` })}`))
@@ -102,6 +112,7 @@ describe('host-issued tokens at MCP', () => {
   })
 
   it('is limited to the configured MCP resource and refuses browser and unrelated JWTs', async () => {
+    await refused(authenticator.forScope('mcp', alternate), request(`Bearer ${await hostToken()}`))
     await refused(authenticator.forScope('mcp', `${issuer}/another-resource`), request(`Bearer ${await hostToken()}`))
     await refused(mcp, request(`Bearer ${await hostToken({ sid: 'browser-session' })}`))
     await refused(mcp, request(`Bearer ${await hostToken({}, resource)}`))
@@ -388,8 +399,18 @@ describe('one access check', () => {
     const { tables, adapter } = fakeAdapter({ session: [session], user: [{ ...ana }], oauthClient: clients().map((client) => ({ ...client, scopes: ['api', ...client.scopes] })), oauthConsent: [consent()], personalAccessToken: [row] })
     const auth = Object.assign(authOver(adapter), { origins: [issuer, second], oauthApi: { resource: api }, personalAccessTokens: { prefix } })
     const check = betterAuthAuthenticator({ auth })
-    return { tables, api: check.forScope('api'), mcp: check.forScope('mcp', resource) }
+    return { tables, api: check.forScope('api'), mcp: check.forScope('mcp', resource), other: check.forScope('mcp', alternate) }
   }
+
+  it('accepts only the matching MCP grant at an additional address when the API is enabled', async () => {
+    const { other, api: verifyApi } = await setup()
+    const grant = request(`Bearer ${await token({ aud: alternate })}`)
+    expect(await other(grant)).toMatchObject({ client: { id: 'assistant' } })
+    await expect(verifyApi(grant)).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
+    await expect(other(request(`Bearer ${await token({ aud: api, claims: { scope: 'api' } })}`))).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
+    await refused(other, request(`Bearer ${personal}`))
+    await refused(other, request(`Bearer ${await token()}`))
+  })
 
   for (const endpoint of ['api', 'mcp'] as const) {
     it.each(credentials)(`checks $name at ${endpoint} against its scopes and live standing`, async (entry) => {

@@ -21,6 +21,14 @@ describe('withDefaults', () => {
     expect(withDefaults(merged({}), 'serve', { PROTOBASE_PREVIOUS_SECRETS: ' ' })).not.toHaveProperty('previousSecrets')
   })
 
+  it("uses only the app's own MCP endpoint in development", () => {
+    const mcp = { path: '/api/tools', connectPage: '/connect', additionalUrls: ['https://other.example.com/tools'] }
+    const config = merged({ auth: { mcp } })
+    expect(withDefaults(config, 'dev', {}).auth).toEqual({ mcp: { path: '/api/tools', connectPage: '/connect' } })
+    expect(withDefaults(config, 'serve', {}).auth).toEqual({ mcp })
+    expect(withDefaults(config, 'tool', {}).auth).toEqual({ mcp })
+  })
+
   it('turns sign-in on with its defaults, unless the config turns it off or trusts an auth server elsewhere', () => {
     expect(withDefaults(merged({}), 'serve', { PROTOBASE_TRUSTED_ORIGINS: 'https://a.example, https://b.example' }).auth).toEqual({ trustedOrigins: ['https://a.example', 'https://b.example'] })
     expect(withDefaults(merged({ auth: { roles: ['admin', 'sales'] } }), 'serve', {}).auth).toEqual({ roles: ['admin', 'sales'] })

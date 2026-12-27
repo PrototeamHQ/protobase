@@ -134,7 +134,15 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
 
   const forScope: BetterAuthAuthenticator['forScope'] = (...[scope, resource]) => {
     if (scope === 'mcp' && !replayStore) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for MCP')
-    const audiences = auth ? [app, ...(policies?.external?.resources ?? [])] : [resource ?? app]
+    // Keep other MCP addresses out of the verifier even though they have the same scope.
+    // The API and MCP still recognize each other's grants to report insufficient scope.
+    const audiences = [resource ?? app]
+    const direct = scope === 'api' || resource === auth?.mcp?.resource
+    if (scope === 'api') audiences.push(...(policies?.external?.resources ?? []))
+    else if (auth) {
+      if (direct) audiences.push(app)
+      if (auth.oauthApi) audiences.push(auth.oauthApi.resource)
+    }
     const signed = jwtSessions({
       ...tokens, audience: audiences, tenant, oauthClient: true, rolesClaim: 'role',
       ...(organizations && { tenantClaim: 'org', extraRolesClaim: 'app_roles' }),
@@ -142,8 +150,8 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     })
 
     const verify = async (request: Request) => {
-      if (auth && scope === 'mcp' && (!resource || resource !== auth.mcp?.resource)) throw unauthorized('Unknown MCP resource')
-      const opaque = personal && personalAccessTokenOf(request, personal.prefix)
+      if (auth && scope === 'mcp' && (!resource || policies?.external?.resourceScopes.get(resource) !== mcpScope)) throw unauthorized('Unknown MCP resource')
+      const opaque = direct && personal && personalAccessTokenOf(request, personal.prefix)
       if (personal && opaque) return { ...await personal.sessionOf(opaque), token: opaque }
       const { payload, session, scopes, typ, token } = await signed(request)
       const owner = signedStanding(payload, typ, app)
