@@ -10,7 +10,7 @@ type Adapter = Pick<DBAdapter, 'deleteMany'>
 type SharedIssuer = Pick<AuthContext, 'options'>
 
 // A client may have been connected before OpenID was enabled. Its old grants have no session
-// binding. Select by the same server-owned registration source for both old and new grants.
+// binding and may predate registration sources. Leave declared and operator clients alone.
 const disconnectExternal = async (context: SharedIssuer, userId: string, clientId?: string) => {
   const store = storeSqlOf(context)
   const clients = store.table('oauth_client')
@@ -20,7 +20,7 @@ const disconnectExternal = async (context: SharedIssuer, userId: string, clientI
     const g = grants.columns
     await sql`delete from ${grants} as g using ${clients} as c
       where g.${g.user_id} = ${userId} and g.${g.client_id} = c.${c.client_id}
-        and c.${c.client_discovery_id} in (${dynamicSource}, ${documentSource})
+        and (c.${c.client_discovery_id} is null or c.${c.client_discovery_id} in (${dynamicSource}, ${documentSource}))
         ${clientId === undefined ? sql`` : sql`and g.${g.client_id} = ${clientId}`}`.execute(store.db)
   }
 }

@@ -10,6 +10,9 @@ it('disconnects existing MCP grants after enabling OpenID without revoking sign-
   const connect = async (id: string) => issued(await before.exchange(id, await before.connect(cookie, id, { resource })))
   const original = await connect(dynamic)
   await connect(cimdClientId)
+  const unmarked = await before.register()
+  await connect(unmarked)
+  await store.query('update oauth_client set client_discovery_id = null where client_id = $1', [unmarked])
 
   const app = await before.restart({ openIdProvider })
   await nothing(await app.refresh(dynamic, original.refresh_token!))
@@ -27,6 +30,8 @@ it('disconnects existing MCP grants after enabling OpenID without revoking sign-
     expect((await store.query('select client_id from oauth_access_token')).rows).toEqual([{ client_id: phone.clientId }])
   }
 
+  await check([dynamic, cimdClientId, unmarked])
+  expect((await app.request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId: unmarked } })).status).toBe(200)
   await check([dynamic, cimdClientId])
   const disconnect = await app.request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId: dynamic } })
   expect(disconnect.status).toBe(200)
