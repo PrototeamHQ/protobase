@@ -4,6 +4,7 @@ import { useRouter } from '../app/router'
 import { authMessage } from '../auth/auth-messages'
 import { AuthLayout } from '../auth/auth-layout'
 import { useAuth } from '../auth/auth-provider'
+import { messages } from '../locale/messages'
 import { Button } from '../primitives/button'
 import { Spinner } from '../primitives/spinner'
 import { clientName } from './client-name'
@@ -12,6 +13,8 @@ import { allowDelayMs, isFramed as isFramedWindow, useArmedAfterFocus, useGuarde
 import { isSafeTarget, redirectTarget, type RedirectTarget } from './redirect-target'
 import { signedRequestFor } from './signed-request'
 import { useConnectAddress } from './use-connect-address'
+
+const text = messages('connect')
 
 // Why the request cannot go on, by the code the server answers with, in words for the person at the keyboard.
 const refusals: Record<string, string> = {
@@ -68,6 +71,9 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
   const name = clientName(asking.client.client_name)
   const publisher = clientPublisher(asking.client.client_id)
   const { target } = asking
+  const params = new URLSearchParams(asking.oauthQuery)
+  const scopes = params.get('scope')?.split(' ') ?? []
+  const resource = params.get('resource')
   return (
     <AuthLayout title={`Allow an app to act as you in ${appName}?`} icon={appIcon} size="md">
       <section aria-label="Allow an app">
@@ -88,7 +94,13 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
             This app asked to be sent somewhere this page will not go, so it cannot be allowed.
           </p>
         )}
-        <p className="mt-3 text-muted-foreground">It can then read and change what you can, with your current role and organization, until you disconnect it from your account page.</p>
+        <p className="mt-3 text-muted-foreground">
+          {scopes.includes('api') && text('apiAccess')}
+          {scopes.includes('mcp') && text('mcpAccess')}
+          {resource && <> {text.rich('resource', { address: <bdi className="break-all">{resource}</bdi> })}</>}
+          {' '}{text('accessLimit')}
+          {scopes.includes('offline_access') && <> {text('renewal')}</>}
+        </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button disabled={busy} onClick={() => answer(false)}>
             Deny

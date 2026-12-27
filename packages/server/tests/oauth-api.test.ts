@@ -29,8 +29,17 @@ const api = (app: Served, token: string, path: string, body?: object) => app.req
 describe("an OAuth client's access token for the API", () => {
   it("reads and writes the API as the person who allowed the client, as the person's own token does", async () => {
     const app = await served()
+    const metadata = await app.request('/.well-known/oauth-authorization-server')
+    expect(await metadata.json()).toMatchObject({ scopes_supported: ['api', 'mcp', 'offline_access'] })
+    for (const [resource, scope] of [[apiResource, 'api'], [mcpResource, 'mcp']] as const) {
+      const doc = await app.request('/.well-known/oauth-protected-resource' + new URL(resource).pathname)
+      expect(await doc.json()).toMatchObject({ resource, authorization_servers: [origin], scopes_supported: [scope] })
+    }
+    const missing = await app.request('/api/v1/organizations')
+    expect(missing.status).toBe(401)
+    expect(missing.headers.get('www-authenticate')).toBe(`Bearer scope="api", resource_metadata="${origin}/.well-known/oauth-protected-resource/api"`)
     const { cookie, tokens } = await apiGrant(app)
-    expect(decodeJwt(tokens.access_token)).toMatchObject({ aud: apiResource, role: 'sales' })
+    expect(decodeJwt(tokens.access_token)).toMatchObject({ aud: apiResource, role: 'sales', standing: 'grant', scope: 'api offline_access' })
     const own = ((await (await app.request('/api/auth/token', { cookie })).json()) as { token: string }).token
 
     const read = await api(app, tokens.access_token, 'organizations?order_by=id&page_size=1')
@@ -44,7 +53,7 @@ describe("an OAuth client's access token for the API", () => {
     const app = await served()
     const { clientId, cookie, tokens } = await apiGrant(app)
     const refreshed = (await (await app.refresh(clientId, tokens.refresh_token!)).json()) as Tokens
-    expect(decodeJwt(refreshed.access_token).aud).toBe(apiResource)
+    expect(decodeJwt(refreshed.access_token)).toMatchObject({ aud: apiResource, standing: 'grant', scope: 'api offline_access' })
     expect((await api(app, refreshed.access_token, 'organizations?page_size=1')).status).toBe(200)
 
     expect((await app.request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId } })).status).toBe(200)
@@ -54,10 +63,12 @@ describe("an OAuth client's access token for the API", () => {
   it("is refused by the MCP endpoint, and an MCP token by the API, whose writes MCP's approval guards", async () => {
     const app = await served()
     const { tokens } = await apiGrant(app)
-    await expect(Promise.resolve().then(() => app.authenticate.forAudience(mcpResource)(new Request(mcpResource, { method: 'POST', headers: { authorization: `Bearer ${tokens.access_token}` } })))).rejects.toMatchObject({ status: 401 })
+    await expect(Promise.resolve().then(() => app.authenticate.forScope('mcp', mcpResource)(new Request(mcpResource, { method: 'POST', headers: { authorization: `Bearer ${tokens.access_token}` } })))).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
     const mcp = await app.grant('ana@example.com')
     expect(decodeJwt(mcp.tokens.access_token).aud).toBe(mcpResource)
-    expect((await api(app, mcp.tokens.access_token, 'organizations?page_size=1')).status).toBe(401)
+    const denied = await api(app, mcp.tokens.access_token, 'organizations?page_size=1')
+    expect(denied.status).toBe(403)
+    expect(denied.headers.get('www-authenticate')).toBe(`Bearer scope="api", resource_metadata="${origin}/.well-known/oauth-protected-resource/api", error="insufficient_scope"`)
   })
 
   it('cannot be asked for without oauth.api, at authorize or the code exchange', async () => {

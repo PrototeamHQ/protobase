@@ -38,9 +38,9 @@ const resourceRequest = (token: string, scheme = 'Bearer', dpop?: string) =>
   new Request(resource, { method: 'POST', headers: { authorization: `${scheme} ${token}`, ...(dpop && { dpop }) } })
 
 // Whether the MCP endpoint's authenticator takes an access token: its session, or the status it refuses it with.
-const mcpTakes = (authenticate: { forAudience: (audience: string) => (request: Request) => unknown }, token: string) =>
+const mcpTakes = (authenticate: { forScope: (permission: 'mcp', audience: string) => (request: Request) => unknown }, token: string) =>
   Promise.resolve()
-    .then(() => authenticate.forAudience(resource)(resourceRequest(token)))
+    .then(() => authenticate.forScope('mcp', resource)(resourceRequest(token)))
     .then(() => 'taken', (error: { status?: number }) => error.status)
 
 // Allows the client again, as the person does after a disconnect, dating the new consent a second after the tokens
@@ -71,7 +71,7 @@ describe('connecting an MCP client', () => {
     expect(claims).toMatchObject({ aud: resource, iss: origin, scope: 'mcp offline_access', email: 'ana@example.com', role: 'sales' })
     expect(claims.exp! - claims.iat!).toBe(900)
     const request = (token: string) => new Request(resource, { method: 'POST', headers: { authorization: `Bearer ${token}` } })
-    expect(await authenticate.forAudience(resource)(request(tokens.access_token))).toMatchObject({ user: { roles: ['sales'] }, client: { scopes: ['mcp', 'offline_access'] } })
+    expect(await authenticate.forScope('mcp', resource)(request(tokens.access_token))).toMatchObject({ user: { roles: ['sales'] }, client: { scopes: ['mcp', 'offline_access'] } })
   })
 })
 
@@ -338,11 +338,11 @@ describe('audiences', () => {
   it("keeps MCP tokens out of the app's API, and the app's tokens out of MCP", async () => {
     const { grant, request, authenticate } = await serve()
     const { cookie, tokens } = await grant()
-    expect((await request('/api/v1/companies', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(401)
+    expect((await request('/api/v1/companies', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(403)
     const own = ((await (await request('/api/auth/token', { cookie })).json()) as { token: string }).token
     // Taken, if not allowed to read companies as sales.
     expect((await request('/api/v1/companies?page_size=1', { headers: { authorization: `Bearer ${own}` } })).status).toBe(403)
-    await expect(Promise.resolve().then(() => authenticate.forAudience(resource)(resourceRequest(own)))).rejects.toMatchObject({ status: 401 })
+    await expect(Promise.resolve().then(() => authenticate.forScope('mcp', resource)(resourceRequest(own)))).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
   })
 
   it("gives an MCP token no session on the app's own endpoints, as Bearer or DPoP", async () => {
@@ -371,7 +371,7 @@ describe('DPoP', () => {
     const tokens = (await response.json()) as Tokens
     expect(tokens.token_type).toBe('DPoP')
     expect(decodeJwt(tokens.access_token).cnf).toEqual({ jkt: await calculateJwkThumbprint(dpopJwk) })
-    const verify = authenticate.forAudience(resource)
+    const verify = authenticate.forScope('mcp', resource)
     expect(await verify(resourceRequest(tokens.access_token, 'DPoP', await dpopProof(resource, tokens.access_token)))).toMatchObject({ client: { id: clientId } })
     await expect(Promise.resolve().then(() => verify(resourceRequest(tokens.access_token)))).rejects.toMatchObject({ status: 401 })
     const refreshed = await refresh(clientId, tokens.refresh_token!, { dpop: await dpopProof(tokenEndpoint) })

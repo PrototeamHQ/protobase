@@ -119,3 +119,45 @@ describe('registration ownership', () => {
     expect(clientPolicies({ mcp }).resolve(declaredClientRecord(phone))).toBeUndefined()
   })
 })
+
+describe('resource scopes', () => {
+  const api = { resource: 'https://auth.example.org/api' }
+  const alternate = 'https://tools.example.org/mcp'
+  const both = clientPolicies({ mcp: resolveMcp('https://auth.example.org', { additionalUrls: [alternate] }), api })
+  const policy = both.resolve({ ...dynamic, scopes: ['api', 'mcp', offline] })!
+
+  it.each([[api.resource, 'api', 'mcp'], [mcp.resource, 'mcp', 'api'], [alternate, 'mcp', 'api']] as const)('limits %s to its own scope', (resource, scope, other) => {
+    expect(authorizationScope(policy, undefined, [resource], true)).toBe(`${scope} offline_access`)
+    expect(authorizationScope(policy, scope, [resource], false)).toBe(scope)
+    for (const grant of [code, refresh]) {
+      expect(allowsGrant(policy, grant, [scope], [resource])).toBe(true)
+      for (const requested of [[other], [scope, other], [offline], ['openid'], [scope, 'openid']]) {
+        expect(allowsGrant(policy, grant, requested, [resource])).toBe(false)
+        expect(authorizationScope(policy, requested.join(' '), [resource], true)).toBeUndefined()
+      }
+    }
+  })
+
+  it.each([dynamic, document])('keeps only the available scopes of a $clientDiscoveryId registration when the API is off', (client) => {
+    const current = clientPolicies({ mcp })
+    const narrowed = current.resolve({ ...client, scopes: ['api', 'mcp', offline] })!
+    expect(narrowed.scopes).toEqual(['mcp', offline])
+    expect(narrowed.resources).toEqual([mcp.resource])
+    expect(current.resolve({ ...client, scopes: ['api', offline] })).toBeUndefined()
+    expect(current.resolve({ ...client, scopes: ['api', 'mcp'] })!.scopes).toEqual(['mcp'])
+    for (const grant of [code, refresh]) {
+      expect(allowsGrant(narrowed, grant, ['mcp', offline], [mcp.resource])).toBe(true)
+      expect(allowsGrant(narrowed, grant, ['api', offline], [api.resource])).toBe(false)
+      expect(allowsGrant(narrowed, grant, ['api', 'mcp'], [mcp.resource])).toBe(false)
+    }
+  })
+
+  it('only defaults to scopes the client holds and the server offers', () => {
+    const apiOnly = { ...dynamic, scopes: ['api'] }
+    const policy = both.resolve(apiOnly)!
+    expect(authorizationScope(policy, undefined, [api.resource], true)).toBe('api')
+    expect(authorizationScope(policy, undefined, [mcp.resource], true)).toBeUndefined()
+    expect(authorizationScope(both.resolve(dynamic)!, undefined, [api.resource], true)).toBeUndefined()
+    expect(clientPolicies({ mcp }).resolve(apiOnly)).toBeUndefined()
+  })
+})

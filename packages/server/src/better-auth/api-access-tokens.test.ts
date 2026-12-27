@@ -19,7 +19,7 @@ const tables = () => ({
   user: [{ id: 'ana', role: 'user', banned: false, banExpires: null }],
   member: [{ id: 'm1', organizationId: '1', userId: 'ana', role: 'member', appRoles: ['sales'] }],
   organization: [{ id: '1' }],
-  oauthClient: ['watch', 'stranger'].map((clientId) => ({ clientId, clientDiscoveryId: 'dynamic', scopes: ['mcp', 'offline_access'], redirectUris: [`https://${clientId}.example.com/cb`] })),
+  oauthClient: ['watch', 'stranger'].map((clientId) => ({ clientId, clientDiscoveryId: 'dynamic', scopes: ['api', 'mcp', 'offline_access'], redirectUris: [`https://${clientId}.example.com/cb`] })),
   oauthConsent: [{ id: 'c-watch', userId: 'ana', clientId: 'watch', createdAt: allowedAt }],
 })
 
@@ -30,7 +30,7 @@ const withApi = betterAuthAuthenticator({ auth: authOver(fakeAdapter(tables()).a
 
 type TokenInput = { aud?: string; typ?: string; key?: CryptoKey; client?: string; claims?: Record<string, unknown>; exp?: string | number }
 const token = ({ aud = apiResource, typ = 'at+jwt', key = appKeys.privateKey, client = 'watch', claims = {}, exp = '5m' }: TokenInput = {}) =>
-  new SignJWT({ role: 'user', org: '1', app_roles: ['sales'], client_id: client, scope: 'mcp offline_access', ...claims })
+  new SignJWT({ standing: 'grant', role: 'user', org: '1', app_roles: ['sales'], client_id: client, scope: 'api offline_access', ...claims })
     .setProtectedHeader({ alg: 'EdDSA', kid: 'app', typ })
     .setSubject('ana')
     .setIssuer(issuer)
@@ -50,17 +50,17 @@ describe("the API's access tokens", () => {
   })
 
   it("leave the app's own tokens to their own check", async () => {
-    const session = await withApi(request(`Bearer ${await token({ aud: issuer, typ: 'JWT' })}`))
+    const session = await withApi(request(`Bearer ${await token({ aud: issuer, typ: 'JWT', claims: { client_id: undefined, standing: 'host', scope: 'api mcp', rev: 0 } })}`))
     expect(session).toMatchObject({ user: { id: 'ana', roles: ['sales'] } })
     expect(session).not.toHaveProperty('client')
   })
 
   it("refuse an MCP token, which only MCP's write approval guards", async () => {
-    await refused(withApi, request(`Bearer ${await token({ aud: mcpResource })}`))
+    await expect(withApi(request(`Bearer ${await token({ aud: mcpResource, claims: { scope: 'mcp' } })}`))).rejects.toMatchObject({ status: 403, detail: 'This access token lacks the api scope.' })
   })
 
   it("are refused by the MCP endpoint", async () => {
-    await refused(withApi.forAudience(mcpResource), request(`Bearer ${await token()}`))
+    await expect(withApi.forScope('mcp', mcpResource)(request(`Bearer ${await token()}`))).rejects.toMatchObject({ status: 403, detail: 'This access token lacks the mcp scope.' })
   })
 
   it('refuse an expired, forged or malformed token, and one of a client the person does not allow', async () => {
@@ -71,7 +71,7 @@ describe("the API's access tokens", () => {
     await refused(withApi, request(`Bearer ${await token({ client: 'stranger' })}`))
   })
 
-  it('refuse a token bound to a key, which needs a proof this API does not check', async () => {
+  it('refuse a token bound to a key without its proof', async () => {
     await refused(withApi, request(`Bearer ${await token({ claims: { cnf: { jkt: 'thumbprint' } } })}`))
   })
 

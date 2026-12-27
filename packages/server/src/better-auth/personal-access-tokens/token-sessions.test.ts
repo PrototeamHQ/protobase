@@ -35,7 +35,7 @@ describe("a personal access token's session", () => {
   it('is its user with the role it was made with, in the app\'s one tenant, and notes the use', async () => {
     const token = newToken(prefix)
     const store = storeWith(await rowFor(token))
-    expect(await sessionsOf(store.context, 1)(token, now)).toEqual({ session: { user: { id: 'u1', roles: ['sales'] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY }, tenant: 1 }, id: 't1', expiresAt: Number.POSITIVE_INFINITY })
+    expect(await sessionsOf(store.context, 1)(token, now)).toEqual({ session: { user: { id: 'u1', roles: ['sales'] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY }, tenant: 1 }, scopes: ['api', 'mcp'], id: 't1', expiresAt: Number.POSITIVE_INFINITY })
     expect(store.update).toHaveBeenCalledWith({ model: 'personalAccessToken', where: [{ field: 'id', value: 't1' }], update: { lastUsedAt: now } })
   })
 

@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api'
 import { withOfflineAccess } from '../mcp/request-defaults'
 import { declaredClientsSource } from '../openid-provider/declared-clients'
 import { tokenExchangeGrant } from '../openid-provider/openid-provider-options'
-import { allowsGrant, documentSource, type ClientPolicies, type ClientPolicy } from './client-policy'
+import { allowsGrant, documentSource, matchesResource, type ClientPolicies, type ClientPolicy } from './client-policy'
 import { clientBinding, clientStore, registrationWriter } from './client-store'
 
 const invalidGrant = () => new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'Grant outside the current client policy.' })
@@ -14,9 +14,17 @@ export const registeredClients = (id: string): ClientDiscovery => ({ id, matches
 
 const resourcesOf = (value: string | string[] | undefined) => typeof value === 'string' ? [value] : value ?? []
 
-/** Only an initial MCP authorization gets the offline default. A narrower consent or registration stays narrow. */
+const checkGrant = (policy: ClientPolicy, grant: string, scopes: string[], resources: string[]) => {
+  if (allowsGrant(policy, grant, scopes, resources)) return
+  const [resource] = resources
+  if (resource && policy.resourceScopes?.has(resource) && !matchesResource(policy, resource, scopes)) throw invalidScope()
+  throw invalidGrant()
+}
+
+/** Only an initial client authorization gets the offline default. A narrower consent or registration stays narrow. */
 export const authorizationScope = (policy: ClientPolicy, requested: string | undefined, resources: string[], initial: boolean) => {
-  const scope = requested ?? policy.scopes.join(' ')
+  const scope = requested ?? (policy.identity ? policy.scopes.join(' ') : policy.resourceScopes?.get(resources[0]!))
+  if (!scope) return
   const effective = initial && !policy.identity && policy.scopes.includes('offline_access') ? withOfflineAccess(scope) : scope
   if (allowsGrant(policy, 'authorization_code', effective.split(' ').filter(Boolean), resources)) return effective
 }
@@ -60,7 +68,8 @@ export const grantPolicy = (policies: ClientPolicies) => {
     // The reuse and subject hooks also read this row, before the provider resolves the caller.
     if (!policy) return
     const resources = row.resources ?? []
-    if (row.clientId !== policy.clientId || !allowsGrant(policy, 'refresh_token', row.scopes, resources)) throw invalidGrant()
+    if (row.clientId !== policy.clientId) throw invalidGrant()
+    checkGrant(policy, 'refresh_token', row.scopes, resources)
     if (ctx.body.resource !== undefined && !resources.includes(ctx.body.resource)) throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
     if (ctx.body.scope !== undefined && (typeof ctx.body.scope !== 'string' || !allowsGrant(policy, 'refresh_token', ctx.body.scope.split(' '), resources))) throw invalidScope()
     refreshResources.set(ctx, resources)
@@ -76,7 +85,7 @@ export const grantPolicy = (policies: ClientPolicies) => {
       const declared = policies.declared.get(policy.clientId)
       if (declared && (!verificationValue.query.redirect_uri || !declared.redirectUris.includes(verificationValue.query.redirect_uri))) throw invalidGrant()
       const resources = verificationValue.resource ?? resourcesOf(verificationValue.query.resource)
-      if (!allowsGrant(policy, grantType, scopes, resources)) throw invalidGrant()
+      checkGrant(policy, grantType, scopes, resources)
       if (ctx.body?.scope !== undefined && ctx.body.scope !== scopes.join(' ')) throw invalidScope()
     } else {
       const resources = refreshResources.get(ctx)

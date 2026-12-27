@@ -6,6 +6,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **auth:** The API and MCP now check [token scopes](https://docs.protobase.net/reference/auth/#tokens-and-roles). Previously issued access JWTs get `401` for the rest of their lifetime (normally 15 minutes, up to 24 hours for host tokens). Reload the app, refresh MCP tokens or reconnect, and rerun `protobase token` for scripts. Existing OAuth API clients must register again and reconnect with `scope=api` and the API resource. Upgrade trusted source apps too. Custom hosts must replace `authenticate.forAudience(resource)` with `authenticate.forScope('mcp', resource)`. A valid token missing the requested scope now returns `403`.
+
 * **mobile:** `release.json` is now the signed JSON binding. The live updater reads `Protobase-Release-Signature` from the same response and saves its lowercase hex value in `release.json.sig`. Rebuild and distribute the native app, then rebuild the signed bundle with `protobase build` and redeploy it with both release files. If the server sets `PROTOBASE_SHELL`, replace any shell directory from an older version with a matching new shell when upgrading the server. Custom hosts and proxies must send the contents of the redeployed `release.json.sig` as `Protobase-Release-Signature` on the matching `release.json` response and preserve the JSON bytes. Apps installed with the old updater take no more updates until they get a new binary.
 
 

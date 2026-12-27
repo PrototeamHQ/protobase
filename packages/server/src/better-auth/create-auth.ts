@@ -567,7 +567,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given, tokenLifetimeSeconds)
         const wanted = [session.activeRole, user.lastRole]
         const claims = await tokenClaims(user, { wanted, organizationId: session.activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
-        return { ...claims, sid: session.id, ...revocation }
+        return { ...claims, standing: 'session', scope: 'api', sid: session.id, ...revocation }
       },
     },
     // Tokens come from `/token` only, which the sign-in policy holds back until required methods are set up.

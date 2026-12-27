@@ -1,9 +1,8 @@
 import { getOAuthProviderState } from '@better-auth/oauth-provider'
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
-import { mcpScope } from '../mcp/mcp-plugins'
 import { tokenRequestClientId } from '../openid-provider/operator-clients'
-import { allowsGrant, documentSource, type Client, type ClientPolicies } from './client-policy'
+import { allowsGrant, documentSource, matchesResource, type Client, type ClientPolicies } from './client-policy'
 import { clientBinding } from './client-store'
 
 const invalidRequest = () => new APIError('BAD_REQUEST', { error: 'invalid_request', error_description: 'Ambiguous OAuth request.' })
@@ -39,6 +38,23 @@ export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
             if (body.client_id !== undefined || body.resource !== undefined || body.redirect_uri !== undefined) throw invalidRequest()
             params = Object.fromEntries(signed)
           }
+          if (token && ctx.headers?.get('authorization') && !tokenRequestClientId(body, ctx.headers.get('authorization'))) throw invalidRequest()
+          const { resource, scope } = params ?? {}
+          if (resource !== undefined && (typeof resource !== 'string' || !external?.resources.includes(resource))) {
+            // No redirect URI has been verified yet.
+            if (ctx.path === '/oauth2/authorize' && ctx.method === 'GET') throw ctx.redirect(`${ctx.context.baseURL}/error?error=invalid_target`)
+            throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
+          }
+          if (!external) {
+            if (ctx.path === '/oauth2/consent' && body.accept === true) throw invalidRequest()
+            return
+          }
+          if (resume && !resource) throw invalidRequest()
+          if (params?.claims !== undefined || body.claims !== undefined) throw invalidRequest()
+          for (const value of [scope, body.scope]) {
+            if (value === undefined) continue
+            if (typeof value !== 'string' || (resource && !matchesResource(external, resource, value.split(' ')))) throw new APIError('BAD_REQUEST', { error: 'invalid_scope' })
+          }
           if (ctx.path === '/oauth2/consent' && body.accept === true) {
             // Consent is written before the provider re-enters authorize. Check the signed client first.
             const client = await ctx.context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: params.client_id }] })
@@ -50,20 +66,6 @@ export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
               query.delete('client_binding')
               return ctx.json({ redirect: true, url: `${ctx.context.baseURL}/oauth2/authorize?${query}` })
             }
-          }
-          if (token && ctx.headers?.get('authorization') && !tokenRequestClientId(body, ctx.headers.get('authorization'))) throw invalidRequest()
-          const { resource, scope } = params ?? {}
-          if (resource !== undefined && (typeof resource !== 'string' || !external?.resources.includes(resource))) {
-            // No redirect URI has been verified yet.
-            if (ctx.path === '/oauth2/authorize' && ctx.method === 'GET') throw ctx.redirect(`${ctx.context.baseURL}/error?error=invalid_target`)
-            throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
-          }
-          if (!external) return
-          if (resume && !resource) throw invalidRequest()
-          if (params?.claims !== undefined || body.claims !== undefined) throw invalidRequest()
-          for (const value of [scope, body.scope]) {
-            if (value === undefined) continue
-            if (typeof value !== 'string' || !value.split(' ').includes(mcpScope)) throw new APIError('BAD_REQUEST', { error: 'invalid_scope' })
           }
         }),
       }],

@@ -11,8 +11,8 @@ const meta = { title: 'Connect an app', parameters: { layout: 'fullscreen' }, de
 export default meta
 
 // What the server signs: the authorization request, its expiry and signature.
-const signed = (clientId: string, redirectUri: string) =>
-  new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri, scope: 'mcp offline_access', state: 'st4te', exp: '1790000000', sig: 'c2lnbmF0dXJl' }).toString()
+const signed = (clientId: string, redirectUri: string, scope = 'mcp offline_access') =>
+  new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri, scope, state: 'st4te', exp: '1790000000', sig: 'c2lnbmF0dXJl' }).toString()
 
 type Args = { client: ConnectingClient; redirectUri: string; refusal?: AuthError; assign: (url: string) => void; isFramed?: () => boolean; resumed?: string }
 
@@ -54,6 +54,8 @@ export const AsksForAnAppOnThisComputer: StoryObj<Args> = {
     await canvas.findByText(/“Example Editor”/)
     expect(canvas.getByText(/an app on this computer \(port 33418\)/)).toBeVisible()
     expect(canvas.queryByText(/Published by/)).toBeNull()
+    expect(canvas.getByText(/use MCP tools/)).toBeVisible()
+    expect(canvas.getByText(/renew access after you sign out/)).toBeVisible()
     expect(canvas.getByText(/sanne@veldhuis-supply.example/)).toBeVisible()
     // Allow takes a click only once the page has been in front for a moment.
     const allow = canvas.getByRole('button', { name: 'Allow' })
@@ -61,6 +63,21 @@ export const AsksForAnAppOnThisComputer: StoryObj<Args> = {
     await waitFor(() => expect(allow).toBeEnabled(), { timeout: 2000 })
     await userEvent.click(allow)
     await waitFor(() => expect(args.assign).toHaveBeenCalledWith('http://127.0.0.1:33418/callback?code=c0de&state=st4te'))
+  },
+}
+
+export const AsksForApiAccess: StoryObj<Args> = {
+  tags: ['play'],
+  args: {
+    client: exampleEditor, redirectUri: 'https://editor.example/cb', assign: fn(),
+    resumed: `/-/connect?${signed(exampleEditor.client_id, 'https://editor.example/cb', 'api')}&resource=https://app.example/api`,
+  },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText(/use the API to read and change data directly/)).toBeVisible()
+    expect(canvas.getByText('https://app.example/api')).toBeVisible()
+    expect(canvas.queryByText(/renew access after you sign out/)).toBeNull()
   },
 }
 

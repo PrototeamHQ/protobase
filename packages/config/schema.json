@@ -6013,7 +6013,7 @@
       "type": "object",
       "properties": {
         "api": {
-          "description": "OAuth clients may ask for access tokens for the app's API (`resource=<origin>/api`), such as a native app that signs\nin through the connect page, and the API takes them as `Authorization: Bearer <token>`. Off by default.",
+          "description": "OAuth clients may ask for access tokens for the app's API (`resource=<origin>/api`), such as a native app that signs\nin through the connect page. Key-bound tokens need a DPoP proof on every request. Off by default.",
           "type": "boolean"
         }
       },

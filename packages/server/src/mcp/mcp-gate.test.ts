@@ -15,6 +15,7 @@ describe('mcpGate', () => {
     const answer = await gateWith(async () => session)(post())
     expect(answer).toBeInstanceOf(Response)
     expect((answer as Response).status).toBe(401)
+    expect((answer as Response).headers.get('www-authenticate')).toContain('scope="mcp"')
     expect((answer as Response).headers.get('www-authenticate')).toContain('resource_metadata="http://localhost:5173/.well-known/oauth-protected-resource/api/mcp"')
   })
 

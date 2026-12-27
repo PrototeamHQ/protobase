@@ -28,7 +28,7 @@ auth: { mcp: { additionalUrls: ['https://tools.example.com/mcp', 'https://tools.
 
 List each exact HTTPS URL once, without wildcards, credentials, queries or fragments. Omit the trailing slash except on a bare origin. Choose paths outside `/api`, `/.well-known`, `/health` and other paths reserved by Protobase on every host. On the app's `url` and `auth.origins`, keep the home page and the sign-in and connect routes free, including paths below `auth.mcp.connectPage`. Local and remote development serve MCP only at the app's own endpoint, so use each additional public URL directly.
 
-A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI tokens work at the original endpoint only.
+A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI and personal access tokens work at the original MCP endpoint only.
 
 ## Connecting a client
 
@@ -45,9 +45,11 @@ Give the client the endpoint's address. It finds the app's sign-in from there, o
 
   Some take the address on the command line instead, as a server with the HTTP transport, and sign in when you first use it.
 
+An OAuth client gets the `mcp` scope for the exact resource it requested. A browser token or a client token for the API gets `403` at MCP. An invalid or expired token gets `401`. See [token scopes](/reference/auth/#tokens-and-roles).
+
 ### Using a CLI token
 
-When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
 
 ## The app's icon
 

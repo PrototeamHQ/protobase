@@ -16,7 +16,7 @@ const auth = { baseURL: issuer, mcp: { path: '/mcp', additionalUrls: addresses.s
 const tokenEndpoint = `${issuer}/api/auth/oauth2/token`
 
 it('discovers and challenges for each address, with one authorization server', async () => {
-  const { request } = await serveMcp(stores, { auth, existing: await stores.migrated.clone() })
+  const { request } = await serveMcp(stores, { auth: { ...auth, oauth: { api: true } }, existing: await stores.migrated.clone() })
   const headers = { 'x-forwarded-host': 'elsewhere.example', forwarded: 'host=elsewhere.example' }
   for (const address of addresses) {
     const { host, origin, pathname } = new URL(address)
@@ -29,6 +29,12 @@ it('discovers and challenges for each address, with one authorization server', a
     expect(await document.json()).toMatchObject({ resource: address, authorization_servers: [issuer], scopes_supported: ['mcp'] })
     expect((await request(`${origin}/.well-known/oauth-protected-resource`)).status).toBe(origin === issuer ? 200 : 404)
   }
+  const apiMetadata = '/.well-known/oauth-protected-resource/api'
+  expect(await (await request(issuer + apiMetadata)).json()).toMatchObject({ resource: `${issuer}/api`, authorization_servers: [issuer], scopes_supported: ['api'] })
+  expect((await request(other + apiMetadata)).status).toBe(404)
+  const missingApi = await request('/api/v1/organizations')
+  expect(missingApi.status).toBe(401)
+  expect(missingApi.headers.get('www-authenticate')).toBe(`Bearer scope="api", resource_metadata="${issuer}${apiMetadata}"`)
   for (const path of ['/tools', '/.well-known/oauth-protected-resource/tools']) {
     expect((await request(`https://unknown.example${path}`, { headers: { host: 'tools.example.com', 'x-forwarded-host': 'tools.example.com' } })).status).toBe(404)
   }
@@ -55,7 +61,7 @@ it('binds each grant and proof to just one address through refresh and disconnec
     const response = await exchange(client, await connect(cookie, client, { resource }), { dpop: await dpopProof(tokenEndpoint) })
     expect(response.status, await response.clone().text()).toBe(200)
     const tokens = await response.json() as Tokens
-    expect(decodeJwt(tokens.access_token)).toMatchObject({ aud: resource, iss: issuer })
+    expect(decodeJwt(tokens.access_token)).toMatchObject({ aud: resource, iss: issuer, standing: 'grant', scope: 'mcp offline_access' })
     for (const target of addresses) {
       expect((await call(target, tokens.access_token)).status, `${resource} at ${target}`).toBe(target === resource ? 200 : 401)
       if (target !== resource) expect((await call(resource, tokens.access_token, target)).status).toBe(401)
@@ -68,7 +74,7 @@ it('binds each grant and proof to just one address through refresh and disconnec
     const refreshed = await refresh(client, tokens.refresh_token!, { dpop: await dpopProof(tokenEndpoint) })
     expect(refreshed.status, await refreshed.clone().text()).toBe(200)
     const token = (await refreshed.json() as Tokens).access_token
-    expect(decodeJwt(token).aud).toBe(resource)
+    expect(decodeJwt(token)).toMatchObject({ aud: resource, standing: 'grant', scope: 'mcp offline_access' })
     expect((await call(resource, token)).status).toBe(200)
     issued.set(resource, token)
   }

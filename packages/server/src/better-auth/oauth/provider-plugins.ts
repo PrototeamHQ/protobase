@@ -9,7 +9,6 @@ import { mcpAccessTokenSeconds, type ResolvedMcp } from '../mcp/mcp-plugins'
 import { mcpTokenClaims } from '../mcp/mcp-token-claims'
 import { mcpRefreshReuse } from '../mcp/refresh-reuse'
 import { mcpRequestDefaults } from '../mcp/request-defaults'
-import { resourceMetadata } from '../mcp/resource-metadata'
 import { mcpGrantRevocation } from '../mcp/revoke-grants'
 import { mcpSetupGate } from '../mcp/setup-gate'
 import { mcpSignedQueryGuard } from '../mcp/signed-query-guard'
@@ -28,6 +27,7 @@ import type { SignInPolicy } from '../sign-in-policy'
 import { clientPolicies, dynamicSource, identityPermissions, operatorSource, type ProviderConfig } from './client-policy'
 import { grantPolicy, registeredClients } from './grant-policy'
 import { requestPolicy } from './request-policy'
+import { resourceMetadata } from './resource-metadata'
 
 type Options = Pick<ProviderConfig, 'api'> & ({ mcp: ResolvedMcp; openId?: never } | { openId: ResolvedOpenIdProvider; mcp?: never }) & {
   organizations: boolean
@@ -69,7 +69,10 @@ export const providerPlugins = (options: Options) => {
     schema: names.moduleSchema('mcp'),
     ...(mcp && {
       clientRegistrationDefaultApplicationType: 'infer',
-      customAccessTokenClaims: async ({ user, referenceId }) => mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId),
+      customAccessTokenClaims: async ({ user, referenceId }) => ({
+        ...await mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId),
+        standing: 'grant',
+      }),
       extensions: [
         mcpConsentCheck(),
         { clientDiscovery: [
@@ -95,7 +98,7 @@ export const providerPlugins = (options: Options) => {
     ...(mcp ? [mcpRequestDefaults(mcp.resources, grantTypes)] : []),
     mcpSetupGate({ mail, defaultPolicy, connectPage }),
     ...(openId ? [operatorClientsOnly(openId.audiences, openId.clients)] : []),
-    ...(mcp && mcp.resources.length > 1 ? [resourceMetadata(mcp)] : []),
+    ...(mcp && external && (options.api || mcp.resources.length > 1) ? [resourceMetadata(mcp, external.resourceScopes, options.api)] : []),
     // The MCP wrapper adds protected resource discovery and its 30-second refresh retry window.
     mcp ? mcpProvider({ ...provider, resource: mcp.resource }) : oauthProvider(provider),
     requestPolicy(policies),
