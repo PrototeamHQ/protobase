@@ -9,6 +9,10 @@ describe('resolveDeclaredClients', () => {
     expect(resolveDeclaredClients([phone], [])).toEqual([phone])
   })
 
+  it('reserves the host client namespace', () => {
+    expect(() => resolveDeclaredClients([{ ...phone, clientId: 'host-client:Import script' }], [])).toThrow('reserved for host tokens')
+  })
+
   it('refuses a client with a secret, naming where it is', () => {
     expect(() => resolveDeclaredClients([phone, { ...phone, clientId: 'web', type: 'confidential' as never }], [])).toThrow('auth.openIdProvider.clients[1]: type must be public: a declared client has no secret')
   })

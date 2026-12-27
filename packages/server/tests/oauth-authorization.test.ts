@@ -51,5 +51,10 @@ it('bounds self-registration, metadata refresh and authorization by the source',
     const changed = await app.restart({ mcp: { ...mcp, fetchClientMetadata: async () => Response.json({ ...cimdDocument, ...metadata }) } })
     await nothing(await changed.exchange(cimdClientId, pending))
   }
+  // A code left unredeemed grants no more time than its own lifetime.
+  const devices = await store.query('select expires_at from session where device_name = $1', [cimdDocument.client_name])
+  expect(devices.rows).toEqual([{ expires_at: new Date(Date.now() + 600_000) }])
+  await store.query('update session set expires_at = $1 where device_name = $2', [new Date(0), cimdDocument.client_name])
+  await nothing(await app.exchange(cimdClientId, pending))
   expect((await store.query('select id from oauth_refresh_token')).rows).toEqual([])
 })

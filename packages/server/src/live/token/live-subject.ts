@@ -1,6 +1,6 @@
 import type { Session } from '../../types'
 import type { LiveSubject } from './live-token'
-import { accessTokenSession } from './token-session'
+import { accessTokenSession, outsideClient } from '../../auth/token-session'
 
 /** How long a token lasts at most: a visitor's always, longer than the API lets anyone cache a response (it lets none). */
 export const liveTokenSeconds = 3600
@@ -14,7 +14,7 @@ export const liveTokenSeconds = 3600
 export const liveSubject = async (session: Session, sessionEnd: (id: string) => Promise<Date | undefined>, now = new Date()): Promise<LiveSubject | undefined> => {
   const longest = new Date(now.getTime() + liveTokenSeconds * 1000)
   if (session.anonymous) return { anonymous: true, expiresAt: longest }
-  if (session.client) return
+  if (outsideClient(session)) return
   const token = session.accessToken
   // The request was admitted with the token a moment ago, so it stands until its expiry.
   if (token) return { user: String(session.user.id), session: accessTokenSession(token.id), expiresAt: token.expiresAt * 1000 < longest.getTime() ? new Date(token.expiresAt * 1000) : longest }

@@ -1,12 +1,12 @@
 import { organizationClaims } from './organizations/session-organization'
 import type { AuthContext } from './organizations/store'
-import { narrowClaims } from './roles/active-role'
+import { narrowClaims, type RoleChoice } from './roles/active-role'
 
 type ClaimsUser = { id: string; email: string; role?: string | null }
 
 export type TokenClaimsOptions = {
-  /** The roles to narrow to, the first held one winning (see `narrowClaims`). */
-  wanted: readonly (string | null | undefined)[]
+  /** An explicit host token choice or the session’s roles in preference order. */
+  wanted: RoleChoice
   /** The organization the token works in, with organizations. */
   organizationId?: string | null
   /** The store to read memberships from: given only with organizations. */

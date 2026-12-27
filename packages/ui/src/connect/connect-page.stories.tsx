@@ -66,16 +66,16 @@ export const AsksForAnAppOnThisComputer: StoryObj<Args> = {
   },
 }
 
-export const AsksForAccessDuringThisSession: StoryObj<Args> = {
+export const AsksForASeparateSession: StoryObj<Args> = {
   tags: ['play'],
   args: {
     client: exampleEditor, redirectUri: 'https://editor.example/cb', assign: fn(),
-    resumed: `/-/connect?${signed(exampleEditor.client_id, 'https://editor.example/cb')}&resource=https://app.example/mcp&session_bound=true`,
+    resumed: `/-/connect?${signed(exampleEditor.client_id, 'https://editor.example/cb')}&resource=https://app.example/mcp&connection_session=true`,
   },
   render: (args) => <ConnectStory {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByText(/Access ends when this session ends/)).toBeVisible()
+    expect(await canvas.findByText(/Its session lasts seven days and renews at most once a day while in use. End it under Account → Devices/)).toBeVisible()
     expect(canvas.getByText('https://app.example/mcp')).toBeVisible()
     expect(canvas.queryByText(/renew access after you sign out/)).toBeNull()
   },

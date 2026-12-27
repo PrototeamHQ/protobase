@@ -5,6 +5,7 @@ import { tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
 import { APIError } from 'better-auth/api'
 import { declaredClientsSource } from '../openid-provider/declared-clients'
+import { endClientSessions } from './connection-session'
 import { documentSource, dynamicSource, operatorSource, type Client, type ClientPolicies } from './client-policy'
 
 type Adapter = Omit<DBAdapter, 'transaction'>
@@ -76,6 +77,7 @@ export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refres
           const previous = await adapter.findOne<Client>({ model: input.model, where: input.where })
           const updated = await adapter.update(input)
           if (previous && updated && !isDeepStrictEqual(binding(previous), binding(updated as Client))) {
+            if (policies.combined) await endClientSessions(ctx, client.clientId)
             const where = [{ field: 'clientId', value: client.clientId }]
             for (const model of ['oauthConsent', 'oauthAccessToken', 'oauthRefreshToken']) await adapter.deleteMany({ model, where })
           }

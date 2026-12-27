@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deviceTokenSeconds, requireScope, signedStanding } from './access-tokens'
+import { hostClientId } from './host-client'
 import { clockToleranceSeconds, signInTokenProblem } from './sign-in-token'
 
 const app = 'https://app.example.com'
@@ -8,6 +9,29 @@ const iat = Math.floor(Date.now() / 1000)
 const identity = { iss: device.issuer, aud: app, sub: 'connection', email: 'person@example.com', sid: 'session', iat, exp: iat + deviceTokenSeconds }
 const { email, ...binding } = identity
 const access = { ...binding, scope: 'mcp', standing: 'device' }
+
+describe('named host clients', () => {
+  const host = { aud: app, sub: 'person', standing: 'host', rev: 0, iat, exp: iat + 60 }
+
+  it('keeps the name in its own namespace, even for names that look like other ids', () => {
+    for (const name of ['Import script', 'device:one', 'personal-access-token:one', 'host-token:one', 'https://client.example.com']) {
+      const client_id = hostClientId(name)
+      expect(client_id).toBe(`host-client:${name}`)
+      expect(signedStanding({ ...host, client_id }, 'JWT', app)).toBe('host')
+      expect(() => signedStanding({ ...host, client_id, standing: 'session', sid: 's1' }, 'JWT', app)).toThrow('invalid')
+      expect(() => signedStanding({ ...host, client_id, standing: 'grant' }, 'at+jwt', app)).toThrow('invalid')
+      expect(() => signedStanding({ ...host, client_id: name }, 'JWT', app)).toThrow('invalid')
+    }
+  })
+
+  it('refuses empty, overlong and multiline names', () => {
+    expect(hostClientId('x'.repeat(100))).toBe(`host-client:${'x'.repeat(100)}`)
+    for (const name of ['', '  ', 'x'.repeat(101), 'one\ntwo']) {
+      expect(() => hostClientId(name)).toThrow('client name')
+      expect(() => signedStanding({ ...host, client_id: `host-client:${name}` }, 'JWT', app)).toThrow('invalid')
+    }
+  })
+})
 
 describe('signed device standing', () => {
   it('only accepts an access token under the explicitly trusted device issuer', () => {

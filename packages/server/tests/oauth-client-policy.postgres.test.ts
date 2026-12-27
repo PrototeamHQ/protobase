@@ -1,8 +1,14 @@
 import { decodeJwt, decodeProtectedHeader } from 'jose'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { createUser } from '../src/better-auth/users'
+import { logoutDeliveryJobName, type LogoutDelivery } from '../src/better-auth/openid-provider/logout-delivery'
 import { tokenExchangeGrant } from '../src/better-auth/openid-provider/openid-provider-options'
+import { recordAudience } from '../src/better-auth/openid-provider/session-audiences'
+import { sessionSid } from '../src/better-auth/openid-provider/session-ids'
+import { logoutJobsInput } from '../src/better-auth/openid-provider/session-logouts'
 import { accessTokenType, idTokenType } from '../src/better-auth/openid-provider/token-exchange'
+import { storeNames } from '../src/better-auth/store/store-names'
+import { modulesSql } from '../src/schema-modules/modules-sql'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
 import { cimdClientId, cimdDocument, origin, password, redirectUri, resource, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
 
@@ -192,6 +198,204 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     const allowed = await changed.answer(cookie, changed.queryOf(fresh.url))
     expect((await allowed.json() as { url: string }).url.startsWith(`${redirectUri}?code=`)).toBe(true)
     expect((await authorize()).location.startsWith(`${added}?code=`)).toBe(true)
+  })
+
+  // Each test has its own database. Wait for the actual lock queue rather than guessing
+  // how long either request takes to reach the store.
+  const hold = async ({ pool }: Awaited<ReturnType<typeof serve>>) => {
+    const holder = await pool.connect()
+    onTestFinished(async () => {
+      await holder.query('rollback')
+      holder.release()
+    })
+    await holder.query('begin')
+    const waiting = (count: number) => expect.poll(async () => (await pool.query(`
+      select count(*)::int as n from pg_stat_activity where datname = current_database()
+        and cardinality(pg_blocking_pids(pid)) > 0`)).rows[0].n).toBe(count)
+    return { holder, waiting }
+  }
+
+  for (const action of ['sign out everywhere', 'change password', 'ban'] as const) {
+    it.each(['recovery', 'approval'])('%s commits first during ' + action, async (first) => {
+      const app = await serve({ openIdProvider: true })
+      const cookie = await app.signIn('ana@example.com')
+      const userId = await app.userId('ana@example.com')
+      const root = await app.signIn('root@example.com')
+      const recover = () => {
+        if (action === 'ban') return app.request('/api/auth/admin/ban-user', { cookie: root, body: { userId } })
+        if (action === 'change password') return app.request('/api/auth/change-password', { cookie, body: { currentPassword: password, newPassword: password + '!' } })
+        return app.request('/api/auth/revoke-sessions', { cookie, body: {} })
+      }
+      const client = await app.register()
+      const { location, verifier } = await app.authorize(cookie, client)
+      const { holder, waiting } = await hold(app)
+      if (first === 'recovery') {
+        // Pause after the original browser check but before the consent is visible to recovery.
+        await app.pool.query(`
+          create function pause_consent() returns trigger language plpgsql as $$
+            begin perform pg_advisory_xact_lock(1); return new; end $$;
+          create trigger pause_consent before insert on oauth_consent for each row execute function pause_consent()`)
+        await holder.query('select pg_advisory_xact_lock(1)')
+      } else {
+        // The approval queues on the browser first. Recovery must wait behind it.
+        await holder.query('select id from session where user_id = $1 for update', [userId])
+      }
+      const approving = app.answer(cookie, app.queryOf(location))
+      await waiting(1)
+      const recovery = recover()
+      if (first === 'recovery') await recovery
+      else await waiting(2)
+      await holder.query('commit')
+      const answer = await approving
+      expect((await recovery).status).toBe(200)
+      if (first === 'recovery') {
+        // The auth library refuses a banned account before the new session is even created.
+        expect(answer.status).toBe(action === 'ban' ? 403 : 400)
+        expect((await app.pool.query("select id from verification where value like '%authorization_code%'")).rows).toEqual([])
+      } else {
+        expect(answer.status).toBe(200)
+        const { url } = await answer.json() as { url: string }
+        const code = new URL(url).searchParams.get('code')
+        expect(code).toEqual(expect.any(String))
+        const response = await app.exchange(client, { verifier, code: code! })
+        expect(response.status).toBe(400)
+        expect(await response.json()).toMatchObject({ error: 'invalid_request', error_description: 'session no longer exists' })
+      }
+      expect(await app.consents('ana@example.com')).toEqual([])
+      expect((await app.pool.query('select id from session where device_name is not null')).rows).toEqual([])
+    })
+  }
+
+  it('checks browser expiry after waiting for the approving session', async () => {
+    const app = await serve({ openIdProvider: true })
+    const cookie = await app.signIn('ana@example.com')
+    const client = await app.register()
+    const { location } = await app.authorize(cookie, client)
+    const { holder, waiting } = await hold(app)
+    await holder.query('update session set expires_at = $1 where user_id = $2', [new Date(0), await app.userId('ana@example.com')])
+    const approving = app.answer(cookie, app.queryOf(location))
+    await waiting(1)
+    await holder.query('commit')
+    expect((await approving).status).toBe(400)
+    expect(await app.consents('ana@example.com')).toEqual([])
+    expect((await app.pool.query('select id from session where device_name is not null')).rows).toEqual([])
+  })
+
+  it('does not renew a connection that expires while waiting on an unchanged row', async () => {
+    const app = await serve({ openIdProvider: true })
+    const { clientId, tokens } = await app.grant()
+    const sid = decodeJwt(tokens.access_token).sid
+    const call = () => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
+    const { holder, waiting } = await hold(app)
+    const lock = () => holder.query('select id from session where id = $1 for update', [sid])
+    // A new connection is not due. Its requests do not need the row lock.
+    await lock()
+    expect(await call()).toMatchObject({ client: { id: clientId } })
+    await holder.query('commit')
+
+    await app.pool.query("update session set expires_at = clock_timestamp() + interval '1 second' where id = $1", [sid])
+    await holder.query('begin')
+    await lock()
+    const inFlight = call()
+    await waiting(1)
+    // Let the deadline pass without writing the row. An UPDATE that tested expiry before
+    // waiting would have no new row version to make it recheck the predicate.
+    await holder.query('select pg_sleep_until(expires_at) from session where id = $1', [sid])
+    await holder.query('commit')
+    await inFlight
+    expect((await app.pool.query('select expires_at <= clock_timestamp() as expired from session where id = $1', [sid])).rows).toEqual([{ expired: true }])
+    await expect(call()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('refuses redemption if the pending session expires while the exchange waits for its lock', async () => {
+    const app = await serve({ openIdProvider: true })
+    const cookie = await app.signIn('ana@example.com')
+    const client = await app.register()
+    const first = await app.exchange(client, await app.connect(cookie, client))
+    expect(first.status).toBe(200)
+    const { access_token } = await first.json() as Tokens
+    const code = await app.connect(cookie, client)
+    const { holder, waiting } = await hold(app)
+    const { rows } = await holder.query('select id from session where device_name is not null and id <> $1 for update', [decodeJwt(access_token).sid])
+    const pending = rows[0].id
+    const exchanging = app.exchange(client, code)
+    await waiting(1)
+    await holder.query('update session set expires_at = clock_timestamp() where id = $1', [pending])
+    await holder.query('commit')
+    await app.refused(await exchanging)
+    expect((await app.pool.query('select id from session where id = $1 and expires_at > clock_timestamp()', [pending])).rows).toEqual([])
+    const request = new Request(resource, { headers: { authorization: `Bearer ${access_token}` } })
+    expect(await app.authenticate.forScope('mcp', resource)(request)).toMatchObject({ client: { id: client } })
+  })
+
+  it('keeps one session across simultaneous approvals and ends it on a password change', async () => {
+    const app = await serve({ openIdProvider: true })
+    const cookie = await app.signIn('ana@example.com')
+    const client = await app.register()
+    const screen = async () => {
+      const { location, verifier } = await app.authorize(cookie, client)
+      const { url } = await (await app.resume(cookie, app.queryOf(location))).json() as { url: string }
+      return { signed: app.queryOf(url), verifier }
+    }
+    const screens = [await screen(), await screen()]
+    const answers = await Promise.all(screens.map(({ signed }) => app.answer(cookie, signed)))
+    const exchanges = await Promise.all(answers.map(async (answer, index) => {
+      expect(answer.status).toBe(200)
+      const { url } = await answer.json() as { url: string }
+      const code = new URL(url).searchParams.get('code')!
+      return app.exchange(client, { code, verifier: screens[index]!.verifier })
+    }))
+    expect(exchanges.map((response) => response.status).sort()).toEqual([200, 400])
+    const tokens = await exchanges.find((response) => response.ok)!.json() as Tokens
+    const devices = async () => (await app.pool.query('select id from session where device_name = $1', ['Test Client'])).rows
+    expect(await devices()).toEqual([{ id: decodeJwt(tokens.access_token).sid }])
+    const call = () => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
+    expect(await call()).toMatchObject({ client: { id: client } })
+    const changed = await app.request('/api/auth/change-password', { cookie, body: { currentPassword: password, newPassword: password + '!' } })
+    expect(changed.status).toBe(200)
+    expect(await devices()).toEqual([])
+    await expect(call()).rejects.toMatchObject({ status: 401 })
+    await app.refused(await app.refresh(client, tokens.refresh_token!))
+  })
+
+  it('queues logout once per origin recorded for the connection being replaced or ended', async () => {
+    const app = await serve({ openIdProvider: { audiences: ['https://*.example.app'] } })
+    await app.pool.query(modulesSql({ jobs: logoutJobsInput(storeNames(app.auth)) }))
+    const { cookie, clientId, tokens } = await app.grant()
+    const context = await app.auth.$context
+    const subject = await app.userId('ana@example.com')
+    const browser = await (await app.request('/api/auth/get-session', { cookie })).json() as { session: { id: string } }
+    await recordAudience(context, browser.session.id, { audience: 'https://browser.example.app', subject })
+    const jobs = async () => (await app.pool.query<{ data: LogoutDelivery }>(`select data from jobs.job where name = $1 order by data->>'audience'`, [logoutDeliveryJobName])).rows.map(({ data }) => data)
+    // MCP cannot exchange tokens for ID tokens. Seed the trigger's inputs through the same
+    // registration as an exchange, keeping the browser's origin on its own session.
+    const reached = async (id: string, audience: string) => {
+      await recordAudience(context, id, { audience, subject })
+      await recordAudience(context, id, { audience, subject })
+      return { audience, sub: subject, sid: await sessionSid(audience, id) }
+    }
+    const replaced = await reached(decodeJwt(tokens.access_token).sid as string, 'https://one.example.app')
+    const reconnect = async () => {
+      const response = await app.exchange(clientId, await app.connect(cookie, clientId))
+      expect(response.status, await response.clone().text()).toBe(200)
+      return decodeJwt((await response.json() as Tokens).access_token).sid as string
+    }
+    const id = await reconnect()
+    expect(await jobs()).toEqual([replaced])
+    const ended = await reached(id, 'https://two.example.app')
+    const end = () => app.request('/api/auth/account/end-session', { cookie, body: { id } })
+    expect((await end()).status).toBe(200)
+    expect((await end()).status).toBe(200)
+    expect(await jobs()).toEqual([replaced, ended])
+    const unused = await reconnect()
+    expect((await app.request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId } })).status).toBe(200)
+    expect((await app.pool.query('select id from session where id = $1', [unused])).rows).toEqual([])
+    expect(await jobs()).toEqual([replaced, ended])
+    expect((await app.pool.query('select session_id, audience from session_audience')).rows).toEqual([{ session_id: browser.session.id, audience: 'https://browser.example.app' }])
+    const other = await app.signIn('ana@example.com')
+    expect((await app.request('/api/auth/account/end-session', { cookie: other, body: { id: browser.session.id } })).status).toBe(200)
+    const audience = 'https://browser.example.app'
+    expect(await jobs()).toEqual([{ audience, sub: subject, sid: await sessionSid(audience, browser.session.id) }, replaced, ended])
   })
 
   it('keeps operator writes separate from concurrent declared discovery and exchanges only a live OpenID grant', async () => {

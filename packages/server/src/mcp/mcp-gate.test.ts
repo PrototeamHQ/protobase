@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { unauthorized } from '../problem'
+import { forbidden, unauthorized } from '../problem'
 import type { Authenticator, Session } from '../types'
 import { mcpGate, sessionOf } from './mcp-gate'
 
@@ -22,6 +22,12 @@ describe('mcpGate', () => {
   it('refuses a token the authenticator refuses', async () => {
     const answer = await gateWith(() => Promise.reject(unauthorized('The token expired')))(post(`Bearer ${token}`))
     expect((answer as Response).status).toBe(401)
+  })
+
+  it('preserves the reason for a 403 in the OAuth error URI', async () => {
+    const answer = await gateWith(() => Promise.reject(forbidden('device-role-required', 'Choose a role')))(post(`Bearer ${token}`))
+    expect((answer as Response).status).toBe(403)
+    expect(await (answer as Response).json()).toEqual({ error: 'insufficient_scope', error_description: 'Choose a role', error_uri: 'urn:protobase:problem:device-role-required' })
   })
 
   it('rethrows any other failure of the authenticator', async () => {

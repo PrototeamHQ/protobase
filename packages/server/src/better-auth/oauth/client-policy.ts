@@ -1,3 +1,4 @@
+import { hostClientPrefix } from '../host-client'
 import { mcpScope, type ResolvedMcp } from '../mcp/mcp-plugins'
 import type { OAuthApiResource } from '../oauth-api'
 import { onAudienceHost } from '../openid-provider/audience-patterns'
@@ -66,7 +67,7 @@ export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
   const reserved = new Set(openId?.clients.flatMap((client) => client.redirectUris))
   const resolve = (client: Client): ClientPolicy | undefined => {
     const { clientId, clientDiscoveryId: source, redirectUris } = client
-    if (!clientId || client.disabled || !redirectUris?.length || client.clientCredentialsScopes?.length || client.requirePKCE === false) return
+    if (!clientId || clientId.startsWith(hostClientPrefix) || client.disabled || !redirectUris?.length || client.clientCredentialsScopes?.length || client.requirePKCE === false) return
     if (onAudienceHost(audiences, clientId) || redirectUris.some((uri) => onAudienceHost(audiences, uri))) return
     const config = declared.get(clientId)
     if (source === declaredClientsSource) {

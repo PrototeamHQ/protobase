@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { connectionToken } from './session-credentials'
 import { endReplacedSession, type ReplacingContext } from './end-replaced-session'
 
 // A request whose signed session cookie holds `held`, and the sessions it deleted.
@@ -16,6 +17,12 @@ describe('endReplacedSession', () => {
     const { ctx, deleted } = request('old-token')
     await endReplacedSession({ token: 'new-token' }, ctx)
     expect(deleted).toEqual(['old-token'])
+  })
+
+  it('keeps the browser signed in when Allow starts a connection', async () => {
+    const { ctx, deleted } = request('browser')
+    await endReplacedSession({ token: connectionToken('decision') }, ctx)
+    expect(deleted).toEqual([])
   })
 
   it('ends nothing without a cookie, with a forged one, for the same session, or outside a request', async () => {

@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { outsideClient } from '../auth/token-session'
 import type { Db } from '@protobase/query'
 import type { Locale } from '@protobase/schema/internal'
 import { messages } from '../locale/messages'
@@ -15,7 +16,7 @@ const noStore = { 'Cache-Control': 'no-store' }
 const text = messages('status')
 
 // A visitor, or an outside app acting for the user, sees no one's status.
-const viewerOf = (session: Session) => (session.anonymous || session.client ? undefined : String(session.user.id))
+const viewerOf = (session: Session) => (session.anonymous || outsideClient(session) ? undefined : String(session.user.id))
 
 /**
  * The status endpoints, mounted at `statusPath` behind the API's authenticator: `GET /` the caller's own status,

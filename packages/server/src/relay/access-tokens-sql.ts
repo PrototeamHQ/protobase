@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { quoteIdent } from '../changes/capture-sql'
 import { jobsSchema } from '../jobs/schema'
-import { accessTokenSessionPrefix } from '../live/token/token-session'
+import { accessTokenSessionPrefix } from '../auth/token-session'
 import { sessionRevocationsSql } from './session-revocations-sql'
 import { closeSessionsJob, relaySchema } from './sessions-sql'
 

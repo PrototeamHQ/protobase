@@ -1,8 +1,9 @@
 import { decodeJwt } from 'jose'
 import { expect, it } from 'vitest'
-import { issued, issuer, person } from './support/issuer-matrix'
+import { issued, issuer, nothing, person } from './support/issuer-matrix'
+import { resource } from './support/mcp-app'
 
-it('lists each live client and role once across sessions, sign-out, reconnection and expiry', async () => {
+it('lists each live client and role once through sign-out, reconnection and expiry', async () => {
   const app = await issuer({ mcp: true })
   const { cookie, store } = app
   const clientId = await app.register()
@@ -15,17 +16,41 @@ it('lists each live client and role once across sessions, sign-out, reconnection
   }
   const connect = async (session: string) => issued(await app.exchange(clientId, await app.connect(session, clientId)))
   const expected = [{ clientId, access: [{ role: 'Superuser' }] }]
-  await connect(cookie)
+  const pending = await app.connect(cookie, clientId)
+  const deadline = async () => (await store.query('select expires_at from session where device_name = $1', ['Test Client'])).rows
+  const codeExpiry = (await store.query("select expires_at from verification where value like '%authorization_code%'")).rows
+  expect(codeExpiry).toEqual([{ expires_at: new Date(Date.now() + 600_000) }])
+  expect(await deadline()).toEqual(codeExpiry)
   expect(await list()).toEqual(expected)
   expect((await app.request('/api/auth/sign-out', { cookie, body: {} })).status).toBe(200)
-  expect(await list()).toEqual([])
-  const fresh = await connect(await app.signIn(person))
+  const response = await app.exchange(clientId, pending)
+  expect(response.headers.has('set-cookie')).toBe(false)
+  const initial = await issued(response)
+  const { expiresIn } = (await app.auth.$context).sessionConfig
+  const full = new Date(Date.now() + expiresIn * 1000)
+  expect(await deadline()).toEqual([{ expires_at: full }])
   expect(await list()).toEqual(expected)
-  const concurrent = await connect(await app.signIn(person))
+  const call = (token: string) => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${token}` } }))
+  expect(await call(initial.access_token)).toMatchObject({ client: { id: clientId } })
+  const replacement = await app.connect(await app.signIn(person), clientId)
+  expect(await call(initial.access_token)).toMatchObject({ client: { id: clientId } })
+  const fresh = await issued(await app.exchange(clientId, replacement))
+  expect(await list()).toEqual(expected)
+  await expect(call(initial.access_token)).rejects.toMatchObject({ status: 401 })
+  await nothing(await app.refresh(clientId, initial.refresh_token!))
+  const latest = await connect(other)
+  const devices = async () => (await store.query('select id from session where device_name = $1', ['Test Client'])).rows
+  expect(await devices()).toEqual([{ id: decodeJwt(latest.access_token).sid }])
   expect(await list()).toEqual(expected)
   const expire = (token: string) => store.query('update session set expires_at = $1 where id = $2', [new Date(0), decodeJwt(token).sid])
+  await expect(call(fresh.access_token)).rejects.toMatchObject({ status: 401 })
   await expire(fresh.access_token)
   expect(await list()).toEqual(expected)
-  await expire(concurrent.access_token)
+  const strict = await app.restart({ signInPolicy: { twoFactor: 'required' } })
+  await nothing(await strict.refresh(clientId, latest.refresh_token!))
+  await expire(latest.access_token)
+  await expect(call(latest.access_token)).rejects.toMatchObject({ status: 401 })
+  await nothing(await app.refresh(clientId, latest.refresh_token!))
+  expect((await store.query('select expires_at from session where id = $1', [decodeJwt(latest.access_token).sid])).rows).toEqual([{ expires_at: new Date(0) }])
   expect(await list()).toEqual([])
 })
