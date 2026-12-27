@@ -6,7 +6,7 @@ import { writeRecordTools } from '../assistant/write-record-tools'
 import { forbidden } from '../problem'
 import { testApprovals } from './testing/test-approvals'
 import { workspaceMcpTools } from './workspace-tools'
-import { workspaceClient } from './testing/workspace-client'
+import { workspaceClient } from '../../tests/support/workspace-client'
 import { mcpInstructions } from './mcp-instructions'
 import { mcpServer, type McpServerInput } from './mcp-server'
 

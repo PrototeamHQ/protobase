@@ -3,7 +3,7 @@ import { openPostgresDatabase, postgresTemplateReady } from '../../../test-suppo
 import { organizations } from '../../../test-support/server'
 import { createUser } from '../src/better-auth/users'
 import { workspaceMcpTools, type WorkspaceConnection } from '../src/internal'
-import { workspaceClient } from '../src/mcp/testing/workspace-client'
+import { workspaceClient } from './support/workspace-client'
 import type { WorkspaceSend } from '../src/mcp/workspace-request'
 import { password, secret, serveMcp } from './support/mcp-app'
 

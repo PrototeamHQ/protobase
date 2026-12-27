@@ -1,6 +1,6 @@
 import { inputRequired } from '@modelcontextprotocol/server'
 import { describe, expect, it, vi } from 'vitest'
-import { workspaceClient } from './testing/workspace-client'
+import { workspaceClient } from '../../tests/support/workspace-client'
 import { workspaceMcpTools, type WorkspaceConnection } from './workspace-tools'
 import type { WorkspaceSend } from './workspace-request'
 import { standardReadTools, standardWriteTools } from './mcp-tools'

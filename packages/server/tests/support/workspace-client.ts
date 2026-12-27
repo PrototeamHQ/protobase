@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server'
 import { expect } from 'vitest'
-import { mcpHandler } from '../mcp-handler'
-import type { WorkspaceConnection, workspaceMcpTools } from '../workspace-tools'
+import { mcpHandler } from '../../src/mcp/mcp-handler'
+import type { WorkspaceConnection, workspaceMcpTools } from '../../src/mcp/workspace-tools'
 
 const resource = 'https://host.example.com/mcp'
 type ListedTool = { name: string; inputSchema: { properties: Record<string, unknown>; required: string[] } }
