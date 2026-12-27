@@ -11,6 +11,8 @@ export { maxTokenTtlSeconds }
 
 export type IssueTokenOptions = {
   email: string
+  /** Required when the user holds more than one role where the token works. */
+  role?: string
   /** Lifetime in seconds. Default 15 minutes, at most 24 hours. */
   ttlSeconds?: number
   /**
@@ -24,7 +26,7 @@ export type IssueTokenOptions = {
 
 const defaultTtlSeconds = 15 * 60
 
-type TokenUser = { id: string; email: string; emailVerified: boolean; role?: string | null; lastRole?: string | null; lastOrganizationId?: string | null; banned?: boolean }
+type TokenUser = { id: string; email: string; emailVerified: boolean; role?: string | null; lastOrganizationId?: string | null; banned?: boolean }
 
 // The organization the token works in: the one named, which the person must be able to enter, else the one a new
 // session of theirs starts in.
@@ -37,7 +39,7 @@ const organizationOf = async (auth: AdminAuth, adapter: AuthContext['adapter'], 
 
 /**
  * Mints an API and MCP bearer token for an existing user, with the app's issuer and audience and no browser
- * session. It carries the role the user last chose, else their first; with organizations, the claims of
+ * session. It carries the requested role or the only one held; with organizations, the claims of
  * `options.organization`, else of the organization a new session would start in, and `rev`, the user's revision, so a
  * revocation that commits after the claims were read refuses it. Host side only: there is no HTTP route for this.
  */
@@ -59,7 +61,7 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
   if (user.banned) throw new Error(`${options.email} is banned`)
   if (options.verifiedOnly && user.emailVerified !== true) throw new Error(`${options.email} is not verified`)
   const organizationId = auth.organizations ? await organizationOf(auth, adapter, user, options.organization) : undefined
-  const claims = await tokenClaims(user, { wanted: [user.lastRole], organizationId, ...(auth.organizations && { organizations: adapter }) })
+  const claims = await tokenClaims(user, { wanted: { role: options.role }, organizationId, ...(auth.organizations && { organizations: adapter }) })
   const issuedAt = Math.floor(Date.now() / 1000)
   await auth.api.ensureSigningKey()
   const { token } = await auth.api.signJWT({

@@ -1046,11 +1046,15 @@ import { loadProjectAuth } from '@protobase/cli/auth'
 import { issueToken } from '@protobase/server'
 
 const auth = await loadProjectAuth(process.cwd())
-const { token, expiresAt } = await issueToken(auth, { email: 'you@example.com', ttlSeconds: 3600 }) // default 15 minutes, at most 24 hours
-const inGlobex = await issueToken(auth, { email: 'you@example.com', organization: 'globex' }) // with organizations
+const { token, expiresAt } = await issueToken(auth, { email: 'you@example.com', role: 'sales', ttlSeconds: 3600 }) // default 15 minutes, at most 24 hours
+const inGlobex = await issueToken(auth, { email: 'you@example.com', organization: 'globex', role: 'sales' }) // with organizations
 ```
 
-The app signs it with the same keys as a browser token. It carries the role the user last chose, or their first role, and works at the API and MCP without a browser session. With [organizations](#organizations) it works in the organization a new session would start in, the one the user last worked in, else their oldest membership, and carries its `org`, `org_role` and `app_roles`; `organization`, an id or slug (`protobase token --organization`), names another, and is refused when the user may not work there, and a user in no organization gets a token without one. A ban, a role taken away or the user deleted ends it before it expires. Banned and unknown users get an error. There is no HTTP route for this.
+The app signs it with the same keys as a browser token. It works at the API and MCP without a browser session. With [organizations](#organizations) it works in the organization a new session would start in, the one the user last worked in, else their oldest membership, and carries its `org`, `org_role` and `app_roles`; `organization`, an id or slug (`protobase token --organization`), names another, and is refused when the user may not work there, and a user in no organization gets a token without one.
+
+Choose a `role` the person holds globally or in that organization. With one role, you can omit it. With several, `issueToken` throws `TokenRoleRequired` with the available `roles` if you omit it. The [command](/reference/cli/#token) asks in a terminal. A user with no roles gets a token without an active role.
+
+A ban, a role taken away or the user deleted ends it before it expires. Banned and unknown users get an error. There is no HTTP route for this.
 
 With `auth.mcp` on, these tokens also work at [the MCP endpoint](/reference/mcp/#using-a-cli-token).
 

@@ -8,7 +8,7 @@ import { authSchemaMigration } from '../../packages/server/src/better-auth/auth-
 import { buildAppAuth, type AuthSettings } from '../../packages/server/src/better-auth/auth-settings'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { issueToken } from '../../packages/server/src/better-auth/tokens'
-import { createUser, setUserBanned } from '../../packages/server/src/better-auth/users'
+import { createUser, setUserBanned, setUserRole } from '../../packages/server/src/better-auth/users'
 import { createAdmin } from '../../packages/server/src/create-admin'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
@@ -97,6 +97,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
       expect(result.stdout.length).toBe(0)
       expect(result.stderr).toContain(message)
     }
+    await setUserRole(auth, { email, role: 'admin,sales' })
+    await expect(issueToken(auth, { email })).rejects.toThrow('admin, sales')
+    expectRefusal(await issue(email), '--role with one of admin, sales')
+    const selected = await issue(email, '--role', 'sales')
+    expect(selected.status, selected.stderr).toBe(0)
+    expect(decodeJwt(selected.stdout.trim()).role).toBe('sales')
+    await setUserRole(auth, { email, role: 'sales' })
     await setVerified(false)
     expectRefusal(await issue(email, '--verified-only'), `${email} is not verified`)
     expectRefusal(await run([bin, 'token', email, '--verified-only'], project, env), `${email} is not verified`)

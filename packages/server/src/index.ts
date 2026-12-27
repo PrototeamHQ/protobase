@@ -43,6 +43,7 @@ export { analyticsSettings, analyticsVariables, consentRecordsSettings, type Ana
 export { signConsentToken, verifyConsentToken } from './consent/consent-token'
 export { signInDevice, sendDeviceCode, verifyDeviceCode, DeviceSignInError } from './better-auth/openid-provider/sign-in-device'
 export { issueDeviceToken, type DeviceTokenOptions } from './better-auth/openid-provider/device-tokens'
+export { TokenRoleRequired } from './better-auth/roles/active-role'
 export { issueToken, maxTokenTtlSeconds, type IssueTokenOptions } from './better-auth/tokens'
 export { passwordLength } from './better-auth/new-account-password'
 export { defaultSignInPolicy, signInPolicyMethods, type SignInPolicy, type SignInRule, type StaffAccessRule } from './better-auth/sign-in-policy'

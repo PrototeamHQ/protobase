@@ -63,7 +63,7 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [Token revocation](/reference/auth/#when-a-token-stops-working): A ban, a changed role or membership, a deletion or an ended session ends the person's tokens, and a deleted organization ends every token naming it, within about a second, with no database read on each request; an app, or chosen roles, can have every request check the database instead, which ends them at once.
 - [Signing key rotation](/reference/auth/#signing-keys): The keys that sign the tokens are replaced every 30 days on their own, and old ones keep verifying the tokens they signed for a week.
 - [Changing the secret](/reference/auth/#changing-the-secret): The app's secret can change while the signing keys keep signing, by listing the old secret beside the new one.
-- [Tokens for scripts](/reference/auth/#tokens-for-scripts-and-curl): A token for an existing user, for scripts and curl, in any organization they work in.
+- [Tokens for scripts](/reference/auth/#tokens-for-scripts-and-curl): Choose a role and organization for a script that runs as an existing user.
 - [Personal access tokens](/reference/personal-access-tokens/): People make long-lived tokens on their account page for a script to call the API as them or follow its changes, see when each was last used, and revoke any of them. The app keeps only each token's hash.
 - [OAuth tokens for the API](/reference/auth/#oauth-tokens-for-the-api): A phone, watch or other app of your own signs people in through the app's own sign-in and calls the API as them with a bearer token, until they disconnect it.
 - [Several origins](/reference/auth/#several-origins): One app works on several domains, such as its own address and a custom domain.
