@@ -6,6 +6,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **auth:** Apps with `auth.openIdProvider` need a migration before startup. A trigger queues [back-channel logout](https://docs.protobase.net/reference/auth/#back-channel-logout-to-the-origins) in the transaction that deletes the session. Run `protobase migration`, commit `protobase.snapshot.json` and run `protobase migrate` before serving the new version. This also installs the jobs schema for providers with no other jobs. Repeat these steps when turning the provider off or on. MCP alone needs no change.
+
 * **auth:** [Enabling MCP and OpenID together](https://docs.protobase.net/reference/auth/#serving-mcp-and-openid-together) ties MCP tokens to the approving session and omits email and profile claims. Turn off `auth.oauth.api`, choose one `connectPage`, restart pending sign-ins and reconnect existing MCP clients. Metadata documents with `jwks_uri` are unsupported in this configuration. Use the signed subject to identify the user. Reconnect after sign-out or session expiry. Apps using either option alone need no changes.
 
 * **mcp:** The app now fails to start if `auth.mcp.path` equals `auth.mcp.connectPage` or lies below it. To keep the endpoint, change `auth.mcp.connectPage` and serve the connect page at the new path in the UI. Alternatively, set `auth.mcp.path` to a separate path such as `/api/mcp` and reconnect clients to the new endpoint.

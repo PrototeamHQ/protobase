@@ -14,7 +14,9 @@ import { addMember, createOrganization, removeMember, setMemberRoles } from '../
 import type { AuthContext } from '../src/better-auth/organizations/store'
 import { createUser, setUserBanned, setUserRole } from '../src/better-auth/users'
 import { createAdmin } from '../src/create-admin'
-import { jobsSchemaSql } from '../src/jobs/jobs-module'
+import { storeNames } from '../src/better-auth/store/store-names'
+import { logoutJobsInput } from '../src/better-auth/openid-provider/session-logouts'
+import { modulesSql } from '../src/schema-modules/modules-sql'
 import { startJobs } from '../src/jobs/runtime'
 import { bodyOf, startFakeRelay } from './support/fake-relay'
 import { cookieOf, password, secret } from './support/mcp-app'
@@ -43,12 +45,12 @@ afterEach(() => {
 const pair = async (options: Partial<CreateAuthOptions> = {}, issuerOptions: Pick<CreateAuthOptions, 'mcp'> = {}) => {
   const parent = await openPostgresDatabase('auth')
   const local = await openPostgresDatabase('auth')
-  await parent.exec(jobsSchemaSql())
   const common = { operator: false, mailer: false, signInPerMinute: 100 } as const
   const auth = await buildAuth({
     ...common, ...issuerOptions, secret, baseURL: issuer, database: { type: 'postgres', dialect: parent.dialect },
     openIdProvider: { subject: 'grant', audiences: [audience, other] },
   })
+  await parent.exec(modulesSql({ jobs: logoutJobsInput(storeNames(auth)) }))
   const id = createAdmin({ resources: [], auth, db: parent.db, authenticate: betterAuthAuthenticator({ auth }) })
   const atId = request(id, issuer)
   const { id: userId } = await createUser(auth, { email, password })
@@ -324,6 +326,24 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect((await check()).user.roles).toEqual(['reader'])
     await removeMember(receiver, member)
     await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('refuses the first device sign-in if sign-out wins the lock on the provider session', async () => {
+    const { parent, connection, issue } = await pair()
+    // The initial session check can still see the uncommitted deletion's old row. Registration must wait.
+    const { proof } = await parent.db.transaction().execute(async (tx) => {
+      await sql`delete from session where id = ${connection.sessionId}`.execute(tx)
+      const proof = issue('sign-in').catch((error: unknown) => error)
+      await vi.waitFor(async () => {
+        const { rows } = await sql`select count(*)::int as waiting from pg_stat_activity
+          where datname = current_database() and state = 'active' and wait_event_type = 'Lock'`.execute(parent.db)
+        expect(rows).toEqual([{ waiting: 1 }])
+      }, { timeout: 5000 })
+      return { proof }
+    })
+    expect(await proof).toMatchObject({ statusCode: 400, body: { error: 'invalid_grant' } })
+    expect((await sql`select * from session_audience`.execute(parent.db)).rows).toEqual([])
+    expect((await sql`select * from jobs.job`.execute(parent.db)).rows).toEqual([])
   })
 
   it('stops issuing tokens on provider sign-out and ends existing access by back-channel logout', async () => {

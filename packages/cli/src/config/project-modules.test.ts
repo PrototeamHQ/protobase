@@ -19,6 +19,12 @@ const files: ProjectFiles = {
 const modules = async (config: ProtobaseConfig) => Object.keys(await configModules(mergeConfig({ config: { name: 'app', assistant: false, ...config }, files, label: 'app' })))
 
 describe('the schema modules of an app', () => {
+  it('includes the logout queue for a provider with no other jobs, even when it also serves MCP', async () => {
+    expect(await modules({ auth: { openIdProvider: true } })).toContain('jobs')
+    expect(await modules({ auth: { openIdProvider: true, mcp: true } })).toContain('jobs')
+    expect(await modules({ auth: { mcp: true } })).not.toContain('jobs')
+  })
+
   it("writes the query module with the MCP endpoint's sql and no assistant", async () => {
     expect(await modules({ auth: { mcp: true }, mcpEndpoint: { sql: true } })).toContain('query')
     expect(await modules({ auth: { mcp: true }, mcpEndpoint: {} })).not.toContain('query')

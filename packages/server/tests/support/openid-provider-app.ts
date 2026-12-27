@@ -6,8 +6,8 @@ import { verifySignInToken } from '../../src/better-auth/sign-in-token'
 import { createUser } from '../../src/better-auth/users'
 import { createAdmin } from '../../src/create-admin'
 import { allResources } from '../../../../test-support/server'
-import { settled, type SnapshotDb } from '../../../../test-support/sql-snapshot'
-import { cookieOf, origin, password, pkce, secret, type McpStores } from './mcp-app'
+import { settled } from '../../../../test-support/sql-snapshot'
+import { cookieOf, origin, password, pkce, secret, type McpStore, type McpStores } from './mcp-app'
 
 export const webCallback = 'https://shop.example.com/api/auth/callback/oidc'
 export const phoneCallback = 'com.example.phone:/signed-in'
@@ -22,8 +22,8 @@ let client = 0
  * or replaces options. Its helpers drive the provider as a client and a browser do. Given `on`, the store of an app
  * served before, it serves that store as it is, as the app's next deploy does.
  */
-export const serveOpenId = async (stores: McpStores, options: Partial<CreateAuthOptions> = {}, on?: SnapshotDb) => {
-  const store: SnapshotDb = on ?? (await stores.migrated.clone())
+export const serveOpenId = async (stores: McpStores | { db: McpStores['fixture']['db']; store: McpStore }, options: Partial<CreateAuthOptions> = {}, on?: McpStore) => {
+  const store = on ?? ('store' in stores ? stores.store : await stores.migrated.clone())
   const auth = await buildAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, signInPerMinute: 100, roles: ['admin', 'sales'], defaultRole: 'sales', openIdProvider: true, ...options })
   await auth.$context
   await settled()
@@ -31,7 +31,7 @@ export const serveOpenId = async (stores: McpStores, options: Partial<CreateAuth
     await createUser(auth, { email: 'root@example.com', password })
     await createUser(auth, { email: 'ana@example.com', password, role: 'sales' })
   }
-  const app = createAdmin({ resources: allResources, db: stores.fixture.db, authenticate: betterAuthAuthenticator({ auth }), auth })
+  const app = createAdmin({ resources: allResources, db: 'store' in stores ? stores.db : stores.fixture.db, authenticate: betterAuthAuthenticator({ auth }), auth })
 
   const address = `198.51.100.${++client}`
 

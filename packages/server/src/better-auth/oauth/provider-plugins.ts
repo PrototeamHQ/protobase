@@ -12,7 +12,6 @@ import { mcpGrantRevocation } from '../mcp/revoke-grants'
 import { mcpSetupGate } from '../mcp/setup-gate'
 import { mcpSignedQueryGuard } from '../mcp/signed-query-guard'
 import type { BetterAuthNames } from '../names/better-auth-names'
-import { backchannelLogoutPlugin } from '../openid-provider/backchannel-logout'
 import { declaredClients } from '../openid-provider/declared-client-discovery'
 import { subjectsPlugin } from '../openid-provider/grant-subjects'
 import { idTokenClaims } from '../openid-provider/id-token-claims'
@@ -106,6 +105,6 @@ export const providerPlugins = (options: Options) => {
     mcp ? mcpProvider({ ...provider, resource: mcp.resource }) : oauthProvider(provider),
     requestPolicy(policies),
     ...(mcp ? [mcpGrantRevocation(combined), mcpRefreshReuse(combined), mcpConnectedApps({ definitions, combined })] : []),
-    ...(openId ? [operatorClientsPlugin(openId.audiences), backchannelLogoutPlugin(), ...(openId.subject === 'user' ? [] : [subjectsPlugin(openId.subject)])] : []),
+    ...(openId ? [operatorClientsPlugin(openId.audiences), ...(openId.subject === 'user' ? [] : [subjectsPlugin(openId.subject)])] : []),
   ]
 }
