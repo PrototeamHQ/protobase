@@ -38,8 +38,9 @@ export type Session = {
    * The outside app acting as the user, such as an MCP client: its OAuth client id and the scopes its token carries.
    * `expiresAt`, in seconds since the epoch, is when its credential stops working, for one that is no JWT, such as a
    * personal access token (`Infinity` for one that never expires); a JWT's own `exp` says it otherwise.
+   * A device signed in through a provider cannot collect approval for a write.
    */
-  client?: { id: string; scopes: string[]; expiresAt?: number }
+  client?: { id: string; scopes: string[]; expiresAt?: number; device?: true }
   /**
    * The user's own sign-in this request comes with: its session id, when it has one, and whether staff started it as
    * the user. An authenticator sets it only when it knows; without it, what only the user may do, such as registering

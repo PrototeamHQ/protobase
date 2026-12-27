@@ -1,0 +1,271 @@
+import { decodeJwt } from 'jose'
+import { sql } from 'kysely'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
+import { defineTool } from '../src/assistant/tools'
+import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
+import { buildAuth, type CreateAuthOptions } from '../src/better-auth/create-auth'
+import { deviceStanding } from '../src/better-auth/device-standing'
+import { issueDeviceToken } from '../src/better-auth/openid-provider/device-tokens'
+import { signInDevice } from '../src/better-auth/openid-provider/sign-in-device'
+import { addMember, createOrganization, removeMember, setMemberRoles } from '../src/better-auth/organizations/host'
+import type { AuthContext } from '../src/better-auth/organizations/store'
+import { createUser, setUserBanned, setUserRole } from '../src/better-auth/users'
+import { createAdmin } from '../src/create-admin'
+import { jobsSchemaSql } from '../src/jobs/jobs-module'
+import { startJobs } from '../src/jobs/runtime'
+import { bodyOf, startFakeRelay } from './support/fake-relay'
+import { cookieOf, password, secret } from './support/mcp-app'
+import { authenticatorCode } from './support/vault-app'
+
+const issuer = 'https://identity.example.com'
+const audience = 'https://app.example.com'
+const other = 'https://other.example.com'
+const provider = 'central'
+const email = 'person@example.com'
+const endpoint = audience + '/api/mcp'
+const headers = (token: string) => ({ authorization: `Bearer ${token}` })
+const request = (app: ReturnType<typeof createAdmin>, origin: string) => (path: string, body?: object, cookie?: string) =>
+  app.request(origin + '/api/auth' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { origin, ...(cookie && { cookie }), ...(body && { 'content-type': 'application/json' }) },
+    ...(body && { body: JSON.stringify(body) }),
+  })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+// Both servers use their real handlers and signing keys. Discovery, JWKS and logout travel in process.
+const pair = async (options: Partial<CreateAuthOptions> = {}) => {
+  const parent = await openPostgresDatabase('auth')
+  const local = await openPostgresDatabase('auth')
+  await parent.exec(jobsSchemaSql())
+  const common = { operator: false, mailer: false, signInPerMinute: 100 } as const
+  const auth = await buildAuth({
+    ...common, secret, baseURL: issuer, database: { type: 'postgres', dialect: parent.dialect },
+    openIdProvider: { subject: 'grant', audiences: [audience, other] },
+  })
+  const id = createAdmin({ resources: [], auth, db: parent.db, authenticate: betterAuthAuthenticator({ auth }) })
+  const atId = request(id, issuer)
+  const { id: userId } = await createUser(auth, { email, password })
+  const ownerAtId = cookieOf(await atId('/sign-in/email', { email, password }))
+  const { session } = await (await atId('/get-session', undefined, ownerAtId)).json() as { session: { id: string } }
+  const connection = { sessionId: session.id, userId, connectionId: 'connection-1', audience, deviceName: 'Test device' }
+  const issue = (kind: 'access' | 'sign-in', changes: Partial<typeof connection> = {}) => issueDeviceToken(auth, { ...connection, ...changes }, kind)
+  const connect = () => signInDevice(auth, { ...connection, provider })
+  const token = await issue('access')
+
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init)
+    const origin = new URL(req.url).origin
+    if (origin === issuer) return id.request(req)
+    if (origin === audience) return app.request(req)
+    throw new Error('Unexpected origin')
+  })
+  const receiver = await buildAuth({
+    ...common, secret: secret + '-local', database: { type: 'postgres', dialect: local.dialect }, baseURL: audience,
+    roles: { editor: 'Editor', reader: 'Reader' }, mcp: true, signInProviders: [{ issuer, provider, devices: true, tokenSignIn: true, mcp: true }],
+    ...options,
+  })
+  const authenticate = betterAuthAuthenticator({ auth: receiver })
+  const mcp = authenticate.forScope('mcp', endpoint)
+  const check = (bearer = token) => mcp(new Request(endpoint, { headers: headers(bearer) }))
+  const action = defineTool({
+    name: 'change', description: 'Requests a change.', parameters: { type: 'object', properties: {} },
+    run: async (_, { approve }) => approve({ title: 'Make a change?' }),
+  })
+  const app = createAdmin({ resources: [], auth: receiver, db: local.db, authenticate, options: { mcp: { writes: false, tools: [action] } } })
+  const rpc = (method: string, name?: string) => app.request(endpoint, {
+    method: 'POST',
+    headers: {
+      ...headers(token), host: new URL(audience).host, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': '2026-07-28', 'mcp-method': method, ...(name && { 'mcp-name': name }),
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {
+      ...(name && { name, arguments: {} }),
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } },
+        'io.modelcontextprotocol/clientInfo': { name: 'client', version: '1.0.0' },
+      },
+    } }),
+  })
+  const atApp = request(app, audience)
+  const root = 'root@example.com'
+  await createUser(receiver, { email: root, password })
+  const person = await createUser(receiver, { email, password, role: options.organizations ? 'user' : 'editor' })
+  const owner = cookieOf(await atApp('/sign-in/email', { email, password }))
+  const login = async (proof?: string) => atApp('/sign-in/social', { provider, idToken: { token: proof ?? await issue('sign-in') } })
+  const signOut = async (cookie = owner) => {
+    const { links } = await (await atApp('/account/device-links', undefined, cookie)).json() as { links: { id: string; sessions: string[] }[] }
+    expect(links).toEqual([expect.objectContaining({ device: connection.deviceName, provider, sessions: [expect.any(String)] })])
+    expect((await atApp('/account/device-links/sign-out', { id: links[0]!.id }, cookie)).status).toBe(200)
+  }
+  const checked = async () => deviceStanding(await receiver.$context as unknown as AuthContext, receiver, provider, decodeJwt(token))
+  const deadline = async () => (await sql<{ expires: Date }>`select expires_at as expires from session s join device_session d on d.session_id = s.id`.execute(local.db)).rows[0]?.expires
+  const age = () => local.exec("update session set expires_at = expires_at - interval '25 hours', updated_at = updated_at - interval '25 hours' where id in (select session_id from device_session)")
+  return { auth, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, connect, signOut, check, checked, deadline, age, authenticate, rpc, root }
+}
+
+describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a signed-in device', () => {
+  it('uses the existing second step, serves read-only tools and refuses even a client offering an approval form', async () => {
+    const { owner, atApp, login, connect, check, rpc, signOut, person } = await pair()
+    const { totpURI } = await (await atApp('/two-factor/enable', { password, method: 'totp' }, owner)).json() as { totpURI: string }
+    const signedIn = cookieOf(await atApp('/two-factor/verify-totp', { code: authenticatorCode(totpURI) }, owner))
+    const pending = await connect()
+    if (pending.status !== 'second-step') throw new Error('Expected the app to require a second step')
+    expect(pending.methods).toEqual(['totp'])
+    expect(pending.sendEmailCode).toBeUndefined()
+    expect((await rpc('tools/list')).status).toBe(401)
+    expect(await pending.verify('totp', authenticatorCode(totpURI))).toEqual({ status: 'signed-in' })
+    expect((await check()).user).toEqual({ id: person.id, email, roles: ['editor'] })
+    const tools = await rpc('tools/list')
+    expect(tools.status).toBe(200)
+    const list = await tools.text()
+    expect(list).toContain('"name":"list_resources"')
+    expect(list).not.toContain('"name":"create_record"')
+    expect(await (await rpc('tools/call', 'list_resources')).text()).toContain('"text":"[]"')
+    expect(await (await rpc('tools/call', 'change')).text()).toContain('This change needs approval. A device signed in through a provider cannot request it')
+    await signOut(signedIn)
+    expect((await rpc('tools/list')).status).toBe(401)
+    expect((await login()).status).toBe(403)
+  })
+
+  it('requires setup and then a new sign-in with the emailed code on this device', async () => {
+    const relay = await startFakeRelay()
+    onTestFinished(() => relay.close())
+    vi.stubEnv('PROTOBASE_SMTP_URL', relay.smtpUrl)
+    vi.stubEnv('PROTOBASE_MAIL_FROM', 'noreply@app.example.com')
+    const { owner, atApp, connect, check } = await pair({ mailer: undefined, signInPolicy: { twoFactor: 'required' } })
+    expect(await connect()).toEqual({ status: 'setup', url: audience + '/-/sign-in' })
+    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'sign-in-setup-required' })
+    expect((await atApp('/two-factor/enable', { password, method: 'otp' }, owner)).status).toBe(200)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    const pending = await connect()
+    if (pending.status !== 'second-step') throw new Error('Expected the app to require a second step')
+    expect(pending.methods).toEqual(['otp'])
+    await pending.sendEmailCode!()
+    const message = await relay.next()
+    expect(message.to).toEqual([email])
+    const code = /^\d{6}$/m.exec(bodyOf(message.raw))![0]
+    const wrong = (code[0] === '0' ? '1' : '0') + code.slice(1)
+    await expect(pending.verify('otp', wrong)).rejects.toThrow('code is incorrect')
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await pending.verify('otp', code)).toEqual({ status: 'signed-in' })
+    expect((await check()).user.roles).toEqual(['editor'])
+  })
+
+  it('allows ordinary device sign-in without granting MCP by default', async () => {
+    const { connect, check } = await pair({ signInProviders: [{ issuer, provider, devices: true, tokenSignIn: true }] })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('honors a passkey requirement and only issues for the authorized session and origin', async () => {
+    const { connect, check, issue } = await pair({ signInPolicy: { passkey: 'required' } })
+    await expect(issue('access', { audience: 'https://unknown.example.com' })).rejects.toThrow('allowed app origin')
+    await expect(issue('sign-in', { userId: 'other' })).rejects.toMatchObject({ statusCode: 401 })
+    await expect(connect()).rejects.toThrow('does not allow sign-in through the provider')
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('separates ID and access tokens, origins, connections, permissions and local standing', async () => {
+    const { issue, token, login, check, authenticate, receiver, person } = await pair()
+    const proof = await issue('sign-in')
+    await expect(check(token)).rejects.toMatchObject({ status: 401 })
+    expect((await login(token)).status).toBe(401)
+    expect((await login(proof)).status).toBe(200)
+    expect((await login(proof)).status).toBe(401)
+    await expect(check(proof)).rejects.toMatchObject({ status: 401 })
+    await expect(check(await issue('access', { audience: other }))).rejects.toMatchObject({ status: 401 })
+    await expect(check(await issue('access', { connectionId: 'connection-2' }))).rejects.toMatchObject({ status: 401 })
+    await expect(authenticate(new Request(audience, { headers: headers(token) }))).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
+    expect((await check()).user).toEqual({ id: person.id, email, roles: ['editor'] })
+    await setUserRole(receiver, { email, role: 'reader' })
+    expect((await check()).user.roles).toEqual(['reader'])
+    await setUserBanned(receiver, { email, banned: true })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('checks the provider session and the local verified address even for a linked account', async () => {
+    const { atId, local, person, login, issue, check } = await pair()
+    expect((await login()).status).toBe(200)
+    const cookie = cookieOf(await atId('/sign-in/email', { email, password }))
+    const { session } = await (await atId('/get-session', undefined, cookie)).json() as { session: { id: string } }
+    await expect(check(await issue('access', { sessionId: session.id }))).rejects.toMatchObject({ status: 401 })
+    expect((await check()).user.id).toBe(person.id)
+    await sql`update "user" set email_verified = false where id = ${person.id}`.execute(local.db)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    await sql`update "user" set email_verified = true, email = 'changed@example.com' where id = ${person.id}`.execute(local.db)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('extends only after the refresh age and cannot recreate a session signed out after the check', async () => {
+    const { login, age, deadline, check, checked, signOut, receiver, local, authenticate, token } = await pair()
+    expect((await login()).status).toBe(200)
+    const original = await deadline()
+    await check()
+    expect(await deadline()).toEqual(original)
+    await age()
+    const { expiresIn } = (await receiver.$context).sessionConfig
+    const aged = await deadline()
+    await expect(authenticate(new Request(audience, { headers: headers(token) }))).rejects.toMatchObject({ status: 403 })
+    expect(await deadline()).toEqual(aged)
+    await check()
+    const extended = await deadline()
+    expect(extended!.getTime()).toBeGreaterThan(aged!.getTime())
+    const { rows } = await sql`select extract(epoch from expires_at - updated_at)::int as lifetime from session s join device_session d on d.session_id = s.id`.execute(local.db)
+    expect(rows).toEqual([{ lifetime: expiresIn }])
+    await check()
+    expect(await deadline()).toEqual(extended)
+    await age()
+    const admitted = await checked()
+    await signOut()
+    await admitted.extend()
+    expect(await deadline()).toBeUndefined()
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('never extends an expired session even if it passed the check just before expiry', async () => {
+    const { login, local, checked, deadline, check } = await pair()
+    expect((await login()).status).toBe(200)
+    const admitted = await checked()
+    await local.exec("update session set expires_at = clock_timestamp() - interval '1 second' where id in (select session_id from device_session)")
+    const expired = await deadline()
+    await admitted.extend()
+    expect(await deadline()).toEqual(expired)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('stays in its own organization and loses the rights removed there', async () => {
+    const { receiver, login, check, root } = await pair({ organizations: {} })
+    const { organization } = await createOrganization(receiver, { slug: 'one', name: 'One', owner: root })
+    const member = { organization: organization.id, email }
+    await addMember(receiver, { ...member, appRoles: ['editor'] })
+    expect((await login()).status).toBe(200)
+    expect(await check()).toMatchObject({ organization: { id: organization.id, role: 'member' }, user: { roles: ['editor'] } })
+    await setMemberRoles(receiver, { ...member, appRoles: ['reader'] })
+    expect((await check()).user.roles).toEqual(['reader'])
+    await removeMember(receiver, member)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('stops issuing tokens on provider sign-out and ends existing access by back-channel logout', async () => {
+    const { auth, parent, login, check, issue, atId, ownerAtId } = await pair()
+    const errors: unknown[] = []
+    const runtime = await startJobs({ db: parent.db, jobs: auth.backchannelLogoutJobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
+    try {
+      expect((await login()).status).toBe(200)
+      expect((await check()).user.roles).toEqual(['editor'])
+      expect((await atId('/sign-out', {}, ownerAtId)).status).toBe(200)
+      await expect(issue('access')).rejects.toMatchObject({ statusCode: 401 })
+      expect((await runtime.drain(10)).drained).toBe(true)
+      expect(errors).toEqual([])
+      await expect(check()).rejects.toMatchObject({ status: 401 })
+    } finally {
+      await runtime.stop()
+    }
+  })
+})

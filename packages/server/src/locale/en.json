@@ -82,6 +82,7 @@
     "movedBody": "Another tab or device changed this conversation first, so this message was not kept. Send it again."
   },
   "mcp/approval": {
+    "deviceApproval": "This change needs approval. A device signed in through a provider cannot request it, so nothing was written.",
     "cannotAsk": "This client cannot ask you to approve a change, so nothing was written; use a client that supports MCP elicitation.",
     "approve": "Approve"
   },

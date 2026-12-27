@@ -7,13 +7,21 @@ import { openIdScopes } from './openid-provider/openid-provider-options'
 const text = messages('better-auth')
 type AccessScope = 'api' | 'mcp'
 
+export const deviceTokenSeconds = 180
+
 const invalid = () => unauthorized('The access token is invalid')
 
 // Read only verified claims. The provider also puts a sid on grants, but that session never owns the grant.
-export const signedStanding = (payload: JWTPayload, typ: string | undefined, app: string | string[]) => {
+export const signedStanding = (payload: JWTPayload, typ: string | undefined, app: string | string[], device?: { issuer: string; clientId: string }) => {
   const { standing, aud, sub, sid, client_id: client } = payload
   if (typeof aud !== 'string' || typeof sub !== 'string' || !sub || typeof payload.exp !== 'number' || typeof payload.iat !== 'number') throw invalid()
   if (typ !== undefined && typeof typ !== 'string') throw invalid()
+  if (device) {
+    if (standing !== 'device' || payload.iss !== device.issuer || aud !== device.clientId || typ?.toLowerCase() !== 'at+jwt') throw invalid()
+    if (typeof sid !== 'string' || !sid || typeof payload.email !== 'string' || !payload.email || client !== undefined || payload.scope !== 'mcp') throw invalid()
+    if (payload.exp <= payload.iat || payload.exp - payload.iat > deviceTokenSeconds || payload.iat > Date.now() / 1000) throw invalid()
+    return standing
+  }
   if (standing === 'grant') {
     if (typ?.toLowerCase() !== 'at+jwt' || typeof client !== 'string' || !client) throw invalid()
     return standing
