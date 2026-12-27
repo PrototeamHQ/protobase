@@ -139,10 +139,8 @@ describe('auth session sign-in', () => {
   })
 
   it('reads the setup status, with passwords only from a server that does not list sign-in methods', async () => {
-    const read = vi.fn(async () => json({ needsAdmin: true }))
-    const open = createAuthSession({ origin: 'http://localhost', fetch: read as unknown as typeof fetch })
+    const open = createAuthSession({ origin: 'http://localhost', fetch: (async () => json({ needsAdmin: true })) as typeof fetch })
     expect(await open.status()).toEqual({ needsAdmin: true, signInMethods: ['password'], passwordReset: false, socialProviders: [], samlProviders: [] })
-    expect(read).toHaveBeenCalledWith('http://localhost/api/auth/status', expect.objectContaining({ cache: 'no-store' }))
     const hosted = createAuthSession({ origin: 'http://localhost', fetch: (async () => json({ needsAdmin: true, firstAdminUrl: 'https://console.example.com/apps/1' })) as typeof fetch })
     expect(await hosted.status()).toMatchObject({ needsAdmin: true, firstAdminUrl: 'https://console.example.com/apps/1' })
     const added = createAuthSession({ origin: 'http://localhost', fetch: (async () => json({ needsAdmin: false, firstAdminUrl: 'https://console.example.com/apps/1' })) as typeof fetch })

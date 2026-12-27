@@ -28,7 +28,7 @@ export type Client = {
 
 type Permissions = { scopes: string[]; grantTypes: string[]; resources: string[]; resourceScopes?: Map<string, string> }
 export type ClientPolicy = Permissions & { clientId: string; identity: boolean }
-export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resources'>; api?: OAuthApiResource }
+export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resources' | 'connectPageSection'>; api?: OAuthApiResource }
 
 export const identityPermissions = (exchange = false): Permissions => ({
   scopes: exchange ? [...openIdScopes, 'offline_access'] : openIdScopes,
@@ -90,7 +90,7 @@ export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
     const grantTypes = !identity && scopes.includes('offline_access') ? ceiling.grantTypes : grants
     return { ...ceiling, clientId, identity, scopes, grantTypes }
   }
-  return { resolve, declared, audiences, external, combined, reserved }
+  return { resolve, declared, audiences, external, combined, reserved, connectPageSection: mcp?.connectPageSection }
 }
 
 export type ClientPolicies = ReturnType<typeof clientPolicies>

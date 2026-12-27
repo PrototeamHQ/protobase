@@ -1,4 +1,5 @@
 import { getOAuthProviderState } from '@better-auth/oauth-provider'
+import { connectParams } from '@protobase/schema'
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { tokenRequestClientId } from '../openid-provider/operator-clients'
@@ -12,7 +13,7 @@ const single = (params: URLSearchParams) => {
 }
 
 /** Runs after the provider has verified any signed query, including on continue and consent. */
-export const requestPolicy = ({ external, resolve, combined }: ClientPolicies) =>
+export const requestPolicy = ({ external, resolve, combined, connectPageSection }: ClientPolicies) =>
   ({
     id: 'protobase-oauth-request-policy',
     hooks: {
@@ -64,6 +65,7 @@ export const requestPolicy = ({ external, resolve, combined }: ClientPolicies) =
             const client = await ctx.context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: params.client_id }] })
             const policy = client && resolve(client)
             if (!policy || policy.identity || !allowsGrant(policy, 'authorization_code', params.scope?.split(' ') ?? [], [params.resource])) throw invalidRequest()
+            if (combined && params[connectParams.section] !== connectPageSection) throw invalidRequest()
             if (client && (combined || client.clientDiscoveryId === documentSource) && params.client_binding !== clientBinding(client, combined)) {
               // Revalidate the original redirect and show the current request before accepting any consent.
               const query = new URLSearchParams(params)

@@ -88,7 +88,7 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
      * URL is not a Protobase server. A server from before sign-in methods were listed offers passwords only.
      */
     status: async (): Promise<SetupStatus> => {
-      const response = await doFetch(`${origin}${basePath}/status`, { cache: 'no-store' })
+      const response = await doFetch(`${origin}${basePath}/status`)
       if (response.status === 404) throw new AuthError('This server has no sign-in. Is the API URL right?', 404)
       if (!response.ok) throw new AuthError('Could not read the sign-in status', response.status)
       const body = (await response.json()) as Partial<SetupStatus> & { platformProviders?: PlatformSignIn[] }
@@ -110,7 +110,7 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
         ...(body.passkeyDomains && { passkeyDomains: body.passkeyDomains }),
         ...(body.organizations && { organizations: body.organizations }),
         ...(body.anonymous && { anonymous: true }),
-        ...(body.mcp && { mcp: body.mcp }),
+        ...(body.mcp && { mcp: { url: body.mcp.url } }),
         ...(body.personalAccessTokens && { personalAccessTokens: true }),
         ...(body.personalMail && body.personalMail.length > 0 && { personalMail: body.personalMail }),
         ...(isLocale(body.locale) && { locale: body.locale }),

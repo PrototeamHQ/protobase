@@ -340,9 +340,13 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     const cookie = await app.signIn('ana@example.com')
     const client = await app.register()
     const screen = async () => {
-      const { location, verifier } = await app.authorize(cookie, client)
+      const { location, verifier } = await app.authorize(cookie, client, { connect_page_section: 'other' })
       const { url } = await (await app.resume(cookie, app.queryOf(location))).json() as { url: string }
-      return { signed: app.queryOf(url), verifier }
+      const signed = app.queryOf(url)
+      const params = new URLSearchParams(signed)
+      expect(params.getAll('connect_page_section')).toEqual(['choices'])
+      expect(params.getAll('ba_param')).toContain('connect_page_section')
+      return { signed, verifier }
     }
     const screens = [await screen(), await screen()]
     const answers = await Promise.all(screens.map(({ signed }) => app.answer(cookie, signed)))

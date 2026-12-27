@@ -11,7 +11,7 @@ it('keeps the approved connection id separate from the redirect', async () => {
   expect(await answering({ url: denial }).connect.answer(false, 'sig=x')).toStrictEqual({ url: denial })
 })
 
-it('passes the name of the connect page function through setup status', async () => {
-  const mcp = { url: 'https://app.example/api/mcp', connectPageSection: 'choices' }
-  expect((await answering({ mcp }).status()).mcp).toEqual(mcp)
+it('takes only the MCP address from setup status', async () => {
+  const url = 'https://app.example/api/mcp'
+  expect((await answering({ mcp: { url, connectPageSection: 'choices' } }).status()).mcp).toEqual({ url })
 })

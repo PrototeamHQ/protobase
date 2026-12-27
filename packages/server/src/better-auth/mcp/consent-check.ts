@@ -16,7 +16,7 @@ const disconnected = () => new APIError('BAD_REQUEST', { error: 'invalid_grant',
  * exist. Disconnecting a client deletes its consents, so a code issued just before, or a refresh token left over,
  * gets `invalid_grant`. It runs before the provider writes a new refresh token.
  */
-export const mcpConsentCheck = (account?: McpTokenClaimsOptions): OAuthProviderExtension => ({
+export const mcpConsentCheck = (account?: McpTokenClaimsOptions & { choices: boolean }): OAuthProviderExtension => ({
   claims: {
     accessToken: async ({ ctx, client, user, referenceId, resources, scopes, sessionId, grantType }) => {
       // The provider also collects claims when validating an opaque OpenID exchange subject.
@@ -24,7 +24,7 @@ export const mcpConsentCheck = (account?: McpTokenClaimsOptions): OAuthProviderE
       if (!user || !referenceId) throw disconnected()
       if (account) {
         if (!sessionId || resources?.length !== 1) throw disconnected()
-        const connection = { clientId: client.clientId, userId: user.id, sessionId, resource: resources[0]!, scopes, binding: clientBinding(client, true) }
+        const connection = { clientId: client.clientId, userId: user.id, sessionId, resource: resources[0]!, scopes, binding: clientBinding(client, true), choices: account.choices }
         const id = await liveConnection(ctx.context, connection, 'referenceId', referenceId)
         if (!id) throw disconnected()
         const { email, ...access } = await mcpTokenClaims(ctx.context, account, user, referenceId)

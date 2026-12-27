@@ -24,8 +24,6 @@ export type CachedSession = 'unchecked' | 'ended' | 'settled'
 export type AuthApi = {
   state: AuthState
   cachedSession: CachedSession
-  /** Whether the server has supplied the current setup status, even when the start cache has one. */
-  statusRead: 'pending' | 'ready' | 'failed'
   session: AuthSession
   /** The ways to sign in the server's policy leaves on. */
   signInMethods: SignInMethod[]
@@ -38,7 +36,7 @@ export type AuthApi = {
   /** People may delete their own account, so the account page offers "Delete account". */
   accountDeletion: boolean
   /** When MCP clients can connect to the app: its endpoint's `url`, which the account page shows with the clients the person allowed. */
-  mcp?: SetupStatus['mcp']
+  mcp?: { url: string }
   /** People may make personal access tokens for their scripts, which the account page lists. */
   personalAccessTokens: boolean
   /** Anyone can make their own account, so the sign-in page and sign-in prompts offer "Create an account". */
@@ -165,7 +163,6 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const [state, setState] = useState<AuthState>(() => (cached ? { kind: 'signed-in', user: cached.user } : { kind: 'loading' }))
   const [cachedSession, setCachedSession] = useState<CachedSession>(cached ? 'unchecked' : 'settled')
   const endCachedSession = useCallback(() => setCachedSession((current) => (current === 'unchecked' ? 'ended' : current)), [])
-  const [statusRead, setStatusRead] = useState<AuthApi['statusRead']>('pending')
   const [status, setStatus] = useState<SetupStatus | undefined>(cached?.status)
   const signInMethods = status?.signInMethods ?? defaultSignInMethods
   const signInFirst = status?.signInFirst ?? 'password'
@@ -264,10 +261,8 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const recheck = useCallback(() => {
     const asked = generation.current
     setState((current) => (current.kind === 'signed-in' ? current : { kind: 'loading' }))
-    setStatusRead('pending')
     void session.status().then(async (status) => {
       setStatus(status)
-      setStatusRead('ready')
       if (generation.current !== asked) return
       if (status.needsAdmin) return setState({ kind: 'needs-admin', ...(status.firstAdminUrl && { firstAdminUrl: status.firstAdminUrl }) })
       const user = await session.session()
@@ -278,8 +273,6 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       endCachedSession()
       setState(methods ? { kind: 'two-factor', methods } : { kind: status.anonymous ? 'visitor' : 'signed-out' })
     }).catch((error: unknown) => {
-      // A failure checking the person after the status arrived leaves that status current.
-      setStatusRead((current) => current === 'pending' ? 'failed' : current)
       if (generation.current !== asked) return
       setCachedSession('settled')
       setState((current) => (current.kind === 'signed-in' ? current : { kind: 'error', ...(error instanceof Error && { message: error.message }) }))
@@ -300,7 +293,6 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
     () => ({
       state,
       cachedSession,
-      statusRead,
       session,
       signInMethods,
       signInFirst,
@@ -386,7 +378,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       },
       push,
     }),
-    [push, state, cachedSession, statusRead, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
+    [push, state, cachedSession, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
   )
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>
 }

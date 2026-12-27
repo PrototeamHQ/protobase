@@ -130,7 +130,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     let extend: (() => Promise<void>) | undefined
     if (policies.combined) {
       if (typeof payload.sid !== 'string' || typeof payload.consent_id !== 'string') throw unauthorized('The token needs a live connection')
-      const connection = { clientId, userId: payload.sub!, sessionId: payload.sid, binding: clientBinding(client, true), resource: payload.aud, scopes: session.client.scopes }
+      const connection = { clientId, userId: payload.sub!, sessionId: payload.sid, binding: clientBinding(client, true), resource: payload.aud, scopes: session.client.scopes, choices: Boolean(policies.connectPageSection) }
       if (!await liveConnection(context, connection, 'id', payload.consent_id)) throw unauthorized('The connection ended')
       session.client.consentId = payload.consent_id
       extend = () => extendConnection(context, connection.sessionId, connection.userId)

@@ -5,7 +5,6 @@ import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 import { AuthProvider } from '../auth/auth-provider'
 import { StartCacheProvider, type StartCache } from '../data/start-cache/start-cache'
-import { allowDelayMs } from './interaction-guard'
 import { ClientProvider } from '../data/api-provider'
 import { Router } from '../app/router'
 import { ConnectPage, type ConnectPageProps } from './connect-page'
@@ -24,7 +23,6 @@ type Args = {
   assign: (url: string) => void
   isFramed?: () => boolean
   resumed?: string
-  section?: string
   status?: AuthSession['status']
   invoke?: (name: string, options: InvokeOptions) => Promise<unknown>
   answer?: AuthSession['connect']['answer']
@@ -46,12 +44,11 @@ const sessionFor = ({ client, redirectUri, refusal, resumed }: Pick<Args, 'clien
   }
 }
 
-const ConnectStory = ({ client, redirectUri, refusal, assign, isFramed, resumed, section, status, invoke, answer }: Args) => {
+const ConnectStory = ({ client, redirectUri, refusal, assign, isFramed, resumed, status, invoke, answer }: Args) => {
   const query = signed(client.client_id, redirectUri)
   const base = sessionFor({ client, redirectUri, refusal, resumed })
   const session = {
     ...base,
-    ...(section && { status: async () => ({ ...await base.status(), mcp: { url: 'https://app.example/mcp', connectPageSection: section } }) }),
     ...(status && { status }),
     ...(answer && { connect: { ...base.connect, answer } }),
   }
@@ -210,7 +207,7 @@ export const AddressNotVerified: StoryObj<Args> = {
 // Inside another site's frame the page asks nothing of the server and offers no Allow.
 export const Framed: StoryObj<Args> = {
   tags: ['play'],
-  args: { client: exampleEditor, redirectUri: 'http://127.0.0.1:33418/callback', assign: fn(), isFramed: () => true, section: 'notebooks', invoke: fn() },
+  args: { client: exampleEditor, redirectUri: 'http://127.0.0.1:33418/callback', assign: fn(), isFramed: () => true, resumed: `/-/connect?${signed(exampleEditor.client_id, 'http://127.0.0.1:33418/callback')}&connection_session=true&connect_page_section=notebooks`, invoke: fn() },
   render: (args) => <ConnectStory {...args} />,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
@@ -223,11 +220,11 @@ export const Framed: StoryObj<Args> = {
 
 // A client allowed before is sent its code at once. Its redirect may have this page's path and a query of its choosing,
 // on its own host: the page goes there, and never shows that query as a request.
-const lookalike = `http://127.0.0.1:4000/-/connect?${signed('https://assistant.example/oauth/client.json', 'https://assistant.example/cb')}&code=c0de`
+const lookalike = `http://127.0.0.1:4000/-/connect?${signed('https://assistant.example/oauth/client.json', 'https://assistant.example/cb')}&connection_session=true&connect_page_section=notebooks&code=c0de`
 
 export const AllowedBeforeWithALookalikeRedirect: StoryObj<Args> = {
   tags: ['play'],
-  args: { client: { client_id: 'https://assistant.example/oauth/client.json', client_name: 'Example Assistant' }, redirectUri: 'http://127.0.0.1:4000/-/connect', resumed: lookalike, assign: fn(), section: 'notebooks', invoke: fn() },
+  args: { client: { client_id: 'https://assistant.example/oauth/client.json', client_name: 'Example Assistant' }, redirectUri: 'http://127.0.0.1:4000/-/connect', resumed: lookalike, assign: fn(), invoke: fn() },
   render: (args) => <ConnectStory {...args} />,
   play: async ({ canvasElement, args }) => {
     await waitFor(() => expect(args.assign).toHaveBeenCalledWith(lookalike))
@@ -290,9 +287,10 @@ const choices = {
 }
 const callback = 'https://editor.example/cb'
 const approved = { url: `${callback}?code=ok`, consentId: 'approved' }
-const verified = `${signed(exampleEditor.client_id, callback)}&resource=https://app.example/mcp&connection_session=true`
+const connection = `${signed(exampleEditor.client_id, callback)}&resource=https://app.example/mcp&connection_session=true`
+const verified = `${connection}&connect_page_section=notebooks`
 const withSection = (): Args => ({
-  client: exampleEditor, redirectUri: callback, resumed: `/-/connect?${verified}`, section: 'notebooks', assign: fn(),
+  client: exampleEditor, redirectUri: callback, resumed: `/-/connect?${verified}`, assign: fn(),
   answer: fn(async (accept) => accept ? approved : { url: `${callback}?error=access_denied` }),
   invoke: fn(async (_, { method }) => method === 'GET' ? choices : null),
 })
@@ -313,40 +311,54 @@ const cache: StartCache = {
   session: () => ({ user, status: oldStatus }), queries: () => undefined,
   saveSession: async () => {}, saveQueries: async () => {}, clear: async () => {},
 }
-let finishStatus: () => void
-
-export const CachedStatusBeforeSectionWasAdded: StoryObj<Args> = {
+export const SignedChoicesWithCachedStatus: StoryObj<Args> = {
   tags: ['play'],
-  args: {
-    ...withSection(),
-    status: () => new Promise((resolve) => { finishStatus = () => resolve({ ...oldStatus, mcp: { url: 'https://app.example/mcp', connectPageSection: 'notebooks' } }) }),
-  },
+  args: { ...withSection(), status: () => new Promise(() => {}) },
   render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const allow = await canvas.findByRole('button', { name: 'Allow' })
-    // The delay alone must not enable Allow while the page has only the cached status.
-    await new Promise((resolve) => setTimeout(resolve, allowDelayMs + 50))
-    expect(allow).toBeDisabled()
-    expect(args.invoke).not.toHaveBeenCalled()
-    finishStatus()
     expect(await canvas.findByText(choices.title)).toBeVisible()
+    expect(args.invoke).toHaveBeenCalledWith('notebooks', readChoices)
     await userEvent.click(await allowAfterFocus(canvasElement))
     await waitFor(() => expect(args.invoke).toHaveBeenNthCalledWith(2, 'notebooks', saveChoices([])))
   },
 }
 
-export const CannotRefreshCachedStatus: StoryObj<Args> = {
+export const AllowWithoutStatusRefresh: StoryObj<Args> = {
   tags: ['play'],
-  args: { ...withSection(), status: async () => { throw new Error('Offline') } },
+  args: { ...withSection(), resumed: `/-/connect?${connection}`, status: async () => { throw new Error('Offline') } },
+  render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(await allowAfterFocus(canvasElement))
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(approved.url))
+    expect(args.answer).toHaveBeenCalledWith(true, connection)
+    expect(args.invoke).not.toHaveBeenCalled()
+  },
+}
+
+let finishStatus: () => void
+let finishDeny: () => void
+
+export const DenyDuringStatusRefresh: StoryObj<Args> = {
+  tags: ['play'],
+  args: {
+    ...withSection(),
+    status: () => new Promise((resolve) => { finishStatus = () => resolve(oldStatus) }),
+    answer: fn(() => new Promise<{ url: string }>((resolve) => { finishDeny = () => resolve({ url: `${callback}?error=access_denied` }) })),
+  },
   render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByRole('alert')).toHaveTextContent('Could not load your choices')
-    expect(canvas.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    await canvas.findByText(choices.title)
     await userEvent.click(canvas.getByRole('button', { name: 'Deny' }))
+    finishStatus()
+    await userEvent.click(canvas.getByRole('button', { name: 'Deny' }))
+    expect(canvas.getByRole('button', { name: 'Deny' })).toBeDisabled()
+    expect(args.answer).toHaveBeenCalledTimes(1)
+    expect(args.answer).toHaveBeenCalledWith(false, verified)
+    finishDeny()
     await waitFor(() => expect(args.assign).toHaveBeenCalledWith(`${callback}?error=access_denied`))
-    expect(args.invoke).not.toHaveBeenCalled()
+    expect(args.invoke).toHaveBeenCalledTimes(1)
   },
 }
 

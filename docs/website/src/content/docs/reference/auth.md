@@ -1137,7 +1137,7 @@ The session expires with the authorization code unless the client redeems it. Af
 
 ### Choices on the connect page
 
-When [serving MCP and OpenID together](#serving-mcp-and-openid-together), you can ask people what to share with each MCP connection. Set `auth.mcp.connectPageSection` to the name of one [API function](/guides/api-functions/). The standard connect page calls it as the signed-in person. OpenID sign-in skips the section.
+When [serving MCP and OpenID together](#serving-mcp-and-openid-together), you can ask people what to share with each MCP connection. Set `auth.mcp.connectPageSection` to the name of one [API function](/guides/api-functions/). The standard connect page calls it as the signed-in person. OpenID sign-in skips the section. Turning the section on or off requires people to reconnect their MCP clients. Renaming the function preserves existing connections.
 
 For example, set `auth: { openIdProvider: true, mcp: { connectPageSection: 'notebooks' } }`. After the server verifies the MCP request, the page makes an uncached **GET** to `functions/notebooks.ts`. Return a JSON title and options with unique string values, labels and optional descriptions.
 
