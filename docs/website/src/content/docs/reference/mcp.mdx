@@ -18,6 +18,20 @@ export default defineConfig({ auth: { mcp: true } })
 
 Every auth store has the OAuth tables, so turning it on needs no migration. The endpoint verifies its tokens with the app's own sign-in, so an app whose authenticator is its own, `auth/authenticate.ts`, does not start with MCP on. The endpoint is `https://<app>/api/mcp`, or the path `auth.mcp.path` names. How clients register, how people sign in and allow them, and how they disconnect them is in [OAuth for MCP clients](/reference/auth/#oauth-for-mcp-clients).
 
+The app now fails to start if `auth.mcp.path` equals `auth.mcp.connectPage` or lies below it. To keep the endpoint, change `auth.mcp.connectPage` and serve the connect page at the new path in the UI. Alternatively, set `auth.mcp.path` to a separate path such as `/api/mcp` and reconnect clients to the new endpoint.
+
+## Several addresses
+
+Use `auth.mcp.additionalUrls` to serve the same tools at more addresses alongside the app's own endpoint. Route each address and its discovery path to the server, preserving the host, port and path.
+
+```ts
+auth: { mcp: { additionalUrls: ['https://tools.example.com/mcp', 'https://tools.example.com/team/mcp'] } }
+```
+
+List each exact HTTPS URL once, without wildcards, credentials, queries or fragments. Omit the trailing slash except on a bare origin. Choose paths outside `/api`, `/.well-known`, `/health` and other paths reserved by Protobase on every host. On the app's `url` and `auth.origins`, keep the home page and the sign-in and connect routes free, including paths below `auth.mcp.connectPage`. Local and remote development serve MCP only at the app's own endpoint, so use each additional public URL directly.
+
+A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI tokens, personal access tokens and provider device tokens work at the original MCP endpoint only.
+
 ## Connecting a client
 
 Signed-in people find the endpoint's address in the app: "Account" in the user menu, then Connected apps (`/-/account/apps`), shows it with a button that copies it and an "Add to Claude" link that opens Claude's dialog for a custom connector with the app's name and the address filled in. The tab shows only when MCP is on, and only on an account page that keeps the [`ConnectedApps` block](/reference/auth/#account-page).
@@ -33,9 +47,23 @@ Give the client the endpoint's address. It finds the app's sign-in from there, o
 
   Some take the address on the command line instead, as a server with the HTTP transport, and sign in when you first use it.
 
+An OAuth client gets the `mcp` scope for the exact resource it requested. A browser token or a client token for the API gets `403` at MCP. An invalid or expired token gets `401`. See [token scopes](/reference/auth/#tokens-and-roles).
+
 ### Using a CLI token
 
-When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+
+### Signing in a device through a provider
+
+With `auth.mcp` on, add `mcp: true` to an entry of `auth.signInProviders` that uses [token sign-in](/reference/auth/#token-sign-in) with `devices: true` and the app origin as its client id. Device sign-in alone grants no MCP access. When adding device sign-in for the first time, record and apply the auth migrations.
+
+On the provider server, allow the origin in `auth.openIdProvider.audiences`. For an authorized connection, call `signInDevice(auth, { ...connection, provider })` from `@protobase/server`. Use the receiving app's provider id and read `userId`, `sessionId`, a stable `connectionId`, `audience` (the app origin) and optional `deviceName` from trusted server state. Apps requiring a passkey refuse provider sign-in.
+
+For `setup`, send the person to the returned app URL and start again. For `second-step`, store the result server-side for that connection for up to ten minutes. The framework seals the secret `challenge` with the provider's key. On the person's signed-in page, show the app and offered methods. With the same connection options including `provider`, call `sendDeviceCode(auth, options, challenge)` for email, then `verifyDeviceCode(auth, options, challenge, method, code)`. Keep the challenge and codes out of chat. Handle refusals by `DeviceSignInError.code`, including `INVALID_CODE`, `CHALLENGE_EXPIRED`, `DEVICE_SIGNED_OUT` and `SIGN_IN_METHOD_FORBIDDEN`.
+
+After `signed-in`, use `issueDeviceToken(auth, connection, 'access')` for a bearer token with only the `mcp` scope, valid for up to three minutes. The app follows the linked device through address changes and checks its local session, policy, ban, role and organization on each request. Successful calls refresh the session at the app's normal interval. When the session or its second-step confirmation expires, reconnect through the provider.
+
+Signing out at the provider stops new tokens for that session. The app ends the matching sessions when it receives [back-channel logout](/reference/auth/#back-channel-logout). If delivery is delayed or missed, an existing token can still work until it expires, including 30 seconds of clock tolerance. Signing out under Account → Devices permanently refuses that connection. <gap>Writes that require approval cannot run through a device because the provider cannot collect approvals.</gap>
 
 ## The app's icon
 
@@ -365,6 +393,7 @@ The endpoint serves each request on its own, without an MCP session: a `GET` or 
 - `readRecordTools()`, or `listResourcesTool()`, `describeResourceTool()`, `listRecordsTool()` and `getRecordTool()`: the read tools alone; `readOnlyQueryTool(db)` is `run_read_only_query`, and `readWriteQueryTool(db)` proposes one write statement that the user approves before it runs.
 - `commentTools({ commented }, writes)`, or `listCommentsTool({ commented })` and `addCommentTool({ commented, resources })`: the comment tools on the resources named in `commented`, which call the context's `comments`, and `add_comment` only when `writes` is not `false`.
 - `writeRecordTools({ resources })`, or `createRecordTool(...)`, `updateRecordTool(...)` and `deleteRecordTool(...)`: the single write tools alone, on the listed resources or, without `resources`, on any; `batchWriteTool({ resources })` is `batch_write` alone.
+- `getActionTool()` and `runActionTool()` return the [action tools](#actions). A host can read their names, descriptions, parameters and annotations without a database and relay them under its own names.
 - `mcpGate({ authenticate, resource, scope })`: the token check alone, answering 401 or 403 with a challenge that names the resource's metadata.
 - `mcpToolContext(...)`, with the records' comments as `comments`, `mcpRoutes(app, { path, handler })` and `sessionOf(authInfo)`: the tools' context as the app builds it, the routes with open CORS, and the session a request was admitted with.
 

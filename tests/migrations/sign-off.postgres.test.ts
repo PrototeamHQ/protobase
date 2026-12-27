@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import postgres from 'postgres'
+import { neededModules } from '@protobase/server'
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { writeContract } from '../../packages/cli/src/migration/sign-off/contract'
@@ -20,7 +21,7 @@ const organizationsOn = authOf({ organizations: { enabled: true } }, true)
 const organizationsOff = { ...authOf(), organizations: testOrganizations }
 
 // A project and a database with organizations on, a user, a member and a session in them, and an app role that uses the store.
-const project = async (on = organizationsOn) => {
+const project = async (on = organizationsOn, initialModules: MigrationRun['modules'] = {}) => {
   const database = await openPostgresDatabase('empty')
   const projectDir = await newProject()
   const dir = migrationsOf(projectDir)
@@ -28,11 +29,13 @@ const project = async (on = organizationsOn) => {
   const ids = counterIds()
   // The config the last `protobase migration` ran with, which `migrate` reads its names from.
   let auth: AuthTarget = on
+  let modules = initialModules
   const migration = (run: Partial<MigrationRun>) => {
     auth = run.auth ?? on
-    return recordMigration({ projectDir, dir, auth, modules: {}, protobaseVersion: '1.0.0', newId: ids, database: undefined, ...run })
+    modules = run.modules ?? initialModules
+    return recordMigration({ projectDir, dir, auth, modules, protobaseVersion: '1.0.0', newId: ids, database: undefined, ...run })
   }
-  const migrate = async () => applyMigrations(sql, dir, () => {}, { framework: { target: { snapshot: await readSnapshot(projectDir), auth, modules: {} }, protobaseVersion: '1.0.0' } })
+  const migrate = async () => applyMigrations(sql, dir, () => {}, { framework: { target: { snapshot: await readSnapshot(projectDir), auth, modules }, protobaseVersion: '1.0.0' } })
   const run = { projectDir, dir, protobaseVersion: '1.0.0', newId: ids }
   const idOf = async (file: string) => /^-- protobase:id (\S+)$/m.exec(await readFile(file, 'utf8'))![1]!
   // The id of the framework's steps a `protobase migration` recorded, which `migrate` records them under.
@@ -69,6 +72,84 @@ const keysInto = async (sql: postgres.Sql, schema: string) =>
   sql`select conname from pg_constraint join pg_class target on target.oid = confrelid join pg_class source on source.oid = conrelid where contype = 'f' and target.relnamespace = ${schema}::regnamespace and source.relnamespace <> ${schema}::regnamespace`
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleting a module turned off, on real Postgres', () => {
+  const providerStore = (openIdProvider: boolean, jobs: unknown[] = []) => {
+    const auth = authOf({
+      organizations: { enabled: true },
+      ...(openIdProvider ? { openIdProvider: true } : { mcp: true }),
+      tables: { session_audience: { name: 'origins', columns: { session_id: 'login', audience: 'site', subject: 'person' } } },
+    }, true)
+    const modules = neededModules({ models: [], views: [], jobs, signIn: true, authStore: auth.names, openIdProvider })
+    return { auth, modules }
+  }
+
+  it.each([true, false])('stops logout with MCP still on and retained audiences, then resumes it (jobs schema present: %s)', async (jobs) => {
+    const on = providerStore(true)
+    const off = providerStore(false, jobs ? [{}] : [])
+    const { sql, migration, migrate } = await project(on.auth, on.modules)
+    try {
+      await sql`insert into auth.session (id, expires_at, token, updated_at, user_id) values ('s2', now() + interval '1 day', 't2', now(), 'ana')`
+      await sql`insert into auth.origins (login, site, person, created_at) values ('s1', 'https://app.example.com', 'one', now()), ('s2', 'https://app.example.com', 'two', now())`
+      await migration(off)
+      await migrate()
+      if (!jobs) await sql`alter schema jobs rename to stored_jobs`
+      expect(await sql`delete from auth.session where id = 's1' returning id`).toEqual([{ id: 's1' }])
+      expect(await sql`select login from auth.origins`).toEqual([{ login: 's2' }])
+      if (!jobs) await sql`alter schema stored_jobs rename to jobs`
+      expect(await sql`select * from jobs.job`).toEqual([])
+
+      await migration({})
+      await migrate()
+      if (!jobs) {
+        await sql`alter schema jobs rename to stored_jobs`
+        await expect(sql`delete from auth.session where id = 's2'`).rejects.toThrow('jobs.queue')
+        await sql`alter schema stored_jobs rename to jobs`
+      }
+      expect(await sql`delete from auth.session where id = 's2' returning id`).toEqual([{ id: 's2' }])
+      expect(await sql`select data->>'sub' as subject from jobs.job where name = 'protobase.backchannel-logout'`).toEqual([{ subject: 'two' }])
+    } finally {
+      await sql.end()
+    }
+  })
+
+  it('keeps session deletion working while the provider is off and queues once after each revival', async () => {
+    const on = providerStore(true)
+    const { sql, migration, migrate, run, changeOf, appliedAgo } = await project(on.auth, on.modules)
+    const signOut = async (id: string) => {
+      await sql`insert into auth.session (id, expires_at, token, updated_at, user_id) values (${id}, now() + interval '1 day', ${id}, now(), 'ana')`
+      await sql`insert into auth.origins (login, site, person, created_at) values (${id}, 'https://app.example.com', ${id}, now())`
+      await sql`delete from auth.session where id = ${id}`
+    }
+    const subjects = async () => (await sql`select data->>'sub' as subject from jobs.job where name = 'protobase.backchannel-logout' order by 1`).map((row) => row.subject)
+    try {
+      await sql`insert into auth.origins (login, site, person, created_at) values ('s1', 'https://app.example.com', 'one', now())`
+      await migration({ auth: organizationsOn, modules: {}, off: 'keep' })
+      await migrate()
+      expect(await sql`delete from auth.session where id = 's1' returning id`).toEqual([{ id: 's1' }])
+      expect(await subjects()).toEqual([])
+      await migration({})
+      await migrate()
+      await signOut('kept')
+      expect(await subjects()).toEqual(['kept'])
+
+      await sql`insert into auth.session (id, expires_at, token, updated_at, user_id) values ('s1', now() + interval '1 day', 't1', now(), 'ana')`
+      const offId = changeOf(await migration({ auth: organizationsOn, modules: {}, off: 'archive' }))
+      await migrate()
+      await writeContract({ ...run, hours: 24 })
+      await appliedAgo(offId, 25)
+      await migrate()
+      expect(await schemaOf(sql, 'origins')).toEqual(['protobase_archive_1'])
+      expect(await sql`delete from auth.session where id = 's1' returning id`).toEqual([{ id: 's1' }])
+      expect(await subjects()).toEqual(['kept'])
+
+      await migration({})
+      await migrate()
+      await signOut('fresh')
+      expect(await subjects()).toEqual(['fresh', 'kept'])
+    } finally {
+      await sql.end()
+    }
+  })
+
   it('archives only once signed off, away from the app, and deletes only once nothing wrote it for the period', async () => {
     const { sql, migration, migrate, run, idOf, changeOf, appliedAgo, asApp, app } = await project()
     try {

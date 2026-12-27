@@ -51,13 +51,10 @@ export const idTokenSeconds = signInTokenSeconds
 /** How long an access token from this provider works, in seconds: what the client exchanges for ID tokens. */
 export const accessTokenSeconds = 15 * 60
 
-/**
- * The OpenID provider's options with their defaults. It cannot be on together with `mcp`, whose clients register
- * themselves: the one OAuth provider of an app would then hand an address to a client the operator never registered.
- */
+/** One issuer has one connect page for login and consent. */
 export const resolveOpenIdProvider = (options: true | OpenIdProviderOptions, mcp: ResolvedMcp | undefined): ResolvedOpenIdProvider => {
-  if (mcp) throw new Error('auth.openIdProvider cannot be on together with auth.mcp, whose clients register themselves; serve them from separate apps')
-  const { connectPage = connectRoute, audiences = [], subject = 'user', clients = [] } = options === true ? {} : options
+  const { connectPage = mcp?.connectPage ?? connectRoute, audiences = [], subject = 'user', clients = [] } = options === true ? {} : options
+  if (mcp && mcp.connectPage !== connectPage) throw new Error('auth.openIdProvider.connectPage and auth.mcp.connectPage must name the same page. Set just one or give both the same path.')
   if (!connectPage.startsWith('/')) throw new Error(`auth.openIdProvider.connectPage "${connectPage}" must be a path on the app's origin, such as ${connectRoute}`)
   if (!subjects.includes(subject)) throw new Error(`auth.openIdProvider.subject must be user, grant or address, not "${String(subject)}"`)
   const patterns = audiences.map(parseAudiencePattern)

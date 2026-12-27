@@ -54,8 +54,7 @@ export const mcp = {
       indexes: ['oauth_consent_client_id_idx', 'oauth_consent_user_id_idx'],
     },
     oauth_client_assertion: { model: 'oauthClientAssertion', scope: 'global', columns: fields('expires_at') },
-    // Written and read by `openid-provider/session-audiences.ts` alone: each origin the token exchange issued an ID token
-    // for in a session of the provider's, with the subject it named, which the session's back-channel logout reaches.
+    // The origins the token exchange records for the session deletion trigger, with the subjects their tokens named.
     session_audience: {
       scope: 'global',
       columns: { session_id: field('sessionId'), audience: field('audience'), subject: field('subject'), created_at: field('createdAt') },

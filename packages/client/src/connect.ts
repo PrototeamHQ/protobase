@@ -31,7 +31,10 @@ export const connectClient = (client: BetterAuthClient) => ({
     return { url: data.url }
   },
 
-  /** Allows the client (`accept`) or not: where to send the browser, the client with a code or with `access_denied`. */
+  /**
+   * Answers the permission request. Follow the returned URL to the client with a code or `access_denied`,
+   * or to a fresh permission screen if the client changed while the page was open.
+   */
   answer: async (accept: boolean, oauthQuery: string) => {
     const { data, error } = await client.$fetch<{ url: string }>('/oauth2/consent', { method: 'POST', body: { accept, oauth_query: oauthQuery } })
     if (error || !data?.url) throw connectError(error, 'Could not answer the request')

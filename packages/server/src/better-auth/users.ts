@@ -150,7 +150,10 @@ export const deleteUser = async (auth: AdminAuth, email: string) => {
   const { internalAdapter } = await auth.$context
   await auth.userDeletion.run(user.id)
   await internalAdapter.deleteUserSessions(user.id)
-  if (auth.mcp) await revokeMcpGrants((await auth.$context).adapter, user.id)
+  if (auth.mcp) {
+    const context = await auth.$context
+    await revokeMcpGrants(context.adapter, user.id, undefined, auth.openIdProvider ? context : undefined)
+  }
   await internalAdapter.deleteUser(user.id)
   await auth.userDeletion.run(user.id)
 }
@@ -179,5 +182,8 @@ export const setUserBanned = async (auth: AdminAuth, input: { email: string; ban
   await internalAdapter.updateUser(user.id, { banned: true, banReason: 'Disabled by an administrator', banExpires: null })
   await internalAdapter.deleteUserSessions(user.id)
   // Without MCP the OAuth plugin is not loaded, so its tables are not read.
-  if (auth.mcp) await revokeMcpGrants((await auth.$context).adapter, user.id)
+  if (auth.mcp) {
+    const context = await auth.$context
+    await revokeMcpGrants(context.adapter, user.id, undefined, auth.openIdProvider ? context : undefined)
+  }
 }

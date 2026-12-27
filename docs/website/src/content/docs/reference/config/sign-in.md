@@ -349,10 +349,10 @@ export default defineConfig(({ env }) => ({
 
 ## auth.mcp
 
-- **Type:** `true | { path?: string; connectPage?: string }`
+- **Type:** `true | { path?: string; additionalUrls?: string[]; connectPage?: string }`
 - **Default:** off
 
-Turns on the OAuth provider for MCP clients, and with it the MCP endpoint: a client registers itself, the person signs in and allows it on the connect page, and the client gets tokens for the MCP endpoint only. `path` is the endpoint's (default `/api/mcp`), `connectPage` the page's (default `/-/connect`). Needs an https `url`, or localhost, and the OAuth tables, which [`protobase migration`](/reference/cli/#migration) records and `protobase migrate` applies. The endpoint's tools are [`mcpEndpoint`](/reference/config/api/#mcpendpoint). See [MCP](/reference/mcp/#turning-it-on).
+Turns on the OAuth provider for MCP clients, and with it the MCP endpoint: a client registers itself, the person signs in and allows it on the connect page, and the client gets tokens for the MCP endpoint only. `path` is the endpoint's (default `/api/mcp`), `connectPage` the page's (default `/-/connect`). Needs an https `url`, or localhost, and the OAuth tables, which [`protobase migration`](/reference/cli/#migration) records and `protobase migrate` applies. Use [`additionalUrls`](/reference/mcp/#several-addresses) to serve the same tools at other HTTPS addresses. The endpoint's tools are [`mcpEndpoint`](/reference/config/api/#mcpendpoint). See [MCP](/reference/mcp/#turning-it-on).
 
 ```ts
 export default defineConfig({ auth: { mcp: true } })
@@ -363,7 +363,7 @@ export default defineConfig({ auth: { mcp: true } })
 - **Type:** `{ api?: boolean }`
 - **Default:** off
 
-What the OAuth provider of [`auth.mcp`](#authmcp) serves besides MCP. `api: true` lets clients get access tokens for the app's API, such as a phone or watch app that signs people in on the connect page, which the API takes as `Authorization: Bearer <token>`. Needs `auth.mcp`; the server refuses to start without it. See [OAuth tokens for the API](/reference/auth/#oauth-tokens-for-the-api).
+What the OAuth provider of [`auth.mcp`](#authmcp) serves besides MCP. `api: true` lets clients get access tokens for the app's API, such as a phone or watch app that signs people in on the connect page, with the `api` scope. A key-bound token needs a DPoP proof on every request. Needs `auth.mcp`; the server refuses to start without it. See [OAuth tokens for the API](/reference/auth/#oauth-tokens-for-the-api).
 
 ```ts
 export default defineConfig({ auth: { mcp: true, oauth: { api: true } } })
@@ -374,7 +374,7 @@ export default defineConfig({ auth: { mcp: true, oauth: { api: true } } })
 - **Type:** `true | { connectPage?: string; audiences?: string[]; subject?: 'user' | 'grant' | 'address'; clients?: { clientId: string; name: string; redirectUris: string[]; type: 'public'; exchange?: boolean }[] }`
 - **Default:** off
 
-Makes the app an OpenID provider for the clients its admins register at `/api/auth/openid-provider/clients` and those `clients` declares, such as other apps that sign people in with it: they get an ID token with the person's `sub`, `email` and `email_verified`, without asking the person to allow them, and nothing else can register. A client allowed to exchange gets ID tokens for the other clients, and for the origins `audiences` names as patterns such as `https://*.example.app`, without a browser. `connectPage` is the page people sign in on (default `/-/connect`). `subject: 'grant'` makes an ID token's `sub` the client's grant, new on each fresh sign-in and kept across its refresh tokens and exchanges, never the person's id, and `subject: 'address'` a hash of the person's verified address, the same for every client and sign-in ([Grant subjects](/reference/auth/#grant-subjects); default `user`). `clients` declares the app's own public clients, such as its phone app, under the ids written there, with the fields the admin API takes: they work from the first request on, with no admin registering them, and stop once removed ([Declared clients](/reference/auth/#declared-clients)). Not with [`auth.mcp`](#authmcp); the server refuses to start with both. See [OpenID provider for other apps](/reference/auth/#openid-provider-for-other-apps).
+Makes the app an OpenID provider for the clients its admins register at `/api/auth/openid-provider/clients` and those `clients` declares, such as other apps that sign people in with it: they get an ID token with the person's `sub`, `email` and `email_verified`, without asking the person to allow them, and self-registered clients cannot sign people in. A client allowed to exchange gets ID tokens for the other clients, and for the origins `audiences` names as patterns such as `https://*.example.app`, without a browser. `connectPage` is the page people sign in on (default `/-/connect`). `subject: 'grant'` makes an ID token's `sub` the client's grant, new on each fresh sign-in and kept across its refresh tokens and exchanges, never the person's id, and `subject: 'address'` a hash of the person's verified address, the same for every client and sign-in ([Grant subjects](/reference/auth/#grant-subjects); default `user`). `clients` declares the app's own public clients, such as its phone app, under the ids written there, with the fields the admin API takes: they work from the first request on, with no admin registering them, and stop once removed ([Declared clients](/reference/auth/#declared-clients)). You can [serve MCP and OpenID together](/reference/auth/#serving-mcp-and-openid-together) with `auth.oauth.api` off. See [OpenID provider for other apps](/reference/auth/#openid-provider-for-other-apps).
 
 ```ts
 export default defineConfig({ auth: { openIdProvider: true } })

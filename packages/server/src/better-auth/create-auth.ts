@@ -1,6 +1,6 @@
 import { APIError } from 'better-auth/api'
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
-import { admin, emailOTP, genericOAuth, jwt, signJWT, type JwtOptions } from 'better-auth/plugins'
+import { admin, emailOTP, genericOAuth, jwt, type JwtOptions } from 'better-auth/plugins'
 import { adminAc, userAc } from 'better-auth/plugins/admin/access'
 import { appNameOver, defaultAppName } from '../app-name'
 import { goTrueIssuer, goTrueKeyPair } from '../gotrue/keys'
@@ -47,9 +47,8 @@ import { lockedAccountsPlugin, readLockedAccounts } from './locked-accounts'
 import { selfDeletionCallbackPath, selfDeletionOptions, selfDeletionPath } from './self-deletion'
 import { userDeletion, type UserDeletion } from './user-deletion'
 import { revokeMcpGrants } from './mcp/revoke-grants'
-import type { mcpAuthPlugins } from './mcp/mcp-auth-plugins'
+import type { providerPlugins } from './oauth/provider-plugins'
 import { openIdUnusedPaths, resolveOpenIdProvider, type OpenIdProviderOptions, type ResolvedOpenIdProvider } from './openid-provider/openid-provider-options'
-import type { openIdProviderPlugins } from './openid-provider/openid-provider-plugins'
 import { resolveOAuthApi, type OAuthApiOptions, type OAuthApiResource } from './oauth-api'
 import { mcpScope, mcpUnusedPaths, resolveMcp, type McpAuthOptions, type ResolvedMcp } from './mcp/mcp-plugins'
 import { lastOrganizationField, sessionOrganizationHooks } from './organizations/session-organization'
@@ -90,6 +89,7 @@ import { defaultSignInPolicy, type SignInPolicy } from './sign-in-policy'
 import { assertNoEndpointKeyClashes } from './endpoint-key-clashes'
 import { idTokenSignInPlugin } from './id-token-sign-in'
 import { backchannelLogoutPlugin } from './backchannel-logout'
+import { signProviderToken } from './openid-provider/provider-tokens'
 import { logoutTokenType } from './logout-token'
 import { logoutDeliveryJob, type SignLogoutToken } from './openid-provider/logout-delivery'
 import type { samlPlugin } from './saml-plugin'
@@ -322,12 +322,12 @@ export type CreateAuthOptions = {
   /** What the OAuth provider of `mcp` serves besides MCP: `api` lets clients get tokens for the app's API (see `OAuthApiOptions`). Needs `mcp`. */
   oauth?: OAuthApiOptions
   /**
-   * Turns the app into an OpenID provider for the clients its admins register (`/api/auth/openid-provider/clients`),
+   * Turns the app into an OpenID provider for clients declared in the config or registered by admins,
    * such as other apps that let people sign in with it: a person signs in on the app's own pages and the client gets
-   * an ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Nothing registers
-   * itself, and any other client or redirect URI is refused. A client allowed to exchange gets ID tokens for the other
+   * an ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Only these
+   * clients can sign people in, at their exact registered redirects. A client allowed to exchange gets ID tokens for the other
    * clients from its own access token (RFC 8693), without a browser. `true` for the defaults, or the `connectPage`
-   * (default `/-/connect`). Not with `mcp`. Off by default.
+   * (default `/-/connect`). Can share the provider with `mcp`, but not `oauth.api`. Off by default.
    */
   openIdProvider?: true | OpenIdProviderOptions
   /**
@@ -477,15 +477,14 @@ type Resolved = {
 
 /**
  * The plugins only some apps use, which `loadAuthPlugins` imports when the options turn them on: the SSO plugin of
- * `sso.saml`, the OAuth provider of `mcp` and the OpenID provider of `openIdProvider`.
+ * `sso.saml` and the OAuth provider shared by `mcp` and `openIdProvider`.
  */
-export type AuthPlugins = { samlPlugin?: typeof samlPlugin; mcpAuthPlugins?: typeof mcpAuthPlugins; openIdProviderPlugins?: typeof openIdProviderPlugins }
+export type AuthPlugins = { samlPlugin?: typeof samlPlugin; providerPlugins?: typeof providerPlugins }
 
 /** The optional plugins `options` turns on, imported: an app without SAML, MCP or the OpenID provider loads none of them. */
 export const loadAuthPlugins = async (options: Pick<CreateAuthOptions, 'sso' | 'mcp' | 'openIdProvider'>): Promise<AuthPlugins> => ({
   ...((options.sso?.saml.length ?? 0) > 0 && { samlPlugin: (await import('./saml-plugin')).samlPlugin }),
-  ...(options.mcp && { mcpAuthPlugins: (await import('./mcp/mcp-auth-plugins')).mcpAuthPlugins }),
-  ...(options.openIdProvider && { openIdProviderPlugins: (await import('./openid-provider/openid-provider-plugins')).openIdProviderPlugins }),
+  ...((options.mcp || options.openIdProvider) && { providerPlugins: (await import('./oauth/provider-plugins')).providerPlugins }),
 })
 
 const loaded = <T>(plugin: T | undefined, option: string): T => {
@@ -569,7 +568,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given, tokenLifetimeSeconds)
         const wanted = [session.activeRole, user.lastRole]
         const claims = await tokenClaims(user, { wanted, organizationId: session.activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
-        return { ...claims, sid: session.id, ...revocation }
+        return { ...claims, standing: 'session', scope: 'api', sid: session.id, ...revocation }
       },
     },
     // Tokens come from `/token` only, which the sign-in policy holds back until required methods are set up.
@@ -602,7 +601,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         passwordResetOptions(mail, {
           onPasswordReset: async ({ user }, request) => {
             const auth = await context()
-            if (mcp) await revokeMcpGrants(auth.adapter, user.id)
+            if (mcp) await revokeMcpGrants(auth.adapter, user.id, undefined, openId ? auth : undefined)
             await mailPasswordChanged({ context: auth, headers: request?.headers }, mail, user.email)
           },
         })),
@@ -683,12 +682,11 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // On whenever personal mail is, as the `mail_senders` module is, even with no provider to link.
       ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
-      ...(mcp ? loaded(plugins.mcpAuthPlugins, 'mcp')({ mcp, ...(api && { api }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
-      ...(openId ? loaded(plugins.openIdProviderPlugins, 'openIdProvider')({ openId, mail: Boolean(mailer), defaultPolicy: signInPolicy, names: named }) : []),
+      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ mcp, api, openId, organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       // The store's names, on the context, where the store's own SQL reads them.
       storeNamesPlugin(names),
     ].map((plugin) => named.plugin(plugin)),
-    disabledPaths: [selfDeletionCallbackPath, ...(accountDeletion ? [] : [selfDeletionPath]), ...unusedEmailCodePaths, ...adminImpersonationPaths, ...providerTokenPaths, ...(organizations ? organizationPaths : []), ...(saml.length > 0 ? samlDisabledPaths : []), ...(mcp ? mcpUnusedPaths : []), ...(openId ? openIdUnusedPaths : [])],
+    disabledPaths: [selfDeletionCallbackPath, ...(accountDeletion ? [] : [selfDeletionPath]), ...unusedEmailCodePaths, ...adminImpersonationPaths, ...providerTokenPaths, ...(organizations ? organizationPaths : []), ...(saml.length > 0 ? samlDisabledPaths : []), ...(mcp ? mcpUnusedPaths : openId ? openIdUnusedPaths : [])],
     databaseHooks: {
       user: {
         create: {
@@ -815,7 +813,9 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const origins = resolveOrigins(options.baseURL, options.origins ?? platformOrigins())
   const passkeyDomain = resolvePasskeyDomain(options.passkeyDomain ?? platformPasskeyDomain(), [options.baseURL, ...origins])
   const organizations = options.organizations && resolveOrganizations(options.organizations, definitions)
-  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp)
+  if (options.openIdProvider && options.oauth?.api) throw new Error('auth.openIdProvider cannot be used with auth.oauth.api. Turn off auth.oauth.api to offer sign-in.')
+  const identityPage = options.openIdProvider && options.openIdProvider !== true ? options.openIdProvider.connectPage : undefined
+  const mcp = options.mcp && resolveMcp(options.baseURL, { connectPage: identityPage, ...(options.mcp !== true && options.mcp) }, origins)
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -823,11 +823,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   let instance: { $context: Promise<AuthContext> } | undefined
   const context = () => instance?.$context ?? Promise.reject(new Error('The auth instance is not made yet'))
   // Signs a logout token with the JWT plugin's keys, as it signs the ID tokens, outside any request.
-  const signLogoutToken: SignLogoutToken = async (claims) => {
-    const authContext = await context()
-    const { options: jwtOptions } = authContext.getPlugin('jwt') as unknown as { options: JwtOptions }
-    return signJWT({ context: authContext } as never, { options: jwtOptions, payload: claims, header: { typ: logoutTokenType } })
-  }
+  const signLogoutToken: SignLogoutToken = async (claims) => signProviderToken(await context(), claims, logoutTokenType)
   const mobile = mobileRequests()
   const deletion = userDeletion()
   const senderUse = mailSenderUseCheck()
@@ -925,6 +921,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     operator: operator?.name,
     /** The platform's sign-in providers: each one's id, name, whether people sign in through its pages, whether it takes token sign-in, whether it is off the account page, whether the sign-in page shows its button, and whether its accounts are devices. */
     platformSignIn: platformSignIn.map(({ provider, name, pages, tokenSignIn, hidden, button, devices }) => ({ provider, name, pages, tokens: tokenSignIn === true, hidden, button, devices })),
+    /** Only the device providers the app explicitly admits at MCP. */
+    mcpDevices: mcp ? platformSignIn.filter((entry) => entry.mcp === true).map(({ provider, issuer, clientId }) => ({ provider, issuer, clientId })) : [],
     /** The id and name of each SAML provider, for the sign-in page. */
     samlProviders: saml.map(({ id, name }) => ({ id, name })),
     /** The mail providers people link their own mailbox with (`personalMail`). */
@@ -949,11 +947,12 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope },
+    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint, ...(openId && { openId }) },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */
     openIdProvider: Boolean(openId),
+    deviceAudiences: openId?.audiences ?? [],
     /** Personal access tokens, when on: the prefix every token starts with. */
     personalAccessTokens,
     /**

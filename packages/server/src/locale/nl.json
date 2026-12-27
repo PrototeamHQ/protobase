@@ -82,11 +82,12 @@
     "movedBody": "Een ander tabblad of apparaat wijzigde dit gesprek eerst, dus dit bericht is niet bewaard. Stuur het opnieuw."
   },
   "mcp/approval": {
+    "deviceApproval": "Deze wijziging vereist goedkeuring. Een apparaat dat via een aanmeldprovider is aangemeld kan die niet vragen. Er is niets opgeslagen.",
     "cannotAsk": "Deze client kan je niet vragen een wijziging goed te keuren, dus er is niets opgeslagen; gebruik een client die MCP-elicitation ondersteunt.",
     "approve": "Goedkeuren"
   },
   "better-auth": {
-    "mcpTokenRequired": "Stuur een token van het commando protobase token of van een MCP-client."
+    "scopeRequired": "Dit toegangstoken heeft geen toestemming voor {scope}."
   },
   "better-auth/connections": {
     "CONNECTION_NOT_FOUND": "Je hebt geen gekoppeld account met deze id.",

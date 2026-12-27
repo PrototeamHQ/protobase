@@ -1,6 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { grantInput } from '../record-grants/module'
 import { queryInput } from '../assistant/query-runner/query-input'
+import { logoutJobsInput } from '../better-auth/openid-provider/session-logouts'
 import type { StoreNames } from '../better-auth/store/store-names'
 import { capturedBy, streamOnly } from '../changes/capture-sql'
 import { changesInput } from '../changes/changes-input'
@@ -32,6 +33,8 @@ export type ModuleApp = {
   /** The app's own jobs. */
   jobs: readonly unknown[]
   signIn: boolean
+  /** The OpenID provider queues back-channel logout even in an app without jobs of its own. */
+  openIdProvider?: boolean
   /** The auth store's names with sign-in on, whose users the notifications and statuses tables point at and whose sessions the relay's trigger is on. */
   authStore?: StoreNames
   mailFeedback?: boolean
@@ -74,14 +77,14 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   // refreshed by one.
   // A live table only the change stream serves takes no trigger, but the change capture's step logs its old rows whole.
   const changes = captured.some(capturedBy(captured)) || captured.some(streamOnly)
-  const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.webhooks || app.workflows || app.notifications || relayChannels)
+  const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.openIdProvider || app.webhooks || app.workflows || app.notifications || relayChannels)
   // The history table lives in the changes schema too.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
   // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks; its single-use
   // keys hold MCP approvals, which need sign-in, and the tokens of TCP bridges, which are functions.
   const limits = app.signIn || Boolean(app.calls || app.workflows || app.functions) || app.views.some((view) => (view.forms ?? []).length > 0)
   return {
-    ...(jobs && { jobs: noInput }),
+    ...(jobs && { jobs: app.openIdProvider ? logoutJobsInput(app.authStore) : noInput }),
     ...(app.models.some((model) => model.recordGrants) && { record_grants: grantInput(app.models, app.authStore) }),
     ...(app.mailFeedback && { mail_feedback: noInput }),
     ...(app.models.some(computedOn) && { computed: computedInput(app.models) }),

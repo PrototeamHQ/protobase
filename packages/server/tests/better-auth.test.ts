@@ -148,6 +148,8 @@ describe('issueToken', () => {
     expect(new Date(expiresAt).getTime() / 1000).toBe(claims.exp)
     const browser = claimsOf(await tokenFor('root@example.com'))
     expect(claims.sub).toBe(browser.sub)
+    expect(browser).toMatchObject({ standing: 'session', scope: 'api' })
+    expect(claims).toMatchObject({ standing: 'host', scope: 'api mcp' })
     expect((await api('/companies?page_size=1', token)).status).toBe(200)
   })
 

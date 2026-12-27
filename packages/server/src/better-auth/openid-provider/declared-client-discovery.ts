@@ -1,4 +1,4 @@
-import type { OAuthProviderExtension, SchemaClient, Scope } from '@better-auth/oauth-provider'
+import type { ClientDiscovery, SchemaClient, Scope } from '@better-auth/oauth-provider'
 import { declaredClientsSource, isDeclaredClient, type DeclaredClient } from './declared-clients'
 import { registrationBody } from './operator-clients'
 
@@ -6,7 +6,7 @@ type Stored = SchemaClient<Scope[]>
 
 /**
  * The provider's record of a declared client: what the operator API registers a public client with (`registrationBody`)
- * under the declared id, owned by `declaredClientsSource` instead of carrying the operator's mark.
+ * under the declared id, owned by `declaredClientsSource`.
  */
 export const declaredClientRecord = (client: DeclaredClient) => {
   const body = registrationBody(client)
@@ -35,27 +35,26 @@ export const recordChanged = (stored: object, record: object) =>
  * at it as at a registered client's. A stored record whose id the config no longer declares is no client: the
  * provider refuses it, with every token it holds; declaring the id again brings back the ones still live.
  */
-export const declaredClients = (clients: readonly DeclaredClient[]): OAuthProviderExtension => {
+export const declaredClients = (clients: readonly DeclaredClient[]): ClientDiscovery => {
   const byId = new Map(clients.map((client) => [client.clientId, client]))
   return {
-    clientDiscovery: {
-      id: declaredClientsSource,
-      matches: (clientId) => byId.has(clientId),
-      resolve: async (ctx, clientId, existing) => {
-        const record = declaredClientRecord(byId.get(clientId)!)
-        const { adapter } = ctx.context
-        if (existing) {
-          if (!recordChanged(existing, record)) return existing
-          return adapter.update<Stored>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }], update: { ...record, updatedAt: new Date() } })
-        }
-        const now = new Date()
-        return adapter.create<Record<string, unknown>, Stored>({ model: 'oauthClient', data: { ...record, createdAt: now, updatedAt: now } }).catch(async (error: unknown) => {
-          // A request at the same time wrote it first: its record will do.
-          const written = await adapter.findOne<Stored>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }] })
-          if (!isDeclaredClient(written)) throw error
-          return written
-        })
-      },
+    id: declaredClientsSource,
+    matches: (clientId) => byId.has(clientId),
+    resolve: async (ctx, clientId, existing) => {
+      const record = declaredClientRecord(byId.get(clientId)!)
+      const { adapter } = ctx.context
+      if (existing) {
+        if (!isDeclaredClient(existing) || existing.disabled) return null
+        if (!recordChanged(existing, record)) return existing
+        return adapter.update<Stored>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }, { field: 'clientDiscoveryId', value: declaredClientsSource }], update: { ...record, updatedAt: new Date() } })
+      }
+      const now = new Date()
+      return adapter.create<Record<string, unknown>, Stored>({ model: 'oauthClient', data: { ...record, createdAt: now, updatedAt: now } }).catch(async (error: unknown) => {
+        // A request at the same time wrote it first: its record will do.
+        const written = await adapter.findOne<Stored>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }] })
+        if (!written || !isDeclaredClient(written) || recordChanged(written, record)) throw error
+        return written
+      })
     },
   }
 }
