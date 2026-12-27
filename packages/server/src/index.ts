@@ -41,7 +41,7 @@ export { roleChoices, parseRoles, hasUsers, createUser, listUsers, usersPageSize
 export { recordUserConsent, type UserConsent } from './consent/record-user-consent'
 export { analyticsSettings, analyticsVariables, consentRecordsSettings, type AnalyticsOptions, type AnalyticsSettings, type ConsentProviderOptions, type ConsentRecordsOptions, type ConsentRecordsSettings } from './consent/consent-settings'
 export { signConsentToken, verifyConsentToken } from './consent/consent-token'
-export { signInDevice, sendDeviceCode, verifyDeviceCode, DeviceSignInError } from './better-auth/openid-provider/sign-in-device'
+export { signInDevice, sendDeviceCode, verifyDeviceCode, chooseDeviceRole, DeviceSignInError } from './better-auth/openid-provider/sign-in-device'
 export { issueDeviceToken, type DeviceTokenOptions } from './better-auth/openid-provider/device-tokens'
 export { issueToken, maxTokenTtlSeconds, type IssueTokenOptions } from './better-auth/tokens'
 export { passwordLength } from './better-auth/new-account-password'

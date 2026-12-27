@@ -1,6 +1,6 @@
 import { getOAuthProtectedResourceMetadataUrl, OAuthError, OAuthErrorCode, requireBearerAuth, type AuthInfo } from '@modelcontextprotocol/server'
 import { decodeJwt } from 'jose'
-import { HttpProblem } from '../problem'
+import { HttpProblem, problemType } from '../problem'
 import type { Authenticator, Session } from '../types'
 
 export type McpGateInput = {
@@ -34,7 +34,7 @@ export const mcpGate = ({ authenticate, resource, scope }: McpGateInput) => {
       verifyAccessToken: async (token: string): Promise<AuthInfo> => {
         const session = await Promise.resolve(authenticate(request)).catch((error: unknown) => {
           if (error instanceof HttpProblem && error.status === 401) throw new OAuthError(OAuthErrorCode.InvalidToken, error.detail)
-          if (error instanceof HttpProblem && error.status === 403) throw new OAuthError(OAuthErrorCode.InsufficientScope, error.detail)
+          if (error instanceof HttpProblem && error.status === 403) throw new OAuthError(OAuthErrorCode.InsufficientScope, error.detail, problemType(error.slug))
           unexpected = { error }
           throw error
         })
