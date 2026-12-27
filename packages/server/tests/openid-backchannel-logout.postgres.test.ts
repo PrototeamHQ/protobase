@@ -1,7 +1,9 @@
 import { createLocalJWKSet, type JSONWebKeySet } from 'jose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
-import { jobsSchemaSql } from '../src/jobs/jobs-module'
+import { storeNames } from '../src/better-auth/store/store-names'
+import { logoutJobsInput } from '../src/better-auth/openid-provider/session-logouts'
+import { modulesSql } from '../src/schema-modules/modules-sql'
 import { queueOptions } from '../src/jobs/options'
 import { verifyLogoutToken } from '../src/better-auth/logout-token'
 import { logoutDeliveryJobName, type LogoutDelivery } from '../src/better-auth/openid-provider/logout-delivery'
@@ -18,10 +20,10 @@ afterEach(() => {
 
 const signedInPhone = async () => {
   const database = await openPostgresDatabase('auth')
-  await database.exec(jobsSchemaSql())
   const pool = database.pool()
   const store = { dialect: database.dialect, query: async (text: string, params?: readonly unknown[]) => ({ rows: (await pool.query(text, params as unknown[])).rows }) }
   const app = await serveOpenId({ db: database.db, store }, { openIdProvider: { subject: 'address', audiences: ['https://*.example.app'] } })
+  await database.exec(modulesSql({ jobs: logoutJobsInput(storeNames(app.auth)) }))
   const phone = await app.registerPhone()
   const tokens = await app.codeFlow(phone, 'ana@example.com', phoneCallback, 'openid email profile offline_access')
   const session = async () => (await app.store.query<{ id: string; token: string }>(`select s.id, s.token from session s join oauth_access_token t on t.session_id = s.id where t.client_id = $1`, [phone.clientId])).rows[0]!

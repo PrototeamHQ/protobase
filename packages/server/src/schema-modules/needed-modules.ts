@@ -1,5 +1,6 @@
 import type { ResourceModel } from '@protobase/schema'
 import { queryInput } from '../assistant/query-runner/query-input'
+import { logoutJobsInput } from '../better-auth/openid-provider/session-logouts'
 import type { StoreNames } from '../better-auth/store/store-names'
 import { capturedBy, streamOnly } from '../changes/capture-sql'
 import { changesInput } from '../changes/changes-input'
@@ -82,7 +83,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   // keys hold MCP approvals, which need sign-in, and the tokens of TCP bridges, which are functions.
   const limits = app.signIn || Boolean(app.calls || app.workflows || app.functions) || app.views.some((view) => (view.forms ?? []).length > 0)
   return {
-    ...(jobs && { jobs: noInput }),
+    ...(jobs && { jobs: app.openIdProvider ? logoutJobsInput(app.authStore) : noInput }),
     ...(app.mailFeedback && { mail_feedback: noInput }),
     ...(app.models.some(computedOn) && { computed: computedInput(app.models) }),
     ...(changes && { changes: changesInput(captured, app.events) }),

@@ -27,15 +27,14 @@ export const writeContract = async ({ projectDir, dir, hours, protobaseVersion, 
   refuseInconsistent(snapshot, files)
   const deferred = (snapshot?.decisions.modules.kept ?? []).filter((kept): kept is Deferred => kept.off !== undefined)
   if (!snapshot?.model.auth || deferred.length === 0) throw new Error(`Nothing awaits a sign-off: ${snapshotFile} has no sign-in module turned off with \`--off archive\` or \`--off delete\``)
-  const auth = snapshot.model.auth
-  const store = auth.schema
+  const store = snapshot.model.auth.schema
   const schema = archiveSchema(Number(nextMigrationName(existsSync(dir) ? await readdir(dir) : [], 'contract').split('_')[0]))
   const signedOff = [...new Set(deferred.map(({ off }) => off.file))].map((id) => signedOffFile(files, id))
   const id = newId()
   const body = [
     contractIntro,
     ...signedOff.map((file) => `-- The sign-off of ${file.name}: it applies once that file was applied ${hours} hours ago, and a migration after it.\n${markedSql(file.id, [signOffGate(file, hours, 'The sign-off', true)])}\n`),
-    ...deferred.map(({ off, ...kept }) => `-- ${kept.module} archived to ${schema}: its tables, with no foreign key to the tables still on, and each column it retired as <column>_archive, all still watched in retired.writes.\n${markedSql(off.file, archiveStatements(auth, schema, { ...kept, off }))}\n`),
+    ...deferred.map(({ off, ...kept }) => `-- ${kept.module} archived to ${schema}: its tables, with no foreign key to the tables still on, and each column it retired as <column>_archive, all still watched in retired.writes.\n${markedSql(off.file, archiveStatements(store, schema, { ...kept, off }))}\n`),
     `-- Nothing but a superuser uses ${schema}: the app's roles and the one applying this file are refused.\n${markedSql(deferred[0]!.off.file, revokeStatements(schema))}\n`,
   ].join('\n')
   const decisions = {

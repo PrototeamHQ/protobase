@@ -17,7 +17,6 @@ import { senderVerifications } from './mail-senders/004-sender-verifications'
 import { senderSharing } from './mail-senders/005-sender-sharing'
 import { mcp } from './mcp/001-mcp'
 import { sessionAudiences } from './mcp/002-session-audiences'
-import { sessionLogouts } from './mcp/003-session-logouts'
 import { organizations } from './organizations/001-organizations'
 import { organizationIndex } from './organizations/002-organization-index'
 import { defaultOrganization } from './organizations/003-default-organization'
@@ -39,7 +38,7 @@ export const moduleSteps: Record<ModuleId, Step[]> = {
   sign_in_policy: [signInPolicy],
   staff_sign_in: [staffSignIn, staffSignInIndexes],
   organizations: [organizations, organizationIndex, defaultOrganization],
-  mcp: [mcp, sessionAudiences, sessionLogouts],
+  mcp: [mcp, sessionAudiences],
   personal_access_tokens: [personalAccessTokens],
   mail_senders: [mailSenders, mailSenderNames, senderAddressEvidence, senderVerifications, senderSharing],
   platform_devices: [platformDevices],

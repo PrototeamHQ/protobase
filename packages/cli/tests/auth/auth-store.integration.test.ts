@@ -17,6 +17,7 @@ import { applyMigrations, lockTaken } from '../../src/migration/apply-migrations
 import { startServe } from '../../src/serve/lifecycle'
 import { startWorker } from '../../src/worker/start-worker'
 import { configModules } from '../../src/config/project-modules'
+import { releaseSteps } from '../../src/migration/release/release-steps'
 import { migrationProject } from '../../src/migration/migration-project'
 import { loadBundle } from '../../src/serve/load-bundle'
 import { migrateRelease } from '../../src/serve/migrate-release'
@@ -418,7 +419,6 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
       '-- organizations 3 default_organization',
       '-- organizations 3 default_organization',
       '-- mcp 2 session_audiences',
-      '-- mcp 3 session_logouts',
     ])
     await applyText(databaseUrl, text)
     expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
@@ -493,6 +493,34 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await migrateStore(databaseUrl, authOn(databaseUrl))
     const readOnly = authOn(databaseUrl, { options: '-c default_transaction_read_only=on' })
     await expect(checkRecord(readOnly)).resolves.toBeUndefined()
+  })
+
+  it('retires the logout trigger when a release turns the last job off and restores it once', async () => {
+    const databaseUrl = await createDatabase()
+    const release = async (provider: boolean) => {
+      const auth = { ...storeAuth, mcp: true as const, ...(provider && { openIdProvider: true as const }) }
+      const project = await migrationProject(servedConfig({ url: 'http://localhost:1', secret, assistant: false, auth }), databaseUrl)
+      try {
+        expect(Boolean(project.modules.jobs)).toBe(provider)
+        const steps = await releaseSteps(project)
+        await applyText(databaseUrl, steps.map(({ sql }) => sql).join('\n'))
+        expect(await releaseSteps(project)).toEqual([])
+      } finally {
+        await project.close()
+      }
+    }
+    await release(true)
+    await query(databaseUrl, `insert into "user" (id, name, email, email_verified) values ('ana', 'Ana', 'ana@example.com', true)`)
+    await query(databaseUrl, `insert into session (id, expires_at, token, updated_at, user_id)
+      values ('one', now() + interval '1 day', 't1', now(), 'ana'), ('two', now() + interval '1 day', 't2', now(), 'ana')`)
+    await query(databaseUrl, `insert into session_audience (session_id, audience, subject, created_at)
+      values ('one', 'https://app.example.com', 'one', now()), ('two', 'https://app.example.com', 'two', now())`)
+    await release(false)
+    expect(await query(databaseUrl, "delete from session where id = 'one' returning id")).toEqual([{ id: 'one' }])
+    expect(await query(databaseUrl, "select name from jobs.job")).toEqual([])
+    await release(true)
+    expect(await query(databaseUrl, "delete from session where id = 'two' returning id")).toEqual([{ id: 'two' }])
+    expect(await query(databaseUrl, "select data->>'sub' as subject from jobs.job where name = 'protobase.backchannel-logout'")).toEqual([{ subject: 'two' }])
   })
 
   it('migrates the queue and starts a separate worker for a provider with no other jobs', async () => {

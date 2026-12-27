@@ -1,5 +1,5 @@
 import { authSchemaMigration } from '@protobase/server'
-import { moduleDifference, schemaModules, targetIds } from '@protobase/server/internal'
+import { moduleDifference, retiredJobs, schemaModules, targetIds } from '@protobase/server/internal'
 import { authMigrationTitle } from '../../auth/migration-file'
 import type { MigrationProject } from '../migration-project'
 import { migrationParts } from '../parts'
@@ -24,6 +24,11 @@ export const releaseSteps = async (project: MigrationProject) => {
     // What a module leaves for after the transaction runs in it here, as a release applies its steps in one.
     const { sql, after, breaks } = moduleDifference(schemaModules[id], input, await schemaModules[id].read(project.db, input))
     if (sql !== undefined) steps.push({ name: id, title: schemaModules[id].title, sql: after === undefined ? sql : `${sql}\n\n${after}`, breaks })
+  }
+  // A provider can be the last user of the jobs schema. Retire its trigger as the snapshot migration does.
+  if (project.auth && !project.modules.jobs) {
+    const retired = await retiredJobs(project.db)
+    if (retired?.sql) steps.push({ name: 'jobs', title: schemaModules.jobs.title, sql: retired.sql, breaks: retired.breaks })
   }
   // In the order `protobase migration` writes them: the schema modules before the parts.
   for (const part of migrationParts(project)) {
