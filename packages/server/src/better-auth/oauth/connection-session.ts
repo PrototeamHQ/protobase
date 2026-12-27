@@ -1,7 +1,6 @@
 import type { BetterAuthOptions, BetterAuthPlugin } from 'better-auth'
-import { APIError, createAuthEndpoint, sensitiveSessionMiddleware } from 'better-auth/api'
+import { APIError } from 'better-auth/api'
 import { sql } from 'kysely'
-import * as z from 'zod'
 import type { AuthContext } from '../organizations/store'
 import { connectionToken, connectionTokenPrefix } from '../session-credentials'
 import { storeSqlOf, type StoreSql } from '../store/store-sql'
@@ -23,24 +22,24 @@ export const endClientSessions = async (context: Pick<AuthContext, 'options'>, c
 
 const ended = () => new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'The connection ended.' })
 
-type Approval = { userId: string; clientId: string; referenceId: string; resource: string }
+type Approval = { userId: string; clientId: string; referenceId: string; sessionId: string }
 
-// The provider has already saved the consent. Serialize replacements for this person. A concurrent
-// disconnect or Allow can remove this consent too, in which case we must discard the new session.
-const replaceConnection = async (context: AuthContext, { userId, clientId, resource, referenceId }: Approval) => {
+// The provider has already saved the consent. An account recovery that ran since the browser
+// check must win. Otherwise its session deletion waits here and its cleanup sees the consent.
+const approveConnection = async (context: AuthContext, { userId, clientId, referenceId, sessionId }: Approval) => {
   const store = storeSqlOf(context)
   const consent = store.table('oauth_consent')
   const c = consent.columns
+  const browser = store.table('session')
+  const b = browser.columns
+  const user = store.table('user')
   await store.db.transaction().execute(async (trx) => {
-    await sql`select id from ${store.table('user')} where id = ${userId} for no key update`.execute(trx)
-    const owner = sql`${c.client_id} = ${clientId} and ${c.user_id} = ${userId}`
-    const { rows } = await sql`select id from ${consent} where ${owner} and ${c.reference_id} = ${referenceId} for update`.execute(trx)
-    if (!rows.length) throw ended()
-    await sql`with replaced as (
-      delete from ${consent} where ${owner} and ${c.resources} = ${JSON.stringify([resource])}::jsonb
-        and ${c.reference_id} like 'connection=%' and ${c.reference_id} <> ${referenceId}
-      returning ${c.user_id}, ${c.reference_id}
-    ) delete from ${store.table('session')} s using replaced c where ${sessionJoin(store)}`.execute(trx)
+    await sql`select id from ${user} where id = ${userId} for no key update`.execute(trx)
+    const { rows: [locked] } = await sql<{ deadline: Date }>`select b.${b.expires_at} as deadline from ${browser} b join ${consent} c on c.${c.user_id} = b.${b.user_id}
+      where b.id = ${sessionId} and b.${b.user_id} = ${userId} and b.${b.impersonated_by} is null
+        and b.${b.token} not like ${connectionTokenPrefix + '%'}
+        and c.${c.client_id} = ${clientId} and c.${c.reference_id} = ${referenceId} for update of b, c`.execute(trx)
+    if (!locked || locked.deadline <= new Date()) throw ended()
   })
 }
 
@@ -55,21 +54,27 @@ const verification: NonNullable<BetterAuthOptions['databaseHooks']>['verificatio
       const { userId, referenceId } = code
       const clientId = code.query.client_id
       const revision = new URLSearchParams(referenceId).get('connection')
-      if (!revision || !userId || !clientId || code.resource?.length !== 1) throw ended()
+      if (!revision || !userId || !clientId || !code.sessionId || code.resource?.length !== 1) throw ended()
       const { adapter, internalAdapter } = ctx.context
       const client = await adapter.findOne<{ name?: string }>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }] })
       if (!client) throw ended()
-      const session = await internalAdapter.createSession(userId, false, {
-        token: connectionToken(revision), deviceName: client.name?.trim() || clientId, expiresAt: verification.expiresAt, userAgent: null, ipAddress: null,
-      }, true)
-      if (!session) throw ended()
+      const token = connectionToken(revision)
       try {
-        await replaceConnection(ctx.context, { clientId, userId, referenceId, resource: code.resource[0] })
+        const session = await internalAdapter.createSession(userId, false, {
+          token, deviceName: client.name?.trim() || clientId, expiresAt: verification.expiresAt, userAgent: null, ipAddress: null,
+        }, true)
+        if (!session) throw ended()
+        await approveConnection(ctx.context, { clientId, userId, referenceId, sessionId: code.sessionId })
+        return { data: { value: JSON.stringify({ ...code, sessionId: session.id }) } }
       } catch (error) {
-        await internalAdapter.deleteSession(session.token)
+        // A ban can also prevent session creation after the provider has written the consent.
+        // Delete directly because a session credential lookup deliberately skips these rows.
+        await adapter.deleteMany({ model: 'session', where: [{ field: 'token', value: token }, { field: 'userId', value: userId }] })
+        await adapter.deleteMany({ model: 'oauthConsent', where: [
+          { field: 'userId', value: userId }, { field: 'clientId', value: clientId }, { field: 'referenceId', value: referenceId },
+        ] })
         throw error
       }
-      return { data: { value: JSON.stringify({ ...code, sessionId: session.id }) } }
     },
   },
 }
@@ -77,30 +82,50 @@ const verification: NonNullable<BetterAuthOptions['databaseHooks']>['verificatio
 export const connectionSessions = () => ({
   id: 'protobase-connection-sessions',
   init: () => ({ options: { databaseHooks: { verification } } }),
-  endpoints: {
-    endConnectionSession: createAuthEndpoint('/account/end-connection', {
-      method: 'POST', use: [sensitiveSessionMiddleware], body: z.object({ id: z.string().min(1) }),
-    }, async (ctx) => {
-      await ctx.context.adapter.deleteMany({ model: 'session', where: [
-        { field: 'id', value: ctx.body.id }, { field: 'userId', value: ctx.context.session.user.id },
-        { field: 'token', operator: 'starts_with', value: connectionTokenPrefix },
-      ] })
-      return ctx.json({ status: true })
-    }),
-  },
 }) satisfies BetterAuthPlugin
 
-/** On code exchange use the provider's clock for its code deadline. On use, one conditional
- * update applies the session rule, including when a concurrent sign-out or renewal won. */
-export const extendConnection = async (context: Pick<AuthContext, 'options' | 'sessionConfig'>, sessionId: string, userId: string, redeem = false) => {
+type SessionContext = Pick<AuthContext, 'options' | 'sessionConfig'>
+
+/** Only a redeemed code replaces an existing connection. Serialize redemptions per person,
+ * recheck the new grant under lock, then extend it and remove its predecessors together. */
+export const redeemConnection = async (context: SessionContext, approval: Approval & { resource: string }) => {
+  const { userId, clientId, sessionId, referenceId, resource } = approval
+  const store = storeSqlOf(context)
+  const consent = store.table('oauth_consent')
+  const c = consent.columns
+  const session = store.table('session')
+  const s = session.columns
+  await store.db.transaction().execute(async (trx) => {
+    // The provider sets the deadline. Translate its remaining lifetime to the database clock
+    // at BEGIN, before either lock can wait. Recheck both clocks when updating the locked row.
+    const started = new Date()
+    await sql`select id from ${store.table('user')} where id = ${userId} for no key update`.execute(trx)
+    const { rows } = await sql`select c.id from ${consent} c join ${session} s on ${sessionJoin(store)}
+      where c.${c.user_id} = ${userId} and c.${c.client_id} = ${clientId} and c.${c.reference_id} = ${referenceId}
+        and s.id = ${sessionId} and s.${s.impersonated_by} is null for update of c, s`.execute(trx)
+    if (!rows.length) throw ended()
+    const now = sql`${new Date()}::timestamptz`
+    const result = await sql`update ${session} set ${s.expires_at} = ${now} + ${context.sessionConfig.expiresIn} * interval '1 second', ${s.updated_at} = ${now}
+      where id = ${sessionId} and ${s.expires_at} > ${now}
+        and clock_timestamp() < transaction_timestamp() + (${s.expires_at} - ${started}::timestamptz)`.execute(trx)
+    if (!result.numAffectedRows) throw ended()
+    await sql`with replaced as (
+      delete from ${consent} where ${c.user_id} = ${userId} and ${c.client_id} = ${clientId}
+        and ${c.resources} = ${JSON.stringify([resource])}::jsonb
+        and ${c.reference_id} like 'connection=%' and ${c.reference_id} <> ${referenceId}
+      returning ${c.user_id}, ${c.reference_id}
+    ) delete from ${session} s using replaced c where ${sessionJoin(store)}`.execute(trx)
+  })
+}
+
+/** The usual refresh threshold and lifetime. A concurrent sign-out or renewal leaves nothing to do. */
+export const extendConnection = async (context: SessionContext, sessionId: string, userId: string) => {
   const store = storeSqlOf(context)
   const session = store.table('session')
   const s = session.columns
   const { expiresIn, updateAge } = context.sessionConfig
-  const now = redeem ? sql`${new Date()}::timestamptz` : sql`statement_timestamp()`
-  const result = await sql`update ${session} s set ${s.expires_at} = ${now} + ${expiresIn} * interval '1 second', ${s.updated_at} = ${now}
+  await sql`update ${session} s set ${s.expires_at} = statement_timestamp() + ${expiresIn} * interval '1 second', ${s.updated_at} = statement_timestamp()
     where s.id = ${sessionId} and s.${s.user_id} = ${userId} and s.${s.token} like ${connectionTokenPrefix + '%'} and s.${s.impersonated_by} is null
-      and s.${s.expires_at} > ${redeem ? now : sql`clock_timestamp()`}
-      and s.${s.expires_at} <= ${now} + ${expiresIn - updateAge} * interval '1 second'`.execute(store.db)
-  if (redeem && !result.numAffectedRows) throw ended()
+      and s.${s.expires_at} > clock_timestamp()
+      and s.${s.expires_at} <= statement_timestamp() + ${expiresIn - updateAge} * interval '1 second'`.execute(store.db)
 }

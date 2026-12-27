@@ -1,5 +1,7 @@
 import { tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
+import { createAuthEndpoint, sensitiveSessionMiddleware } from 'better-auth/api'
+import * as z from 'zod'
 
 export const connectionTokenPrefix = 'mcp:'
 export const connectionToken = (revision: string) => connectionTokenPrefix + revision
@@ -10,6 +12,17 @@ export const isConnectionToken = (value: unknown) => typeof value === 'string' &
 // Reads by id and bulk sign-out still need the rows. Device lists get only a revocation handle.
 export const sessionCredentials = () => ({
   id: 'protobase-session-credentials',
+  endpoints: {
+    endConnectionSession: createAuthEndpoint('/account/end-connection', {
+      method: 'POST', use: [sensitiveSessionMiddleware], body: z.object({ id: z.string().min(1) }),
+    }, async (ctx) => {
+      await ctx.context.adapter.deleteMany({ model: 'session', where: [
+        { field: 'id', value: ctx.body.id }, { field: 'userId', value: ctx.context.session.user.id },
+        { field: 'token', operator: 'starts_with', value: connectionTokenPrefix },
+      ] })
+      return ctx.json({ status: true })
+    }),
+  },
   init: (ctx) => {
     const session = (model: string) => model === 'session' || model === ctx.tables.session?.modelName
     const guard = <A extends Omit<DBAdapter, 'transaction'>>(base: A): A => ({

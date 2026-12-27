@@ -1,6 +1,6 @@
 import type { OAuthProviderExtension } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
-import { extendConnection } from '../oauth/connection-session'
+import { extendConnection, redeemConnection } from '../oauth/connection-session'
 import { clientBinding } from '../oauth/client-store'
 import { isSessionConsent, liveConnection } from '../oauth/session-consent'
 import { mcpTokenClaims, type McpTokenClaimsOptions } from './mcp-token-claims'
@@ -28,7 +28,8 @@ export const mcpConsentCheck = (account?: McpTokenClaimsOptions): OAuthProviderE
         const id = await liveConnection(ctx.context, connection, 'referenceId', referenceId)
         if (!id) throw disconnected()
         const { email, ...access } = await mcpTokenClaims(ctx.context, account, user, referenceId)
-        await extendConnection(ctx.context, sessionId, user.id, grantType === 'authorization_code')
+        if (grantType === 'authorization_code') await redeemConnection(ctx.context, { ...connection, referenceId })
+        else await extendConnection(ctx.context, sessionId, user.id)
         return { ...access, standing: 'grant', consent_id: id }
       }
       if (isSessionConsent(referenceId)) throw disconnected()

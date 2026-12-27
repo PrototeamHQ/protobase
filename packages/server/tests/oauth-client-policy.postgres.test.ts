@@ -1,5 +1,5 @@
 import { decodeJwt, decodeProtectedHeader } from 'jose'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { createUser } from '../src/better-auth/users'
 import { tokenExchangeGrant } from '../src/better-auth/openid-provider/openid-provider-options'
 import { accessTokenType, idTokenType } from '../src/better-auth/openid-provider/token-exchange'
@@ -194,6 +194,108 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     expect((await authorize()).location.startsWith(`${added}?code=`)).toBe(true)
   })
 
+  // Each test has its own database. Wait for the actual lock queue rather than guessing
+  // how long either request takes to reach the store.
+  const hold = async ({ pool }: Awaited<ReturnType<typeof serve>>) => {
+    const holder = await pool.connect()
+    onTestFinished(async () => {
+      await holder.query('rollback')
+      holder.release()
+    })
+    await holder.query('begin')
+    const waiting = (count: number) => expect.poll(async () => (await pool.query(`
+      select count(*)::int as n from pg_stat_activity where datname = current_database()
+        and cardinality(pg_blocking_pids(pid)) > 0`)).rows[0].n).toBe(count)
+    return { holder, waiting }
+  }
+
+  for (const action of ['sign out everywhere', 'change password', 'ban'] as const) {
+    it.each(['recovery', 'approval'])('%s commits first during ' + action, async (first) => {
+      const app = await serve({ openIdProvider: true })
+      const cookie = await app.signIn('ana@example.com')
+      const userId = await app.userId('ana@example.com')
+      const root = await app.signIn('root@example.com')
+      const recover = () => {
+        if (action === 'ban') return app.request('/api/auth/admin/ban-user', { cookie: root, body: { userId } })
+        if (action === 'change password') return app.request('/api/auth/change-password', { cookie, body: { currentPassword: password, newPassword: password + '!' } })
+        return app.request('/api/auth/revoke-sessions', { cookie, body: {} })
+      }
+      const client = await app.register()
+      const { location, verifier } = await app.authorize(cookie, client)
+      const { holder, waiting } = await hold(app)
+      if (first === 'recovery') {
+        // Pause after the original browser check but before the consent is visible to recovery.
+        await app.pool.query(`
+          create function pause_consent() returns trigger language plpgsql as $$
+            begin perform pg_advisory_xact_lock(1); return new; end $$;
+          create trigger pause_consent before insert on oauth_consent for each row execute function pause_consent()`)
+        await holder.query('select pg_advisory_xact_lock(1)')
+      } else {
+        // The approval queues on the browser first. Recovery must wait behind it.
+        await holder.query('select id from session where user_id = $1 for update', [userId])
+      }
+      const approving = app.answer(cookie, app.queryOf(location))
+      await waiting(1)
+      const recovery = recover()
+      if (first === 'recovery') await recovery
+      else await waiting(2)
+      await holder.query('commit')
+      const answer = await approving
+      expect((await recovery).status).toBe(200)
+      if (first === 'recovery') {
+        // The auth library refuses a banned account before the new session is even created.
+        expect(answer.status).toBe(action === 'ban' ? 403 : 400)
+        expect((await app.pool.query("select id from verification where value like '%authorization_code%'")).rows).toEqual([])
+      } else {
+        expect(answer.status).toBe(200)
+        const { url } = await answer.json() as { url: string }
+        const code = new URL(url).searchParams.get('code')
+        expect(code).toEqual(expect.any(String))
+        const response = await app.exchange(client, { verifier, code: code! })
+        expect(response.status).toBe(400)
+        expect(await response.json()).toMatchObject({ error: 'invalid_request', error_description: 'session no longer exists' })
+      }
+      expect(await app.consents('ana@example.com')).toEqual([])
+      expect((await app.pool.query('select id from session where device_name is not null')).rows).toEqual([])
+    })
+  }
+
+  it('checks browser expiry after waiting for the approving session', async () => {
+    const app = await serve({ openIdProvider: true })
+    const cookie = await app.signIn('ana@example.com')
+    const client = await app.register()
+    const { location } = await app.authorize(cookie, client)
+    const { holder, waiting } = await hold(app)
+    await holder.query('update session set expires_at = $1 where user_id = $2', [new Date(0), await app.userId('ana@example.com')])
+    const approving = app.answer(cookie, app.queryOf(location))
+    await waiting(1)
+    await holder.query('commit')
+    expect((await approving).status).toBe(400)
+    expect(await app.consents('ana@example.com')).toEqual([])
+    expect((await app.pool.query('select id from session where device_name is not null')).rows).toEqual([])
+  })
+
+  it('refuses redemption if the pending session expires while the exchange waits for its lock', async () => {
+    const app = await serve({ openIdProvider: true })
+    const cookie = await app.signIn('ana@example.com')
+    const client = await app.register()
+    const first = await app.exchange(client, await app.connect(cookie, client))
+    expect(first.status).toBe(200)
+    const { access_token } = await first.json() as Tokens
+    const code = await app.connect(cookie, client)
+    const { holder, waiting } = await hold(app)
+    const { rows } = await holder.query('select id from session where device_name is not null and id <> $1 for update', [decodeJwt(access_token).sid])
+    const pending = rows[0].id
+    const exchanging = app.exchange(client, code)
+    await waiting(1)
+    await holder.query('update session set expires_at = clock_timestamp() where id = $1', [pending])
+    await holder.query('commit')
+    await app.refused(await exchanging)
+    expect((await app.pool.query('select id from session where id = $1 and expires_at > clock_timestamp()', [pending])).rows).toEqual([])
+    const request = new Request(resource, { headers: { authorization: `Bearer ${access_token}` } })
+    expect(await app.authenticate.forScope('mcp', resource)(request)).toMatchObject({ client: { id: client } })
+  })
+
   it('keeps one session across simultaneous approvals and ends it on a password change', async () => {
     const app = await serve({ openIdProvider: true })
     const cookie = await app.signIn('ana@example.com')
@@ -205,16 +307,13 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     }
     const screens = [await screen(), await screen()]
     const answers = await Promise.all(screens.map(({ signed }) => app.answer(cookie, signed)))
-    const exchanges: Response[] = []
-    for (const [index, answer] of answers.entries()) {
-      if (answer.status === 400) continue // A simultaneous replacement can win before this code is written.
+    const exchanges = await Promise.all(answers.map(async (answer, index) => {
       expect(answer.status).toBe(200)
       const { url } = await answer.json() as { url: string }
       const code = new URL(url).searchParams.get('code')!
-      exchanges.push(await app.exchange(client, { code, verifier: screens[index]!.verifier }))
-    }
-    expect(exchanges.filter((response) => response.ok)).toHaveLength(1)
-    for (const response of exchanges) if (!response.ok) expect(response.status).toBe(400)
+      return app.exchange(client, { code, verifier: screens[index]!.verifier })
+    }))
+    expect(exchanges.map((response) => response.status).sort()).toEqual([200, 400])
     const tokens = await exchanges.find((response) => response.ok)!.json() as Tokens
     const devices = async () => (await app.pool.query('select id from session where device_name = $1', ['Test Client'])).rows
     expect(await devices()).toEqual([{ id: decodeJwt(tokens.access_token).sid }])
