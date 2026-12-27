@@ -209,20 +209,23 @@ describe('the name, password and devices', () => {
     const at = { createdAt: '2026-10-01T09:00:00.000Z', updatedAt: '2026-10-20T09:00:00.000Z', expiresAt: '2026-10-27T09:00:00.000Z' }
     const { requests, session } = serve({
       '/list-sessions': () => json([
-        { id: 'a', token: 't1', userId: 'u1', userAgent: 'Firefox', ipAddress: '192.0.2.1', ...at },
-        { id: 'b', token: 't2', userId: 'u1', userAgent: null, ipAddress: '', impersonatedBy: 'alex@operator.example', ...at },
+        { id: 'a', userId: 'u1', userAgent: 'Firefox', ipAddress: '192.0.2.1', ...at },
+        { id: 'b', userId: 'u1', userAgent: null, ipAddress: '', impersonatedBy: 'alex@operator.example', ...at },
+        { id: 'c', userId: 'u1', deviceName: 'Test Client', ...at },
       ]),
-      '/get-session': () => json({ session: { id: 'a', token: 't1', userId: 'u1', ...at }, user }),
-      '/revoke-session': () => json({ status: true }),
+      '/get-session': () => json({ session: { id: 'a', userId: 'u1', ...at }, user }),
+      '/account/end-session': () => json({ status: true }),
       '/revoke-other-sessions': () => json({ status: true }),
     })
     expect(await session.account.sessions()).toEqual([
-      { token: 't1', current: true, userAgent: 'Firefox', ipAddress: '192.0.2.1', ...at },
-      { token: 't2', current: false, staff: 'alex@operator.example', ...at },
+      { token: 'a', current: true, userAgent: 'Firefox', ipAddress: '192.0.2.1', ...at },
+      { token: 'b', current: false, staff: 'alex@operator.example', ...at },
+      { token: 'c', current: false, device: 'Test Client', ...at },
     ])
-    await session.account.revokeSession('t2')
+    await session.account.revokeSession('b')
+    await session.account.revokeSession('c')
     await session.account.revokeOtherSessions()
-    expect(requests.slice(2)).toEqual([{ path: '/revoke-session', body: { token: 't2' } }, { path: '/revoke-other-sessions', body: {} }])
+    expect(requests.slice(2)).toEqual([{ path: '/account/end-session', body: { id: 'b' } }, { path: '/account/end-session', body: { id: 'c' } }, { path: '/revoke-other-sessions', body: {} }])
   })
 })
 

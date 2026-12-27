@@ -5,35 +5,26 @@ import type { AuthContext } from '../organizations/store'
 import { storeSqlOf } from '../store/store-sql'
 import { grantReference, readGrantReference } from '../mcp/grant-reference'
 import { isStaffSession } from '../staff-checks'
+import { isConnectionToken } from '../session-credentials'
+import { sessionJoin } from './connection-session'
 
 type Adapter = Pick<DBAdapter, 'findOne'>
 type Consent = { id: string; referenceId: string; scopes: string[]; resources: string[] }
 type Owner = { clientId: string; userId: string }
-type Connection = Owner & { sessionId: string; resource: string; binding: string; scopes: string[] }
-
-const owner = ({ clientId, userId }: Owner) => [{ field: 'clientId', value: clientId }, { field: 'userId', value: userId }]
+type Permission = Owner & { resource: string; binding: string; scopes: string[] }
+type Connection = Permission & { sessionId: string }
 
 export const isSessionConsent = (reference?: string | null) => reference?.startsWith('connection=') === true
 
-// Only hex digits reach the prefix comparison. A new consent always has a new suffix, even if a
-// person disconnects and reconnects in the same session and the same clock tick.
-const prefix = ({ sessionId, resource, binding, scopes }: Connection, grant: string) => {
-  const key = JSON.stringify([sessionId, resource, binding, scopes.toSorted(), grant])
-  return `connection=${createHash('sha256').update(key).digest('hex')}&`
+// The provider asks twice on Allow, first to write the consent and again to issue the code.
+// Only that request reuses the decision. A new authorization always asks the person again.
+export const sessionConsent = ({ clientId, userId, resource, binding, scopes }: Permission, grant: string, revision: string) => {
+  const key = JSON.stringify([clientId, userId, resource, binding, scopes.toSorted(), grant])
+  return `connection=${revision}&binding=${createHash('sha256').update(key).digest('hex')}&${grant}`
 }
 
-export const sessionConsent = async (adapter: Adapter, connection: Connection, grant: string) => {
-  const start = prefix(connection, grant)
-  const existing = await adapter.findOne<Consent>({
-    model: 'oauthConsent',
-    where: [...owner(connection), { field: 'referenceId', operator: 'starts_with', value: start }],
-  })
-  // The account list needs to join the approving session. Only this private reference contains the grant.
-  return existing?.referenceId ?? `${start}revision=${crypto.randomUUID()}&session=${connection.sessionId}&${grant}`
-}
-
-// One row per client and role/organization, even across several sessions or MCP addresses.
-// An earlier standalone permission has no session. Return it without access so it can be forgotten.
+// One row per client and role/organization across MCP addresses. An earlier standalone permission
+// has no session. Return it without access so it can be forgotten.
 export const sessionConsents = async (context: Pick<AuthContext, 'options'>, userId: string) => {
   const store = storeSqlOf(context)
   const consents = store.table('oauth_consent')
@@ -41,10 +32,9 @@ export const sessionConsents = async (context: Pick<AuthContext, 'options'>, use
   const c = consents.columns
   const s = sessions.columns
   const { rows } = await sql<{ clientId: string; referenceId: string | null; createdAt: Date }>`
-    select c.${c.client_id} as "clientId", substring(c.${c.reference_id} from '&session=[^&]+&(.*)$') as "referenceId",
+    select c.${c.client_id} as "clientId", substring(c.${c.reference_id} from '&binding=[^&]+&(.*)$') as "referenceId",
       max(coalesce(c.${c.updated_at}, c.${c.created_at})) as "createdAt"
-    from ${consents} c left join ${sessions} s
-      on s.${s.user_id} = c.${c.user_id} and s.id::text = substring(c.${c.reference_id} from '&session=([^&]+)&')
+    from ${consents} c left join ${sessions} s on ${sessionJoin(store)}
       and s.${s.expires_at} > ${new Date()} and s.${s.impersonated_by} is null
     where c.${c.user_id} = ${userId} and (s.id is not null or c.${c.reference_id} not like 'connection=%')
     group by 1, 2 order by 1, 2`.execute(store.db)
@@ -52,19 +42,32 @@ export const sessionConsents = async (context: Pick<AuthContext, 'options'>, use
 }
 
 export const liveSession = async (adapter: Adapter, userId: string, sessionId: string) => {
-  const session = await adapter.findOne<{ userId: string; expiresAt: Date; impersonatedBy?: string | null }>({
+  const session = await adapter.findOne<{ userId: string; expiresAt: Date; impersonatedBy?: string | null; token: string }>({
     model: 'session', where: [{ field: 'id', value: sessionId }],
   })
   return session && session.userId === userId && session.expiresAt > new Date() && !isStaffSession(session)
+    && !isConnectionToken(session.token)
 }
 
 // Codes and refresh tokens carry the private consent reference. Access tokens carry only the row id.
-export const liveConnection = async (adapter: Adapter, connection: Connection, by: 'referenceId' | 'id', value: string) => {
+export const liveConnection = async (context: Pick<AuthContext, 'options'>, connection: Connection, by: 'referenceId' | 'id', value: string) => {
   if (!value || !connection.sessionId) return
-  const consent = await adapter.findOne<Consent>({ model: 'oauthConsent', where: [...owner(connection), { field: by, value }] })
+  const { userId, clientId, sessionId } = connection
+  const store = storeSqlOf(context)
+  const consents = store.table('oauth_consent')
+  const sessions = store.table('session')
+  const c = consents.columns
+  const s = sessions.columns
+  const { rows: [consent] } = await sql<Consent>`
+    select c.id, c.${c.reference_id} as "referenceId", c.${c.scopes} as scopes, c.${c.resources} as resources
+    from ${consents} c join ${sessions} s on ${sessionJoin(store)}
+    where c.${c.client_id} = ${clientId} and c.${c.user_id} = ${userId}
+      and ${by === 'id' ? sql`c.id` : sql`c.${c.reference_id}`} = ${value}
+      and s.id = ${sessionId} and s.${s.expires_at} > ${new Date()} and s.${s.impersonated_by} is null`.execute(store.db)
   if (!consent?.referenceId || consent.resources?.length !== 1 || consent.resources[0] !== connection.resource) return
   if (!connection.scopes.every((scope) => consent.scopes.includes(scope))) return
   const grant = grantReference(readGrantReference(consent.referenceId))
-  if (!consent.referenceId.startsWith(prefix({ ...connection, scopes: consent.scopes }, grant))) return
-  if (await liveSession(adapter, connection.userId, connection.sessionId)) return consent.id
+  const revision = new URLSearchParams(consent.referenceId).get('connection')
+  if (!revision || consent.referenceId !== sessionConsent({ ...connection, scopes: consent.scopes }, grant, revision)) return
+  return consent.id
 }

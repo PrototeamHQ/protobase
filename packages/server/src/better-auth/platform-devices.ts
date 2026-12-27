@@ -81,7 +81,7 @@ export const deviceNameOf = (idToken: string | null | undefined) => {
 /**
  * The person's device accounts of the platform's device `providers` (`PlatformSignIn.devices`), for the account page's
  * devices: `GET /account/device-links` lists each with its provider's name, the device's name from its last ID token
- * (`device_name`) and the tokens of the sessions it began; `POST /account/device-links/sign-out` with its `id` signs
+ * (`device_name`) and the ids of the sessions it began; `POST /account/device-links/sign-out` with its `id` signs
  * the device out: its subject is refused from then on (`isRefusedAccount`), its sessions end, and its account goes,
  * last, so a sign-out that failed half way is taken again. A staff session can do neither. Every session a device's token
  * sign-in starts is noted as the device's (`saveDeviceSession`), also when it starts only once the second step is taken.

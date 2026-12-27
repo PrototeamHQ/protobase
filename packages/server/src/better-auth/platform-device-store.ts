@@ -5,7 +5,7 @@ import { storeSqlOf } from './store/store-sql'
 /** What a device store query needs of Better Auth's context: its options and the store's names. */
 export type DeviceStoreContext = Pick<AuthContext, 'options'>
 
-/** A device account of the person, with the tokens of the sessions it began, as one row of `deviceLinkRows`. */
+/** A device account of the person, with the ids of the sessions it began, as one row of `deviceLinkRows`. */
 export type DeviceLinkRow = { id: string; providerId: string; idToken: string | null; createdAt: Date; sessions: string[] }
 
 /**
@@ -22,7 +22,7 @@ export const deviceLinkRows = async (context: DeviceStoreContext, userId: string
   const session = store.table('session')
   const s = session.columns
   const { rows } = await sql<DeviceLinkRow>`select a.id, a.${a.provider_id} as "providerId", a.${a.id_token} as "idToken", a.${a.created_at} as "createdAt",
-  coalesce(array_agg(s.${s.token} order by s.${s.created_at}) filter (where s.${s.token} is not null), '{}') as sessions
+  coalesce(array_agg(s.id order by s.${s.created_at}) filter (where s.id is not null), '{}') as sessions
 from ${account} a
 left join ${device} d on d.${d.account_id} = a.id::text
 left join ${session} s on s.id = d.${d.session_id}
