@@ -773,6 +773,9 @@
                 },
                 "connectPage": {
                   "type": "string"
+                },
+                "connectPageSection": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false

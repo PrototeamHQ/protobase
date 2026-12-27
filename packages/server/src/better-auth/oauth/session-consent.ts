@@ -11,15 +11,16 @@ import { sessionJoin } from './connection-session'
 type Adapter = Pick<DBAdapter, 'findOne'>
 type Consent = { id: string; referenceId: string; scopes: string[]; resources: string[] }
 type Owner = { clientId: string; userId: string }
-type Permission = Owner & { resource: string; binding: string; scopes: string[] }
+type Permission = Owner & { resource: string; binding: string; scopes: string[]; choices: boolean }
 type Connection = Permission & { sessionId: string }
 
 export const isSessionConsent = (reference?: string | null) => reference?.startsWith('connection=') === true
 
 // The provider asks twice on Allow, first to write the consent and again to issue the code.
 // Only that request reuses the decision. A new authorization always asks the person again.
-export const sessionConsent = ({ clientId, userId, resource, binding, scopes }: Permission, grant: string, revision: string) => {
-  const key = JSON.stringify([clientId, userId, resource, binding, scopes.toSorted(), grant])
+export const sessionConsent = ({ clientId, userId, resource, binding, scopes, choices }: Permission, grant: string, revision: string) => {
+  // Switching between built-in and app-only tools needs a new Allow. Renaming the function does not.
+  const key = JSON.stringify([clientId, userId, resource, binding, scopes.toSorted(), grant, ...(choices ? ['choices'] : [])])
   return `connection=${revision}&binding=${createHash('sha256').update(key).digest('hex')}&${grant}`
 }
 

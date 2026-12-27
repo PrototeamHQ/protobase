@@ -1,5 +1,6 @@
 import { decodeJwt, decodeProtectedHeader } from 'jose'
 import { describe, expect, it, onTestFinished } from 'vitest'
+import { defineTool } from '../src/assistant/tools'
 import { createUser } from '../src/better-auth/users'
 import { logoutDeliveryJobName, type LogoutDelivery } from '../src/better-auth/openid-provider/logout-delivery'
 import { tokenExchangeGrant } from '../src/better-auth/openid-provider/openid-provider-options'
@@ -10,13 +11,13 @@ import { accessTokenType, idTokenType } from '../src/better-auth/openid-provider
 import { storeNames } from '../src/better-auth/store/store-names'
 import { modulesSql } from '../src/schema-modules/modules-sql'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
-import { cimdClientId, cimdDocument, origin, password, redirectUri, resource, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
+import { cimdClientId, cimdDocument, origin, password, redirectUri, resource, resultOf, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
 
-const serve = async (auth?: ServeMcpOptions['auth']) => {
+const serve = async (auth?: ServeMcpOptions['auth'], options: Pick<ServeMcpOptions, 'functions' | 'admin'> = {}) => {
   const database = await openPostgresDatabase('auth')
   const pool = database.pool()
   const existing = { dialect: database.dialect, query: async (text: string, params?: readonly unknown[]) => ({ rows: (await pool.query(text, params as unknown[])).rows }) }
-  const restart = (auth?: ServeMcpOptions['auth']) => serveMcp(undefined, { existing, db: database.db, resources: [], auth })
+  const restart = (auth?: ServeMcpOptions['auth']) => serveMcp(undefined, { existing, db: database.db, resources: [], auth, ...options })
   const app = await restart(auth)
   await createUser(app.auth, { email: 'root@example.com', password })
   await createUser(app.auth, { email: 'ana@example.com', password, role: 'sales' })
@@ -329,24 +330,49 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
   })
 
   it('keeps one session across simultaneous approvals and ends it on a password change', async () => {
-    const app = await serve({ openIdProvider: true })
+    const tool = defineTool({
+      name: 'list_resources', description: 'Identify the connection', parameters: { type: 'object' },
+      run: async (_, { session }) => session.client?.consentId ?? 'missing',
+    })
+    const app = await serve({ openIdProvider: true, mcp: { connectPageSection: 'choices' } }, {
+      functions: { choices: () => new Response() }, admin: { mcp: { tools: [tool] } },
+    })
     const cookie = await app.signIn('ana@example.com')
     const client = await app.register()
     const screen = async () => {
-      const { location, verifier } = await app.authorize(cookie, client)
+      const { location, verifier } = await app.authorize(cookie, client, { connect_page_section: 'other' })
       const { url } = await (await app.resume(cookie, app.queryOf(location))).json() as { url: string }
-      return { signed: app.queryOf(url), verifier }
+      const signed = app.queryOf(url)
+      const params = new URLSearchParams(signed)
+      expect(params.getAll('connect_page_section')).toEqual(['choices'])
+      expect(params.getAll('ba_param')).toContain('connect_page_section')
+      return { signed, verifier }
     }
     const screens = [await screen(), await screen()]
     const answers = await Promise.all(screens.map(({ signed }) => app.answer(cookie, signed)))
-    const exchanges = await Promise.all(answers.map(async (answer, index) => {
+    const approvals = await Promise.all(answers.map(async (answer) => {
       expect(answer.status).toBe(200)
-      const { url } = await answer.json() as { url: string }
+      return await answer.json() as { url: string; consent_id: string }
+    }))
+    expect(approvals.map((approval) => approval.consent_id)).toEqual([expect.any(String), expect.any(String)])
+    expect(approvals[0]!.consent_id).not.toBe(approvals[1]!.consent_id)
+    const exchanges = await Promise.all(approvals.map(async ({ url }, index) => {
       const code = new URL(url).searchParams.get('code')!
       return app.exchange(client, { code, verifier: screens[index]!.verifier })
     }))
     expect(exchanges.map((response) => response.status).sort()).toEqual([200, 400])
-    const tokens = await exchanges.find((response) => response.ok)!.json() as Tokens
+    const winner = exchanges.findIndex((response) => response.ok)
+    const tokens = await exchanges[winner]!.json() as Tokens
+    expect(decodeJwt(tokens.access_token).consent_id).toBe(approvals[winner]!.consent_id)
+    const rpc = (method: string, params = {}) => app.request('/api/mcp', {
+      body: { jsonrpc: '2.0', id: 1, method, params },
+      headers: { host: new URL(resource).host, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25', authorization: `Bearer ${tokens.access_token}` },
+    })
+    const listed = await resultOf(await rpc('tools/list'))
+    expect((listed.tools as { name: string }[]).map(({ name }) => name)).toEqual(['list_resources'])
+    const own = await resultOf(await rpc('tools/call', { name: 'list_resources', arguments: {} }))
+    expect(own.content).toEqual([{ type: 'text', text: approvals[winner]!.consent_id }])
+    expect(await (await rpc('tools/call', { name: 'get_record', arguments: {} })).text()).toContain('Tool get_record not found')
     const devices = async () => (await app.pool.query('select id from session where device_name = $1', ['Test Client'])).rows
     expect(await devices()).toEqual([{ id: decodeJwt(tokens.access_token).sid }])
     const call = () => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))

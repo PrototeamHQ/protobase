@@ -79,7 +79,7 @@ export type AuthSettings = Omit<CreateAuthOptions, 'database' | 'secret' | 'gene
    * @configExample { enabled: true }
    */
   organizations?: Omit<OrganizationsOptions, 'generateId' | 'onCreated' | 'beforeDelete' | 'hooks'> & { enabled: boolean }
-  /** Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path`, `additionalUrls` and `connectPage`. */
+  /** Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path`, `additionalUrls`, `connectPage` and `connectPageSection`. */
   mcp?: true | Omit<McpAuthOptions, 'fetchClientMetadata'>
 }
 

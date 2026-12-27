@@ -21,9 +21,9 @@ export const exchange = (clientId: string, token: string, audience = target) => 
   client_id: clientId, grant_type: tokenExchangeGrant, subject_token: token, subject_token_type: accessTokenType, requested_token_type: idTokenType, audience,
 })
 
-export const issuer = async (options?: ServeMcpOptions['auth']) => {
+export const issuer = async (options?: ServeMcpOptions['auth'], functions?: ServeMcpOptions['functions']) => {
   const store = await openSnapshotDb('auth')
-  const restart = (changes?: ServeMcpOptions['auth']) => serveMcp(undefined, { db: store.db, auth: { openIdProvider, mcp, ...options, ...changes }, existing: store, resources: [] })
+  const restart = (changes?: ServeMcpOptions['auth']) => serveMcp(undefined, { db: store.db, auth: { openIdProvider, mcp, ...options, ...changes }, existing: store, resources: [], functions })
   const app = await restart()
   await createUser(app.auth, { email: person, password })
   const cookie = await app.signIn(person)

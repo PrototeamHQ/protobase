@@ -1135,6 +1135,55 @@ The session expires with the authorization code unless the client redeems it. Af
 
 **When enabling both.** Turn off `auth.oauth.api`, use the same connect page for both options and reconnect existing MCP clients. A metadata document that uses `jwks_uri` is unsupported in this configuration. Reconnecting cannot fix that restriction. MCP tokens omit email and profile details. Before switching back to MCP alone, disconnect clients registered dynamically or through a metadata document. Otherwise permissions granted under MCP alone can take effect again. Returning to MCP alone requires fresh permission for grants made while both options were on. Restart pending sign-ins in either direction.
 
+### Choices on the connect page
+
+When [serving MCP and OpenID together](#serving-mcp-and-openid-together), you can ask people what to share with each MCP connection. Set `auth.mcp.connectPageSection` to the name of one [API function](/guides/api-functions/). The standard connect page calls it as the signed-in person. OpenID sign-in skips the section. Turning the section on or off requires people to reconnect their MCP clients. Renaming the function preserves existing connections.
+
+For example, set `auth: { openIdProvider: true, mcp: { connectPageSection: 'notebooks' } }`. After the server verifies the MCP request, the page makes an uncached **GET** to `functions/notebooks.ts`. Return a JSON title and options with unique string values, labels and optional descriptions.
+
+```json
+{
+  "title": "Which notebooks can this app use?",
+  "options": [
+    { "value": "research", "label": "Research notes", "description": "Notes from field visits" },
+    { "value": "plans", "label": "Project plans" }
+  ]
+}
+```
+
+All boxes start unchecked. **Select all** selects the options shown. **Deny** works even while the choices load and saves nothing. **Allow** waits for the choices to load, then takes the selection as it stands. If the person selects only Research notes and approves, the page sends the same function a **POST** with JSON like `{ "consent_id": "abc", "values": ["research"] }`. An empty selection sends `values: []`.
+
+The ID comes from the approval response and matches the access token's `consent_id`. It never travels in the redirect. Several approvals can coexist, so look up that exact connection by ID. The ID alone proves nothing.
+
+In one transaction, check that the MCP connection belongs to the signed-in person, was allowed just now and has no saved choice yet. Check every value against the options you offered that person. Save the choice exactly once, including an empty one, for example with a unique key on `consent_id`. Reject a failed check with a non-success status. Return success only after commit, for example `204 No Content`.
+
+The page waits for success before sending the code to the client. A missing ID, a failed save or a lost reply stops the redirect and asks the person to start again.
+
+**Your tools must enforce the choice.** Protobase does not apply the selection. With this setting, the MCP endpoint offers only the [app's own tools](/reference/mcp/#the-apps-own-tools) from `mcp/tools.ts` to every caller. It omits all built-in tools, so their names are available.
+
+On each call, read `session.client?.consentId`. Protobase sets it after checking the token against the live connection. Look up the saved choice by that ID and refuse access if the choice is missing, empty or excludes the requested item. CLI tokens, personal access tokens and devices reach the same tools without a consent ID. Refuse calls without one unless you explicitly intend to allow them.
+
+For example, here `savedNotebooks` is the app's lookup of the saved notebook keys for one connection.
+
+```ts
+// mcp/tools.ts
+import { defineTool, forbidden } from '@protobase/server'
+import { savedNotebooks } from './choices'
+
+export default [defineTool({
+  name: 'read_notebook',
+  description: 'Read one shared notebook.',
+  parameters: { type: 'object', properties: { notebook: { type: 'string' } }, required: ['notebook'] },
+  async run({ notebook }, { session, records }) {
+    const id = session.client?.consentId
+    if (!id || typeof notebook !== 'string' || !(await savedNotebooks(id))?.includes(notebook)) {
+      throw forbidden('not-shared', 'This connection cannot read that notebook.')
+    }
+    return JSON.stringify(await records.get('notebooks', notebook))
+  },
+})]
+```
+
 ### Grant subjects
 
 With `subject: 'grant'`, an ID token's `sub` names the client's grant, never the person's id: the client's tokens from one sign-in at the app. A fresh sign-in is a new grant with a new subject, and the grant's refresh tokens and token exchanges keep it. So each sign-in of a phone app is a device of its own to the apps that take its tokens, such as an app whose platform provider signs in [device accounts](#device-accounts), and signing one device out there leaves the others. The subject is a hash of the grant, so it says nothing of the person and stays when the app's [secret changes](#changing-the-secret); `email` and `email_verified` still say who they are. The default, `subject: 'user'`, keeps the person's user id.

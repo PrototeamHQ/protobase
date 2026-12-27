@@ -2211,6 +2211,10 @@
     "cutOff": ", afgekapt bij de limiet"
   },
   "connect": {
+    "selectAll": "Alles selecteren",
+    "loadingChoices": "Keuzes laden…",
+    "choicesFailed": "Je keuzes konden niet worden geladen. Maak opnieuw verbinding vanuit je app.",
+    "saveFailed": "Je keuzes konden niet worden bevestigd. Maak opnieuw verbinding vanuit je app.",
     "connectTitle": "Log in om een app te koppelen",
     "connectMcp": "Een app wil namens jou MCP-tools gebruiken. Log in om het verzoek te bekijken.",
     "connectApi": "Een app wil namens jou de API gebruiken. Log in om het verzoek te bekijken.",

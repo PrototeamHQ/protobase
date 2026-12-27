@@ -82,7 +82,7 @@ export const providerPlugins = (options: Options) => {
     ...(openId && { validateRedirectUri, idTokenExpiresIn: idTokenSeconds, customIdTokenClaims: idTokenClaims }),
     extensions: [
       ...(mcp ? [
-        mcpConsentCheck(combined ? account : undefined),
+        mcpConsentCheck(combined ? { ...account, choices: Boolean(mcp.connectPageSection) } : undefined),
         { clientDiscovery: [
           discovery(registeredClients(dynamicSource)),
           discovery(createCimdClientDiscovery({ fetchClientMetadataResource: mcp.fetchClientMetadata ?? fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' })),
