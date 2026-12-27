@@ -682,7 +682,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // On whenever personal mail is, as the `mail_senders` module is, even with no provider to link.
       ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
-      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ issuer: options.baseURL, ...(mcp ? { mcp, api } : { openId: openId! }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
+      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ ...(mcp ? { mcp, api } : { openId: openId! }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       // The store's names, on the context, where the store's own SQL reads them.
       storeNamesPlugin(names),
     ].map((plugin) => named.plugin(plugin)),
@@ -813,7 +813,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const origins = resolveOrigins(options.baseURL, options.origins ?? platformOrigins())
   const passkeyDomain = resolvePasskeyDomain(options.passkeyDomain ?? platformPasskeyDomain(), [options.baseURL, ...origins])
   const organizations = options.organizations && resolveOrganizations(options.organizations, definitions)
-  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp)
+  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp, origins)
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -945,7 +945,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope },
+    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */

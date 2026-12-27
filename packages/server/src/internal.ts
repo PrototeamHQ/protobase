@@ -8,6 +8,7 @@ export { appAuthOptions, buildAppAuth, type AppAuthInput } from './better-auth/a
 export { betterAuthAuthenticator } from './better-auth/authenticator'
 export { buildAuthenticator } from './better-auth/authenticate-settings'
 export { isOverSignIn } from './better-auth/over-sign-in'
+export { healthPath } from './better-auth/mcp/reserved-paths'
 export { readOrigins } from './better-auth/origins'
 export { readPasskeyDomain } from './better-auth/passkey-domain'
 export { localFiles } from './files/local-files'

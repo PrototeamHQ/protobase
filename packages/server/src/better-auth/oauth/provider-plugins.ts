@@ -30,7 +30,6 @@ import { requestPolicy } from './request-policy'
 import { resourceMetadata } from './resource-metadata'
 
 type Options = Pick<ProviderConfig, 'api'> & ({ mcp: ResolvedMcp; openId?: never } | { openId: ResolvedOpenIdProvider; mcp?: never }) & {
-  issuer: string
   organizations: boolean
   mail: boolean
   defaultPolicy: SignInPolicy
@@ -96,10 +95,10 @@ export const providerPlugins = (options: Options) => {
   return [
     store,
     mcpSignedQueryGuard(),
-    ...(mcp ? [mcpRequestDefaults(mcp.resource, grantTypes)] : []),
+    ...(mcp ? [mcpRequestDefaults(mcp.resources, grantTypes)] : []),
     mcpSetupGate({ mail, defaultPolicy, connectPage }),
     ...(openId ? [operatorClientsOnly(openId.audiences, openId.clients)] : []),
-    ...(mcp && external && options.api ? [resourceMetadata(options.issuer, mcp.resource, external.resourceScopes)] : []),
+    ...(mcp && external && (options.api || mcp.resources.length > 1) ? [resourceMetadata(mcp, external.resourceScopes, options.api)] : []),
     // The MCP wrapper adds protected resource discovery and its 30-second refresh retry window.
     mcp ? mcpProvider({ ...provider, resource: mcp.resource }) : oauthProvider(provider),
     requestPolicy(policies),

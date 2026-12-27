@@ -79,10 +79,10 @@ const pair = async (options: Partial<CreateAuthOptions> = {}) => {
     run: async (_, { approve }) => approve({ title: 'Make a change?' }),
   })
   const app = createAdmin({ resources: [], auth: receiver, db: local.db, authenticate, options: { mcp: { writes: false, tools: [action] } } })
-  const rpc = (method: string, name?: string, bearer = token) => app.request(endpoint, {
+  const rpc = (method: string, name?: string, bearer = token, target = endpoint) => app.request(target, {
     method: 'POST',
     headers: {
-      ...headers(bearer), host: new URL(audience).host, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      ...headers(bearer), host: new URL(target).host, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
       'mcp-protocol-version': '2026-07-28', 'mcp-method': method, ...(name && { 'mcp-name': name }),
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {
@@ -203,6 +203,24 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect((await check()).user.roles).toEqual(['reader'])
     await setUserBanned(receiver, { email, banned: true })
     await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('uses the device issuer only at the main MCP address', async () => {
+    const additional = 'https://tools.example.com/mcp'
+    const { auth, receiver, token, connect, rpc } = await pair({ mcp: { additionalUrls: [additional] } })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    const keys = (await receiver.$context).socialProviders.find(({ id }) => id === provider)?.idToken
+    if (!keys || !('jwks' in keys)) throw new Error('Expected the device provider to publish its keys')
+    const lookup = vi.spyOn(keys, 'jwks')
+    const addressed = await signProviderToken(await auth.$context as unknown as AuthContext, { ...decodeJwt(token), aud: additional }, 'at+jwt')
+    for (const bearer of [token, addressed]) {
+      const refusal = await rpc('tools/list', undefined, bearer, additional)
+      expect(refusal.status).toBe(401)
+      expect(refusal.headers.get('www-authenticate')).toContain('https://tools.example.com/.well-known/oauth-protected-resource/mcp')
+    }
+    expect(lookup).not.toHaveBeenCalled()
+    expect((await rpc('tools/list')).status).toBe(200)
+    expect(lookup).toHaveBeenCalled()
   })
 
   it('tolerates clock differences only within the sign-in window, including at the MCP gate', async () => {

@@ -34,7 +34,7 @@ describe('withMobileOrigins', () => {
 const own = 'https://admin.shop.com'
 const app = (allowed: '*' | string[]) => {
   const hono = new Hono()
-  hono.use('/api/*', apiCors({ own: ['https://erp-x1.protobase.net', own], allowed, skip: (path) => path.startsWith('/api/auth') }))
+  hono.use('/api/*', apiCors({ own: ['https://erp-x1.protobase.net', own], allowed, skip: ({ path }) => path.startsWith('/api/auth') }))
   hono.all('/api/*', (c) => c.json({ ok: true }, 201, { location: '/api/v1/orders/7' }))
   return hono
 }

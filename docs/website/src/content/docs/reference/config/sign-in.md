@@ -349,10 +349,10 @@ export default defineConfig(({ env }) => ({
 
 ## auth.mcp
 
-- **Type:** `true | { path?: string; connectPage?: string }`
+- **Type:** `true | { path?: string; additionalUrls?: string[]; connectPage?: string }`
 - **Default:** off
 
-Turns on the OAuth provider for MCP clients, and with it the MCP endpoint: a client registers itself, the person signs in and allows it on the connect page, and the client gets tokens for the MCP endpoint only. `path` is the endpoint's (default `/api/mcp`), `connectPage` the page's (default `/-/connect`). Needs an https `url`, or localhost, and the OAuth tables, which [`protobase migration`](/reference/cli/#migration) records and `protobase migrate` applies. The endpoint's tools are [`mcpEndpoint`](/reference/config/api/#mcpendpoint). See [MCP](/reference/mcp/#turning-it-on).
+Turns on the OAuth provider for MCP clients, and with it the MCP endpoint: a client registers itself, the person signs in and allows it on the connect page, and the client gets tokens for the MCP endpoint only. `path` is the endpoint's (default `/api/mcp`), `connectPage` the page's (default `/-/connect`). Needs an https `url`, or localhost, and the OAuth tables, which [`protobase migration`](/reference/cli/#migration) records and `protobase migrate` applies. Use [`additionalUrls`](/reference/mcp/#several-addresses) to serve the same tools at other HTTPS addresses. The endpoint's tools are [`mcpEndpoint`](/reference/config/api/#mcpendpoint). See [MCP](/reference/mcp/#turning-it-on).
 
 ```ts
 export default defineConfig({ auth: { mcp: true } })

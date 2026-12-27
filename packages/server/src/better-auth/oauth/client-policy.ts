@@ -24,7 +24,7 @@ export type Client = {
 
 type Permissions = { scopes: string[]; grantTypes: string[]; resources: string[]; resourceScopes?: Map<string, string> }
 export type ClientPolicy = Permissions & { clientId: string; identity: boolean }
-export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resource'>; api?: OAuthApiResource }
+export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resources'>; api?: OAuthApiResource }
 
 export const identityPermissions = (exchange = false): Permissions => ({
   scopes: exchange ? [...openIdScopes, 'offline_access'] : openIdScopes,
@@ -32,10 +32,10 @@ export const identityPermissions = (exchange = false): Permissions => ({
   resources: [],
 })
 
-export const selfRegistration = (mcp: Pick<ResolvedMcp, 'resource'>, api?: OAuthApiResource) => {
+export const selfRegistration = (mcp: Pick<ResolvedMcp, 'resources'>, api?: OAuthApiResource) => {
   const resourceScopes = new Map<string, string>()
   if (api) resourceScopes.set(api.resource, 'api')
-  resourceScopes.set(mcp.resource, mcpScope)
+  for (const resource of mcp.resources) resourceScopes.set(resource, mcpScope)
   return {
     scopes: [...new Set(resourceScopes.values()), 'offline_access'],
     grantTypes: ['authorization_code', 'refresh_token'],

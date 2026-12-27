@@ -122,10 +122,11 @@ describe('registration ownership', () => {
 
 describe('resource scopes', () => {
   const api = { resource: 'https://auth.example.org/api' }
-  const both = clientPolicies({ mcp, api })
+  const alternate = 'https://tools.example.org/mcp'
+  const both = clientPolicies({ mcp: resolveMcp('https://auth.example.org', { additionalUrls: [alternate] }), api })
   const policy = both.resolve({ ...dynamic, scopes: ['api', 'mcp', offline] })!
 
-  it.each([[api.resource, 'api', 'mcp'], [mcp.resource, 'mcp', 'api']] as const)('limits %s to its own scope', (resource, scope, other) => {
+  it.each([[api.resource, 'api', 'mcp'], [mcp.resource, 'mcp', 'api'], [alternate, 'mcp', 'api']] as const)('limits %s to its own scope', (resource, scope, other) => {
     expect(authorizationScope(policy, undefined, [resource], true)).toBe(`${scope} offline_access`)
     expect(authorizationScope(policy, scope, [resource], false)).toBe(scope)
     for (const grant of [code, refresh]) {

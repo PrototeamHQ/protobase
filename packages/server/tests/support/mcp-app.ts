@@ -115,6 +115,7 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
   }
   const authenticate = betterAuthAuthenticator({ auth, ...(tenant !== undefined && { tenant }) })
   const app = createAdmin({ resources, db, authenticate: wrap(authenticate), auth, ...(workflows && { workflows }), ...(files && { files }), ...(views && { views }), ...(dialogs && { dialogs }), ...(functions && { functions }), ...(admin && { options: admin }) })
+  const origin = auth.issuer
   const address = `198.51.100.${++client}`
 
   type Init = { body?: unknown; form?: Record<string, string>; cookie?: string; headers?: Record<string, string>; method?: string; from?: string | null }
