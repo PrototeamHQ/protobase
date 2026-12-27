@@ -96,6 +96,7 @@ const accountChanges = [
   '/organization/delete',
   // Which outside apps and scripts act as the person is theirs to change; staff may see the lists.
   '/account/connected-apps/disconnect',
+  '/account/end-connection',
   '/account/personal-access-tokens/create',
   '/account/personal-access-tokens/revoke',
   // Which addresses mail goes out from through the person's mailbox, and who else may send from them, are theirs too.

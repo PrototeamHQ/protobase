@@ -1,4 +1,4 @@
-import { getCurrentAuthEndpointContext, tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
+import { defineRequestState, getCurrentAuthEndpointContext, tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
 import { getOAuthProviderState, type ClientDiscovery, type OAuthOptions, type Scope } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
 import { consentReference } from '../mcp/consent-reference'
@@ -43,6 +43,7 @@ export const authorizationScope = (policy: ClientPolicy, requested: string | und
 export const grantPolicy = (policies: ClientPolicies, account?: McpTokenClaimsOptions) => {
   const { combined } = policies
   const resolved = new WeakMap<object, ClientPolicy & { binding: string }>()
+  const revision = defineRequestState(() => crypto.randomUUID())
   const authorizations = new WeakMap<object, { clientId: string; resource: string; binding: string } | null>()
   const loopback = new WeakSet<readonly string[]>()
   const refreshResources = new WeakMap<object, string[]>()
@@ -65,7 +66,7 @@ export const grantPolicy = (policies: ClientPolicies, account?: McpTokenClaimsOp
         if (combined) {
           const binding = clientBinding(client, true)
           ctx.query.client_binding = binding
-          ctx.query.session_bound = policy.identity ? 'false' : 'true'
+          ctx.query.connection_session = policy.identity ? 'false' : 'true'
           if (policy.identity) {
             if (ctx.query.prompt?.split(' ').includes('consent')) throw invalidGrant()
             authorizations.set(getCurrentAuthEndpointContext(), null)
@@ -74,7 +75,7 @@ export const grantPolicy = (policies: ClientPolicies, account?: McpTokenClaimsOp
             authorizations.set(getCurrentAuthEndpointContext(), { clientId: id, resource: ctx.query.resource, binding })
           }
         } else {
-          delete ctx.query.session_bound
+          delete ctx.query.connection_session
           if (source.id === documentSource) ctx.query.client_binding = clientBinding(client)
         }
       }
@@ -103,7 +104,7 @@ export const grantPolicy = (policies: ClientPolicies, account?: McpTokenClaimsOp
     if (request === null) return
     if (!request?.clientId || !request.resource || !request.binding) throw invalidGrant()
     const grant = await consentReference(context, { user, session })
-    return sessionConsent(context.adapter, { ...request, userId: user.id, sessionId: session.id, scopes }, grant)
+    return sessionConsent({ ...request, userId: user.id, scopes }, grant, await revision.get())
   }
 
   const store = clientStore(policies, async (row) => {
@@ -126,7 +127,7 @@ export const grantPolicy = (policies: ClientPolicies, account?: McpTokenClaimsOp
       } else if (row.revoked) {
         // A matching retry returns a cached response without calling any of the issuance hooks.
         const connection = { clientId: row.clientId, userId: row.userId, sessionId: row.sessionId, binding: policy.binding, resource: resources[0]!, scopes: row.scopes }
-        if (!row.referenceId || !account || !await liveConnection(ctx.context.adapter, connection, 'referenceId', row.referenceId)) throw invalidGrant()
+        if (!row.referenceId || !account || !await liveConnection(ctx.context, connection, 'referenceId', row.referenceId)) throw invalidGrant()
         const user = await ctx.context.internalAdapter.findUserById(row.userId)
         await mcpTokenClaims(ctx.context, account, user, row.referenceId)
       }

@@ -194,6 +194,39 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     expect((await authorize()).location.startsWith(`${added}?code=`)).toBe(true)
   })
 
+  it('keeps one session across simultaneous approvals and ends it on a password change', async () => {
+    const app = await serve({ openIdProvider: true })
+    const cookie = await app.signIn('ana@example.com')
+    const client = await app.register()
+    const screen = async () => {
+      const { location, verifier } = await app.authorize(cookie, client)
+      const { url } = await (await app.resume(cookie, app.queryOf(location))).json() as { url: string }
+      return { signed: app.queryOf(url), verifier }
+    }
+    const screens = [await screen(), await screen()]
+    const answers = await Promise.all(screens.map(({ signed }) => app.answer(cookie, signed)))
+    const exchanges: Response[] = []
+    for (const [index, answer] of answers.entries()) {
+      if (answer.status === 400) continue // A simultaneous replacement can win before this code is written.
+      expect(answer.status).toBe(200)
+      const { url } = await answer.json() as { url: string }
+      const code = new URL(url).searchParams.get('code')!
+      exchanges.push(await app.exchange(client, { code, verifier: screens[index]!.verifier }))
+    }
+    expect(exchanges.filter((response) => response.ok)).toHaveLength(1)
+    for (const response of exchanges) if (!response.ok) expect(response.status).toBe(400)
+    const tokens = await exchanges.find((response) => response.ok)!.json() as Tokens
+    const devices = async () => (await app.pool.query('select id from session where device_name = $1', ['Test Client'])).rows
+    expect(await devices()).toEqual([{ id: decodeJwt(tokens.access_token).sid }])
+    const call = () => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))
+    expect(await call()).toMatchObject({ client: { id: client } })
+    const changed = await app.request('/api/auth/change-password', { cookie, body: { currentPassword: password, newPassword: password + '!' } })
+    expect(changed.status).toBe(200)
+    expect(await devices()).toEqual([])
+    await expect(call()).rejects.toMatchObject({ status: 401 })
+    await app.refused(await app.refresh(client, tokens.refresh_token!))
+  })
+
   it('keeps operator writes separate from concurrent declared discovery and exchanges only a live OpenID grant', async () => {
     const app = await serve(identity)
     const cookie = await app.signIn('ana@example.com')

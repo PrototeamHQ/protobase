@@ -7,6 +7,9 @@ it('limits a dynamic client at a shared issuer', () => checkGrants('dynamic'))
 it('requires a new Allow when a document changes while its permission screen is open', async () => {
   const app = await issuer()
   const { cookie } = app
+  const approved = await app.authorize(cookie, cimdClientId, { resource })
+  expect((await app.answer(cookie, app.queryOf(approved.location))).status).toBe(200)
+  expect((await app.store.query('select device_name from session where device_name is not null')).rows).toEqual([{ device_name: cimdDocument.client_name }])
   const screen = await app.authorize(cookie, cimdClientId, { resource })
   const redirect_uris = [redirectUri, 'http://127.0.0.1:33418/another']
   const fetchClientMetadata = async () => Response.json({ ...cimdDocument, redirect_uris })
@@ -22,4 +25,5 @@ it('requires a new Allow when a document changes while its permission screen is 
   expect(fresh.startsWith('/-/connect?')).toBe(true)
   expect(binding(fresh)).toBe(binding(updated.location))
   expect(await current.consents(person)).toEqual([])
+  expect((await app.store.query('select device_name from session where device_name is not null')).rows).toEqual([])
 })

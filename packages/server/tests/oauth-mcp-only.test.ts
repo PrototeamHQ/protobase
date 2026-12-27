@@ -10,7 +10,8 @@ it('never turns a shared grant into a standalone MCP permission', async () => {
   const signed = shared.queryOf(screen.location)
   const first = await issued(await shared.exchange(id, await shared.connect(cookie, id)))
   const rotated = await issued(await shared.refresh(id, first.refresh_token!))
-  const pending = await shared.connect(cookie, id)
+  const pendingClient = await shared.register()
+  const pending = await shared.connect(cookie, pendingClient)
 
   const standalone = await shared.restart({ openIdProvider: undefined })
   const call = (token: string) => standalone.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${token}` } }))
@@ -19,7 +20,7 @@ it('never turns a shared grant into a standalone MCP permission', async () => {
   await standalone.asksAgain(cookie, id)
   await nothing(await standalone.resume(cookie, signed))
   await nothing(await standalone.answer(cookie, signed))
-  await nothing(await standalone.exchange(id, pending))
+  await nothing(await standalone.exchange(pendingClient, pending))
   await nothing(await standalone.refresh(id, rotated.refresh_token!))
   await nothing(await standalone.refresh(id, first.refresh_token!))
   await expect(call(rotated.access_token)).rejects.toMatchObject({ status: 401 })

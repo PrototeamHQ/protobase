@@ -38,7 +38,7 @@ export const requestPolicy = ({ external, resolve, combined }: ClientPolicies) =
             signed.delete('ba_param')
             single(signed)
             if (body.client_id !== undefined || body.resource !== undefined || body.redirect_uri !== undefined) throw invalidRequest()
-            if (!combined && signed.get('session_bound') === 'true') throw invalidRequest()
+            if (signed.has('resource') && (signed.get('connection_session') === 'true') !== combined) throw invalidRequest()
             params = Object.fromEntries(signed)
           }
           if (token && ctx.headers?.get('authorization') && !tokenRequestClientId(body, ctx.headers.get('authorization'))) throw invalidRequest()
