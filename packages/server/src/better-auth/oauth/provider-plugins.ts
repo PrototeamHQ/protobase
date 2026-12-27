@@ -4,7 +4,6 @@ import { mcp as mcpProvider } from '@better-auth/mcp'
 import { oauthProvider, type OAuthOptions, type Scope } from '@better-auth/oauth-provider'
 import { mcpConnectedApps } from '../mcp/connected-apps'
 import { mcpConsentCheck } from '../mcp/consent-check'
-import { consentReference } from '../mcp/consent-reference'
 import { mcpAccessTokenSeconds, type ResolvedMcp } from '../mcp/mcp-plugins'
 import { mcpTokenClaims } from '../mcp/mcp-token-claims'
 import { mcpRefreshReuse } from '../mcp/refresh-reuse'
@@ -22,14 +21,15 @@ import { operatorClientsOnly, operatorClientsPlugin } from '../openid-provider/o
 import { tokenExchange } from '../openid-provider/token-exchange'
 import type { RoleDefinitions } from '../organizations/role-definitions'
 import type { AuthContext } from '../organizations/store'
-import type { RoleSession } from '../roles/session-role'
 import type { SignInPolicy } from '../sign-in-policy'
 import { clientPolicies, dynamicSource, identityPermissions, operatorSource, type ProviderConfig } from './client-policy'
 import { grantPolicy, registeredClients } from './grant-policy'
 import { requestPolicy } from './request-policy'
 import { resourceMetadata } from './resource-metadata'
 
-type Options = Pick<ProviderConfig, 'api'> & ({ mcp: ResolvedMcp; openId?: never } | { openId: ResolvedOpenIdProvider; mcp?: never }) & {
+type Options = Pick<ProviderConfig, 'api'> & {
+  mcp?: ResolvedMcp
+  openId?: ResolvedOpenIdProvider
   organizations: boolean
   mail: boolean
   defaultPolicy: SignInPolicy
@@ -38,14 +38,17 @@ type Options = Pick<ProviderConfig, 'api'> & ({ mcp: ResolvedMcp; openId?: never
   names: BetterAuthNames
 }
 
-/** One provider after the JWT and staff plugins. Only the active mode contributes routes, claims and grants. */
+/** One provider after the JWT and staff plugins. Discovery advertises the union, each client gets its own policy. */
 export const providerPlugins = (options: Options) => {
   const { openId, mcp, organizations, mail, defaultPolicy, definitions, context, names } = options
   const policies = clientPolicies(options)
-  const { discovery, store, beforeIssue } = grantPolicy(policies)
-  const connectPage = (mcp ?? openId).connectPage
-  const { external } = policies
-  const { scopes, grantTypes } = external ?? identityPermissions(true)
+  const account = { organizations, mail, defaultPolicy }
+  const { discovery, store, beforeIssue, reference, validateRedirectUri } = grantPolicy(policies, account)
+  const connectPage = (mcp ?? openId!).connectPage
+  const { external, combined } = policies
+  const identity = openId && identityPermissions(true)
+  const scopes = [...new Set([...(identity?.scopes ?? []), ...(external?.scopes ?? [])])]
+  const grantTypes = identity?.grantTypes ?? external!.grantTypes
   const provider: OAuthOptions<Scope[]> = {
     loginPage: connectPage,
     consentPage: connectPage,
@@ -63,46 +66,46 @@ export const providerPlugins = (options: Options) => {
       page: connectPage,
       // The connect page resumes through /oauth2/continue itself.
       shouldRedirect: () => false,
-      consentReferenceId: async ({ user, session }) => mcp ? consentReference(await context(), { user, session: session as RoleSession }) : undefined,
+      consentReferenceId: async ({ user, session, scopes }) => mcp ? reference(await context(), user, session, scopes) : undefined,
     },
     customTokenResponseFields: beforeIssue,
     schema: names.moduleSchema('mcp'),
     ...(mcp && {
       clientRegistrationDefaultApplicationType: 'infer',
-      customAccessTokenClaims: async ({ user, referenceId }) => ({
-        ...await mcpTokenClaims(await context(), { organizations, mail, defaultPolicy }, user, referenceId),
-        standing: 'grant',
+      ...(!combined && {
+        customAccessTokenClaims: async ({ user, referenceId }) => ({
+          ...await mcpTokenClaims(await context(), account, user, referenceId),
+          standing: 'grant',
+        }),
       }),
-      extensions: [
-        mcpConsentCheck(),
+    }),
+    ...(openId && { validateRedirectUri, idTokenExpiresIn: idTokenSeconds, customIdTokenClaims: idTokenClaims }),
+    extensions: [
+      ...(mcp ? [
+        mcpConsentCheck(combined ? account : undefined),
         { clientDiscovery: [
           discovery(registeredClients(dynamicSource)),
           discovery(createCimdClientDiscovery({ fetchClientMetadataResource: mcp.fetchClientMetadata ?? fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' })),
         ] },
-      ],
-    }),
-    ...(openId && {
-      validateRedirectUri: (uri, registered) => registered.includes(uri),
-      idTokenExpiresIn: idTokenSeconds,
-      customIdTokenClaims: idTokenClaims,
-      extensions: [
+      ] : []),
+      ...(openId ? [
         { clientDiscovery: [discovery(declaredClients(openId.clients)), discovery(registeredClients(operatorSource))] },
         tokenExchange(policies, openId.subject),
-      ],
-    }),
+      ] : []),
+    ],
   }
 
   return [
     store,
     mcpSignedQueryGuard(),
-    ...(mcp ? [mcpRequestDefaults(mcp.resources, grantTypes)] : []),
+    ...(mcp && external ? [mcpRequestDefaults(mcp.resources, external.grantTypes, combined)] : []),
     mcpSetupGate({ mail, defaultPolicy, connectPage }),
-    ...(openId ? [operatorClientsOnly(openId.audiences, openId.clients)] : []),
-    ...(mcp && external && (options.api || mcp.resources.length > 1) ? [resourceMetadata(mcp, external.resourceScopes, options.api)] : []),
+    ...(openId && !mcp ? [operatorClientsOnly(openId.audiences, openId.clients)] : []),
+    ...(mcp && external && (combined || options.api || mcp.resources.length > 1) ? [resourceMetadata(mcp, external.resourceScopes, options.api)] : []),
     // The MCP wrapper adds protected resource discovery and its 30-second refresh retry window.
     mcp ? mcpProvider({ ...provider, resource: mcp.resource }) : oauthProvider(provider),
     requestPolicy(policies),
-    ...(mcp ? [mcpGrantRevocation(), mcpRefreshReuse(), mcpConnectedApps({ definitions })] : []),
+    ...(mcp ? [mcpGrantRevocation(combined), mcpRefreshReuse(combined), mcpConnectedApps({ definitions, combined })] : []),
     ...(openId ? [operatorClientsPlugin(openId.audiences), backchannelLogoutPlugin(), ...(openId.subject === 'user' ? [] : [subjectsPlugin(openId.subject)])] : []),
   ]
 }

@@ -287,6 +287,8 @@ describe('the connect page calls', () => {
 
   it('resolve with where to go next', async () => {
     expect(await answering({ redirect: true, url: '/-/connect?sig=x' }).connect.resume('sig=x')).toEqual({ url: '/-/connect?sig=x' })
+    const fresh = '/api/auth/oauth2/authorize?client_id=client&scope=mcp'
+    expect(await answering({ redirect: true, url: fresh }).connect.answer(true, 'sig=x')).toEqual({ url: fresh })
     expect(await answering({ redirect: true, url: 'http://127.0.0.1:3000/cb?code=c' }).connect.answer(true, 'sig=x')).toEqual({ url: 'http://127.0.0.1:3000/cb?code=c' })
   })
 

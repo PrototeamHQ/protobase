@@ -2210,6 +2210,14 @@
     "cutOff": ", afgekapt bij de limiet"
   },
   "connect": {
+    "connectTitle": "Log in om een app te koppelen",
+    "connectMcp": "Een app wil namens jou MCP-tools gebruiken. Log in om het verzoek te bekijken.",
+    "connectApi": "Een app wil namens jou de API gebruiken. Log in om het verzoek te bekijken.",
+    "signInTitle": "Log in bij een andere app",
+    "signInAccess": "De app wil bevestigen wie je bent. Na het inloggen ga je terug naar die app.",
+    "shareEmail": "De app vraagt om je geverifieerde e-mailadres.",
+    "shareProfile": "De app vraagt om je naam en profielfoto.",
+    "sessionAccess": "De toegang eindigt zodra deze sessie eindigt. Je kunt de app ook ontkoppelen op je accountpagina.",
     "apiAccess": "De app kan via de API rechtstreeks gegevens lezen en wijzigen, zonder goedkeuring voor schrijfacties via MCP.",
     "mcpAccess": "De app kan via MCP-tools gegevens lezen en wijzigen. Voor wijzigingen gelden de goedkeuringsregels van MCP.",
     "resource": "Het adres is {address}.",

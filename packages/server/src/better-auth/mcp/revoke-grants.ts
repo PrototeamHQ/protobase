@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
+import { connectionMarker } from '../oauth/session-consent'
 import { consentModel } from './consent-check'
 
 type Adapter = Pick<DBAdapter, 'deleteMany'>
@@ -10,11 +11,13 @@ type Adapter = Pick<DBAdapter, 'deleteMany'>
  * issued are refused at the next request (`checkMcpGrant`), and authorize asks the person again. Access tokens go
  * before refresh tokens, as the provider's own revocation does, since an access token's row may name its refresh token.
  */
-export const revokeMcpGrants = async (adapter: Adapter, userId: string, clientId?: string) => {
+export const revokeMcpGrants = async (adapter: Adapter, userId: string, clientId?: string, combined = false) => {
   const where = [{ field: 'userId', value: userId }, ...(clientId === undefined ? [] : [{ field: 'clientId', value: clientId }])]
-  await adapter.deleteMany({ model: consentModel, where })
-  await adapter.deleteMany({ model: 'oauthAccessToken', where })
-  await adapter.deleteMany({ model: 'oauthRefreshToken', where })
+  // A shared issuer also stores OpenID credentials under the same user. Disconnect only MCP.
+  const grants = combined ? [...where, { field: 'referenceId', operator: 'starts_with' as const, value: connectionMarker }] : where
+  await adapter.deleteMany({ model: consentModel, where: grants })
+  await adapter.deleteMany({ model: 'oauthAccessToken', where: grants })
+  await adapter.deleteMany({ model: 'oauthRefreshToken', where: grants })
 }
 
 /** A finished request to Better Auth, as an after hook sees it. */
@@ -58,7 +61,7 @@ export const grantOwnerToRevoke = (request: FinishedRequest) => {
  * Disconnects the user's MCP clients after a request that secures their account (`grantOwnerToRevoke`). A failure to
  * delete is not caught: the request answers 500 after its own work, and can be run again.
  */
-export const mcpGrantRevocation = () =>
+export const mcpGrantRevocation = (combined = false) =>
   ({
     id: 'protobase-mcp-grant-revocation',
     hooks: {
@@ -67,7 +70,7 @@ export const mcpGrantRevocation = () =>
           matcher: (context) => context.path !== undefined && [...ownPaths, ...adminPaths, '/admin/update-user'].includes(context.path),
           handler: createAuthMiddleware(async (ctx) => {
             const userId = grantOwnerToRevoke(ctx as FinishedRequest)
-            if (userId) await revokeMcpGrants(ctx.context.adapter, userId)
+            if (userId) await revokeMcpGrants(ctx.context.adapter, userId, undefined, combined)
           }),
         },
       ],

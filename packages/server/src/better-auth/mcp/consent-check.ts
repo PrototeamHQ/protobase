@@ -1,5 +1,8 @@
 import type { OAuthProviderExtension } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
+import { clientBinding } from '../oauth/client-store'
+import { liveConnection } from '../oauth/session-consent'
+import { mcpTokenClaims, type McpTokenClaimsOptions } from './mcp-token-claims'
 
 /** Better Auth's model of the consents the OAuth provider stores, one per client, user and grant. */
 export const consentModel = 'oauthConsent'
@@ -12,10 +15,20 @@ const disconnected = () => new APIError('BAD_REQUEST', { error: 'invalid_grant',
  * exist. Disconnecting a client deletes its consents, so a code issued just before, or a refresh token left over,
  * gets `invalid_grant`. It runs before the provider writes a new refresh token.
  */
-export const mcpConsentCheck = (): OAuthProviderExtension => ({
+export const mcpConsentCheck = (account?: McpTokenClaimsOptions): OAuthProviderExtension => ({
   claims: {
-    accessToken: async ({ ctx, client, user, referenceId, resources, scopes }) => {
+    accessToken: async ({ ctx, client, user, referenceId, resources, scopes, sessionId, grantType }) => {
+      // The provider also collects claims when validating an opaque OpenID exchange subject.
+      if (account && grantType === undefined) return {}
       if (!user || !referenceId) throw disconnected()
+      if (account) {
+        if (!sessionId || resources?.length !== 1) throw disconnected()
+        const connection = { clientId: client.clientId, userId: user.id, sessionId, resource: resources[0]!, scopes, binding: clientBinding(client, true) }
+        const id = await liveConnection(ctx.context.adapter, connection, 'referenceId', referenceId)
+        if (!id) throw disconnected()
+        const { email, ...access } = await mcpTokenClaims(ctx.context, account, user, referenceId)
+        return { ...access, standing: 'grant', consent_id: id }
+      }
       const where = [
         { field: 'clientId', value: client.clientId },
         { field: 'userId', value: user.id },

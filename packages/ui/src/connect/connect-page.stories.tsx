@@ -66,6 +66,21 @@ export const AsksForAnAppOnThisComputer: StoryObj<Args> = {
   },
 }
 
+export const AsksForAccessDuringThisSession: StoryObj<Args> = {
+  tags: ['play'],
+  args: {
+    client: exampleEditor, redirectUri: 'https://editor.example/cb', assign: fn(),
+    resumed: `/-/connect?${signed(exampleEditor.client_id, 'https://editor.example/cb')}&resource=https://app.example/mcp&session_bound=true`,
+  },
+  render: (args) => <ConnectStory {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText(/Access ends when this session ends/)).toBeVisible()
+    expect(canvas.getByText('https://app.example/mcp')).toBeVisible()
+    expect(canvas.queryByText(/renew access after you sign out/)).toBeNull()
+  },
+}
+
 export const AsksForApiAccess: StoryObj<Args> = {
   tags: ['play'],
   args: {

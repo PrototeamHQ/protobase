@@ -48,7 +48,7 @@ const idsIn = (field: string, values: string[]) => [{ field, value: values, oper
  * `POST /account/connected-apps/disconnect { clientId }`: disconnects one, forgetting its consents and revoking its
  * tokens (`revokeMcpGrants`); one with nothing left is no error. Both act on the session's own person only.
  */
-export const mcpConnectedApps = ({ definitions }: { definitions: RoleDefinitions }) =>
+export const mcpConnectedApps = ({ definitions, combined }: { definitions: RoleDefinitions; combined?: boolean }) =>
   ({
     id: 'protobase-mcp-connected-apps',
     endpoints: {
@@ -68,7 +68,7 @@ export const mcpConnectedApps = ({ definitions }: { definitions: RoleDefinitions
         '/account/connected-apps/disconnect',
         { method: 'POST', use: [sessionMiddleware], body: z.object({ clientId: z.string().min(1) }) },
         async (ctx) => {
-          await revokeMcpGrants(ctx.context.adapter, ctx.context.session.user.id, ctx.body.clientId)
+          await revokeMcpGrants(ctx.context.adapter, ctx.context.session.user.id, ctx.body.clientId, combined)
           return ctx.json({ disconnected: true })
         },
       ),
