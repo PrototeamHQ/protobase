@@ -35,7 +35,7 @@ export type Session = {
   memberships?: () => Promise<Membership[]>
   anonymous?: true
   /**
-   * The outside app acting as the user, such as an MCP client, with its id and the scopes its token carries.
+   * The client acting as the user, including a personal access token, with its id and scopes at this endpoint.
    * `expiresAt`, in seconds since the epoch, is when its credential stops working, including clock tolerance for
    * a device or `Infinity` for a personal access token that never expires. Defaults to the JWT's own `exp`.
    * At MCP a named host client has a `hostTokenHash` binding approvals to this token alone.

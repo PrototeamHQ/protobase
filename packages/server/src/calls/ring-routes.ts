@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { outsideClient } from '../auth/token-session'
 import { declineWord } from '@protobase/schema/internal'
 import type { AdminEnv, Session } from '../types'
 import type { CallsService } from './calls-service-type'
@@ -8,7 +9,7 @@ import { isCallId } from './call-store'
 const noStore = { 'Cache-Control': 'no-store' }
 
 // A visitor, or an outside app acting for the user, is rung by no call.
-const userOf = (session: Session) => (session.anonymous || session.client ? undefined : String(session.user.id))
+const userOf = (session: Session) => (session.anonymous || outsideClient(session) ? undefined : String(session.user.id))
 
 /**
  * The rings of the signed-in user, mounted at `ringsPath` behind the API's authenticator: `GET /` the calls that ring

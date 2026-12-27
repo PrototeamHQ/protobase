@@ -92,6 +92,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### Features
 
+* **auth:** Personal access tokens now identify the same client at the API and MCP. They keep live queries, live-only relay tickets and API lists across memberships.
+
 * **auth:** Identify a script at the API and MCP with `--client "Import script"` on either token command or `client` in `issueToken`. MCP write approvals stay with the individual token.
 
 - Manage app module selections with the CLI and eject installed source to customize it.

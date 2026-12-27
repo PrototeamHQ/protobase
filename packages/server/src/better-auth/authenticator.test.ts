@@ -414,6 +414,15 @@ describe('one access check', () => {
     return { tables, api: check.forScope('api'), mcp: check.forScope('mcp', resource), other: check.forScope('mcp', alternate) }
   }
 
+  it('identifies a personal access token by the same id at both endpoints', async () => {
+    const current = await setup()
+    for (const endpoint of ['api', 'mcp'] as const) {
+      const session = await current[endpoint](request(`Bearer ${personal}`))
+      expect(session.client).toEqual({ id: 'personal-access-token:p1', scopes: [endpoint], expiresAt: Number.POSITIVE_INFINITY })
+      expect(session.accessToken).toEqual({ id: 'p1', expiresAt: Number.POSITIVE_INFINITY })
+    }
+  })
+
   it('accepts only the matching MCP grant at an additional address when the API is enabled', async () => {
     const { other, api: verifyApi } = await setup()
     const grant = request(`Bearer ${await token({ aud: alternate })}`)
