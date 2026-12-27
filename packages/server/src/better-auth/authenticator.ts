@@ -129,7 +129,10 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       if (typeof payload.sid !== 'string' || typeof payload.consent_id !== 'string') throw unauthorized('The token needs a live connection')
       const connection = { clientId, userId: payload.sub!, sessionId: payload.sid, binding: clientBinding(client, true), resource: payload.aud, scopes: session.client.scopes }
       if (!await liveConnection(context.adapter, connection, 'id', payload.consent_id)) throw unauthorized('The connection ended')
-    } else await checkMcpGrant(context.adapter, { userId: payload.sub!, clientId, issuedAt: payload.iat })
+    } else {
+      if (payload.consent_id !== undefined) throw unauthorized('The connection requires its approving session')
+      await checkMcpGrant(context.adapter, { userId: payload.sub!, clientId, issuedAt: payload.iat })
+    }
     const { sessionId: _, ...claims } = tokenClaims(payload, session.user.roles, organizations ? session.tenant : undefined)
     const organizationRole = await checkUserStanding(context, claims, organizations, undefined, await pinOf())
     return organizationRole ? { organizationRole } : {}

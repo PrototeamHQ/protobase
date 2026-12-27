@@ -1,7 +1,7 @@
 import type { OAuthProviderExtension } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
 import { clientBinding } from '../oauth/client-store'
-import { liveConnection } from '../oauth/session-consent'
+import { isSessionConsent, liveConnection } from '../oauth/session-consent'
 import { mcpTokenClaims, type McpTokenClaimsOptions } from './mcp-token-claims'
 
 /** Better Auth's model of the consents the OAuth provider stores, one per client, user and grant. */
@@ -29,6 +29,7 @@ export const mcpConsentCheck = (account?: McpTokenClaimsOptions): OAuthProviderE
         const { email, ...access } = await mcpTokenClaims(ctx.context, account, user, referenceId)
         return { ...access, standing: 'grant', consent_id: id }
       }
+      if (isSessionConsent(referenceId)) throw disconnected()
       const where = [
         { field: 'clientId', value: client.clientId },
         { field: 'userId', value: user.id },

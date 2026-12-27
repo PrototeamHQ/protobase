@@ -4,6 +4,7 @@
     "noAccount": "Geen accountpagina",
     "noAccountDescription": "Deze app heeft geen accountpagina voor je.",
     "signInPolicy": "Inlogbeleid",
+    "appDisconnected": "Verbinding verbroken. Je kunt de eerdere toestemming nog intrekken.",
     "couldNotReadMethods": "Kon je inlogmethoden niet lezen",
     "couldNotReadProfile": "Kon je profiel niet lezen",
     "profile": "Profiel",

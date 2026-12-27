@@ -6,7 +6,7 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
-* **auth:** [Enabling MCP and OpenID together](https://docs.protobase.net/reference/auth/#serving-mcp-and-openid-together) ties MCP tokens to the approving session and omits email and profile claims. Turn off `auth.oauth.api`, choose one `connectPage`, restart pending sign-ins and reconnect existing MCP clients. Use the signed subject to identify the user. Reconnect after sign-out or session expiry. Apps using either option alone need no changes.
+* **auth:** [Enabling MCP and OpenID together](https://docs.protobase.net/reference/auth/#serving-mcp-and-openid-together) ties MCP tokens to the approving session and omits email and profile claims. Turn off `auth.oauth.api`, choose one `connectPage`, restart pending sign-ins and reconnect existing MCP clients. Metadata documents with `jwks_uri` are unsupported in this configuration. Use the signed subject to identify the user. Reconnect after sign-out or session expiry. Apps using either option alone need no changes.
 
 * **mcp:** The app now fails to start if `auth.mcp.path` equals `auth.mcp.connectPage` or lies below it. To keep the endpoint, change `auth.mcp.connectPage` and serve the connect page at the new path in the UI. Alternatively, set `auth.mcp.path` to a separate path such as `/api/mcp` and reconnect clients to the new endpoint.
 

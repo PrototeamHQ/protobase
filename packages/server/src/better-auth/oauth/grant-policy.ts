@@ -6,7 +6,7 @@ import { mcpTokenClaims, type McpTokenClaimsOptions } from '../mcp/mcp-token-cla
 import type { RoleSession } from '../roles/session-role'
 import type { AuthContext } from '../organizations/store'
 import { subjectProblem } from '../openid-provider/token-exchange'
-import { liveConnection, liveSession, sessionConsent } from './session-consent'
+import { isSessionConsent, liveConnection, liveSession, sessionConsent } from './session-consent'
 import { withOfflineAccess } from '../mcp/request-defaults'
 import { declaredClientsSource } from '../openid-provider/declared-clients'
 import { tokenExchangeGrant } from '../openid-provider/openid-provider-options'
@@ -113,7 +113,7 @@ export const grantPolicy = (policies: ClientPolicies, account?: McpTokenClaimsOp
     // The reuse and subject hooks also read this row, before the provider resolves the caller.
     if (!policy) return
     const resources = row.resources ?? []
-    if (row.clientId !== policy.clientId) throw invalidGrant()
+    if (row.clientId !== policy.clientId || (!combined && isSessionConsent(row.referenceId))) throw invalidGrant()
     checkGrant(policy, 'refresh_token', row.scopes, resources)
     if (ctx.body.resource !== undefined && !resources.includes(ctx.body.resource)) throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
     if (ctx.body.scope !== undefined && (typeof ctx.body.scope !== 'string' || !allowsGrant(policy, 'refresh_token', ctx.body.scope.split(' '), resources))) throw invalidScope()

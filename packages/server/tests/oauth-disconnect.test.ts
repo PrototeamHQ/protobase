@@ -19,8 +19,9 @@ it('disconnects existing MCP grants after enabling OpenID without revoking sign-
 
   const check = async (clients: string[]) => {
     const response = await app.request('/api/auth/account/connected-apps', { cookie })
-    const { apps } = await response.json() as { apps: { clientId: string }[] }
+    const { apps } = await response.json() as { apps: { clientId: string; access: unknown[] }[] }
     expect(apps.map((client) => client.clientId).sort()).toEqual(clients.toSorted())
+    for (const app of apps) expect(app.access).toEqual([])
     const refresh = await store.query<{ client_id: string }>('select client_id from oauth_refresh_token order by client_id')
     expect(refresh.rows.map((row) => row.client_id).sort()).toEqual([...clients, phone.clientId].sort())
     expect((await store.query('select client_id from oauth_access_token')).rows).toEqual([{ client_id: phone.clientId }])
