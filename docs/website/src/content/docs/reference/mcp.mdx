@@ -51,7 +51,7 @@ An OAuth client gets the `mcp` scope for the exact resource it requested. A brow
 
 ### Using a CLI token
 
-When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. Write approvals belong to that one token, even when two tokens have the same `--client` name. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
 
 ### Signing in a device through a provider
 

@@ -111,6 +111,18 @@ describe('host-issued tokens at MCP', () => {
     expect(approvalFor(await mcp(request(`Bearer ${await hostToken({ rev: 1 })}`)))).not.toBe(approvalFor(session))
   })
 
+  it('keeps the name at the API and MCP while binding approvals to one token', async () => {
+    const client = { id: 'host-client:Import script', scopes: ['api', 'mcp'] }
+    const issue = async (jti: string) => request(`Bearer ${await hostToken({ client_id: client.id, jti })}`)
+    const first = await issue('one')
+    expect((await authenticator(first)).client).toEqual(client)
+    const session = await mcp(first)
+    expect(session.client).toMatchObject(client)
+    const approval = (caller: typeof session) => callHash('write', {}, callScope(caller, new URL(resource)))
+    expect(approval(await mcp(first))).toBe(approval(session))
+    expect(approval(await mcp(await issue('two')))).not.toBe(approval(session))
+  })
+
   it('is limited to the configured MCP resource and refuses browser and unrelated JWTs', async () => {
     await refused(authenticator.forScope('mcp', alternate), request(`Bearer ${await hostToken()}`))
     await refused(authenticator.forScope('mcp', `${issuer}/another-resource`), request(`Bearer ${await hostToken()}`))

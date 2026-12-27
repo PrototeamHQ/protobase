@@ -2,6 +2,7 @@ import type { JWTPayload } from 'jose'
 import { messages } from '../locale/messages'
 import { headersLocale } from '../locale/request-locale'
 import { forbidden, unauthorized } from '../problem'
+import { hostClientPrefix, isHostClientId } from './host-client'
 import { clockToleranceSeconds } from './sign-in-token'
 import { openIdScopes } from './openid-provider/openid-provider-options'
 
@@ -24,12 +25,12 @@ export const signedStanding = (payload: JWTPayload, typ: string | undefined, app
     return standing
   }
   if (standing === 'grant') {
-    if (typ?.toLowerCase() !== 'at+jwt' || typeof client !== 'string' || !client) throw invalid()
+    if (typ?.toLowerCase() !== 'at+jwt' || typeof client !== 'string' || !client || client.startsWith(hostClientPrefix)) throw invalid()
     return standing
   }
-  if (!(Array.isArray(app) ? app.includes(aud) : app === aud) || client !== undefined || (typ && typ.toLowerCase() !== 'jwt')) throw invalid()
-  if (standing === 'session' && typeof sid === 'string' && sid) return standing
-  if (standing === 'host' && sid === undefined && Number.isSafeInteger(payload.rev)) return standing
+  if (!(Array.isArray(app) ? app.includes(aud) : app === aud) || (typ && typ.toLowerCase() !== 'jwt')) throw invalid()
+  if (standing === 'session' && client === undefined && typeof sid === 'string' && sid) return standing
+  if (standing === 'host' && sid === undefined && Number.isSafeInteger(payload.rev) && (client === undefined || isHostClientId(client))) return standing
   throw invalid()
 }
 

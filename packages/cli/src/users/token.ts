@@ -16,7 +16,7 @@ export const tokenCommand = async (loadConfig: LoadUserCommandConfig, email: str
   process.stdout.write = process.stderr.write.bind(process.stderr)
   try {
     const issued = await withUserCommandAuth(loadConfig, async (auth) => {
-      const request = { email, ttlSeconds, organization: options.organization, verifiedOnly: options.verifiedOnly, role: options.role }
+      const request = { email, ttlSeconds, organization: options.organization, verifiedOnly: options.verifiedOnly, role: options.role, client: options.client }
       try {
         return await issueToken(auth, request)
       } catch (error) {

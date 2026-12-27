@@ -1046,13 +1046,15 @@ import { loadProjectAuth } from '@protobase/cli/auth'
 import { issueToken } from '@protobase/server'
 
 const auth = await loadProjectAuth(process.cwd())
-const { token, expiresAt } = await issueToken(auth, { email: 'you@example.com', role: 'sales', ttlSeconds: 3600 }) // default 15 minutes, at most 24 hours
+const { token, expiresAt } = await issueToken(auth, { email: 'you@example.com', role: 'sales', client: 'Import script', ttlSeconds: 3600 }) // default 15 minutes, at most 24 hours
 const inGlobex = await issueToken(auth, { email: 'you@example.com', organization: 'globex', role: 'sales' }) // with organizations
 ```
 
 The app signs it with the same keys as a browser token. It works at the API and MCP without a browser session. With [organizations](#organizations) it works in the organization a new session would start in, the one the user last worked in, else their oldest membership, and carries its `org`, `org_role` and `app_roles`; `organization`, an id or slug (`protobase token --organization`), names another, and is refused when the user may not work there, and a user in no organization gets a token without one.
 
 Choose a `role` the person holds globally or in that organization. With one role, you can omit it. With several, `issueToken` throws `TokenRoleRequired` with the available `roles` if you omit it. The [command](/reference/cli/#token) asks in a terminal. A user with no roles gets a token without an active role.
+
+Set `client` to identify who is acting for the user. The name must contain 1 to 100 characters after trimming, without control characters. For example, `client: 'Import script'` gives the JWT a `client_id` of `host-client:Import script`. The API and MCP expose it as `session.client.id`. A named client cannot act where only the person may act or list across memberships. Omit `client` to leave the API session without a client.
 
 A ban, a role taken away or the user deleted ends it before it expires. Banned and unknown users get an error. There is no HTTP route for this.
 
@@ -1136,6 +1138,7 @@ auth: { openIdProvider: { clients: [{ clientId: 'example-phone', name: 'Phone', 
 - A declared client works as a registered `public` one does: discovery, the authorization code flow with PKCE, ID tokens, and, with `exchange: true`, refresh tokens and the [token exchange](#token-exchange), to and from registered clients alike. The admin API neither lists nor deletes it.
 - Its record is written on its first request and rewritten when the config changes it.
 - Removed from the config, it is refused with `400 invalid_client` from the next deploy on, its refresh tokens included. Declaring the same id again brings back its tokens that have not expired.
+- The prefix `host-client:` is reserved for [host tokens](#tokens-for-scripts-and-curl).
 - The app refuses to start with an id declared twice, a field missing, or a redirect URI the provider cannot send a browser to: one with a fragment, plain `http` other than to a loopback address, or one on a host of `audiences`. An id an admin also registered a client under is refused with `400 invalid_client` rather than served as either: delete the registered one.
 - <gap>A declared client cannot be `confidential` because a store for declared clients' secrets is not implemented.</gap>
 

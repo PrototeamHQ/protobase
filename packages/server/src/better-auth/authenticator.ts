@@ -33,6 +33,8 @@ import { dpopReplays } from './dpop-replays'
 /** The client id of a personal access token at the MCP endpoint, where every request comes from a client. */
 const personalAccessTokenClient = (id: string) => `personal-access-token:${id}`
 
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('base64url')
+
 export type BetterAuthAuthenticatorOptions = {
   /** The Better Auth instance of this process: keys are read from it directly, no HTTP round trip. */
   auth?: AdminAuth
@@ -172,6 +174,9 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
         const local = await deviceStanding(await context(), auth!, device!.provider, payload, tenant)
         return { ...local, token, scopes }
       }
+      if (scope === 'mcp' && owner === 'host' && session.client) {
+        session.client.hostTokenHash = tokenHash(token)
+      }
       if (auth) {
         const { signIn, organizationRole } = await standing[owner](await context(), payload, session)
         if (signIn) session.signIn = signIn
@@ -187,7 +192,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       if ('extend' in verified) await verified.extend()
       if (scope === 'mcp' && !session.client) {
         // Direct credentials each have their own approval identity. Never put the secret itself in a client id.
-        const id = session.accessToken ? personalAccessTokenClient(session.accessToken.id) : `host-token:${createHash('sha256').update(token).digest('base64url')}`
+        const id = session.accessToken ? personalAccessTokenClient(session.accessToken.id) : `host-token:${tokenHash(token)}`
         session.client = { id, scopes: [mcpScope], ...(session.accessToken && { expiresAt: session.accessToken.expiresAt }) }
       }
       if (organizations) {

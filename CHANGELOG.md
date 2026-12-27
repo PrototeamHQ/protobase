@@ -6,6 +6,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **auth:** OAuth client IDs starting with `host-client:` are reserved. If you use that prefix, change the ID in `auth.openIdProvider.clients` and in the client, then sign in again.
+
 * **auth:** For users with multiple roles, pass `--role <role>` to `protobase token` and `protobase-serve token`, or set `role` in the options to `issueToken`. The commands prompt in a terminal. Scripts that omit the role now stop and list the choices.
 
 * **auth:** Apps with `auth.openIdProvider` need a migration before startup. A trigger queues [back-channel logout](https://docs.protobase.net/reference/auth/#back-channel-logout-to-the-origins) in the transaction that deletes the session. Run `protobase migration`, commit `protobase.snapshot.json` and run `protobase migrate` before serving the new version. This also installs the jobs schema for providers with no other jobs. Repeat these steps when turning the provider off or on. MCP alone needs no change.
@@ -89,6 +91,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 * **client:** `invoke` resolves to a `Blob` when the function answers a type other than JSON or `text/*`, such as `application/pdf`, instead of reading it as text. A function sends a file as a plain `Response` with its content type, and the caller gets its bytes and `type`. See [Calling a function](https://docs.protobase.net/guides/api-functions/#calling-a-function).
 
 ### Features
+
+* **auth:** Identify a script at the API and MCP with `--client "Import script"` on either token command or `client` in `issueToken`. MCP write approvals stay with the individual token.
 
 - Manage app module selections with the CLI and eject installed source to customize it.
 
