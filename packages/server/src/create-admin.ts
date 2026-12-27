@@ -385,6 +385,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const mentions = withComments ? mentionJob(commentUsers, shownAppName(auth, globalThis.process?.env ?? {})) : undefined
   const ownViewModels = views.map((view) => view.toModel())
   const registry = buildRegistry(resources, withPluginReaders(builtInReaders(ownViewModels), plugged.readers))
+  const section = auth?.mcp?.connectPageSection
+  if (section && !Object.hasOwn(functions, section)) throw new Error(`auth.mcp.connectPageSection names an unknown function "${section}".`)
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
   const declaredDocuments = documents.map((entry) => entry.toModel())
   const registryModels = Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model]))

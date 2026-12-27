@@ -44,6 +44,7 @@ it('bounds self-registration, metadata refresh and authorization by the source',
     await nothing(await app.request('/api/auth/oauth2/continue', { cookie, body: { postLogin: true, oauth_query: signed, ...extra } }))
   }
   const resumed = await app.resume(cookie, signed)
+  expect(await resumed.clone().json()).not.toHaveProperty('consent_id')
   expect((await resumed.json() as { url: string }).url.startsWith(`${phoneCallback}?code=`)).toBe(true)
   await nothing(await app.answer(cookie, signed))
   const pending = await app.connect(cookie, cimdClientId, { resource })

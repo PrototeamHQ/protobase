@@ -1563,7 +1563,7 @@
           ]
         },
         "mcp": {
-          "description": "Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path`, `additionalUrls` and `connectPage`.",
+          "description": "Turns on the OAuth provider for MCP clients: `true`, or the endpoint's `path`, `additionalUrls`, `connectPage` and `connectPageSection`.",
           "anyOf": [
             {
               "const": true
@@ -1605,6 +1605,17 @@
                 },
                 "connectPage": {
                   "description": "The connect page's path on the app's origin, where people sign in and allow a client; default `/-/connect`, for a UI at the root.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "connectPageSection": {
+                  "description": "Name of the app function that offers choices on the MCP connect page and saves them for the connection. Requires `auth.openIdProvider`.",
                   "anyOf": [
                     {
                       "type": "string"

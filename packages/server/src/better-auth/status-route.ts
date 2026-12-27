@@ -64,7 +64,7 @@ export const statusRoute = (auth: AdminAuth, { anonymous = false, locale, firstA
       ...(staffSignIn && { staffSignIn }),
       ...(passkeyDomains.length > 1 && { passkeyDomains }),
       ...(anonymous && { anonymous }),
-      ...(auth.mcp && { mcp: { url: auth.mcp.resource } }),
+      ...(auth.mcp && { mcp: { url: auth.mcp.resource, connectPageSection: auth.mcp.connectPageSection } }),
       ...(auth.personalAccessTokens && { personalAccessTokens: true }),
       ...(auth.personalMail.length > 0 && { personalMail: auth.personalMail.map(({ id, name, signInProvider, scopes, addedScopes, linkParams }) => ({ id, name, provider: signInProvider, scopes, ...(addedScopes.length > 0 && { optionalScopes: addedScopes }), params: linkParams })) }),
       ...(locale && { locale }),

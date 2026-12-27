@@ -77,7 +77,7 @@ export type SetupStatus = {
    */
   organizations?: { create: 'admins' | 'everyone'; roles: RoleLabel[]; names?: { singular: string; plural: string }; createDescription?: string; invitationAppRoles?: string[]; sidebarInvite?: true }
   anonymous?: boolean
-  mcp?: { url: string }
+  mcp?: { url: string; connectPageSection?: string }
   /** People may make personal access tokens for their scripts, on the account page. */
   personalAccessTokens?: true
   personalMail?: PersonalMailLink[]

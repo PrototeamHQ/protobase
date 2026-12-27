@@ -18,12 +18,14 @@ export type McpAuthOptions = {
   additionalUrls?: string[]
   /** The connect page's path on the app's origin, where people sign in and allow a client; default `/-/connect`, for a UI at the root. */
   connectPage?: string
+  /** Name of the app function that offers choices on the MCP connect page and saves them for the connection. Requires `auth.openIdProvider`. */
+  connectPageSection?: string
   /** Fetches a client's metadata document (a URL client id); default the CIMD plugin's Node transport, which refuses non-public addresses. */
   fetchClientMetadata?: ClientMetadataResourceFetch
 }
 
 /** `McpAuthOptions` with the defaults filled in and the resource worked out. */
-export type ResolvedMcp = ReturnType<typeof mcpAddresses> & { path: string; connectPage: string; resource: string; fetchClientMetadata?: ClientMetadataResourceFetch }
+export type ResolvedMcp = ReturnType<typeof mcpAddresses> & { path: string; connectPage: string; connectPageSection?: string; resource: string; fetchClientMetadata?: ClientMetadataResourceFetch }
 
 /** The OAuth resource of the MCP endpoint: the origin of `baseURL` with `path`. */
 export const mcpResource = (baseURL: string, path: string) => `${new URL(baseURL).origin}${path}`
@@ -33,11 +35,12 @@ export const mcpResource = (baseURL: string, path: string) => `${new URL(baseURL
  * resource is never the issuer, in either of its forms, whose tokens the app's own API takes.
  */
 export const resolveMcp = (baseURL: string, options: true | McpAuthOptions, origins: string[] = []): ResolvedMcp => {
-  const { path = defaultMcpPath, additionalUrls = [], connectPage = connectRoute, fetchClientMetadata } = options === true ? {} : options
+  const { path = defaultMcpPath, additionalUrls = [], connectPage = connectRoute, connectPageSection, fetchClientMetadata } = options === true ? {} : options
   if (typeof path !== 'string' || !path.startsWith('/') || /[?#*]/.test(path) || new URL(mcpResource(baseURL, path)).pathname !== path) throw new Error(`mcp.path "${path}" must be a path below the app's origin, such as ${defaultMcpPath}`)
   if (!connectPage.startsWith('/')) throw new Error(`mcp.connectPage "${connectPage}" must be a path on the app's origin, such as ${connectRoute}`)
+  if (connectPageSection !== undefined && (typeof connectPageSection !== 'string' || !connectPageSection.trim())) throw new Error('auth.mcp.connectPageSection must name a function of the app.')
   const resource = mcpResource(baseURL, path)
-  return { path, connectPage, resource, ...mcpAddresses(resource, additionalUrls, baseURL, origins, connectPage), ...(fetchClientMetadata && { fetchClientMetadata }) }
+  return { path, connectPage, connectPageSection, resource, ...mcpAddresses(resource, additionalUrls, baseURL, origins, connectPage), ...(fetchClientMetadata && { fetchClientMetadata }) }
 }
 
 /**

@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { AuthError, type ConnectingClient } from '@protobase/client'
 import { useRouter } from '../app/router'
 import { authMessage } from '../auth/auth-messages'
 import { AuthLayout } from '../auth/auth-layout'
 import { useAuth } from '../auth/auth-provider'
+import { useClient } from '../data/api-provider'
 import { messages } from '../locale/messages'
 import { Button } from '../primitives/button'
 import { Spinner } from '../primitives/spinner'
@@ -15,6 +16,7 @@ import { signedRequestFor } from './signed-request'
 import { useConnectAddress } from './use-connect-address'
 
 const text = messages('connect')
+const ConsentSection = lazy(() => import('./consent-section').then((module) => ({ default: module.ConsentSection })))
 
 // Why the request cannot go on, by the code the server answers with, in words for the person at the keyboard.
 const refusals: Record<string, string> = {
@@ -30,12 +32,12 @@ const refusalOf = (failure: unknown) => {
 }
 
 // The browser goes on to where the server says, never to a page that runs script of its own.
-const goWith = (assign: (url: string) => void) => (url: string) => {
+const safeTarget = (url: string) => {
   if (!isSafeTarget(url)) throw new AuthError('The app asked to be sent somewhere this page will not go.', 400)
-  assign(url)
+  return url
 }
 
-type Asking = { oauthQuery: string; client: ConnectingClient; target: RedirectTarget | undefined }
+type Asking = { oauthQuery: string; connection: boolean; client: ConnectingClient; target: RedirectTarget | undefined }
 type State = { kind: 'loading' } | { kind: 'asking'; asking: Asking } | { kind: 'failed'; message: string }
 
 const TargetText = ({ target }: { target: RedirectTarget }) =>
@@ -58,14 +60,18 @@ const Notice = ({ title, icon, children }: { title: string; icon: string | undef
   </AuthLayout>
 )
 
-type RequestProps = { asking: Asking; appName: string; appIcon: string | undefined; email: string; onAnswer: (accept: boolean) => Promise<void>; onSignOut: () => void }
+type RequestProps = { asking: Asking; appName: string; appIcon: string | undefined; email: string; section?: string; onAnswer: (accept: boolean, values?: string[]) => Promise<void>; onSignOut: () => void }
 
-const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: RequestProps) => {
+const Request = ({ asking, appName, appIcon, email, section, onAnswer, onSignOut }: RequestProps) => {
   const [busy, setBusy] = useState(false)
-  const armed = useArmedAfterFocus(allowDelayMs)
+  const [values, setValues] = useState<string[]>()
+  const armed = useArmedAfterFocus(allowDelayMs) && (!section || values !== undefined)
   const answer = (accept: boolean) => {
     setBusy(true)
-    void onAnswer(accept).finally(() => setBusy(false))
+    // Keep an approval with a choice locked even when the browser stays here after opening a device app.
+    void onAnswer(accept, accept ? values : undefined).finally(() => {
+      if (!section || !accept) setBusy(false)
+    })
   }
   const allow = useGuardedPress(armed && !busy, () => answer(true))
   const name = clientName(asking.client.client_name)
@@ -103,6 +109,11 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
             ? <> {text(scopes.includes('offline_access') ? 'sessionAccess' : 'shortAccess')}</>
             : scopes.includes('offline_access') && <> {text('renewal')}</>}
         </p>
+        {section && (
+          <Suspense fallback={<Spinner />}>
+            <ConsentSection name={section} disabled={busy} values={values} onChange={setValues} />
+          </Suspense>
+        )}
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button disabled={busy} onClick={() => answer(false)}>
             Deny
@@ -127,9 +138,9 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
 type ConnectingProps = { oauthQuery: string; appName: string; appIcon: string | undefined; email: string; assign: (url: string) => void }
 
 const Connecting = ({ oauthQuery, appName, appIcon, email, assign }: ConnectingProps) => {
-  const { session, signOut } = useAuth()
+  const { session, signOut, mcp } = useAuth()
+  const api = useClient()
   const { path, basePath } = useRouter()
-  const go = goWith(assign)
   // The new signed request when the server sends the browser back to this page, on this origin only.
   const signedRequest = (url: string) => signedRequestFor(url, { origin: window.location.origin, pathname: `${basePath}${path}` })
   const [state, setState] = useState<State>({ kind: 'loading' })
@@ -141,28 +152,19 @@ const Connecting = ({ oauthQuery, appName, appIcon, email, assign }: ConnectingP
     const ask = async () => {
       const { url } = await session.connect.resume(oauthQuery)
       const query = signedRequest(url)
-      if (query === undefined) return go(url)
+      if (!current) return
+      if (query === undefined) return assign(safeTarget(url))
       const params = new URLSearchParams(query)
       const client = await session.connect.client(params.get('client_id') ?? '')
-      if (current) setState({ kind: 'asking', asking: { oauthQuery: query, client, target: redirectTarget(params.get('redirect_uri') ?? '') } })
+      const connection = params.get('connection_session') === 'true' && !!params.get('scope')?.split(' ').includes('mcp')
+      if (current) setState({ kind: 'asking', asking: { oauthQuery: query, connection, client, target: redirectTarget(params.get('redirect_uri') ?? '') } })
     }
     ask().catch((failure: unknown) => current && fail(failure))
     return () => {
       current = false
     }
-    // Picked up once per signed request: `go` and `signedRequest` are made anew each render, from the same values.
+    // Picked up once per signed request: `assign` and `signedRequest` are made anew each render, from the same values.
   }, [session, oauthQuery])
-
-  const answer = async (accept: boolean, asking: Asking) => {
-    try {
-      const { url } = await session.connect.answer(accept, asking.oauthQuery)
-      // The app asked for a fresh sign-in: sign out, and sign in again on the same request.
-      if (signedRequest(url) !== undefined) await signOut()
-      go(url)
-    } catch (failure) {
-      fail(failure)
-    }
-  }
 
   if (state.kind === 'failed') return <Notice title="This app cannot be connected" icon={appIcon}>{state.message}</Notice>
   if (state.kind === 'loading') {
@@ -172,7 +174,30 @@ const Connecting = ({ oauthQuery, appName, appIcon, email, assign }: ConnectingP
       </div>
     )
   }
-  return <Request asking={state.asking} appName={appName} appIcon={appIcon} email={email} onAnswer={(accept) => answer(accept, state.asking)} onSignOut={() => void signOut()} />
+  const { asking } = state
+  const section = asking.connection ? mcp?.connectPageSection : undefined
+  const restart = () => setState({ kind: 'failed', message: text('saveFailed') })
+  const answer = async (accept: boolean, values?: string[]) => {
+    try {
+      const { url, consentId } = await session.connect.answer(accept, asking.oauthQuery)
+      safeTarget(url)
+      // A fresh sign-in or a changed client must go back through authorization before any choice is saved.
+      if (signedRequest(url) !== undefined) await signOut()
+      else if (accept && section && new URL(url, window.location.origin).searchParams.get('code')) {
+        if (!consentId || !values) return restart()
+        try {
+          await api.invoke(section, { method: 'POST', body: { consent_id: consentId, values } })
+        } catch {
+          return restart()
+        }
+      }
+      assign(url)
+    } catch (failure) {
+      if (section && !(failure instanceof AuthError)) return restart()
+      fail(failure)
+    }
+  }
+  return <Request key={section} asking={asking} appName={appName} appIcon={appIcon} email={email} section={section} onAnswer={answer} onSignOut={() => void signOut()} />
 }
 
 export type ConnectPageProps = {

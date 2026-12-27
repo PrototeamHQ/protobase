@@ -1,5 +1,6 @@
+import { defineRequestState } from '@better-auth/core/context'
 import type { BetterAuthOptions, BetterAuthPlugin } from 'better-auth'
-import { APIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { sql } from 'kysely'
 import type { AuthContext } from '../organizations/store'
 import { connectionToken, connectionTokenPrefix } from '../session-credentials'
@@ -33,15 +34,19 @@ const approveConnection = async (context: AuthContext, { userId, clientId, refer
   const browser = store.table('session')
   const b = browser.columns
   const user = store.table('user')
-  await store.db.transaction().execute(async (trx) => {
+  return store.db.transaction().execute(async (trx) => {
     await sql`select id from ${user} where id = ${userId} for no key update`.execute(trx)
-    const { rows: [locked] } = await sql<{ deadline: Date }>`select b.${b.expires_at} as deadline from ${browser} b join ${consent} c on c.${c.user_id} = b.${b.user_id}
+    const { rows: [locked] } = await sql<{ id: string; deadline: Date }>`select c.id, b.${b.expires_at} as deadline from ${browser} b join ${consent} c on c.${c.user_id} = b.${b.user_id}
       where b.id = ${sessionId} and b.${b.user_id} = ${userId} and b.${b.impersonated_by} is null
         and b.${b.token} not like ${connectionTokenPrefix + '%'}
         and c.${c.client_id} = ${clientId} and c.${c.reference_id} = ${referenceId} for update of b, c`.execute(trx)
     if (!locked || locked.deadline <= new Date()) throw ended()
+    return locked.id
   })
 }
+
+// The outer consent call and the nested authorize call share this request alone.
+const approvedId = defineRequestState<string | undefined>(() => undefined)
 
 // Consent re-enters authorize. Bind its code to a separate, non-login session at the provider's
 // verification write. The session expires with the code until the client redeems it.
@@ -64,7 +69,8 @@ const verification: NonNullable<BetterAuthOptions['databaseHooks']>['verificatio
           token, deviceName: client.name?.trim() || clientId, expiresAt: verification.expiresAt, userAgent: null, ipAddress: null,
         }, true)
         if (!session) throw ended()
-        await approveConnection(ctx.context, { clientId, userId, referenceId, sessionId: code.sessionId })
+        const id = await approveConnection(ctx.context, { clientId, userId, referenceId, sessionId: code.sessionId })
+        await approvedId.set(id)
         return { data: { value: JSON.stringify({ ...code, sessionId: session.id }) } }
       } catch (error) {
         // A ban can also prevent session creation after the provider has written the consent.
@@ -82,6 +88,17 @@ const verification: NonNullable<BetterAuthOptions['databaseHooks']>['verificatio
 export const connectionSessions = () => ({
   id: 'protobase-connection-sessions',
   init: () => ({ options: { databaseHooks: { verification } } }),
+  hooks: {
+    after: [{
+      matcher: (ctx) => ctx.path === '/oauth2/consent' && ctx.method === 'POST' && ctx.body?.accept === true,
+      handler: createAuthMiddleware(async (ctx) => {
+        const id = await approvedId.get()
+        const answer = ctx.context.returned
+        if (!id || !answer || typeof answer !== 'object' || !('url' in answer) || typeof answer.url !== 'string') return
+        if (new URL(answer.url, ctx.context.baseURL).searchParams.get('code')) return ctx.json({ ...answer, consent_id: id })
+      }),
+    }],
+  },
 }) satisfies BetterAuthPlugin
 
 type SessionContext = Pick<AuthContext, 'options' | 'sessionConfig'>

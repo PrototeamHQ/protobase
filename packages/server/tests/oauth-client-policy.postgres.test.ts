@@ -339,14 +339,20 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     }
     const screens = [await screen(), await screen()]
     const answers = await Promise.all(screens.map(({ signed }) => app.answer(cookie, signed)))
-    const exchanges = await Promise.all(answers.map(async (answer, index) => {
+    const approvals = await Promise.all(answers.map(async (answer) => {
       expect(answer.status).toBe(200)
-      const { url } = await answer.json() as { url: string }
+      return await answer.json() as { url: string; consent_id: string }
+    }))
+    expect(approvals.map((approval) => approval.consent_id)).toEqual([expect.any(String), expect.any(String)])
+    expect(approvals[0]!.consent_id).not.toBe(approvals[1]!.consent_id)
+    const exchanges = await Promise.all(approvals.map(async ({ url }, index) => {
       const code = new URL(url).searchParams.get('code')!
       return app.exchange(client, { code, verifier: screens[index]!.verifier })
     }))
     expect(exchanges.map((response) => response.status).sort()).toEqual([200, 400])
-    const tokens = await exchanges.find((response) => response.ok)!.json() as Tokens
+    const winner = exchanges.findIndex((response) => response.ok)
+    const tokens = await exchanges[winner]!.json() as Tokens
+    expect(decodeJwt(tokens.access_token).consent_id).toBe(approvals[winner]!.consent_id)
     const devices = async () => (await app.pool.query('select id from session where device_name = $1', ['Test Client'])).rows
     expect(await devices()).toEqual([{ id: decodeJwt(tokens.access_token).sid }])
     const call = () => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${tokens.access_token}` } }))

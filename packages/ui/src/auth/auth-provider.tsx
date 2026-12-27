@@ -36,7 +36,7 @@ export type AuthApi = {
   /** People may delete their own account, so the account page offers "Delete account". */
   accountDeletion: boolean
   /** When MCP clients can connect to the app: its endpoint's `url`, which the account page shows with the clients the person allowed. */
-  mcp?: { url: string }
+  mcp?: SetupStatus['mcp']
   /** People may make personal access tokens for their scripts, which the account page lists. */
   personalAccessTokens: boolean
   /** Anyone can make their own account, so the sign-in page and sign-in prompts offer "Create an account". */

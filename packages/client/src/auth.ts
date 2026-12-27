@@ -110,7 +110,7 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
         ...(body.passkeyDomains && { passkeyDomains: body.passkeyDomains }),
         ...(body.organizations && { organizations: body.organizations }),
         ...(body.anonymous && { anonymous: true }),
-        ...(body.mcp && { mcp: { url: body.mcp.url } }),
+        ...(body.mcp && { mcp: body.mcp }),
         ...(body.personalAccessTokens && { personalAccessTokens: true }),
         ...(body.personalMail && body.personalMail.length > 0 && { personalMail: body.personalMail }),
         ...(isLocale(body.locale) && { locale: body.locale }),
