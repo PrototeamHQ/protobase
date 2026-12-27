@@ -119,7 +119,7 @@ describe('mcpServer', () => {
   it('compiles the workspace tools once at startup without consulting the directory on discovery', async () => {
     compiled.calls = 0
     const secret = vi.fn()
-    const register = workspaceMcpTools({ secret })
+    const register = workspaceMcpTools({ secret, report: vi.fn() })
     expect(compiled.calls).toBe(12)
     const list = vi.fn()
     const resolve = vi.fn()

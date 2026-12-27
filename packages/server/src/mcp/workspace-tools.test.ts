@@ -25,9 +25,11 @@ const setup = () => {
   const list = vi.fn(async () => [{ ...workspace, internal: 'not for the client' }])
   const resolve = vi.fn<WorkspaceConnection['resolve']>(async () => target)
   const send = vi.fn<WorkspaceSend>(async () => complete('ok'))
-  const register = workspaceMcpTools({ secret, send })
+  const report = vi.fn()
+  const readSecret = vi.fn(secret)
+  const register = workspaceMcpTools({ secret: readSecret, send, report })
   const client = (id: string) => workspaceClient(register, { id, list, resolve })
-  return { ...client('one'), client, list, resolve, send, accessToken, target }
+  return { ...client('one'), client, list, resolve, send, accessToken, target, report, readSecret }
 }
 
 describe('workspace MCP tools', () => {
@@ -140,27 +142,61 @@ describe('workspace MCP tools', () => {
   })
 
   it('keeps challenges local to the app and hides host failures', async () => {
-    const { call, send, resolve, accessToken, target } = setup()
+    const { call, send, resolve, accessToken, target, report } = setup()
     const refusal = { error: 'invalid_token', error_description: 'Sign in again' }
     send.mockResolvedValueOnce(Response.json(refusal, { status: 401, headers: { 'www-authenticate': 'Bearer realm="app"' } }))
     expect(await call('list_resources', address)).toMatchObject({ isError: true, content: [{ text: JSON.stringify(refusal) }] })
-    resolve.mockRejectedValueOnce(new Error('private directory details')).mockResolvedValueOnce({ ...target, endpoint: 'http://work.example.com/mcp' })
-    accessToken.mockRejectedValueOnce(new Error('private token details'))
+    const lookupError = new Error('private directory details')
+    const tokenError = new Error('private token details')
+    resolve.mockRejectedValueOnce(lookupError).mockResolvedValueOnce({ ...target, endpoint: 'http://work.example.com/mcp' })
+    accessToken.mockRejectedValueOnce(tokenError)
     for (let i = 0; i < 3; i++) {
       expect(await call('list_resources', address)).toMatchObject({ isError: true, content: [{ text: 'Could not get workspace access for this connection.' }] })
     }
+    expect(report.mock.calls).toEqual([[lookupError], [tokenError]])
     expect(accessToken).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('reports list and approval wrapping failures privately without implying a write may have run', async () => {
+    const { call, list, send, report, readSecret } = setup()
+    const listError = new Error('private list details')
+    const wrapError = new Error('private key details')
+    list.mockRejectedValueOnce(listError)
+    readSecret.mockRejectedValueOnce(wrapError)
+    send.mockResolvedValueOnce(ask())
+    const failure = { isError: true, content: [{ text: 'Could not get workspace access for this connection.' }] }
+    expect(await call('list_protobase_urls', {})).toMatchObject(failure)
+    expect(await call('create_record', write)).toMatchObject(failure)
+    expect(report.mock.calls).toEqual([[listError], [wrapError]])
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not report the client cancelling an outstanding request', async () => {
+    const { request, send, report } = setup()
+    const client = new AbortController()
+    send.mockImplementationOnce(async (_, { signal }) => {
+      client.abort()
+      signal!.throwIfAborted()
+      return complete('unexpected')
+    })
+    const response = await request('list_resources', address, {}, {}, client.signal)
+    expect(response.status).toBe(499)
+    expect(send.mock.calls[0]![1].signal!.aborted).toBe(true)
+    expect(report).not.toHaveBeenCalled()
+  })
+
   it('rejects redirects, malformed and oversized replies, and reports uncertainty on timeout without retry', async () => {
-    const { call, send } = setup()
+    const { call, send, report } = setup()
+    const timeout = new DOMException('secret detail', 'TimeoutError')
     send.mockResolvedValueOnce(Response.redirect('https://elsewhere.example.com'))
       .mockResolvedValueOnce(Response.json({ jsonrpc: '2.0', id: 2, result: { resultType: 'complete', content: [] } }))
       .mockResolvedValueOnce(complete('x'.repeat(4 * 1024 * 1024)))
-      .mockRejectedValueOnce(new DOMException('secret detail', 'TimeoutError'))
+      .mockRejectedValueOnce(timeout)
     for (let i = 0; i < 3; i++) expect(await call('list_resources', address)).toMatchObject(refusal('usable response'))
     expect(await call('create_record', write)).toMatchObject(refusal('outcome of this change is unknown. Read the affected records before trying again.'))
     expect(send).toHaveBeenCalledTimes(4)
+    expect(report).toHaveBeenCalledTimes(4)
+    expect(report).toHaveBeenLastCalledWith(timeout)
   })
 })
