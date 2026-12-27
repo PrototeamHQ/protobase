@@ -8,7 +8,13 @@ it('binds Allow, code, refresh, retry and access to the same live connection', a
   const { cookie, store } = app
   const client = await app.register()
   const otherSession = await app.signIn(person)
-  const connect = async () => issued(await app.exchange(client, await app.connect(cookie, client, { resource })))
+  const connect = async () => {
+    const approval = await app.connect(cookie, client, { resource })
+    expect(approval.consentId).toEqual(expect.any(String))
+    const tokens = await issued(await app.exchange(client, approval))
+    expect(decodeJwt(tokens.access_token).consent_id).toBe(approval.consentId)
+    return tokens
+  }
   const first = await connect()
   const browser = await (await app.request('/api/auth/get-session', { cookie })).json() as { session: { id: string } }
   expect(decodeJwt(first.access_token).sid).not.toBe(browser.session.id)
@@ -18,6 +24,8 @@ it('binds Allow, code, refresh, retry and access to the same live connection', a
   expect(new URL(silent.location).searchParams.get('error')).toBe('consent_required')
   expect(new URL(silent.location).searchParams.has('code')).toBe(false)
   const pending = await app.connect(cookie, client, { resource: alternate })
+  expect(pending.consentId).toEqual(expect.any(String))
+  expect(pending.consentId).not.toBe(decodeJwt(first.access_token).consent_id)
   expect(await call(first.access_token)).toMatchObject({ client: { id: client } })
   const disconnect = await app.request('/api/auth/account/connected-apps/disconnect', { cookie, body: { clientId: client } })
   expect(disconnect.status).toBe(200)

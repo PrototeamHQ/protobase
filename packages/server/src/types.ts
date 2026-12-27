@@ -38,10 +38,11 @@ export type Session = {
    * The client acting as the user, including a personal access token, with its id and scopes at this endpoint.
    * `expiresAt`, in seconds since the epoch, is when its credential stops working, including clock tolerance for
    * a device or `Infinity` for a personal access token that never expires. Defaults to the JWT's own `exp`.
+   * A grant checked against a live connection has its `consentId`, the `consent_id` returned on Allow.
    * At MCP a named host client has a `hostTokenHash` binding approvals to this token alone.
    * For a provider device, `id` identifies the linked device account and `deviceSession` its current sign-in at the app.
    */
-  client?: { id: string; scopes: string[]; expiresAt?: number; hostTokenHash?: string; device?: true; deviceSession?: string }
+  client?: { id: string; scopes: string[]; consentId?: string; expiresAt?: number; hostTokenHash?: string; device?: true; deviceSession?: string }
   /**
    * The user's own sign-in this request comes with: its session id, when it has one, and whether staff started it as
    * the user. An authenticator sets it only when it knows; without it, what only the user may do, such as registering

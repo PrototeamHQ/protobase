@@ -2211,6 +2211,10 @@
     "cutOff": ", cut off at the limit"
   },
   "connect": {
+    "selectAll": "Select all",
+    "loadingChoices": "Loading choices…",
+    "choicesFailed": "Could not load your choices. Connect again from your app.",
+    "saveFailed": "Could not confirm your choices. Connect again from your app.",
     "connectTitle": "Sign in to connect an app",
     "connectMcp": "An app wants to use MCP tools on your behalf. Sign in to review its request.",
     "connectApi": "An app wants to use the API on your behalf. Sign in to review its request.",

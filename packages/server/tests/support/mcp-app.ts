@@ -198,7 +198,8 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
     expect(url.startsWith('/-/connect?')).toBe(true)
     const allowed = await answer(cookie, queryOf(url))
     expect(allowed.status, await allowed.clone().text()).toBe(200)
-    return { code: codeOf(((await allowed.json()) as { url: string }).url), verifier }
+    const answerBody = await allowed.json() as { url: string; consent_id?: string }
+    return { code: codeOf(answerBody.url), verifier, consentId: answerBody.consent_id }
   }
 
   const token = (form: Record<string, string>, headers: Record<string, string> = {}) => request('/api/auth/oauth2/token', { form, headers, from: null })

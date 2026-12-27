@@ -146,6 +146,7 @@ const snapshotIsolated = [
   'packages/server/tests/oauth-mcp-grants.test.ts',
   'packages/server/tests/oauth-document-grants.test.ts',
   'packages/server/tests/oauth-session-consent.test.ts',
+  'packages/server/tests/oauth-connect-section.test.ts',
   'packages/server/tests/oauth-client-consent.test.ts',
   'packages/server/tests/oauth-renewal.test.ts',
   'packages/server/tests/oauth-disconnect.test.ts',

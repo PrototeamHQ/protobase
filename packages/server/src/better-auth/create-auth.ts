@@ -827,6 +827,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   if (options.openIdProvider && options.oauth?.api) throw new Error('auth.openIdProvider cannot be used with auth.oauth.api. Turn off auth.oauth.api to offer sign-in.')
   const identityPage = options.openIdProvider && options.openIdProvider !== true ? options.openIdProvider.connectPage : undefined
   const mcp = options.mcp && resolveMcp(options.baseURL, { connectPage: identityPage, ...(options.mcp !== true && options.mcp) }, origins)
+  if (mcp?.connectPageSection && !options.openIdProvider) throw new Error('auth.mcp.connectPageSection requires auth.openIdProvider so each MCP connection has its own consent.')
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -977,7 +978,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint, ...(openId && { openId }) },
+    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint, ...(mcp.connectPageSection && { connectPageSection: mcp.connectPageSection }), ...(openId && { openId }) },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */

@@ -89,6 +89,8 @@ export type AdminOptions = {
    * `tools`: the app's own tools, offered after the built-in ones whatever `writes` says, each run as the caller under
    * their access rules. One that changes data asks through `approve`, which `rolesWithoutApproval` skips too; one that
    * never calls it writes unasked. A name taken twice, or by a built-in tool, stops startup.
+   * With `auth.mcp.connectPageSection`, only the app's tools and instructions are offered. The built-in names are
+   * free and the app's tools must enforce the choice using `session.client?.consentId` on each call.
    * `instructions`: the app's own text on using its endpoint, which clients read when they connect, after the
    * framework's text on reading records and before the workflow guide. Keep it static: what changes reaches clients
    * through the tools. An app text that takes it with the framework's past 4,096 characters stops startup.

@@ -2,6 +2,7 @@ import { appPeopleDirectory, type AppPeople } from '../better-auth/organizations
 import { scopedDb, type Db } from '@protobase/query'
 import { auditOrigin } from '../audit/origin'
 import { runInBackground } from '../background-work'
+import { noProvider, type DeviceProvider } from '../better-auth/openid-provider/device-access'
 import { callsAccess } from '../calls/calls-access'
 import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
@@ -21,6 +22,7 @@ export type FunctionContextInput = {
   live: LiveRefresh
   decryptField: FieldDecrypter
   personalMailer: (userId: string) => PersonalMail
+  provider?: DeviceProvider
   calls?: CallsService
   people?: AppPeople
 }
@@ -57,6 +59,7 @@ export const protectedContext = async (input: FunctionContextInput, name: string
     ...caller,
     caller: async () => caller,
     decryptField: input.decryptField(reader),
+    openIdProvider: input.provider?.(caller.session, 'function') ?? noProvider,
     personalMail: ownMailbox(caller.session, input.personalMailer),
     acceptWebSocket,
     calls: callsAccess(input.calls, async () => caller),

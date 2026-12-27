@@ -3,6 +3,7 @@ import { Hono, type ErrorHandler } from 'hono'
 import { cors } from 'hono/cors'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { Db } from '@protobase/query'
+import type { DeviceProvider } from '../better-auth/openid-provider/device-access'
 import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
@@ -37,6 +38,8 @@ export type FunctionRoutesInput = {
   decryptField: FieldDecrypter
   /** Mail from a user's own mailbox, a protected function's `personalMail` for its caller; without it, sending rejects. */
   personalMailer?: (userId: string) => PersonalMail
+  /** The app's OpenID provider, bound to the caller only for protected functions. */
+  provider?: DeviceProvider
   /** What a function broadcasts to record channels with. */
   channels: ChannelSender
   /** What a function tells a person's open pages to read again with; without it, an app without the relay, it does nothing. */
@@ -82,7 +85,7 @@ const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerC
  * A function may answer an upgrade with a socket, only once it returned. While it is open, its caller is checked again
  * every minute: a protected function's always, a public one's once `caller()` resolved.
  */
-export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, spendTicket = spentTickets().spend, calls, people, report, scope }: FunctionRoutesInput) => {
+export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, provider, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, socketTicketSecret, spendTicket = spentTickets().spend, calls, people, report, scope }: FunctionRoutesInput) => {
   const app = new Hono().basePath(basePath)
   app.onError(onError)
   // An upgrade with a socket ticket comes as the page that asked for it, with the ticket's parameters, only with a fresh
@@ -105,7 +108,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
     return { session, records: records(session), documents: documents(session) }
   }
   const call = (fn: ApiFunction, subject: string, work: () => Promise<Response>) => runCall(fn, subject, wake, work)
-  const contextInput = { db, scope, channels, live, decryptField, personalMailer, ...(calls && { calls }), ...(people && { people }) }
+  const contextInput = { db, scope, channels, live, decryptField, personalMailer, provider, ...(calls && { calls }), ...(people && { people }) }
   // The caller as they would be now: refused, or changed, closes the socket so it reconnects as who they are.
   const recheckCaller = async (name: string, gate: FunctionGate, request: Request, first: Session) => {
     const again = await upgradeAuthenticate(request)
