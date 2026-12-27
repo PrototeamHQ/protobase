@@ -27,7 +27,8 @@ export const logoutJobsInput = (store: StoreNames | undefined): ModuleInput => {
   const job = sql.lit(logoutDeliveryQueue.name)
   const options = sql.lit(JSON.stringify(queueOptions(logoutDeliveryQueue)))
   const table = { ...(session.schema !== undefined && { schema: session.schema }), name: session.name }
-  const statements = ddlText(ddl`create or replace function ${fn}() returns trigger language plpgsql as $$
+  // A quoted table or column name can itself contain a dollar-quote delimiter.
+  const body = ddlText(ddl`
 declare
   destination record;
 begin
@@ -49,7 +50,8 @@ begin
   end loop;
   return null;
 end
-$$;
+`)
+  const statements = ddlText(ddl`create or replace function ${fn}() returns trigger language plpgsql as ${sql.lit(body)};
 drop trigger if exists ${trigger} on ${session};
 create trigger ${trigger} after delete on ${session} for each row
 when (old.${session.columns.expires_at} > pg_catalog.clock_timestamp()) execute function ${fn}();`)

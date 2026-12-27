@@ -25,8 +25,8 @@ export const releaseSteps = async (project: MigrationProject) => {
     const { sql, after, breaks } = moduleDifference(schemaModules[id], input, await schemaModules[id].read(project.db, input))
     if (sql !== undefined) steps.push({ name: id, title: schemaModules[id].title, sql: after === undefined ? sql : `${sql}\n\n${after}`, breaks })
   }
-  // A provider can be the last user of the jobs schema. Retire its trigger as the snapshot migration does.
-  if (project.auth && !project.modules.jobs) {
+  // A release can turn off both sign-in and the last job while the session table still has its trigger.
+  if (!project.modules.jobs) {
     const retired = await retiredJobs(project.db)
     if (retired?.sql) steps.push({ name: 'jobs', title: schemaModules.jobs.title, sql: retired.sql, breaks: retired.breaks })
   }

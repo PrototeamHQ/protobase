@@ -495,10 +495,11 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await expect(checkRecord(readOnly)).resolves.toBeUndefined()
   })
 
-  it('retires the logout trigger when a release turns the last job off and restores it once', async () => {
+  it.each([true, false])('retires the logout trigger when a release turns the last job off and restores it once (keep MCP: %s)', async (keepMcp) => {
     const databaseUrl = await createDatabase()
     const release = async (provider: boolean) => {
-      const auth = { ...storeAuth, mcp: true as const, ...(provider && { openIdProvider: true as const }) }
+      const tables = { session_audience: { name: 'origins$$', columns: { audience: "site's name" } } }
+      const auth = provider || keepMcp ? { ...storeAuth, tables, mcp: true as const, ...(provider && { openIdProvider: true as const }) } : false
       const project = await migrationProject(servedConfig({ url: 'http://localhost:1', secret, assistant: false, auth }), databaseUrl)
       try {
         expect(Boolean(project.modules.jobs)).toBe(provider)
@@ -513,7 +514,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await query(databaseUrl, `insert into "user" (id, name, email, email_verified) values ('ana', 'Ana', 'ana@example.com', true)`)
     await query(databaseUrl, `insert into session (id, expires_at, token, updated_at, user_id)
       values ('one', now() + interval '1 day', 't1', now(), 'ana'), ('two', now() + interval '1 day', 't2', now(), 'ana')`)
-    await query(databaseUrl, `insert into session_audience (session_id, audience, subject, created_at)
+    await query(databaseUrl, `insert into "origins$$" (session_id, "site's name", subject, created_at)
       values ('one', 'https://app.example.com', 'one', now()), ('two', 'https://app.example.com', 'two', now())`)
     await release(false)
     expect(await query(databaseUrl, "delete from session where id = 'one' returning id")).toEqual([{ id: 'one' }])
