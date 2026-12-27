@@ -114,7 +114,7 @@ describe('without the OpenID provider', () => {
     expect((await auth.handler(new Request(`${origin}/api/auth/openid-provider/clients`))).status).toBe(404)
   })
 
-  it('is refused together with MCP, whose clients register themselves', async () => {
-    await expect(buildAuth({ database: { dialect: stores.migrated.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, mcp: true, openIdProvider: true })).rejects.toThrow(/auth.openIdProvider cannot be on together with auth.mcp/)
+  it('keeps API grants separate from OpenID even when MCP is enabled', async () => {
+    await expect(buildAuth({ database: { dialect: stores.migrated.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, mcp: true, openIdProvider: true, oauth: { api: true } })).rejects.toThrow(/auth.openIdProvider cannot be used with auth.oauth.api/)
   })
 })

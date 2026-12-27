@@ -322,12 +322,12 @@ export type CreateAuthOptions = {
   /** What the OAuth provider of `mcp` serves besides MCP: `api` lets clients get tokens for the app's API (see `OAuthApiOptions`). Needs `mcp`. */
   oauth?: OAuthApiOptions
   /**
-   * Turns the app into an OpenID provider for the clients its admins register (`/api/auth/openid-provider/clients`),
+   * Turns the app into an OpenID provider for clients declared in the config or registered by admins,
    * such as other apps that let people sign in with it: a person signs in on the app's own pages and the client gets
-   * an ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Nothing registers
-   * itself, and any other client or redirect URI is refused. A client allowed to exchange gets ID tokens for the other
+   * an ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Only these
+   * clients can sign people in, at their exact registered redirects. A client allowed to exchange gets ID tokens for the other
    * clients from its own access token (RFC 8693), without a browser. `true` for the defaults, or the `connectPage`
-   * (default `/-/connect`). Not with `mcp`. Off by default.
+   * (default `/-/connect`). Can share the provider with `mcp`, but not `oauth.api`. Off by default.
    */
   openIdProvider?: true | OpenIdProviderOptions
   /**
@@ -601,7 +601,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         passwordResetOptions(mail, {
           onPasswordReset: async ({ user }, request) => {
             const auth = await context()
-            if (mcp) await revokeMcpGrants(auth.adapter, user.id)
+            if (mcp) await revokeMcpGrants(auth.adapter, user.id, undefined, openId ? auth : undefined)
             await mailPasswordChanged({ context: auth, headers: request?.headers }, mail, user.email)
           },
         })),
@@ -682,11 +682,11 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // On whenever personal mail is, as the `mail_senders` module is, even with no provider to link.
       ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
-      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ ...(mcp ? { mcp, api } : { openId: openId! }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
+      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ mcp, api, openId, organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       // The store's names, on the context, where the store's own SQL reads them.
       storeNamesPlugin(names),
     ].map((plugin) => named.plugin(plugin)),
-    disabledPaths: [selfDeletionCallbackPath, ...(accountDeletion ? [] : [selfDeletionPath]), ...unusedEmailCodePaths, ...adminImpersonationPaths, ...providerTokenPaths, ...(organizations ? organizationPaths : []), ...(saml.length > 0 ? samlDisabledPaths : []), ...(mcp ? mcpUnusedPaths : []), ...(openId ? openIdUnusedPaths : [])],
+    disabledPaths: [selfDeletionCallbackPath, ...(accountDeletion ? [] : [selfDeletionPath]), ...unusedEmailCodePaths, ...adminImpersonationPaths, ...providerTokenPaths, ...(organizations ? organizationPaths : []), ...(saml.length > 0 ? samlDisabledPaths : []), ...(mcp ? mcpUnusedPaths : openId ? openIdUnusedPaths : [])],
     databaseHooks: {
       user: {
         create: {
@@ -813,7 +813,9 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const origins = resolveOrigins(options.baseURL, options.origins ?? platformOrigins())
   const passkeyDomain = resolvePasskeyDomain(options.passkeyDomain ?? platformPasskeyDomain(), [options.baseURL, ...origins])
   const organizations = options.organizations && resolveOrganizations(options.organizations, definitions)
-  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp, origins)
+  if (options.openIdProvider && options.oauth?.api) throw new Error('auth.openIdProvider cannot be used with auth.oauth.api. Turn off auth.oauth.api to offer sign-in.')
+  const identityPage = options.openIdProvider && options.openIdProvider !== true ? options.openIdProvider.connectPage : undefined
+  const mcp = options.mcp && resolveMcp(options.baseURL, { connectPage: identityPage, ...(options.mcp !== true && options.mcp) }, origins)
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -945,7 +947,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint },
+    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint, ...(openId && { openId }) },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */

@@ -4,6 +4,7 @@
     "noAccount": "No account page",
     "noAccountDescription": "This app has no account page for you.",
     "signInPolicy": "Sign-in policy",
+    "appDisconnected": "Disconnected. You can still remove the earlier permission.",
     "couldNotReadMethods": "Could not read your sign-in methods",
     "couldNotReadProfile": "Could not read your profile",
     "profile": "Profile",
@@ -2210,6 +2211,14 @@
     "cutOff": ", cut off at the limit"
   },
   "connect": {
+    "connectTitle": "Sign in to connect an app",
+    "connectMcp": "An app wants to use MCP tools on your behalf. Sign in to review its request.",
+    "connectApi": "An app wants to use the API on your behalf. Sign in to review its request.",
+    "signInTitle": "Sign in to another app",
+    "signInAccess": "The app wants to confirm who you are. Signing in takes you back to it.",
+    "shareEmail": "It asks for your verified email address.",
+    "shareProfile": "It asks for your name and profile picture.",
+    "sessionAccess": "Access ends when this session ends. You can also disconnect the app from your account page.",
     "apiAccess": "The app can use the API to read and change data directly, without MCP write approvals.",
     "mcpAccess": "The app can use MCP tools to read and change data, subject to MCP write approvals.",
     "resource": "The address is {address}.",

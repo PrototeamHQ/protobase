@@ -2177,7 +2177,7 @@
           "$ref": "#/definitions/OAuthApiOptions"
         },
         "openIdProvider": {
-          "description": "Turns the app into an OpenID provider for the clients its admins register (`/api/auth/openid-provider/clients`),\nsuch as other apps that let people sign in with it: a person signs in on the app's own pages and the client gets\nan ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Nothing registers\nitself, and any other client or redirect URI is refused. A client allowed to exchange gets ID tokens for the other\nclients from its own access token (RFC 8693), without a browser. `true` for the defaults, or the `connectPage`\n(default `/-/connect`). Not with `mcp`. Off by default.",
+          "description": "Turns the app into an OpenID provider for clients declared in the config or registered by admins,\nsuch as other apps that let people sign in with it: a person signs in on the app's own pages and the client gets\nan ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Only these\nclients can sign people in, at their exact registered redirects. A client allowed to exchange gets ID tokens for the other\nclients from its own access token (RFC 8693), without a browser. `true` for the defaults, or the `connectPage`\n(default `/-/connect`). Can share the provider with `mcp`, but not `oauth.api`. Off by default.",
           "anyOf": [
             {
               "const": true

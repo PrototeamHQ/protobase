@@ -1,6 +1,6 @@
 import { getOAuthProviderState } from '@better-auth/oauth-provider'
 import type { BetterAuthPlugin } from 'better-auth'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { tokenRequestClientId } from '../openid-provider/operator-clients'
 import { allowsGrant, documentSource, matchesResource, type Client, type ClientPolicies } from './client-policy'
 import { clientBinding } from './client-store'
@@ -12,7 +12,7 @@ const single = (params: URLSearchParams) => {
 }
 
 /** Runs after the provider has verified any signed query, including on continue and consent. */
-export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
+export const requestPolicy = ({ external, resolve, combined }: ClientPolicies) =>
   ({
     id: 'protobase-oauth-request-policy',
     hooks: {
@@ -31,11 +31,14 @@ export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
           const resume = ctx.path === '/oauth2/continue' || ctx.path === '/oauth2/consent'
           let params = ctx.method === 'POST' ? body : ctx.query
           if (resume) {
-            const signed = new URLSearchParams((await getOAuthProviderState())?.query)
+            const state = await getOAuthProviderState()
+            if (combined && ctx.path === '/oauth2/consent' && (!state?.postLoginClearedForSession || (await getSessionFromCtx(ctx))?.session.id !== state.postLoginClearedForSession)) throw invalidRequest()
+            const signed = new URLSearchParams(state?.query)
             // The provider repeats ba_param once for each name covered by the signature.
             signed.delete('ba_param')
             single(signed)
             if (body.client_id !== undefined || body.resource !== undefined || body.redirect_uri !== undefined) throw invalidRequest()
+            if (!combined && signed.get('session_bound') === 'true') throw invalidRequest()
             params = Object.fromEntries(signed)
           }
           if (token && ctx.headers?.get('authorization') && !tokenRequestClientId(body, ctx.headers.get('authorization'))) throw invalidRequest()
@@ -49,8 +52,9 @@ export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
             if (ctx.path === '/oauth2/consent' && body.accept === true) throw invalidRequest()
             return
           }
-          if (resume && !resource) throw invalidRequest()
-          if (params?.claims !== undefined || body.claims !== undefined) throw invalidRequest()
+          if (resume && !resource && (!combined || ctx.path === '/oauth2/consent')) throw invalidRequest()
+          if (combined && resume && (body.claims !== undefined || (ctx.path === '/oauth2/continue' && body.scope !== undefined))) throw invalidRequest()
+          if ((!combined || token || resource) && (params?.claims !== undefined || body.claims !== undefined)) throw invalidRequest()
           for (const value of [scope, body.scope]) {
             if (value === undefined) continue
             if (typeof value !== 'string' || (resource && !matchesResource(external, resource, value.split(' ')))) throw new APIError('BAD_REQUEST', { error: 'invalid_scope' })
@@ -60,7 +64,7 @@ export const requestPolicy = ({ external, resolve }: ClientPolicies) =>
             const client = await ctx.context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: params.client_id }] })
             const policy = client && resolve(client)
             if (!policy || policy.identity || !allowsGrant(policy, 'authorization_code', params.scope?.split(' ') ?? [], [params.resource])) throw invalidRequest()
-            if (client?.clientDiscoveryId === documentSource && params.client_binding !== clientBinding(client)) {
+            if (client && (combined || client.clientDiscoveryId === documentSource) && params.client_binding !== clientBinding(client, combined)) {
               // Revalidate the original redirect and show the current request before accepting any consent.
               const query = new URLSearchParams(params)
               query.delete('client_binding')

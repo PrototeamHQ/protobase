@@ -20,6 +20,9 @@ export type Client = {
   skipConsent?: boolean | null
   requirePKCE?: boolean | null
   clientCredentialsScopes?: string[] | null
+  applicationType?: string | null
+  jwksUri?: string | null
+  responseTypes?: string[] | null
 }
 
 type Permissions = { scopes: string[]; grantTypes: string[]; resources: string[]; resourceScopes?: Map<string, string> }
@@ -56,6 +59,7 @@ const subset = (values: string[], allowed: string[]) => Array.isArray(values) &&
 
 /** Resolve privileges only from a server-owned source. A missing scope list must never reach the provider's fallback. */
 export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
+  const combined = Boolean(openId && mcp)
   const declared = new Map(openId?.clients.map((client) => [client.clientId, client]))
   const audiences = openId?.audiences ?? []
   const external = mcp && selfRegistration(mcp, api)
@@ -74,6 +78,7 @@ export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
     const self = source === dynamicSource || source === documentSource
     const ceiling = identity ? identityPermissions(client.grantTypes?.includes(tokenExchangeGrant)) : self && external
     if (!ceiling || (!identity && client.skipConsent)) return
+    if (combined && self && (client.jwksUri || client.responseTypes?.some((type) => type !== 'code'))) return
     const registered = client.scopes?.length ? client.scopes : [identity ? 'openid' : mcpScope]
     const grants = client.grantTypes?.length ? client.grantTypes : ['authorization_code']
     if (!subset(registered, identity ? ceiling.scopes : registrationScopes) || !subset(grants, ceiling.grantTypes) || !grants.includes('authorization_code')) return
@@ -84,7 +89,7 @@ export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
     const grantTypes = !identity && scopes.includes('offline_access') ? ceiling.grantTypes : grants
     return { ...ceiling, clientId, identity, scopes, grantTypes }
   }
-  return { resolve, declared, audiences, external }
+  return { resolve, declared, audiences, external, combined, reserved }
 }
 
 export type ClientPolicies = ReturnType<typeof clientPolicies>

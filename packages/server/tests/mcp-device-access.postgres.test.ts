@@ -40,13 +40,13 @@ afterEach(() => {
 })
 
 // Both servers use their real handlers and signing keys. Discovery, JWKS and logout travel in process.
-const pair = async (options: Partial<CreateAuthOptions> = {}) => {
+const pair = async (options: Partial<CreateAuthOptions> = {}, issuerOptions: Pick<CreateAuthOptions, 'mcp'> = {}) => {
   const parent = await openPostgresDatabase('auth')
   const local = await openPostgresDatabase('auth')
   await parent.exec(jobsSchemaSql())
   const common = { operator: false, mailer: false, signInPerMinute: 100 } as const
   const auth = await buildAuth({
-    ...common, secret, baseURL: issuer, database: { type: 'postgres', dialect: parent.dialect },
+    ...common, ...issuerOptions, secret, baseURL: issuer, database: { type: 'postgres', dialect: parent.dialect },
     openIdProvider: { subject: 'grant', audiences: [audience, other] },
   })
   const id = createAdmin({ resources: [], auth, db: parent.db, authenticate: betterAuthAuthenticator({ auth }) })
@@ -203,6 +203,20 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect((await check()).user.roles).toEqual(['reader'])
     await setUserBanned(receiver, { email, banned: true })
     await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('accepts only the configured device issuer when both apps offer sign-in and MCP', async () => {
+    const { auth, receiver, connect, issue, rpc } = await pair({ openIdProvider: true }, { mcp: true })
+    expect(auth.mcp?.resource).toBe(issuer + '/api/mcp')
+    expect(receiver.openIdProvider).toBe(true)
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    const token = await issue('access')
+    expect((await rpc('tools/list', undefined, token)).status).toBe(200)
+
+    // Keep the linked subject, session and audience identical. Only the issuer and signing key change.
+    const local = await signProviderToken(await receiver.$context as unknown as AuthContext, { ...decodeJwt(token), iss: receiver.issuer }, 'at+jwt')
+    expect((await rpc('tools/list', undefined, local)).status).toBe(401)
+    expect(() => betterAuthAuthenticator({ auth: receiver, issuer })).toThrow('An MCP device must use a separate sign-in provider')
   })
 
   it('uses the device issuer only at the main MCP address', async () => {
