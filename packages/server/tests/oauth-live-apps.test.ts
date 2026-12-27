@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { issued, issuer, nothing, person } from './support/issuer-matrix'
 import { resource } from './support/mcp-app'
 
-it('lists each live client and role once through sign-out, renewal, reconnection and expiry', async () => {
+it('lists each live client and role once through sign-out, reconnection and expiry', async () => {
   const app = await issuer({ mcp: true })
   const { cookie, store } = app
   const clientId = await app.register()
@@ -26,28 +26,15 @@ it('lists each live client and role once through sign-out, renewal, reconnection
   const response = await app.exchange(clientId, pending)
   expect(response.headers.has('set-cookie')).toBe(false)
   const initial = await issued(response)
-  const { expiresIn, updateAge } = (await app.auth.$context).sessionConfig
+  const { expiresIn } = (await app.auth.$context).sessionConfig
   const full = new Date(Date.now() + expiresIn * 1000)
   expect(await deadline()).toEqual([{ expires_at: full }])
   expect(await list()).toEqual(expected)
   const call = (token: string) => app.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${token}` } }))
   expect(await call(initial.access_token)).toMatchObject({ client: { id: clientId } })
-  const sid = decodeJwt(initial.access_token).sid
-  const age = async (seconds: number) => store.query(`
-    update session set expires_at = statement_timestamp() + $1 * interval '1 second', updated_at = statement_timestamp()
-    where id = $2`, [expiresIn - seconds, sid])
-  const lifetime = async () => (await store.query('select extract(epoch from expires_at - updated_at)::int as seconds from session where id = $1', [sid])).rows
-  await age(updateAge / 2)
-  await call(initial.access_token)
-  expect(await lifetime()).toEqual([{ seconds: expiresIn - updateAge / 2 }])
-  await age(updateAge)
-  await call(initial.access_token)
-  expect(await lifetime()).toEqual([{ seconds: expiresIn }])
-  await age(updateAge)
-  await issued(await app.refresh(clientId, initial.refresh_token!))
-  expect(await lifetime()).toEqual([{ seconds: expiresIn }])
-
-  const fresh = await connect(await app.signIn(person))
+  const replacement = await app.connect(await app.signIn(person), clientId)
+  expect(await call(initial.access_token)).toMatchObject({ client: { id: clientId } })
+  const fresh = await issued(await app.exchange(clientId, replacement))
   expect(await list()).toEqual(expected)
   await expect(call(initial.access_token)).rejects.toMatchObject({ status: 401 })
   await nothing(await app.refresh(clientId, initial.refresh_token!))

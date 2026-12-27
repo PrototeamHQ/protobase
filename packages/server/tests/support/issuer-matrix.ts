@@ -76,10 +76,6 @@ export const checkGrants = async (kind: keyof typeof clients) => {
     return { code: new URL(location).searchParams.get('code')!, verifier }
   }
   const redeem = async (extra: Record<string, string>) => app.exchange(id, await code(), {}, { redirect_uri: redirect, ...extra })
-  // Every new Allow replaces the previous connection. Exercise the refused codes before
-  // obtaining the live grant whose refresh, exchange and retry the remaining rows check.
-  await nothing(await redeem({ scope: wrong }))
-  await nothing(await redeem({ resource: other }))
   const first = await issued(await redeem(address ? { resource: address, scope } : { scope }))
   const keys = createLocalJWKSet(await (await app.request('/api/auth/jwks')).json() as JSONWebKeySet)
   const verify = (token: string, audience: string) => jwtVerify(token, keys, { issuer: origin, audience })
@@ -88,6 +84,8 @@ export const checkGrants = async (kind: keyof typeof clients) => {
   const proof = (extra: Record<string, string>) => app.token({ ...exchange(id, first.access_token), ...extra })
 
   const rows = [
+    { grant: 'code', extra: { scope: wrong }, gives: 'nothing' },
+    { grant: 'code', extra: { resource: other }, gives: 'nothing' },
     { grant: 'refresh', extra: { scope: wrong }, gives: 'nothing' },
     { grant: 'refresh', extra: { resource: other }, gives: 'nothing' },
     { grant: 'exchange', extra: { resource }, gives: 'nothing' },
@@ -126,7 +124,7 @@ export const checkGrants = async (kind: keyof typeof clients) => {
   await check(first)
   let rotated: typeof first | undefined
   for (const { grant, extra, gives } of rows) {
-    const response = await ({ refresh: renew, retry: renew, exchange: proof })[grant](extra)
+    const response = await ({ code: redeem, refresh: renew, retry: renew, exchange: proof })[grant](extra)
     if (gives === 'nothing') await nothing(response)
     else if (gives === 'proof') {
       const proof = await issued(response)
@@ -159,8 +157,7 @@ export const checkChange = async (change: 'changed kind' | 'declaration removed'
     return { verifier, code: new URL(location).searchParams.get('code')! }
   }
   const first = await issued(await before.exchange(id, await code(), {}, { redirect_uri: redirect }))
-  // Keep both a pending code and a live refresh under test through the registration change.
-  const pending = external ? await before.connect(cookie, id, { ...params, resource: alternate }) : await code()
+  const pending = await code()
   const rotated = await issued(await before.refresh(id, first.refresh_token!))
   if (external) {
     await store.query("update oauth_client set client_discovery_id = 'operator', scopes = $2::jsonb, grant_types = $3::jsonb where client_id = $1", [

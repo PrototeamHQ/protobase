@@ -10,8 +10,7 @@ it('never turns a shared grant into a standalone MCP permission', async () => {
   const signed = shared.queryOf(screen.location)
   const first = await issued(await shared.exchange(id, await shared.connect(cookie, id)))
   const rotated = await issued(await shared.refresh(id, first.refresh_token!))
-  const pendingClient = await shared.register()
-  const pending = await shared.connect(cookie, pendingClient)
+  const pending = await shared.connect(cookie, id)
 
   const standalone = await shared.restart({ openIdProvider: undefined })
   const call = (token: string) => standalone.authenticate.forScope('mcp', resource)(new Request(resource, { headers: { authorization: `Bearer ${token}` } }))
@@ -20,10 +19,20 @@ it('never turns a shared grant into a standalone MCP permission', async () => {
   await standalone.asksAgain(cookie, id)
   await nothing(await standalone.resume(cookie, signed))
   await nothing(await standalone.answer(cookie, signed))
-  await nothing(await standalone.exchange(pendingClient, pending))
+  await nothing(await standalone.exchange(id, pending))
   await nothing(await standalone.refresh(id, rotated.refresh_token!))
   await nothing(await standalone.refresh(id, first.refresh_token!))
   await expect(call(rotated.access_token)).rejects.toMatchObject({ status: 401 })
+
+  const devices = await standalone.request('/api/auth/list-sessions', { cookie })
+  const rows = await devices.json() as { id: string; revokeId?: string }[]
+  const retained = rows.filter((row) => row.revokeId)
+  expect(retained).toHaveLength(2)
+  for (const { id, revokeId } of retained) {
+    expect(revokeId).toBe(`connection:${id}`)
+    expect((await standalone.request('/api/auth/account/end-connection', { cookie, body: { id } })).status).toBe(200)
+  }
+  expect((await shared.store.query('select id from session where device_name is not null')).rows).toEqual([])
 
   const own = await issued(await standalone.exchange(id, await standalone.connect(cookie, id)))
   expect(await call(own.access_token)).toMatchObject({ client: { id } })
