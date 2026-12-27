@@ -18,7 +18,7 @@ export type McpAuthOptions = {
   additionalUrls?: string[]
   /** The connect page's path on the app's origin, where people sign in and allow a client; default `/-/connect`, for a UI at the root. */
   connectPage?: string
-  /** Name of the app function that offers choices on the MCP connect page and saves them for the connection. Requires `auth.openIdProvider`. */
+  /** Name of the function offering and saving choices on the MCP connect page. Requires `auth.openIdProvider`. Only the app's MCP tools are offered and they must enforce the choice. */
   connectPageSection?: string
   /** Fetches a client's metadata document (a URL client id); default the CIMD plugin's Node transport, which refuses non-public addresses. */
   fetchClientMetadata?: ClientMetadataResourceFetch

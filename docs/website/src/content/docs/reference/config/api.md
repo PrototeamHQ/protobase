@@ -152,6 +152,8 @@ The MCP endpoint's tools; [`auth.mcp`](/reference/config/sign-in/#authmcp) turns
 export default defineConfig({ auth: { mcp: true }, mcpEndpoint: { writes: { resources: ['tasks'] } } })
 ```
 
+With [`auth.mcp.connectPageSection`](/reference/auth/#choices-on-the-connect-page), only the app's tools and instructions are available. Startup and `protobase doctor` reject `sql`, a boolean `writes` and `writes.resources` because those settings control built-in tools. You can still set `writes.rolesWithoutApproval` and supply up to 4,096 characters of `instructions`.
+
 ## remoteResources
 
 - **Type:** `{ url: string; label: string; resources: string[]; roles?: string[] }[] | false`

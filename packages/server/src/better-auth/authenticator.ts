@@ -132,6 +132,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       if (typeof payload.sid !== 'string' || typeof payload.consent_id !== 'string') throw unauthorized('The token needs a live connection')
       const connection = { clientId, userId: payload.sub!, sessionId: payload.sid, binding: clientBinding(client, true), resource: payload.aud, scopes: session.client.scopes }
       if (!await liveConnection(context, connection, 'id', payload.consent_id)) throw unauthorized('The connection ended')
+      session.client.consentId = payload.consent_id
       extend = () => extendConnection(context, connection.sessionId, connection.userId)
     } else {
       if (payload.consent_id !== undefined) throw unauthorized('The connection requires its own session')

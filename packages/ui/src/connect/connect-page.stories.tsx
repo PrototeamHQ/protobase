@@ -4,6 +4,8 @@ import { AuthError, createStaticSession, type AuthSession, type Client, type Con
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 import { AuthProvider } from '../auth/auth-provider'
+import { StartCacheProvider, type StartCache } from '../data/start-cache/start-cache'
+import { allowDelayMs } from './interaction-guard'
 import { ClientProvider } from '../data/api-provider'
 import { Router } from '../app/router'
 import { ConnectPage, type ConnectPageProps } from './connect-page'
@@ -23,14 +25,17 @@ type Args = {
   isFramed?: () => boolean
   resumed?: string
   section?: string
+  status?: AuthSession['status']
   invoke?: (name: string, options: InvokeOptions) => Promise<unknown>
   answer?: AuthSession['connect']['answer']
 }
 
+const user = { id: 'u-sanne', email: 'sanne@veldhuis-supply.example', name: 'Sanne Veldhuis', role: 'user' }
+
 /** Sanne, signed in, on the connect page with the request a client's authorize sent there. */
 const sessionFor = ({ client, redirectUri, refusal, resumed }: Pick<Args, 'client' | 'redirectUri' | 'refusal' | 'resumed'>): AuthSession => {
   const query = signed(client.client_id, redirectUri)
-  const base = createStaticSession('story-token', { id: 'u-sanne', email: 'sanne@veldhuis-supply.example', name: 'Sanne Veldhuis', role: 'user' })
+  const base = createStaticSession('story-token', user)
   return {
     ...base,
     connect: {
@@ -41,12 +46,13 @@ const sessionFor = ({ client, redirectUri, refusal, resumed }: Pick<Args, 'clien
   }
 }
 
-const ConnectStory = ({ client, redirectUri, refusal, assign, isFramed, resumed, section, invoke, answer }: Args) => {
+const ConnectStory = ({ client, redirectUri, refusal, assign, isFramed, resumed, section, status, invoke, answer }: Args) => {
   const query = signed(client.client_id, redirectUri)
   const base = sessionFor({ client, redirectUri, refusal, resumed })
   const session = {
     ...base,
     ...(section && { status: async () => ({ ...await base.status(), mcp: { url: 'https://app.example/mcp', connectPageSection: section } }) }),
+    ...(status && { status }),
     ...(answer && { connect: { ...base.connect, answer } }),
   }
   const api = fakeApi({ resources: [], rows: {} }).client
@@ -299,6 +305,50 @@ const allowAfterFocus = async (canvasElement: HTMLElement) => {
 
 const readChoices = { method: 'GET', cache: 'no-store' }
 const saveChoices = (values: string[]) => ({ method: 'POST', body: { consent_id: 'approved', values } })
+
+const oldStatus: Awaited<ReturnType<AuthSession['status']>> = {
+  needsAdmin: false, signInMethods: ['password'], passwordReset: false, socialProviders: [], samlProviders: [], mcp: { url: 'https://app.example/mcp' },
+}
+const cache: StartCache = {
+  session: () => ({ user, status: oldStatus }), queries: () => undefined,
+  saveSession: async () => {}, saveQueries: async () => {}, clear: async () => {},
+}
+let finishStatus: () => void
+
+export const CachedStatusBeforeSectionWasAdded: StoryObj<Args> = {
+  tags: ['play'],
+  args: {
+    ...withSection(),
+    status: () => new Promise((resolve) => { finishStatus = () => resolve({ ...oldStatus, mcp: { url: 'https://app.example/mcp', connectPageSection: 'notebooks' } }) }),
+  },
+  render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const allow = await canvas.findByRole('button', { name: 'Allow' })
+    // The delay alone must not enable Allow while the page has only the cached status.
+    await new Promise((resolve) => setTimeout(resolve, allowDelayMs + 50))
+    expect(allow).toBeDisabled()
+    expect(args.invoke).not.toHaveBeenCalled()
+    finishStatus()
+    expect(await canvas.findByText(choices.title)).toBeVisible()
+    await userEvent.click(await allowAfterFocus(canvasElement))
+    await waitFor(() => expect(args.invoke).toHaveBeenNthCalledWith(2, 'notebooks', saveChoices([])))
+  },
+}
+
+export const CannotRefreshCachedStatus: StoryObj<Args> = {
+  tags: ['play'],
+  args: { ...withSection(), status: async () => { throw new Error('Offline') } },
+  render: (args) => <StartCacheProvider value={cache}><ConnectStory {...args} /></StartCacheProvider>,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('alert')).toHaveTextContent('Could not load your choices')
+    expect(canvas.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Deny' }))
+    await waitFor(() => expect(args.assign).toHaveBeenCalledWith(`${callback}?error=access_denied`))
+    expect(args.invoke).not.toHaveBeenCalled()
+  },
+}
 
 export const DenyWhileLoadingChoices: StoryObj<Args> = {
   tags: ['play'],

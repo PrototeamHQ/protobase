@@ -3,7 +3,7 @@ import { AuthError, type ConnectingClient } from '@protobase/client'
 import { useRouter } from '../app/router'
 import { authMessage } from '../auth/auth-messages'
 import { AuthLayout } from '../auth/auth-layout'
-import { useAuth } from '../auth/auth-provider'
+import { useAuth, type AuthApi } from '../auth/auth-provider'
 import { useClient } from '../data/api-provider'
 import { messages } from '../locale/messages'
 import { Button } from '../primitives/button'
@@ -60,12 +60,12 @@ const Notice = ({ title, icon, children }: { title: string; icon: string | undef
   </AuthLayout>
 )
 
-type RequestProps = { asking: Asking; appName: string; appIcon: string | undefined; email: string; section?: string; onAnswer: (accept: boolean, values?: string[]) => Promise<void>; onSignOut: () => void }
+type RequestProps = { asking: Asking; appName: string; appIcon: string | undefined; email: string; statusRead: AuthApi['statusRead']; section?: string; onAnswer: (accept: boolean, values?: string[]) => Promise<void>; onSignOut: () => void }
 
-const Request = ({ asking, appName, appIcon, email, section, onAnswer, onSignOut }: RequestProps) => {
+const Request = ({ asking, appName, appIcon, email, statusRead, section, onAnswer, onSignOut }: RequestProps) => {
   const [busy, setBusy] = useState(false)
   const [values, setValues] = useState<string[]>()
-  const armed = useArmedAfterFocus(allowDelayMs) && (!section || values !== undefined)
+  const armed = useArmedAfterFocus(allowDelayMs) && statusRead === 'ready' && (!section || values !== undefined)
   const answer = (accept: boolean) => {
     setBusy(true)
     // Keep an approval with a choice locked even when the browser stays here after opening a device app.
@@ -109,6 +109,8 @@ const Request = ({ asking, appName, appIcon, email, section, onAnswer, onSignOut
             ? <> {text(scopes.includes('offline_access') ? 'sessionAccess' : 'shortAccess')}</>
             : scopes.includes('offline_access') && <> {text('renewal')}</>}
         </p>
+        {statusRead === 'pending' && <Spinner />}
+        {statusRead === 'failed' && <p role="alert" className="mt-4 text-danger-text">{text('choicesFailed')}</p>}
         {section && (
           <Suspense fallback={<Spinner />}>
             <ConsentSection name={section} disabled={busy} values={values} onChange={setValues} />
@@ -138,7 +140,7 @@ const Request = ({ asking, appName, appIcon, email, section, onAnswer, onSignOut
 type ConnectingProps = { oauthQuery: string; appName: string; appIcon: string | undefined; email: string; assign: (url: string) => void }
 
 const Connecting = ({ oauthQuery, appName, appIcon, email, assign }: ConnectingProps) => {
-  const { session, signOut, mcp } = useAuth()
+  const { session, signOut, mcp, statusRead } = useAuth()
   const api = useClient()
   const { path, basePath } = useRouter()
   // The new signed request when the server sends the browser back to this page, on this origin only.
@@ -175,7 +177,9 @@ const Connecting = ({ oauthQuery, appName, appIcon, email, assign }: ConnectingP
     )
   }
   const { asking } = state
-  const section = asking.connection ? mcp?.connectPageSection : undefined
+  // The start cache may predate a section the app now requires.
+  const status = asking.connection ? statusRead : 'ready'
+  const section = asking.connection && status === 'ready' ? mcp?.connectPageSection : undefined
   const restart = () => setState({ kind: 'failed', message: text('saveFailed') })
   const answer = async (accept: boolean, values?: string[]) => {
     try {
@@ -197,7 +201,7 @@ const Connecting = ({ oauthQuery, appName, appIcon, email, assign }: ConnectingP
       fail(failure)
     }
   }
-  return <Request key={section} asking={asking} appName={appName} appIcon={appIcon} email={email} section={section} onAnswer={answer} onSignOut={() => void signOut()} />
+  return <Request key={section} asking={asking} appName={appName} appIcon={appIcon} email={email} statusRead={status} section={section} onAnswer={answer} onSignOut={() => void signOut()} />
 }
 
 export type ConnectPageProps = {

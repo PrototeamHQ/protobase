@@ -1157,7 +1157,32 @@ The ID comes from the approval response and matches the access token's `consent_
 
 In one transaction, check that the MCP connection belongs to the signed-in person, was allowed just now and has no saved choice yet. Check every value against the options you offered that person. Save the choice exactly once, including an empty one, for example with a unique key on `consent_id`. Reject a failed check with a non-success status. Return success only after commit, for example `204 No Content`.
 
-The page waits for success before sending the code to the client. A missing ID, a failed save or a lost reply stops the redirect and asks the person to start again. Your app must enforce the selection whenever it grants access. Missing or empty choices grant no access, even if the client obtains a token.
+The page waits for success before sending the code to the client. A missing ID, a failed save or a lost reply stops the redirect and asks the person to start again.
+
+**Your tools must enforce the choice.** Protobase does not apply the selection. With this setting, the MCP endpoint offers only the [app's own tools](/reference/mcp/#the-apps-own-tools) from `mcp/tools.ts` to every caller. It omits all built-in tools, so their names are available.
+
+On each call, read `session.client?.consentId`. Protobase sets it after checking the token against the live connection. Look up the saved choice by that ID and refuse access if the choice is missing, empty or excludes the requested item. CLI tokens, personal access tokens and devices reach the same tools without a consent ID. Refuse calls without one unless you explicitly intend to allow them.
+
+For example, here `savedNotebooks` is the app's lookup of the saved notebook keys for one connection.
+
+```ts
+// mcp/tools.ts
+import { defineTool, forbidden } from '@protobase/server'
+import { savedNotebooks } from './choices'
+
+export default [defineTool({
+  name: 'read_notebook',
+  description: 'Read one shared notebook.',
+  parameters: { type: 'object', properties: { notebook: { type: 'string' } }, required: ['notebook'] },
+  async run({ notebook }, { session, records }) {
+    const id = session.client?.consentId
+    if (!id || typeof notebook !== 'string' || !(await savedNotebooks(id))?.includes(notebook)) {
+      throw forbidden('not-shared', 'This connection cannot read that notebook.')
+    }
+    return JSON.stringify(await records.get('notebooks', notebook))
+  },
+})]
+```
 
 ### Grant subjects
 

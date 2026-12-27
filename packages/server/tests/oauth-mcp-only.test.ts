@@ -35,6 +35,8 @@ it('never turns a shared grant into a standalone MCP permission', async () => {
   expect((await shared.store.query('select id from session where device_name is not null')).rows).toEqual([])
 
   const own = await issued(await standalone.exchange(id, await standalone.connect(cookie, id)))
-  expect(await call(own.access_token)).toMatchObject({ client: { id } })
+  const session = await call(own.access_token)
+  expect(session).toMatchObject({ client: { id } })
+  expect(session.client).not.toHaveProperty('consentId')
   await expect(call(rotated.access_token)).rejects.toMatchObject({ status: 401 })
 })

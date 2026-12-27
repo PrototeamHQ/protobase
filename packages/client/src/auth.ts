@@ -88,7 +88,7 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
      * URL is not a Protobase server. A server from before sign-in methods were listed offers passwords only.
      */
     status: async (): Promise<SetupStatus> => {
-      const response = await doFetch(`${origin}${basePath}/status`)
+      const response = await doFetch(`${origin}${basePath}/status`, { cache: 'no-store' })
       if (response.status === 404) throw new AuthError('This server has no sign-in. Is the API URL right?', 404)
       if (!response.ok) throw new AuthError('Could not read the sign-in status', response.status)
       const body = (await response.json()) as Partial<SetupStatus> & { platformProviders?: PlatformSignIn[] }

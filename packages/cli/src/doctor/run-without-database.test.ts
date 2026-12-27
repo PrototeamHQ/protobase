@@ -33,7 +33,13 @@ it('checks the connect page function in the server build shared by serve and doc
   const auth = { openIdProvider: true as const, mcp }
   await expect(checkServerBuild({ ...config, auth })).rejects.toThrow('auth.mcp.connectPageSection names an unknown function "choices"')
   const functions = { choices: async () => ({ default: () => new Response() }) }
-  await expect(checkServerBuild({ ...config, auth, sources: [{ label: 'app', files: { ...files, functions } }] })).resolves.toBeUndefined()
+  const app = { ...config, auth, sources: [{ label: 'app', files: { ...files, functions } }] }
+  await expect(checkServerBuild(app)).resolves.toBeUndefined()
+  await expect(checkServerBuild({ ...app, mcpEndpoint: { instructions: 'Read only', writes: { rolesWithoutApproval: [] } } })).resolves.toBeUndefined()
+  await expect(checkServerBuild({ ...app, mcpEndpoint: { sql: true } })).rejects.toThrow('mcpEndpoint.sql cannot be set with auth.mcp.connectPageSection')
+  for (const writes of [true, false, { resources: ['tasks'] }]) {
+    await expect(checkServerBuild({ ...app, mcpEndpoint: { writes } })).rejects.toThrow(/auth.mcp.connectPageSection.*mcpEndpoint.writes/)
+  }
 })
 
 it('reports invalid MCP addresses in the server build doctor runs without a database', async () => {

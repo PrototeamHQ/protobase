@@ -1615,7 +1615,7 @@
                   ]
                 },
                 "connectPageSection": {
-                  "description": "Name of the app function that offers choices on the MCP connect page and saves them for the connection. Requires `auth.openIdProvider`.",
+                  "description": "Name of the function offering and saving choices on the MCP connect page. Requires `auth.openIdProvider`. Only the app's MCP tools are offered and they must enforce the choice.",
                   "anyOf": [
                     {
                       "type": "string"
