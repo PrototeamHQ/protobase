@@ -21,8 +21,8 @@ export const redirectUri = 'http://127.0.0.1:33418/callback'
 // A client metadata document (CIMD) the stub serves instead of the network.
 export const cimdClientId = 'https://client.example.com/oauth/client.json'
 export const cimdDocument = { client_id: cimdClientId, client_name: 'Example Client', redirect_uris: [redirectUri], token_endpoint_auth_method: 'none' }
-export const fetchClientMetadata = async (url: string | URL) =>
-  String(url) === cimdClientId ? new Response(JSON.stringify(cimdDocument), { headers: { 'content-type': 'application/json' } }) : new Response('not found', { status: 404 })
+export const fetchClientMetadata = async (url: string | URL | Request) =>
+  (url instanceof Request ? url.url : String(url)) === cimdClientId ? new Response(JSON.stringify(cimdDocument), { headers: { 'content-type': 'application/json' } }) : new Response('not found', { status: 404 })
 
 // Made, then given the time to check its schema in the background, so its queries come before the test's.
 export const authOn = async (store: McpStore, options: Partial<CreateAuthOptions> = {}) => {
@@ -34,7 +34,7 @@ export const authOn = async (store: McpStore, options: Partial<CreateAuthOptions
     signInPerMinute: 100,
     roles: ['admin', 'sales', 'accountant'],
     defaultRole: 'sales',
-    mcp: { fetchClientMetadata: fetchClientMetadata as never },
+    mcp: { fetchClientMetadata },
     ...options,
   })
   await auth.$context

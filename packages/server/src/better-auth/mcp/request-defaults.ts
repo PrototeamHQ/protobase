@@ -21,6 +21,7 @@ export const withOfflineAccess = (scope: string) => {
 // Fields a client could register that make the server call or fetch a URL of the client's choosing later: back-channel
 // logout, posted to when a session ends, and a key set fetched at the token endpoint. MCP clients use neither.
 const refusedRegistrationFields = ['backchannel_logout_uri', 'backchannel_logout_session_required', 'jwks_uri']
+const reserved = ['clientDiscoveryId', 'client_discovery_id', 'skip_consent', 'skipConsent', 'client_credentials_scopes', 'claims', 'reference_id', 'user_id', 'resources']
 
 /** The registration field this server refuses, when `body` has one. */
 export const refusedRegistrationField = (body: unknown) => (isParams(body) ? refusedRegistrationFields.find((field) => body[field] !== undefined) : undefined)
@@ -30,13 +31,13 @@ export const refusedRegistrationField = (body: unknown) => (isParams(body) ? ref
  * query, or the body of a form POST, wherever the parameters are); on `register`, refusing fields that would make the
  * server call a URL the client chose (`400 invalid_client_metadata`).
  */
-export const mcpRequestDefaults = (resources: string[], grants: string[]) =>
+export const mcpRequestDefaults = (resources: string[], grants: string[], combined = false) =>
   ({
     id: 'protobase-mcp-request-defaults',
     hooks: {
       before: [
         {
-          matcher: (context) => context.path === '/oauth2/authorize',
+          matcher: (context) => !combined && context.path === '/oauth2/authorize',
           handler: createAuthMiddleware(async (ctx) => {
             // A form POST carries the parameters in its body. A GET or a signed continuation uses the query.
             const inBody = isParams(ctx.body) && 'client_id' in ctx.body
@@ -53,7 +54,7 @@ export const mcpRequestDefaults = (resources: string[], grants: string[]) =>
           handler: createAuthMiddleware(async (ctx) => {
             const requested = ctx.body?.grant_types
             if (Array.isArray(requested) && requested.some((grant) => !grants.includes(grant))) throw new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: 'Unsupported grant type.' })
-            const field = refusedRegistrationField(ctx.body)
+            const field = refusedRegistrationField(ctx.body) ?? (combined && reserved.find((key) => ctx.body?.[key] !== undefined || ctx.body?.metadata?.[key] !== undefined))
             if (field) throw new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: `This server does not take ${field}.` })
           }),
         },

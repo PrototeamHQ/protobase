@@ -4,6 +4,7 @@ import { matchesAudience } from './audience-patterns'
 import { sidClaim } from '../session-sign-in'
 import { deviceNameClaim, deviceNameOf, grantSubject, resignedIdToken, signIdToken } from './grant-subjects'
 import { idTokenClaims } from './id-token-claims'
+import { liveSession } from '../oauth/session-consent'
 import { allowsGrant, type ClientPolicies } from '../oauth/client-policy'
 import { idTokenSeconds, openIdScopes, tokenExchangeGrant, type Subject } from './openid-provider-options'
 import { recordAudience } from './session-audiences'
@@ -23,6 +24,7 @@ const refused = (error: string, description: string) => new APIError('BAD_REQUES
 /** What an exchange request asks for, or why it is refused: an access token of the caller's in, an ID token for `audience` out. */
 export const exchangeRequest = (body: Record<string, unknown>) => {
   const { subject_token: subjectToken, subject_token_type: subjectType, requested_token_type: requestedType, audience } = body
+  if (body.resource !== undefined) return { problem: refused('invalid_target', 'the token exchange takes no resource') }
   if (body.scope !== undefined) return { problem: refused('invalid_scope', 'the token exchange takes no scope') }
   if (subjectType !== accessTokenType) return { problem: refused('invalid_request', `subject_token_type must be ${accessTokenType}`) }
   if (requestedType !== idTokenType) return { problem: refused('invalid_request', `requested_token_type must be ${idTokenType}`) }
@@ -82,6 +84,7 @@ export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'us
 
   const stored = await ctx.context.adapter.findOne<StoredAccessToken>({ model: 'oauthAccessToken', where: [{ field: 'token', value: await provider.hashToken(request.subjectToken, 'access_token') }] })
   if (!stored?.userId || stored.clientId !== caller.clientId || !allowsGrant(policy, tokenExchangeGrant, stored.scopes, stored.resources ?? [])) throw refused('invalid_grant', 'subject_token is not an access token of this client')
+  if (policies.combined && (!stored.sessionId || !await liveSession(ctx.context.adapter, stored.userId, stored.sessionId))) throw refused('invalid_grant', 'subject_token has no live session')
   // Expired, revoked, or its session ended: the provider refuses it, and so does the exchange.
   try {
     await provider.requireActiveAccessToken(request.subjectToken, caller.clientId)
@@ -89,6 +92,7 @@ export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'us
     throw refused('invalid_grant', 'subject_token is not active')
   }
 
+  if (policies.external?.resources.includes(request.audience)) throw refused('invalid_target', 'an MCP resource is not a sign-in audience')
   const origin = matchesAudience(policies.audiences, request.audience)
   const target = origin ? undefined : await provider.getClient(request.audience)
   const destination = target && policies.resolve(target)

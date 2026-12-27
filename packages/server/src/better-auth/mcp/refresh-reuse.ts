@@ -1,10 +1,11 @@
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { base64url } from 'jose'
+import type { AuthContext } from '../organizations/store'
 import { revokeMcpGrants } from './revoke-grants'
 
 type Adapter = Pick<DBAdapter, 'findOne' | 'deleteMany'>
-type RefreshRow = { id: string; userId: string; clientId: string }
+type RefreshRow = { id: string; userId: string; clientId: string; referenceId?: string | null }
 
 const refreshModel = 'oauthRefreshToken'
 
@@ -31,16 +32,16 @@ export const findRefreshToken = async (adapter: Adapter, token: string) =>
  * tokens would still be taken. A row the request found before and that is gone after was deleted that way, so the
  * grant is revoked (`revokeMcpGrants`), and the client's access tokens stop at once (`checkMcpGrant`).
  */
-export const endGrantIfFamilyInvalidated = async (adapter: Adapter, before: RefreshRow) => {
+export const endGrantIfFamilyInvalidated = async (adapter: Adapter, before: RefreshRow, shared?: Pick<AuthContext, 'options'>) => {
   if (await adapter.findOne({ model: refreshModel, where: [{ field: 'id', value: before.id }] })) return
-  await revokeMcpGrants(adapter, before.userId, before.clientId)
+  await revokeMcpGrants(adapter, before.userId, before.clientId, shared)
 }
 
 /**
  * Hooks around the token and revocation endpoints that disconnect a client whose refresh token was reused
  * (`endGrantIfFamilyInvalidated`). A failure to read or delete is not caught: the request answers 500.
  */
-export const mcpRefreshReuse = () => {
+export const mcpRefreshReuse = (combined = false) => {
   // The refresh token each request found before the provider ran, by the request's context, which both hooks share.
   const found = new WeakMap<object, RefreshRow>()
   const matcher = (context: { path?: string; body?: unknown }) => presentedRefreshToken(context.path, context.body) !== undefined
@@ -52,7 +53,7 @@ export const mcpRefreshReuse = () => {
           matcher,
           handler: createAuthMiddleware(async (ctx) => {
             const row = await findRefreshToken(ctx.context.adapter, presentedRefreshToken(ctx.path, ctx.body)!)
-            if (row) found.set(ctx.context, row)
+            if (row && (!combined || row.referenceId)) found.set(ctx.context, row)
           }),
         },
       ],
@@ -61,7 +62,7 @@ export const mcpRefreshReuse = () => {
           matcher,
           handler: createAuthMiddleware(async (ctx) => {
             const row = found.get(ctx.context)
-            if (row) await endGrantIfFamilyInvalidated(ctx.context.adapter, row)
+            if (row) await endGrantIfFamilyInvalidated(ctx.context.adapter, row, combined ? ctx.context : undefined)
           }),
         },
       ],

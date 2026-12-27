@@ -22,7 +22,8 @@ export type Passkey = { id: string; name?: string; createdAt?: string; backedUp:
 
 /**
  * An app the person allowed to act as them, such as an MCP client: its client id, the name it gave itself, when they
- * last allowed it, and as what: each role (its label) and organization (its name) they allowed it with.
+ * last allowed it, and each role and organization they allowed it with. An empty access list means a
+ * disconnected app they can still forget after enabling OpenID.
  */
 export type ConnectedApp = { clientId: string; name?: string; allowedAt: string; access: { role: string; organization?: string }[] }
 

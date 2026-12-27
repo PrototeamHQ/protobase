@@ -1,6 +1,12 @@
 import { getCurrentAuthEndpointContext, tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
-import type { ClientDiscovery, OAuthOptions, Scope } from '@better-auth/oauth-provider'
+import { getOAuthProviderState, type ClientDiscovery, type OAuthOptions, type Scope } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth/api'
+import { consentReference } from '../mcp/consent-reference'
+import { mcpTokenClaims, type McpTokenClaimsOptions } from '../mcp/mcp-token-claims'
+import type { RoleSession } from '../roles/session-role'
+import type { AuthContext } from '../organizations/store'
+import { subjectProblem } from '../openid-provider/token-exchange'
+import { isSessionConsent, liveConnection, liveSession, sessionConsent } from './session-consent'
 import { withOfflineAccess } from '../mcp/request-defaults'
 import { declaredClientsSource } from '../openid-provider/declared-clients'
 import { tokenExchangeGrant } from '../openid-provider/openid-provider-options'
@@ -34,8 +40,11 @@ export const authorizationScope = (policy: ClientPolicy, requested: string | und
  * resolution on the dispatch which did the lookup, including Basic and assertion authentication. No cross-request
  * cache. The code check runs before even opaque tokens are written. The refresh read precedes rotation and replay.
  */
-export const grantPolicy = (policies: ClientPolicies) => {
-  const resolved = new WeakMap<object, ClientPolicy>()
+export const grantPolicy = (policies: ClientPolicies, account?: McpTokenClaimsOptions) => {
+  const { combined } = policies
+  const resolved = new WeakMap<object, ClientPolicy & { binding: string }>()
+  const authorizations = new WeakMap<object, { clientId: string; resource: string; binding: string } | null>()
+  const loopback = new WeakSet<readonly string[]>()
   const refreshResources = new WeakMap<object, string[]>()
   const discovery = (source: ClientDiscovery): ClientDiscovery => ({
     ...source,
@@ -46,45 +55,99 @@ export const grantPolicy = (policies: ClientPolicies) => {
       if (!client || client.clientId !== id || client.clientDiscoveryId !== source.id) return null
       const policy = policies.resolve(client)
       if (!policy) return null
+      if (combined && !policy.identity && client.tokenEndpointAuthMethod === 'none' && client.applicationType !== 'web' && client.redirectUris) loopback.add(client.redirectUris)
       if (ctx.path === '/oauth2/authorize' && ctx.query?.response_type === 'code') {
+        if (combined && !policy.identity && ctx.query.resource === undefined && policy.resources.length === 1 && !ctx.body?.oauth_query) ctx.query.resource = policy.resources[0]
         const scope = authorizationScope(policy, ctx.query.scope, resourcesOf(ctx.query.resource), !ctx.body?.oauth_query)
         if (!scope) throw invalidScope()
         ctx.query.scope = scope
         // The provider signs this query for the connect page. Always replace any incoming binding.
-        if (source.id === documentSource) ctx.query.client_binding = clientBinding(client)
+        if (combined) {
+          const binding = clientBinding(client, true)
+          ctx.query.client_binding = binding
+          ctx.query.session_bound = policy.identity ? 'false' : 'true'
+          if (policy.identity) {
+            if (ctx.query.prompt?.split(' ').includes('consent')) throw invalidGrant()
+            authorizations.set(getCurrentAuthEndpointContext(), null)
+          } else {
+            if (ctx.query.claims !== undefined || ctx.query.id_token_hint !== undefined) throw invalidScope()
+            authorizations.set(getCurrentAuthEndpointContext(), { clientId: id, resource: ctx.query.resource, binding })
+          }
+        } else {
+          delete ctx.query.session_bound
+          if (source.id === documentSource) ctx.query.client_binding = clientBinding(client)
+        }
       }
       if (ctx.path === '/oauth2/token' && ctx.body.grant_type !== tokenExchangeGrant) {
         if (!policy.grantTypes.includes(ctx.body.grant_type)) throw new APIError('BAD_REQUEST', { error: 'unauthorized_client' })
-        resolved.set(getCurrentAuthEndpointContext(), policy)
+        if (policy.identity && ctx.body.resource !== undefined) throw invalidGrant()
+        resolved.set(getCurrentAuthEndpointContext(), { ...policy, binding: clientBinding(client, combined) })
       }
       return { ...client, scopes: policy.scopes, grantTypes: policy.grantTypes, requirePKCE: true }
     },
   })
 
-  const store = clientStore(policies, (row) => {
+  const validateRedirectUri: NonNullable<OAuthOptions<Scope[]>['validateRedirectUri']> = (uri, registered, matched) =>
+    registered.includes(uri) || (loopback.has(registered) && matched && !policies.reserved.has(uri))
+
+  // During consent the provider has verified the signed request. During authorization use the resolved
+  // request, including any defaults applied after the provider first saved its query.
+  const reference = async (context: AuthContext, user: { id: string }, session: RoleSession & { id: string }, scopes: string[]) => {
+    if (!combined) return consentReference(context, { user, session })
+    const ctx = getCurrentAuthEndpointContext()
+    let request = authorizations.get(ctx)
+    if (ctx.path === '/oauth2/consent') {
+      const signed = new URLSearchParams((await getOAuthProviderState())?.query)
+      request = { clientId: signed.get('client_id')!, resource: signed.get('resource')!, binding: signed.get('client_binding')! }
+    }
+    if (request === null) return
+    if (!request?.clientId || !request.resource || !request.binding) throw invalidGrant()
+    const grant = await consentReference(context, { user, session })
+    return sessionConsent(context.adapter, { ...request, userId: user.id, sessionId: session.id, scopes }, grant)
+  }
+
+  const store = clientStore(policies, async (row) => {
     const ctx = tryGetCurrentAuthEndpointContext()
     if (ctx?.path !== '/oauth2/token' || ctx.body?.grant_type !== 'refresh_token') return
     const policy = resolved.get(ctx)
     // The reuse and subject hooks also read this row, before the provider resolves the caller.
     if (!policy) return
     const resources = row.resources ?? []
-    if (row.clientId !== policy.clientId) throw invalidGrant()
+    if (row.clientId !== policy.clientId || (!combined && isSessionConsent(row.referenceId))) throw invalidGrant()
     checkGrant(policy, 'refresh_token', row.scopes, resources)
     if (ctx.body.resource !== undefined && !resources.includes(ctx.body.resource)) throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
     if (ctx.body.scope !== undefined && (typeof ctx.body.scope !== 'string' || !allowsGrant(policy, 'refresh_token', ctx.body.scope.split(' '), resources))) throw invalidScope()
+    if (combined) {
+      if (!row.sessionId || !row.userId) throw invalidGrant()
+      if (policy.identity) {
+        // The MCP wrapper's retry allowance is only for MCP. Preserve normal OpenID reuse handling.
+        row.rotationReplayExpiresAt = null
+        if (row.referenceId || !await liveSession(ctx.context.adapter, row.userId, row.sessionId)) throw invalidGrant()
+      } else if (row.revoked) {
+        // A matching retry returns a cached response without calling any of the issuance hooks.
+        const connection = { clientId: row.clientId, userId: row.userId, sessionId: row.sessionId, binding: policy.binding, resource: resources[0]!, scopes: row.scopes }
+        if (!row.referenceId || !account || !await liveConnection(ctx.context.adapter, connection, 'referenceId', row.referenceId)) throw invalidGrant()
+        const user = await ctx.context.internalAdapter.findUserById(row.userId)
+        await mcpTokenClaims(ctx.context, account, user, row.referenceId)
+      }
+    }
     refreshResources.set(ctx, resources)
   })
 
-  const beforeIssue: NonNullable<OAuthOptions<Scope[]>['customTokenResponseFields']> = ({ grantType, verificationValue, scopes }) => {
+  const beforeIssue: NonNullable<OAuthOptions<Scope[]>['customTokenResponseFields']> = async ({ grantType, verificationValue, scopes, user }) => {
     if (grantType === tokenExchangeGrant) return {} // The exchange checks the authenticated caller and the target itself.
     const ctx = getCurrentAuthEndpointContext()
     const policy = resolved.get(ctx)
     if (!policy) throw invalidGrant()
+    if (combined && policy.identity && subjectProblem(user ?? null)) throw invalidGrant()
     if (grantType === 'authorization_code') {
       if (!verificationValue || verificationValue.query.client_id !== policy.clientId) throw invalidGrant()
+      if (combined && (!user || user.id !== verificationValue.userId || !('client_binding' in verificationValue.query) || verificationValue.query.client_binding !== policy.binding)) throw invalidGrant()
+      if (combined && policy.identity && (!verificationValue.sessionId || !await liveSession(ctx.context.adapter, verificationValue.userId, verificationValue.sessionId))) throw invalidGrant()
       const declared = policies.declared.get(policy.clientId)
       if (declared && (!verificationValue.query.redirect_uri || !declared.redirectUris.includes(verificationValue.query.redirect_uri))) throw invalidGrant()
       const resources = verificationValue.resource ?? resourcesOf(verificationValue.query.resource)
+      if (ctx.body?.resource !== undefined && !resources.includes(ctx.body.resource)) throw invalidGrant()
       checkGrant(policy, grantType, scopes, resources)
       if (ctx.body?.scope !== undefined && ctx.body.scope !== scopes.join(' ')) throw invalidScope()
     } else {
@@ -94,5 +157,5 @@ export const grantPolicy = (policies: ClientPolicies) => {
     return {}
   }
 
-  return { discovery, store, beforeIssue }
+  return { discovery, store, beforeIssue, reference, validateRedirectUri }
 }
