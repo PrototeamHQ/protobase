@@ -1,0 +1,99 @@
+import { mcpScope, type ResolvedMcp } from '../mcp/mcp-plugins'
+import type { OAuthApiResource } from '../oauth-api'
+import { onAudienceHost } from '../openid-provider/audience-patterns'
+import { declaredClientsSource } from '../openid-provider/declared-clients'
+import { openIdScopes, tokenExchangeGrant, type ResolvedOpenIdProvider } from '../openid-provider/openid-provider-options'
+
+/** The provider persists the id of the discovery that owns a row, separately from client metadata. */
+export const operatorSource = 'operator'
+export const dynamicSource = 'dynamic'
+export const documentSource = 'cimd'
+
+export type Client = {
+  clientId: string
+  clientDiscoveryId?: string | null
+  disabled?: boolean | null
+  scopes?: string[] | null
+  grantTypes?: string[] | null
+  redirectUris?: string[] | null
+  tokenEndpointAuthMethod?: string | null
+  skipConsent?: boolean | null
+  requirePKCE?: boolean | null
+  clientCredentialsScopes?: string[] | null
+}
+
+type Permissions = { scopes: string[]; grantTypes: string[]; resources: string[]; resourceScopes?: Map<string, string> }
+export type ClientPolicy = Permissions & { clientId: string; identity: boolean }
+export type ProviderConfig = { openId?: ResolvedOpenIdProvider; mcp?: Pick<ResolvedMcp, 'resources'>; api?: OAuthApiResource }
+
+export const identityPermissions = (exchange = false): Permissions => ({
+  scopes: exchange ? [...openIdScopes, 'offline_access'] : openIdScopes,
+  grantTypes: exchange ? ['authorization_code', 'refresh_token', tokenExchangeGrant] : ['authorization_code'],
+  resources: [],
+})
+
+export const selfRegistration = (mcp: Pick<ResolvedMcp, 'resources'>, api?: OAuthApiResource) => {
+  const resourceScopes = new Map<string, string>()
+  if (api) resourceScopes.set(api.resource, 'api')
+  for (const resource of mcp.resources) resourceScopes.set(resource, mcpScope)
+  return {
+    scopes: [...new Set(resourceScopes.values()), 'offline_access'],
+    grantTypes: ['authorization_code', 'refresh_token'],
+    resources: [...resourceScopes.keys()],
+    resourceScopes,
+  }
+}
+
+/** Each grant covers one resource and its own scope. Only offline access can accompany it. */
+export const matchesResource = (policy: Permissions, resource: string, scopes: string[]) => {
+  const required = policy.resourceScopes?.get(resource)
+  return !!required && scopes.includes(required) && scopes.every((scope) => scope === required || scope === 'offline_access')
+}
+
+const registrationScopes = ['api', mcpScope, 'offline_access']
+
+const subset = (values: string[], allowed: string[]) => Array.isArray(values) && values.every((value) => allowed.includes(value))
+
+/** Resolve privileges only from a server-owned source. A missing scope list must never reach the provider's fallback. */
+export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
+  const declared = new Map(openId?.clients.map((client) => [client.clientId, client]))
+  const audiences = openId?.audiences ?? []
+  const external = mcp && selfRegistration(mcp, api)
+  const reserved = new Set(openId?.clients.flatMap((client) => client.redirectUris))
+  const resolve = (client: Client): ClientPolicy | undefined => {
+    const { clientId, clientDiscoveryId: source, redirectUris } = client
+    if (!clientId || client.disabled || !redirectUris?.length || client.clientCredentialsScopes?.length || client.requirePKCE === false) return
+    if (onAudienceHost(audiences, clientId) || redirectUris.some((uri) => onAudienceHost(audiences, uri))) return
+    const config = declared.get(clientId)
+    if (source === declaredClientsSource) {
+      if (!config || !subset(redirectUris, config.redirectUris)) return
+      return { clientId, identity: true, ...identityPermissions(config.exchange) }
+    }
+    if (config || redirectUris.some((uri) => reserved.has(uri))) return
+    const identity = source === operatorSource && !!openId
+    const self = source === dynamicSource || source === documentSource
+    const ceiling = identity ? identityPermissions(client.grantTypes?.includes(tokenExchangeGrant)) : self && external
+    if (!ceiling || (!identity && client.skipConsent)) return
+    const registered = client.scopes?.length ? client.scopes : [identity ? 'openid' : mcpScope]
+    const grants = client.grantTypes?.length ? client.grantTypes : ['authorization_code']
+    if (!subset(registered, identity ? ceiling.scopes : registrationScopes) || !subset(grants, ceiling.grantTypes) || !grants.includes('authorization_code')) return
+    // A registration can outlive a resource. Narrow it to the scopes still offered, never the grant itself.
+    const scopes = registered.filter((scope) => ceiling.scopes.includes(scope))
+    if (!identity && !scopes.some((scope) => scope === mcpScope || scope === 'api')) return
+    // The provider supports refresh with the code grant when offline access was allowed at consent.
+    const grantTypes = !identity && scopes.includes('offline_access') ? ceiling.grantTypes : grants
+    return { ...ceiling, clientId, identity, scopes, grantTypes }
+  }
+  return { resolve, declared, audiences, external }
+}
+
+export type ClientPolicies = ReturnType<typeof clientPolicies>
+
+/** Both the stored grant and what the client asks to receive must fit the current policy. */
+export const allowsGrant = (policy: ClientPolicy, grant: string, scopes: string[], resources: string[] = []) => {
+  if (!policy.grantTypes.includes(grant) || !scopes?.length || !subset(scopes, policy.scopes)) return false
+  if (grant === tokenExchangeGrant && (!policy.identity || !scopes.includes('openid'))) return false
+  if (grant === 'refresh_token' && !policy.scopes.includes('offline_access')) return false
+  if (policy.identity) return resources.length === 0
+  return resources.length === 1 && matchesResource(policy, resources[0]!, scopes)
+}

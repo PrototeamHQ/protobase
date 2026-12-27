@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
-import { closedMcpRoutes, mcpRoutes } from './mcp-routes'
+import { resolveMcp } from '../better-auth/mcp/mcp-plugins'
+import { configuredMcpRoutes, mcpRoutes } from './mcp-routes'
 
 const app = new Hono()
 mcpRoutes(app, { path: '/api/mcp', handler: async (request) => Response.json({ method: request.method }) })
@@ -19,7 +20,8 @@ describe('mcpRoutes', () => {
   })
 })
 
-describe('closedMcpRoutes', () => {
+describe('disabled MCP routes', () => {
+  const closedMcpRoutes = (app: Hono, path: string) => configuredMcpRoutes(app, { ...resolveMcp('https://app.example.com', { path }), scope: 'mcp' })
   const methods = ['POST', 'GET', 'DELETE', 'OPTIONS', 'HEAD']
   const paths = ['/api/mcp', '/api/mcp/', '/api/mcp/x']
 
@@ -45,5 +47,41 @@ describe('closedMcpRoutes', () => {
         expect(response.status, `${method} ${path}`).toBe(404)
         expect(response.headers.get('content-type')).not.toContain('html')
       }
+  })
+})
+
+describe('MCP paths on other hosts', () => {
+  const origin = 'https://app.example.com'
+  const other = 'https://tools.example.com'
+  const mcp = { ...resolveMcp(origin, { additionalUrls: [`${other}/tools`] }), scope: 'mcp' }
+
+  it.each([false, true])('matches the literal encoded path for active and closed routes (multiple addresses: %s)', async (multiple) => {
+    const path = '/api/%6Dcp'
+    const config = { ...resolveMcp(origin, { path, additionalUrls: multiple ? [`${other}/tools`] : [] }), scope: 'mcp' }
+    for (const active of [true, false]) {
+      const app = new Hono()
+      configuredMcpRoutes(app, config, active ? (resource) => async () => new Response(resource) : undefined)
+      app.all('*', (c) => c.text('app'))
+      const endpoint = await app.request(origin + path)
+      expect(endpoint.status).toBe(active ? 200 : 404)
+      if (active) expect(await endpoint.text()).toBe(origin + path)
+      expect((await app.request(`${origin}${path}/child`)).status).toBe(active ? 200 : 404)
+      for (const suffix of ['', '/child']) expect(await (await app.request(`${origin}/api/mcp${suffix}`)).text()).toBe('app')
+    }
+  })
+
+  it('leaves the same path on the app to its own routes, including when a host serves MCP itself', async () => {
+    for (const active of [true, false]) {
+      const app = new Hono()
+      configuredMcpRoutes(app, mcp, active ? (resource) => async () => new Response(resource) : undefined)
+      app.all('/api/mcp/info', (c) => c.text('primary child'))
+      app.all('/tools', (c) => c.text('app'))
+      app.all('/tools/info', (c) => c.text('info'))
+      expect(await (await app.request(`${origin}/tools`)).text()).toBe('app')
+      expect(await (await app.request(`${origin}/tools/info`)).text()).toBe('info')
+      expect((await app.request(`${other}/tools`)).status).toBe(active ? 200 : 404)
+      expect(await (await app.request(`${other}/tools/info`)).text()).toBe('info')
+      if (!active) expect((await app.request(`${origin}/api/mcp/info`)).status).toBe(404)
+    }
   })
 })

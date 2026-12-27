@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../migration/snapshot/snapshot-file'
+import { checkServerBuild } from './startup'
 import { runDoctorWithoutDatabase } from './run-without-database'
 
 // Building the app's sign-in gives its pool, which connects nothing until a query.
@@ -23,6 +24,27 @@ const doctor = async (projectDir: string) => {
   const result = await runDoctorWithoutDatabase({ configDir: path.join(projectDir, 'config'), projectDir }, (chunk) => (text += chunk))
   return { ...result, text }
 }
+
+it('reports invalid MCP addresses in the server build doctor runs without a database', async () => {
+  const url = 'https://app.example.com'
+  const files = { functions: {}, module: () => undefined, folder: () => [], package: async () => ({}) }
+  const config = { url, sources: [{ label: 'app', files }], jobs: {}, writeHooks: [] }
+  for (const address of ['https://*.example.com/tools', `${url}/api/mcp`, 'http://example.com/tools', 'https://other.example.com/api/jobs/drain', 'https://other.example.com/.well-known/webauthn', 'https://other.example.com/health', 'https://other.example.com/tools/']) {
+    await expect(checkServerBuild({ ...config, auth: { mcp: { additionalUrls: [address] } } })).rejects.toThrow('auth.mcp')
+  }
+  for (const address of [`${url}/connect`, `${url}/connect/step`]) {
+    const mcp = { connectPage: '/connect', additionalUrls: [address] }
+    await expect(checkServerBuild({ ...config, auth: { mcp } })).rejects.toThrow(`${address} because auth.mcp.connectPage reserves /connect`)
+  }
+  const secondary = 'https://other.example.com'
+  const origins = [secondary]
+  await expect(checkServerBuild({ ...config, auth: { origins, mcp: { path: '/connect/step', connectPage: '/connect' } } })).rejects.toThrow('auth.mcp.connectPage reserves /connect')
+  for (const address of [secondary, `${secondary}/connect`, `${secondary}/-/sign-in`]) {
+    const mcp = { connectPage: '/connect', additionalUrls: [address] }
+    await expect(checkServerBuild({ ...config, auth: { origins, mcp } })).rejects.toThrow('auth.origins')
+  }
+  await expect(checkServerBuild({ ...config, apiPath: '/custom/v1', auth: { mcp: { additionalUrls: ['https://other.example.com/custom/meta'] } } })).rejects.toThrow('reserves /custom')
+})
 
 describe('doctor without a database', () => {
   afterEach(() => {
@@ -78,6 +100,47 @@ describe('doctor without a database', () => {
     expect(errors).toBe(1)
     expect(issues).toEqual([{ severity: 'error', resource: 'sign-in', message: 'the auth store\'s modules.auth.session.columns.token is "session_token" in the snapshot and "token" now' }])
   }, 60_000)
+
+  it.each([
+    ['role', 'role "operator"'],
+    ['function', 'function "deploy"'],
+    ['rule', 'an access rule of "workspaces"'],
+  ])('reports an undeclared action in a %s without connecting to Postgres', async (place, origin) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-actions-'))
+    const configDir = path.join(projectDir, 'config')
+    const missing = 'workspaces.deply'
+    try {
+      await Promise.all([mkdir(configDir), mkdir(path.join(projectDir, 'functions'))])
+      await Promise.all([
+        symlink(path.join(appDir('../..'), 'node_modules'), path.join(projectDir, 'node_modules'), 'dir'),
+        writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } })),
+        writeFile(path.join(projectDir, 'protobase.config.ts'), 'export default { auth: false, authenticate: { jwksUrl: "https://auth.example.invalid/keys", issuer: "https://auth.example.invalid" } }'),
+        writeFile(path.join(configDir, 'index.ts'), `
+import { defineRoles, f, resource } from '@protobase/schema'
+const rules = defineRoles({ admin: ['*'] })
+export const workspaces = resource('workspaces').table('workspaces')
+  .fields({ id: f.integer() }).primaryKey((r) => r.id).actionCapabilities({ deploy: 'Deploy' })
+  ${place === 'rule' ? `.access({ update: rules.is('admin').and(rules.can('${missing}')) })` : ''}
+`),
+        writeFile(path.join(configDir, 'roles.ts'), `
+import { defineRoles } from '@protobase/schema'
+import { workspaces } from './index'
+export const roles = defineRoles({ operator: [${place === 'role' ? `'${missing}'` : "workspaces.actionCapability('deploy')"}] })
+`),
+        writeFile(path.join(projectDir, 'functions', 'deploy.ts'), `
+import { defineFunction } from '@protobase/server'
+import { workspaces } from '../config/index'
+export default defineFunction(
+  { capability: ${place === 'function' ? `'${missing}'` : "workspaces.actionCapability('deploy')"} },
+  () => new Response(null, { status: 204 }),
+)
+`),
+      ])
+      await expect(doctor(projectDir)).rejects.toThrow(`Invalid capability "${missing}" in ${origin}`)
+    } finally {
+      await rm(projectDir, { recursive: true, force: true })
+    }
+  })
 
   it('passes a view sorted by a declared lookup field', async () => {
     const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-lookup-'))

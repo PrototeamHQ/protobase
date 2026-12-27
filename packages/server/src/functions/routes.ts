@@ -2,7 +2,6 @@ import { Hono, type ErrorHandler } from 'hono'
 import { cors } from 'hono/cors'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { Db } from '@protobase/query'
-import type { ResolveOptions } from '@protobase/schema'
 import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
@@ -14,7 +13,7 @@ import type { ChannelSender } from '../channels/channel-sender'
 import { liveRefresh, type LiveRefresh } from '../live/refresh/live-refresh'
 import { invokeFunction, type ApiFunction, type FunctionCaller } from './define-function'
 import { protectedContext, publicContext, runCall } from './function-context'
-import { functionGate, requireCaller, requireGate, type FunctionGate } from './function-gate'
+import { functionGate, requireCaller, requireGate, type FunctionGate, type FunctionAccess } from './function-gate'
 import type { AppScope } from '../organization-scope/app-scope'
 import type { FunctionRecords } from './records'
 import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
@@ -26,7 +25,7 @@ export type FunctionRoutesInput = {
   functions: Record<string, ApiFunction>
   authenticate: Authenticator
   /** The app's roles and default access, which decide who may call a protected function (see `functionGate`). */
-  access: ResolveOptions
+  access: FunctionAccess
   db: Db
   /** The app's organization scope (`appScope`): a function's `db` keeps the tables whose rows belong to one organization to its caller's. */
   scope: () => Promise<AppScope>

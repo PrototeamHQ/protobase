@@ -47,9 +47,8 @@ import { lockedAccountsPlugin, readLockedAccounts } from './locked-accounts'
 import { selfDeletionCallbackPath, selfDeletionOptions, selfDeletionPath } from './self-deletion'
 import { userDeletion, type UserDeletion } from './user-deletion'
 import { revokeMcpGrants } from './mcp/revoke-grants'
-import type { mcpAuthPlugins } from './mcp/mcp-auth-plugins'
+import type { providerPlugins } from './oauth/provider-plugins'
 import { openIdUnusedPaths, resolveOpenIdProvider, type OpenIdProviderOptions, type ResolvedOpenIdProvider } from './openid-provider/openid-provider-options'
-import type { openIdProviderPlugins } from './openid-provider/openid-provider-plugins'
 import { resolveOAuthApi, type OAuthApiOptions, type OAuthApiResource } from './oauth-api'
 import { mcpScope, mcpUnusedPaths, resolveMcp, type McpAuthOptions, type ResolvedMcp } from './mcp/mcp-plugins'
 import { lastOrganizationField, sessionOrganizationHooks } from './organizations/session-organization'
@@ -477,15 +476,14 @@ type Resolved = {
 
 /**
  * The plugins only some apps use, which `loadAuthPlugins` imports when the options turn them on: the SSO plugin of
- * `sso.saml`, the OAuth provider of `mcp` and the OpenID provider of `openIdProvider`.
+ * `sso.saml` and the OAuth provider shared by `mcp` and `openIdProvider`.
  */
-export type AuthPlugins = { samlPlugin?: typeof samlPlugin; mcpAuthPlugins?: typeof mcpAuthPlugins; openIdProviderPlugins?: typeof openIdProviderPlugins }
+export type AuthPlugins = { samlPlugin?: typeof samlPlugin; providerPlugins?: typeof providerPlugins }
 
 /** The optional plugins `options` turns on, imported: an app without SAML, MCP or the OpenID provider loads none of them. */
 export const loadAuthPlugins = async (options: Pick<CreateAuthOptions, 'sso' | 'mcp' | 'openIdProvider'>): Promise<AuthPlugins> => ({
   ...((options.sso?.saml.length ?? 0) > 0 && { samlPlugin: (await import('./saml-plugin')).samlPlugin }),
-  ...(options.mcp && { mcpAuthPlugins: (await import('./mcp/mcp-auth-plugins')).mcpAuthPlugins }),
-  ...(options.openIdProvider && { openIdProviderPlugins: (await import('./openid-provider/openid-provider-plugins')).openIdProviderPlugins }),
+  ...((options.mcp || options.openIdProvider) && { providerPlugins: (await import('./oauth/provider-plugins')).providerPlugins }),
 })
 
 const loaded = <T>(plugin: T | undefined, option: string): T => {
@@ -569,7 +567,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given, tokenLifetimeSeconds)
         const wanted = [session.activeRole, user.lastRole]
         const claims = await tokenClaims(user, { wanted, organizationId: session.activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
-        return { ...claims, sid: session.id, ...revocation }
+        return { ...claims, standing: 'session', scope: 'api', sid: session.id, ...revocation }
       },
     },
     // Tokens come from `/token` only, which the sign-in policy holds back until required methods are set up.
@@ -683,8 +681,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // On whenever personal mail is, as the `mail_senders` module is, even with no provider to link.
       ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
-      ...(mcp ? loaded(plugins.mcpAuthPlugins, 'mcp')({ mcp, ...(api && { api }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
-      ...(openId ? loaded(plugins.openIdProviderPlugins, 'openIdProvider')({ openId, mail: Boolean(mailer), defaultPolicy: signInPolicy, names: named }) : []),
+      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ ...(mcp ? { mcp, api } : { openId: openId! }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       // The store's names, on the context, where the store's own SQL reads them.
       storeNamesPlugin(names),
     ].map((plugin) => named.plugin(plugin)),
@@ -815,7 +812,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const origins = resolveOrigins(options.baseURL, options.origins ?? platformOrigins())
   const passkeyDomain = resolvePasskeyDomain(options.passkeyDomain ?? platformPasskeyDomain(), [options.baseURL, ...origins])
   const organizations = options.organizations && resolveOrganizations(options.organizations, definitions)
-  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp)
+  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp, origins)
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -949,7 +946,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope },
+    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */

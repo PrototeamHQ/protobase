@@ -121,4 +121,12 @@ describe('runtime config settings', () => {
       { path: 'serverPlugins[0].settings.nested.limit', message: expect.stringContaining('a number') },
     ])
   })
+
+  it('accepts additional MCP URLs and names a list entry that is not text', () => {
+    const config = { auth: { mcp: { additionalUrls: ['https://other.example.com/tools'] } } }
+    expect(runtimeOptions(config, {})).toEqual({ value: config, issues: [] })
+    expect(runtimeOptions({ auth: { mcp: { additionalUrls: [false] } } }, {}).issues).toEqual([
+      { path: 'auth.mcp.additionalUrls[0]', message: 'Expected text.' },
+    ])
+  })
 })

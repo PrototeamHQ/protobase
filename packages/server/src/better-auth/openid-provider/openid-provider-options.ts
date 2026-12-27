@@ -52,11 +52,10 @@ export const idTokenSeconds = signInTokenSeconds
 export const accessTokenSeconds = 15 * 60
 
 /**
- * The OpenID provider's options with their defaults. It cannot be on together with `mcp`, whose clients register
- * themselves: the one OAuth provider of an app would then hand an address to a client the operator never registered.
+ * The provider runs in one mode per app. Its connect page and grant lifetime still follow one consent policy.
  */
 export const resolveOpenIdProvider = (options: true | OpenIdProviderOptions, mcp: ResolvedMcp | undefined): ResolvedOpenIdProvider => {
-  if (mcp) throw new Error('auth.openIdProvider cannot be on together with auth.mcp, whose clients register themselves; serve them from separate apps')
+  if (mcp) throw new Error('auth.openIdProvider cannot be on together with auth.mcp because they need separate consent flows. Serve them from separate apps.')
   const { connectPage = connectRoute, audiences = [], subject = 'user', clients = [] } = options === true ? {} : options
   if (!connectPage.startsWith('/')) throw new Error(`auth.openIdProvider.connectPage "${connectPage}" must be a path on the app's origin, such as ${connectRoute}`)
   if (!subjects.includes(subject)) throw new Error(`auth.openIdProvider.subject must be user, grant or address, not "${String(subject)}"`)

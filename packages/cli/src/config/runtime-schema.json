@@ -765,6 +765,12 @@
                 "path": {
                   "type": "string"
                 },
+                "additionalUrls": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "connectPage": {
                   "type": "string"
                 }

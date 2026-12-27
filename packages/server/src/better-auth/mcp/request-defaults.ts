@@ -18,11 +18,6 @@ export const withOfflineAccess = (scope: string) => {
   return scopes.includes('offline_access') ? scope : [...scopes, 'offline_access'].join(' ')
 }
 
-const withDefaults = (params: Params, resource: string) => {
-  const defaulted = withResource(params, resource)
-  return typeof defaulted.scope === 'string' ? { ...defaulted, scope: withOfflineAccess(defaulted.scope) } : defaulted
-}
-
 // Fields a client could register that make the server call or fetch a URL of the client's choosing later: back-channel
 // logout, posted to when a session ends, and a key set fetched at the token endpoint. MCP clients use neither.
 const refusedRegistrationFields = ['backchannel_logout_uri', 'backchannel_logout_session_required', 'jwks_uri']
@@ -31,11 +26,11 @@ const refusedRegistrationFields = ['backchannel_logout_uri', 'backchannel_logout
 export const refusedRegistrationField = (body: unknown) => (isParams(body) ? refusedRegistrationFields.find((field) => body[field] !== undefined) : undefined)
 
 /**
- * Before hooks that fill in what MCP clients leave out: on `authorize`, the resource and `offline_access` (in the
+ * Before hooks that fill in what MCP clients leave out: on `authorize`, the resource (in the
  * query, or the body of a form POST, wherever the parameters are); on `register`, refusing fields that would make the
  * server call a URL the client chose (`400 invalid_client_metadata`).
  */
-export const mcpRequestDefaults = (resource: string) =>
+export const mcpRequestDefaults = (resources: string[], grants: string[]) =>
   ({
     id: 'protobase-mcp-request-defaults',
     hooks: {
@@ -43,15 +38,21 @@ export const mcpRequestDefaults = (resource: string) =>
         {
           matcher: (context) => context.path === '/oauth2/authorize',
           handler: createAuthMiddleware(async (ctx) => {
-            // A form POST carries the parameters in its body; a GET, and the provider resuming from a signed query, in the query.
+            // A form POST carries the parameters in its body. A GET or a signed continuation uses the query.
             const inBody = isParams(ctx.body) && 'client_id' in ctx.body
-            if (inBody) return { context: { body: withDefaults(ctx.body as Params, resource) } }
-            return { context: { query: withDefaults(isParams(ctx.query) ? ctx.query : {}, resource) } }
+            const params = inBody ? ctx.body : ctx.query ?? {}
+            if (resources.length === 1) return { context: { [inBody ? 'body' : 'query']: withResource(params, resources[0]!) } }
+            // Only the client knows which endpoint it wants. A continuation already has a signed resource.
+            if (params.resource !== undefined || ctx.body?.oauth_query) return
+            if (ctx.method === 'GET') throw ctx.redirect(`${ctx.context.baseURL}/error?error=invalid_target`)
+            throw new APIError('BAD_REQUEST', { error: 'invalid_target' })
           }),
         },
         {
           matcher: (context) => context.path === '/oauth2/register',
           handler: createAuthMiddleware(async (ctx) => {
+            const requested = ctx.body?.grant_types
+            if (Array.isArray(requested) && requested.some((grant) => !grants.includes(grant))) throw new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: 'Unsupported grant type.' })
             const field = refusedRegistrationField(ctx.body)
             if (field) throw new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: `This server does not take ${field}.` })
           }),

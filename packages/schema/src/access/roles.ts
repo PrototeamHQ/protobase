@@ -1,8 +1,8 @@
 import type { FilterExpr, ResourceModel } from '../model'
 import { andResults, orResults, where } from './combine'
-import { grantsOf, holdsAll, parseCapability, parseExactCapability, type Capability, type ExactCapability, type Grant } from './capability'
+import { grantsOf, holdsAll, isCustomAction, parseCapability, parseExactCapability, type ActionCapability, type Capability, type ExactCapability, type Grant } from './capability'
 import { heldCapabilities, type HeldCapability, type RoleEntry } from './role-entry'
-import { rule, type Rule } from './rule'
+import { capabilityRule, rule, type Rule } from './rule'
 import type { AccessContext, AccessUser } from './types'
 
 /** The second argument of `defineRoles`. */
@@ -41,9 +41,13 @@ const rolePolicy = <Name extends string = string>(
 
   const heldBy = (user: AccessUser) => rolesOf(user).flatMap((role) => held.get(role) ?? [])
 
+  const holds = (user: AccessUser, capability: Capability<Name>, model?: Pick<ResourceModel, 'explicitGrants'>) =>
+    heldBy(user).some((held) => !held.fields && !held.filter && reaches(held, model) && holdsAll(held.capability, capability))
+
   /** Scopes granted by the user's roles for a capability, without applying them. */
   const grants = (user: AccessUser, capability: string): Set<Grant> => {
     const wanted = parseCapability(capability)
+    if (isCustomAction(wanted.action)) return new Set(holds(user, capability as ActionCapability<Name>) ? ['all'] : [])
     return new Set(heldBy(user).flatMap((held) => grantsOf(held.capability, wanted)))
   }
 
@@ -77,8 +81,7 @@ const rolePolicy = <Name extends string = string>(
      * and `vms.*` hold `vms.*`, while `vms.read`, `vms.update.own` or a limited `vms.update` do not. For gates such as
      * API functions. With a resource's model, a wildcard over resources counts only where the resource takes it.
      */
-    holds: (user: AccessUser, capability: Capability<Name>, model?: Pick<ResourceModel, 'explicitGrants'>) =>
-      heldBy(user).some((held) => !held.fields && !held.filter && reaches(held, model) && holdsAll(held.capability, capability)),
+    holds,
 
     /**
      * The fields the user's roles allow for a capability: the union of their lists, or `undefined` when a role grants
@@ -96,9 +99,15 @@ const rolePolicy = <Name extends string = string>(
      * A rule that allows when the user's roles grant the capability: `true` for an unscoped
      * grant, a row filter for `.own`, `.team` and a limit's filter, `false` otherwise. Refuses a wildcard. On a resource
      * with `.explicitGrants()`, a role's wildcard over resources such as `*.read` grants nothing.
+     * An app action needs an unqualified grant and a rule on the resource that declares it.
      */
     can: (capability: ExactCapability<Name>): Rule => {
       const wanted = parseExactCapability(capability)
+      if (isCustomAction(wanted.action)) {
+        return capabilityRule(capability, ({ user, model }) =>
+          model?.name === wanted.name && Object.hasOwn(model.actionCapabilities ?? {}, wanted.action) && holds(user ?? {}, capability, model),
+        )
+      }
       return rule(async (ctx) => {
         const matching = heldBy(ctx.user ?? {}).filter((held) => reaches(held, ctx.model)).flatMap((held) => grantsOf(held.capability, wanted).map((grant) => ({ grant, filter: held.filter })))
         if (matching.some(({ grant, filter }) => grant === 'all' && !filter)) return true

@@ -51,6 +51,13 @@ describe('messages', () => {
     expect(renderToStaticMarkup(createElement('p', null, node))).toBe('<p><b>Ann</b> is signed in as <b>Bo</b> until noon. Reason: help</p>')
   })
 
+  it('keeps the approved resource address isolated in the Dutch consent text', () => {
+    setAppLocale('nl')
+    const address = createElement('bdi', null, 'https://app.example/api')
+    const node = messages('connect').rich('resource', { address })
+    expect(renderToStaticMarkup(createElement('p', null, node))).toBe('<p>Het adres is <bdi>https://app.example/api</bdi>.</p>')
+  })
+
   it('fails on a value the text needs but is not given', () => {
     expect(() => text('rows')).toThrow()
   })

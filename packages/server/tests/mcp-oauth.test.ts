@@ -1,4 +1,4 @@
-import { base64url, calculateJwkThumbprint, decodeJwt, decodeProtectedHeader, importJWK, SignJWT } from 'jose'
+import { calculateJwkThumbprint, decodeJwt, decodeProtectedHeader } from 'jose'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
@@ -8,6 +8,7 @@ import { createAdmin } from '../src/create-admin'
 import type { MailMessage } from '../src/mail/smtp-mailer'
 import { openSnapshotDb, type SnapshotDb } from '../../../test-support/sql-snapshot'
 import { authOn, cimdClientId, cookieOf, mcpStores, origin, password, redirectUri, resource, serveMcp, type McpStores, type Tokens } from './support/mcp-app'
+import { dpopJwk, dpopProof } from './support/mcp-proof'
 
 // Real scrypt hashing runs on this thread, CPU work a busy machine stretches past 5 s.
 vi.setConfig({ testTimeout: 30_000 })
@@ -37,9 +38,9 @@ const resourceRequest = (token: string, scheme = 'Bearer', dpop?: string) =>
   new Request(resource, { method: 'POST', headers: { authorization: `${scheme} ${token}`, ...(dpop && { dpop }) } })
 
 // Whether the MCP endpoint's authenticator takes an access token: its session, or the status it refuses it with.
-const mcpTakes = (authenticate: { forAudience: (audience: string) => (request: Request) => unknown }, token: string) =>
+const mcpTakes = (authenticate: { forScope: (permission: 'mcp', audience: string) => (request: Request) => unknown }, token: string) =>
   Promise.resolve()
-    .then(() => authenticate.forAudience(resource)(resourceRequest(token)))
+    .then(() => authenticate.forScope('mcp', resource)(resourceRequest(token)))
     .then(() => 'taken', (error: { status?: number }) => error.status)
 
 // Allows the client again, as the person does after a disconnect, dating the new consent a second after the tokens
@@ -47,16 +48,6 @@ const mcpTakes = (authenticate: { forAudience: (audience: string) => (request: R
 const reconnect = async (app: Awaited<ReturnType<typeof serve>>, cookie: string, clientId: string) => {
   expect((await app.exchange(clientId, await app.connect(cookie, clientId))).status).toBe(200)
   await app.store.query(`update oauth_consent set created_at = $1 where client_id = $2`, [new Date(Date.now() + 1000), clientId])
-}
-
-// A DPoP proof (RFC 9449) for `htu`, and for an access token when given. The provider keeps each proof's hash, so the
-// key is fixed and Ed25519, whose signatures, unlike ECDSA's, are the same in the recording and every replay.
-const dpopJwk = { kty: 'OKP', crv: 'Ed25519', x: 'zENySdtsCGMof7cw-f0U5aL39dT5cLxNWVb9ndTN1cU' }
-const dpopKey = await importJWK({ ...dpopJwk, d: 'h8lLaHGzX6-_iGD2Ve8SYxhm2jhcr1wPpq5RC-bmzQ0' }, 'EdDSA')
-let proofs = 0
-const dpopProof = async (htu: string, accessToken?: string) => {
-  const ath = accessToken && base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(accessToken))))
-  return new SignJWT({ htm: 'POST', htu, jti: `proof-${++proofs}`, ...(ath && { ath }) }).setProtectedHeader({ alg: 'EdDSA', typ: 'dpop+jwt', jwk: dpopJwk }).setIssuedAt().sign(dpopKey)
 }
 
 describe('the auth schema with MCP', () => {
@@ -80,7 +71,7 @@ describe('connecting an MCP client', () => {
     expect(claims).toMatchObject({ aud: resource, iss: origin, scope: 'mcp offline_access', email: 'ana@example.com', role: 'sales' })
     expect(claims.exp! - claims.iat!).toBe(900)
     const request = (token: string) => new Request(resource, { method: 'POST', headers: { authorization: `Bearer ${token}` } })
-    expect(await authenticate.forAudience(resource)(request(tokens.access_token))).toMatchObject({ user: { roles: ['sales'] }, client: { scopes: ['mcp', 'offline_access'] } })
+    expect(await authenticate.forScope('mcp', resource)(request(tokens.access_token))).toMatchObject({ user: { roles: ['sales'] }, client: { scopes: ['mcp', 'offline_access'] } })
   })
 })
 
@@ -347,11 +338,11 @@ describe('audiences', () => {
   it("keeps MCP tokens out of the app's API, and the app's tokens out of MCP", async () => {
     const { grant, request, authenticate } = await serve()
     const { cookie, tokens } = await grant()
-    expect((await request('/api/v1/companies', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(401)
+    expect((await request('/api/v1/companies', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(403)
     const own = ((await (await request('/api/auth/token', { cookie })).json()) as { token: string }).token
     // Taken, if not allowed to read companies as sales.
     expect((await request('/api/v1/companies?page_size=1', { headers: { authorization: `Bearer ${own}` } })).status).toBe(403)
-    await expect(Promise.resolve().then(() => authenticate.forAudience(resource)(resourceRequest(own)))).rejects.toMatchObject({ status: 401 })
+    await expect(Promise.resolve().then(() => authenticate.forScope('mcp', resource)(resourceRequest(own)))).rejects.toMatchObject({ status: 403, slug: 'insufficient-scope' })
   })
 
   it("gives an MCP token no session on the app's own endpoints, as Bearer or DPoP", async () => {
@@ -380,7 +371,7 @@ describe('DPoP', () => {
     const tokens = (await response.json()) as Tokens
     expect(tokens.token_type).toBe('DPoP')
     expect(decodeJwt(tokens.access_token).cnf).toEqual({ jkt: await calculateJwkThumbprint(dpopJwk) })
-    const verify = authenticate.forAudience(resource)
+    const verify = authenticate.forScope('mcp', resource)
     expect(await verify(resourceRequest(tokens.access_token, 'DPoP', await dpopProof(resource, tokens.access_token)))).toMatchObject({ client: { id: clientId } })
     await expect(Promise.resolve().then(() => verify(resourceRequest(tokens.access_token)))).rejects.toMatchObject({ status: 401 })
     const refreshed = await refresh(clientId, tokens.refresh_token!, { dpop: await dpopProof(tokenEndpoint) })

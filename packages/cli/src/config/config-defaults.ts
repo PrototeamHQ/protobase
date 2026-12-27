@@ -3,6 +3,16 @@ import type { MergedConfig } from './merge-config'
 
 const listOf = (text: string | undefined) => text?.split(',').map((part) => part.trim()).filter(Boolean)
 
+// Development serves the app's own MCP endpoint.
+const authOf = (auth: MergedConfig['auth'], command: ConfigCommand) => {
+  if (!auth) return {}
+  if (command === 'dev' && auth.mcp && auth.mcp !== true) {
+    const { additionalUrls: _, ...mcp } = auth.mcp
+    return { ...auth, mcp }
+  }
+  return auth
+}
+
 /**
  * The merged config with Protobase's defaults filled in where it leaves a key out:
  *
@@ -26,6 +36,6 @@ export const withDefaults = (config: MergedConfig, command: ConfigCommand, env: 
     ...(url && { url }),
     ...(secret && { secret }),
     ...(previousSecrets?.length && { previousSecrets }),
-    ...(authOn && { auth: { ...(trustedOrigins && { trustedOrigins }), ...(config.auth || {}) } }),
+    ...(authOn && { auth: { ...(trustedOrigins && { trustedOrigins }), ...authOf(config.auth, command) } }),
   }
 }

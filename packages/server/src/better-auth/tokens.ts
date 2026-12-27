@@ -36,8 +36,7 @@ const organizationOf = async (auth: AdminAuth, adapter: AuthContext['adapter'], 
 }
 
 /**
- * Mints a bearer token for an existing user: signed with the JWT plugin's keys, same issuer, audience and claims as
- * `/api/auth/token` for a new session of theirs (see `tokenClaims`), so the API accepts it like a token from a browser
+ * Mints an API and MCP bearer token for an existing user, with the app's issuer and audience and no browser
  * session. It carries the role the user last chose, else their first; with organizations, the claims of
  * `options.organization`, else of the organization a new session would start in, and `rev`, the user's revision, so a
  * revocation that commits after the claims were read refuses it. Host side only: there is no HTTP route for this.
@@ -64,7 +63,7 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
   const issuedAt = Math.floor(Date.now() / 1000)
   await auth.api.ensureSigningKey()
   const { token } = await auth.api.signJWT({
-    body: { payload: { iat: issuedAt, exp: issuedAt + ttl, sub: user.id, rev, ...claims } },
+    body: { payload: { iat: issuedAt, exp: issuedAt + ttl, sub: user.id, standing: 'host', scope: 'api mcp', rev, ...claims } },
   })
   return { token, expiresAt: new Date((issuedAt + ttl) * 1000).toISOString() }
 }
