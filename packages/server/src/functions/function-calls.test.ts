@@ -37,6 +37,8 @@ describe('functionCalls', () => {
     expect(await response.json()).toEqual({ sent: { id: 7 }, by: 'ann' })
     expect(seen.at(-1)).toMatchObject({ name: 'send-invoice', session: ann, records: { as: 'ann' } })
     expect(wake).toHaveBeenCalled()
+    const { openIdProvider } = seen.at(-1) as FunctionContext
+    await expect(openIdProvider.issueDeviceToken({ audience: 'https://app.example.com' }, 'sign-in')).rejects.toThrow('auth.openIdProvider')
   })
 
   it("refuses a caller the function's gate refuses with its 403 problem, before it runs", async () => {
@@ -48,6 +50,7 @@ describe('functionCalls', () => {
   it('gives a public function the session as its caller when it asks', async () => {
     const response = await calls('preview', new Request('http://app.test/?id=7'), bob)
     expect(await response.json()).toEqual({ id: '7', by: 'bob' })
+    expect(seen.at(-1)).not.toHaveProperty('openIdProvider')
   })
 
   it('refuses a name the app has no function for, and opens no socket', async () => {
