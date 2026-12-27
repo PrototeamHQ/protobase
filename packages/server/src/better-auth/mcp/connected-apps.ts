@@ -68,7 +68,7 @@ export const mcpConnectedApps = ({ definitions, combined }: { definitions: RoleD
         '/account/connected-apps/disconnect',
         { method: 'POST', use: [sessionMiddleware], body: z.object({ clientId: z.string().min(1) }) },
         async (ctx) => {
-          await revokeMcpGrants(ctx.context.adapter, ctx.context.session.user.id, ctx.body.clientId, combined)
+          await revokeMcpGrants(ctx.context.adapter, ctx.context.session.user.id, ctx.body.clientId, combined ? ctx.context : undefined)
           return ctx.json({ disconnected: true })
         },
       ),

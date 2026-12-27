@@ -600,7 +600,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         passwordResetOptions(mail, {
           onPasswordReset: async ({ user }, request) => {
             const auth = await context()
-            if (mcp) await revokeMcpGrants(auth.adapter, user.id)
+            if (mcp) await revokeMcpGrants(auth.adapter, user.id, undefined, openId ? auth : undefined)
             await mailPasswordChanged({ context: auth, headers: request?.headers }, mail, user.email)
           },
         })),

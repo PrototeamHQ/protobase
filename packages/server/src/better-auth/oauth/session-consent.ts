@@ -12,10 +12,9 @@ const owner = ({ clientId, userId }: Owner) => [{ field: 'clientId', value: clie
 
 // Only hex digits reach the prefix comparison. A new consent always has a new suffix, even if a
 // person disconnects and reconnects in the same session and the same clock tick.
-export const connectionMarker = 'connection='
 const prefix = ({ sessionId, resource, binding, scopes }: Connection, grant: string) => {
   const key = JSON.stringify([sessionId, resource, binding, scopes.toSorted(), grant])
-  return `${connectionMarker}${createHash('sha256').update(key).digest('hex')}&`
+  return `connection=${createHash('sha256').update(key).digest('hex')}&`
 }
 
 export const sessionConsent = async (adapter: Adapter, connection: Connection, grant: string) => {
