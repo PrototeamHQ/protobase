@@ -3,7 +3,8 @@ import type { Db } from '@protobase/query'
 import { quoteIdent, tableSql } from '../changes/capture-sql'
 import { channelName } from './change-commands'
 import type { CoMembers } from './presence-commands'
-import { listedCoMembers, listedMemberships, listedMembershipsOf, listedResources } from './realtime-members-reads'
+import { listedCoMembers, listedMemberships, listedResources } from './realtime-members-reads'
+import { realtimeMembersTable } from './realtime-members-sql'
 import type { MembersModel, RelayModels } from './relay-models'
 
 const column = (members: MembersModel, field: string) => sql.raw(quoteIdent(members.model.fields[field]!.column))
@@ -40,6 +41,10 @@ const liveAs = (alias: string, members: MembersModel) => {
   const field = members.model.softDelete
   return field === undefined ? sql`true` : sql`${aliased(alias, members, field)} is null`
 }
+
+const listedMembershipsOf = (resources: readonly string[], users: readonly string[], keys?: readonly string[]) =>
+  sql`select resource, channel_key as channel, user_id as "user" from ${sql.raw(realtimeMembersTable)} where user_id = any(${users}::text[]) and resource = any(${resources}::text[])
+    ${keys ? sql`and channel_key = any(${keys}::text[])` : sql``}`
 
 /** Channels explicitly listing anyone in this batch, by the index on user id in each members table. */
 export const membershipsOf = async (db: Db, models: RelayModels, users: readonly string[], keys?: ReadonlyMap<string, readonly string[]>) => {
