@@ -819,15 +819,19 @@ Prints a fresh RSA key pair for the app's [live updater](#the-live-updater): `PR
 ## `token`
 
 ```sh
-protobase token <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
-protobase-serve token <bundle> <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
+protobase token <email> [--role <role>] [--client <name>] [--ttl 15m] [--organization <slug|id>] [--verified-only]
+protobase-serve token <bundle> <email> [--role <role>] [--client <name>] [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
 
 Prints a signed bearer token with the [`api` and `mcp` scopes](/reference/auth/#tokens-and-roles) for an existing user. The lifetime is `30s`, `15m`, `24h`, ... up to 24 hours, default 15 minutes. With [organizations](/reference/auth/#organizations), `--organization` names the one the token works in; without it, the token works where a new session of the user would start. Only the token goes to stdout and errors go to stderr, so it composes in scripts:
 
 ```sh
-curl -H "Authorization: Bearer $(protobase token me@x)" http://localhost:23456/api/v1/orders?page_size=1
+curl -H "Authorization: Bearer $(protobase token me@x --role sales)" http://localhost:23456/api/v1/orders?page_size=1
 ```
+
+Pass `--role sales` to choose a role the person holds globally or in that organization. If the person holds one role, both commands select it automatically. With several roles, they ask on stderr if stdin is a terminal. Otherwise they stop and list the choices. The role last used in the app has no effect.
+
+Pass `--client "Import script"` to identify a script acting for the user. The [token](/reference/auth/#tokens-for-scripts-and-curl) carries that name in its client ID. Use a nonblank name of up to 100 characters.
 
 Use `protobase token` from the source project or `protobase-serve token` with the built bundle's directory or config module. The runtime command uses the app's sign-in settings and `DATABASE_URL` from the deployment. It needs an existing auth schema and starts only the auth instance.
 

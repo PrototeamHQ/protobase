@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { outsideClient } from '../auth/token-session'
 import { badRequest, forbidden } from '../problem'
 import type { AdminEnv, Session } from '../types'
 import type { CallsService } from './calls-service-type'
@@ -11,7 +12,7 @@ export type OrganizationGuestsInput = {
 
 // The organization the signed-in user works in, never a visitor's or an outside app's acting for them.
 const organizationOf = (session: Session) => {
-  if (session.anonymous || session.client || session.organization === undefined) throw forbidden('organization-required', 'Sign in and work in an organization first')
+  if (session.anonymous || outsideClient(session) || session.organization === undefined) throw forbidden('organization-required', 'Sign in and work in an organization first')
   return String(session.organization.id)
 }
 

@@ -1,8 +1,33 @@
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
+import { sql } from 'kysely'
+import { sessionJoin } from '../oauth/connection-session'
+import { documentSource, dynamicSource } from '../oauth/client-policy'
+import type { AuthContext } from '../organizations/store'
+import { storeSqlOf } from '../store/store-sql'
 import { consentModel } from './consent-check'
 
 type Adapter = Pick<DBAdapter, 'deleteMany'>
+type SharedIssuer = Pick<AuthContext, 'options'>
+
+// Only self-registered clients can hold MCP grants. Leave declared and operator clients alone.
+const disconnectExternal = async (context: SharedIssuer, userId: string, clientId?: string) => {
+  const store = storeSqlOf(context)
+  const clients = store.table('oauth_client')
+  const c = clients.columns
+  for (const name of ['oauth_consent', 'oauth_access_token', 'oauth_refresh_token'] as const) {
+    const grants = store.table(name)
+    const g = grants.columns
+    const remove = sql`delete from ${grants} as g using ${clients} as c
+      where g.${g.user_id} = ${userId} and g.${g.client_id} = c.${c.client_id}
+        and c.${c.client_discovery_id} in (${dynamicSource}, ${documentSource})
+        ${clientId === undefined ? sql`` : sql`and g.${g.client_id} = ${clientId}`}`
+    if (name === 'oauth_consent') {
+      await sql`with removed as (${remove} returning g.*)
+        delete from ${store.table('session')} s using removed c where ${sessionJoin(store)}`.execute(store.db)
+    } else await remove.execute(store.db)
+  }
+}
 
 /**
  * Disconnects the user's MCP clients, or only `clientId`: deletes their consents, then their access tokens and refresh
@@ -10,7 +35,8 @@ type Adapter = Pick<DBAdapter, 'deleteMany'>
  * issued are refused at the next request (`checkMcpGrant`), and authorize asks the person again. Access tokens go
  * before refresh tokens, as the provider's own revocation does, since an access token's row may name its refresh token.
  */
-export const revokeMcpGrants = async (adapter: Adapter, userId: string, clientId?: string) => {
+export const revokeMcpGrants = async (adapter: Adapter, userId: string, clientId?: string, shared?: SharedIssuer) => {
+  if (shared) return disconnectExternal(shared, userId, clientId)
   const where = [{ field: 'userId', value: userId }, ...(clientId === undefined ? [] : [{ field: 'clientId', value: clientId }])]
   await adapter.deleteMany({ model: consentModel, where })
   await adapter.deleteMany({ model: 'oauthAccessToken', where })
@@ -58,7 +84,7 @@ export const grantOwnerToRevoke = (request: FinishedRequest) => {
  * Disconnects the user's MCP clients after a request that secures their account (`grantOwnerToRevoke`). A failure to
  * delete is not caught: the request answers 500 after its own work, and can be run again.
  */
-export const mcpGrantRevocation = () =>
+export const mcpGrantRevocation = (combined = false) =>
   ({
     id: 'protobase-mcp-grant-revocation',
     hooks: {
@@ -67,7 +93,7 @@ export const mcpGrantRevocation = () =>
           matcher: (context) => context.path !== undefined && [...ownPaths, ...adminPaths, '/admin/update-user'].includes(context.path),
           handler: createAuthMiddleware(async (ctx) => {
             const userId = grantOwnerToRevoke(ctx as FinishedRequest)
-            if (userId) await revokeMcpGrants(ctx.context.adapter, userId)
+            if (userId) await revokeMcpGrants(ctx.context.adapter, userId, undefined, combined ? ctx.context : undefined)
           }),
         },
       ],

@@ -1,5 +1,6 @@
 import { SafeUrlSchema } from '@better-auth/core/utils/redirect-uri'
 import * as z from 'zod'
+import { hostClientPrefix } from '../host-client'
 import { onAudienceHost, type AudiencePattern } from './audience-patterns'
 
 /**
@@ -41,6 +42,7 @@ export const resolveDeclaredClients = (clients: readonly DeclaredClient[], audie
     const parsed = declaredClient.safeParse(input)
     if (!parsed.success) throw new Error(`${where}: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'client'} ${issue.message}`).join('; ')}`)
     const client = parsed.data
+    if (client.clientId.startsWith(hostClientPrefix)) throw new Error(`${where}: the prefix "${hostClientPrefix}" is reserved for host tokens`)
     if (clients.findIndex((other) => other.clientId === client.clientId) !== index) throw new Error(`${where}: client id "${client.clientId}" is declared twice`)
     const onHost = client.redirectUris.find((uri) => onAudienceHost(audiences, uri))
     if (onHost) throw new Error(`${where}: redirect URI ${onHost} is on a host of auth.openIdProvider.audiences, which only the token exchange issues tokens for`)

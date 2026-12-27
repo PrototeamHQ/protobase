@@ -8,7 +8,7 @@ import { createAdmin } from '../src/create-admin'
 import { mcpHandler } from '../src/mcp/mcp-handler'
 import { mcpServer } from '../src/mcp/mcp-server'
 import { mcpTools } from '../src/mcp/mcp-tools'
-import { authOn, mcpStores, origin, password, redirectUri, resource, serveMcp, type McpStores } from './support/mcp-app'
+import { authOn, mcpStores, origin, password, redirectUri, resource, resultOf, serveMcp, type McpStores } from './support/mcp-app'
 
 // Counted, so a test can tell the generic endpoint was never built.
 vi.mock('../src/mcp/mcp-tools', async (real) => ({ mcpTools: vi.fn((await real<typeof import('../src/mcp/mcp-tools')>()).mcpTools) }))
@@ -26,15 +26,6 @@ const host = 'localhost:5173'
 const metadataUrl = `${origin}/.well-known/oauth-protected-resource/api/mcp`
 
 type Served = Awaited<ReturnType<typeof serveMcp>>
-
-// The JSON-RPC answer, sent as JSON or as one server-sent event.
-const resultOf = async (response: Response) => {
-  const text = await response.text()
-  const data = text.trimStart().startsWith('{') ? text : text.split('\n').find((line) => line.startsWith('data: '))!.slice('data: '.length)
-  const message = JSON.parse(data) as { result?: Record<string, unknown>; error?: unknown }
-  expect(message.error).toBeUndefined()
-  return message.result!
-}
 
 /** A JSON-RPC request to the endpoint as a 2025 client sends it, without a session. */
 const rpc = (app: Served, token: string | undefined, method: string, params: object = {}, headers: Record<string, string> = {}) =>

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AuthConfig } from '@protobase/config'
+import { f, resource } from '@protobase/schema'
 import { decodeJwt } from 'jose'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bin, run, runFile } from '../../packages/cli/tests/support/auth-project'
@@ -9,7 +10,7 @@ import { authSchemaMigration } from '../../packages/server/src/better-auth/auth-
 import { buildAppAuth } from '../../packages/server/src/better-auth/auth-settings'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { issueToken } from '../../packages/server/src/better-auth/tokens'
-import { createUser, setUserBanned } from '../../packages/server/src/better-auth/users'
+import { createUser, setUserBanned, setUserRole } from '../../packages/server/src/better-auth/users'
 import { createAdmin } from '../../packages/server/src/create-admin'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
@@ -79,7 +80,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
     expect(source.status, source.stderr).toBe(0)
     expect(/^[\w-]+\.[\w-]+\.[\w-]+\n$/.test(source.stdout)).toBe(true)
 
-    const app = createAdmin({ auth, authenticate: betterAuthAuthenticator({ auth }), db: database.db, resources: [], options: { mcp: { tools: [readRole] } } })
+    await database.exec("create table vaults (id integer primary key, recovery_code text not null); insert into vaults values (1, 'recover-main')")
+    const vaults = resource('vaults').table('vaults').fields({ id: f.integer().readOnly(), recovery_code: f.text().strongSignIn() }).primaryKey((r) => r.id)
+    const authenticate = betterAuthAuthenticator({ auth })
+    const app = createAdmin({ auth, authenticate, db: database.db, resources: [vaults], options: { audit: { publish: async () => {} }, mcp: { tools: [readRole] } } })
     const api = `${origin}/api/openapi.json`
     const authorization = `Bearer ${token}`
     expect((await app.request(api)).status).toBe(401)
@@ -96,6 +100,22 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase-serve token 
       expect(result.stdout.length).toBe(0)
       expect(result.stderr).toContain(message)
     }
+    await setUserRole(auth, { email, role: 'admin,sales' })
+    await expect(issueToken(auth, { email })).rejects.toThrow('admin, sales')
+    expectRefusal(await issue(email), '--role with one of admin, sales')
+    const selected = await issue(email, '--role', 'sales', '--client', 'Import script')
+    expect(selected.status, selected.stderr).toBe(0)
+    const named = selected.stdout.trim()
+    const { jti } = decodeJwt(named)
+    expect(decodeJwt(named)).toMatchObject({ role: 'sales', client_id: 'host-client:Import script', jti: expect.any(String) })
+    const second = await issueToken(auth, { email, role: 'sales', client: 'Import script' })
+    expect(decodeJwt(second.token).jti).not.toBe(jti)
+    const headers = { authorization: `Bearer ${named}`, 'content-type': 'application/json' }
+    expect((await authenticate(new Request(api, { headers }))).client).toEqual({ id: 'host-client:Import script', scopes: ['api', 'mcp'] })
+    const reveal = await app.request(`${origin}/api/v1/vaults/1:reveal`, { method: 'POST', headers, body: JSON.stringify({ field: 'recovery_code' }) })
+    expect(reveal.status).toBe(403)
+    expect(await reveal.json()).toMatchObject({ type: 'urn:protobase:problem:strong-sign-in-required' })
+    await setUserRole(auth, { email, role: 'sales' })
     await setVerified(false)
     expectRefusal(await issue(email, '--verified-only'), `${email} is not verified`)
     expectRefusal(await run([bin, 'token', email, '--verified-only'], project, env), `${email} is not verified`)

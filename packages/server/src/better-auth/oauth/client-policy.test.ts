@@ -10,7 +10,7 @@ const phone = { clientId: 'native', name: 'Native', type: 'public' as const, red
 const basic = { ...phone, clientId: 'basic', exchange: false, redirectUris: ['https://basic.example.org/cb'] }
 const openId = resolveOpenIdProvider({ clients: [phone, basic], audiences: ['https://*.example.app'] }, undefined)
 const mcp = resolveMcp('https://auth.example.org', true)
-// Exercise all sources against the same ceilings even though the app still enables only one mode.
+// Exercise all sources against the same issuer.
 const policies = clientPolicies({ openId, mcp })
 const { resolve } = policies
 const callback = 'https://client.example.org/cb'
@@ -94,6 +94,11 @@ describe.each(cases)('$kind', ({ client, identity, exchange, refresh: renew }) =
 })
 
 describe('registration ownership', () => {
+  it('reserves named host clients outside OAuth', () => {
+    expect(resolve({ ...dynamic, clientId: 'host-client:Import script' })).toBeUndefined()
+    expect(resolve({ ...operator, clientId: 'host-client:Import script' })).toBeUndefined()
+  })
+
   it.each([operator, dynamic, document])('reserves configured ids and redirects for the declared client ($clientDiscoveryId)', (client) => {
     expect(resolve({ ...client, clientId: phone.clientId })).toBeUndefined()
     expect(resolve({ ...client, redirectUris: phone.redirectUris })).toBeUndefined()
@@ -106,6 +111,8 @@ describe('registration ownership', () => {
     expect(resolve({ ...client, grantTypes: [code, tokenExchangeGrant] })).toBeUndefined()
     expect(resolve({ ...client, grantTypes: [code, 'client_credentials'] })).toBeUndefined()
     expect(resolve({ ...client, skipConsent: true })).toBeUndefined()
+    expect(resolve({ ...client, jwksUri: 'https://client.example.org/keys' })).toBeUndefined()
+    expect(resolve({ ...client, responseTypes: ['code', 'id_token'] })).toBeUndefined()
     expect(resolve({ ...client, requirePKCE: false })).toBeUndefined()
     expect(clientPolicies({ openId }).resolve(client)).toBeUndefined()
   })

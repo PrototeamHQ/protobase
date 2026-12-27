@@ -1,5 +1,5 @@
 import { Command, Option } from 'commander'
-import { createInterface } from 'node:readline/promises'
+import { askConfirmation } from './ask'
 import { pinOptions } from '../organizations/register'
 import { tokenOptions, type TokenOptions } from './token-options'
 
@@ -18,14 +18,6 @@ const projectDb = async () => {
 const projectApi = async () => {
   const [{ usersApi }, auth] = await Promise.all([import('./users-api'), loadAuth()])
   return usersApi(auth)
-}
-
-const ask = async (question: string) => {
-  if (!process.stdin.isTTY) throw new Error('Confirmation needs a terminal; pass --yes to skip it')
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
-  const answer = await rl.question(question)
-  rl.close()
-  return answer
 }
 
 // The auth store keeps a connection pool open, so the commands end the process themselves.
@@ -75,7 +67,7 @@ export const registerUsers = (program: Command) => {
     .option('--yes', 'skip the confirmation', false)
     .action(async (email: string, opts) => {
       const { deleteUserCommand } = await import('./manage')
-      await deleteUserCommand(await projectApi(), { email, yes: opts.yes, organization: opts.organization, allOrganizations: opts.allOrganizations }, ask, out)
+      await deleteUserCommand(await projectApi(), { email, yes: opts.yes, organization: opts.organization, allOrganizations: opts.allOrganizations }, askConfirmation, out)
       finish(0)
     })
 

@@ -99,7 +99,9 @@ const Request = ({ asking, appName, appIcon, email, onAnswer, onSignOut }: Reque
           {scopes.includes('mcp') && text('mcpAccess')}
           {resource && <> {text.rich('resource', { address: <bdi className="break-all">{resource}</bdi> })}</>}
           {' '}{text('accessLimit')}
-          {scopes.includes('offline_access') && <> {text('renewal')}</>}
+          {params.get('connection_session') === 'true'
+            ? <> {text(scopes.includes('offline_access') ? 'sessionAccess' : 'shortAccess')}</>
+            : scopes.includes('offline_access') && <> {text('renewal')}</>}
         </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button disabled={busy} onClick={() => answer(false)}>

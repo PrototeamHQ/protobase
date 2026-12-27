@@ -1,3 +1,5 @@
+import { isConnectionToken } from './session-credentials'
+
 /** The part of Better Auth's endpoint context that ending a replaced session reads. */
 export type ReplacingContext = {
   getSignedCookie: (name: string, secret: string) => Promise<string | null | false>
@@ -11,7 +13,7 @@ export type ReplacingContext = {
  * browser. A staff sign-in as someone ends it too: nothing restores the earlier session when it stops.
  */
 export const endReplacedSession = async (session: { token: string }, ctx: ReplacingContext | null) => {
-  if (!ctx) return
+  if (!ctx || isConnectionToken(session.token)) return
   const held = await ctx.getSignedCookie(ctx.context.authCookies.sessionToken.name, ctx.context.secret)
   if (!held || held === session.token) return
   await ctx.context.internalAdapter.deleteSession(held)

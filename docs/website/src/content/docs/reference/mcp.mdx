@@ -30,7 +30,7 @@ auth: { mcp: { additionalUrls: ['https://tools.example.com/mcp', 'https://tools.
 
 List each exact HTTPS URL once, without wildcards, credentials, queries or fragments. Omit the trailing slash except on a bare origin. Choose paths outside `/api`, `/.well-known`, `/health` and other paths reserved by Protobase on every host. On the app's `url` and `auth.origins`, keep the home page and the sign-in and connect routes free, including paths below `auth.mcp.connectPage`. Local and remote development serve MCP only at the app's own endpoint, so use each additional public URL directly.
 
-A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI and personal access tokens work at the original MCP endpoint only.
+A 401 points to that address's discovery document, for example `https://tools.example.com/.well-known/oauth-protected-resource/team/mcp`. With several addresses the client must name one as `resource` when authorizing. Its OAuth token and any DPoP proof work only there, including after refresh. Sign-in, consent and disconnect stay with the app. CLI tokens, personal access tokens and provider device tokens work at the original MCP endpoint only.
 
 ## Connecting a client
 
@@ -51,7 +51,33 @@ An OAuth client gets the `mcp` scope for the exact resource it requested. A brow
 
 ### Using a CLI token
 
-When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client.
+
+If the person holds one role where the token will work, the command selects it automatically. With several roles, pass `--role sales` or choose a role at the terminal. Use `--client "Import script"` to identify the client at both the API and MCP.
+
+A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. Each token acts as an MCP client without registration. [Write approvals](#writes) belong to that one token, even when two tokens have the same client name. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+
+### Signing in a device through a provider
+
+With `auth.mcp` on, add `mcp: true` to an entry of `auth.signInProviders` that uses [token sign-in](/reference/auth/#token-sign-in) with `devices: true` and the app origin as its client id. Device sign-in alone grants no MCP access. When adding device sign-in for the first time, record and apply the auth migrations.
+
+On the provider server, allow the origin in `auth.openIdProvider.audiences`. For an authorized connection, call `signInDevice(auth, { ...connection, provider })` from `@protobase/server`. Use the receiving app's provider id and read `userId`, `sessionId`, a stable `connectionId`, `audience` (the app origin) and optional `deviceName` from trusted server state. Apps requiring a passkey refuse provider sign-in.
+
+Handle the returned `status` on the provider's signed-in approval page. Use the same connection options, including `provider`, for every step.
+
+- For `setup`, send the person to the returned app URL and start again.
+- For `second-step`, show the app and offered methods. For email, call `sendDeviceCode(auth, options, challenge)`. Check the code with `verifyDeviceCode(auth, options, challenge, method, code)` and handle its returned status too.
+- Both `signInDevice` and `verifyDeviceCode` return `choose-role` when the person holds several roles where the device will work. Show each `label` in `roles`, with the entry whose `name` matches `active` selected. This is the role a new session in the app would start with. Pass the chosen name to `chooseDeviceRole(auth, options, challenge, name)`. The app checks that the person still holds the role. With one role the helper saves it automatically and returns `signed-in`.
+
+Store each pending result server-side for that connection for up to ten minutes. The framework seals the `challenge` with the provider's key and binds it to the step and connection. Discard it after success. Keep challenges and codes out of chat. Handle refusals by `DeviceSignInError.code`, including `INVALID_CODE`, `CHALLENGE_EXPIRED`, `ROLE_NOT_HELD`, `DEVICE_SIGNED_OUT` and `SIGN_IN_METHOD_FORBIDDEN`. Someone without a role gets `ROLE_NOT_HELD`.
+
+The role belongs to the device's session alone. Choosing it leaves the person's other sessions and preferred role unchanged. Switching roles in the browser leaves the device on its chosen role. If the person loses that role, MCP refuses access with `401`. A device awaiting a choice cannot act and gets `403` with `error_uri` set to `urn:protobase:problem:device-role-required`. Reconnect devices that have no saved role.
+
+After `signed-in`, use `issueDeviceToken(auth, connection, 'access')` for a bearer token with only the `mcp` scope, valid for up to three minutes. The app follows the linked device through address changes and checks its local session, policy, ban, role and organization on each request. Successful calls refresh the session at the app's normal interval. When the session or its second-step confirmation expires, reconnect through the provider.
+
+Devices follow the app's [write settings](#writes), including [`rolesWithoutApproval`](#writes-without-approval). When approval is required, the client can answer with a fresh access token on any instance of the app. The answer counts once for the exact call, for the same person and organization, while that device's sign-in at the app lasts.
+
+Signing out at the provider stops new tokens for that session. The app ends the matching sessions when it receives [back-channel logout](/reference/auth/#back-channel-logout). If delivery is delayed or missed, an existing token can still work until it expires, including 30 seconds of clock tolerance. Signing out under Account → Devices permanently refuses that connection.
 
 ## The app's icon
 

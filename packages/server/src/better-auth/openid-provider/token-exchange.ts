@@ -4,6 +4,7 @@ import { matchesAudience } from './audience-patterns'
 import { sidClaim } from '../session-sign-in'
 import { deviceNameClaim, deviceNameOf, grantSubject, resignedIdToken, signIdToken } from './grant-subjects'
 import { idTokenClaims } from './id-token-claims'
+import { liveSession } from '../oauth/session-consent'
 import { allowsGrant, type ClientPolicies } from '../oauth/client-policy'
 import { idTokenSeconds, openIdScopes, tokenExchangeGrant, type Subject } from './openid-provider-options'
 import { recordAudience } from './session-audiences'
@@ -23,6 +24,7 @@ const refused = (error: string, description: string) => new APIError('BAD_REQUES
 /** What an exchange request asks for, or why it is refused: an access token of the caller's in, an ID token for `audience` out. */
 export const exchangeRequest = (body: Record<string, unknown>) => {
   const { subject_token: subjectToken, subject_token_type: subjectType, requested_token_type: requestedType, audience } = body
+  if (body.resource !== undefined) return { problem: refused('invalid_target', 'the token exchange takes no resource') }
   if (body.scope !== undefined) return { problem: refused('invalid_scope', 'the token exchange takes no scope') }
   if (subjectType !== accessTokenType) return { problem: refused('invalid_request', `subject_token_type must be ${accessTokenType}`) }
   if (requestedType !== idTokenType) return { problem: refused('invalid_request', `requested_token_type must be ${idTokenType}`) }
@@ -50,13 +52,12 @@ const subjectOf = async (subject: Subject, user: ExchangeUser, stored: StoredAcc
 }
 
 /**
- * An ID token for an origin of `audiences`, signed with the app's keys, as the provider signs its own. An origin has
- * no client record, which every token the provider stores must point at, so `issueTokens` cannot mint for it; this
- * issues the ID token alone, with the claims the provider's carry, `extra`, and a `jti` of its own.
+ * The claims for a token sign-in at an allowed origin. The origin has no client record for `issueTokens`,
+ * so the exchange and the provider's server code sign these claims directly, each time with a new `jti`.
  */
-const originIdToken = async (ctx: GrantInput['ctx'], user: ExchangeUser, audience: string, sub: string, extra: Record<string, unknown>) => {
+export const originIdTokenClaims = (user: ExchangeUser, audience: string, sub: string, extra: Record<string, unknown>) => {
   const iat = Math.floor(Date.now() / 1000)
-  return signIdToken(ctx, { sub, aud: audience, iat, exp: iat + idTokenSeconds, jti: crypto.randomUUID(), ...idTokenClaims({ user, scopes: openIdScopes }), ...extra })
+  return { sub, aud: audience, iat, exp: iat + idTokenSeconds, jti: crypto.randomUUID(), ...idTokenClaims({ user, scopes: openIdScopes }), ...extra }
 }
 
 /**
@@ -71,7 +72,7 @@ const originIdToken = async (ctx: GrantInput['ctx'], user: ExchangeUser, audienc
  * so the person's own devices list names it. An origin is noted against that session (`recordAudience`), which its
  * back-channel logout reaches. Anything else is refused. For a registered client the provider
  * issues the ID token, and the access token it mints with it is deleted at once, so only the ID token leaves; for an
- * origin, `originIdToken` does.
+ * origin, `originIdTokenClaims` supplies its claims.
  */
 export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'user') => async ({ ctx, provider }: GrantInput) => {
   const request = exchangeRequest((ctx.body ?? {}) as Record<string, unknown>)
@@ -82,6 +83,7 @@ export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'us
 
   const stored = await ctx.context.adapter.findOne<StoredAccessToken>({ model: 'oauthAccessToken', where: [{ field: 'token', value: await provider.hashToken(request.subjectToken, 'access_token') }] })
   if (!stored?.userId || stored.clientId !== caller.clientId || !allowsGrant(policy, tokenExchangeGrant, stored.scopes, stored.resources ?? [])) throw refused('invalid_grant', 'subject_token is not an access token of this client')
+  if (policies.combined && (!stored.sessionId || !await liveSession(ctx.context.adapter, stored.userId, stored.sessionId))) throw refused('invalid_grant', 'subject_token has no live session')
   // Expired, revoked, or its session ended: the provider refuses it, and so does the exchange.
   try {
     await provider.requireActiveAccessToken(request.subjectToken, caller.clientId)
@@ -89,6 +91,7 @@ export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'us
     throw refused('invalid_grant', 'subject_token is not active')
   }
 
+  if (policies.external?.resources.includes(request.audience)) throw refused('invalid_target', 'an MCP resource is not a sign-in audience')
   const origin = matchesAudience(policies.audiences, request.audience)
   const target = origin ? undefined : await provider.getClient(request.audience)
   const destination = target && policies.resolve(target)
@@ -105,9 +108,8 @@ export const exchangeIdToken = (policies: ClientPolicies, subject: Subject = 'us
   const extra = { ...(sid && { [sidClaim]: sid }), ...(device && { [deviceNameClaim]: device }) }
   if (device && stored.sessionId) await ctx.context.adapter.update({ model: 'session', where: [{ field: 'id', value: stored.sessionId }], update: { deviceName: device } })
   if (origin) {
-    // The origin is noted against the session, so the session's end signs the person out there (`backchannelLogoutPlugin`).
-    if (stored.sessionId) await recordAudience(ctx.context, stored.sessionId, { audience: request.audience, subject: sub })
-    return exchanged(await originIdToken(ctx, user as ExchangeUser, request.audience, sub, extra))
+    await recordAudience(ctx.context, stored.sessionId, { audience: request.audience, subject: sub })
+    return exchanged(await signIdToken(ctx, originIdTokenClaims(user as ExchangeUser, request.audience, sub, extra)))
   }
 
   const issued = await provider.issueTokens({ client: target!, scopes: openIdScopes, user: user! })

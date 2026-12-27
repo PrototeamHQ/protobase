@@ -3,14 +3,19 @@ import type { DpopReplayStore } from 'better-auth/oauth2'
 import type { Db } from '@protobase/query'
 import type { JWTPayload } from 'jose'
 import { jwtSessions, type JwtVerifyOptions } from '../auth/jwt'
+import { accessTokenSession, outsideClient } from '../auth/token-session'
 import { unauthorized } from '../problem'
 import type { Authenticator, Membership, Session, TenantValue } from '../types'
 import { requireScope, signedStanding } from './access-tokens'
-import { withTrustedApps, type TrustedApp } from './app-tokens'
+import { claimedIssuer, withTrustedApps, type TrustedApp } from './app-tokens'
 import type { AdminAuth } from './create-auth'
+import { deviceStanding, deviceVerifier } from './device-standing'
 import { cachedKeys, type JwksCacheOptions } from './jwks-cache'
 import { apiChallenges } from './oauth-api'
 import { allowsGrant, clientPolicies, type Client } from './oauth/client-policy'
+import { clientBinding } from './oauth/client-store'
+import { extendConnection } from './oauth/connection-session'
+import { liveConnection } from './oauth/session-consent'
 import { checkMcpGrant } from './mcp/grant-standing'
 import { mcpScope } from './mcp/mcp-plugins'
 import { noGlobalRole } from './organizations/role-definitions'
@@ -27,8 +32,7 @@ import { plainStoreDb, withoutAppPlugins } from './store/store-db'
 import { createSingleUse } from '../limits/single-use'
 import { dpopReplays } from './dpop-replays'
 
-/** The client id of a personal access token at the MCP endpoint, where every request comes from a client. */
-const personalAccessTokenClient = (id: string) => `personal-access-token:${id}`
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('base64url')
 
 export type BetterAuthAuthenticatorOptions = {
   /** The Better Auth instance of this process: keys are read from it directly, no HTTP round trip. */
@@ -103,7 +107,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     return origin + pathname
   }
 
-  type Standing = (context: AuthContext, payload: JWTPayload, session: Session) => Promise<{ signIn?: Session['signIn']; organizationRole?: OrganizationRole }>
+  type Standing = (context: AuthContext, payload: JWTPayload, session: Session) => Promise<{ signIn?: Session['signIn']; organizationRole?: OrganizationRole; extend?: () => Promise<void> }>
   // Against the revocations, unless `auth.tokens` asks the store for the token's roles, or the token or the store
   // leaves the revocations unable to tell (`revocationStanding`); the store also while organizations are off after
   // being on, as the pinned organization's members are not followed by them.
@@ -114,23 +118,34 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     const trusted = tokens && pin === undefined && !checksDatabase(tokens, session.user.roles) ? await revocationStanding(tokens.revocations, context, payload, claims, organizations) : undefined
     return trusted ?? checkTokenStanding(context, claims, organizations, undefined, pin)
   }
-  const policies = auth?.mcp && clientPolicies({ mcp: auth.mcp, api: auth.oauthApi })
-  // An access token's `sid` names the browser session that allowed the client, which may end long before the grant
-  // does; revoking the grant ends its tokens instead (`revokeMcpGrants`), which the grant check sees. Its user and the
-  // roles it carries are checked as the app's own tokens' are, so a ban, a lowered role or a deletion ends it at once.
+  const policies = auth?.mcp && clientPolicies({ mcp: auth.mcp, api: auth.oauthApi, openId: auth.mcp.openId })
+  // A standalone MCP grant outlives the authorizing session. A shared issuer requires both the
+  // session and the particular consent that issued this token, even after the client reconnects.
   const grantStanding: Standing = async (context, payload, session) => {
     if (!policies || !session.client || typeof payload.aud !== 'string') throw unauthorized('The access token needs one resource and a client')
     const clientId = session.client.id
     const client = await context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }] })
     const policy = client && policies.resolve(client)
     if (!policy || !allowsGrant(policy, 'authorization_code', session.client.scopes, [payload.aud])) throw unauthorized('The client no longer has this access')
-    await checkMcpGrant(context.adapter, { userId: payload.sub!, clientId, issuedAt: payload.iat })
+    let extend: (() => Promise<void>) | undefined
+    if (policies.combined) {
+      if (typeof payload.sid !== 'string' || typeof payload.consent_id !== 'string') throw unauthorized('The token needs a live connection')
+      const connection = { clientId, userId: payload.sub!, sessionId: payload.sid, binding: clientBinding(client, true), resource: payload.aud, scopes: session.client.scopes }
+      if (!await liveConnection(context, connection, 'id', payload.consent_id)) throw unauthorized('The connection ended')
+      extend = () => extendConnection(context, connection.sessionId, connection.userId)
+    } else {
+      if (payload.consent_id !== undefined) throw unauthorized('The connection requires its own session')
+      await checkMcpGrant(context.adapter, { userId: payload.sub!, clientId, issuedAt: payload.iat })
+    }
     const { sessionId: _, ...claims } = tokenClaims(payload, session.user.roles, organizations ? session.tenant : undefined)
     const organizationRole = await checkUserStanding(context, claims, organizations, undefined, await pinOf())
-    return organizationRole ? { organizationRole } : {}
+    return { ...(organizationRole && { organizationRole }), ...(extend && { extend }) }
   }
+
   const standing = { session: ownStanding, host: ownStanding, grant: grantStanding }
   const app = options.audience ?? issuer
+  const devices = new Map(auth?.mcpDevices?.map((device) => [device.issuer, device]))
+  if (devices.has(issuer)) throw new Error('An MCP device must use a separate sign-in provider')
 
   const forScope: BetterAuthAuthenticator['forScope'] = (...[scope, resource]) => {
     if (scope === 'mcp' && !replayStore) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for MCP')
@@ -153,30 +168,43 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       if (auth && scope === 'mcp' && (!resource || policies?.external?.resourceScopes.get(resource) !== mcpScope)) throw unauthorized('Unknown MCP resource')
       const opaque = direct && personal && personalAccessTokenOf(request, personal.prefix)
       if (personal && opaque) return { ...await personal.sessionOf(opaque), token: opaque }
-      const { payload, session, scopes, typ, token } = await signed(request)
-      const owner = signedStanding(payload, typ, app)
+      const device = direct && devices.size ? devices.get(claimedIssuer(request) ?? '') : undefined
+      const verifySignature = device ? deviceVerifier(await context(), device) : signed
+      const { payload, session, scopes, typ, token } = await verifySignature(request)
+      const owner = signedStanding(payload, typ, app, device)
+      if (owner === 'device') {
+        const local = await deviceStanding(await context(), auth!, device!.provider, payload, tenant)
+        return { ...local, token, scopes }
+      }
+      if (scope === 'mcp' && owner === 'host' && session.client) {
+        session.client.hostTokenHash = tokenHash(token)
+      }
       if (auth) {
-        const { signIn, organizationRole } = await standing[owner](await context(), payload, session)
+        const { signIn, organizationRole, extend } = await standing[owner](await context(), payload, session)
         if (signIn) session.signIn = signIn
         if (organizationRole && session.tenant !== undefined) session.organization = { id: session.tenant, role: organizationRole }
+        if (extend) return { session, token, scopes, extend }
       }
       return { session, token, scopes }
     }
 
     const check: Authenticator = async (request) => {
-      const { session, scopes, token } = await verify(request)
+      const verified = await verify(request)
+      const { session, scopes, token } = verified
       requireScope(scopes, scope, request)
-      if (scope === 'mcp' && !session.client) {
-        // Direct credentials each have their own approval identity. Never put the secret itself in a client id.
-        const id = session.accessToken ? personalAccessTokenClient(session.accessToken.id) : `host-token:${createHash('sha256').update(token).digest('base64url')}`
-        session.client = { id, scopes: [mcpScope], ...(session.accessToken && { expiresAt: session.accessToken.expiresAt }) }
+      if (scope === 'mcp' && 'extend' in verified) await verified.extend()
+      if (session.accessToken) {
+        session.client = { id: accessTokenSession(session.accessToken.id), scopes: [scope], expiresAt: session.accessToken.expiresAt }
+      } else if (scope === 'mcp' && !session.client) {
+        // An unnamed host token has its own approval identity. Never put the secret itself in a client id.
+        session.client = { id: `host-token:${tokenHash(token)}`, scopes: [mcpScope] }
       }
       if (organizations) {
         const { user } = session
         user.roles = user.roles.filter((role) => role !== noGlobalRole)
         if (session.tenant !== undefined) session.organization ??= { id: session.tenant }
         // A client's grant only covers the organization in which the user allowed it.
-        if (auth && !session.client) {
+        if (auth && !outsideClient(session)) {
           let memberships: Promise<Membership[]> | undefined
           session.memberships = async () => (memberships ??= context().then((store) => sessionMemberships(store, String(user.id), user.roles)))
         }

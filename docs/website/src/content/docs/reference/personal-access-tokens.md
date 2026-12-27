@@ -38,7 +38,9 @@ Every personal access token has the [`api` and `mcp` scopes](/reference/auth/#to
 curl -G -H "Authorization: Bearer $INVOICES_TOKEN" --data-urlencode 'filter=status = "draft"' https://erp.example.com/api/v1/invoices
 ```
 
-A request with it runs as the token's user, with its role, its organization and the app's [access rules](/reference/access/), as that person's own session would. It stands for no sign-in, so what only the person's own sign-in may do is refused, as with [`protobase token`](/reference/auth/#tokens-for-scripts-and-curl): registering a device for push notifications, or a value that needs a [recent strong sign-in](/reference/auth/#recent-strong-sign-in). At the MCP endpoint the token is the client, with the endpoint's scope.
+A request with it runs as the token's user, with its role, its organization and the app's [access rules](/reference/access/), as that person's own session would. It stands for no sign-in, so what only the person's own sign-in may do is refused, as with [`protobase token`](/reference/auth/#tokens-for-scripts-and-curl): registering a device for push notifications, or a value that needs a [recent strong sign-in](/reference/auth/#recent-strong-sign-in).
+
+At both the API and MCP, `session.client.id` is `personal-access-token:<id>`, using the token's stored ID. Two tokens with the same name have separate identities. The client carries the endpoint's scope (`api` or `mcp`) and the token's expiry. API requests can still list across memberships where the resource allows it and [follow changes](#following-changes).
 
 ## Following changes
 

@@ -5,16 +5,26 @@ import { tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
 import { APIError } from 'better-auth/api'
 import { declaredClientsSource } from '../openid-provider/declared-clients'
+import { endClientSessions } from './connection-session'
 import { documentSource, dynamicSource, operatorSource, type Client, type ClientPolicies } from './client-policy'
 
 type Adapter = Omit<DBAdapter, 'transaction'>
-type Refresh = { clientId: string; scopes: string[]; resources?: string[] | null }
+type Refresh = {
+  clientId: string
+  userId: string
+  scopes: string[]
+  resources?: string[] | null
+  sessionId?: string | null
+  referenceId?: string | null
+  revoked?: Date | null
+  rotationReplayExpiresAt?: Date | null
+}
 
 // Changing who can receive a code or redeem it requires a new Allow, even at the same document URL.
-const binding = (client: Client & { jwks?: unknown; jwksUri?: string; dpopBoundAccessTokens?: boolean }) =>
+const binding = (client: Client & { jwks?: unknown; dpopBoundAccessTokens?: boolean }) =>
   [client.redirectUris, client.tokenEndpointAuthMethod, client.jwks, client.jwksUri, client.dpopBoundAccessTokens]
 
-export const clientBinding = (client: Client) => createHash('sha256').update(JSON.stringify(binding(client))).digest('base64url')
+export const clientBinding = (client: Client, includeSource = false) => createHash('sha256').update(JSON.stringify(includeSource ? [client.clientDiscoveryId, ...binding(client)] : binding(client))).digest('base64url')
 
 const refused = () => new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: 'Client registration is outside the allowed policy.' })
 
@@ -33,7 +43,7 @@ export const registrationSource = (path: string | undefined) => {
  * here so the source and resource links commit together. Both discovery writers condition replacements on the
  * same id and source. No other endpoint can change a registration.
  */
-export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refresh) => void) =>
+export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refresh) => Promise<void>) =>
   ({
     id: 'protobase-oauth-client-store',
     init: (ctx) => {
@@ -41,7 +51,7 @@ export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refres
       const checked = (client: Client) => {
         if (!policies.resolve(client)) throw refused()
       }
-      const guard = <A extends Adapter>(adapter: A): A => ({
+      const guard = <A extends Adapter>(adapter: A, managed?: Set<string>): A => ({
         ...adapter,
         create: async (input) => {
           if (!isModel(input.model, 'oauthClient')) return adapter.create(input)
@@ -49,6 +59,10 @@ export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refres
           const clientDiscoveryId = registrationSource(tryGetCurrentAuthEndpointContext()?.path)
           const data = { ...client, clientDiscoveryId }
           if (clientDiscoveryId) checked(data)
+          if (policies.combined && clientDiscoveryId === operatorSource) {
+            if (!managed) throw refused()
+            managed.add(client.clientId)
+          }
           return adapter.create({ ...input, data })
         },
         update: async (input) => {
@@ -63,6 +77,7 @@ export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refres
           const previous = await adapter.findOne<Client>({ model: input.model, where: input.where })
           const updated = await adapter.update(input)
           if (previous && updated && !isDeepStrictEqual(binding(previous), binding(updated as Client))) {
+            if (policies.combined) await endClientSessions(ctx, client.clientId)
             const where = [{ field: 'clientId', value: client.clientId }]
             for (const model of ['oauthConsent', 'oauthAccessToken', 'oauthRefreshToken']) await adapter.deleteMany({ model, where })
           }
@@ -77,12 +92,22 @@ export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refres
           if (!row) return row
           // The provider would use an unowned client directly, without calling any discovery.
           if (isModel(input.model, 'oauthClient') && !(row as Client).clientDiscoveryId) return { ...row, disabled: true, redirectUris: [] }
-          if (isModel(input.model, 'oauthRefreshToken')) checkRefresh(row as Refresh)
+          if (isModel(input.model, 'oauthRefreshToken')) await checkRefresh(row as Refresh)
           return row
         },
       })
       const adapter = ctx.adapter
-      const guarded: DBAdapter = { ...guard(adapter), transaction: (callback) => adapter.transaction((trx) => callback(guard(trx))) }
+      const guarded: DBAdapter = {
+        ...guard(adapter),
+        transaction: (callback) => adapter.transaction(async (trx) => {
+          // Registration defaults also reach managed clients. Remove those links in the same transaction,
+          // before either the registration or its permissions can be seen by another request.
+          const managed = new Set<string>()
+          const result = await callback(guard(trx, managed))
+          if (managed.size) await trx.deleteMany({ model: 'oauthClientResource', where: [{ field: 'clientId', operator: 'in', value: [...managed] }] })
+          return result
+        }),
+      }
       return { context: { adapter: guarded } }
     },
   }) satisfies BetterAuthPlugin

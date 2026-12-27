@@ -34,7 +34,7 @@ export const startWorker = async ({ config, databaseUrl, builtAt, openDb = (url)
     const project = await buildProject(config, database)
     // Events and history are captured, mentions in comments mailed, AI fields filled and time rollups refreshed by
     // Protobase's own jobs.
-    const builtIn = configExports(project.config).resources.some((resource) => {
+    const builtIn = project.auth?.openIdProvider || configExports(project.config).resources.some((resource) => {
       const model = resource.toModel()
       return isCaptured(model) || model.live || model.comments || Object.values(model.fields).some((field) => field.ai) || hasBuckets(model)
     })

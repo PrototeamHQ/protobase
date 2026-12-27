@@ -1,6 +1,6 @@
 import { APIError } from 'better-auth/api'
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
-import { admin, emailOTP, genericOAuth, jwt, signJWT, type JwtOptions } from 'better-auth/plugins'
+import { admin, emailOTP, genericOAuth, jwt, type JwtOptions } from 'better-auth/plugins'
 import { adminAc, userAc } from 'better-auth/plugins/admin/access'
 import { appNameOver, defaultAppName } from '../app-name'
 import { goTrueIssuer, goTrueKeyPair } from '../gotrue/keys'
@@ -89,11 +89,13 @@ import { defaultSignInPolicy, type SignInPolicy } from './sign-in-policy'
 import { assertNoEndpointKeyClashes } from './endpoint-key-clashes'
 import { idTokenSignInPlugin } from './id-token-sign-in'
 import { backchannelLogoutPlugin } from './backchannel-logout'
+import { signProviderToken } from './openid-provider/provider-tokens'
 import { logoutTokenType } from './logout-token'
 import { logoutDeliveryJob, type SignLogoutToken } from './openid-provider/logout-delivery'
 import type { samlPlugin } from './saml-plugin'
 import { emailInDomains, resolveSamlProviders, samlDisabledPaths, samlGuardPlugin, type ResolvedSamlProvider, type SsoOptions } from './saml-sign-in'
 import { noAccountMailPlugin } from './no-account-mail'
+import { sessionCredentials } from './session-credentials'
 import { signOutEndsSessionPlugin } from './sign-out-ends-session'
 import { emailCodeOptions, twoFactorCodeOptions, unusedEmailCodePaths } from './sign-in-mail'
 import { resolveSignUpDomains, signUpTakes } from './sign-up/sign-up-domains'
@@ -321,12 +323,12 @@ export type CreateAuthOptions = {
   /** What the OAuth provider of `mcp` serves besides MCP: `api` lets clients get tokens for the app's API (see `OAuthApiOptions`). Needs `mcp`. */
   oauth?: OAuthApiOptions
   /**
-   * Turns the app into an OpenID provider for the clients its admins register (`/api/auth/openid-provider/clients`),
+   * Turns the app into an OpenID provider for clients declared in the config or registered by admins,
    * such as other apps that let people sign in with it: a person signs in on the app's own pages and the client gets
-   * an ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Nothing registers
-   * itself, and any other client or redirect URI is refused. A client allowed to exchange gets ID tokens for the other
+   * an ID token with their `sub`, `email` and `email_verified`, without being asked to allow it. Only these
+   * clients can sign people in, at their exact registered redirects. A client allowed to exchange gets ID tokens for the other
    * clients from its own access token (RFC 8693), without a browser. `true` for the defaults, or the `connectPage`
-   * (default `/-/connect`). Not with `mcp`. Off by default.
+   * (default `/-/connect`). Can share the provider with `mcp`, but not `oauth.api`. Off by default.
    */
   openIdProvider?: true | OpenIdProviderOptions
   /**
@@ -600,7 +602,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         passwordResetOptions(mail, {
           onPasswordReset: async ({ user }, request) => {
             const auth = await context()
-            if (mcp) await revokeMcpGrants(auth.adapter, user.id)
+            if (mcp) await revokeMcpGrants(auth.adapter, user.id, undefined, openId ? auth : undefined)
             await mailPasswordChanged({ context: auth, headers: request?.headers }, mail, user.email)
           },
         })),
@@ -661,6 +663,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       staffSignInPlugin({ ...(operator && { operator }), ...(mail && { mail }), defaultPolicy: signInPolicy, names: named }),
       rolesPlugin({ definitions, names: named }),
       lastAdminGuardPlugin(),
+      sessionCredentials(),
       signOutEndsSessionPlugin(),
       // After the last-admin guard, so a refused removal deletes nothing of the user.
       ...(deletion ? [deletion.plugin] : []),
@@ -681,11 +684,11 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // On whenever personal mail is, as the `mail_senders` module is, even with no provider to link.
       ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
-      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ ...(mcp ? { mcp, api } : { openId: openId! }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
+      ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ mcp, api, openId, organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       // The store's names, on the context, where the store's own SQL reads them.
       storeNamesPlugin(names),
     ].map((plugin) => named.plugin(plugin)),
-    disabledPaths: [selfDeletionCallbackPath, ...(accountDeletion ? [] : [selfDeletionPath]), ...unusedEmailCodePaths, ...adminImpersonationPaths, ...providerTokenPaths, ...(organizations ? organizationPaths : []), ...(saml.length > 0 ? samlDisabledPaths : []), ...(mcp ? mcpUnusedPaths : []), ...(openId ? openIdUnusedPaths : [])],
+    disabledPaths: [selfDeletionCallbackPath, ...(accountDeletion ? [] : [selfDeletionPath]), ...unusedEmailCodePaths, ...adminImpersonationPaths, ...providerTokenPaths, ...(organizations ? organizationPaths : []), ...(saml.length > 0 ? samlDisabledPaths : []), ...(mcp ? mcpUnusedPaths : openId ? openIdUnusedPaths : [])],
     databaseHooks: {
       user: {
         create: {
@@ -812,7 +815,9 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const origins = resolveOrigins(options.baseURL, options.origins ?? platformOrigins())
   const passkeyDomain = resolvePasskeyDomain(options.passkeyDomain ?? platformPasskeyDomain(), [options.baseURL, ...origins])
   const organizations = options.organizations && resolveOrganizations(options.organizations, definitions)
-  const mcp = options.mcp && resolveMcp(options.baseURL, options.mcp, origins)
+  if (options.openIdProvider && options.oauth?.api) throw new Error('auth.openIdProvider cannot be used with auth.oauth.api. Turn off auth.oauth.api to offer sign-in.')
+  const identityPage = options.openIdProvider && options.openIdProvider !== true ? options.openIdProvider.connectPage : undefined
+  const mcp = options.mcp && resolveMcp(options.baseURL, { connectPage: identityPage, ...(options.mcp !== true && options.mcp) }, origins)
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -820,11 +825,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   let instance: { $context: Promise<AuthContext> } | undefined
   const context = () => instance?.$context ?? Promise.reject(new Error('The auth instance is not made yet'))
   // Signs a logout token with the JWT plugin's keys, as it signs the ID tokens, outside any request.
-  const signLogoutToken: SignLogoutToken = async (claims) => {
-    const authContext = await context()
-    const { options: jwtOptions } = authContext.getPlugin('jwt') as unknown as { options: JwtOptions }
-    return signJWT({ context: authContext } as never, { options: jwtOptions, payload: claims, header: { typ: logoutTokenType } })
-  }
+  const signLogoutToken: SignLogoutToken = async (claims) => signProviderToken(await context(), claims, logoutTokenType)
   const mobile = mobileRequests()
   const deletion = userDeletion()
   const senderUse = mailSenderUseCheck()
@@ -922,6 +923,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     operator: operator?.name,
     /** The platform's sign-in providers: each one's id, name, whether people sign in through its pages, whether it takes token sign-in, whether it is off the account page, whether the sign-in page shows its button, and whether its accounts are devices. */
     platformSignIn: platformSignIn.map(({ provider, name, pages, tokenSignIn, hidden, button, devices }) => ({ provider, name, pages, tokens: tokenSignIn === true, hidden, button, devices })),
+    /** Only the device providers the app explicitly admits at MCP. */
+    mcpDevices: mcp ? platformSignIn.filter((entry) => entry.mcp === true).map(({ provider, issuer, clientId }) => ({ provider, issuer, clientId })) : [],
     /** The id and name of each SAML provider, for the sign-in page. */
     samlProviders: saml.map(({ id, name }) => ({ id, name })),
     /** The mail providers people link their own mailbox with (`personalMail`). */
@@ -946,11 +949,12 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint },
+    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint, ...(openId && { openId }) },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */
     openIdProvider: Boolean(openId),
+    deviceAudiences: openId?.audiences ?? [],
     /** Personal access tokens, when on: the prefix every token starts with. */
     personalAccessTokens,
     /**

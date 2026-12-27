@@ -7,6 +7,7 @@ import { clientPublisher } from '../connect/client-publisher'
 import { formatDate } from '../format'
 import { Button } from '../primitives/button'
 import { Dialog } from '../primitives/dialog'
+import { text } from './messages'
 import { AccountSection, SectionError } from './account-section'
 
 export type ConnectedAppsSectionProps = {
@@ -55,7 +56,7 @@ export const ConnectedAppsSection = ({ apps, onDisconnect }: ConnectedAppsSectio
                 <span className="min-w-0 flex-1">
                   <bdi className="block truncate font-medium">{nameOf(app)}</bdi>
                   <span className="block text-xs text-muted-foreground">
-                    {publisher && `Published by ${publisher} · `}Allowed {formatDate(Date.parse(app.allowedAt))} · {accessOf(app)}
+                    {publisher && `Published by ${publisher} · `}Allowed {formatDate(Date.parse(app.allowedAt))} · {app.access.length ? accessOf(app) : text('appDisconnected')}
                   </span>
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => setDisconnecting(app)}>
