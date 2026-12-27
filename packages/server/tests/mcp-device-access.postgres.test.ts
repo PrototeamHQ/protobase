@@ -201,7 +201,16 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect((await check()).user).toEqual({ id: person.id, email, roles: ['editor'] })
     await setUserRole(receiver, { email, role: 'reader' })
     expect((await check()).user.roles).toEqual(['reader'])
+    // Change only the ban so the same session and token exercise the live user check.
+    const { internalAdapter } = await receiver.$context
+    await internalAdapter.updateUser(person.id, { banned: true, banReason: 'Disabled by an administrator', banExpires: null })
+    await expect(check(token)).rejects.toMatchObject({ status: 401 })
+    await internalAdapter.updateUser(person.id, { banned: false, banReason: null, banExpires: null })
+    expect((await check(token)).user).toEqual({ id: person.id, email, roles: ['reader'] })
+
     await setUserBanned(receiver, { email, banned: true })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    await setUserBanned(receiver, { email, banned: false })
     await expect(check()).rejects.toMatchObject({ status: 401 })
   })
 
