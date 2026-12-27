@@ -72,6 +72,6 @@ export default { auth: false }
     expect(await runCommand(['migration', '--custom', 'draft'], { cwd, env: {} })).toMatchObject({
       exitCode: 1, stderr: expect.stringContaining('the edited config loaded'),
     })
-    expect((await readdir(cwd)).sort()).toEqual(['node_modules', 'package.json', 'protobase.config.ts'])
+    expect((await readdir(cwd)).sort()).toEqual(['.protobase', 'node_modules', 'package.json', 'protobase.config.ts'])
   })
 })

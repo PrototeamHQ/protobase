@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { chmod, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { configFileOf, readConfigFile } from '../config/read-config'
@@ -50,8 +49,9 @@ export const replaceConfig = async (dir: string, file: string, before: string | 
   const temp = `${file}.${randomUUID()}.tmp`
   try {
     await writeFile(temp, text, { flag: 'wx', mode: 0o600 })
-    if (before !== undefined && existsSync(file)) await chmod(temp, (await stat(file)).mode & 0o777)
     await checkUnchanged(dir, file, before)
+    const mode = before === undefined ? 0o666 & ~process.umask() : (await stat(file)).mode & 0o777
+    await chmod(temp, mode)
     await rename(temp, file)
   } finally {
     await rm(temp, { force: true })

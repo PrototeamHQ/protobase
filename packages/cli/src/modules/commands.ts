@@ -24,9 +24,11 @@ const listModules = async (dir: string) => {
 
 export const runModuleCommand = async (action: ModuleAction, targets: string[], options: { json?: boolean; options?: string; export?: string }) => {
   const dir = process.cwd()
-  loadNearestEnvFile(dir)
   const send = (value: unknown, message: string) => process.stdout.write(`${options.json ? JSON.stringify(value) : message}\n`)
   const target = targets[0]!
+  const packageOptions = action === 'options' && !isLocalTarget(target)
+  // Registry lookups use the caller's environment. Local constructors may need the app's .env.
+  if (!packageOptions) loadNearestEnvFile(dir)
   if (action === 'list') {
     const result = await listModules(dir)
     const lines = result.map(({ module, version, places, enabled, installed }) =>
@@ -35,7 +37,7 @@ export const runModuleCommand = async (action: ModuleAction, targets: string[], 
     return
   }
   if (action === 'options') {
-    const result = isLocalTarget(target) ? [await localManifest(dir, target)] : (await catalog(dir, target, true)).entries
+    const result = packageOptions ? (await catalog(dir, target, true)).entries : [await localManifest(dir, target)]
     send(result, JSON.stringify(result, null, 2))
     return
   }

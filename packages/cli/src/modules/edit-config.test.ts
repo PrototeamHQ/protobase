@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -59,7 +59,9 @@ it('adds a local module from a dot directory to a new config', async () => {
   const dir = await project()
   await writeModule(dir, '.modules/feature')
   await expect(addModules(dir, ['./.modules/feature'])).resolves.toMatchObject({ module: '@example/fixture-notes/notes' })
-  expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toContain('"./.modules/feature/module"')
+  const file = path.join(dir, 'protobase.config.ts')
+  expect(await readFile(file, 'utf8')).toContain('"./.modules/feature/module"')
+  if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o666 & ~process.umask())
 })
 
 const installModule = async (dir: string) => {
