@@ -31,7 +31,7 @@ export const issueDeviceToken = async (auth: AdminAuth, options: DeviceTokenOpti
   if (typeof connectionId !== 'string' || !connectionId || !matchesAudience(auth.deviceAudiences, audience)) throw new Error('A device needs a connection and an allowed app origin')
   const context = (await auth.$context) as unknown as AuthContext
   const { user, claims } = await revocationClaims({ store: storeSqlOf(context), adapter: context.adapter }, { id: sessionId, userId }, deviceTokenSeconds)
-  if (claims.act || user.emailVerified !== true || (await missingSetup(context, user, { mail: auth.mail, defaultPolicy: auth.signInPolicy })).length) {
+  if (claims.act || (kind === 'sign-in' && user.emailVerified !== true) || (await missingSetup(context, user, { mail: auth.mail, defaultPolicy: auth.signInPolicy })).length) {
     throw new Error('Finish signing in at the provider before connecting a device')
   }
   const sub = await grantSubject(JSON.stringify([userId, connectionId]))
@@ -44,6 +44,6 @@ export const issueDeviceToken = async (auth: AdminAuth, options: DeviceTokenOpti
     return signProviderToken(context, payload, 'JWT')
   }
   return signProviderToken(context, {
-    sub, sid, aud: audience, iat: claims.iat, exp: claims.exp, email: user.email.toLowerCase(), standing: 'device', scope: 'mcp',
+    sub, sid, aud: audience, iat: claims.iat, exp: claims.exp, standing: 'device', scope: 'mcp',
   }, 'at+jwt')
 }

@@ -2,6 +2,7 @@ import type { JWTPayload } from 'jose'
 import { messages } from '../locale/messages'
 import { headersLocale } from '../locale/request-locale'
 import { forbidden, unauthorized } from '../problem'
+import { clockToleranceSeconds } from './sign-in-token'
 import { openIdScopes } from './openid-provider/openid-provider-options'
 
 const text = messages('better-auth')
@@ -18,8 +19,8 @@ export const signedStanding = (payload: JWTPayload, typ: string | undefined, app
   if (typ !== undefined && typeof typ !== 'string') throw invalid()
   if (device) {
     if (standing !== 'device' || payload.iss !== device.issuer || aud !== device.clientId || typ?.toLowerCase() !== 'at+jwt') throw invalid()
-    if (typeof sid !== 'string' || !sid || typeof payload.email !== 'string' || !payload.email || client !== undefined || payload.scope !== 'mcp') throw invalid()
-    if (payload.exp <= payload.iat || payload.exp - payload.iat > deviceTokenSeconds || payload.iat > Date.now() / 1000) throw invalid()
+    if (typeof sid !== 'string' || !sid || client !== undefined || payload.scope !== 'mcp') throw invalid()
+    if (payload.exp <= payload.iat || payload.exp - payload.iat > deviceTokenSeconds || payload.iat > Date.now() / 1000 + clockToleranceSeconds) throw invalid()
     return standing
   }
   if (standing === 'grant') {

@@ -36,8 +36,8 @@ export type Session = {
   anonymous?: true
   /**
    * The outside app acting as the user, such as an MCP client: its OAuth client id and the scopes its token carries.
-   * `expiresAt`, in seconds since the epoch, is when its credential stops working, for one that is no JWT, such as a
-   * personal access token (`Infinity` for one that never expires); a JWT's own `exp` says it otherwise.
+   * `expiresAt`, in seconds since the epoch, is when its credential stops working, including clock tolerance for
+   * a device or `Infinity` for a personal access token that never expires. Defaults to the JWT's own `exp`.
    * A device signed in through a provider cannot collect approval for a write.
    */
   client?: { id: string; scopes: string[]; expiresAt?: number; device?: true }

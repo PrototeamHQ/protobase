@@ -10,7 +10,7 @@ import { readSignInPolicy } from './policy-store'
 import { resolveActiveRole } from './roles/active-role'
 import { setupRequired } from './sign-in-enforcement'
 import { effectiveSignInPolicy, needsTwoFactorSetup } from './sign-in-policy'
-import { signInTokenAlgorithms, type IdTokenVerification } from './sign-in-token'
+import { clockToleranceSeconds, signInTokenAlgorithms, type IdTokenVerification } from './sign-in-token'
 import { strongSignInAt } from './strong-sign-ins'
 import { bannedNow, heldWhere, revoked } from './token-standing'
 
@@ -21,13 +21,12 @@ export const deviceVerifier = (context: AuthContext, { issuer, provider, clientI
   const providers = context.socialProviders as { id: string; idToken?: IdTokenVerification | { verify: unknown } }[]
   const keys = providers.find(({ id }) => id === provider)?.idToken
   if (!keys || 'verify' in keys || keys.issuer !== issuer) throw unauthorized('The device issuer is unavailable')
-  return jwtSessions({ keys: keys.jwks, issuer, audience: clientId, algorithms: signInTokenAlgorithms(keys.algorithms) })
+  return jwtSessions({ keys: keys.jwks, issuer, audience: clientId, clockTolerance: clockToleranceSeconds, algorithms: signInTokenAlgorithms(keys.algorithms) })
 }
 
 type DeviceUser = {
   id: string
   email: string
-  emailVerified: boolean
   banned?: boolean | null
   banExpires?: Date | null
   role?: string | null
@@ -42,7 +41,7 @@ export const deviceStanding = async (context: AuthContext, auth: AdminAuth, prov
   const matched = await liveDeviceSession(context, identity, organizations)
   if (!matched || await isEndedSid(context, provider, identity.sid)) throw unauthorized('Sign the device in again at the provider')
   const user = await context.adapter.findOne<DeviceUser>({ model: 'user', where: [{ field: 'id', value: matched.userId }] })
-  if (!user || bannedNow(user, new Date()) || !user.emailVerified || user.email.toLowerCase() !== payload.email) throw revoked()
+  if (!user || bannedNow(user, new Date())) throw revoked()
 
   const policy = effectiveSignInPolicy((await readSignInPolicy(context.adapter, auth.signInPolicy)).policy, auth)
   if (policy.platformSignIn === 'forbidden') throw revoked()
@@ -57,7 +56,7 @@ export const deviceStanding = async (context: AuthContext, auth: AdminAuth, prov
   if (!role) throw revoked()
   const session: Session = {
     user: { id: user.id, email: user.email, roles: [role] },
-    client: { id: `device:${matched.accountId}`, scopes: ['mcp'], device: true },
+    client: { id: `device:${matched.accountId}`, scopes: ['mcp'], device: true, expiresAt: payload.exp! + clockToleranceSeconds },
     tenant: organizations ? organizationId : typeof tenant === 'function' ? await tenant() : tenant,
   }
   if (organizationId) session.organization = { id: organizationId, role: held.organizationRole }

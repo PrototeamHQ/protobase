@@ -148,7 +148,7 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
       if (auth && scope === 'mcp' && (!resource || resource !== auth.mcp?.resource)) throw unauthorized('Unknown MCP resource')
       const opaque = personal && personalAccessTokenOf(request, personal.prefix)
       if (personal && opaque) return { ...await personal.sessionOf(opaque), token: opaque }
-      const device = devices.size ? devices.get(claimedIssuer(request) ?? '') : undefined
+      const device = devices.size && (scope === 'api' || resource === auth?.mcp?.resource) ? devices.get(claimedIssuer(request) ?? '') : undefined
       const verifySignature = device ? deviceVerifier(await context(), device) : signed
       const { payload, session, scopes, typ, token } = await verifySignature(request)
       const owner = signedStanding(payload, typ, app, device)
