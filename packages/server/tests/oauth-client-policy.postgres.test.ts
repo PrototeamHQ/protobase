@@ -359,7 +359,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
   })
 
   it('queues logout once per origin recorded for the connection being replaced or ended', async () => {
-    const app = await serve({ openIdProvider: identity.openIdProvider })
+    const app = await serve({ openIdProvider: { audiences: ['https://*.example.app'] } })
     await app.pool.query(modulesSql({ jobs: logoutJobsInput(storeNames(app.auth)) }))
     const { cookie, clientId, tokens } = await app.grant()
     const context = await app.auth.$context
