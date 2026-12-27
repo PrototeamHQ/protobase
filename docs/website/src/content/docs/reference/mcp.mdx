@@ -63,7 +63,9 @@ For `setup`, send the person to the returned app URL and start again. For `secon
 
 After `signed-in`, use `issueDeviceToken(auth, connection, 'access')` for a bearer token with only the `mcp` scope, valid for up to three minutes. The app follows the linked device through address changes and checks its local session, policy, ban, role and organization on each request. Successful calls refresh the session at the app's normal interval. When the session or its second-step confirmation expires, reconnect through the provider.
 
-Signing out at the provider stops new tokens for that session. The app ends the matching sessions when it receives [back-channel logout](/reference/auth/#back-channel-logout). If delivery is delayed or missed, an existing token can still work until it expires, including 30 seconds of clock tolerance. Signing out under Account → Devices permanently refuses that connection. <gap>Writes that require approval cannot run through a device because the provider cannot collect approvals.</gap>
+Devices follow the app's [write settings](#writes), including [`rolesWithoutApproval`](#writes-without-approval). When approval is required, the client can answer with a fresh access token on any instance of the app. The answer counts once for the exact call, for the same person and organization, while that device's sign-in at the app lasts.
+
+Signing out at the provider stops new tokens for that session. The app ends the matching sessions when it receives [back-channel logout](/reference/auth/#back-channel-logout). If delivery is delayed or missed, an existing token can still work until it expires, including 30 seconds of clock tolerance. Signing out under Account → Devices permanently refuses that connection.
 
 ## The app's icon
 

@@ -35,12 +35,12 @@ export type Session = {
   memberships?: () => Promise<Membership[]>
   anonymous?: true
   /**
-   * The outside app acting as the user, such as an MCP client: its OAuth client id and the scopes its token carries.
+   * The outside app acting as the user, such as an MCP client, with its id and the scopes its token carries.
    * `expiresAt`, in seconds since the epoch, is when its credential stops working, including clock tolerance for
    * a device or `Infinity` for a personal access token that never expires. Defaults to the JWT's own `exp`.
-   * A device signed in through a provider cannot collect approval for a write.
+   * For a provider device, `id` identifies the linked device account and `deviceSession` its current sign-in at the app.
    */
-  client?: { id: string; scopes: string[]; expiresAt?: number; device?: true }
+  client?: { id: string; scopes: string[]; expiresAt?: number; device?: true; deviceSession?: string }
   /**
    * The user's own sign-in this request comes with: its session id, when it has one, and whether staff started it as
    * the user. An authenticator sets it only when it knows; without it, what only the user may do, such as registering

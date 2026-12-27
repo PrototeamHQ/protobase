@@ -56,7 +56,7 @@ export const deviceStanding = async (context: AuthContext, auth: AdminAuth, prov
   if (!role) throw revoked()
   const session: Session = {
     user: { id: user.id, email: user.email, roles: [role] },
-    client: { id: `device:${matched.accountId}`, scopes: ['mcp'], device: true, expiresAt: payload.exp! + clockToleranceSeconds },
+    client: { id: `device:${matched.accountId}`, scopes: ['mcp'], device: true, deviceSession: matched.id, expiresAt: payload.exp! + clockToleranceSeconds },
     tenant: organizations ? organizationId : typeof tenant === 'function' ? await tenant() : tenant,
   }
   if (organizationId) session.organization = { id: organizationId, role: held.organizationRole }
