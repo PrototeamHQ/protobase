@@ -468,7 +468,7 @@ bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15
 
 `migrate` loads the bundle's config for the names of the framework's steps, which imports the resources' modules and `auth/hooks.ts`, and needs `DATABASE_URL`, whatever those modules need as they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant; `create-admin` loads the app with its settings and refuses an auth schema that is behind; without `--generate-password` or `--password-stdin` it asks for the password at a hidden prompt. Given the folder, the runtime serves the bundle's own copy of the app. See [`token`](#token) for issuing a bearer token from the bundle and [Deploy](/guides/deploy/#a-self-hosted-image) for running these commands in a self-hosted image.
 
-With SQL migrations, `migrate` validates the config before applying SQL or rotating live access. A config error aborts the deploy, so the existing tokens continue under the previous rules until they expire or a successful migration rotates access. Without SQL migrations, `migrate` rotates live access from the manifest when `DATABASE_URL` is set, then checks the config. An invalid config still fails the command after the rotation.
+`migrate` validates the config before applying SQL or rotating live access, even when the bundle has no SQL migrations. A config error aborts the deploy, so the running app continues under its existing rules and its tokens stay valid until they expire or a successful migration rotates access.
 
 ### Release steps
 

@@ -3,7 +3,6 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { accessRevocation } from '@protobase/server'
 import postgres from 'postgres'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { manifestFile } from '../../src/bundle/manifest'
@@ -184,7 +183,7 @@ describe.skipIf(!reachable)('protobase-serve migrate', () => {
     expect(row).toEqual({ id: expect.not.stringMatching(/^a1$/), config: 'ab'.repeat(32) })
   })
 
-  it.each([false, true])('reports invalid settings and handles live access when SQL migrations are present: %s', async (hasMigrations) => {
+  it.each([false, true])('rejects invalid settings before database changes (has SQL migrations: %s)', async (hasMigrations) => {
     const databaseUrl = await createDatabase()
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
     const access = 'ab'.repeat(32)
@@ -201,13 +200,12 @@ describe.skipIf(!reachable)('protobase-serve migrate', () => {
       const result = await migrate(bundle, { DATABASE_URL: databaseUrl })
 
       expect(result.status).toBe(78)
+      expect(result.stdout).toBe('')
       expect(result.stderr).toBe('error: Invalid config settings:\n  protobase.config.ts · jobz: Unknown option. Did you mean "jobs"?\n')
       expect(await tables(databaseUrl)).toEqual([])
       expect(await sql`select to_regclass('migrations.history') as history`).toEqual([{ history: null }])
-      expect(await sql`select id, config from relay.live_access`).toEqual(hasMigrations
-        ? [{ id: 'a1', config: 'before' }]
-        : [{ id: expect.not.stringMatching(/^a1$/), config: access }])
-      expect(await sql`select sid from changes.revocations`).toEqual(hasMigrations ? [] : [{ sid: accessRevocation('a1') }])
+      expect(await sql`select id, config from relay.live_access`).toEqual([{ id: 'a1', config: 'before' }])
+      expect(await sql`select sid from changes.revocations`).toEqual([])
     } finally {
       await sql.end()
     }

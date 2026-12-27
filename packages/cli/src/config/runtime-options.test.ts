@@ -39,6 +39,15 @@ describe('runtime config settings', () => {
     ])
   })
 
+  it('accepts scheduler time zones for the app and its jobs', () => {
+    const config = { timezone: 'UTC+1', jobs: { scheduled: { timezone: 'local', schedule: '0 7 * * *' } } }
+    expect(runtimeOptions(config, {})).toEqual({ value: config, issues: [] })
+    config.jobs.scheduled.timezone = 'Somewhere/Else'
+    expect(runtimeOptions(config, {}).issues).toEqual([
+      { path: 'jobs.scheduled.timezone', message: 'Choose a time zone such as "UTC" or "Europe/Amsterdam".' },
+    ])
+  })
+
   it('checks the kind of code values and does not enumerate their properties', () => {
     const plugin = { get privateSetting(): never { throw new Error('plugin internals were read') } }
     const config = {

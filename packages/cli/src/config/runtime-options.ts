@@ -1,4 +1,5 @@
 import { expectedOption, optionType, optionValues, unknownOption } from '@protobase/config/internal'
+import { isSchedule } from '@protobase/server'
 import { envValue } from './env-values'
 import { suggestOption } from './option-suggestion'
 import schema from './runtime-schema.json' with { type: 'json' }
@@ -53,15 +54,6 @@ const expected = (rules: RuntimeSchema[]) => {
 
 const childPath = (path: string, key: string) => /^[\w$-]+$/.test(key) ? (path ? `${path}.${key}` : key) : `${path}[${JSON.stringify(key)}]`
 
-const validTimeZone = (timeZone: string) => {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone })
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** Check the evaluated settings and read environment references without traversing code objects. */
 export const runtimeOptions = (input: unknown, env: Record<string, string | undefined>) => {
   const issues: ConfigIssue[] = []
@@ -87,7 +79,7 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
       report(expected([rule]) + exampleOf(rule))
       return value
     }
-    if (rule.format === 'time-zone' && typeof value === 'string' && !validTimeZone(value)) {
+    if (rule.format === 'time-zone' && typeof value === 'string' && !isSchedule('* * * * *', value)) {
       report('Choose a time zone such as "UTC" or "Europe/Amsterdam".')
     }
     // Unknown data in third-party options can still contain environment references.
