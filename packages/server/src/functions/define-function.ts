@@ -2,6 +2,7 @@ import type { FunctionDocuments } from '../documents/function-documents'
 import type { ScopedDb } from '@protobase/query'
 import type { Capability } from '@protobase/schema'
 import type { Caller } from '../api-keys/resolve-caller'
+import type { FunctionProvider } from '../better-auth/openid-provider/device-access'
 import type { CallsAccess } from '../calls/calls-access'
 import type { DecryptField } from '../encryption/decrypt-field-types'
 import type { ChannelSender } from '../channels/channel-sender'
@@ -76,6 +77,8 @@ export type FunctionContext = PublicFunctionContext & FunctionCaller & {
    * app acting for them, is refused with a 403 problem. Not on a public function's context.
    */
   personalMail: PersonalMail
+  /** Device sign-in for the caller's own browser or one of their MCP connections, with auth.openIdProvider. */
+  openIdProvider: FunctionProvider
 }
 
 /** What a function gets at `/api/sb/functions/v1/<name>`, where supabase-js calls it: the caller its keys and token make. */

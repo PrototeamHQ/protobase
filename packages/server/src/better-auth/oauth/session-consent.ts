@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto'
 import type { DBAdapter } from 'better-auth'
 import { sql } from 'kysely'
+import { uuid } from 'zod'
 import type { AuthContext } from '../organizations/store'
 import { storeSqlOf } from '../store/store-sql'
 import { grantReference, readGrantReference } from '../mcp/grant-reference'
 import { isStaffSession } from '../staff-checks'
 import { isConnectionToken } from '../session-credentials'
+import { mcpScope } from '../mcp/mcp-plugins'
+import { allowsGrant, type Client, type ClientPolicies } from './client-policy'
+import { clientBinding } from './client-store'
 import { sessionJoin } from './connection-session'
 
 type Adapter = Pick<DBAdapter, 'findOne'>
@@ -65,10 +69,37 @@ export const liveConnection = async (context: Pick<AuthContext, 'options'>, conn
     where c.${c.client_id} = ${clientId} and c.${c.user_id} = ${userId}
       and ${by === 'id' ? sql`c.id` : sql`c.${c.reference_id}`} = ${value}
       and s.id = ${sessionId} and s.${s.expires_at} > ${new Date()} and s.${s.impersonated_by} is null`.execute(store.db)
+  return boundConsent(consent, connection)
+}
+
+const boundConsent = (consent: Consent | undefined, connection: Permission) => {
   if (!consent?.referenceId || consent.resources?.length !== 1 || consent.resources[0] !== connection.resource) return
   if (!connection.scopes.every((scope) => consent.scopes.includes(scope))) return
   const grant = grantReference(readGrantReference(consent.referenceId))
   const revision = new URLSearchParams(consent.referenceId).get('connection')
   if (!revision || consent.referenceId !== sessionConsent({ ...connection, scopes: consent.scopes }, grant, revision)) return
   return consent.id
+}
+
+/** Resolve a consent in the other direction for device sign-in, with the same binding as a grant. */
+export const deviceConnection = async (context: AuthContext, policies: ClientPolicies, userId: string, consentId: string) => {
+  if (context.options.advanced?.database?.generateId === 'uuid' && !uuid().safeParse(consentId).success) return
+  const store = storeSqlOf(context)
+  const consents = store.table('oauth_consent')
+  const sessions = store.table('session')
+  const c = consents.columns
+  const s = sessions.columns
+  const { rows: [consent] } = await sql<Consent & { clientId: string; sessionId: string }>`
+    select c.id, c.${c.client_id} as "clientId", c.${c.reference_id} as "referenceId", c.${c.scopes} as scopes,
+      c.${c.resources} as resources, s.id as "sessionId"
+    from ${consents} c join ${sessions} s on ${sessionJoin(store)}
+    where c.id = ${consentId} and c.${c.user_id} = ${userId}
+      and s.${s.expires_at} > ${new Date()} and s.${s.impersonated_by} is null`.execute(store.db)
+  if (!consent || consent.id !== consentId || !consent.resources || !consent.scopes.includes(mcpScope)) return
+  const { clientId, sessionId, scopes, resources } = consent
+  const client = await context.adapter.findOne<Client>({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }] })
+  const policy = client && policies.resolve(client)
+  if (!policy || !allowsGrant(policy, 'authorization_code', scopes, resources)) return
+  const permission = { userId, clientId, resource: resources[0]!, scopes, binding: clientBinding(client, true), choices: Boolean(policies.connectPageSection) }
+  if (boundConsent(consent, permission)) return { sessionId, clientId }
 }

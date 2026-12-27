@@ -1,5 +1,6 @@
 import type { AssistantPart, ResourceModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
+import type { ToolProvider } from '../better-auth/openid-provider/device-access'
 import type { ToolActions } from './actions/tool-actions'
 import type { ToolComments } from '../comments/tool-comment-types'
 import type { Session } from '../types'
@@ -28,6 +29,8 @@ export type ToolContext = {
   comments?: ToolComments
   /** The caller's named actions and what runs them, which the MCP endpoint gives its tools; absent elsewhere. */
   actions?: ToolActions
+  /** Device sign-in as the calling MCP connection. Absent outside the app's MCP endpoint. */
+  openIdProvider?: ToolProvider
 }
 
 /** MCP's tool hints, which an MCP client may show or act on; the dock ignores them. */
