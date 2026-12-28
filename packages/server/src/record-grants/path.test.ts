@@ -42,6 +42,13 @@ describe('record right selectors', () => {
     expect(namedKey(registry.find('stock')!, ['*', '1'])).toEqual(['*', '1'])
   })
 
+  it('refuses a parent relation with a column the resource has no field for', () => {
+    const rows = resource('rows').table('rows').fields({ id: f.integer(), stock_key: f.relation('stock').columns(['store', 'stock_item']), store: f.text() })
+      .primaryKey((r) => r.id).recordGrants({ parent: (r) => r.stock_key, actions: ['read'] })
+    const built = buildRegistry([stock, rows])
+    expect(() => grantPath(built.find('rows')!, built.find)).toThrow('rows.recordGrants needs a field for every column of its parent relation "stock_key": add stock_item')
+  })
+
   it('rejects misplaced, missing, wrongly typed and undeclared selectors', () => {
     for (const right of [
       [], ['apps', 1, 'action:read'], ['branches', 'a', 'action:deploy'], ['apps', '1', 'branches', 'a', 'action:read'],

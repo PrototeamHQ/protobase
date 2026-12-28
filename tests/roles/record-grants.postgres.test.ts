@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, defineFunction } from '@protobase/server'
+import { badRequest, captureSchemaSql, createAdmin, defineFunction } from '@protobase/server'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { buildAuth } from '../../packages/server/src/better-auth/create-auth'
 import { storeNames } from '../../packages/server/src/better-auth/store/store-names'
@@ -99,6 +99,23 @@ const prepare = async (options: {
         await sql`update branches set runs = runs + 1 where id = ${body.id}`.execute(db)
         if (options.socket) return acceptWebSocket({})
         return Response.json({ deployed: body.id })
+      }),
+      rename: defineFunction({ capability: deploy, target: 'id', body: z.object({ id: z.number().int(), fail: z.boolean().optional() }) }, async (_req, { body, db, records, caller }) => {
+        const timeout = () => sql`select current_setting('statement_timeout') as at`.execute(db).then(({ rows }) => rows)
+        const before = await timeout()
+        // Sent at once, so each waits for the one before. The refusal leaves the transaction usable.
+        const [updated, refused, seen] = await Promise.allSettled([
+          records.update('branches', body.id, { name: 'Renamed' }), records.update('branches', 11, { name: 'Refused' }),
+          (await caller()).records.list('branches'),
+        ])
+        expect(updated).toMatchObject({ status: 'fulfilled', value: { record: { name: 'Renamed' } } })
+        expect(refused).toMatchObject({ status: 'rejected', reason: { status: 404 } })
+        expect(seen).toMatchObject({ status: 'fulfilled', value: { items: [{ id: body.id, name: 'Renamed' }] } })
+        expect(await records.get('branches', body.id)).toMatchObject({ record: { name: 'Renamed' } })
+        expect(await timeout()).toEqual(before)
+        expect((await sql`select from branches where name = 'Renamed'`.execute(database.db)).rows).toEqual([])
+        if (body.fail) throw badRequest('stopped', 'Stopped after writing')
+        return Response.json({ renamed: body.id })
       }),
     },
     options: { roles, statementTimeoutMs, rowPermissions: options.rowPermissions, mcp: { writes: { rolesWithoutApproval: ['viewer'] } } },
@@ -316,6 +333,18 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await request('anna', 'v1/branches/10')).status).toBe(200)
   })
 
+  it('writes through records in the transaction that holds the target, and rolls back with the handler', async () => {
+    const { database, request, grant } = await prepare()
+    for (const action of ['read', 'update', 'deploy']) await grant(right(10, action))
+    const names = async () => (await sql`select name from branches where id in (10, 11) order by id`.execute(database.db)).rows
+    const failed = await request('anna', 'functions/rename', { id: 10, fail: true })
+    expect(await failed.json()).toMatchObject({ type: 'urn:protobase:problem:stopped' })
+    expect(await names()).toEqual([{ name: 'Development' }, { name: 'Production' }])
+    const renamed = await request('anna', 'functions/rename', { id: 10 })
+    expect(await renamed.json()).toEqual({ renamed: 10 })
+    expect(await names()).toEqual([{ name: 'Renamed' }, { name: 'Production' }])
+  })
+
   it.each(['same table', 'rename', 'existing copy', 'new copy'])('keeps cleanup during a migration rekey when retiring a parent declaration (%s)', async (move) => {
     const { database, input, auth, grant } = await prepare()
     const before = neededModules({ models: [apps.recordGrants({ actions: ['read'] }), branches, stock, labels].map((r) => r.toModel()),
@@ -337,8 +366,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
       update ${table} set id = 5 where id = 4;
       insert into ${table} (id, org) values (4, 'default');
       ${migration.objects}`)
-    // A table first created in the gap has no cleanup history. Only selectors with a wildcard here can survive.
-    const kept = move === 'new copy' ? [] : [{ right: right('*', 'read') }]
+    // Another table has no cleanup history. Only selectors with a wildcard here can survive.
+    const kept = move.endsWith('copy') ? [] : [{ right: right('*', 'read') }]
     expect((await sql`select "right" from record_access.grants`.execute(database.db)).rows).toEqual(kept)
     expect((await sql`select "right" from record_access.audit where operation = 'DELETE'`.execute(database.db)).rows).toContainEqual({ right: named })
   })
@@ -364,8 +393,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     const models = [apps, branches, stock, numbered].map((r) => r.toModel())
     const next = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
     const migration = moduleDifference(grantModule, next, latestModel(grantModule, input))
-    // App migrations run between the framework's table and object statements.
-    await database.exec(`${migration.tables}
+    // App migrations run before the framework's object statements.
+    expect(migration.tables).toBeUndefined()
+    await database.exec(`
       alter table labels alter column code type integer using code::integer;
       ${migration.objects}`)
     expect(await grantModule.read(database.db, next)).toEqual(migration.model)
@@ -402,13 +432,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     const moved = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
     const migration = moduleDifference(grantModule, moved, latestModel(grantModule, input))
     expect(migration.breaks).toEqual(['it drops its cleanup of branches on the table it had, which the code before still runs with'])
+    await grant(right('*', 'read'))
     await database.exec(`create table new_branches (like branches including all);
       insert into new_branches select * from branches;
-      ${migration.sql}
-      delete from branches where id = 10;
-      truncate branches;`)
-    const rights = async () => (await sql`select "right" from record_access.grants`.execute(database.db)).rows
-    expect(await rights()).toEqual([{ right: right(10, 'read') }])
+      ${migration.sql}`)
+    const rights = async () => (await sql<{ right: unknown }>`select "right" from record_access.grants`.execute(database.db)).rows.map((row) => row.right)
+    // The rows of another table can be other records under the same keys.
+    expect(await rights()).toEqual([right('*', 'read')])
+    await database.exec("delete from record_access.grants")
+    await database.exec(`insert into record_access.grants values ('b', '${JSON.stringify(right(10, 'read'))}', false);
+      delete from branches where id = 10; truncate branches;`)
+    expect(await rights()).toEqual([right(10, 'read')])
     await database.exec('delete from new_branches where id = 10')
     expect(await rights()).toEqual([])
   })
@@ -467,6 +501,39 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await sql`select * from record_access.grants`.execute(database.db)).rows).toEqual([])
   })
 
+  it('revokes named grants when the key moves to another column of the same type', async () => {
+    const { database, grant, input, auth } = await prepare()
+    await database.exec('alter table stock add alias text; update stock set alias = store; create unique index on stock (alias, item)')
+    await grant(['stock', ['A', '9007199254740993'], 'action:read'])
+    await grant(['stock', '*', 'action:read'])
+    const aliased = resource('stock').table('stock').fields({ alias: f.text(), item: f.bigint(), quantity: f.integer() })
+      .primaryKey((r) => [r.alias, r.item]).recordGrants({ actions: ['read'] })
+    const next = neededModules({ models: [apps, branches, aliased, labels].map((r) => r.toModel()), signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    await database.exec(moduleDifference(grantModule, next, latestModel(grantModule, input)).sql!)
+    expect((await sql`select "right" from record_access.grants`.execute(database.db)).rows).toEqual([{ right: ['stock', '*', 'action:read'] }])
+  })
+
+  it('lets a migration change or rename key columns and cleans up in a session that ran the trigger before', async () => {
+    const { database, grant } = await prepare()
+    await database.exec("insert into labels values ('one'),('two'),('three')")
+    for (const key of ['one', 'two', 'three']) await grant(['labels', key, 'action:read'])
+    const named = async (db = database.db) => (await sql<{ key: string }>`select "right" ->> 1 as key from record_access.grants order by 1`.execute(db)).rows.map(({ key }) => key)
+    // One connection, which plans the trigger function on the first update.
+    await database.db.connection().execute(async (db) => {
+      await sql`update labels set code = code`.execute(db)
+      await sql`alter table labels alter column code type varchar(100)`.execute(db)
+      await sql`update labels set code = code`.execute(db)
+      expect(await named(db)).toEqual(['one', 'three', 'two'])
+      await sql`update labels set code = 'other' where code = 'one'`.execute(db)
+      await sql`delete from labels where code = 'two'`.execute(db)
+      expect(await named(db)).toEqual(['three'])
+      // Under another name the trigger cannot tell which record changed, so no named grant is safe.
+      await sql`alter table labels rename column code to label`.execute(db)
+      await sql`update labels set label = label`.execute(db)
+      expect(await named(db)).toEqual([])
+    })
+  })
+
   it('requires an independent update rule to move a branch, even if a grant covers both parents', async () => {
     const { request, grant, run } = await prepare()
     await grant(['apps', '*', 'branches', 12, 'action:read'])
@@ -478,6 +545,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     await grant(['apps', '*', 'branches', 12, 'action:update'])
     expect((await move('anna')).status).toBe(403)
     expect((await request('anna', 'v1/branches/12', { parent_ref: 1 }, 'PATCH')).status).toBe(403)
+    // A parent that does not exist answers the same, so a refusal never tells which ones do.
+    expect((await request('anna', 'v1/branches/12', { app_id: 99 }, 'PATCH')).status).toBe(403)
     expect((await request('anna', 'v1:batchWrite', batch)).status).toBe(403)
     expect((await request('anna', 'v1/branches/12', { app_id: '2', name: 'Same parent' }, 'PATCH')).status).toBe(200)
     expect((await request('anna', 'v1/branches/12', { app_id: 2, name: 'Renamed' }, 'PATCH')).status).toBe(200)

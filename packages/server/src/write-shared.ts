@@ -48,38 +48,41 @@ export const changedWhileWriting = () =>
 
 export const denied = (entry: Entry, operation: string) => forbidden('access-denied', `You may not ${operation} this ${entry.name} record`)
 
-// Relation inputs can use the URL spelling of a key. Never round a bigint through a JS number.
-const sameKeyPart = (type: KeyType, before: unknown, after: unknown) => {
-  if (before === after) return true
-  if (type === 'text' || before == null || after == null) return false
-  if (type === 'uuid') return String(before).toLowerCase() === String(after).toLowerCase()
-  return fitsKeyType(String(before), type) && fitsKeyType(String(after), type) && BigInt(String(before)) === BigInt(String(after))
+// Whether an input can be another spelling of the stored key: a URL's, or a char(n) without its padding. Never round a
+// bigint through a JS number.
+const canBeSameKey = (type: KeyType, stored: unknown, input: unknown) => {
+  if (stored === input) return true
+  if (stored == null || input == null) return false
+  if (type === 'text') return String(stored).replace(/ +$/, '') === String(input).replace(/ +$/, '')
+  if (type === 'uuid') return String(stored).toLowerCase() === String(input).toLowerCase()
+  return fitsKeyType(String(stored), type) && fitsKeyType(String(input), type) && BigInt(String(stored)) === BigInt(String(input))
 }
 
 export type GrantMove = (row: Row) => CheckedFilter | undefined
 
-// A grant can cover both parents. Check independent permission against the locked row before it changes,
-// even when only a database trigger will move it. A filtered permission must also hold after the move.
+// A grant can cover both parents. Check independent permission against the locked row before it changes. An input that
+// names another parent is refused before the write, so the answer never tells whether that parent exists. The row as
+// stored decides the rest, such as a move by a trigger. A filtered permission must also hold after the move.
 export const grantMove = async (trx: Db, access: RequestAccess, before: Row, input?: Row): Promise<GrantMove | undefined> => {
   const parent = access.full.recordGrants?.parent
   if (!parent) return
-  const relation = access.full.fields[parent]!.relation!
-  const types = access.deps.registry.find(relation.resource)!.keyTypes
-  const moves = (row: Row) => Object.keys(row).some((name) => {
-    const index = relation.columns.indexOf(access.full.fields[name]!.column)
-    return index >= 0 && !sameKeyPart(types[index]!, before[name], row[name])
+  const { columns, resource } = access.full.fields[parent]!.relation!
+  const types = access.deps.registry.find(resource)!.keyTypes
+  const moves = (row: Row, same: (type: KeyType, stored: unknown, value: unknown) => boolean) => Object.keys(row).some((name) => {
+    const index = columns.indexOf(access.full.fields[name]!.column)
+    return index >= 0 && !same(types[index]!, before[name], row[name])
   })
   const rule = await recordDecision(access, 'update', before, input, true)
   if (rule === true) return
   const allowed = rule && await fetchRecord(trx, access.entry, keyOf(access, before), tenantScope(access.entry, access.session)?.tenantValue,
     { filter: rule, fields: [firstKeyField(access)], deleted: input ? 'hide' : 'only' })
-  const check = (row: Row) => {
-    if (!moves(row)) return
-    if (!rule || !allowed) throw denied(access.entry, 'update')
-    return rule
+  const permitted = rule && allowed ? rule : undefined
+  if (input && !permitted && moves(input, canBeSameKey)) throw denied(access.entry, 'update')
+  return (row) => {
+    if (!moves(row, (_, stored, value) => stored === value)) return
+    if (!permitted) throw denied(access.entry, 'update')
+    return permitted
   }
-  if (input) check(input)
-  return check
 }
 
 // A record-level rule decides with the stored record (and the input); a filter it returns is checked in the database.

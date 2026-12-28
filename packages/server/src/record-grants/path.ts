@@ -17,6 +17,10 @@ export const ancestry = (leaf: ResourceModel, find: (name: string) => ResourceMo
     if (!parent || field.relation!.columns.length !== parent.primaryKey.length) {
       throw new Error(`${child.name}.recordGrants needs an indexed relation to a known parent at "${name}"`)
     }
+    const unmodeled = field.relation!.columns.filter((column) => !Object.values(child.fields).some((other) => !other.lookup && other.column === column))
+    if (unmodeled.length) {
+      throw new Error(`${child.name}.recordGrants needs a field for every column of its parent relation "${name}": add ${unmodeled.join(', ')}`)
+    }
     if (path.includes(parent)) throw new Error(`Circular recordGrants parent at "${child.name}"`)
     path.unshift(parent)
   }
