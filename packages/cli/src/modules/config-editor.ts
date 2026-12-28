@@ -45,7 +45,7 @@ export const configEditor = (file: string, text: string) => {
     const clean = () => {
       if (binding.findReferencesAsNodes().some((ref) => ref.getFirstAncestorByKind(SyntaxKind.ImportDeclaration) !== spec)) return
       if (part && (spec.getNamedImports().length > 1 || spec.getDefaultImport())) part.remove()
-      else if (!part && spec.getNamedImports().length > 0) spec.removeDefaultImport()
+      else if (!part && (spec.getNamedImports().length > 0 || spec.getNamespaceImport())) spec.removeDefaultImport()
       else spec.remove()
     }
     return clean

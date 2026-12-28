@@ -48,10 +48,9 @@ export const withConfigEdit = <T>(dir: string, file: string, before: string | un
 export const replaceConfig = async (dir: string, file: string, before: string | undefined, text: string) => {
   const temp = `${file}.${randomUUID()}.tmp`
   try {
-    await writeFile(temp, text, { flag: 'wx', mode: 0o600 })
+    await writeFile(temp, text, { flag: 'wx', ...(before !== undefined && { mode: 0o600 }) })
     await checkUnchanged(dir, file, before)
-    const mode = before === undefined ? 0o666 & ~process.umask() : (await stat(file)).mode & 0o777
-    await chmod(temp, mode)
+    if (before !== undefined) await chmod(temp, (await stat(file)).mode & 0o777)
     await rename(temp, file)
   } finally {
     await rm(temp, { force: true })

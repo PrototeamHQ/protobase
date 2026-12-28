@@ -12,9 +12,9 @@ const collect = (value: string, previous: string[]) => [...previous, value]
 // The folder options every `migration` command takes, and the config's auth store they compare.
 type FolderOptions = { dir: string; extend: string[] }
 
-const loadAuthTarget = async (opts: FolderOptions, { fresh = false } = {}) => {
+const loadAuthTarget = async (opts: FolderOptions, { fresh = false, readOnly = false } = {}) => {
   const [{ loadMigrationConfig }, { authTarget }, { resolveExtensions }] = await Promise.all([import('./load-project'), import('./snapshot/auth-target'), import('../project/extensions')])
-  const config = await loadMigrationConfig(process.cwd(), resolveExtensions(opts.extend), { fresh })
+  const config = await loadMigrationConfig(process.cwd(), resolveExtensions(opts.extend), { fresh, readOnly })
   return { config, auth: await authTarget(config) }
 }
 
@@ -54,9 +54,9 @@ export const registerMigration = (program: Command) => {
     if (opts.recordConfig && !opts.custom) throw new Error('--record-config goes with --custom <name>')
     if (opts.forgetModule.length && !opts.custom) throw new Error('--forget-module goes with --custom <name>')
     if (opts.after && !opts.custom) throw new Error('--after goes with --custom <name>')
-    const { withProjectConfigLock } = await import('../project/config-lock')
-    await withProjectConfigLock(process.cwd(), async () => {
-      const { config, auth } = await loadAuthTarget(opts, { fresh: true })
+    const sqlOnly = Boolean(opts.custom && !opts.recordConfig && opts.forgetModule.length === 0)
+    const generate = async () => {
+      const { config, auth } = await loadAuthTarget(opts, { fresh: true, readOnly: sqlOnly })
       const dir = path.resolve(opts.dir)
       if (opts.custom) {
         const [{ writeCustomMigration }, { readSnapshot }, { moduleKey }, { moduleHistory, unfinishedForget }] = await Promise.all([
@@ -110,7 +110,12 @@ export const registerMigration = (program: Command) => {
       } finally {
         await project?.close()
       }
-    })
+    }
+    if (sqlOnly) await generate()
+    else {
+      const { withProjectConfigLock } = await import('../project/config-lock')
+      await withProjectConfigLock(process.cwd(), generate)
+    }
     // The auth store keeps a connection pool open.
     if (!opts.custom) process.exit(0)
   })

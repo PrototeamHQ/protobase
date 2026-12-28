@@ -27,6 +27,18 @@ export default defineConfig({ modules: [records()] })
   expect(editor.source.getFullText()).toContain("import records from '@example/tools'")
 })
 
+it('preserves a namespace import when removing an unused default binding', () => {
+  const editor = configEditor('/project/protobase.config.ts', `import records, * as tools from '@example/tools'
+export default defineConfig({ url: tools.url, modules: [records()] })
+`)
+  const cleanup = editor.forgetImport(editor.array!.getElements()[0]!.asKindOrThrow(SyntaxKind.CallExpression))
+  editor.array!.removeElement(0)
+  cleanup?.()
+  expect(editor.source.getFullText()).toBe(`import * as tools from '@example/tools'
+export default defineConfig({ url: tools.url, modules: [] })
+`)
+})
+
 it('drops an import when all its uses were in the removed call', () => {
   const editor = configEditor('/project/protobase.config.ts', `import records from '@example/tools'
 export default defineConfig({ modules: [records(records.defaults)] })

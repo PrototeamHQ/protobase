@@ -47,7 +47,7 @@ Install module packages with your package manager before running `add`. If a sel
 
 `eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name.
 
-Module config edits and `protobase migration` share a lock in the checkout's ignored `.protobase/` folder.
+Module config edits and migration generation share a lock in the checkout's ignored `.protobase/` folder. A plain `migration --custom` that writes only SQL can use a writable `--dir` from a read-only checkout.
 
 ## Customize a local copy
 
