@@ -41,7 +41,7 @@ const fakeRecords = (rows: Record<string, Record<string, unknown>>) => ({
 
 const contextWith = (records: FunctionRecords): FunctionContext => {
   const caller = { session: { user: { id: 'mo', roles: ['mechanic'] } }, records, documents: { render: vi.fn() } }
-  return { name: 'test', db: scopedDb(db, { tables: [] }, undefined), channels: { broadcast: async () => {} }, ...caller, caller: async () => caller, decryptField: vi.fn(), personalMail: { send: vi.fn(), sender: vi.fn(), senders: vi.fn(), refresh: vi.fn() }, acceptWebSocket: () => new Response(), calls: { join: vi.fn(), remove: vi.fn(), of: vi.fn() }, live: { refresh: vi.fn() } }
+  return { name: 'test', db: scopedDb(db, { tables: [] }, undefined), channels: { broadcast: async () => {} }, ...caller, caller: async () => caller, decryptField: vi.fn(), openIdProvider: { signInDevice: vi.fn(), sendDeviceCode: vi.fn(), verifyDeviceCode: vi.fn(), chooseDeviceRole: vi.fn(), issueDeviceToken: vi.fn() }, personalMail: { send: vi.fn(), sender: vi.fn(), senders: vi.fn(), refresh: vi.fn() }, acceptWebSocket: () => new Response(), calls: { join: vi.fn(), remove: vi.fn(), of: vi.fn() }, live: { refresh: vi.fn() } }
 }
 
 const call = async (fn: ApiFunction, path: string, init: RequestInit, context: FunctionContext) => {

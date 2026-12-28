@@ -1,7 +1,7 @@
 import type { AppModule } from '@protobase/config'
 import { moduleFolder } from '../modules/source'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findPackageDirSync, packageName, type PackageJson } from '../build/packages/package-dir'
@@ -9,7 +9,7 @@ import { hostModuleIds } from '../serve/host-module-ids'
 import { projectPackages } from '../version/project-packages'
 import { uiPackageDir } from './admin-app'
 import { localeFiles } from './convention-files'
-import { protobaseFolder } from './protobase-folder'
+import { ensureProtobaseFolder, protobaseFolder } from './protobase-folder'
 
 /** The tsconfig a project's own extends, relative to the project. */
 export const typesFile = path.join(protobaseFolder, 'tsconfig.json')
@@ -121,10 +121,7 @@ const writeChanged = async (file: string, content: string) => {
  * module on any write to a tsconfig.json, so another command rewriting it would rebuild a running dev server's API.
  */
 export const writeProjectTypes = async (projectDir: string, modules: readonly AppModule[] = []) => {
-  const folder = path.join(projectDir, protobaseFolder)
-  await mkdir(folder, { recursive: true })
-  const ignore = path.join(folder, '.gitignore')
-  if (!existsSync(ignore)) await writeFile(ignore, '*\n')
+  const folder = await ensureProtobaseFolder(projectDir)
   const roots = [...modules.map(moduleFolder), projectDir]
   const configs = roots.map((dir) => path.join(dir, 'config', 'index')).filter((file) => existsSync(`${file}.ts`)).map((file) => importPath(projectDir, file))
   const namespaces = new Map<string, string[]>()

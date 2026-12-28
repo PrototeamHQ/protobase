@@ -39,8 +39,8 @@ const cliModuleFiles = ['packages/cli/src/project/admin-app.ts', 'packages/cli/s
 const exampleDatabase = (example) => ({ from: [`tests/examples/${example}/**`], reads: [`tests/apps/${example}/db/migrations/**`, `tests/apps/${example}/seed/**`] })
 
 export const edges = [
-  // The config bundle's test loads @protobase/documents from disk, which it names only in the project it writes.
-  { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts'] },
+  // The config bundle's test loads the host modules under Bun and @protobase/documents from disk.
+  { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts', 'packages/cli/src/serve/host-modules.ts'] },
   // The test of when React PDF's renderer loads imports the package's entries in a Bun process of its own.
   { from: ['packages/documents/src/pdf/pdf-loading.test.ts'], starts: ['packages/documents/src/index.ts', 'packages/documents/src/server.ts', 'packages/documents/src/pdf.ts'] },
   // The CLI's tests start the CLI from source in the ERP, or in a project beside it.

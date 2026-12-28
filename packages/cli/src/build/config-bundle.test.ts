@@ -225,6 +225,28 @@ export const thingsView = view('things').names({ singular: 'Thing 😀', plural:
     expect((await bundledResources(outFile)).found).toEqual(['function', 'function'])
   })
 
+  it("builds MCP tools with the serve runtime's own MCP server SDK", async () => {
+    projectDir = await createProject({
+      'config/index.ts': things,
+      'mcp/tools.ts': "export { McpServer } from '@modelcontextprotocol/server'\nexport default []\n",
+    })
+    await writePackage(projectDir, { name: '@modelcontextprotocol/server', type: 'module' }, { 'index.js': 'export class McpServer {}' })
+    const outFile = path.join(projectDir, 'dist/protobase.config.js')
+    await buildConfigBundle({ projectDir, outFile })
+    expect(await readFile(outFile, 'utf8')).toContain('from "@modelcontextprotocol/server"')
+
+    // Load the bundle under Bun with a competing copy installed in the project.
+    const script = `import { provideHostModules } from './src/serve/host-modules'
+import { McpServer as RuntimeServer } from '@modelcontextprotocol/server'
+provideHostModules()
+const { own } = await import(${JSON.stringify(pathToFileURL(outFile).href)})
+const { McpServer } = await own.files.modules['mcp/tools.ts']()
+console.log(McpServer === RuntimeServer)`
+    const loaded = spawnSync('bun', ['-e', script], { cwd: path.resolve(__dirname, '../..'), encoding: 'utf8' })
+    expect(loaded.status, loaded.stderr).toBe(0)
+    expect(loaded.stdout.trim()).toBe('true')
+  })
+
   it('leaves the Hono middleware an API function may use to the serve runtime', async () => {
     projectDir = await createProject({
       ...probe(`import { cors } from 'hono/cors'\nimport { HTTPException } from 'hono/http-exception'\nimport { validator } from 'hono/validator'\nexport const found = [cors, HTTPException, validator]\n`),

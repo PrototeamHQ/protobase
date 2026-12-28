@@ -37,6 +37,7 @@ import { shownAppName } from './app-name'
 import { authStoreTables } from './better-auth/auth-tables'
 import { authBasePath, type AdminAuth } from './better-auth/create-auth'
 import { answerInOrganization, sessionActiveOrganization } from './organization-scope/auth-request-organization'
+import { deviceProvider } from './better-auth/openid-provider/device-access'
 import { mcpDiscovery } from './better-auth/mcp/discovery-routes'
 import { mcpApprovals } from './mcp/mcp-approval-store'
 import { mcpAuthenticator } from './mcp/mcp-authenticator'
@@ -662,6 +663,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     app.route(`${systemPath}/assistant`, builtInAssistant({ model: assistant.model, ...(options.assistant && options.assistant.checkEveryMs !== undefined && { checkEveryMs: options.assistant.checkEveryMs }), db, meta, authenticate, tools, records, report: options.onUnhandledError }))
   }
   const { report } = deps
+  const provider = deviceProvider(auth)
   // Before the system endpoints, which want an app token for everything under them
   if (auth?.mcp && options.mcp === false) {
     configuredMcpRoutes(app, auth.mcp)
@@ -675,8 +677,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const { resource } = auth.mcp
     const info = { name: appName, version: '1.0.0', icons: mcpIcons(resource, icons) }
     // Built per request, once the functions' routes below made what they call with
-    const server = (session: Session, request: Request | undefined) => {
-      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls })
+    const server = async (session: Session, request: Request | undefined) => {
+      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls, provider, scope: options.mcp && options.mcp.tools?.length ? await scope() : undefined })
       return mcpServer({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
     }
     const mcp = auth.mcp
@@ -692,7 +694,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const channels = channelSender(registry, hubs.records.broadcasts)
   // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
   const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
-  const functionInput = { functions: apiFunctions, access: functionAccess, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
+  const functionInput = { functions: apiFunctions, access: functionAccess, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, provider, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
   const ownCalls = functionCalls(functionInput)
   app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, ...(secret && { socketTicketSecret: secret, spendTicket: async (id: string) => (await deps.limiter.take(`socket-ticket|${id}`, { window: socketTicketUseSeconds, max: 1 })) === 0 }), report }))
   // Tickets that open a function's socket as the page that asked, for a sandboxed frame that holds no credential

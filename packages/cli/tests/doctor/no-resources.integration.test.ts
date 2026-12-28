@@ -2,6 +2,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from 'jose'
 import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bin, root, run } from '../support/auth-project'
@@ -79,7 +80,20 @@ describe.skipIf(!reachable)('an app with no resources', () => {
   }, timeout)
 
   it('is built and served: sign-in, its token signing keys and the API with no resources', async () => {
+    const audience = 'https://app.example.com'
     await declareNone(true)
+    const config = await readFile(configFile, 'utf8')
+    await writeFile(configFile, config.replace('auth: {', `auth: { openIdProvider: { audiences: ['${audience}'] },`))
+    await mkdir(path.join(projectDir, 'functions'), { recursive: true })
+    await writeFile(path.join(projectDir, 'functions/proof.ts'), `
+      import { defineFunction } from '@protobase/server'
+      export default defineFunction(async (_, { openIdProvider }) =>
+        new Response(await openIdProvider.issueDeviceToken({ audience: '${audience}' }, 'sign-in')))
+    `)
+    for (const command of ['migration', 'migrate']) {
+      const result = await run([bin, command], projectDir, env)
+      expect(result.status, result.stderr).toBe(0)
+    }
     const built = await run([bin, 'build', '--out', 'dist'], projectDir, env)
     if (built.status !== 0) throw new Error(`protobase build failed:\n${built.stderr}`)
     const served = await serveOnFreePort((port) => {
@@ -87,8 +101,14 @@ describe.skipIf(!reachable)('an app with no resources', () => {
       return child
     }, timeout - 30_000)
     try {
-      expect((await fetch(`${served.base}/api/auth/jwks`)).status).toBe(200)
+      const jwks = await fetch(`${served.base}/api/auth/jwks`)
+      expect(jwks.status).toBe(200)
       const token = await signIn(served.base, email, password)
+      const proof = await fetch(`${served.base}/api/functions/proof`, { headers: { authorization: `Bearer ${token}` } })
+      expect(proof.status).toBe(200)
+      const keys = createLocalJWKSet(await jwks.json() as JSONWebKeySet)
+      const { payload } = await jwtVerify(await proof.text(), keys, { issuer: served.base, audience })
+      expect(payload).toMatchObject({ email, email_verified: true, sid: expect.any(String) })
       const meta = await fetch(`${served.base}/api/meta`, { headers: { authorization: `Bearer ${token}` } })
       expect(meta.status).toBe(200)
       expect(((await meta.json()) as { resources: unknown[] }).resources).toEqual([])
