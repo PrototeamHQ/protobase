@@ -59,14 +59,11 @@ const writeTools = (input: WriteRecordToolsInput) => [...writeRecordTools(input)
 const notCalled: CustomStepCalls = { test: () => Promise.reject(new Error('Not called')), online: () => Promise.reject(new Error('Not called')), register: () => Promise.reject(new Error('Not called')), mayIssue: () => Promise.reject(new Error('Not called')) }
 
 // When the endpoint serves built-in tools, it reserves every name that turning an option on would offer.
-const builtInNames = (db: Db) => new Set([...readRecordTools(), getActionTool(), pageTextTool(), ...writeTools({}), ...commentTools({ commented: ['comments'] }, {}), readOnlyQueryTool(db), ...workflowReadTools({ types: [], checkWith: () => ({ resources: [], triggers: {} }), readTrace: async () => [] }), ...workflowWriteTools(), ...webhookTools({}, () => Promise.reject(new Error('Not called'))), ...taskTools({}, () => Promise.reject(new Error('Not called'))), ...customStepReadTools(notCalled), ...customStepWriteTools(notCalled)].map((tool) => tool.name))
+export const builtInNames = (db: Db) => new Set([...readRecordTools(), getActionTool(), pageTextTool(), ...writeTools({}), ...commentTools({ commented: ['comments'] }, {}), readOnlyQueryTool(db), ...workflowReadTools({ types: [], checkWith: () => ({ resources: [], triggers: {} }), readTrace: async () => [] }), ...workflowWriteTools(), ...webhookTools({}, () => Promise.reject(new Error('Not called'))), ...taskTools({}, () => Promise.reject(new Error('Not called'))), ...customStepReadTools(notCalled), ...customStepWriteTools(notCalled)].map((tool) => tool.name))
 
-/** Check the app's tools alongside the built-in ones at startup. */
-const checkedOwnTools = (db: Db, own: McpTool[]) => {
-  const builtIn = builtInNames(db)
+export const checkBuiltInNames = (builtIn: Set<string>, own: McpTool[]) => {
   const taken = own.find((tool) => builtIn.has(tool.name))
   if (taken) throw new Error(`The MCP tool "${taken.name}" has the name of a built-in MCP tool; give it another name`)
-  return checkedTools(own)
 }
 
 /**
@@ -81,7 +78,8 @@ export const mcpTools = ({ db, sql, writes, commented = [], workflows, own = [],
     const tools = checkedTools(own)
     return () => tools
   }
-  const ownTools = checkedOwnTools(db, own)
+  checkBuiltInNames(builtInNames(db), own)
+  const ownTools = checkedTools(own)
   const read = [...readRecordTools(), getActionTool(), pageTextTool(translations, sessionFacts)]
   const limits = writes === false ? false : writes === true || !writes.resources ? {} : { resources: writes.resources }
   const write = limits === false ? [] : writeTools(limits)
