@@ -67,6 +67,7 @@ export const activeAccountIds = (input: AccountsInput) => {
 export const appPeople = ({ roles, tenant, kept, pinned, ...accounts }: Input) => {
   const { users, acceptsId, readDb, active, idsWhere } = accountRows(accounts)
   const { name, image, role, email } = users.columns
+  const sessions = accounts.names.table('session')
   const member = kept?.tables.member
   const scope = async (caller?: Kysely<any>) => (await pinned?.(readDb(caller)))?.id ?? tenant
   const available = async (caller?: Kysely<any>) => roles !== undefined || Boolean(await pinned?.(readDb(caller)))
@@ -107,12 +108,22 @@ export const appPeople = ({ roles, tenant, kept, pinned, ...accounts }: Input) =
     return rows
   }
 
+  // A socket can still hold an old grant after its account has left the audience.
+  const sessionUsers = async (after: string | undefined, limit: number, caller?: Kysely<any>) => {
+    const user = column('s', sessions.columns.user_id.name)
+    const next = after === undefined ? sql`` : sql`where ${user} > ${after}`
+    const { rows } = await sql<{ id: string }>`select ${user}::text as id from ${sessions} s
+      ${next} group by ${user} order by ${user} limit ${limit}`.execute(readDb(caller))
+    return rows.map(({ id }) => id)
+  }
+
   return {
     scope,
     available,
     acceptsId,
     includes,
     list,
+    sessionUsers,
     searchNames: (q: string, limit: number) => list({ q, limit, named: true }, undefined, undefined, 'name'),
     eligible: idsWhere(predicate),
     has: async (id: string) => {

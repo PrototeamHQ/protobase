@@ -11,11 +11,13 @@ export const relayPeopleSendJob = 'relay.people-send'
 export type AppPeopleTables = {
   accounts: string
   sources: readonly { table: string; columns: readonly string[] }[]
+  sessions: { table: string; user: string }
+  roles?: readonly string[]
   external?: true
   pin?: { id: string; members: string; organization: string; user: string }
 }
 
-export const appPeopleVersion = 4
+export const appPeopleVersion = 5
 
 const changeFunction = `${relaySchema}.app_people_updated`
 const changed = `${changeFunction}()`
@@ -56,7 +58,8 @@ const watches = ({ accounts, sources, pin }: AppPeopleTables): Watch[] => [
     const changedColumns = columns.map(quoteIdent).map((col) => `o.${col} is distinct from n.${col}`).join(' or ')
     const hasValue = columns.map(quoteIdent).map((col) => `${col} is not null`).join(' or ')
     return [
-      { table, name: 'relay_app_people_updated', event: 'update', affected: `select o.id from removed o join added n using (id) where ${changedColumns}` },
+      { table, name: 'relay_app_people_updated', event: 'update', affected: `select id from removed o full join added n using (id)
+        where o.id is null or n.id is null or ${changedColumns}` },
       ...(table === accounts ? [] : ([
         { table, name: 'relay_app_people_inserted', event: 'insert', affected: `select id from added where ${hasValue}` },
         { table, name: 'relay_app_people_extra_deleted', event: 'delete', affected: `select id from removed where ${hasValue}` },
@@ -92,12 +95,16 @@ export const appPeopleSql = (tables: AppPeopleTables) => {
   const watched = watches(tables)
   // Each trigger reads only the changed rows from its own transition tables.
   const cases = watched.map(({ affected }, index) => `when '${index}' then ${queue(affected)}`)
+  // Only accounts with retained sign-in sessions can already have sockets. Use the same ordered reconciliation as a role change.
+  const { table, user } = tables.sessions
+  const existing = queue(`select ${quoteIdent(user)} as id from ${table}`)
   return [
     ...dropAppPeopleSql(),
     `create function ${changed} ${body(tables, `case tg_argv[0]\n${cases.join('\n')}\nend case;`)}`,
     `revoke execute on function ${changed} from public`,
     `comment on function ${changed} is ${literal(appPeopleComment(tables))}`,
     ...watched.map(triggerSql),
+    `do ${dollarQuote(`declare batch jsonb;\nbegin\n${existing}\nend`)}`,
   ]
 }
 

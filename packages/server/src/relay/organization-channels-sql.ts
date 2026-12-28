@@ -25,10 +25,11 @@ export const appChannels = (resources: ReadonlyArray<[string, ListedModel]>, gro
   )}`
 
 /** A page of records that can have been shared, including a record that became private before a user's removal ran. */
-export const appFormerChannels = (resource: string, listed: ListedModel, tenant: TenantValue | undefined, after: string | undefined, limit: number) => {
-  const key = column(listed, listed.model.primaryKey[0]!)
+export const appFormerChannels = (listed: ListedModel, tenant: TenantValue | undefined, after: string | undefined, limit: number) => {
+  const key = column(listed, listed.model.primaryKey[0]!, 'c')
   const next = after === undefined ? sql`` : sql`and ${key} > ${after}`
-  return sql<{ channel: string }>`${select(resource, listed, sql.val(''))} where ${appTenant(listed, tenant)} ${next} order by ${key} limit ${limit}`
+  return sql<{ channel: string }>`select ${key}::text as channel from ${sql.raw(tableSql(listed.model))} c
+    where ${appTenant(listed, tenant)} ${next} order by ${key} limit ${limit}`
 }
 
 // A record whose members field is null, and not soft-deleted, reaches its organization.

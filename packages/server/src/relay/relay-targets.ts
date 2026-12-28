@@ -31,6 +31,7 @@ const accessTokenInput = (store: StoreNames) => {
 
 const appPeopleInput = (store: StoreNames) => {
   const users = store.names.table('user')
+  const sessions = store.names.table('session')
   const kept = store.pinnedId === undefined ? undefined : keptNamesOf(store.names)
   const member = kept?.table('member')
   const keys = store.users.keyTable && tableId(store.users.keyTable.schema, store.users.keyTable.table)
@@ -45,6 +46,8 @@ const appPeopleInput = (store: StoreNames) => {
   const input: AppPeopleTables = {
     accounts: String(target),
     sources: sources.map(({ table, columns }) => ({ table: String(table), columns })),
+    sessions: { table: String(sessions), user: sessions.columns.user_id.name },
+    ...(store.peopleRoles && { roles: [...store.peopleRoles].sort() }),
     ...(keys && { external: true }),
     ...(kept && member && store.pinnedId !== undefined && { pin: {
       id: store.pinnedId,

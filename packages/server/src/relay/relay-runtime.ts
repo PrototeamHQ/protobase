@@ -89,7 +89,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
         }))
       }
       for (const change of batch) {
-        const moved = await audience.moveListed(trx, change, async (db, commands) => {
+        const moved = await audience.moveChannel(trx, change, async (db, commands) => {
           await flush(pending.splice(0))
           await jobs.queue(db, commands)
         })

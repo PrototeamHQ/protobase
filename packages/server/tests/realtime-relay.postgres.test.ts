@@ -174,9 +174,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
-    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, signInPerMinute: 100, people: ['admin', 'user'] })
+    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, signInPerMinute: 100, roles: ['admin', 'user', 'limited'], defaultRole: 'user', people: ['admin', 'user'] })
     await auth.$context
     for (const name of ['alice', 'bob', 'carol', 'dave'] as const) people[name] = String((await createUser(auth, { email: `${name}@example.com`, name, password })).id)
+    await createUser(auth, { email: 'limited@example.com', name: 'Limited', password, role: 'limited' })
     await pg.exec(jobsSchemaSql())
     await pg.exec(tables)
     await pg.exec(captureSchemaSql(resources.map((entry) => entry.toModel())))
@@ -220,7 +221,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
         },
       },
       // A member's socket in the call on the first conversation, as an app's function admits them.
-      functions: { call: defineFunction({ roles: ['user'] }, async (_request, { session, acceptWebSocket, calls }) => acceptWebSocket(await calls.join({ record: { resource: 'conversations', key: 1 }, member: String(session.user.id), publish: true }))) },
+      functions: { call: defineFunction({ roles: ['user', 'limited'] }, async (_request, { session, acceptWebSocket, calls }) => acceptWebSocket(await calls.join({ record: { resource: 'conversations', key: 1 }, member: String(session.user.id), publish: true }))) },
       calls: { backend: { kind: 'peer' } },
       upgradeWebSocket,
       subscriptions: [subscription('went_offline', { events: ['presences.wentOffline'], run: (event) => void wentOffline.push(event) })],
@@ -489,6 +490,13 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
       const { payload } = await jwtDecrypt(read.headers.get('protobase-live')!, await liveTokenKey(keys.ticketKey))
       expect(payload.subs).toEqual([expect.objectContaining({ resource: 'rooms', every: 1000, key: ['id'] })])
     }
+  })
+
+  it('localizes a call denial for an account outside the people audience', async () => {
+    const { token } = await signIn('limited@example.com')
+    const response = await app.request(`${origin}/api/functions/call`, { headers: { authorization: `Bearer ${token}`, origin, 'accept-language': 'nl' } })
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ type: 'urn:protobase:problem:not-in-people-audience', detail: 'Je account kan niet deelnemen aan een gesprek.' })
   })
 
   it("tells a conversation's members on its channel that its calls changed, without the calls, which only its readers read", async () => {

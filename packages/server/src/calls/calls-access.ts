@@ -1,5 +1,7 @@
+import type { Locale } from '@protobase/schema/internal'
 import { anonymousUserId } from '../anonymous'
 import type { SocketEvents } from '../functions/function-socket'
+import { messages } from '../locale/messages'
 import { forbidden } from '../problem'
 import type { Session } from '../types'
 import type { CallMember, CallRecordKey } from './call-member'
@@ -41,12 +43,13 @@ const checkMember = ({ record, member, name }: CallMember) => {
 }
 
 const withoutCalls = () => Promise.reject(new Error('This app has no calls: configure calls: { backend } in protobase.config.ts'))
+const text = messages('calls')
 
 /**
  * Calls as a function sees them, for the caller `caller` gives: a public function's resolves only once it is asked
  * for, and rejects without a valid token. An app without calls loads none of their code.
  */
-export const callsAccess = (service: CallsService | undefined, caller: () => Promise<CallsCaller>): CallsAccess => {
+export const callsAccess = (service: CallsService | undefined, caller: () => Promise<CallsCaller>, locale: Locale = 'en'): CallsAccess => {
   if (!service) return { join: withoutCalls, remove: withoutCalls, of: withoutCalls }
   return {
     join: async (member) => {
@@ -56,7 +59,7 @@ export const callsAccess = (service: CallsService | undefined, caller: () => Pro
       const { resource, key } = member.record
       const record = service.recordOf(resource, key)
       const mayRead = async () => {
-        if (service.eligible && !(await service.eligible(String(session.user.id)))) throw forbidden('not-in-people-audience', 'Your account cannot join a call')
+        if (service.eligible && !(await service.eligible(String(session.user.id)))) throw forbidden('not-in-people-audience', text(locale)('joinDenied'))
         return records.get(resource, key)
       }
       await mayRead()

@@ -42,6 +42,16 @@ const liveAs = (alias: string, members: MembersModel) => {
   return field === undefined ? sql`true` : sql`${aliased(alias, members, field)} is null`
 }
 
+/** A page of members of one record channel, using the members resource's channel index. */
+export const channelMemberPage = (members: MembersModel, key: unknown, after: string | undefined, limit: number) => {
+  const user = aliased('m', members, members.user)
+  const channel = aliased('m', members, members.field)
+  const next = after === undefined ? sql`` : sql`and ${user} > ${after}`
+  return sql<{ user: string }>`select ${user}::text as "user" from ${sql.raw(tableSql(members.model))} m
+    where ${channel} = ${key} and ${user} is not null and ${liveAs('m', members)} ${next}
+    group by ${user} order by ${user} limit ${limit}`
+}
+
 const listedMembershipsOf = (resources: readonly string[], users: readonly string[], keys?: readonly string[]) =>
   sql`select resource, channel_key as channel, user_id as "user" from ${sql.raw(realtimeMembersTable)} where user_id = any(${users}::text[]) and resource = any(${resources}::text[])
     ${keys ? sql`and channel_key = any(${keys}::text[])` : sql``}`

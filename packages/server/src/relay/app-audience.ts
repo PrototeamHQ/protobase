@@ -5,7 +5,7 @@ import { tableSql } from '../changes/capture-sql'
 import type { ResourceChange } from '../changes/resource-change'
 import { channelName, joinedCommand, listedCommands, reachesOrganization } from './change-commands'
 import { usersInGroups } from './command-users'
-import { membershipsOf } from './members-sql'
+import { channelMemberPage, membershipsOf } from './members-sql'
 import { appChannels, appFormerChannels } from './organization-channels-sql'
 import { organizationPeopleChannel } from './people-channel'
 import type { PresenceAudience } from './presence-commands'
@@ -15,7 +15,7 @@ import type { ListedModel, RelayModels } from './relay-models'
 const audiencePageSize = 250
 
 /** An app-wide audience and the record channels that opt in to reaching it. */
-export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' | 'eligible' | 'has' | 'list'>, models: RelayModels, app: string, db: Db) => {
+export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' | 'eligible' | 'has' | 'list' | 'sessionUsers'>, models: RelayModels, app: string, db: Db) => {
   const resources = [...models.channels].flatMap(([resource, { listed }]): [string, ListedModel][] =>
     listed && (listed.tenant || listed.audience) ? [[resource, listed]] : [])
   const scope = async (caller?: Db) => {
@@ -106,7 +106,7 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
         for (const [resource, listed] of resources) {
           let cursor: string | undefined
           for (;;) {
-            const { rows } = await appFormerChannels(resource, listed, tenant, cursor, audiencePageSize).execute(tx)
+            const { rows } = await appFormerChannels(listed, tenant, cursor, audiencePageSize).execute(tx)
             for (const { channel } of rows) yield batches('remove', channelName(resource, channel), removed)
             if (rows.length < audiencePageSize) break
             cursor = rows.at(-1)!.channel
@@ -144,17 +144,40 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
     },
     // Only a channel changing into or out of app-wide membership needs to read the audience.
     // Page through ids and enqueue each page inside the dispatch's transaction.
-    moveListed: async (tx: Db, change: ResourceChange, queue: (tx: Db, commands: readonly RelayCommand[]) => Promise<void>) => {
-      const listed = models.channels.get(change.resource)?.listed
-      if (!listed) return false
+    moveChannel: async (tx: Db, change: ResourceChange, queue: (tx: Db, commands: readonly RelayCommand[]) => Promise<void>) => {
+      const channel = models.channels.get(change.resource)
+      const listed = channel?.listed
+      const model = channel?.model
+      const tenantField = model?.tenant
+      if (!listed && (!channel?.members || tenantField === undefined)) return false
       const { tenant, group } = await scope(tx)
       const own = (row: ResourceChange['before']) => {
-        if (!row || listed.tenant === undefined) return row
-        const held = row[listed.tenant]
-        return (tenant === undefined ? held == null : String(held) === String(tenant)) ? row : undefined
+        if (!row || tenantField === undefined) return row
+        const held = row[tenantField]
+        return (tenant === undefined ? held == null : held != null && String(held) === String(tenant)) ? row : undefined
       }
       const before = own(change.before)
       const after = own(change.after)
+      if (!listed) {
+        if (!change.before || !change.after || Boolean(before) === Boolean(after)) return false
+        const key = (after ?? before)![model!.primaryKey[0]!]
+        const name = channelName(change.resource, key)
+        const kind = after ? 'add' : 'remove'
+        if (kind === 'add' && !(await scopedChannels(tx, [name])).has(name)) return false
+        let cursor: string | undefined
+        for (;;) {
+          const { rows } = await channelMemberPage(channel!.members!, key, cursor, audiencePageSize).execute(tx)
+          const ids = rows.map(({ user }) => user)
+          const users = kind === 'add' ? await people.eligible(ids, tx) : ids
+          if (users.length) {
+            const command = { kind, channel: name, users } satisfies MembersCommand
+            await queue(tx, kind === 'add' ? [command, joinedCommand(`${change.sequence}:${ids[0]!}`, command)] : [command])
+          }
+          if (rows.length < audiencePageSize) break
+          cursor = ids.at(-1)!
+        }
+        return false
+      }
       if (![before, after].some((row) => row && reachesOrganization(listed, row))) {
         if (before === change.before && after === change.after) return false
         const { moved } = listedCommands(models, { ...change, before, after } as ResourceChange, new Map(), new Map(), group)
@@ -171,21 +194,25 @@ export const appRelayAudience = (people: Pick<AppPeople, 'scope' | 'available' |
       const key = listed.model.primaryKey[0]!
       if (change.operation === 'update' && before && after && before[key] === after[key] && reachesOrganization(listed, before) && reachesOrganization(listed, after)) return true
       const narrowed = { ...change, before, after } as ResourceChange
+      // Once the channel leaves scope, an account's own recheck can no longer find it. Revoke its old grants
+      // for session holders even when they also lost eligibility before this dispatch ran.
+      const leftTenant = before && change.after && !after
       let cursor: string | undefined
       for (;;) {
-        const page = await people.list({ ...(cursor !== undefined && { after: cursor }), limit: audiencePageSize }, undefined, tx)
+        const page = leftTenant ? await people.sessionUsers(cursor, audiencePageSize, tx) :
+          (await people.list({ ...(cursor !== undefined && { after: cursor }), limit: audiencePageSize }, undefined, tx)).map(({ id }) => id)
         if (page.length === 0) break
-        const ids = new Set(page.map(({ id }) => id))
-        const audience = new Map([[group, [...ids]]])
+        const ids = new Set(page)
+        const audience = new Map([[group, page]])
         const { moved, gone } = listedCommands(models, narrowed, audience, new Map(), group)
         const commands = [...gone, ...moved].filter((command) => command.channel !== organizationPeopleChannel(group))
           .map((command) => ({ ...command, users: command.users.filter((id) => ids.has(id)) }))
           .filter(({ users }) => users.length > 0)
         await queue(tx, commands.flatMap((command): RelayCommand[] =>
-          command.kind === 'add' ? [command, joinedCommand(change.sequence + ':' + page[0]!.id, command)] : [command],
+          command.kind === 'add' ? [command, joinedCommand(change.sequence + ':' + page[0]!, command)] : [command],
         ))
         if (page.length < audiencePageSize) break
-        cursor = page.at(-1)!.id
+        cursor = page.at(-1)!
       }
       return true
     },
