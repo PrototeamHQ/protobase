@@ -11,7 +11,7 @@ import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
-import { onTarget, type FunctionAccess } from '../record-grants/actions'
+import { onTarget, type FunctionAccess } from './on-target'
 import { badRequest } from '../problem'
 import { readJson } from './read-json'
 import { readQuery } from './read-query'
@@ -259,8 +259,9 @@ export const invokeFunction = async (name: string, fn: ApiFunction, request: Req
     const input = await readInput(request, fn.schemas!)
     const body = input.body
     const key = body && typeof body === 'object' && Object.hasOwn(body, target) ? Reflect.get(body, target) : undefined
-    return onTarget(access, context.session, capability!, key, context.db, async (db) => {
-      const response = await handler(request, { ...context, ...input, db, acceptWebSocket: refuseTargetSocket })
+    return onTarget(access, context.session, capability!, key, context.db, async (db, records) => {
+      const caller = async () => ({ session: context.session, documents: context.documents, records })
+      const response = await handler(request, { ...context, ...input, db, records, caller, acceptWebSocket: refuseTargetSocket })
       if (!(response instanceof Response)) throw new Error(`The function "${name}" returned no Response`)
       return response
     })

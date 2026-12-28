@@ -1,6 +1,6 @@
 import type { ResolveOptions } from '@protobase/schema'
 import { parseCapability } from '@protobase/schema/internal'
-import type { FunctionAccess } from '../record-grants/actions'
+import type { FunctionAccess } from './on-target'
 import { actionCapabilityResource } from '../check-action-capabilities'
 import { forbidden } from '../problem'
 import { requireStrongSignIn, strongSignInDefaultMinutes } from '../strong-sign-in'

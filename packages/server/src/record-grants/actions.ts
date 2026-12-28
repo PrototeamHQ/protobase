@@ -1,18 +1,16 @@
 import { sql } from 'kysely'
-import { inKeyQuery, keyQuery, type Db, type ScopedDb } from '@protobase/query'
+import { inKeyQuery, keyQuery, type Db } from '@protobase/query'
 import type { KeyValue, ResolveOptions } from '@protobase/schema'
-import { parseCapability } from '@protobase/schema/internal'
 import type { ResolvedNames } from '../better-auth/names/resolve-names'
-import { forbidden } from '../problem'
 import type { Entry, Registry } from '../registry'
 import type { Session } from '../types'
-import { grantPath, targetKey } from './path'
+import { grantPath } from './path'
 import { alias, branch, grantMatch, primary } from './predicate'
 
-export type FunctionAccess = ResolveOptions & { findResource?: Registry['find']; grantNames?: ResolvedNames }
+export type ActionAccess = ResolveOptions & { findResource?: Registry['find']; grantNames?: ResolvedNames }
 
 /** One projection for the rows of a page, or the one locked row just before a function runs. */
-export const actionRows = async (db: Db, access: FunctionAccess, session: Session, entry: Entry, keys: KeyValue[][], actions: string[], lock = false) => {
+export const actionRows = async (db: Db, access: ActionAccess, session: Session, entry: Entry, keys: KeyValue[][], actions: string[], lock = false) => {
   if (!session.organization || session.anonymous || !access.grantNames || !access.findResource || !keys.length) return []
   const path = grantPath(entry, access.findResource)
   const { tables, conditions } = branch(path, session.organization.id)
@@ -33,17 +31,4 @@ export const actionRows = async (db: Db, access: FunctionAccess, session: Sessio
     where (${sql.join(fields)}) in (${sql.join(tuples)}) ${conditions.length ? sql`and ${sql.join(conditions, sql` and `)}` : sql``}
     ${locks.length ? sql.join(locks, sql` `) : sql``}`.execute(db)
   return rows.rows
-}
-
-export const onTarget = (access: FunctionAccess | undefined, session: Session, capability: string, key: unknown, db: ScopedDb, run: (db: ScopedDb) => Promise<Response>) => {
-  const { name, action } = parseCapability(capability)
-  const entry = access?.findResource?.(name)
-  if (!access || !entry?.model.recordGrants?.actions.includes(action)) throw forbidden('function-forbidden', 'This call needs a record target')
-  const parts = targetKey(entry, key)
-  return db.transaction().execute(async (transaction) => {
-    const scoped = transaction as unknown as ScopedDb
-    const [row] = await actionRows(scoped, access, session, entry, [parts], [action], true)
-    if (!row?.allowed[0]) throw forbidden('function-forbidden', 'You may not run this action on this record')
-    return run(scoped)
-  })
 }

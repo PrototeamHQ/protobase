@@ -15,6 +15,7 @@ export type ListReader = {
  * every query of `each` is one of its own (`batchEachQuery`).
  */
 export const batchReader = (db: Db, timeoutMs: number): ListReader => {
+  if (db.isTransaction) return transactionReader(db)
   const framing = { readOnly: true, timeoutMs }
   return {
     send: (queries) => batchTransaction(db, queries, framing),

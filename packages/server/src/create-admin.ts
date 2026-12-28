@@ -178,12 +178,12 @@ import { createFilesRuntime } from './files/runtime'
 import { fieldDecrypter } from './encryption/decrypt-field'
 import { createEncryptionRuntime } from './encryption/runtime'
 import { toApiFunction, type FunctionSource } from './functions/define-function'
-import { callerRecords } from './functions/records'
+import { callerRecords, targetRecords } from './functions/records'
 import { callerDocuments } from './documents/render-document'
 import { parseCapability } from '@protobase/schema/internal'
 import { grantPath } from './record-grants/path'
 import { grantRoutes } from './record-grants/routes'
-import { functionGate, shownGate } from './functions/function-gate'
+import { functionGate, shownGate, type FunctionAccess } from './functions/function-gate'
 import { functionRoutes, noPersonalMail } from './functions/routes'
 import { socketTicketUseSeconds } from './functions/socket-ticket'
 import { functionCalls } from './functions/function-calls'
@@ -528,7 +528,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (grants.length && !options.roles?.holds) throw new Error('recordGrants requires roles from defineRoles')
   for (const entry of grants) grantPath(entry, registry.find)
   const grantNames = grants.length ? auth!.names : undefined
-  const functionAccess = { ...accessOptions, findResource: registry.find, grantNames }
+  const functionAccess: FunctionAccess = { ...accessOptions, findResource: registry.find, ...(grantNames && { grantNames, targetRecords: (session, trx) => targetRecords(deps, session, trx) }) }
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp, (line) => console.log(line))
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its

@@ -152,10 +152,10 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
   const removed: ScheduledDelete[] = []
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
   const send = async () => {
-    // Keep the locked row and the check of its persisted grant parent in one transaction.
-    const checkMove = access.full.recordGrants?.parent && (request.operation === 'update' || request.operation === 'create')
-    if (!checkMove && batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
-    if (!checkMove && readsFirst(deps, access, request)) {
+    // An open transaction holds the write already. A grant's parent is checked on the locked row, in one transaction too.
+    const interactive = deps.db.isTransaction || (access.full.recordGrants?.parent && (request.operation === 'update' || request.operation === 'create'))
+    if (!interactive && batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
+    if (!interactive && readsFirst(deps, access, request)) {
       const chain = await parentChain(access, request)
       // A parent its own triggers changed is decided again in the transaction, on the parent as written
       const result = chain && (await readThenWrite(deps, access, request, locks, chain).catch((error: unknown) => {

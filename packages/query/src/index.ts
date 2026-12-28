@@ -35,6 +35,7 @@ export { lookupQueries, uncoveredLookupMatch, type LookupCoverage } from './look
 export { readsParent } from './reads-parent'
 export { seekToPosition, type SeekRequest } from './seek-to-position'
 export { scopedDb, type ScopedDb } from './table-scope/scoped-db'
+export { withStatementTimeout } from './with-statement-timeout'
 export { ScopePlugin } from './table-scope/scope-plugin'
 export { everyOrganization, isEveryOrganization, type EveryOrganization, type OrganizationSource, type ScopeOrganization } from './table-scope/organization-source'
 export { ScopeRefused, type Organization } from './table-scope/scope-condition'

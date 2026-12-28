@@ -20,13 +20,16 @@ export const actorMessage = (actor: EventActor) => sql`select ${emitMessage(acto
 
 /**
  * One transaction whose statements Postgres cancels after `timeoutMs` (SET LOCAL statement_timeout), with `settings`
- * set for it as well and `actor`'s message emitted (see `applySettings`), all in one statement.
+ * set for it as well and `actor`'s message emitted (see `applySettings`), all in one statement. A `db` that is an open
+ * transaction runs it as part of that one, the settings staying until it ends.
  */
-export const writeTransaction = <T>(db: Db, timeoutMs: number, run: (trx: Db) => Promise<T>, settings: Record<string, string> = {}, actor?: EventActor) =>
-  db.transaction().execute(async (trx) => {
+export const writeTransaction = <T>(db: Db, timeoutMs: number, run: (trx: Db) => Promise<T>, settings: Record<string, string> = {}, actor?: EventActor) => {
+  const write = async (trx: Db) => {
     await applySettings(trx, { statement_timeout: String(timeoutMs), ...settings }, actor)
     return run(trx)
-  })
+  }
+  return db.isTransaction ? write(db) : db.transaction().execute(write)
+}
 
 /**
  * `statements` as one transaction in one round trip (`batchTransaction`), under `timeoutMs` and with `settings`: all
