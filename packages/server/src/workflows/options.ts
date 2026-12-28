@@ -54,7 +54,16 @@ export type WorkflowsOptions = {
    * waits for a warm instance (`warmWaitSeconds`, 1). Startup stops on one that is not a number above 0, or for a wait,
    * 0 or more.
    */
-  runners?: { claimSeconds?: number; leaseSeconds?: number; coldWaitSeconds?: number; warmWaitSeconds?: number }
+  runners?: {
+    /** @configExclusiveMinimum 0 */
+    claimSeconds?: number
+    /** @configExclusiveMinimum 0 */
+    leaseSeconds?: number
+    /** @configMinimum 0 */
+    coldWaitSeconds?: number
+    /** @configMinimum 0 */
+    warmWaitSeconds?: number
+  }
 }
 
 const schemaPattern = /^[a-z_][a-z0-9_]*$/

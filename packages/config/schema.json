@@ -88,7 +88,9 @@
       "description": "Days a token signing key signs before a new one takes over. Default 30.",
       "anyOf": [
         {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         {
           "$ref": "#/definitions/EnvValue"
@@ -99,7 +101,9 @@
       "description": "Days a replaced signing key still verifies the tokens it signed. Default 7, at least 1.",
       "anyOf": [
         {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         {
           "$ref": "#/definitions/EnvValue"
@@ -180,7 +184,9 @@
       "description": "How long a query of an API request may run, set on every request's transaction with SET LOCAL; a query that runs\nlonger is a 504 that names the request. Default 1000: a query that needs longer wants an index or a simpler filter,\nor belongs in a function or job with `longQueries`.",
       "anyOf": [
         {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         {
           "$ref": "#/definitions/EnvValue"
@@ -191,7 +197,9 @@
       "description": "How many operations one batch write (`POST /api/v1:batchWrite`) takes; a larger batch is a 400 and writes nothing.\nDefault 1000. The admin app's delete of a record with the records pointing at it sends them all in one batch.",
       "anyOf": [
         {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         {
           "$ref": "#/definitions/EnvValue"
@@ -420,7 +428,9 @@
             "checkEveryMs": {
               "anyOf": [
                 {
-                  "type": "number"
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -702,7 +712,8 @@
             "claimSeconds": {
               "anyOf": [
                 {
-                  "type": "number"
+                  "type": "number",
+                  "exclusiveMinimum": 0
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -712,7 +723,8 @@
             "leaseSeconds": {
               "anyOf": [
                 {
-                  "type": "number"
+                  "type": "number",
+                  "exclusiveMinimum": 0
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -722,7 +734,8 @@
             "coldWaitSeconds": {
               "anyOf": [
                 {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": 0
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -732,7 +745,8 @@
             "warmWaitSeconds": {
               "anyOf": [
                 {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": 0
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -1383,7 +1397,9 @@
         "maxzoom": {
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 24
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -1746,7 +1762,9 @@
               "description": "How long an invitation works, in days. Default 7.",
               "anyOf": [
                 {
-                  "type": "number"
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -1757,7 +1775,9 @@
               "description": "The most members an organization can have. Default 1000.",
               "anyOf": [
                 {
-                  "type": "number"
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -2052,7 +2072,9 @@
           "description": "Sign-in attempts allowed per minute and client, default 5; also the sign-up requests allowed.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -5772,7 +5794,9 @@
           "description": "How long a staff session lasts, in minutes: default 30, at most 240. It is not extended while in use.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 240
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6525,7 +6549,9 @@
           "description": "Reload the whole key set this often, so removed keys stop being accepted. Default 10 minutes.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6536,7 +6562,9 @@
           "description": "A token with an unknown `kid` reloads the set, but at most this often. Default 30 seconds.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6633,7 +6661,9 @@
           "description": "Tries before the job is kept as failed, listed in the admin app. Default 10.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6647,7 +6677,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6661,7 +6693,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6675,7 +6709,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6690,7 +6726,9 @@
           "description": "Jobs of this name running at once in each worker process. Default 1.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6839,7 +6877,9 @@
                 "description": "A decimal's number of digits.",
                 "anyOf": [
                   {
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   },
                   {
                     "$ref": "#/definitions/EnvValue"
@@ -6850,7 +6890,9 @@
                 "description": "A decimal's number of digits after the point.",
                 "anyOf": [
                   {
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   {
                     "$ref": "#/definitions/EnvValue"
@@ -6890,7 +6932,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -6967,7 +7011,9 @@
                       "type": "string"
                     },
                     {
-                      "type": "number"
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
                     },
                     {
                       "$ref": "#/definitions/EnvValue"
@@ -7003,7 +7049,9 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
                       },
                       {
                         "$ref": "#/definitions/EnvValue"
@@ -7013,7 +7061,9 @@
                   "maxFiles": {
                     "anyOf": [
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
                       },
                       {
                         "$ref": "#/definitions/EnvValue"
@@ -7053,7 +7103,9 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       },
                       {
                         "$ref": "#/definitions/EnvValue"
@@ -7086,7 +7138,9 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
                       },
                       {
                         "$ref": "#/definitions/EnvValue"
@@ -7096,7 +7150,9 @@
                   "maxFiles": {
                     "anyOf": [
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
                       },
                       {
                         "$ref": "#/definitions/EnvValue"
@@ -7190,7 +7246,9 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       },
                       {
                         "$ref": "#/definitions/EnvValue"
@@ -7268,7 +7326,9 @@
           "description": "Days a change is kept; a daily job deletes older ones. Kept forever when omitted.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -7428,7 +7488,9 @@
           "description": "The relay's request limit for the app, its `limits.request_bytes`: a join or leave goes in requests within it, and\na notice over it, or a join or leave of someone whose request alone is, which the relay would refuse, is dropped and\nreported where it is queued. 65536 by default, at most 524288.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 524288
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -7564,7 +7626,9 @@
           "description": "The payload's largest size in bytes, 1 to 65536.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65536
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -7575,7 +7639,8 @@
           "description": "How often one person may send it, a second, over all their sockets.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -7586,7 +7651,9 @@
           "description": "How many one person may send at once before `perSecond` holds them back.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -7703,7 +7770,9 @@
           "description": "How long a call lasts at most, in minutes, 240 by default: then it ends, whoever is still in it.",
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"
@@ -7813,7 +7882,9 @@
         "maxMembers": {
           "anyOf": [
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 9007199254740991
             },
             {
               "$ref": "#/definitions/EnvValue"

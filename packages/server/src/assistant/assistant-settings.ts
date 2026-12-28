@@ -10,7 +10,16 @@ import type { AssistantTool } from './tools'
  * `checkEveryMs`: how often a process with an open chat checks for what other processes saved; default 2000.
  * `tools`: the app's own tools, which the built-in assistant offers after its own; a backend elsewhere has its own.
  */
-export type AssistantOptions = { url?: string; apiKey?: string; model?: string; baseUrl?: string; checkEveryMs?: number; fetch?: typeof fetch; tools?: AssistantTool[] }
+export type AssistantOptions = {
+  url?: string
+  apiKey?: string
+  model?: string
+  baseUrl?: string
+  /** @configInteger 1 */
+  checkEveryMs?: number
+  fetch?: typeof fetch
+  tools?: AssistantTool[]
+}
 
 export type AssistantSettings = { kind: 'external'; url: string } | { kind: 'built-in'; model: ModelSettings }
 

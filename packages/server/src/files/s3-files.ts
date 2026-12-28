@@ -44,7 +44,10 @@ export type S3FilesOptions = FileLimits & {
   public?: boolean
   /** The bucket's public address, such as an R2 custom domain; public files are linked from there, under `prefix`. */
   publicUrl?: string
-  /** How long bytes outlive their last reference; default `files.retention`, or 0 for a public provider. */
+  /**
+   * How long bytes outlive their last reference; default `files.retention`, or 0 for a public provider.
+   * @configInteger 0
+   */
   retention?: number | string
 }
 

@@ -19,7 +19,10 @@ export type OperatorProvider = {
   scopes?: string[]
   /** `acr` values that count as a strong sign-in, asked for as `acr_values`, for a provider that reports levels instead of `amr`. */
   acrValues?: string[]
-  /** How long a staff session lasts, in minutes: default 30, at most 240. It is not extended while in use. */
+  /**
+   * How long a staff session lasts, in minutes: default 30, at most 240. It is not extended while in use.
+   * @configInteger 1 240
+   */
   sessionMinutes?: number
 }
 

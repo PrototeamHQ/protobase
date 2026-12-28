@@ -8,7 +8,10 @@ export type FilesOptions = {
    * config, `private` and `public` are folders under `data/files`.
    */
   providers?: Record<string, FileProvider>
-  /** How long bytes outlive their last reference, for restores; default `1 day`. Public providers default to 0. */
+  /**
+   * How long bytes outlive their last reference, for restores; default `1 day`. Public providers default to 0.
+   * @configInteger 0
+   */
   retention?: number | string
   /** Signs upload tickets and download URLs; default `PROTOBASE_FILES_SECRET`, then the app's `secret` (`PROTOBASE_SECRET`). */
   secret?: string
@@ -31,5 +34,9 @@ export type FilesOptions = {
    * (see `apiKeys`): `provider` names one of the providers, default `private`, and `maxFileSize` caps every upload, as
    * `50 MB` (the default) or a number of bytes; a bucket's own limit can only be lower. `false` serves no `/api/sb/storage/v1`.
    */
-  storage?: { provider?: string; maxFileSize?: number | string } | false
+  storage?: {
+    provider?: string
+    /** @configInteger 1 */
+    maxFileSize?: number | string
+  } | false
 }

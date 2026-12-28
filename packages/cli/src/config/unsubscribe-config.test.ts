@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { projectUnsubscribe, unsubscribeOn } from './unsubscribe-config'
 
 describe('unsubscribe in the config', () => {
-  it('takes only true or false', () => {
+  it('turns on only when requested', () => {
     expect(unsubscribeOn({})).toBe(false)
     expect(unsubscribeOn({ unsubscribe: true })).toBe(true)
-    expect(() => unsubscribeOn({ unsubscribe: 'yes' as never })).toThrow('unsubscribe is "yes"; it takes true or false')
+    expect(unsubscribeOn({ unsubscribe: false })).toBe(false)
   })
 
   it("links to the app's URL, which it needs", () => {

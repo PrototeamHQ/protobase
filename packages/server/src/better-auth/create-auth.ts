@@ -201,7 +201,10 @@ export type CreateAuthOptions = {
    * people mostly never set one. Only while the policy leaves both on; default `password`.
    */
   signInFirst?: 'password' | 'emailCode'
-  /** Sign-in attempts allowed per minute and client, default 5; also the sign-up requests allowed. */
+  /**
+   * Sign-in attempts allowed per minute and client, default 5; also the sign-up requests allowed.
+   * @configInteger 1
+   */
   signInPerMinute?: number
   /**
    * Sends the auth emails: the password-reset email, the emailed sign-in and two-factor codes, and those of sign-up,

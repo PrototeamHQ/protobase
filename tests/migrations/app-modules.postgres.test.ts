@@ -4,14 +4,13 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import { sql } from 'kysely'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createAdmin, configExports } from '@protobase/server'
 import { projectResources } from '../../packages/cli/src/config/project-parts'
-import { importProjectFiles } from '../../packages/cli/src/project/import-project-file'
 import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
 import { buildConfigBundle } from '../../packages/cli/src/build/config-bundle'
 import { loadBundle } from '../../packages/cli/src/serve/load-bundle'
-import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
+import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { as, testAuthenticator } from '../../test-support/server'
 
 const repo = path.resolve(import.meta.dirname, '../..')
@@ -69,158 +68,182 @@ import { ${imports} } from '${packageName}'
 export default defineConfig({ auth: false, modules: [${selection}] })
 `
 
-it.skipIf(!(await postgresTemplateReady('empty')))('records a group in either order and keeps records through ejection and withdrawal', async () => {
-  for (const first of ['collections', 'entries']) {
-    const database = await openPostgresDatabase('empty')
-    const dir = await mkdtemp(path.join(tmpdir(), 'protobase-app-modules-'))
-    const run = async (...args: string[]) => (await promisify(execFile)(process.execPath, [cli, ...args], {
+type RunCommand = (...args: string[]) => Promise<string>
+
+const withModuleProject = async (test: (dir: string, run: RunCommand) => Promise<void>) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'protobase-app-modules-'))
+  try {
+    await mkdir(path.join(dir, 'node_modules'))
+    await fixture(dir)
+    const run: RunCommand = async (...args) => (await promisify(execFile)(process.execPath, [cli, ...args], {
       cwd: dir, env: { ...process.env, DATABASE_URL: '' }, timeout: 30_000,
     })).stdout
-    const migrate = async () => {
-      await run('migration')
-      await run('migrate', database.url)
+    await test(dir, run)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+const recordAndApply = async (run: RunCommand, databaseUrl: string) => {
+  await run('migration')
+  await run('migrate', databaseUrl)
+}
+
+const names = (dir: string) => readdir(path.join(dir, 'db/migrations'))
+const currentSource = (dir: string) => loadSourceConfig(dir, { command: 'tool', readOnly: true, fresh: true })
+const readResource = async (dir: string, database: PostgresDatabase, name: string, bundled = false) => {
+  const file = path.join(dir, 'dist', 'bundle.mjs')
+  if (bundled) await buildConfigBundle({ projectDir: dir, outFile: file })
+  const config = await (bundled ? loadBundle(file) : currentSource(dir))
+  const exported = configExports(await projectResources(config))
+  const app = createAdmin({ ...exported, db: database.db, authenticate: testAuthenticator })
+  return app.request(`/api/v1/${name}/1`, { headers: as(undefined) })
+}
+
+const groupConfig = appConfig('catalog', 'catalog({ collections: true, entries: true })')
+
+describe.skipIf(!(await postgresTemplateReady('empty')))('app module lifecycle', { timeout: 60_000 }, () => {
+  it('reports invalid options and missing dependencies before preparing the app', () => withModuleProject(async (dir, run) => {
+    await write(dir, 'protobase.config.ts', appConfig('collections, entries', `collections({ mode: 'wide', misspelled: true }), entries({ count: 'several' })`))
+    const doctor = await run('doctor', '--without-database').catch((error: { stderr: string }) => error.stderr)
+    expect(doctor).toContain('fixture-modules/collections, option "mode": Choose "classic" or "compact".')
+    expect(doctor).toContain('fixture-modules/collections, option "misspelled": Unknown option.')
+    expect(doctor).toContain('fixture-modules/entries, option "count": Expected a number.')
+    await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))
+    for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
+      await expect(run(command, '--json')).rejects.toMatchObject({
+        stderr: expect.stringContaining('"code":"module_requirements"'),
+      })
     }
-    const names = () => readdir(path.join(dir, 'db/migrations'))
-    const currentSource = () => loadSourceConfig(dir, {
-      command: 'tool',
-      importModules: (files) => importProjectFiles(files, dir, undefined, { readOnly: true, fresh: true }),
+    expect((await readdir(dir)).sort()).toEqual(['node_modules', 'package.json', 'protobase.config.ts'])
+  }))
+
+  it('ejects source with missing dependencies and enables modules together', () => withModuleProject(async (dir, run) => {
+    await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))
+    const appFile = path.join(dir, 'protobase.config.ts')
+    const beforeEject = await readFile(appFile, 'utf8')
+    const appWide = `node_modules/${packageName}/modules/collection_entries/audit/queue.ts`
+    await write(dir, appWide, 'export default {}')
+    await expect(run('module', 'eject', `${packageName}/collection_entries`, '--json')).rejects.toMatchObject({
+      stderr: expect.stringContaining('put audit/queue.ts in the app'),
     })
-    const read = async (name: string, bundled = false) => {
-      const file = path.join(dir, 'dist', 'bundle.mjs')
-      if (bundled) await buildConfigBundle({ projectDir: dir, outFile: file })
-      const config = await (bundled ? loadBundle(file) : currentSource())
-      const exported = configExports(await projectResources(config))
-      const app = createAdmin({ ...exported, db: database.db, authenticate: testAuthenticator })
-      return app.request(`/api/v1/${name}/1`, { headers: as(undefined) })
-    }
-    try {
-      await mkdir(path.join(dir, 'node_modules'))
-      await fixture(dir)
-      await write(dir, 'protobase.config.ts', appConfig('collections, entries', `collections({ mode: 'wide', misspelled: true }), entries({ count: 'several' })`))
-      const doctor = await run('doctor', '--without-database').catch((error: { stderr: string }) => error.stderr)
-      expect(doctor).toContain('fixture-modules/collections, option "mode": Choose "classic" or "compact".')
-      expect(doctor).toContain('fixture-modules/collections, option "misspelled": Unknown option.')
-      expect(doctor).toContain('fixture-modules/entries, option "count": Expected a value of type number.')
-      await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))
-      for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
-        await expect(run(command, '--json')).rejects.toMatchObject({
-          stderr: expect.stringContaining('"code":"module_requirements"'),
+    expect(await readFile(appFile, 'utf8')).toBe(beforeEject)
+    expect(await readdir(dir)).not.toContain('modules')
+    await rm(path.join(dir, appWide))
+
+    const missing = await run('module', 'eject', `${packageName}/collection_entries`, '--json')
+    expect(JSON.parse(missing)).toMatchObject({ action: 'eject', version: '1.0.0' })
+    expect(await readdir(path.join(dir, 'modules', packageName, 'collection_entries', 'migrations'))).toEqual(['001_create.sql'])
+
+    const empty = appConfig('catalog', '')
+    await write(dir, 'protobase.config.ts', empty)
+    const report = await run('module', 'add', `${packageName}/collection_entries`, '--json').catch(({ stderr }) => stderr)
+    expect(JSON.parse(report)).toMatchObject({
+      code: 'module_requirements',
+      issues: [
+        { dependency: `${packageName}/collections`, reason: 'The link references collections', steps: expect.arrayContaining([`Run protobase module add ${packageName}/collections.`]) },
+        { dependency: `${packageName}/entries`, reason: 'The link references entries', steps: expect.arrayContaining([`Run protobase module add ${packageName}/entries.`]) },
+      ],
+    })
+    expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(empty)
+    const disabled = JSON.parse(await run('module', 'list', '--json'))
+    expect(disabled).toHaveLength(3)
+    expect(disabled.every((module: { enabled: boolean }) => !module.enabled)).toBe(true)
+    await run('module', 'add', ...constructors.map((name) => `${packageName}/${name}`))
+    expect(JSON.parse(await run('module', 'list', '--json')).every((module: { enabled: boolean }) => module.enabled)).toBe(true)
+  }))
+
+  it.each(['collections', 'entries'])('records the group after installing %s first', (first) => withModuleProject(async (dir, run) => {
+    const database = await openPostgresDatabase('empty')
+    await write(dir, 'protobase.config.ts', appConfig('catalog', ''))
+    await run('module', 'add', `${packageName}/${first}`)
+    await recordAndApply(run, database.url)
+    expect(await names(dir)).toHaveLength(1)
+    expect(await (await readResource(dir, database, first, true)).json()).toMatchObject({ title: first })
+
+    if (first === 'collections') {
+      const numbered = path.join(dir, 'db/migrations', (await names(dir))[0]!)
+      const retained = path.join(dir, 'retained.sql')
+      await rename(numbered, retained)
+      try {
+        // Source migration checks can read the symlink, but it does not ship in the bundle.
+        await symlink(retained, numbered)
+        await expect(run('build', '--out', 'dist-missing-step')).rejects.toMatchObject({
+          stderr: expect.stringContaining(`Module migrations have not been recorded: ${packageName}/collections/001_create.sql`),
         })
+      } finally {
+        await rm(numbered, { force: true })
+        await rename(retained, numbered)
       }
-      expect((await readdir(dir)).sort()).toEqual(['node_modules', 'package.json', 'protobase.config.ts'])
-      if (first === 'collections') {
-        const appFile = path.join(dir, 'protobase.config.ts')
-        const beforeEject = await readFile(appFile, 'utf8')
-        const appWide = `node_modules/${packageName}/modules/collection_entries/audit/queue.ts`
-        await write(dir, appWide, 'export default {}')
-        await expect(run('module', 'eject', `${packageName}/collection_entries`, '--json')).rejects.toMatchObject({
-          stderr: expect.stringContaining('put audit/queue.ts in the app'),
-        })
-        expect(await readFile(appFile, 'utf8')).toBe(beforeEject)
-        expect(await readdir(dir)).not.toContain('modules')
-        await rm(path.join(dir, appWide))
 
-        const missing = await run('module', 'eject', `${packageName}/collection_entries`, '--json')
-        expect(JSON.parse(missing)).toMatchObject({ action: 'eject', version: '1.0.0' })
-        expect(await readdir(path.join(dir, 'modules', packageName, 'collection_entries', 'migrations'))).toEqual(['001_create.sql'])
-
-        const empty = appConfig('catalog', '')
-        await write(dir, 'protobase.config.ts', empty)
-        const report = await run('module', 'add', `${packageName}/collection_entries`, '--json').catch(({ stderr }) => stderr)
-        expect(JSON.parse(report)).toMatchObject({
-          code: 'module_requirements',
-          issues: [
-            { dependency: `${packageName}/collections`, reason: 'The link references collections', steps: expect.arrayContaining([`Run protobase module add ${packageName}/collections.`]) },
-            { dependency: `${packageName}/entries`, reason: 'The link references entries', steps: expect.arrayContaining([`Run protobase module add ${packageName}/entries.`]) },
-          ],
-        })
-        expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(empty)
-        const disabled = JSON.parse(await run('module', 'list', '--json'))
-        expect(disabled).toHaveLength(3)
-        expect(disabled.every((module: { enabled: boolean }) => !module.enabled)).toBe(true)
-        await run('module', 'add', ...constructors.map((name) => `${packageName}/${name}`))
-        expect(JSON.parse(await run('module', 'list', '--json')).every((module: { enabled: boolean }) => module.enabled)).toBe(true)
-      }
-      await write(dir, 'protobase.config.ts', appConfig('catalog', ''))
-      await run('module', 'add', `${packageName}/${first}`)
-      await migrate()
-      expect(await names()).toHaveLength(1)
-      expect(await (await read(first, true)).json()).toMatchObject({ title: first })
-
-      if (first === 'collections') {
-        const numbered = path.join(dir, 'db/migrations', (await names())[0]!)
-        const retained = path.join(dir, 'retained.sql')
-        await rename(numbered, retained)
-        try {
-          // Source migration checks can read the symlink, but it does not ship in the bundle.
-          await symlink(retained, numbered)
-          await expect(run('build', '--out', 'dist-missing-step')).rejects.toMatchObject({
-            stderr: expect.stringContaining(`Module migrations have not been recorded: ${packageName}/collections/001_create.sql`),
-          })
-        } finally {
-          await rm(numbered, { force: true })
-          await rename(retained, numbered)
-        }
-
-        await write(dir, 'doctor_config/index.ts', `import { f, resource, view } from '@protobase/schema'
+      await write(dir, 'doctor_config/index.ts', `import { f, resource, view } from '@protobase/schema'
 export const entries = resource('entries').table('entries').fields({
   id: f.integer(), missing_id: f.relation('missing'),
 }).primaryKey((r) => r.id)
 export const collectionsView = view('collections').list((r) => ({ columns: [r.id], filter: 'id =' }))
 `)
-        await expect(run('doctor', database.url, '--config', 'doctor_config')).rejects.toMatchObject({
-          stdout: expect.stringMatching(/View "collections": the list's filter:[\s\S]*missing_id: points to resource "missing"[\s\S]*Checked 2 resources/),
-        })
-      }
-
-      await write(dir, 'protobase.config.ts', appConfig('catalog', 'catalog({ collections: true, entries: true })'))
-      await migrate()
-      expect(await names()).toHaveLength(3)
-      await database.exec('insert into collection_entries values (1, 1)')
-      await expect(database.exec('insert into collection_entries values (2, 1)')).rejects.toThrow('foreign key')
-      await expect(database.exec('insert into collection_entries values (1, 2)')).rejects.toThrow('foreign key')
-
-      const snapshot = await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')
-      const configBefore = await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')
-      await expect(run('module', 'configure', `${packageName}/entries`, '--options', '{"count":3}')).rejects.toMatchObject({
-        stderr: expect.stringContaining('has changed since it was recorded'),
+      await expect(run('doctor', database.url, '--config', 'doctor_config')).rejects.toMatchObject({
+        stdout: expect.stringMatching(/View "collections": the list's filter:[\s\S]*missing_id: points to resource "missing"[\s\S]*Checked 2 resources/),
       })
-      expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(configBefore)
-      await run('module', 'configure', `${packageName}/entries`, '--options', '{"mode":"compact"}')
-      await run('module', 'eject', `${packageName}/entries`)
-      expect((JSON.parse(await run('module', 'list', '--json')) as Array<{ id: string; options: unknown }>).find(({ id }) => id === 'entries')?.options)
-        .toEqual({ mode: 'compact' })
-      await run('module', 'configure', `${packageName}/entries`, '--options', '{"mode":"classic"}')
-      expect((await readFile(path.join(dir, 'protobase.config.ts'), 'utf8'))).toContain('entries: pb_entries(')
-      const copied = path.join(dir, 'modules', packageName, 'entries')
-      const loaded = await currentSource()
-      expect(loaded.appModules?.map(({ manifest }) => manifest.id).sort()).toEqual([...constructors].sort())
-      const resources = configExports(await projectResources(loaded)).resources.map((resource) => resource.toModel().name)
-      expect(resources.sort()).toEqual(['collections', 'entries'])
-      const sqlFile = path.join(copied, 'migrations/001_create.sql')
-      const originalSql = await readFile(sqlFile, 'utf8')
-      await writeFile(sqlFile, `${originalSql}select 1;\n`)
-      await expect(run('migrate', database.url)).rejects.toMatchObject({ stderr: expect.stringContaining('has changed since it was recorded') })
-      await writeFile(sqlFile, originalSql)
-      const response = await read('entries')
-      expect(response.status, await response.text()).toBe(200)
-      await migrate()
-      expect(await names()).toHaveLength(3)
-      expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
-
-      await run('module', 'remove', `${packageName}/entries`)
-      await migrate()
-      expect((await read('entries')).status).toBe(404)
-      expect((await read('collections')).status).toBe(200)
-      expect(await names()).toHaveLength(3)
-      expect((await sql`select * from collection_entries`.execute(database.db)).rows).toEqual([{ collection_id: 1, entry_id: 1 }])
-      expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
     }
-  }
-}, 120_000)
 
+    await write(dir, 'protobase.config.ts', groupConfig)
+    await recordAndApply(run, database.url)
+    expect(await names(dir)).toHaveLength(3)
+    await database.exec('insert into collection_entries values (1, 1)')
+    await expect(database.exec('insert into collection_entries values (2, 1)')).rejects.toThrow('foreign key')
+    await expect(database.exec('insert into collection_entries values (1, 2)')).rejects.toThrow('foreign key')
+  }))
+
+  it('keeps recorded migrations and rows through ejection and withdrawal', () => withModuleProject(async (dir, run) => {
+    const database = await openPostgresDatabase('empty')
+    await write(dir, 'protobase.config.ts', groupConfig)
+    await recordAndApply(run, database.url)
+    await database.exec('insert into collection_entries values (1, 1)')
+
+    const snapshot = await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')
+    const configBefore = await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')
+    await expect(run('module', 'configure', `${packageName}/entries`, '--options', '{"count":3}')).rejects.toMatchObject({
+      stderr: expect.stringContaining('has changed since it was recorded'),
+    })
+    expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(configBefore)
+    await run('module', 'configure', `${packageName}/entries`, '--options', '{"mode":"compact"}')
+    await run('module', 'eject', `${packageName}/entries`)
+    expect((JSON.parse(await run('module', 'list', '--json')) as Array<{ id: string; options: unknown }>).find(({ id }) => id === 'entries')?.options)
+      .toEqual({ mode: 'compact' })
+    await run('module', 'configure', `${packageName}/entries`, '--options', '{"mode":"classic"}')
+    expect((await readFile(path.join(dir, 'protobase.config.ts'), 'utf8'))).toContain('entries: pb_entries(')
+    const copied = path.join(dir, 'modules', packageName, 'entries')
+    const loaded = await currentSource(dir)
+    expect(loaded.appModules?.map(({ manifest }) => manifest.id).sort()).toEqual([...constructors].sort())
+    const resources = configExports(await projectResources(loaded)).resources.map((resource) => resource.toModel().name)
+    expect(resources.sort()).toEqual(['collections', 'entries'])
+    const sqlFile = path.join(copied, 'migrations/001_create.sql')
+    const originalSql = await readFile(sqlFile, 'utf8')
+    await writeFile(sqlFile, `${originalSql}select 1;\n`)
+    await expect(run('migrate', database.url)).rejects.toMatchObject({ stderr: expect.stringContaining('has changed since it was recorded') })
+    await writeFile(sqlFile, originalSql)
+    const response = await readResource(dir, database, 'entries')
+    expect(response.status, await response.text()).toBe(200)
+    await recordAndApply(run, database.url)
+    expect(await names(dir)).toHaveLength(3)
+    expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
+
+    const beforeWithdrawal = await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')
+    await expect(run('module', 'remove', `${packageName}/entries`)).rejects.toMatchObject({
+      stderr: expect.stringContaining(`Modules the proposed edit would disable: ${packageName}/entries, ${packageName}/collection_entries.`),
+    })
+    expect(await readFile(path.join(dir, 'protobase.config.ts'), 'utf8')).toBe(beforeWithdrawal)
+
+    await write(dir, 'protobase.config.ts', appConfig('collections', 'collections()'))
+    await recordAndApply(run, database.url)
+    expect((await readResource(dir, database, 'entries')).status).toBe(404)
+    expect((await readResource(dir, database, 'collections')).status).toBe(200)
+    expect(await names(dir)).toHaveLength(3)
+    expect((await sql`select * from collection_entries`.execute(database.db)).rows).toEqual([{ collection_id: 1, entry_id: 1 }])
+    expect(await readFile(path.join(dir, 'protobase.snapshot.json'), 'utf8')).toBe(snapshot)
+  }))
+})
 
 it.skipIf(!(await postgresTemplateReady('empty')))('installs auth and a module on a fresh database and reinstalls it after the drop', async () => {
   const database = await openPostgresDatabase('empty')
