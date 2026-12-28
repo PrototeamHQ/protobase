@@ -5,8 +5,7 @@ import { recordBlocksOf } from '@protobase/server'
 /**
  * Hears of each bare name in the pages, and in the block trees of the views' record pages, that a nearer record
  * shadows, which reads the nearest one as Mustache does; with `strict` (`protobase build --strict`) they fail the build
- * instead. The models are the config folder's own, so every other problem of a page is left to the server's check of
- * them all.
+ * instead. The server checks the other problems against the resources the app serves.
  */
 export const checkPageScopes = (pages: PageModel[], models: ResourceModel[], { strict = false, onWarning, views = [] }: { strict?: boolean; onWarning?: (message: string) => void; views?: ViewModel[] }) => {
   const byName = Object.fromEntries(models.map((model) => [model.name, model]))

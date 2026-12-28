@@ -1,25 +1,9 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import type { DialogModel, PageModel, ShellModel } from '@protobase/layout'
-import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { projectResources } from '../config/project-parts'
 import type { MergedConfig } from '../config/merge-config'
 import { checkViewQueries } from '@protobase/server'
 import { dataModels, loadDataConfig } from '../project/load-data-config'
-
-/**
- * Fails the build, instead of a page once it asks, when a view filters, counts, sorts or searches by a field that its
- * resource does not mark for it. It loads the config folder once in Node, config/index.ts and config/<dir>/ui.ts with
- * what they import; protobase.config.ts does not run, so the build still needs no secrets and no database. Returns the
- * folder's pages, views, resources, dialogs and shell, which the build reads too.
- */
-export const checkViews = async (projectDir: string): Promise<{ pages: PageModel[]; views: ViewModel[]; models: ResourceModel[]; dialogs: DialogModel[]; shell?: ShellModel }> => {
-  const configDir = path.join(projectDir, 'config')
-  if (!existsSync(path.join(configDir, 'index.ts'))) return { pages: [], views: [], models: [], dialogs: [] }
-  const { models, views, pages, dialogs, shell } = await loadDataConfig(configDir, projectDir)
-  checkViewQueries(models, views)
-  return { pages, views, models, dialogs, ...(shell && { shell }) }
-}
 
 /**
  * The pages, views, dialogs and shell of an extension's config folder (`--extend`), which the server counts with the
@@ -33,7 +17,10 @@ export const extensionTrees = async (dir: string, projectDir: string) => {
   return { pages, views, dialogs, ...(shell && { shell }) }
 }
 
-/** Builders and views of the project, including what its modules and extensions contribute. */
+/**
+ * Reads the pages, views and resources the bundle will serve. Fails the build when a view filters, counts, sorts or
+ * searches by a field the resource does not mark for it.
+ */
 export const checkProjectViews = async (config: MergedConfig) => {
   const data = dataModels(await projectResources(config))
   checkViewQueries(data.models, data.views)
