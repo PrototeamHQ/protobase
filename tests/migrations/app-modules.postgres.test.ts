@@ -110,23 +110,26 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('app module lifecycle',
     const snapshotFile = path.join(dir, 'protobase.snapshot.json')
     const snapshot = () => readFile(snapshotFile, 'utf8')
     const installConfig = appConfig('catalog', 'catalog({ collections: true })')
-    const writeModule = (version: string, layout: string, added = false) => write(dir, `${source}/module.ts`, `
+    const writeModule = (version: string, upgrade = false) => write(dir, `${source}/module.ts`, `
 import { defineModule } from '@protobase/config'
 import { z } from 'zod'
 export const collections = defineModule(import.meta.url, ${JSON.stringify({ ...makeManifest('collections'), version })},
   z.object({
-    layout: z.enum(['list', 'grid']).default('${layout}'),
-    ${added ? 'pageSize: z.number().int().min(1).max(10).default(8),' : ''}
+    layout: ${upgrade ? "z.enum(['grid', 'stack']).default('grid')" : "z.enum(['list', 'grid']).default('list')"},
+    showDescription: z.boolean().default(${upgrade}),
+    ${upgrade ? 'pageSize: z.number().int().min(1).max(10).default(8),' : 'legacyGrouping: z.boolean().default(true),'}
     privateKey: z.string().optional(),
-  }), undefined, { layout: {} ${added ? ', pageSize: { existingDefault: 4 }' : ''} })
+  }), undefined, { layout: {}, showDescription: {}, ${upgrade ? 'pageSize: { existingDefault: 4 }' : 'legacyGrouping: {}'} })
 `)
-    await writeModule('1.0.0', 'list')
+    await writeModule('1.0.0')
     await write(dir, 'protobase.config.ts', installConfig)
     expect(await run('migration')).toContain(`Recorded ${key} option "layout" as "list".`)
     await run('migrate', database.url)
-    expect(JSON.parse(await snapshot()).decisions.appModules[key]).toEqual({ version: '1.0.0', settings: { layout: 'list' } })
+    expect(JSON.parse(await snapshot()).decisions.appModules[key]).toEqual({
+      version: '1.0.0', settings: { layout: 'list', showDescription: false, legacyGrouping: true },
+    })
 
-    await writeModule('2.0.0', 'grid', true)
+    await writeModule('2.0.0', true)
     const packageFile = `node_modules/${packageName}/package.json`
     const packageManifest = JSON.parse(await readFile(path.join(dir, packageFile), 'utf8'))
     await write(dir, packageFile, JSON.stringify({
@@ -136,40 +139,50 @@ export const collections = defineModule(import.meta.url, ${JSON.stringify({ ...m
     }))
     await write(dir, `${source}/migrations/002_description.sql`, '-- protobase:additive\nalter table collections add column description text;\n')
     const before = await snapshot()
-    await expect(run('build')).rejects.toMatchObject({ stderr: expect.stringContaining(`Module settings have not been recorded: ${key}.pageSize`) })
+    const retired = `Module ${key} has recorded layout = "list", which this version cannot use. Choose "grid" or "stack". Set "layout" in the module's constructor options in protobase.config.ts, then run protobase migration. To keep the old behavior, eject the module before upgrading.`
+    const readers = [['migrate'], ['build'], ['doctor', '--without-database']]
+    for (const command of [['migration'], ...readers]) {
+      await expect(run(...command)).rejects.toMatchObject({ stderr: `error: ${retired}\n` })
+    }
+
+    await run('module', 'configure', key, '--options', '{"layout":"grid"}')
+    const pending = `Module settings need a migration: ${key}.layout, ${key}.legacyGrouping, ${key}.pageSize. Run protobase migration and commit protobase.snapshot.json.`
+    for (const command of readers) {
+      await expect(run(...command)).rejects.toMatchObject({ stderr: `error: ${pending}\n` })
+    }
     expect(await snapshot()).toBe(before)
     const generated = await run('migration')
+    expect(generated).toContain(`Replaced retired ${key} option "layout" with "grid" from the app config.`)
+    expect(generated).toContain(`Removed recorded option "legacyGrouping" from ${key}.`)
     expect(generated).toContain(`Recorded ${key} option "pageSize" as 4.`)
-    expect(generated).toContain('set "layout" to "grid"')
+    expect(generated).toContain('set "showDescription" to true')
     await run('migrate', database.url)
     expect((await sql`select description from collections`.execute(database.db)).rows).toEqual([{ description: null }])
     const updated = await snapshot()
-    expect(JSON.parse(updated).decisions.appModules[key]).toEqual({ version: '2.0.0', settings: { layout: 'list', pageSize: 4 } })
+    const settings = { layout: 'grid', showDescription: false, pageSize: 4 }
+    expect(JSON.parse(updated).decisions.appModules[key]).toEqual({ version: '2.0.0', settings })
 
     await write(dir, 'protobase.config.ts', appConfig('catalog', 'catalog({ collections: false })'))
     await run('migration')
     expect(await snapshot()).toBe(updated)
     await write(dir, 'protobase.config.ts', installConfig)
     expect(JSON.parse(await run('module', 'list', '--json'))).toEqual(expect.arrayContaining([
-      expect.objectContaining({ module: key, enabled: true, options: { layout: 'list', pageSize: 4 } }),
+      expect.objectContaining({ module: key, enabled: true, options: settings }),
     ]))
     await run('module', 'eject', key)
     const [copy] = (await currentSource(dir)).appModules ?? []
     expect(copy?.entry).toContain(`/modules/${key}/module.ts`)
     expect(copy?.configuredOptions).toEqual({})
-    expect(copy?.options).toEqual({ layout: 'list', pageSize: 4 })
+    expect(copy?.options).toEqual(settings)
     const bundle = path.join(dir, 'dist', 'kept-settings.mjs')
     await buildConfigBundle({ projectDir: dir, outFile: bundle })
-    expect((await loadBundle(bundle)).appModules?.[0]?.options).toEqual({ layout: 'list', pageSize: 4 })
+    expect((await loadBundle(bundle)).appModules?.[0]?.options).toEqual(settings)
 
-    const incompatible = JSON.parse(updated)
-    incompatible.decisions.appModules[key].settings.layout = 'retired'
-    await writeFile(snapshotFile, JSON.stringify(incompatible))
-    const message = `Module ${key} has recorded layout = "retired", which this version cannot use. Choose "list" or "grid". To keep the old behavior, eject the module before upgrading.`
-    for (const command of [['migration'], ['migrate'], ['build'], ['doctor', '--without-database']]) {
-      await expect(run(...command)).rejects.toMatchObject({ stderr: `error: ${message}\n` })
-    }
-  }))
+    const versionOnly = JSON.parse(updated)
+    versionOnly.decisions.appModules[key].version = '1.0.0'
+    await writeFile(snapshotFile, JSON.stringify(versionOnly))
+    await run('migrate', '--plan', database.url)
+  }), 120_000)
 
   it('reports invalid options and missing dependencies before preparing the app', () => withModuleProject(async (dir, run) => {
     await write(dir, 'protobase.config.ts', appConfig('collections, entries', `collections({ mode: 'wide', misspelled: true }), entries({ count: 'several' })`))

@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AppModule, ModuleOptionIssue, ModuleSettings, ModuleSettingValue, ProtobaseConfig } from '@protobase/config'
+import type { AppModule, ModuleOptionIssue, ProtobaseConfig } from '@protobase/config'
 import { unknownOptionKeys } from './option-schema'
 import { moduleKey, readManifest } from './manifest'
-import { resolveModuleSettings, type InstalledModuleSettings } from './settings'
+import { resolveModuleSettings, type InstalledModuleSettings, type ModuleSettingsResolution } from './settings'
 
 export class ModuleOptionsError extends Error {
   constructor(readonly issues: Array<ModuleOptionIssue & { module: string }>) {
@@ -12,21 +12,22 @@ export class ModuleOptionsError extends Error {
 }
 
 /** One module after flattening groups. */
-export type Selection = { module: AppModule; places: string[]; settings: ModuleSettings; added: [string, ModuleSettingValue][] }
+export type Selection = ModuleSettingsResolution & { places: string[] }
 
 export const selectModules = (
   sources: readonly { label: string; config: ProtobaseConfig }[],
   { checkOptions = true, installed = {} }: { checkOptions?: boolean; installed?: InstalledModuleSettings } = {},
 ) => {
   const selected = new Map<string, Selection>()
-  const include = (key: string, place: string, { module, settings, added }: ReturnType<typeof resolveModuleSettings>) => {
+  const include = (key: string, place: string, resolution: ModuleSettingsResolution) => {
     const found = selected.get(key)
     if (found) {
-      if (!isDeepStrictEqual(found.module.options, module.options)) throw new Error(`Module "${key}" has different options in ${found.places[0]} and ${place}; use the same options in both`)
+      if (!isDeepStrictEqual(found.module.options, resolution.module.options)) throw new Error(`Module "${key}" has different options in ${found.places[0]} and ${place}; use the same options in both`)
       found.places.push(place)
+      for (const option of resolution.explicitOptions) found.explicitOptions.add(option)
       return
     }
-    selected.set(key, { module, places: [place], settings, added })
+    selected.set(key, { ...resolution, places: [place] })
   }
   const entries = sources.flatMap(({ config, label }) => config.modules?.flatMap((value, i) => {
     const place = `${label} modules[${i}]`

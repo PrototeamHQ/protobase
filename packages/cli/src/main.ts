@@ -76,11 +76,11 @@ program.hook('preAction', async (_program, command) => {
       requireRecordedSettings(config.moduleSelections)
     }
     if (name === 'migrate' || name === 'migration') {
-      const { pendingModuleSteps, requireRecordedModuleVersions, requireRecordedModuleSteps } = await import('./modules/migrations')
+      const { pendingModuleSteps, requireFinishedModuleForgets, requireRecordedModuleSteps } = await import('./modules/migrations')
       const dir = path.resolve(command.optsWithGlobals().dir ?? 'db/migrations')
       if (name === 'migrate') {
+        await requireFinishedModuleForgets(process.cwd(), dir)
         await requireRecordedModuleSteps(dir, config.appModules)
-        await requireRecordedModuleVersions(process.cwd(), dir, config.moduleSelections)
       } else await pendingModuleSteps(dir, config.appModules)
     }
   }

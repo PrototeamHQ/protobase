@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { AppModule } from '@protobase/config'
 import { recordId } from '../migration/record/record-block'
 import { nextSnapshot } from '../migration/snapshot/next-snapshot'
-import { readSnapshot, writeSnapshot } from '../migration/snapshot/snapshot-file'
+import { readSnapshot, writeSnapshot, type Snapshot } from '../migration/snapshot/snapshot-file'
 import { writeMigrationFile } from '../migration/snapshot/write-file'
 import { checkUnique } from '../config/merge-config'
 import { splitDump } from '../supabase/statements'
@@ -14,7 +14,6 @@ import { moduleSqlHash, renderModuleSql } from './module-sql'
 import { moduleKey } from './manifest'
 import { moduleFolder } from './source'
 import type { Selection } from './selection'
-import type { Snapshot } from '../migration/snapshot/snapshot-file'
 
 const stepsFolder = 'migrations'
 
@@ -143,9 +142,4 @@ export const checkModuleVersions = async (projectDir: string, dir: string, selec
     return ['App module history in protobase.snapshot.json needs to be refreshed. Run protobase migration and commit the snapshot.']
   }
   return []
-}
-
-export const requireRecordedModuleVersions = async (projectDir: string, dir: string, selections?: readonly Selection[]) => {
-  const issues = await checkModuleVersions(projectDir, dir, selections)
-  if (issues.length) throw new Error(issues.join('\n'))
 }
