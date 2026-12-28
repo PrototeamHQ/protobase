@@ -97,14 +97,8 @@ export const readSnapshot = async (projectDir: string): Promise<Snapshot | undef
   const json = await readSnapshotJson(projectDir)
   if (!json) return
   checkFormat(json.format)
-  const snapshot = json as Snapshot
-  checkKept(snapshot)
-  for (const [key, entry] of Object.entries(snapshot.decisions.appModules ?? {})) {
-    if (!entry?.settings || typeof entry.settings !== 'object' || Array.isArray(entry.settings)) {
-      throw new Error(`${snapshotFile} records module ${key} in an obsolete pre-release format without module settings. Regenerate the snapshot for this version of Protobase.`)
-    }
-  }
-  return snapshot
+  checkKept(json as Snapshot)
+  return json as Snapshot
 }
 
 export const writeSnapshot = (projectDir: string, snapshot: Snapshot) => writeFile(path.join(projectDir, snapshotFile), snapshotText(snapshot))
