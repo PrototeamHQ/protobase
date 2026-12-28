@@ -751,10 +751,10 @@ A provider's server can connect a device, such as a chatbot, to an app that need
 
 The page says which device asks, which app it is for and how long it lasts, 30 days, such as "Authorize Example Chat for the next 30 days". It asks for the person's code or passkey, then for the role when they have several. Someone who has yet to set up what the app requires, or who only chooses a role, signs in to the app first and comes back.
 
-- **The link gives nothing by itself.** It works once, for ten minutes, and opening it changes nothing and emails nobody. Only a code or passkey of the person the device belongs to counts, whoever the browser is signed in as. Its secret is in the URL's fragment, which no server, log or `Referer` gets, and using one link ends the device's others. A device has five tries in ten minutes, over all its links.
-- **It signs in only that device**, on the provider's next sign-in of it, and never the browser.
+- **The link gives nothing by itself.** It works once, for ten minutes, and opening it changes nothing and emails nobody. Only a code or passkey of the person the device belongs to counts, whoever the browser is signed in as, and the passkey must check who holds it, by fingerprint, face or PIN. Where the app asks for nothing but a choice of role, their own session in the browser is enough. Its secret is in the URL's fragment, which no server, log or `Referer` gets, and using one link ends the device's others. A device has five tries in ten minutes, over all its links.
+- **It signs in only that device**, never the browser. A session the device still has goes on at once, with the role just chosen; otherwise the provider's next sign-in starts one.
 - **The authorization is the device's**, so it outlasts a session that ended from disuse. After it, the provider gets a new link.
-- **It ends early** when the device is signed out, the person is banned, loses the role, changes or resets their password, signs out their other devices, turns the second step off or sets it up anew, or removes the passkey they used, and when an admin ends their sessions. It ends too once the app asks for more than they proved, such as a passkey after a code.
+- **It ends early** when the device is signed out, the person is banned, loses the role, changes or resets their password, signs out their other devices, turns the second step off or sets it up anew, or removes the passkey they used, and when an admin ends their sessions. It ends too once the app asks for more than they proved, such as a passkey after a code. A role changed straight in the database is checked at every use of the device, and ends it then.
 
 ### Token sign-in
 

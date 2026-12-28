@@ -51,6 +51,7 @@ import { revokeMcpGrants } from './mcp/revoke-grants'
 import { authorizeDevicePlugin } from './authorize-device/authorize-device-plugin'
 import { endDeviceAuthorizations } from './authorize-device/device-records'
 import { asksForLink } from './authorize-device/device-sign-in'
+import { endLostGrants } from './authorize-device/lost-roles'
 import type { SecondStepApi } from './authorize-device/second-step-check'
 import type { providerPlugins } from './oauth/provider-plugins'
 import { openIdUnusedPaths, resolveOpenIdProvider, type OpenIdProviderOptions, type ResolvedOpenIdProvider } from './openid-provider/openid-provider-options'
@@ -558,6 +559,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
   const offAccountPage = signIns.filter(({ hidden, devices }) => hidden || devices).map(({ provider }) => provider)
   const singleSubject = signIns.filter(({ devices }) => !devices).map(({ provider }) => provider)
   const deviceIds = devices.map(({ provider }) => provider)
+  const deviceApp = { mail: Boolean(mailer), signInPolicy, organizations: Boolean(organizations), pinned: async () => pin?.() }
   const hosts = passkeyHosts([options.baseURL, ...origins])
   const passkeys = { domain: passkeyDomain ?? hosts[0]!, hosts, formerDomain: hosts[0]!, origins: appOrigins(options.baseURL, origins) }
   const mail = mailer && { mailer, appName, baseURL: options.baseURL }
@@ -657,7 +659,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // Without a password, as for someone who signs in with a provider only, two-factor authentication is turned on without one.
       twoFactorAfterFirstFactor({ schema: named.schema('user', 'twoFactor'), allowPasswordless: true, ...(mail && { otpOptions: twoFactorCodeOptions(mail) }) }, (path, body) => asksForLink(path, body, deviceIds)),
       ...(devices.length > 0
-        ? [authorizeDevicePlugin({ providers: devices.map(({ provider, name }) => ({ provider, name })), app: { mail: Boolean(mailer), signInPolicy, organizations: Boolean(organizations), pinned: async () => pin?.() }, limiter, passkeys: passkeyCeremony(passkeys), definitions, api: ownApi })]
+        ? [authorizeDevicePlugin({ providers: devices.map(({ provider, name }) => ({ provider, name })), app: deviceApp, limiter, passkeys: passkeyCeremony(passkeys), definitions, api: ownApi })]
         : []),
       passkeyPlugin({ ...passkeys, names: named }),
       strongSignInsPlugin(),
@@ -746,9 +748,11 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         },
         update: {
           before: async (user) => ({ data: confirmedOnUpdate(user, new Date()) }),
-          // However a ban is written, so lifting it brings no authorized device back.
+          // However a ban or role is written, so undoing it brings no authorized device back.
           after: async (user) => {
+            if (deviceIds.length === 0) return
             if (user.banned) await endDeviceAuthorizations(await context(), user.id, deviceIds)
+            else await endLostGrants(await context(), deviceApp, user.id, deviceIds)
           },
         },
       },

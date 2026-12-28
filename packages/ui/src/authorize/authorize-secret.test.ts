@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { signInPath, authorizeRoute } from '@protobase/schema'
-import { forgetAuthorizeSecret, keepAuthorizeSecret, takeAuthorizeSecret } from './authorize-secret'
+import { forgetAuthorizeSecret, keepAuthorizeSecret, noteCodeSent, takeAuthorizeSecret, wasCodeSent } from './authorize-secret'
 
 const tab = () => {
   const rows = new Map<string, string>()
@@ -26,4 +26,22 @@ it('opens the newest link, goes on with what takes its place, and forgets one th
   expect(open('')).toBe('ticket')
   forgetAuthorizeSecret(kept)
   expect(open('')).toBeUndefined()
+})
+
+it('takes the secret out of the address and goes on when the tab has no room to keep it', () => {
+  const { kept, history } = tab()
+  const full = { ...kept, setItem: () => { throw new DOMException('Full', 'QuotaExceededError') } }
+  keepAuthorizeSecret('before', kept)
+  expect(takeAuthorizeSecret({ hash: '#s3cret', pathname: '/-/authorize', search: '' }, history, full)).toBe('s3cret')
+  expect(history.replaceState).toHaveBeenCalledOnce()
+  // A reload does not go back to the link before it.
+  expect(kept.getItem('protobase-authorize-link')).toBeNull()
+})
+
+it('remembers which link emailed its code until it is used', () => {
+  const { kept } = tab()
+  noteCodeSent('first', kept)
+  expect([wasCodeSent('first', kept), wasCodeSent('second', kept)]).toEqual([true, false])
+  forgetAuthorizeSecret(kept)
+  expect(wasCodeSent('first', kept)).toBe(false)
 })

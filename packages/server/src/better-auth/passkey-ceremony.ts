@@ -39,12 +39,13 @@ export const passkeyCeremony = ({ domain, hosts, formerDomain, origins }: Passke
 
   /**
    * What the browser needs to ask for a passkey of `rpID`, and the token its answer is checked with, which works once.
-   * A `token` given, which the browser never sees, takes the place of the one before it.
+   * A `token` given, which the browser never sees, takes the place of the one before it. With `userVerified` only a
+   * passkey whose authenticator checks who holds it answers, by fingerprint, face or PIN.
    */
-  ask: async ({ internalAdapter }: AuthContext, rpID: string, { userId = '', passkeys = [], token = generateRandomString(32) }: { userId?: string; passkeys?: AllowedPasskey[]; token?: string } = {}) => {
+  ask: async ({ internalAdapter }: AuthContext, rpID: string, { userId = '', passkeys = [], token = generateRandomString(32), userVerified = false }: { userId?: string; passkeys?: AllowedPasskey[]; token?: string; userVerified?: boolean } = {}) => {
     const options = await generateAuthenticationOptions({
       rpID,
-      userVerification: 'preferred',
+      userVerification: userVerified ? 'required' : 'preferred',
       ...(passkeys.length > 0 && { allowCredentials: passkeys.map((stored) => ({ id: stored.credentialID, ...(stored.transports && { transports: stored.transports.split(',') as never }) })) }),
     })
     await internalAdapter.createVerificationValue({
@@ -56,7 +57,7 @@ export const passkeyCeremony = ({ domain, hosts, formerDomain, origins }: Passke
   },
 
   /** The passkey that rightly answered what `token` stands for, whoever's it is. */
-  check: async ({ adapter, internalAdapter, logger }: AuthContext, token: string, answer: unknown) => {
+  check: async ({ adapter, internalAdapter, logger }: AuthContext, token: string, answer: unknown, { userVerified = false }: { userVerified?: boolean } = {}) => {
     const response = answer as AuthenticationResponseJSON
     const challenge = await internalAdapter.consumeVerificationValue(token)
     if (!challenge) throw new APIError('BAD_REQUEST', PASSKEY_ERROR_CODES.CHALLENGE_NOT_FOUND)
@@ -71,7 +72,7 @@ export const passkeyCeremony = ({ domain, hosts, formerDomain, origins }: Passke
       expectedOrigin: origins,
       expectedRPID: stored.rpID ?? formerDomain,
       credential: { id: stored.credentialID, publicKey: decodeBase64(stored.publicKey), counter: stored.counter, ...(stored.transports && { transports: stored.transports.split(',') as never }) },
-      requireUserVerification: false,
+      requireUserVerification: userVerified,
     }).catch((error: unknown) => {
       // An answer that does not match (origin, RP ID, challenge or signature) is a failed sign-in, not a server error.
       logger.error('Failed to verify the passkey', error)

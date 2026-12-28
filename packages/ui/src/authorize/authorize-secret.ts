@@ -3,6 +3,17 @@ type Tab = { state: unknown; replaceState: (state: unknown, unused: string, url:
 type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 const key = 'protobase-authorize-link'
+const codeSentKey = 'protobase-authorize-code-sent'
+
+// Without room in the tab's storage the page goes on with the link it has; only a reload then asks for it again.
+const store = (kept: Kept, name: string, value: string) => {
+  kept.removeItem(name)
+  try {
+    kept.setItem(name, value)
+  } catch (failure) {
+    if (!(failure instanceof DOMException && failure.name === 'QuotaExceededError')) throw failure
+  }
+}
 
 /**
  * The secret of the link this tab opened: from the address, which it takes out of it at once, or kept in this tab from
@@ -12,13 +23,20 @@ const key = 'protobase-authorize-link'
 export const takeAuthorizeSecret = (place: Place = window.location, tab: Tab = window.history, kept: Kept = window.sessionStorage) => {
   const secret = place.hash.slice(1)
   if (!secret) return kept.getItem(key) ?? undefined
-  kept.setItem(key, secret)
   tab.replaceState(tab.state, '', `${place.pathname}${place.search}`)
+  store(kept, key, secret)
   return secret
 }
 
 /** Keeps the secret that takes the link's place once its person proved it is them, so a reload goes on from there. */
-export const keepAuthorizeSecret = (secret: string, kept: Kept = window.sessionStorage) => kept.setItem(key, secret)
+export const keepAuthorizeSecret = (secret: string, kept: Kept = window.sessionStorage) => store(kept, key, secret)
+
+/** Notes that the link emailed its code, so a reload asks for that one instead of sending another. */
+export const noteCodeSent = (secret: string, kept: Kept = window.sessionStorage) => store(kept, codeSentKey, secret)
+export const wasCodeSent = (secret: string, kept: Kept = window.sessionStorage) => kept.getItem(codeSentKey) === secret
 
 /** Forgets a link that was used or no longer works. */
-export const forgetAuthorizeSecret = (kept: Kept = window.sessionStorage) => kept.removeItem(key)
+export const forgetAuthorizeSecret = (kept: Kept = window.sessionStorage) => {
+  kept.removeItem(key)
+  kept.removeItem(codeSentKey)
+}

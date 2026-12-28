@@ -80,7 +80,7 @@ export default defineFunction(
   { body: z.object({ consent_id: z.string().min(1) }) },
   async (_, { body, openIdProvider }) => {
     const audience = 'https://app.example.com'
-    return Response.json(await openIdProvider.signInDevice({ audience, provider: 'central', consentId: body.consent_id }))
+    return Response.json(await openIdProvider.signInDevice({ audience, provider: 'central', consentId: body.consent_id, deviceName: 'Example Chat' }))
   },
 )
 ```

@@ -68,6 +68,21 @@ export const moveDevice = (context: DeviceStoreContext, accountId: string, gener
   })
 }
 
+/**
+ * Keeps the `generation` of a device without an authorization for as long as a link made now works, so the link does not
+ * end before its time.
+ */
+export const keepGeneration = async (context: DeviceStoreContext, accountId: string, generation: string) => {
+  if (generation === noGeneration) return
+  const store = storeSqlOf(context)
+  const identifier = identifierOf(accountId)
+  await store.db.transaction().execute(async (trx) => {
+    await lock(identifier).execute(trx)
+    const record = await readRecord(trx, store, identifier)
+    if (record.generation === generation && !record.grant) await writeRecord(trx, store, identifier, record, new Date(Date.now() + linkSeconds * 1000))
+  })
+}
+
 /** Forgets a device that was signed out: its account goes too, so no link of it opens again. */
 export const endDeviceRecord = ({ internalAdapter }: { internalAdapter: Pick<AuthContext['internalAdapter'], 'deleteVerificationByIdentifier'> }, accountId: string) =>
   internalAdapter.deleteVerificationByIdentifier(identifierOf(accountId))

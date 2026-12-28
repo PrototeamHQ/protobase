@@ -32,6 +32,7 @@ const factorStands = async (context: AuthContext, userId: string, { proof, facto
  * What the app asks for a device of `user` in `organizationId` now, with the roles held there, read anew each time:
  * `held` is `undefined` for someone who may not work there. `grantStands` tells whether what the person authorized
  * still answers it: proven by enough, with a passkey or authenticator they still have, for a role they still hold there.
+ * `grantEnds` tells whether it is over for good: it no longer stands, or its role is gone while nothing is asked.
  */
 export const currentDemand = async (context: AuthContext, app: DeviceApp, user: DeviceUser, organizationId: string | undefined) => {
   const policy = deviceSignInPolicy((await readSignInPolicy(context.adapter, app.signInPolicy)).policy, app)
@@ -41,5 +42,6 @@ export const currentDemand = async (context: AuthContext, app: DeviceApp, user: 
   const { missing, needed } = deviceDemand(policy, { twoFactor: Boolean(user.twoFactorEnabled), passkeys, roles: held?.roles ?? [] })
   const grantStands = async (grant: DeviceGrant | undefined): Promise<boolean> =>
     grant !== undefined && needed !== undefined && isEnough(grant.proof, needed) && grant.organizationId === organizationId && Boolean(held?.roles.includes(grant.role)) && (await factorStands(context, user.id, grant))
-  return { policy, held, missing, needed, grantStands }
+  const grantEnds = async (grant: DeviceGrant) => (needed ? !(await grantStands(grant)) : !held?.roles.includes(grant.role))
+  return { policy, held, missing, needed, grantStands, grantEnds }
 }

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AuthError, type AuthorizeAnswer, type AuthorizeLink } from '@protobase/client'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { AuthError, NetworkError, type AuthorizeAnswer, type AuthorizeLink } from '@protobase/client'
 import { authorizeRoute, signInPath } from '@protobase/schema'
 import { useRouter } from '../app/router'
 import { AuthLayout } from '../auth/auth-layout'
-import { authMessage } from '../auth/auth-messages'
+import { authMessage, unreachableMessage } from '../auth/auth-messages'
 import { useAuth } from '../auth/auth-provider'
 import { TwoFactorForm } from '../auth/two-factor-form'
 import { clientName } from '../connect/client-name'
@@ -11,7 +11,7 @@ import { isFramed as isFramedWindow } from '../connect/interaction-guard'
 import { Button, buttonClass } from '../primitives/button'
 import { RouteLink } from '../primitives/route-link'
 import { Spinner } from '../primitives/spinner'
-import { forgetAuthorizeSecret, keepAuthorizeSecret, takeAuthorizeSecret } from './authorize-secret'
+import { forgetAuthorizeSecret, keepAuthorizeSecret, noteCodeSent, takeAuthorizeSecret, wasCodeSent } from './authorize-secret'
 import { durationText, text } from './messages'
 import { PasskeyStep } from './passkey-step'
 import { RoleStep } from './role-step'
@@ -25,17 +25,23 @@ const Notice = ({ title, children }: { title: string; children: ReactNode }) => 
 )
 
 // The link in the address, also when one opens in this tab: only the fragment changes then. A new object each time, so
-// the same link opened again is read again.
+// the same link opened again is read again. `isCurrent` tells an answer for an earlier link from one for this link.
 const useAuthorizeLink = () => {
   const [opened, setOpened] = useState(() => ({ secret: takeAuthorizeSecret() }))
+  const current = useRef(opened)
+  const open = useCallback((secret: string | undefined) => {
+    current.current = { secret }
+    setOpened(current.current)
+  }, [])
+  const isCurrent = useCallback((link: typeof opened) => current.current === link, [])
   useEffect(() => {
     const changed = () => {
-      if (window.location.hash) setOpened({ secret: takeAuthorizeSecret() })
+      if (window.location.hash) open(takeAuthorizeSecret())
     }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
-  }, [])
-  return [opened, setOpened] as const
+  }, [open])
+  return { opened, open, isCurrent }
 }
 
 /**
@@ -59,7 +65,7 @@ export const AuthorizePage = ({ isFramed = isFramedWindow }: { isFramed?: () => 
 const Authorize = () => {
   const { session, identity, passkeyDomains, signOut } = useAuth()
   const { basePath, navigate } = useRouter()
-  const [opened, setOpened] = useAuthorizeLink()
+  const { opened, open, isCurrent } = useAuthorizeLink()
   const { secret } = opened
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
@@ -68,19 +74,23 @@ const Authorize = () => {
   const [passkeyChosen, setPasskeyChosen] = useState(false)
 
   const fail = useCallback((failure: unknown, shown: boolean) => {
-    if (!(failure instanceof AuthError)) throw failure
-    if (failure.code === 'AUTHORIZE_LINK_ENDED') {
+    if (!(failure instanceof AuthError || failure instanceof NetworkError)) throw failure
+    if (failure instanceof AuthError && failure.code === 'AUTHORIZE_LINK_ENDED') {
       forgetAuthorizeSecret()
       setState({ kind: 'ended' })
-    } else if (shown) setError(authMessage(failure))
-    else setState({ kind: 'failed', message: authMessage(failure) })
+      return
+    }
+    const message = failure instanceof AuthError ? authMessage(failure) : unreachableMessage()
+    if (shown) setError(message)
+    else setState({ kind: 'failed', message })
   }, [])
 
   const load = useCallback(() => {
     const { secret } = opened
     let current = true
+    setBusy(false)
     setError(undefined)
-    setCodeSent(false)
+    setCodeSent(secret !== undefined && wasCodeSent(secret))
     setPasskeyChosen(false)
     if (!secret) {
       setState({ kind: 'ended' })
@@ -122,22 +132,25 @@ const Authorize = () => {
     description: text(identity.appName ? 'description' : 'descriptionUnnamed', { device, app: identity.appName ?? '' }),
   }
 
-  const attempt = async (step: () => Promise<AuthorizeAnswer | void>) => {
+  const attempt = async (step: () => Promise<AuthorizeAnswer | void>, onDone?: () => void) => {
     setBusy(true)
     setError(undefined)
     try {
       const answer = await step()
+      // Another link opened in the meantime: this answer is not about it.
+      if (!isCurrent(opened)) return
+      onDone?.()
       if (answer?.authorized) {
         forgetAuthorizeSecret()
         setState({ kind: 'done', device })
       } else if (answer) {
         keepAuthorizeSecret(answer.secret)
-        setOpened({ secret: answer.secret })
+        open(answer.secret)
       }
     } catch (failure) {
-      fail(failure, true)
+      if (isCurrent(opened)) fail(failure, true)
     } finally {
-      setBusy(false)
+      if (isCurrent(opened)) setBusy(false)
     }
   }
 
@@ -165,6 +178,7 @@ const Authorize = () => {
     }
     return (
       <TwoFactorForm
+        key={secret}
         {...frame}
         methods={codes}
         submitLabel={text('authorize')}
@@ -174,8 +188,8 @@ const Authorize = () => {
         codeSent={codeSent}
         {...(link.passkey && { onPasskey: () => { setPasskeyChosen(true); setError(undefined) } })}
         onVerify={({ method, code }) => void attempt(() => session.authorizeDevice.verifyCode(secret!, { method, code }))}
-        onSendCode={() => void attempt(async () => {
-          await session.authorizeDevice.sendCode(secret!)
+        onSendCode={() => void attempt(() => session.authorizeDevice.sendCode(secret!), () => {
+          noteCodeSent(secret!)
           setCodeSent(true)
         })}
       />

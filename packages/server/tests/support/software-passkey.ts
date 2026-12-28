@@ -53,10 +53,10 @@ export const softwarePasskey = () => {
         response: { attestationObject: base64url(attestationObject), clientDataJSON: base64url(clientData('webauthn.create', challenge, origin)), transports: ['internal'] },
       }
     },
-    /** The browser's answer to a sign-in's `challenge`, signed for `rpId` on `origin`. */
-    answer: ({ challenge, rpId, origin }: { challenge: string; rpId: string; origin?: string }) => {
+    /** The browser's answer to a sign-in's `challenge`, signed for `rpId` on `origin`; `userVerified` whether the authenticator checked who holds it. */
+    answer: ({ challenge, rpId, origin, userVerified = true }: { challenge: string; rpId: string; origin?: string; userVerified?: boolean }) => {
       counter += 1
-      const authenticatorData = Buffer.concat([sha256(rpId), Buffer.from([0x05]), Buffer.from([0, 0, 0, counter])])
+      const authenticatorData = Buffer.concat([sha256(rpId), Buffer.from([userVerified ? 0x05 : 0x01]), Buffer.from([0, 0, 0, counter])])
       const clientDataJSON = clientData('webauthn.get', challenge, origin)
       const signature = sign('sha256', Buffer.concat([authenticatorData, sha256(clientDataJSON)]), privateKey)
       return {

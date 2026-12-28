@@ -13,6 +13,7 @@ import { signProviderToken } from '../src/better-auth/openid-provider/provider-t
 import { clockToleranceSeconds } from '../src/better-auth/sign-in-token'
 import { addMember, createOrganization, removeMember, setMemberRoles } from '../src/better-auth/organizations/host'
 import type { AuthContext } from '../src/better-auth/organizations/store'
+import { saveSignInPolicy } from '../src/better-auth/policy-store'
 import { createUser, setUserBanned, setUserRole } from '../src/better-auth/users'
 import { createAdmin } from '../src/create-admin'
 import { storeNames } from '../src/better-auth/store/store-names'
@@ -116,7 +117,7 @@ const pair = async ({ writes = false, tools = [], ...options }: Partial<CreateAu
     run: async (_, { approve }) => approve({ title: 'Make a change?' }),
   })
   const serve = (auth: typeof receiver, db: typeof local.db, verify = betterAuthAuthenticator({ auth })) =>
-    createAdmin({ resources: writes ? [notes] : [], auth, db, authenticate: verify, options: { mcp: { writes, tools: [action, ...tools] } } })
+    createAdmin({ resources: writes ? [notes] : [], auth, db, authenticate: verify, options: { supabaseApi: true, mcp: { writes, tools: [action, ...tools] } } })
   const app = serve(receiver, local.db, authenticate)
   const anotherInstance = async () => {
     const dialect = new PostgresDialect({ pool: local.pool() })
@@ -171,9 +172,9 @@ const pair = async ({ writes = false, tools = [], ...options }: Partial<CreateAu
       sendCode: () => call('send-code'),
       code: (code: string, method = 'totp') => call('verify-code', { method, code }),
       passkeyOptions: () => call('passkey-options'),
-      passkey: async (key: ReturnType<typeof softwarePasskey>) => {
+      passkey: async (key: ReturnType<typeof softwarePasskey>, userVerified = true) => {
         const { challenge, rpId } = await call('passkey-options')
-        return call('verify-passkey', { response: key.answer({ challenge, rpId, origin: audience }) })
+        return call('verify-passkey', { response: key.answer({ challenge, rpId, origin: audience, userVerified }) })
       },
       role: (role: string) => call('choose-role', { role }),
     }
@@ -200,7 +201,7 @@ const pair = async ({ writes = false, tools = [], ...options }: Partial<CreateAu
   const checked = async () => deviceStanding(await receiver.$context as unknown as AuthContext, receiver, provider, decodeJwt(token))
   const deadline = async () => (await sql<{ expires: Date }>`select expires_at as expires from session s join device_session d on d.session_id = s.id`.execute(local.db)).rows[0]?.expires
   const age = () => local.exec("update session set expires_at = expires_at - interval '25 hours', updated_at = updated_at - interval '25 hours' where id in (select session_id from device_session)")
-  return { auth, server, settings, browser, devices, grant, userId, sessionId, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, loginAsEditor, connect, page, link, useAuthenticator, addPasskey, signOut, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
+  return { app, auth, server, settings, browser, devices, grant, userId, sessionId, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, loginAsEditor, connect, page, link, useAuthenticator, addPasskey, signOut, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a signed-in device', () => {
@@ -251,6 +252,20 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await setUserRole(receiver, { email, role: 'reader' })
     await expect(check()).rejects.toMatchObject({ status: 401 })
     expect(await connect()).toEqual({ status: 'signed-in' })
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    // The session it still has goes on at once, with the role they chose now and no other.
+    expect(await page(await link(), owner).role('editor')).toEqual({ authorized: true })
+    expect((await check()).user.roles).toEqual(['editor'])
+    // A role changed straight in the database ends it once the device is used, also while nothing else is asked.
+    await sql`update "user" set role = 'reader' where id = ${person.id}`.execute(local.db)
+    // The session began as a reader, so it is one again.
+    expect((await check()).user.roles).toEqual(['reader'])
+    await sql`update "user" set role = 'editor,reader' where id = ${person.id}`.execute(local.db)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await page(await link(), owner).role('editor')).toEqual({ authorized: true })
+    // The app's own change ends it at once, though the device asked for nothing while the role was gone.
+    await setUserRole(receiver, { email, role: 'reader' })
     await setUserRole(receiver, { email, role: 'editor,reader' })
     await expect(check()).rejects.toMatchObject({ status: 401 })
     expect(await connect()).toMatchObject({ status: 'authorize' })
@@ -391,6 +406,22 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect((await check()).user.roles).toEqual(['editor'])
   })
 
+  it('asks on the page for the passkey the app requires since the code', async () => {
+    const { receiver, connect, page, link, useAuthenticator, addPasskey, check, person } = await pair()
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    const { totpURI } = await useAuthenticator()
+    const key = await addPasskey()
+    const mine = page(await link())
+    expect(await mine.code(authenticatorCode(totpURI))).toMatchObject({ active: 'editor' })
+    await saveSignInPolicy((await receiver.$context).adapter, { ...receiver.signInPolicy, passkey: 'required' }, person.id)
+    expect(await mine.role('editor')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
+    expect(await mine.open()).toMatchObject({ step: 'prove', codes: [], passkey: true })
+    expect(await mine.passkey(key)).toMatchObject({ active: 'editor' })
+    expect(await mine.role('editor')).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    expect((await check()).user.roles).toEqual(['editor'])
+  })
+
   it('counts tries per device over all its links', async () => {
     const { page, link, useAuthenticator, grant } = await pair()
     const { totpURI } = await useAuthenticator()
@@ -415,7 +446,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('ends with whatever secures the account, and with the device', async () => {
-    const { receiver, atApp, connect, page, link, useAuthenticator, check, signOut } = await pair()
+    const { receiver, atApp, connect, page, link, useAuthenticator, check, signOut, local } = await pair()
     let { totpURI, cookie } = await useAuthenticator()
     const authorize = async () => {
       expect(await page(await link()).code(authenticatorCode(totpURI))).toEqual({ authorized: true })
@@ -435,6 +466,12 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await authorize()
     expect((await atApp('/revoke-other-sessions', {}, cookie)).status).toBe(200)
     await ended()
+    // A link made just before the app forgets that end works for its own ten minutes.
+    await local.exec("update verification set expires_at = now() + interval '5 seconds' where identifier like 'protobase-device-%'")
+    const late = page(await link())
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
+    expect(await late.open()).toMatchObject({ step: 'prove' })
+    vi.useRealTimers()
 
     await authorize()
     await setUserBanned(receiver, { email, banned: true })
@@ -446,6 +483,26 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await signOut(cookieOf(await atApp('/two-factor/verify-totp', { code: authenticatorCode(totpURI) }, first)), [])
     expect(await pending.open()).toEqual({ status: 410, code: 'AUTHORIZE_LINK_ENDED' })
     await expect(connect()).rejects.toMatchObject({ code: 'DEVICE_SIGNED_OUT' })
+  })
+
+  it('ends before the sessions and the password change of the Supabase-compatible API, so a failure leaves no access', async () => {
+    const { app, connect, page, link, useAuthenticator, check, local } = await pair()
+    const goTrue = (path: string, method: string, body?: object, token?: string) =>
+      app.request(`${audience}/api/sb/auth/v1${path}`, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, ...(body && { body: JSON.stringify(body) }) })
+    const { access_token } = await (await goTrue('/token?grant_type=password', 'POST', { email, password })).json() as { access_token: string }
+    const { totpURI } = await useAuthenticator()
+    expect(await page(await link()).code(authenticatorCode(totpURI))).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    const kept = async () => (await sql`select (select count(*)::int from session) as sessions, (select string_agg(password, ',' order by id) from account) as passwords`.execute(local.db)).rows
+    const before = await kept()
+    await local.exec("create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$; create trigger refuse before delete on verification for each row when (old.identifier like 'protobase-device-%') execute function refuse()")
+    expect((await goTrue('/logout?scope=others', 'POST', undefined, access_token)).status).toBe(500)
+    expect((await goTrue('/user', 'PUT', { password: 'another long password' }, access_token)).status).toBe(500)
+    expect(await kept()).toEqual(before)
+    await local.exec('drop trigger refuse on verification')
+    expect((await goTrue('/logout?scope=others', 'POST', undefined, access_token)).status).toBe(204)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
   })
 
   it('allows ordinary device sign-in without granting MCP by default', async () => {
@@ -478,6 +535,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect(await mine.code('123456')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
     // Whoever has the link learns no credential of the account.
     expect(Object.keys(await mine.passkeyOptions()).sort()).toEqual(['challenge', 'rpId', 'timeout', 'userVerification'])
+    // Holding the key is not enough: its authenticator must have checked who does.
+    expect(await mine.passkey(key, false)).toMatchObject({ status: 401 })
     expect(await mine.passkey(strangers)).toEqual({ status: 403, code: 'AUTHORIZE_OTHER_PERSON' })
     expect(await mine.passkey(key)).toEqual({ authorized: true })
     expect(await connect()).toEqual({ status: 'signed-in' })
@@ -664,7 +723,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('stays in its own organization and loses the rights removed there', async () => {
-    const { receiver, connect, check, root } = await pair({ organizations: {} })
+    const { receiver, connect, check, root, page, link, owner, local, atApp } = await pair({ organizations: {} })
     await expect(connect()).rejects.toMatchObject({ code: 'ROLE_NOT_HELD' })
     await expect(check()).rejects.toMatchObject({ status: 401 })
     const { organization } = await createOrganization(receiver, { slug: 'one', name: 'One', owner: root })
@@ -676,7 +735,29 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await expect(check()).rejects.toMatchObject({ status: 401 })
     expect(await connect()).toEqual({ status: 'signed-in' })
     expect((await check()).user.roles).toEqual(['reader'])
+    await setMemberRoles(receiver, { ...member, appRoles: ['editor', 'reader'] })
+    expect(await page(await link(), owner).role('reader')).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    expect((await check()).user.roles).toEqual(['reader'])
     await removeMember(receiver, member)
+    await addMember(receiver, { ...member, appRoles: ['editor', 'reader'] })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
+    await removeMember(receiver, member)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+
+    // A session in another organization neither gets what was authorized for this one nor ends it.
+    await addMember(receiver, { ...member, appRoles: ['editor', 'reader'] })
+    expect(await page(await link(), owner).role('reader')).toEqual({ authorized: true })
+    const { organization: second } = await createOrganization(receiver, { slug: 'two', name: 'Two', owner: root })
+    await addMember(receiver, { organization: second.id, email, appRoles: ['editor', 'reader'] })
+    await sql`update session set active_organization_id = ${second.id} where id in (select session_id from device_session)`.execute(local.db)
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    expect(await check()).toMatchObject({ organization: { id: organization.id }, user: { roles: ['reader'] } })
+
+    expect((await atApp('/organization/leave', { organizationId: organization.id }, owner)).status).toBe(200)
+    await addMember(receiver, { ...member, appRoles: ['editor', 'reader'] })
     await expect(check()).rejects.toMatchObject({ status: 401 })
   })
 

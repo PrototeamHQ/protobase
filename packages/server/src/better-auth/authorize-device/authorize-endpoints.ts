@@ -23,7 +23,7 @@ const triesLimit = { window: linkSeconds, max: 5 }
 const emailsLimit = { window: linkSeconds, max: 3 }
 
 const triesSpent: SignInRefusal = { code: 'AUTHORIZE_TRIES_SPENT', message: 'Too many tries. Wait ten minutes, then ask for a new link.' }
-const emailsSpent: SignInRefusal = { code: 'AUTHORIZE_EMAILS_SPENT', message: 'Too many codes were emailed. Use the last one, or wait ten minutes.' }
+const emailsSpent: SignInRefusal = { code: 'AUTHORIZE_EMAILS_SPENT', message: 'Too many codes were emailed. Use the last one, or ask for a new link in ten minutes.' }
 const otherPerson: SignInRefusal = { code: 'AUTHORIZE_OTHER_PERSON', message: 'This passkey is not of the account the link is for.' }
 const notEnough: SignInRefusal = { code: 'AUTHORIZE_NOT_PROVEN', message: 'The app needs more to authorize this device. Open the link again.' }
 
@@ -44,7 +44,7 @@ type Request = Parameters<typeof getSessionFromCtx>[0]
  * What the page of a link to authorize a device calls (`/-/authorize`). The link alone tells the device's name and
  * what the app asks, and changes nothing. A code or a passkey counts for the person the device belongs to alone, whoever
  * the browser is signed in as; their own session counts only where the app needs no more than their choice of a role.
- * None of these starts a session: the provider's next sign-in of the device does.
+ * None of these starts a session: the provider signs the device in.
  */
 export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }: AuthorizeOptions) => {
   const demandOn = (context: AuthContext, link: OpenLink) => currentDemand(context, app, link.user, link.organizationId)
@@ -65,18 +65,22 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
     if ((await limiter.take(`authorize-device|${link.accountId}`, triesLimit)) > 0) throw new APIError('TOO_MANY_REQUESTS', triesSpent)
   }
 
-  // Refuses proof the app no longer takes, before it is asked for.
+  // Refuses proof the app does not take now.
   const checkTakes = async (context: AuthContext, link: OpenLink, proof: DeviceProof) => {
     const { policy, held, missing, needed } = await demandOn(context, link)
-    // Where a choice of role is all it needs, their session alone gives it: a link never emails a code there.
-    const takes = needed === 'session' ? proof === 'session' : needed !== undefined && isEnough(proof, needed)
-    if (missing.length > 0 || !takes || (proof === 'passkey' && policy.passkey === 'forbidden')) throw new APIError('FORBIDDEN', notEnough)
+    if (missing.length > 0 || !needed || !isEnough(proof, needed) || (proof === 'passkey' && policy.passkey === 'forbidden')) throw new APIError('FORBIDDEN', notEnough)
     if (!held?.roles.length) throw new APIError('FORBIDDEN', roleNotHeld)
-    return held.roles
+    return { roles: held.roles, needed }
+  }
+
+  // Before a code or passkey is asked for. Where a choice of role is all the app needs, their session alone gives it: a
+  // link never emails a code there.
+  const checkAsks = async (context: AuthContext, link: OpenLink, proof: DeviceProof) => {
+    if ((await checkTakes(context, link, proof)).needed === 'session') throw new APIError('FORBIDDEN', notEnough)
   }
 
   const authorize = async (context: AuthContext, link: OpenLink, role: string, proven: NonNullable<OpenLink['proven']>) => {
-    const roles = await checkTakes(context, link, proven.proof)
+    const { roles } = await checkTakes(context, link, proven.proof)
     if (!roles.includes(role)) throw new APIError('FORBIDDEN', roleNotHeld)
     const grant = { role, ...(link.organizationId && { organizationId: link.organizationId }), ...proven }
     if (!(await moveDevice(context, link.accountId, link.generation, authorizationSeconds, grant))) throw new APIError('GONE', linkEnded)
@@ -85,7 +89,7 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
 
   // Someone with several roles chooses next, on a ticket only the page that proved it gets: the link is used up.
   const authorizeOrAskRole = async (context: AuthContext, link: OpenLink, proven: NonNullable<OpenLink['proven']>) => {
-    const roles = await checkTakes(context, link, proven.proof)
+    const { roles } = await checkTakes(context, link, proven.proof)
     if (roles.length === 1) return authorize(context, link, roles[0]!, proven)
     const generation = await moveDevice(context, link.accountId, link.generation, linkSeconds)
     if (!generation) throw new APIError('GONE', linkEnded)
@@ -100,7 +104,8 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
       const link = await readLink(context, ctx.body.secret)
       const { policy, held, missing, needed } = await demandOn(context, link)
       const shown = { device: link.device, seconds: authorizationSeconds }
-      if (link.proven) {
+      // What they proved counts while the app takes it. Once it asks for more, the page asks for that.
+      if (link.proven && missing.length === 0 && needed && isEnough(link.proven.proof, needed)) {
         if (!held?.roles.length) throw new APIError('FORBIDDEN', roleNotHeld)
         return ctx.json({ ...shown, step: 'role' as const, ...rolesOf(link, held.roles) })
       }
@@ -124,7 +129,7 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
     sendAuthorizeCode: createAuthEndpoint('/authorize-device/send-code', { method: 'POST', body: secretBody }, async (ctx) => {
       const context = ctx.context as unknown as AuthContext
       const link = await readLink(context, ctx.body.secret)
-      await checkTakes(context, link, 'second-step')
+      await checkAsks(context, link, 'second-step')
       if ((await limiter.take(`authorize-device-email|${link.userId}`, emailsLimit)) > 0) throw new APIError('TOO_MANY_REQUESTS', emailsSpent)
       await sendCode({ context, headers: ctx.headers }, api(), link)
       return ctx.json({ sent: true })
@@ -134,7 +139,7 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
     verifyAuthorizeCode: createAuthEndpoint('/authorize-device/verify-code', { method: 'POST', body: secretBody.extend({ method: z.enum(codeMethods), code: z.string().min(1) }) }, async (ctx) => {
       const context = ctx.context as unknown as AuthContext
       const link = await readLink(context, ctx.body.secret)
-      await checkTakes(context, link, 'second-step')
+      await checkAsks(context, link, 'second-step')
       await takeTry(link)
       const factor = await authenticatorOf(context, link.userId)
       await checkCode({ context, headers: ctx.headers }, api(), link, ctx.body.method, ctx.body.code)
@@ -145,8 +150,8 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
     askAuthorizePasskey: createAuthEndpoint('/authorize-device/passkey-options', { method: 'POST', body: secretBody.extend({ rpId: z.string().optional() }) }, async (ctx) => {
       const context = ctx.context as unknown as AuthContext
       const link = await readLink(context, ctx.body.secret)
-      await checkTakes(context, link, 'passkey')
-      const { options } = await passkeys.ask(context, passkeys.domainFor(ctx.body.rpId), { token: passkeyToken(link) })
+      await checkAsks(context, link, 'passkey')
+      const { options } = await passkeys.ask(context, passkeys.domainFor(ctx.body.rpId), { token: passkeyToken(link), userVerified: true })
       return ctx.json(options)
     }),
 
@@ -154,9 +159,9 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
     verifyAuthorizePasskey: createAuthEndpoint('/authorize-device/verify-passkey', { method: 'POST', body: secretBody.extend({ response: z.record(z.any(), z.any()) }) }, async (ctx) => {
       const context = ctx.context as unknown as AuthContext
       const link = await readLink(context, ctx.body.secret)
-      await checkTakes(context, link, 'passkey')
+      await checkAsks(context, link, 'passkey')
       await takeTry(link)
-      const passkey = await passkeys.check(context, passkeyToken(link), ctx.body.response)
+      const passkey = await passkeys.check(context, passkeyToken(link), ctx.body.response, { userVerified: true })
       if (passkey.userId !== link.userId) throw new APIError('FORBIDDEN', otherPerson)
       return ctx.json(await authorizeOrAskRole(context, link, { proof: 'passkey', factor: passkey.id }))
     }),

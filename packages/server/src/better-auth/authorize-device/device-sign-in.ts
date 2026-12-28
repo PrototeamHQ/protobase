@@ -6,7 +6,7 @@ import { roleNotHeld } from '../roles/roles-plugin'
 import type { SignInRefusal } from '../sign-in-enforcement'
 import { currentDemand, type DeviceApp, type DeviceUser } from './current-demand'
 import { saveLink } from './device-links'
-import { deviceRecord, linkSeconds, moveDevice } from './device-records'
+import { deviceRecord, keepGeneration, linkSeconds, moveDevice } from './device-records'
 
 /** Whether a token sign-in asks for a link where the app needs the person: a provider's server does, a phone does not. */
 export const asksForLink = (path: string | undefined, body: unknown, providers: string[]) => {
@@ -38,7 +38,7 @@ export const signInOrLink = async (context: AuthContext, app: DeviceApp, { provi
   let { generation, grant } = await deviceRecord(context, account.id)
   let organizationId = grant ? grant.organizationId : (session.activeOrganizationId ?? undefined)
   let demand = await currentDemand(context, app, user, organizationId)
-  if (grant && (demand.needed ? !(await demand.grantStands(grant)) : !demand.held?.roles.includes(grant.role))) {
+  if (grant && (demand.missing.length > 0 || (await demand.grantEnds(grant)))) {
     generation = (await moveDevice(context, account.id, generation, linkSeconds)) ?? (await deviceRecord(context, account.id)).generation
     grant = undefined
     organizationId = session.activeOrganizationId ?? undefined
@@ -53,6 +53,7 @@ export const signInOrLink = async (context: AuthContext, app: DeviceApp, { provi
     return { signedIn: true as const }
   }
   await end()
+  await keepGeneration(context, account.id, generation)
   const secret = await saveLink(context, { accountId: account.id, userId: user.id, ...(organizationId && { organizationId }), device: deviceNameOf(idToken) ?? provider.name, generation })
   return { url: authorizeLink(new URL(context.baseURL).origin, secret) }
 }

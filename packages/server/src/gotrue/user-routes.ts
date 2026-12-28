@@ -41,14 +41,19 @@ export const userRoutes = ({ auth, context }: GoTrueDeps) => {
   const userJson = async ({ user, ctx }: Awaited<ReturnType<typeof signedIn>>) =>
     goTrueUser(user, (await ctx.internalAdapter.findAccounts(user.id)) as StoredAccount[])
 
+  // Before the sessions go or the password changes: once those are done, no device can sign in again on its own, also
+  // when a later step fails.
+  const endDevices = async (claims: AccessClaims) =>
+    endDeviceAuthorizations(await context(), claims.sub, auth.platformSignIn.filter(({ devices }) => devices).map(({ provider }) => provider))
+
   // Ends the sessions `scope` names: this one, every one, or every other one of the user.
   const signOut = async (claims: AccessClaims, scope: (typeof logoutScopes)[number]) => {
     const store = await context()
     const { adapter } = store
     const others = { field: 'id', value: claims.session_id, operator: 'ne' } as const
     const where = scope === 'local' ? [{ field: 'id', value: claims.session_id }] : [{ field: 'userId', value: claims.sub }, ...(scope === 'others' ? [others] : [])]
+    if (scope !== 'local') await endDevices(claims)
     await adapter.deleteMany({ model: 'session', where })
-    if (scope !== 'local') await endDeviceAuthorizations(store, claims.sub, auth.platformSignIn.filter(({ devices }) => devices).map(({ provider }) => provider))
     if (scope !== 'local' && auth.mcp) await revokeMcpGrants(adapter, claims.sub, undefined, auth.openIdProvider ? store : undefined)
   }
 
@@ -64,6 +69,7 @@ export const userRoutes = ({ auth, context }: GoTrueDeps) => {
         checkNewAccountPassword(effectiveSignInPolicy((await readSignInPolicy(ctx.adapter, auth.signInPolicy)).policy, { mail: auth.mail }), password)
         if (auth.leakedPasswords) await rejectLeakedPassword(password)
         const hash = await ctx.password.hash(password)
+        await endDevices(found.claims)
         const credential = await ctx.internalAdapter.findCredentialAccount(user.id)
         if (credential) await ctx.internalAdapter.updatePassword(user.id, hash)
         else await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: 'credential', accountId: user.id, password: hash })

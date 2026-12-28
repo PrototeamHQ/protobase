@@ -13,6 +13,11 @@ describe('asking for a passkey', () => {
     expect(createVerificationValue).toHaveBeenCalledWith(expect.objectContaining({ identifier: 'link-1', value: expect.stringContaining(options.challenge) }))
   })
 
+  it('asks the authenticator to check who holds the passkey where that is needed', async () => {
+    expect((await ceremony.ask(context, 'app.example.com')).options.userVerification).toBe('preferred')
+    expect((await ceremony.ask(context, 'app.example.com', { userVerified: true })).options.userVerification).toBe('required')
+  })
+
   it('asks for the passkeys of one of the app\'s own domains only', () => {
     expect(ceremony.domainFor(undefined)).toBe('app.example.com')
     expect(ceremony.domainFor('WWW.example.com')).toBe('www.example.com')

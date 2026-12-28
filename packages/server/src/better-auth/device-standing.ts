@@ -46,15 +46,15 @@ export const deviceStanding = async (context: AuthContext, auth: AdminAuth, prov
 
   const organizationId = matched.organizationId ?? undefined
   const app = { mail: auth.mail, signInPolicy: auth.signInPolicy, organizations, pinned: auth.pinnedOrganization }
-  const { policy, held, missing, needed, grantStands } = await currentDemand(context, app, user, organizationId)
+  const { policy, held, missing, needed, grantStands, grantEnds } = await currentDemand(context, app, user, organizationId)
   if (policy.platformSignIn === 'forbidden') throw revoked()
   if (missing.length > 0) throw forbidden('sign-in-setup-required', setupRequired.message)
-  const { generation, grant } = needed ? await deviceRecord(context, matched.accountId) : {}
-  if (needed && !(await grantStands(grant))) {
-    if (grant) await moveDevice(context, matched.accountId, generation!, linkSeconds)
-    throw unauthorized('Authorize this device in the app again')
-  }
-  const role = grant ? grant.role : matched.activeRole
+  const { generation, grant } = await deviceRecord(context, matched.accountId)
+  // One given for another organization is for the device's next sign-in, which works there.
+  if (grant && grant.organizationId === organizationId && (await grantEnds(grant))) await moveDevice(context, matched.accountId, generation, linkSeconds)
+  if (needed && !(await grantStands(grant))) throw unauthorized('Authorize this device in the app again')
+  // A session the device has already goes on with the role the person just chose for it.
+  const role = needed ? grant!.role : matched.activeRole
   if (!role || !held?.roles.includes(role)) throw revoked()
   const session: Session = {
     user: { id: user.id, email: user.email, roles: [role] },

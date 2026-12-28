@@ -2123,7 +2123,7 @@
     "providerFailed": "Inloggen met {name} lukte niet. Probeer het opnieuw.",
     "unreachable": "De server is niet bereikbaar. Probeer het opnieuw.",
     "authorizeTriesSpent": "Te veel pogingen. Wacht tien minuten en vraag dan een nieuwe link aan.",
-    "authorizeEmailsSpent": "Er zijn te veel codes gemaild. Gebruik de laatste, of wacht tien minuten.",
+    "authorizeEmailsSpent": "Er zijn te veel codes gemaild. Gebruik de laatste, of vraag over tien minuten een nieuwe link.",
     "authorizeOtherPerson": "Deze passkey hoort niet bij het account waar de link voor is.",
     "authorizeNotProven": "De app vraagt nu iets anders. Laad deze pagina opnieuw.",
     "roleNotHeld": "Je hebt deze rol niet meer. Laad deze pagina opnieuw."

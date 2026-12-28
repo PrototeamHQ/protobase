@@ -1,22 +1,24 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { AuthError, createStaticSession, type AuthorizeDeviceClient, type AuthorizeStep, type AuthSession } from '@protobase/client'
+import { AuthError, createStaticSession, NetworkError, type AuthorizeDeviceClient, type AuthorizeStep, type AuthSession } from '@protobase/client'
 import { authorizeRoute } from '@protobase/schema'
 import { Router } from '../app/router'
 import { AuthProvider } from '../auth/auth-provider'
 import { AuthorizePage } from './authorize-page'
-import { keepAuthorizeSecret } from './authorize-secret'
+import { forgetAuthorizeSecret, keepAuthorizeSecret, noteCodeSent } from './authorize-secret'
 
-type Args = Partial<AuthorizeDeviceClient> & { step?: AuthorizeStep; device?: string; seconds?: number; framed?: boolean }
+type Args = Partial<AuthorizeDeviceClient> & { step?: AuthorizeStep; device?: string; seconds?: number; framed?: boolean; codeSent?: boolean }
 
 const roles = { roles: [{ name: 'editor', label: 'Editor' }, { name: 'reader', label: 'Reader' }], active: 'reader' }
 const user = { id: 'u-sanne', email: 'sanne@veldhuis-supply.example', name: 'Sanne Veldhuis', role: 'editor' }
 
 // The page as a link opened it: what the app asks is `step`, and each call answers as the story says.
-const AuthorizeStory = ({ step = { step: 'prove', codes: ['totp', 'otp'], passkey: true }, device = 'Example Chat', seconds = 30 * 24 * 60 * 60, framed, ...calls }: Args) => {
+const AuthorizeStory = ({ step = { step: 'prove', codes: ['totp', 'otp'], passkey: true }, device = 'Example Chat', seconds = 30 * 24 * 60 * 60, framed, codeSent, ...calls }: Args) => {
   const [session] = useState((): AuthSession => {
+    forgetAuthorizeSecret()
     keepAuthorizeSecret('st0ry')
+    if (codeSent) noteCodeSent('st0ry')
     const base = createStaticSession('story-token', user)
     const status = async () => ({ ...(await base.status()), appName: 'Veldhuis Supply' })
     return { ...base, status, authorizeDevice: { ...base.authorizeDevice, open: async (secret) => ({ device, seconds, ...(secret === 'ticket' ? { step: 'role' as const, ...roles } : step) }), sendCode: async () => undefined, ...calls } }
@@ -24,7 +26,7 @@ const AuthorizeStory = ({ step = { step: 'prove', codes: ['totp', 'otp'], passke
   return (
     <AuthProvider session={session}>
       <Router initialUrl={authorizeRoute}>
-        <AuthorizePage {...(framed && { isFramed: () => true })} />
+        <AuthorizePage isFramed={() => Boolean(framed)} />
       </Router>
     </AuthProvider>
   )
@@ -99,6 +101,58 @@ export const WithAnEmailedCode: StoryObj<Args> = {
     expect(await canvas.findByRole('textbox', { name: 'Code' })).toBeVisible()
     expect(args.sendCode).toHaveBeenCalledOnce()
     expect(args.sendCode).toHaveBeenCalledWith('st0ry')
+  },
+}
+
+/** After a reload the page asks for the code it emailed before, as a link emails only a few. */
+export const WithACodeEmailedBefore: StoryObj<Args> = {
+  tags: ['play'],
+  args: { codeSent: true, step: { step: 'prove', codes: ['otp'], passkey: false }, sendCode: fn(async () => undefined) },
+  play: async ({ canvasElement, args }) => {
+    expect(await within(canvasElement).findByRole('textbox', { name: 'Code' })).toBeVisible()
+    expect(args.sendCode).not.toHaveBeenCalled()
+  },
+}
+
+const offline = async () => { throw new NetworkError({ cause: undefined }) }
+
+export const WithoutAConnection: StoryObj<Args> = {
+  tags: ['play'],
+  args: { open: fn(offline) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.')
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(args.open).toHaveBeenCalledTimes(2))
+  },
+}
+
+export const WithTheConnectionLost: StoryObj<Args> = {
+  tags: ['play'],
+  args: { verifyCode: offline },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Code' }), '123456')
+    await userEvent.click(canvas.getByRole('button', { name: 'Authorize' }))
+    expect(await canvas.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.')
+  },
+}
+
+/** An answer about the link before does not end the one that was opened since. */
+export const AnotherLinkOpened: StoryObj<Args> = {
+  tags: ['play'],
+  args: { verifyCode: fn(() => new Promise<{ authorized: true }>((resolve) => { setTimeout(() => resolve({ authorized: true }), 400) })) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Code' }), '123456')
+    await userEvent.click(canvas.getByRole('button', { name: 'Authorize' }))
+    window.location.hash = 'an0ther'
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Code' })).toHaveValue(''))
+    await new Promise((resolve) => { setTimeout(resolve, 600) })
+    expect(canvas.queryByRole('heading', { name: 'Example Chat is authorized' })).toBeNull()
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Code' }), '654321')
+    await userEvent.click(canvas.getByRole('button', { name: 'Authorize' }))
+    expect(args.verifyCode).toHaveBeenLastCalledWith('an0ther', { method: 'totp', code: '654321' })
   },
 }
 
