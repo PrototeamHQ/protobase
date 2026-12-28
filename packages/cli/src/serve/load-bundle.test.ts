@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { projectResources } from '../config/project-parts'
 import { bundledConfig, bundleModule } from './load-bundle'
 
@@ -35,6 +35,28 @@ describe('bundledConfig', () => {
     expect(await projectResources(config)).toEqual({ things })
     delete process.env.PROTOBASE_BUNDLE_TEST
     delete process.env.PROTOBASE_URL
+  })
+
+  it('reads the environment for a module’s contributed settings without reading other module fields', async () => {
+    const schedule = { $env: 'NIGHTLY_SCHEDULE' }
+    const scheduled = {
+      manifest: { package: 'fixture-modules', id: 'scheduling', export: 'scheduling', version: '1.0.0', protobase: '*', options: {} },
+      entry: 'module.ts', options: {},
+      config: { jobs: { nightly: { schedule } } },
+      get internal(): never { throw new Error('module internals were read') },
+    }
+    const bundle = bundleModule({
+      ...module({ modules: [scheduled] }),
+      appModules: { 'fixture-modules/scheduling': { files: files(), sql: [] } },
+    }, 'bundle.js')
+    vi.stubEnv('NIGHTLY_SCHEDULE', ' 0 3 * * * ')
+    try {
+      const config = await bundledConfig(bundle, 'serve', '/srv/app')
+      expect(config.jobs.nightly?.declaration.schedule).toBe('0 3 * * *')
+      expect(scheduled.config.jobs.nightly.schedule).toBe(schedule)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('merges the extensions first, each named by its file', async () => {

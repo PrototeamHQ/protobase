@@ -73,6 +73,22 @@ describe('reading a config', () => {
     )
   })
 
+  it('reports misspelled module job settings with the app’s settings errors', async () => {
+    await write({
+      'protobase.config.ts': `export default {
+        apiKeys: 'maybe',
+        modules: [[{
+          manifest: { package: 'fixture-modules', id: 'scheduling' },
+          config: { jobs: { nightly: { shedule: '0 3 * * *' } } },
+        }]],
+      }`,
+    })
+    await expect(loadSourceConfig(dir, { command: 'tool' })).rejects.toThrow(
+      'Invalid config settings:\n  protobase.config.ts · apiKeys: Expected false or an object.\n' +
+      '  module "fixture-modules/scheduling" · jobs.nightly.shedule: Unknown option. Did you mean "schedule"?',
+    )
+  })
+
   it.each(['null', '[]', '"settings"'])('refuses a JSON config whose root is %s', async (input) => {
     await write({ 'protobase.config.json': input })
     await expect(readConfigFile(path.join(dir, 'protobase.config.json'), { ...configEnv(), root: dir }, importModules))
