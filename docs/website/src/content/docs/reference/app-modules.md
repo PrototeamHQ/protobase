@@ -28,7 +28,9 @@ A module can require another module and give a reason and a version range. List 
 
 ## Keep settings across updates
 
-`protobase migration` saves each module's declared kept defaults in `protobase.snapshot.json`. A new installation gets the current defaults. When an update adds a kept option to an installed module, the migration saves that option's `existingDefault`. The app uses the value in its constructor options when given, then the saved value. The migration prints newly saved values and shows how to opt into any current default that differs. Commit the snapshot with the numbered migrations and run `protobase migrate` before serving the update.
+Updating a module brings its fixes and new features without changing how an installed app already works. A changed default applies to new installations. An installed app keeps its saved choices.
+
+`protobase migration` saves each module's declared kept defaults in `protobase.snapshot.json`. When an update adds a kept option to an installed module, the migration saves that option's `existingDefault`. The app uses the value in its constructor options when given, then the saved value. The migration prints newly saved values and shows how to opt into any current default that differs. Commit the snapshot with the numbered migrations and run `protobase migrate` before serving the update.
 
 Disabling a module or ejecting a local copy keeps its saved settings. The migration that forgets the module when dropping its tables clears them. Selecting the module again starts a fresh installation.
 
