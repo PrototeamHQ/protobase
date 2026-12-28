@@ -11,7 +11,7 @@ import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
 import { buildConfigBundle } from '../../packages/cli/src/build/config-bundle'
 import { loadBundle } from '../../packages/cli/src/serve/load-bundle'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
-import { as, testAuthenticator } from '../../test-support/server'
+import { as, json, testAuthenticator } from '../../test-support/server'
 
 const repo = path.resolve(import.meta.dirname, '../..')
 const cli = path.join(repo, 'packages/cli/bin/protobase-source.mjs')
@@ -193,6 +193,99 @@ export const collectionsView = view('collections').list((r) => ({ columns: [r.id
     await database.exec('insert into collection_entries values (1, 1)')
     await expect(database.exec('insert into collection_entries values (2, 1)')).rejects.toThrow('foreign key')
     await expect(database.exec('insert into collection_entries values (1, 2)')).rejects.toThrow('foreign key')
+  }))
+
+  it('serves fields and a record action from enabled extensions and keeps both resources on withdrawal', () => withModuleProject(async (dir, run) => {
+    const authenticated = (source: string) => source.replace('auth: false', "auth: { organizations: { enabled: false } }, url: 'http://localhost:9000', secret: 'resource-extensions-fixture-secret'")
+    const database = await openPostgresDatabase('empty')
+    const moduleFile = (name: string, file: string) => `node_modules/${packageName}/modules/${name}/${file}`
+    await write(dir, moduleFile('collections', 'config/index.ts'), `import { f, resource, view } from '@protobase/schema'
+export const collections = resource('collections').table('collections')
+  .fields({ id: f.integer().filterable().readOnly(), title: f.text() }).primaryKey((r) => r.id)
+  .access({ read: () => 'id = 1' })
+export const collectionsView = view('collections').names({ singular: 'Collection', plural: 'Collections' })
+`)
+    await write(dir, moduleFile('entries', 'config/index.ts'), `import { f, resource, view } from '@protobase/schema'
+export const entries = resource('entries').table('entries')
+  .fields({ id: f.integer().readOnly().dbDefault(), title: f.text() }).primaryKey((r) => r.id)
+  .access({ create: (ctx) => ctx.user?.roles?.includes('admin') ?? false })
+export const entriesView = view('entries').names({ singular: 'Entry', plural: 'Entries' })
+`)
+    await write(dir, moduleFile('entries', 'migrations/001_create.sql'), `-- protobase:additive
+create table entries (id integer generated always as identity primary key, title text not null);
+`)
+    await write(dir, moduleFile('collection_entries', 'migrations/001_create.sql'), `-- protobase:additive
+alter table entries add column collection_id integer references collections;
+create index entries_collection_id on entries (collection_id);
+`)
+    await write(dir, moduleFile('collection_entries', 'config/index.ts'), `import { extendResource, f, l } from '@protobase/schema'
+export const entryCollection = extendResource('entries', {
+  fields: { collection_id: f.relation('collections').filterable().optional() },
+  fieldViews: (field) => [field('collection_id').label('Collection')],
+})
+export const collectionEntries = extendResource('collections', {
+  actions: (a) => [a.create('make_entry', { label: 'Make entry', resource: 'entries', values: { title: '{{title}}', collection_id: '{{id}}' } })],
+  layout: () => [l.related('Entries', { resource: 'entries', field: 'collection_id', columns: ['title'] })],
+})
+`)
+    await write(dir, 'config/index.ts', `import { extendResource, f, l } from '@protobase/schema'
+export const entryReference = extendResource('entries', {
+  fields: { purchase_reference: f.text().optional() },
+  fieldViews: (field) => [field('purchase_reference').label('Purchase reference')],
+  layout: (field) => [l.section('Purchasing', [field('purchase_reference')])],
+})
+`)
+    await write(dir, 'protobase.config.ts', authenticated(groupConfig))
+    await run('migration')
+    await run('migration', '--custom', 'purchase_reference')
+    const appSql = (await names(dir)).find((file) => file.endsWith('_purchase_reference.sql'))!
+    const appMigration = path.join('db/migrations', appSql)
+    await write(dir, appMigration, (await readFile(path.join(dir, appMigration), 'utf8')) + '\nalter table entries add column purchase_reference text;\n')
+    await run('migrate', database.url)
+    expect(await run('doctor', database.url)).toContain('Checked 2 resources')
+    const bundle = path.join(dir, 'dist', 'bundle.mjs')
+    await buildConfigBundle({ projectDir: dir, outFile: bundle })
+    const serve = async (config: Awaited<ReturnType<typeof loadBundle>>) => createAdmin({
+      ...configExports(await projectResources(config)), db: database.db, authenticate: testAuthenticator,
+    })
+    const app = await serve(await loadBundle(bundle))
+    const headers = as(undefined)
+    const collection = '/api/v1/collections/1'
+    const makeEntry = json({ action: 'make_entry' }, headers)
+    const metadata = await (await app.request('/api/meta', { headers })).json()
+    expect(metadata.views).toEqual(expect.arrayContaining([
+      expect.objectContaining({ resource: 'collections', defaultLayout: true, layout: [expect.objectContaining({ title: 'Entries', field: 'collection_id' })] }),
+      expect.objectContaining({ resource: 'entries', fields: expect.objectContaining({ purchase_reference: expect.objectContaining({ label: 'Purchase reference' }) }), layout: [expect.objectContaining({ fields: ['purchase_reference'] })] }),
+    ]))
+    expect((await app.request(`${collection}:create`, json({ action: 'make_entry' }, as(undefined, 'reader')))).status).toBe(403)
+    await database.exec("insert into collections values (2, 'Hidden collection')")
+    expect((await app.request('/api/v1/collections/2:create', makeEntry)).status).toBe(404)
+
+    const created = await app.request(`${collection}:create`, makeEntry)
+    expect(created.status).toBe(201)
+    expect(await created.json()).toMatchObject({ title: 'collections', collection_id: 1, purchase_reference: null })
+    const entry = created.headers.get('location')!
+    const updated = await app.request(entry, {
+      ...json({ purchase_reference: 'PO-44' }, { ...headers, 'if-match': created.headers.get('etag')! }), method: 'PATCH',
+    })
+    expect(updated.status).toBe(200)
+    expect(await (await app.request(entry, { headers })).json()).toMatchObject({ collection_id: 1, purchase_reference: 'PO-44' })
+    const listed = await app.request(`${collection}/entries`, { headers })
+    expect(listed.status).toBe(200)
+    expect(await listed.json()).toMatchObject({ items: [expect.objectContaining({ purchase_reference: 'PO-44' })] })
+
+    await write(dir, 'protobase.config.ts', authenticated(appConfig('collections, entries', 'collections(), entries()')))
+    expect(await run('doctor', database.url)).toContain('Checked 2 resources')
+    const unlinked = await serve(await currentSource(dir))
+    const { etag: _etag, permissions: _permissions, ...unlinkedRecord } = await (await unlinked.request(entry, { headers })).json()
+    expect(unlinkedRecord).toEqual({ id: 1, title: 'collections', purchase_reference: 'PO-44' })
+    expect((await unlinked.request(collection, { headers })).status).toBe(200)
+    const unlinkedMeta = await (await unlinked.request('/api/meta', { headers })).json()
+    expect(unlinkedMeta.views.find((view: { resource: string }) => view.resource === 'collections')).toMatchObject({ actions: [], layout: [] })
+    expect((await unlinked.request(`${collection}:create`, makeEntry)).status).toBe(404)
+    expect((await unlinked.request('/api/v1/entries', json({ title: 'Standalone entry' }, headers))).status).toBe(201)
+    const stored = await sql`select collection_id from entries order by id`.execute(database.db)
+    expect(stored.rows).toEqual([{ collection_id: 1 }, { collection_id: null }])
   }))
 
   it('keeps recorded migrations and rows through ejection and withdrawal', () => withModuleProject(async (dir, run) => {

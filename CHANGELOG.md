@@ -98,6 +98,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### Features
 
+* **schema:** [Extend a resource](https://docs.protobase.net/reference/app-modules/#extend-a-resource) with fields, buttons and related lists from your app or from a module that links it to another.
+
 * **auth:** Personal access tokens now identify the same client at the API and MCP. They keep live queries, live-only relay tickets and API lists across memberships.
 
 * **auth:** Identify a script at the API and MCP with `--client "Import script"` on either token command or `client` in `issueToken`. MCP write approvals stay with the individual token.

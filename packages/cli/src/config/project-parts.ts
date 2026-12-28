@@ -3,6 +3,7 @@ import { AppError } from '@protobase/server'
 import { defineRoles, type RoleEntry } from '@protobase/schema'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, McpTool, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
+import { composeResourceExtensions } from '../modules/resource-extensions'
 import { checkUnique, type MergedConfig } from './merge-config'
 import type { ConventionFile } from './convention-modules'
 
@@ -34,8 +35,11 @@ export const mergedModule = (modules: LabeledModule[]) => {
 }
 
 /** The resources, views, pages and subscriptions of every config's config/ folder, after the pages of `webhooks` and `workflows`. */
-export const projectResources = async (config: MergedConfig, { builtIn = true } = {}) => {
-  const modules = await Promise.all(config.sources.flatMap(({ files, label }) => (files.resources ? [files.resources().then((module) => ({ module, label }))] : [])))
+export const projectResources = async (config: MergedConfig, { builtIn = true, allowUnmetDependencies = false } = {}) => {
+  const sources = await Promise.all(config.sources.flatMap((source) =>
+    source.files.resources ? [source.files.resources().then((exports) => ({ ...source, exports }))] : []))
+  const effective = allowUnmetDependencies ? sources : composeResourceExtensions(sources)
+  const modules = effective.map(({ exports, label }) => ({ module: exports, label }))
   const webhooks = builtIn && config.webhooks ? [{ module: webhooksModule(config.webhooks), label: 'protobase-webhooks' }] : []
   const workflows = builtIn && config.workflows ? [{ module: workflowsModule(config.workflows), label: 'protobase-workflows' }] : []
   return mergedModule([...webhooks, ...workflows, ...modules])

@@ -66,7 +66,7 @@ const writtenFields = (file: FileOptions) => [
   ...[file.placeholder, file.typeField, file.sizeField].filter((name) => name !== undefined),
 ]
 
-const fieldModel = (name: string, field: AnyField): FieldModel => {
+export const fieldModel = (name: string, field: AnyField): FieldModel => {
   const { meta } = field
   const column = meta.column ?? snakeCase(name)
   return {

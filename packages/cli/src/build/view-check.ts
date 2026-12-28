@@ -33,7 +33,7 @@ export const extensionTrees = async (dir: string, projectDir: string) => {
   return { pages, views, dialogs, ...(shell && { shell }) }
 }
 
-/** Builders and views of a project with modules, including contributions that depend on module options. */
+/** Builders and views of the project, including what its modules and extensions contribute. */
 export const checkProjectViews = async (config: MergedConfig) => {
   const data = dataModels(await projectResources(config))
   checkViewQueries(data.models, data.views)

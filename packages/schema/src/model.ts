@@ -2161,6 +2161,8 @@ export type ViewModel = {
   filters: FilterWidgetModel[]
   /** The record page's items, in order; one section of every field when empty. */
   layout: LayoutItemModel[]
+  /** Include the standard Details, History and Comments before the declared items. */
+  defaultLayout?: true
   /** A chart of records over time above the list. */
   chart?: ChartModel
   /** How the record page opens: as its form, a read view or a locked form; as its form when omitted. */

@@ -49,6 +49,60 @@ Install module packages with your package manager before running `add`. If a sel
 
 Module config edits and migration generation share a lock in the checkout's ignored `.protobase/` folder. A plain `migration --custom` that writes only SQL can use a writable `--dir` from a read-only checkout.
 
+## Extend a resource
+
+Export `extendResource()` from the app's or module's `config/index.ts`. Use the resource's declared name. Fields use the usual `f` builders, with optional display hints in `fieldViews`. Buttons use the view's action builders, and record items use `l.section` for contributed fields and `l.related` for related lists. Protobase appends the buttons and sections to the resource's default view. Export a default view with `view()` if the resource has no view yet and the extension adds buttons or sections.
+
+For example, the app can add a purchase reference to the invoices module.
+
+```ts
+// config/index.ts
+import { extendResource, f, l } from '@protobase/schema'
+
+export const invoiceReference = extendResource('invoices', {
+  fields: { purchase_reference: f.text().optional() },
+  fieldViews: (field) => [field('purchase_reference').label('Purchase reference')],
+  layout: (field) => [l.section('Purchasing', [field('purchase_reference')])],
+})
+```
+
+Add the column in an app migration, for example `alter table invoices add column purchase_reference text;`.
+
+A linking module can add to both resources. Declare requirements on the quotes and invoices modules in its manifest, and select all three constructors in the app. A group can return those same selections.
+
+```ts
+// modules/quote_invoicing/config/index.ts
+import { extendResource, f, l } from '@protobase/schema'
+
+export const invoiceQuote = extendResource('invoices', {
+  fields: { quote_id: f.relation('quotes').optional().filterable() },
+  fieldViews: (field) => [field('quote_id').label('Quote')],
+})
+
+export const quoteInvoices = extendResource('quotes', {
+  actions: (a) => [a.create('make_invoice', {
+    label: 'Make invoice',
+    resource: 'invoices',
+    values: { quote_id: '{{id}}', description: '{{description}}' },
+    open: true,
+  })],
+  layout: () => [l.related('Invoices', { resource: 'invoices', field: 'quote_id', columns: ['description'] })],
+})
+```
+
+The linking module supplies its own SQL step, after the steps that create both tables.
+
+```sql
+-- modules/quote_invoicing/migrations/002_quote_link.sql
+-- protobase:additive
+alter table invoices add column quote_id integer references quotes;
+create index invoices_quote_id on invoices (quote_id);
+```
+
+Run `protobase types` to include the new fields in typed layouts. Run `protobase doctor` to check the targets, field references and duplicate names and columns. The resource's access rules still govern its fields, and the action creates the invoice through the invoice resource's usual access checks.
+
+Use nullable columns or database defaults for module additions so the original resource can still create records after you disable the contributor. Disabling it removes its fields, actions and sections from the app. A later explicit migration can drop any columns it left behind.
+
 ## Customize a local copy
 
 Copy the module's source folder into your app and import the constructor from the local folder. Keep its package, ID and version so the app recognizes the installed schema and numbered steps. You can make this change while a dependency is missing, then edit the copy's requirement and the code that uses it. When a group accepts a configured module, pass the local constructor's result in the group's option.
@@ -68,7 +122,7 @@ A module can declare named jobs, write hooks and media types in its config. It c
 ```ts
 // modules/bookmarks/module.ts
 import { defineModule } from '@protobase/config'
-import { f, resource } from '@protobase/schema'
+import { f, resource, view } from '@protobase/schema'
 import { z } from 'zod'
 
 export const bookmarks = /* @__PURE__ */ defineModule(
@@ -76,11 +130,15 @@ export const bookmarks = /* @__PURE__ */ defineModule(
   { id: 'bookmarks', package: '@example/tools', export: 'bookmarks', version: '1.0.0', protobase: '^0.159.0' },
   z.strictObject({ titleLabel: z.enum(['Title', 'Saved link']).default('Title') }),
   ({ titleLabel }) => ({
-    resources: () => ({
-      bookmarks: resource('bookmarks').table('bookmarks')
-        .fields({ id: f.integer().readOnly().dbDefault(), title: f.text().label(titleLabel) })
-        .primaryKey((r) => r.id),
-    }),
+    resources: () => {
+      const bookmarks = resource('bookmarks').table('bookmarks')
+        .fields({ id: f.integer().readOnly().dbDefault(), title: f.text() })
+        .primaryKey((r) => r.id)
+      return {
+        bookmarks,
+        bookmarksView: view<typeof bookmarks>('bookmarks').fields((r) => ({ title: r.title.label(titleLabel) })),
+      }
+    },
   }),
 )
 ```

@@ -149,6 +149,7 @@ export type { Effect, EffectChange, EffectContext, EffectResult } from './effect
 export type { EffectModel } from './effects/effect-model'
 export type { ReaderCaller, ReaderCompute, ReaderContext, ReaderDefinition, ReaderSpec } from './reader/reader-types'
 export type { ComputedReveal, RevealCaller } from './computed/computed-reveal'
+export { extendResource, type ResourceExtension, type ResourceExtensionOptions } from './resource-extension'
 export { resource, type ResourceBuilder, type DerivedSpec, type SearchRef, type SearchRefs, type TenantOptions, type Validator } from './resource'
 export type { EventActor, EventContext, EventMatch, EventSpec, EventHelpers, CreatedOptions, UpdatedOptions, DeletedOptions, UndeletedOptions } from './events/event-helpers'
 export { isRecordCondition } from './record-when'
