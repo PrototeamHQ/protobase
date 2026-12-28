@@ -1,5 +1,6 @@
-import { builtInResources, configExports, webhooksModule, workflowsModule } from '@protobase/server/config-exports'
+import { configExports } from '@protobase/server/config-exports'
 import type { ResourceModel } from '@protobase/schema'
+import { configuredResourceModules, projectFrameworkResources } from '../config/project-built-ins'
 import type { MergedConfig } from '../config/merge-config'
 import type { Issue } from './check'
 
@@ -9,14 +10,12 @@ import type { Issue } from './check'
  * the app's own.
  */
 export const builtInModels = (config: MergedConfig, models: ResourceModel[]) => {
-  const none = { resources: [], views: [] }
-  const webhooks = config.webhooks ? configExports(webhooksModule(config.webhooks)) : none
-  const workflows = config.workflows ? configExports(workflowsModule(config.workflows)) : none
-  const moduleModels = [...webhooks.resources, ...workflows.resources].map((resource) => resource.toModel())
-  const added = builtInResources({ models: [...moduleModels, ...models], jobs: Object.keys(config.jobs).length > 0, notifications: config.notifications !== undefined, unsubscribe: config.unsubscribe === true, mailFeedback: config.mailFeedback === true, ...(config.events && { events: config.events }) })
+  const configured = configuredResourceModules(config).map(({ module }) => configExports(module))
+  const moduleModels = configured.flatMap(({ resources }) => resources.map((resource) => resource.toModel()))
+  const added = projectFrameworkResources(config, [...moduleModels, ...models])
   return {
     models: [...moduleModels, ...added.resources.map((resource) => resource.toModel())],
-    views: [...webhooks.views, ...workflows.views, ...added.views].map((view) => view.toModel()),
+    views: [...configured.flatMap(({ views }) => views), ...added.views].map((view) => view.toModel()),
   }
 }
 

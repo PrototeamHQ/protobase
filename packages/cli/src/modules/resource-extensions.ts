@@ -1,7 +1,9 @@
 import { isResourceExtension, withLookups } from '@protobase/schema/internal'
-import { AppError } from '@protobase/server'
+import { AppError, serverPluginOptions } from '@protobase/server'
 import { configExports } from '@protobase/server/config-exports'
-import type { Found } from '../config/merge-config'
+import type { Found, MergedConfig } from '../config/merge-config'
+import { projectFrameworkResources, type configuredResourceModules } from '../config/project-built-ins'
+import { userTablesOn } from '../config/user-tables-config'
 import { extensionFields } from './extension-fields'
 import { extensionViews } from './extension-views'
 import { moduleKey } from './manifest'
@@ -11,7 +13,7 @@ type ResourceExports = Found & { exports: Record<string, unknown> }
 const keys = new Set(['kind', 'resource', 'fields', 'fieldViews', 'actions', 'layout'])
 
 /** Resolve named extensions in source order and replace their targets with ordinary builders. */
-export const composeResourceExtensions = (sources: ResourceExports[]) => {
+export const composeResourceExtensions = (config: MergedConfig, configured: ReturnType<typeof configuredResourceModules>, sources: ResourceExports[]) => {
   const contributions = sources.flatMap(({ exports, ...source }) => {
     const seen = new Set<unknown>()
     return Object.entries(exports).flatMap(([name, value]) => {
@@ -51,17 +53,25 @@ export const composeResourceExtensions = (sources: ResourceExports[]) => {
     for (const key of Object.keys(value)) if (!keys.has(key)) problem(`unknown option "${key}"; extensions only add fields, field hints, actions and layout items`)
     if (value.fields !== undefined) {
       if (!value.fields || typeof value.fields !== 'object' || Array.isArray(value.fields)) problem('fields must be an object of field builders')
-      else for (const error of fields.add(target, value.fields, label, byName)) problem(error)
+      else for (const error of fields.add(target, value.fields, label)) problem(error)
     }
     if (value.fieldViews !== undefined || value.actions !== undefined || value.layout !== undefined) views.add(value, target.model, label, problem)
   }
 
   const replacements = fields.build(report)
-  const models = Object.fromEntries([...byName].map(([name, { source, model }]) => [name, withLookups(replacements.get(source)?.model ?? model)]))
-  const pages = new Set(declarations.flatMap(({ pages }) => pages.map((page) => page.name)))
-  const dialogs = declarations.flatMap(({ dialogs }) => dialogs.map((dialog) => dialog.toModel()))
-  const functions = new Set(sources.flatMap(({ files }) => Object.keys(files.functions)))
-  const effectiveViews = views.build(models, pages, dialogs, functions, report)
+  const references = configured.map(({ module }) => configExports(module))
+  const configuredModels = references.flatMap(({ resources }) => resources.map((resource) => resource.toModel()))
+  const declaredModels = [...byName.values()].map(({ source, model }) => replacements.get(source)?.model ?? model)
+  const framework = projectFrameworkResources(config, [...configuredModels, ...declaredModels])
+  const models = Object.fromEntries([...configuredModels, ...framework.resources.map((resource) => resource.toModel()), ...declaredModels]
+    .map((model) => [model.name, withLookups(model)]))
+  const extraViews = [...references.flatMap(({ views }) => views), ...framework.views].map((view) => view.toModel())
+  const pages = new Set([...declarations, ...references].flatMap(({ pages }) => pages.map((page) => page.name)))
+  const functions = new Set(config.sources.flatMap(({ files }) => Object.keys(files.functions)))
+  const userTables = userTablesOn(config)
+  const hasPlugins = serverPluginOptions(config.serverPlugins, process.env).length > 0
+  if (!userTables) fields.checkRelations(models, report)
+  const effectiveViews = views.build(models, { pages, extraViews, functions, runtimeContributions: userTables || hasPlugins }, report)
 
   if (issues.length) throw new AppError(`Resource extensions could not be composed:\n${issues.join('\n')}`)
   return sources.map(({ exports, ...source }) => ({

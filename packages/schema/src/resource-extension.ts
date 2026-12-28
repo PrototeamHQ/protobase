@@ -2,14 +2,14 @@ import type { AnyField } from './field'
 import type { RelatedModel, SectionModel } from './model'
 import type { Ref } from './refs'
 import type { FieldView } from './view-field'
-import type { ViewBuilder } from './view'
+import type { FieldViews, ViewBuilder } from './view'
 
 /** What an app or module can add to a resource from another config. */
 export type ResourceExtensionOptions<F extends Record<string, AnyField> = Record<string, AnyField>> = {
   /** New fields by name, built with `f`. Add their columns in the contributor's SQL migration. */
   fields?: F
   /** Display hints for the fields added here, built with the same helpers as `view.fields()`. */
-  fieldViews?: (field: (name: keyof F & string) => FieldView) => FieldView[]
+  fieldViews?: (field: <K extends keyof FieldViews<{ readonly $fields: F }> & string>(name: K) => FieldViews<{ readonly $fields: F }>[K]) => FieldView[]
   /** Named buttons to append to the default view, built with the same helpers as `view.actions()`. */
   actions?: Parameters<ViewBuilder<never>['actions']>[0]
   /** Sections of additional fields and related lists to append to the standard record page, built with `l.section` and `l.related`. */

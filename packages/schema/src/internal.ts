@@ -71,7 +71,7 @@ export { availabilities, heldStatus, maxStatusText, statusPath, statusTextProble
 export { grantsOf, isCustomAction, parseCapability } from './access/capability'
 export { actionChecksOf } from './access/rule'
 export { heldCapabilities } from './access/role-entry'
-export { parseTable, fieldModel, readerFieldModel } from './resource-model'
+export { parseTable, fieldModel, readerFieldModel, storedColumns } from './resource-model'
 export { isResourceExtension } from './resource-extension'
 export { ViewBuilder } from './view'
 export { FieldView } from './view-field'

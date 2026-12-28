@@ -1,10 +1,13 @@
 import type { AppModule } from '@protobase/config'
-import { createSections } from '@protobase/layout'
+import { createSections, Dialog, dialog, Input, tree } from '@protobase/layout'
 import { extendResource, f, l, resource, view } from '@protobase/schema'
 import { recordLayoutItems } from '@protobase/schema/internal'
+import { createAdmin, defineServerPlugin } from '@protobase/server'
 import { configExports } from '@protobase/server/config-exports'
+import { Kysely, PostgresDialect } from 'kysely'
 import { expect, it } from 'vitest'
-import { projectResources } from '../config/project-parts'
+import { mergeConfig } from '../config/merge-config'
+import { projectFunctions, projectResources } from '../config/project-parts'
 import type { ProjectFiles } from '../config/project-files'
 import { composeModules } from './compose'
 
@@ -149,4 +152,127 @@ it('preserves the record items declared in a standard record page tree', async (
   const model = composed.views[0]!.toModel()
   expect(model.layout).toMatchObject([{ title: 'Note', fields: ['title'] }, { title: 'Extra', fields: ['reference'] }])
   expect(model.recordPage?.children).toMatchObject([{ type: 'RecordMain', children: [] }])
+})
+
+it('reserves the stored columns of a relation even when its logical name differs', async () => {
+  const withRelation = resource('notes').table('notes').fields({
+    id: f.integer(),
+    parent: f.relation('notes').columns(['parent_id']).optional(),
+  }).primaryKey((r) => r.id)
+  const app = {
+    notes: withRelation,
+    details: extendResource('notes', { fields: { parent_label: f.text().column('parent') } }),
+  }
+  expect((await effective(app, [])).resources[0]!.toModel().fields.parent_label?.column).toBe('parent')
+  await expect(effective({
+    ...app,
+    duplicate: extendResource('notes', { fields: { duplicate: f.text().column('parent_id') } }),
+  }, [])).rejects.toThrow('Column "parent_id" is already declared')
+})
+
+it('validates references to enabled framework resources even in Doctor’s app-only projection', async () => {
+  const app = files({
+    rows: rows.history(),
+    notesView,
+    linked: extendResource('notes', {
+      fields: { workflow_id: f.relation('workflows').optional() },
+      actions: (a) => [
+        a.link('activity', { label: 'Activity', to: { kind: 'list', resource: 'record_history' } }),
+        a.link('webhooks', { label: 'Webhooks', to: { kind: 'list', resource: 'webhook_subscriptions' } }),
+      ],
+    }),
+  })
+  const config = mergeConfig({ config: { workflows: {}, webhooks: {} }, files: app, label: 'app' })
+  const projected = configExports(await projectResources(config, { builtIn: false }))
+  expect(projected.resources.map((resource) => resource.toModel().name)).toEqual(['notes'])
+  expect(projected.resources[0]!.toModel().fields.workflow_id?.relation?.resource).toBe('workflows')
+  expect(projected.views[0]!.toModel().actions.map((action) => action.name)).toEqual(['remove', 'activity', 'webhooks'])
+
+  const disabled = mergeConfig({ config: {}, files: app, label: 'app' })
+  const error = await projectResources(disabled).catch((error: Error) => error.message)
+  expect(error).toContain('unknown resource "workflows"')
+  expect(error).toContain('"webhook_subscriptions"')
+})
+
+// Creating the server checks its config synchronously and never asks for a connection.
+const checkComposedServer = async (config: ReturnType<typeof mergeConfig>, serverPlugins: Parameters<typeof createAdmin>[0]['serverPlugins'] = []) => {
+  const db = new Kysely<never>({ dialect: new PostgresDialect({ pool: async () => { throw new Error('Config validation must not query Postgres') } }) })
+  try {
+    const exported = configExports(await projectResources(config))
+    const functions = await projectFunctions(config)
+    const admin = createAdmin({ ...exported, db, functions, serverPlugins, authenticate: () => ({ user: { id: 'tester', roles: [] } }) })
+    await admin.stopHolding()
+  } finally {
+    await db.destroy()
+  }
+}
+
+it('accepts a flow input supplied by a named tree and checks it when building the server', async () => {
+  const Reason = tree('ReasonInput', {}, Input({ name: 'reason', label: 'Reason' }))
+  const flow = (input: string) => extendResource('notes', {
+    actions: (a) => [a.flow('record_reason', {
+      label: 'Record reason',
+      steps: [{ dialog: 'reason' }, { call: 'record_reason', body: { reason: input } }],
+    })],
+  })
+  const source = (input: string) => mergeConfig({
+    config: { auth: {} },
+    files: {
+      ...files({ rows, notesView, reason: dialog('reason', Dialog({ title: 'Reason', children: [Reason({})] })), flow: flow(input) }),
+      functions: { record_reason: async () => ({ default: () => new Response() }) },
+    },
+    label: 'app',
+  })
+  await expect(projectResources(source('{{@form.reason}}'))).resolves.toBeDefined()
+  await expect(checkComposedServer(source('{{@form.reason}}'))).resolves.toBeUndefined()
+  await expect(checkComposedServer(source('{{@form.typo}}'))).rejects.toThrow('"{{@form.typo}}" names no input')
+})
+
+it('resolves a module action’s call to an app function without app resource exports', async () => {
+  const app = { ...files({}), resources: undefined, functions: { recalculate: async () => ({ default: () => new Response() }) } }
+  const extended = {
+    contribution: extendResource('notes', { actions: (a) => [a.flow('recalculate', { label: 'Recalculate', steps: [{ call: 'recalculate' }] })] }),
+  }
+  const config = await composeModules([{ config: { modules: [notes, link] }, files: app, label: 'app' }],
+    (module) => files(module === notes ? { rows, notesView } : extended), '1.0.0', () => undefined)
+  const { views } = configExports(await projectResources(config))
+  expect(views[0]!.toModel().actions.map((action) => action.name)).toEqual(['remove', 'recalculate'])
+})
+
+it('lets the server validate a function supplied by a plugin', async () => {
+  const source = mergeConfig({
+    config: { serverPlugins: [{ package: 'fixture-plugin' }] },
+    label: 'app',
+    files: files({
+      rows,
+      notesView,
+      extra: extendResource('notes', {
+        actions: (a) => [a.flow('refresh', { label: 'Refresh', steps: [{ call: 'refresh' }] })],
+      }),
+    }),
+  })
+  const plugin = defineServerPlugin({ name: 'fixture-plugin', contribute: () => ({ functions: { refresh: () => new Response() } }) })
+  await expect(checkComposedServer(source, [{ plugin, source: 'fixture-plugin' }])).resolves.toBeUndefined()
+  await expect(checkComposedServer(source)).rejects.toThrow('no function "refresh"')
+})
+
+it('validates flow references to the reader field supplied by a members title', async () => {
+  const members = resource('notes').table('notes').fields({ id: f.integer(), member_ids: f.json() }).primaryKey((r) => r.id)
+  const list = view<typeof members>('notes').titleFrom('members', (r) => [r.member_ids])
+  const title = list.toModel().titleFrom
+  if (!title || !('reader' in title)) throw new Error('The members title needs a reader')
+  const reader = title.reader
+  const config = mergeConfig({
+    config: {}, label: 'app',
+    files: {
+      ...files({
+        members, list,
+        extra: extendResource('notes', {
+          actions: (a) => [a.flow('submit', { label: 'Submit', steps: [{ call: 'submit', body: { title: `{{${reader}}}` } }] })],
+        }),
+      }),
+      functions: { submit: async () => ({ default: () => new Response() }) },
+    },
+  })
+  expect(configExports(await projectResources(config)).views[0]!.toModel().actions.map((action) => action.name)).toEqual(['submit'])
 })

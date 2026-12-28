@@ -1,7 +1,7 @@
-import { flowStepProblems, type DialogModel } from '@protobase/layout'
+import { flowStepProblems } from '@protobase/layout'
 import type { ResourceExtension, ResourceModel, ViewModel } from '@protobase/schema'
 import { FieldView, layoutItems, ref, viewActions, ViewBuilder, withLookups } from '@protobase/schema/internal'
-import { goErrors, viewProblems } from '@protobase/server/internal'
+import { builtInReaders, goErrors, viewProblems } from '@protobase/server/internal'
 
 type Parts = Pick<ViewModel, 'fields' | 'actions' | 'layout'>
 export type DeclaredView = { source: { toModel(): ViewModel }; model: ViewModel; label: string }
@@ -92,7 +92,12 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
       state.parts.layout.push(...parts.layout)
       additions.push({ target, original, parts, label })
     },
-    build(models: Record<string, ResourceModel>, pageNames: ReadonlySet<string>, dialogs: readonly DialogModel[], functions: ReadonlySet<string>, report: (label: string, problem: string) => void) {
+    build(models: Record<string, ResourceModel>, { pages: pageNames, extraViews, functions, runtimeContributions }: {
+      pages: ReadonlySet<string>
+      extraViews: readonly ViewModel[]
+      functions: ReadonlySet<string>
+      runtimeContributions: boolean
+    }, report: (label: string, problem: string) => void) {
       const replacements = new Map<unknown, ViewBuilder<{ readonly $fields: unknown }>>()
       for (const [{ source, model }, { parts }] of editing) {
         replacements.set(source, new ViewBuilder({
@@ -101,7 +106,11 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
           ...(parts.layout.length && model.layout.length === 0 && { defaultLayout: true }),
         }))
       }
-      const views = declared.map(({ source, model }) => replacements.get(source)?.state ?? model)
+      const views = [...extraViews, ...declared.map(({ source, model }) => replacements.get(source)?.state ?? model)]
+      for (const [resource, readers] of Object.entries(builtInReaders(views))) {
+        const model = models[resource]
+        if (model) models[resource] = { ...model, fields: { ...Object.fromEntries(Object.entries(readers).map(([name, reader]) => [name, reader.model])), ...model.fields } }
+      }
       const createPages = new Set(views.filter((view) => view.create).map((view) => view.resource))
       const context = { models, views, pageNames, createPages }
       for (const { target, original, parts, label } of additions) {
@@ -109,7 +118,8 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
         const model = models[resource]!
         const view: ViewModel = { resource, filters: [], ...parts }
         const existing = withLookups(original).fields
-        for (const problem of viewProblems(view, model, context)) report(label, problem)
+        // Plugins and user tables can add references when the server builds its registry.
+        if (!runtimeContributions) for (const problem of viewProblems(view, model, context)) report(label, problem)
         for (const item of parts.layout) {
           if (item.kind !== 'section') continue
           for (const field of item.fields) {
@@ -118,10 +128,19 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
           }
         }
         for (const { name, run } of parts.actions) {
-          const problems = run?.kind === 'update'
-            ? Object.keys(run.values).filter((field) => !Object.hasOwn(model.fields, field)).map((field) => `sets unknown field "${field}"`)
-            : run?.kind === 'flow' ? [...flowStepProblems(run.steps, model, dialogs, (called) => functions.has(called)), ...goErrors(run.steps, { models, pages: pageNames, createPages })] : []
-          for (const problem of problems) report(label, `action "${name}": ${problem}`)
+          if (run?.kind === 'update') {
+            for (const field of Object.keys(run.values)) {
+              if (!Object.hasOwn(model.fields, field)) report(label, `action "${name}": sets unknown field "${field}"`)
+            }
+          }
+          // The server checks dialogs after it expands every named tree and loads the functions plugins supply.
+          if (run?.kind === 'flow' && !runtimeContributions && !run.steps.some((step) => 'dialog' in step)) {
+            const problems = [
+              ...flowStepProblems(run.steps, model, [], (called) => functions.has(called)),
+              ...goErrors(run.steps, { models, pages: pageNames, createPages }),
+            ]
+            for (const problem of problems) report(label, `action "${name}": ${problem}`)
+          }
         }
       }
       return replacements

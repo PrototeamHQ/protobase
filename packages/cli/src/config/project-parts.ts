@@ -2,9 +2,10 @@ import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import { AppError } from '@protobase/server'
 import { defineRoles, type RoleEntry } from '@protobase/schema'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, McpTool, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
-import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
+import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription } from '@protobase/server/internal'
 import { composeResourceExtensions } from '../modules/resource-extensions'
 import { checkUnique, type MergedConfig } from './merge-config'
+import { configuredResourceModules } from './project-built-ins'
 import type { ConventionFile } from './convention-modules'
 
 // What a merged config describes, with the project's code its conventions find, loaded when a command needs it: each
@@ -38,11 +39,10 @@ export const mergedModule = (modules: LabeledModule[]) => {
 export const projectResources = async (config: MergedConfig, { builtIn = true, allowUnmetDependencies = false } = {}) => {
   const sources = await Promise.all(config.sources.flatMap((source) =>
     source.files.resources ? [source.files.resources().then((exports) => ({ ...source, exports }))] : []))
-  const effective = allowUnmetDependencies ? sources : composeResourceExtensions(sources)
+  const configured = configuredResourceModules(config)
+  const effective = allowUnmetDependencies ? sources : composeResourceExtensions(config, configured, sources)
   const modules = effective.map(({ exports, label }) => ({ module: exports, label }))
-  const webhooks = builtIn && config.webhooks ? [{ module: webhooksModule(config.webhooks), label: 'protobase-webhooks' }] : []
-  const workflows = builtIn && config.workflows ? [{ module: workflowsModule(config.workflows), label: 'protobase-workflows' }] : []
-  return mergedModule([...webhooks, ...workflows, ...modules])
+  return mergedModule([...(builtIn ? configured : []), ...modules])
 }
 
 /** The declared jobs, each run by the default export of its jobs/<name>.ts, loaded on its first run; schedules in the app's `timezone` unless a job names its own. */

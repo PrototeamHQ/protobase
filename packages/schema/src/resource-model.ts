@@ -350,6 +350,9 @@ export const buildResourceModel = (state: ResourceState): ResourceModel => {
   return events && events.events.length > 0 ? { ...model, events: events.events } : model
 }
 
+// A relation can store its key in columns that differ from its own name.
+export const storedColumns = (field: FieldModel) => field.relation?.columns ?? [field.column]
+
 export const ignoredColumns = (fields: FieldsInput = {}) =>
   Object.entries(fields)
     .filter(([, field]) => field === null)
