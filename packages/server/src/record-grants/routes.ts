@@ -2,48 +2,29 @@ import { Hono } from 'hono'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import type { Db } from '@protobase/query'
-import { effectiveRoles, globalRoles, parseAppRoles } from '../better-auth/organizations/app-roles'
-import { managesMembers } from '../better-auth/organizations/store'
 import type { Deps } from '../deps'
 import { readJson } from '../functions/read-json'
-import { badRequest, forbidden, notFound } from '../problem'
+import { badRequest, notFound } from '../problem'
 import { writeTransaction } from '../transactions'
-import type { AdminEnv, Session } from '../types'
+import type { AdminEnv } from '../types'
+import { denied, manager, type Manager } from './manager'
 import { namedKey, parseRight, type Path, type Right } from './path'
 import { alias, branch, keyJson, namedConditions, star, variants } from './predicate'
+import { grantSummary, readBranch } from './tree'
 import { underRecord } from './under-record'
 
 const part = z.union([z.string(), z.number().int()])
-const selector = z.array(z.union([part, z.array(part)]))
+const key = z.union([part, z.array(part)])
+const selector = z.array(key)
+const tree = z.strictObject({
+  memberId: z.string().min(1), branch: selector, fields: z.array(z.string()), afterKey: key.optional(),
+  pick: z.strictObject({ filter: z.string().optional(), pageToken: z.string().optional() }).optional(),
+})
 const change = z.strictObject({ memberId: z.string().min(1), right: selector, delegable: z.boolean().optional(), all: z.boolean().optional() })
 const list = z.strictObject({
   memberId: z.string().min(1).optional(), path: selector.optional(),
   after: z.object({ memberId: z.string(), right: selector }).optional(), limit: z.number().int().min(1).max(100).default(50),
 })
-
-const denied = () => forbidden('grant-forbidden', 'Only a member manager with this right may give or take it away')
-
-// Re-read and lock the manager's current roles. Even a token issued before a demotion cannot pass a lost role on.
-const manager = async (trx: Db, deps: Deps, session: Session) => {
-  if (!session.organization || session.anonymous || session.client || session.signIn?.staff) throw denied()
-  const organization = session.organization.id
-  const user = deps.grantNames!.table('user')
-  const member = deps.grantNames!.table('member')
-  const m = member.columns
-  const { rows: [actor] } = await sql<{ id: string | null; role: string | null; app: unknown; global: string }>`
-    select m.id, m.${m.role} as role, m.${m.app_roles} as app, u.${user.columns.role} as global
-    from ${user} u left join lateral (
-      select * from ${member} where ${m.user_id} = u.id and ${m.organization_id} = ${organization} for share
-    ) m on true where u.id = ${session.user.id} for share of u`.execute(trx)
-  if (!actor) throw denied()
-  const global = globalRoles(actor.global)
-  if (!managesMembers(global, actor.role === null ? undefined : { role: actor.role })) throw denied()
-  const held = effectiveRoles(global, parseAppRoles(actor.app))
-  const roles = session.user.roles.filter((role) => held.includes(role))
-  return { organization, member, actor: actor.id, user: { ...session.user, roles } }
-}
-
-type Manager = Awaited<ReturnType<typeof manager>>
 
 // Lock every named record and the links between them against deletion or a move until the grant commits.
 // A wildcard suffix includes future rows and need not have an example yet.
@@ -130,9 +111,14 @@ export const grantRoutes = (deps: Deps, refresh: (db: Db, users: string[]) => Pr
     })
   }
   app.post('/list', async (c) => {
-    const input = await readJson(c.req.raw, list)
-    return c.json(await writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) =>
-      readGrants(trx, deps, await manager(trx, deps, c.get('session')), input)))
+    const input = await readJson(c.req.raw, z.union([list, tree, z.strictObject({ summary: z.literal(true) })]))
+    const session = c.get('session')
+    return c.json(await writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+      const caller = await manager(trx, deps, session)
+      if ('summary' in input) return grantSummary(trx, deps, caller)
+      if ('branch' in input) return readBranch(trx, deps, caller, session, input)
+      return readGrants(trx, deps, caller, input)
+    }))
   })
   return app
 }

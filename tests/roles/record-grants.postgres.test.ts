@@ -148,6 +148,48 @@ const prepare = async (options: {
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgres', () => {
+  it('pages the grant tree with readable names and delegation hints for a member manager', async () => {
+    const { request, grant } = await prepare()
+    const list = (user: string, body: object) => request(user, 'record-grants/list', body)
+    const read = async (user: string, body: object) => {
+      const response = await list(user, body)
+      expect(response.status, await response.clone().text()).toBe(200)
+      return response.json()
+    }
+    await grant(right(10, 'read'))
+    await grant(right(10, 'deploy'), true)
+    await grant(right(11, 'deploy'))
+    await grant(right('*', 'update'))
+    expect(await (await request('owner', 'auth/status')).json()).toMatchObject({ organizations: { recordGrants: true } })
+    expect((await list('sam', { summary: true })).status).toBe(403)
+    expect((await read('anna', { summary: true })).members).toEqual(expect.arrayContaining([
+      { memberId: 'a', full: true, records: 0, wildcards: 0 },
+      { memberId: 'b', full: false, records: 2, wildcards: 1 },
+    ]))
+    const branch = { memberId: 'b', branch: ['apps', 1, 'branches'], fields: ['name'] }
+    const { nodes } = await read('anna', branch)
+    expect(nodes).toMatchObject([
+      { key: '*', allowed: [], actions: [{ name: 'update', delegable: false }] },
+      { key: 10, record: { id: 10, name: 'Development' }, allowed: ['deploy'] },
+      { key: 11, allowed: [], actions: [{ name: 'deploy', delegable: false }] },
+    ])
+    expect(nodes[2]).not.toHaveProperty('record')
+    expect(nodes[1].fromAll).toEqual([right('*', 'update')])
+    expect((await read('owner', { ...branch, afterKey: 10 })).nodes).toMatchObject([
+      { key: 11, record: { name: 'Production' }, allowed: ['read', 'update', 'deploy', '*'] },
+    ])
+    // The branch reads by its indexed key. A client filter still needs a filterable field.
+    const refused = await list('owner', { ...branch, pick: { filter: 'id = 10' } })
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ errors: [{ code: 'not-filterable' }] })
+    expect((await list('owner', { ...branch, pick: { filter: { requiresKeyQuery: true } } })).status).toBe(400)
+    expect((await read('anna', { ...branch, pick: {} })).nodes.map((node: { key: unknown }) => node.key)).toEqual(['*', 10])
+    expect((await read('owner', { ...branch, pick: {} })).nodes.map((node: { key: unknown }) => node.key)).toEqual(['*', 10, 11])
+    expect(await read('owner', { memberId: 'b', branch: ['apps'], fields: [] })).toMatchObject({
+      nodes: [{ key: 1, below: 2, allBelow: ['branches'], actions: [], record: { id: 1 } }],
+    })
+  })
+
   it('keeps siblings separate on reads, writes, function calls and MCP, including after revocation', async () => {
     const { database, request, mcp, grant, run } = await prepare()
     // Metadata can describe the action before any authorization query is possible.

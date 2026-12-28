@@ -1,4 +1,4 @@
-import type { ParentRead } from '@protobase/query'
+import { keyQuery, type ParentRead } from '@protobase/query'
 import { parseFilter, checkFilter, type FieldPath, type FilterError, type FilterExpr, type RelatedFilter, type ResourceModel } from '@protobase/schema'
 import { relatedErrors, relatedTarget, splitRelated } from '@protobase/schema/internal'
 import { filterProblem } from './filter-input'
@@ -6,7 +6,7 @@ import { HttpProblem } from './problem'
 import { readScope } from './read-scope'
 import { readerOf } from './reader-values'
 import { keyItemType, termPage } from './related-term-page'
-import { ownScope, requestAccess, type RequestAccess } from './request-access'
+import { ownScope, requestAccess, trusted, type RequestAccess } from './request-access'
 
 const usage = 'Use related(field, resource.field, (filter)), with relations to one resource on both sides, or a JSON list of its keys as the second'
 
@@ -85,7 +85,8 @@ export const readFilter = async (access: RequestAccess, model: ResourceModel, fu
   const shape = parsed?.ast ? relatedErrors(parsed.ast) : []
   if (shape.length > 0) throw filterProblem('filter', shape)
   const { filter, parents } = await checkedTerms(access, model, parsed?.ast)
-  const kept = await checkedTerms(access, model, within)
+  // An internal key query names the indexed primary key even when public filters cannot.
+  const kept = await checkedTerms(access, within && keyQuery(within) ? trusted(model) : model, within)
   const terms = [...parents, ...kept.parents]
   const base = terms.length === 0 ? await readScope(access, full) : ownScope(access, full)
   return { filter, scope: { ...base, ...(terms.length > 0 && { parents: [...(base.parents ?? []), ...terms] }), ...(kept.filter && { within: kept.filter }) } }
