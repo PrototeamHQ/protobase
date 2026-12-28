@@ -31,6 +31,7 @@ const definition = (rule: RuntimeSchema): RuntimeSchema => {
 const objectValue = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const plainObject = (value: unknown): value is Record<string, unknown> =>
   objectValue(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+const environmentReference = (value: unknown): value is Record<string, unknown> => plainObject(value) && Object.hasOwn(value, '$env')
 
 const kind = (value: unknown) => Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
 const hasKind = (rule: RuntimeSchema, value: unknown) =>
@@ -61,7 +62,7 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
 
   const visit = (rule: RuntimeSchema, value: unknown, path: string, problems: ConfigIssue[], optional: boolean | 'environment' = false, readEnv = true): unknown => {
     const report = (message: string) => problems.push({ path, message })
-    if (readEnv && path && plainObject(value) && Object.hasOwn(value, '$env')) {
+    if (readEnv && path && environmentReference(value)) {
       const { $env, split, default: fallback } = record(definitions.EnvValue!, value, path, problems, false)
       if (typeof $env !== 'string' || (split !== undefined && typeof split !== 'string')) return
       const resolved = envValue({ $env, split, default: fallback }, env)
@@ -149,11 +150,15 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
       for (const key of Object.keys(candidates[0]!.properties ?? {})) {
         const allowed = candidates.map(({ properties }) => properties?.[key] ? literals(properties[key]) : [])
         if (allowed.some((values) => !values.length)) continue
-        if (!allowed.some((values) => values.includes(value[key]))) {
-          if (!objectValue(value[key])) literalErrors.set(childPath(path, key), optionValues([...new Set(allowed.flat())]))
+        const at = childPath(path, key)
+        const allowedChoices = [...new Set(allowed.flat())]
+        // The selected variant reports errors in the original reference.
+        const item = readEnv && environmentReference(value[key]) ? visit({ enum: allowedChoices }, value[key], at, []) : value[key]
+        if (!allowed.some((values) => values.includes(item))) {
+          if (!objectValue(item)) literalErrors.set(at, optionValues(allowedChoices))
           continue
         }
-        candidates = candidates.filter((_, i) => allowed[i]!.includes(value[key]))
+        candidates = candidates.filter((_, i) => allowed[i]!.includes(item))
       }
     }
     let best: { value: unknown; found: ConfigIssue[] } | undefined

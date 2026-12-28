@@ -48,6 +48,21 @@ describe('runtime config settings', () => {
     ])
   })
 
+  it('uses the environment to choose a provider variant and reports that variant’s settings', () => {
+    const config = { files: { providers: { public: { kind: { $env: 'PROVIDER' }, bucket: 'files' } } } }
+    expect(runtimeOptions(config, { PROVIDER: 'local' }).issues).toEqual([
+      { path: 'files.providers.public.bucket', message: 'Unknown option. Remove it or use an option declared by Protobase.' },
+      { path: 'files.providers.public.dir', message: 'Required. Expected text.' },
+    ])
+    expect(runtimeOptions(config, { PROVIDER: 'ftp' }).issues).toEqual([
+      { path: 'files.providers.public.kind', message: 'Choose "local" or "s3" or "custom".' },
+    ])
+    expect(runtimeOptions(config, { PROVIDER: 's3' })).toEqual({
+      value: { files: { providers: { public: { kind: 's3', bucket: 'files' } } } },
+      issues: [],
+    })
+  })
+
   it('checks the kind of code values and does not enumerate their properties', () => {
     const plugin = { get privateSetting(): never { throw new Error('plugin internals were read') } }
     const config = {
