@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { readSelection } from './command-config'
 import { addModules, editModule } from './edit-config'
 
@@ -64,8 +64,8 @@ it('adds a local module from a dot directory to a new config', async () => {
   if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o666 & ~process.umask())
 })
 
-const installModule = async (dir: string) => {
-  const moduleDir = await writeModule(dir, `node_modules/${fixture.package}`)
+const installModule = async (dir: string, sourceText = source) => {
+  const moduleDir = await writeModule(dir, `node_modules/${fixture.package}`, sourceText)
   await writeFile(path.join(moduleDir, 'package.json'), JSON.stringify({
     name: fixture.package, type: 'module', version: fixture.version,
     exports: { import: './module.ts' },
@@ -144,4 +144,42 @@ it('switches an ejected module to the local constructor and drops the package im
   expect(text).not.toContain(`from '${fixture.package}'`)
   const [selected] = await readSelection(dir)
   expect(selected?.module.options).toEqual({ label: 'Saved' })
+})
+
+it('preserves options a group supplies for a true member without pinning its implicit defaults', async () => {
+  const dir = await project()
+  await installModule(dir, source.replace(
+    "({ label = 'Notes' } = {}) => ({ entry: import.meta.url, manifest, options: { label } })",
+    "(configuredOptions = {}) => ({ entry: import.meta.url, manifest, configuredOptions, options: { label: 'Notes', size: 2, ...configuredOptions } })",
+  ) + `
+export const collection = ({ notes: enabled } = {}) => enabled === true ? [notes({ label: 'Saved' })] : enabled ? [enabled] : []
+`)
+  await writeConfig(dir, 'collection', 'collection({ notes: true })', fixture.package)
+  await editModule(dir, 'eject', 'notes')
+  const [selected] = await readSelection(dir)
+  expect(selected?.module.entry).toContain('/modules/@example/fixture-notes/notes/module.ts')
+  expect(selected?.module.configuredOptions).toEqual({ label: 'Saved' })
+  expect(selected?.module.options).toEqual({ label: 'Saved', size: 2 })
+})
+
+it.each(['collection({ notes: true })', 'selected'])('keeps environment values out of the config and manual ejection instructions for %s', async (selection) => {
+  const dir = await project()
+  const secret = 'fixture-group-environment-value'
+  vi.stubEnv('FIXTURE_NOTES_EJECT_TOKEN', secret)
+  try {
+    await installModule(dir, source + `
+export const collection = ({ notes: enabled } = {}) => enabled
+  ? [{ ...notes(), configuredOptions: { connection: [{ token: process.env.FIXTURE_NOTES_EJECT_TOKEN }] } }]
+  : []
+export const selected = collection({ notes: true })
+`)
+    const { file, text } = await writeConfig(dir, 'collection, selected', selection, fixture.package)
+    const message = await editModule(dir, 'eject', 'notes').catch((error: Error) => error.message)
+    expect(message).toContain('Read option "connection" from the environment in that call.')
+    expect(message).not.toContain(secret)
+    expect(await readFile(file, 'utf8')).toBe(text)
+    expect(await readdir(dir)).not.toContain('modules')
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

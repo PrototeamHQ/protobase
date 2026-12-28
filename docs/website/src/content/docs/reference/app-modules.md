@@ -26,6 +26,18 @@ Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks 
 
 A module can require another module and give a reason and a version range. List that dependency explicitly, or set the named binding option to an app resource backed by a compatible table when the module supports one. The enabled module remains responsible for using that resource and its table in its config and SQL. Requirements between modules from the same package install check selection alone. An ejected copy participates with its original package version, so a newer module can reject it if its declared range no longer fits.
 
+## Keep settings across updates
+
+Updating a module brings its fixes and new features without changing how an installed app already works. A changed default applies to new installations. An installed app keeps its saved choices.
+
+`protobase migration` saves each module's declared kept defaults in `protobase.snapshot.json`. When an update adds a kept option to an installed module, the migration saves that option's `existingDefault`. The app uses the value in its constructor options when given, then the saved value. The migration prints newly saved values and shows how to opt into any current default that differs. Commit the snapshot with the numbered migrations and run `protobase migrate` before serving the update.
+
+Disabling a module or ejecting a local copy keeps its saved settings. The migration that forgets the module when dropping its tables clears them. Selecting the module again starts a fresh installation.
+
+A breaking release may retire an option value or remove an option. If the snapshot holds a retired value, doctor, migration, migrate and build report it and list any remaining named choices. Set a supported value in the module's constructor options in `protobase.config.ts`, then run `protobase migration` to replace the saved value. If the release removes the entire option, remove it from the constructor options if present and run `protobase migration` to clear its record. Migration prints both kinds of change. Doctor, migrate and build require the updated snapshot. Eject the module while still on the old version to keep its old behavior.
+
+Settings belong to each individual module. For a group, the snapshot holds the kept options of each selected member. A kept option that contains a nested object or array stores its entire declared default as one value. A constructor option overrides that value as a whole. Migration saves declared defaults and explicit replacements for retired kept values. Group switches and ordinary options stay in the app config. Keep only public JSON options. Leave secrets and functions out of the kept declarations. Protobase rejects a kept value that cannot be represented as JSON.
+
 ## Use a group
 
 A group is a function that returns an array of modules. For example, a package could export `catalog({ collections: true, entries: true })`, which returns both modules and a third module that relates them. Its options can accept the individual module's options or an already configured module, allowing a local copy to replace one member. The array can sit directly in `modules`. If a module is selected twice with identical options it is included once. Doctor warns when selected modules declare a link they can use together and the link is missing.
@@ -45,7 +57,7 @@ Install module packages with your package manager before running `add`. If a sel
 
 `options` reads package metadata from the install or registry. `list` shows enabled modules, including members returned by groups, and modules available from installed packages. `configure` replaces the options object and checks the resulting module options. The editor handles direct `export default defineConfig({ ... })` with a literal `modules` array. If the editor cannot make the requested change, it prints the edit to make.
 
-`eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name.
+`eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name. If an inferred option matches an environment value, the command asks you to read that option from the environment in the local constructor call.
 
 Module config edits and migration generation share a lock in the checkout's ignored `.protobase/` folder. A plain `migration --custom` that writes only SQL can use a writable `--dir` from a read-only checkout.
 
@@ -128,7 +140,7 @@ import { z } from 'zod'
 export const bookmarks = /* @__PURE__ */ defineModule(
   import.meta.url,
   { id: 'bookmarks', package: '@example/tools', export: 'bookmarks', version: '1.0.0', protobase: '^0.159.0' },
-  z.strictObject({ titleLabel: z.enum(['Title', 'Saved link']).default('Title') }),
+  z.strictObject({ titleLabel: z.enum(['Title', 'Saved link']).default('Saved link') }),
   ({ titleLabel }) => ({
     resources: () => {
       const bookmarks = resource('bookmarks').table('bookmarks')
@@ -140,8 +152,12 @@ export const bookmarks = /* @__PURE__ */ defineModule(
       }
     },
   }),
+  // The new default is already in the schema. Existing installations used "Title".
+  { titleLabel: { existingDefault: 'Title' } },
 )
 ```
+
+The last argument lists the options whose defaults are kept. Their current defaults come from the same Zod object that types the constructor and checks configured and saved values. For a new module, a kept option can have an empty declaration such as `{ titleLabel: {} }`. When adding one to a published module, declare the value that preserves behavior for existing installations and keep that `existingDefault` available for apps that skip versions. Remove a declaration from the last argument to clear its saved value on the next migration while keeping the option in the schema. In the module's release tests, call `checkModuleSettings(previousManifest, bookmarks.manifest)` with the last published manifest to catch a newly kept option that lacks an existing default.
 
 ```sql
 -- modules/bookmarks/migrations/001_create.sql
@@ -156,4 +172,4 @@ Export the constructor from the package's main entry. Keep each module's folder 
 
 To make the module discoverable by the CLI, put `bookmarks.manifest` in the `protobaseModule` array of `package.json` before publishing. `protobase module manifest ./modules/bookmarks` prints the entry.
 
-`protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. A module can render a step with its configured options. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.
+`protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions and kept settings in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. Kept options are for appearance and behavior. Give every installation the same schema steps. A module can render a step with its configured options, for example to bind it to a table the app declares. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.

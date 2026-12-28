@@ -8,6 +8,7 @@ import { migrationsDir } from '../migration/migrate-project'
 import { pendingModuleSteps, requireFinishedModuleForgets } from './migrations'
 import { importProjectFiles } from '../project/import-project-file'
 import { selectModules } from './selection'
+import { readModuleSettings } from './settings'
 
 export const configName = 'protobase.config.ts'
 export const initialConfig = "import { defineConfig } from '@protobase/config'\n\nexport default defineConfig({ modules: [] })\n"
@@ -18,11 +19,13 @@ export const importPath = (from: string, file: string) => {
 }
 
 /** Inspect an existing selection even if a constructor option or a module dependency needs fixing. */
-export const readSelection = async (dir: string, file = configFileOf(dir), configText?: string) => selectModules(file ? [{
+export const readSelection = async (
+  dir: string, { file = configFileOf(dir), configText, useInstalledSettings = false }: { file?: string; configText?: string; useInstalledSettings?: boolean } = {},
+) => selectModules(file ? [{
   label: path.basename(file),
   config: await readConfigFile(file, { command: 'tool', root: dir, env: process.env },
     (files) => importProjectFiles(files, dir, undefined, { readOnly: true, configText }), configText),
-}] : [], { checkOptions: false })
+}] : [], { checkOptions: false, ...(useInstalledSettings && { installed: await readModuleSettings(dir) }) })
 
 /** Load an edited config from memory using the normal source and migration checks. */
 export const validateConfig = async (dir: string, configText: string, allowUnmetDependencies = false) => {

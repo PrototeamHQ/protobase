@@ -14,6 +14,7 @@ const manifestSchema = z.object({
   version: z.string().refine((value) => semver.valid(value) !== null, 'Expected a semantic version'),
   protobase: z.string().refine((value) => value.trim() !== '' && semver.validRange(value) !== null, 'Expected a semantic version range'),
   options: z.record(z.string(), z.unknown()),
+  keptOptions: z.record(z.string(), z.object({ default: z.json(), existingDefault: z.json().optional() })).optional(),
   links: z.array(z.object({ with: z.string().min(1), link: z.string().min(1), group: z.string().min(1) })).optional(),
   requirements: z.array(z.object({
     module: z.string().regex(moduleId),

@@ -6,7 +6,8 @@ import { noInput } from '@protobase/server/internal'
 import { writeCustomMigration } from '../migration/snapshot/custom'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from '../migration/snapshot/project-fixture'
 import { recordMigration } from '../migration/snapshot/run-migration'
-import { snapshotFile } from '../migration/snapshot/snapshot-file'
+import { readSnapshot, snapshotFile, writeSnapshot } from '../migration/snapshot/snapshot-file'
+import { recordFrameworkSchema } from './load-phase'
 import { useSupabaseUsers } from './project-users'
 import { removeStoreSnapshot } from './store-snapshot'
 
@@ -24,6 +25,25 @@ it('keeps the snapshot of a project with sign-in off', async () => {
   await recordMigration({ projectDir, dir: migrationsOf(projectDir), auth: undefined, modules: { limits: noInput }, database: undefined, protobaseVersion: '1.0.0', newId: () => 'limits-id' })
   await removeStoreSnapshot(projectDir, migrationsOf(projectDir))
   expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
+})
+
+it('preserves disabled app module settings while replacing the auth store and recording its new model', async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  const previous = (await readSnapshot(projectDir))!
+  const appModules = { 'fixture-modules/notes': { version: '1.0.0', installation: 'installed-again', settings: { layout: 'list' } } }
+  await writeSnapshot(projectDir, { ...previous, decisions: { ...previous.decisions, appModules } })
+  await writeFile(path.join(projectDir, 'protobase.config.ts'), "export default { url: 'http://localhost:1', auth: {} }\n")
+
+  await removeStoreSnapshot(projectDir, migrationsOf(projectDir))
+  const reset = await readSnapshot(projectDir)
+  expect(reset?.model).toEqual({})
+  expect(reset?.decisions.appModules).toEqual(appModules)
+
+  await recordFrameworkSchema(projectDir, migrationsOf(projectDir))
+  const rebuilt = await readSnapshot(projectDir)
+  expect(rebuilt?.model.auth).toBeDefined()
+  expect(rebuilt?.decisions.appModules).toEqual(appModules)
 })
 
 it('refuses, deleting nothing, while a migration that stays states the model of the store only the snapshot records', async () => {

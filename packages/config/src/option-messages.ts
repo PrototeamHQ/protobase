@@ -1,5 +1,8 @@
 export const optionValues = (values: readonly unknown[]) => `Choose ${values.map((value) => JSON.stringify(value)).join(' or ')}.`
 
+export const existingDefaultError = (key: string, option: string) =>
+  `Module ${key} added kept option "${option}" without an existingDefault. Declare the value that preserves behavior for existing installations.`
+
 export const optionType = (type: string) => {
   switch (type) {
     case 'string': return 'text'

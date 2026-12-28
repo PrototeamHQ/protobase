@@ -5,6 +5,7 @@ import { withLookups } from '@protobase/schema/internal'
 import { checkViewQueries } from '@protobase/server'
 import { projectResources } from '../config/project-parts'
 import { loadSourceConfig } from '../config/source-config'
+import { requireRecordedSettings } from '../modules/settings'
 import { dataModels } from '../project/load-data-config'
 import { builtInModels } from './built-in-models'
 import type { Issue } from './check'
@@ -15,6 +16,7 @@ import { checkResourceCount } from './resource-count'
 export const loadDoctorProject = async (configDir: string, projectDir: string) => {
   const conventional = configDir === path.join(projectDir, 'config')
   const source = await loadSourceConfig(projectDir, { command: 'tool', readOnly: true, configDir })
+  requireRecordedSettings(source.moduleSelections)
   if (!(conventional && source.appModules?.length) && !existsSync(path.join(configDir, 'index.ts'))) {
     throw new Error(`No config in ${configDir}: write it with \`protobase scaffold\`, or pass --config <dir>`)
   }

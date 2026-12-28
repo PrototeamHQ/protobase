@@ -1,11 +1,12 @@
 import type { AppModule } from '@protobase/config'
 import { configExports } from '@protobase/server/config-exports'
+import { moduleConfigs } from '../config/called-config'
 import { checkUnique, mergeConfig, type ConfigSource } from '../config/merge-config'
 import { projectResources, projectRoles } from '../config/project-parts'
 import { moduleKey, moduleLabel } from './manifest'
 import { appConventionError, appConventionFiles, moduleConventionFiles } from './module-conventions'
 import { orderModules } from './requirements'
-import { selectModules } from './selection'
+import { selectModules, type Selection } from './selection'
 
 const contributionSettings = new Map<string, true | ReadonlySet<string>>([
   ['jobs', true],
@@ -48,13 +49,13 @@ export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => 
 /** Merge modules ahead of the app, with dependency order for their contributions. */
 export const composeModules = async (
   sources: ConfigSource[], filesOf: (module: AppModule) => ConfigSource['files'], version: string, releaseOf: (module: AppModule) => string | undefined,
-  { allowUnmetDependencies = false } = {},
+  { allowUnmetDependencies = false, selections = selectModules(sources) }: { allowUnmetDependencies?: boolean; selections?: Selection[] } = {},
 ) => {
-  const selections = selectModules(sources)
   const modules = selections.map(({ module }) => module)
   if (modules.length === 0) return mergeConfig(...sources)
-  const discovered = modules.map((module) => ({
-    ...moduleContributions({ config: module.config ?? {}, label: moduleLabel(module), files: moduleFiles(module, filesOf(module)) }), module,
+  const configs = moduleConfigs(modules, process.env)
+  const discovered = modules.map((module, index) => ({
+    ...moduleContributions({ config: configs[index]!, label: moduleLabel(module), files: moduleFiles(module, filesOf(module)) }), module,
   }))
   const all = [...discovered, ...sources]
   const models = (await Promise.all(all.map(async (source) => {

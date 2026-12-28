@@ -50,7 +50,7 @@ it('collects group members and reports both settings when they differ', () => {
   const notes = make('notes', '1.0.0', [], { title: 'Notes' })
   const label = 'protobase.config.ts'
   expect(selectModules([{ label, config: { modules: [[notes], notes] } }])).toEqual([
-    { module: notes, places: [`${label} modules[0][0]`, `${label} modules[1]`] },
+    { module: notes, places: [`${label} modules[0][0]`, `${label} modules[1]`], settings: {}, changes: [], explicitOptions: new Set() },
   ])
   expect(() => selectModules([{ label, config: { modules: [[notes], { ...notes, options: { title: 'Saved' } }] } }]))
     .toThrow('different options in protobase.config.ts modules[0][0] and protobase.config.ts modules[1]')

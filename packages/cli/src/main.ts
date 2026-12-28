@@ -71,6 +71,10 @@ program.hook('preAction', async (_program, command) => {
     const [{ loadModulesForCommand }, { resolveExtensions }] = await Promise.all([import('./modules/preflight'), import('./project/extensions')])
     const configDir = name === 'doctor' ? path.resolve(command.opts().config) : undefined
     const config = await loadModulesForCommand(process.cwd(), 'tool', resolveExtensions(command.optsWithGlobals().extend ?? []), { configDir })
+    if (name === 'doctor' || name === 'migrate') {
+      const { requireRecordedSettings } = await import('./modules/settings')
+      requireRecordedSettings(config.moduleSelections)
+    }
     if (name === 'migrate' || name === 'migration') {
       const { pendingModuleSteps, requireFinishedModuleForgets, requireRecordedModuleSteps } = await import('./modules/migrations')
       const dir = path.resolve(command.optsWithGlobals().dir ?? 'db/migrations')

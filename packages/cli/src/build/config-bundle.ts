@@ -4,6 +4,7 @@ import { moduleKey } from '../modules/manifest'
 import { moduleStepSources } from '../modules/migrations'
 import { moduleFolder } from '../modules/source'
 import { loadSourceConfig } from '../config/source-config'
+import { requireRecordedSettings } from '../modules/settings'
 import { cliPackages } from '../dev/server-package'
 import { cliProtobaseIds, provideCliModules } from '../project/cli-modules'
 import { writeProjectTypes } from '../project/project-types'
@@ -93,7 +94,9 @@ export const buildSourceConfig = async (projectDir: string, extensions: Extensio
   if (process.versions.bun !== undefined) provideCliModules()
   const cli = cliPackages()
   const packages = { ...cli, dedupe: [...new Set([...cli.dedupe, ...cliProtobaseIds().map((id) => packageName(id)!)])] }
-  return loadSourceConfig(projectDir, { command: 'build', extensions, importModules: (files) => importProjectFiles(files, projectDir, packages, { readOnly: true }) })
+  const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: (files) => importProjectFiles(files, projectDir, packages, { readOnly: true }) })
+  requireRecordedSettings(config.moduleSelections)
+  return config
 }
 
 export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions = [] }: ConfigBundleInput, source?: Awaited<ReturnType<typeof buildSourceConfig>>, prepared?: Awaited<ReturnType<typeof moduleStepSources>>) => {
@@ -108,7 +111,8 @@ export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions =
   // The packages the config names, which the serve runtime loads by name: a server plugin given by its path is loaded from there
   const serverPluginPackages = (config.serverPlugins ?? []).map((entry) => entry.package.trim()).filter((name) => !name.startsWith('/'))
   const named = [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? []), ...serverPluginPackages]
-  const plugins = [layoutCheck(), extensionImports(projectDir, [...extensions, ...(config.appModules ?? []).map((module) => ({ dir: moduleFolder(module) }))]), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, named, config.appModules, sql))]
+  const settings = new Map(config.moduleSelections?.map(({ module, settings }) => [moduleKey(module.manifest), settings]))
+  const plugins = [layoutCheck(), extensionImports(projectDir, [...extensions, ...(config.appModules ?? []).map((module) => ({ dir: moduleFolder(module) }))]), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, named, config.appModules, sql, settings))]
   await viteBundle({ root: projectDir, entry: file, outFile, bun, plugins })
   return { native: [...native.values()], mobile: config.mobile as unknown, notifications: Boolean(config.notifications), realtime: (folder: ConfigFolder) => bundleRealtime(config, folder) }
 }

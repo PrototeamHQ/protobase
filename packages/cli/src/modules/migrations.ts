@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { AppModule } from '@protobase/config'
 import { recordId } from '../migration/record/record-block'
 import { nextSnapshot } from '../migration/snapshot/next-snapshot'
-import { readSnapshot, writeSnapshot } from '../migration/snapshot/snapshot-file'
+import { readSnapshot, writeSnapshot, type Snapshot } from '../migration/snapshot/snapshot-file'
 import { writeMigrationFile } from '../migration/snapshot/write-file'
 import { checkUnique } from '../config/merge-config'
 import { splitDump } from '../supabase/statements'
@@ -13,6 +13,7 @@ import { moduleHistory, originLine, stepId, unfinishedForget } from './migration
 import { moduleSqlHash, renderModuleSql } from './module-sql'
 import { moduleKey } from './manifest'
 import { moduleFolder } from './source'
+import type { Selection } from './selection'
 
 const stepsFolder = 'migrations'
 
@@ -106,25 +107,27 @@ export const requireFinishedModuleForgets = async (projectDir: string, dir: stri
   if (issues.length) throw new Error(issues.join('\n'))
 }
 
-const moduleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[]) => {
+const moduleVersions = async (projectDir: string, dir: string, selections: readonly Selection[]) => {
   const [previous, history] = await Promise.all([readSnapshot(projectDir), moduleHistory(dir)])
   const before = previous?.decisions.appModules
-  const appModules = new Map(history.versions)
+  const appModules = new Map<string, NonNullable<Snapshot['decisions']['appModules']>[string]>(
+    [...history.versions].map(([key, version]) => [key, { ...version, settings: {} }]),
+  )
   for (const [key, version] of Object.entries(before ?? {})) {
     if (version.installation === history.forgotten.get(key)?.id) appModules.set(key, version)
   }
-  for (const { manifest } of modules) {
+  for (const { module: { manifest }, settings } of selections) {
     const key = moduleKey(manifest)
     const installation = history.forgotten.get(key)?.id
-    appModules.set(key, { ...appModules.get(key), version: manifest.version, ...(installation && { installation }) })
+    appModules.set(key, { version: manifest.version, ...(installation && { installation }), settings })
   }
   const written = Object.fromEntries([...appModules].sort(([a], [b]) => a.localeCompare(b)))
   return { previous, written, changed: JSON.stringify(written) !== JSON.stringify(before ?? {}), unfinished: unfinishedForgets(previous, history) }
 }
 
 /** Reconcile the snapshot with the numbered files, then note the versions of modules in this config. */
-export const recordModuleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[], newId: () => string) => {
-  const { previous, written, changed, unfinished } = await moduleVersions(projectDir, dir, modules)
+export const recordModuleVersions = async (projectDir: string, dir: string, selections: readonly Selection[], newId: () => string) => {
+  const { previous, written, changed, unfinished } = await moduleVersions(projectDir, dir, selections)
   if (unfinished.length) throw new Error(unfinished.join('\n'))
   if (!changed) return
   const snapshot = previous ?? nextSnapshot(undefined, undefined, undefined, { on: false }, { id: newId() }, protobaseVersion)
@@ -132,8 +135,8 @@ export const recordModuleVersions = async (projectDir: string, dir: string, modu
 }
 
 /** A read-only check can report when the module records need to be refreshed from their SQL files. */
-export const checkModuleVersions = async (projectDir: string, dir: string, modules: readonly AppModule[] = []) => {
-  const { changed, unfinished } = await moduleVersions(projectDir, dir, modules)
+export const checkModuleVersions = async (projectDir: string, dir: string, selections: readonly Selection[] = []) => {
+  const { changed, unfinished } = await moduleVersions(projectDir, dir, selections)
   if (unfinished.length) return unfinished
   if (changed) {
     return ['App module history in protobase.snapshot.json needs to be refreshed. Run protobase migration and commit the snapshot.']

@@ -8,7 +8,7 @@ import { installedModule, moduleFolder } from './source'
 type ModuleAction = EditAction | 'list' | 'options' | 'manifest'
 
 const listModules = async (dir: string) => {
-  const [selected, installed] = await Promise.all([readSelection(dir), installedCatalog(dir)])
+  const [selected, installed] = await Promise.all([readSelection(dir, { useInstalledSettings: true }), installedCatalog(dir)])
   const active = selected.map(({ module, places }) => ({
     id: module.manifest.id, package: module.manifest.package, module: moduleKey(module.manifest), version: module.manifest.version,
     enabled: true, options: module.options, places, source: moduleFolder(module), installed: Boolean(installedModule(dir, module)),
@@ -31,8 +31,10 @@ export const runModuleCommand = async (action: ModuleAction, targets: string[], 
   if (!packageOptions) loadNearestEnvFile(dir)
   if (action === 'list') {
     const result = await listModules(dir)
-    const lines = result.map(({ module, version, places, enabled, installed }) =>
-      `${module} ${version}${installed ? '' : ' (local)'} · ${enabled ? places.join(', ') : 'disabled'}`)
+    const lines = result.flatMap((entry) => [
+      `${entry.module} ${entry.version}${entry.installed ? '' : ' (local)'} · ${entry.enabled ? entry.places.join(', ') : 'disabled'}`,
+      ...('invalidOptions' in entry ? (entry.invalidOptions ?? []).map(({ message }) => `  ${message}`) : []),
+    ])
     send(result, lines.join('\n') || 'No modules installed or selected')
     return
   }
