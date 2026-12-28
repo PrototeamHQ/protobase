@@ -26,7 +26,7 @@ export const fitsKeyType = (value: string, type: KeyType) => {
   if (!integerPattern.test(value)) return false
   if (type === 'bigint') return true
   const number = Number(value)
-  return Number.isSafeInteger(number) && Math.abs(number) <= 2 ** 31 - 1
+  return Number.isSafeInteger(number) && number >= -(2 ** 31) && number < 2 ** 31
 }
 
 const decodeComponent = (part: string) => {

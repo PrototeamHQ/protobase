@@ -252,6 +252,46 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await run(10)).status).toBe(403)
   })
 
+  it('cleans up named keys at their former depth after the parent declaration changes', async () => {
+    const { database, grant, input, auth, run, request } = await prepare()
+    await grant(right(10, 'deploy'))
+    await grant(right(11, 'deploy'))
+    const last = ['apps', '*', 'branches', 12, 'action:deploy']
+    await grant(last)
+    const wildcard = right('*', 'read')
+    await grant(wildcard)
+    // Keep both resources declared, so retiring a resource cannot remove the grants for us.
+    const models = [apps.recordGrants({ actions: [] }), branches.recordGrants({ actions: ['read', 'deploy'] }), stock, labels].map((r) => r.toModel())
+    const roots = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    const changed = moduleDifference(grantModule, roots, latestModel(grantModule, input))
+    await database.exec(changed.sql!)
+    const grants = async () => (await sql`select "right" from record_access.grants`.execute(database.db)).rows
+    expect(await grants()).toHaveLength(4)
+    await database.exec('delete from branches where id = 10; update branches set id = 21 where id = 11')
+    const remaining = await grants()
+    expect(remaining).toEqual(expect.arrayContaining([{ right: wildcard }, { right: last }]))
+    expect(remaining).toHaveLength(2)
+    await database.exec('truncate branches')
+    expect(await grants()).toEqual([{ right: wildcard }])
+    await database.exec(`insert into branches values (10,1,'Replacement',0);
+      ${moduleDifference(grantModule, input, changed.model).sql}`)
+    expect((await run(10)).status).toBe(403)
+    expect((await request('anna', 'v1/branches/10')).status).toBe(200)
+  })
+
+  it('quotes the cleanup body even when a key column contains dollar signs and a quote', async () => {
+    const { database, grant, input, auth } = await prepare()
+    await grant(['labels', 'another', 'action:read'])
+    const renamed = resource('labels').table('labels').fields({ code: f.text().column("code$$'suffix") })
+      .primaryKey((r) => r.code).recordGrants({ actions: ['read'] })
+    const models = [apps, branches, stock, renamed].map((r) => r.toModel())
+    const next = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    await database.exec(`alter table labels rename column code to "code$$'suffix";
+      ${moduleDifference(grantModule, next, latestModel(grantModule, input)).sql}
+      delete from labels where "code$$'suffix" = 'another';`)
+    expect((await sql`select * from record_access.grants`.execute(database.db)).rows).toEqual([])
+  })
+
   it('removes all cleanup triggers at the old table when a resource moves', async () => {
     const { database, grant, input, auth } = await prepare()
     await grant(right(10, 'read'))

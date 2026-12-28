@@ -17,14 +17,14 @@ export const grantInput = (models: readonly ResourceModel[], store?: StoreNames)
   const revoke = tableId(revocations.schema, revocationRoutine(revocations.name, 'revoke'))
   const find = (name: string) => models.find((model) => model.name === name)
   const paths = models.filter((model) => model.recordGrants).map((leaf) => ancestry(leaf, find))
-  const cleanup = Object.fromEntries(paths.flatMap((path) => path.map((model, depth) => {
+  const cleanup = Object.fromEntries(paths.flatMap((path) => path.map((model) => {
     const types = keyTypes(model, find)
     const keys = model.primaryKey.map((name, i) => `old.${quoteIdent(model.fields[name]!.column)}${types[i] === 'bigint' ? '::text' : ''}`)
     const soft = model.softDelete && quoteIdent(model.fields[model.softDelete]!.column)
     const tenant = model.tenant && quoteIdent(model.fields[model.tenant]!.column)
     const parent = model.recordGrants?.parent
     const link = parent ? model.fields[parent]!.relation!.columns : []
-    const input = { name: model.name, table: tableSql(model), depth, keys, soft, tenant, link, groupOnly: !model.recordGrants?.actions.length }
+    const input = { name: model.name, table: tableSql(model), keys, soft, tenant, link, groupOnly: !model.recordGrants?.actions.length }
     return [model.name, { table: model.table, input }]
   })))
   return {
@@ -52,10 +52,12 @@ create table record_access.audit (
   delegable boolean not null
 );`
 
+const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
+
 // The transition table also covers grants lost to cascades or record cleanup. Deleting the member itself
 // already revokes that user's tokens through the auth store.
 const changed = ({ member, schema, user, revoke }: ModuleNames) => `create or replace function record_access.changed() returns trigger
-language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+language plpgsql security definer set search_path = pg_catalog, pg_temp as ${literal(`
 begin
   -- FOR SHARE needs UPDATE on a column. Never let a grant change without the revoke and grant audit entries.
   if tg_op = 'UPDATE' then raise exception 'Revoke the record grant and grant it again'; end if;
@@ -66,25 +68,23 @@ begin
   ) affected having count(*) > 0;
   return null;
 end
-$$;
+`)};
 revoke execute on function record_access.changed() from public;
 ${schema ? '' : `-- An unqualified auth store also uses unqualified names in its revocation routine. Pin its schema at migration time.
-do $$
+do ${literal(`
 begin
   execute format('alter function record_access.changed() set search_path = pg_catalog, %I, pg_temp',
     (select n.nspname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.oid = ${literal(member!)}::regclass));
 end
-$$;
+`)};
 `}create or replace trigger immutable before update on record_access.grants for each statement execute function record_access.changed();
 create or replace trigger granted after insert on record_access.grants referencing new table as changed for each statement execute function record_access.changed();
 create or replace trigger revoked after delete on record_access.grants referencing old table as changed for each statement execute function record_access.changed();`
 
-type Cleanup = { name: string; table: string; depth: number; groupOnly: boolean; keys: string[]; link: string[]; soft?: string; tenant?: string }
-
-const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
+type Cleanup = { name: string; table: string; groupOnly: boolean; keys: string[]; link: string[]; soft?: string; tenant?: string }
 
 // A filterable field alone says nothing about the database's indexes. Check the actual leading columns.
-const checkIndex = ({ table, link }: Cleanup) => link.length ? `do $$
+const checkIndex = ({ table, link }: Cleanup) => link.length ? `do ${literal(`
 begin
   if not exists (
     select from pg_index i join pg_class c on c.oid = i.indexrelid join pg_am am on am.oid = c.relam
@@ -97,12 +97,17 @@ begin
   ) then raise exception 'recordGrants needs a B-tree index on % (%)', ${literal(table)}, ${literal(link.join(', '))};
   end if;
 end
-$$;
+`)};
 ` : ''
 
+// A parent declaration can change while grants at the former depth still exist.
+// Check only resource positions, since a text key can equal a resource name.
+const namesResource = (resource: string, keyCheck?: string) =>
+  `exists (select from generate_series(0, jsonb_array_length("right") - 3, 2) i
+        where "right" ->> i = ${resource}${keyCheck ? ' and ' + keyCheck : ''})`
+
 const cleanupSql = (input: Cleanup) => {
-  const { name, table, depth, keys, soft, tenant } = input
-  const pos = depth * 2
+  const { name, table, keys, soft, tenant } = input
   const fn = quoteIdent(generatedName('forget_' + name))
   const changed = [...keys, ...(tenant ? ['old.' + tenant] : [])].map((key) => `${key} is distinct from new.${key.slice(4)}`).join(' or ')
   const removed = soft ? `old.${soft} is null and new.${soft} is not null` : 'false'
@@ -110,23 +115,24 @@ const cleanupSql = (input: Cleanup) => {
   // A former grant target can still be needed to group descendants.
   const retire = input.groupOnly ? `delete from record_access.grants where "right" ->> -3 = ${literal(name)};\n` : ''
   return `${retire}${checkIndex(input)}create or replace function record_access.${fn}() returns trigger
-language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+language plpgsql security definer set search_path = pg_catalog, pg_temp as ${literal(`
 declare
   k jsonb;
 begin
   if tg_op = 'TRUNCATE' then
-    delete from record_access.grants where "right" ->> ${pos} = tg_argv[0] and "right" -> ${pos + 1} <> '"*"'::jsonb;
+    delete from record_access.grants where "right" @> jsonb_build_array(tg_argv[0])
+      and ${namesResource('tg_argv[0]', `"right" -> (i + 1) <> '"*"'::jsonb`)};
     return null;
   end if;
   k := ${value};
   if k <> '"*"'::jsonb then
     delete from record_access.grants where "right" @> jsonb_build_array(k)
-      and "right" ->> ${pos} = tg_argv[0] and "right" -> ${pos + 1} = k
-      and (tg_op = 'DELETE' or ${changed} or jsonb_array_length("right") = ${pos + 3});
+      and ${namesResource('tg_argv[0]', '"right" -> (i + 1) = k')}
+      and (tg_op = 'DELETE' or ${changed} or "right" ->> -3 = tg_argv[0]);
   end if;
   return null;
 end
-$$;
+`)};
 revoke execute on function record_access.${fn}() from public;
 create or replace trigger ${fn} after delete on ${table}
   for each row execute function record_access.${fn}(${literal(name)});
@@ -147,9 +153,8 @@ export const grantModule: SchemaModule = {
     sql: (_, input) => cleanupSql(input as Cleanup),
     drop: (_, table, _column, name, moving) => {
       const drops = ['forget_', 'move_', 'clear_'].map((prefix) => dropTriggerSql(generatedName(prefix + name), tableSql({ table })) + ';')
-      // Only resource positions count. A text key may itself be another resource's name.
       if (!moving) drops.push(`delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)
-  and exists (select from generate_series(0, jsonb_array_length("right") - 3, 2) i where "right" ->> i = ${literal(name)});`)
+  and ${namesResource(literal(name))};`)
       return drops.join('\n')
     },
   }],

@@ -59,16 +59,22 @@ const asWritten = (keys: string[], type: string): string[] | undefined => {
 // A grant can change without a row changing. Never freeze its result into a token, even as a set
 // of keys read from a parent, a related record or a lookup.
 const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean => {
+  const lookupNeedsGrant = (field: FieldModel) => {
+    const lookup = lookupReadOf(field)
+    return !!lookup && needsGrant(lookup.scope)
+  }
   const hasQuery = (node?: CheckedFilter): boolean => {
     if (!node) return false
     if (keyQuery(node)) return true
     if (node.kind === 'and' || node.kind === 'or') return node.args.some(hasQuery)
     if (node.kind === 'not') return hasQuery(node.arg)
-    const lookup = 'field' in node && lookupReadOf(node.field)
-    return !!lookup && needsGrant(lookup.scope)
+    return 'field' in node && lookupNeedsGrant(node.field)
   }
   return hasQuery(filter) || hasQuery(scope?.rowFilter) || hasQuery(scope?.within)
-    || !!scope?.parents?.some((read) => needsGrant(read.parent?.scope, read.related?.filter))
+    || !!scope?.parents?.some(({ parent, related }) => {
+      const page = related?.page
+      return needsGrant(parent?.scope, related?.filter) || (page?.limit !== undefined && page.keys.some(({ field }) => lookupNeedsGrant(field)))
+    })
 }
 
 /**

@@ -5,14 +5,15 @@ import { checkFilter, f, printFilter, resource, where, type ResourceModel } from
 import { compiled } from '../../../test-support/compile-sql'
 import { lookupRead } from './linked-read'
 import { withLookupRead } from './lookup-read'
+import { relatedPage } from './related-page'
 import { sameRowFilter, sameRowPlan } from './same-row-filter'
 import type { ParentRead, Scope } from './scope'
 
 const channels = resource('channels').table('channels')
-  .fields({ id: f.integer(), tenant_id: f.integer(), name: f.text().filterable(), deleted_at: f.timestamp().optional() })
+  .fields({ id: f.integer(), tenant_id: f.integer(), name: f.text().filterable().sortable(), deleted_at: f.timestamp().optional() })
   .primaryKey((r) => r.id).tenant((r) => r.tenant_id).softDelete((r) => r.deleted_at).toModel()
 const messages = resource('messages').table('messages')
-  .fields({ id: f.integer(), tenant_id: f.integer(), body: f.text().filterable(), author: f.text().filterable(), channel_id: f.relation('channels'), thread_id: f.relation('channels').optional(), channel_name: f.text().lookup({ via: 'channel_id', field: 'name' }).filterable(), deleted_at: f.timestamp().optional() })
+  .fields({ id: f.integer(), tenant_id: f.integer(), body: f.text().filterable(), author: f.text().filterable(), channel_id: f.relation('channels'), thread_id: f.relation('channels').optional(), channel_name: f.text().lookup({ via: 'channel_id', field: 'name' }).filterable().sortable(), deleted_at: f.timestamp().optional() })
   .primaryKey((r) => r.id).tenant((r) => r.tenant_id).softDelete((r) => r.deleted_at).search((r) => [r.body]).toModel()
 
 const checked = (model: ResourceModel, filter: Parameters<typeof checkFilter>[1]) => {
@@ -44,6 +45,22 @@ describe('sameRowPlan', () => {
     const read = lookupRead({ ...parent, value: channels.fields.name!, match: channels.fields.id!, link: messages.fields.channel_id! })
     const model = { ...messages, fields: { ...messages.fields, channel_name: withLookupRead(messages.lookups!.channel_name!, read) } }
     expect(sameRowPlan(model, { tenantValue: 7 }, checked(model, where.eq('channel_name', 'general')))).toBeUndefined()
+  })
+
+  it('refuses to freeze a grant-dependent lookup order only when it selects a page of related records', () => {
+    const rowFilter = checked(channels, inKeyQuery('name', () => compileFilter(channels, checked(channels, where.eq('name', 'private')))))
+    const read = lookupRead({ model: channels, scope: { tenantValue: 7, rowFilter }, value: channels.fields.name!, match: channels.fields.id!, link: messages.fields.channel_id! })
+    const model = { ...messages, fields: { ...messages.fields, channel_name: withLookupRead(messages.lookups!.channel_name!, read) } }
+    const parent = { model: messages, key: messages.fields.channel_id!, scope: { tenantValue: 7 } }
+    const plan = (limit?: number) => {
+      const page = relatedPage(model, { sort: [['channel_name', 'asc']], limit })
+      const parents = [{ field: channels.fields.id!, parent, related: { model, page } }]
+      return sameRowPlan(channels, { tenantValue: 7, parents }, undefined)
+    }
+    expect(plan(1)).toBeUndefined()
+    expect(plan()!.subqueries.map((query) => compiled(query).sql)).toEqual([
+      'select "t"."channel_id" from "messages" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $1',
+    ])
   })
 
   it('keeps a negated query through checking and refuses a copy that lost it', () => {

@@ -90,6 +90,12 @@ describe('key codec', () => {
 })
 
 describe('fitsKeyType', () => {
+  it('includes both endpoints of the signed integer range', () => {
+    expect(fitsKeyType('-2147483649', 'integer')).toBe(false)
+    expect(fitsKeyType('-2147483648', 'integer')).toBe(true)
+    expect(fitsKeyType('2147483647', 'integer')).toBe(true)
+  })
+
   it('tells whether a key column of the type can hold the value', () => {
     expect(fitsKeyType('vTFYcxtQCChwUPftV1l2xGmLi96JzLO3', 'text')).toBe(true)
     expect(fitsKeyType('vTFYcxtQCChwUPftV1l2xGmLi96JzLO3', 'integer')).toBe(false)
