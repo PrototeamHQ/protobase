@@ -12,19 +12,23 @@ export class ModuleOptionsError extends Error {
 }
 
 /** One module after flattening groups. */
-export type Selection = ModuleSettingsResolution & { places: string[] }
+export type Selection = Omit<ModuleSettingsResolution, 'settingIssues'> & { places: string[] }
 
 export const selectModules = (
   sources: readonly { label: string; config: ProtobaseConfig }[],
   { checkOptions = true, installed = {} }: { checkOptions?: boolean; installed?: InstalledModuleSettings } = {},
 ) => {
   const selected = new Map<string, Selection>()
-  const include = (key: string, place: string, resolution: ModuleSettingsResolution) => {
+  const include = (key: string, place: string, resolution: Omit<Selection, 'places'>) => {
     const found = selected.get(key)
     if (found) {
       if (!isDeepStrictEqual(found.module.options, resolution.module.options)) throw new Error(`Module "${key}" has different options in ${found.places[0]} and ${place}; use the same options in both`)
       found.places.push(place)
       for (const option of resolution.explicitOptions) found.explicitOptions.add(option)
+      const previous = found.module.invalidOptions ?? []
+      const added = resolution.module.invalidOptions?.filter(({ option, message }) =>
+        !previous.some((issue) => issue.option === option && issue.message === message))
+      if (added?.length) found.module = { ...found.module, invalidOptions: [...previous, ...added] }
       return
     }
     selected.set(key, { ...resolution, places: [place] })
@@ -37,10 +41,10 @@ export const selectModules = (
   }) ?? [])
   const checked = entries.map(({ module, place }) => {
     const key = moduleKey(readManifest(module?.manifest, place))
-    const resolved = resolveModuleSettings(module, installed[key], { checkOptions })
+    const { settingIssues, ...resolved } = resolveModuleSettings(module, installed[key], { checkOptions })
     const value = resolved.module
     return { key, place, resolved, issues: [
-      ...(resolved.settingIssues ?? []),
+      ...(settingIssues ?? []),
       ...(value.validateOptions?.(unknownOptionKeys) ?? value.invalidOptions ?? []),
     ] }
   })

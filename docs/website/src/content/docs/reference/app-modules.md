@@ -157,7 +157,7 @@ export const bookmarks = /* @__PURE__ */ defineModule(
 )
 ```
 
-The last argument lists the options whose defaults are kept. Their current defaults come from the same Zod object that types the constructor and checks configured and saved values. For a new module, a kept option can have an empty declaration such as `{ titleLabel: {} }`. When adding one to a published module, declare the value that preserves behavior for existing installations and keep that `existingDefault` available for apps that skip versions. In the module's release tests, call `checkModuleSettings(previousManifest, bookmarks.manifest)` with the last published manifest to catch a newly kept option that lacks an existing default.
+The last argument lists the options whose defaults are kept. Their current defaults come from the same Zod object that types the constructor and checks configured and saved values. For a new module, a kept option can have an empty declaration such as `{ titleLabel: {} }`. When adding one to a published module, declare the value that preserves behavior for existing installations and keep that `existingDefault` available for apps that skip versions. Remove a declaration from the last argument to clear its saved value on the next migration while keeping the option in the schema. In the module's release tests, call `checkModuleSettings(previousManifest, bookmarks.manifest)` with the last published manifest to catch a newly kept option that lacks an existing default.
 
 ```sql
 -- modules/bookmarks/migrations/001_create.sql

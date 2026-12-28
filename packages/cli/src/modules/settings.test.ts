@@ -56,6 +56,21 @@ it('can list a retired option as an issue while still applying valid saved optio
   expect(selected?.module.options).toEqual({ layout: 'grid', display: { count: 2 } })
 })
 
+it.each(['explicit', 'implicit'])('lists a retired option once when the %s selection comes first', (first) => {
+  const make = notes()
+  const explicit = make({ layout: 'grid' })
+  const implicit = make()
+  const modules = first === 'explicit' ? [explicit, [implicit, implicit]] : [[implicit, implicit], explicit]
+  const sources = [{ config: { modules }, label: 'app' }]
+  const installed = { [key]: { layout: 'legacy', display: { count: 2 } } }
+  const selected = selectModules(sources, { installed, checkOptions: false })
+  expect(selected).toHaveLength(1)
+  expect(selected[0]?.module.invalidOptions).toEqual([
+    { option: 'layout', message: expect.stringContaining('has recorded layout = "legacy"') },
+  ])
+  expect(() => selectModules(sources, { installed })).toThrow('has recorded layout = "legacy"')
+})
+
 it('plans an explicit replacement for a retired value and omits the switch hint for configured options', () => {
   const sources = [{ config: { modules: [notes()({ layout: 'list', display: { count: 4 } })] }, label: 'app' }]
   const selection = selectModules(sources, { installed: { [key]: { layout: 'legacy', display: { count: 2 } } } })
