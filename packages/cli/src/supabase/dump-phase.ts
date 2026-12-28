@@ -112,7 +112,7 @@ const pattern = (name: string) => `"${name.replaceAll('"', '""')}"`
  * needs on auth.users as the one after, then the realtime schema: `realtime.send()` and `realtime.broadcast_changes()`,
  * which broadcast from the database, and `realtime.messages` with its policies, which authorize private Realtime
  * channels, points the app's Better Auth setup at auth.users in place of the user table the
- * project's snapshot records, removing that snapshot, and keeps the data dump, the replay of Vault's secrets, pgmq's
+ * project's snapshot records, clearing its framework model, and keeps the data dump, the replay of Vault's secrets, pgmq's
  * queues and pg_cron's jobs and what the report needs in `supabase-import/` for the run that loads it, once the
  * project's migrations are applied.
  */

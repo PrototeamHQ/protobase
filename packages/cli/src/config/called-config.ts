@@ -20,7 +20,7 @@ const checkedContribution = (module: AppModule, env: ConfigEnv['env'], file: str
 /** Validate contributions created after the loader resolves each installation's settings. */
 export const moduleConfigs = (modules: readonly AppModule[], env: ConfigEnv['env']) => {
   const problems: FileIssue[] = []
-  const configs = modules.map((module) => module.configuredOptions !== undefined && module.config !== undefined
+  const configs = modules.map((module) => Object.keys(module.manifest.keptOptions ?? {}).length > 0 && module.config !== undefined
     ? checkedContribution(module, env, moduleLabel(module), problems)
     : module.config ?? {})
   if (problems.length) throw new ConfigOptionsError(problems)

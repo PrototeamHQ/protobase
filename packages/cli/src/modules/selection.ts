@@ -37,9 +37,12 @@ export const selectModules = (
   }) ?? [])
   const checked = entries.map(({ module, place }) => {
     const key = moduleKey(readManifest(module?.manifest, place))
-    const resolved = resolveModuleSettings(module, installed[key])
+    const resolved = resolveModuleSettings(module, installed[key], { checkOptions })
     const value = resolved.module
-    return { key, place, resolved, issues: value.validateOptions?.(unknownOptionKeys) ?? value.invalidOptions ?? [] }
+    return { key, place, resolved, issues: [
+      ...(resolved.settingIssues ?? []),
+      ...(value.validateOptions?.(unknownOptionKeys) ?? value.invalidOptions ?? []),
+    ] }
   })
   const issues = checked.flatMap(({ key, issues }) => issues.map((issue) => ({ ...issue, module: key })))
   if (checkOptions && issues.length) throw new ModuleOptionsError(issues)

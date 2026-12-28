@@ -31,8 +31,10 @@ export const runModuleCommand = async (action: ModuleAction, targets: string[], 
   if (!packageOptions) loadNearestEnvFile(dir)
   if (action === 'list') {
     const result = await listModules(dir)
-    const lines = result.map(({ module, version, places, enabled, installed }) =>
-      `${module} ${version}${installed ? '' : ' (local)'} · ${enabled ? places.join(', ') : 'disabled'}`)
+    const lines = result.flatMap((entry) => [
+      `${entry.module} ${entry.version}${entry.installed ? '' : ' (local)'} · ${entry.enabled ? entry.places.join(', ') : 'disabled'}`,
+      ...('invalidOptions' in entry ? (entry.invalidOptions ?? []).map(({ message }) => `  ${message}`) : []),
+    ])
     send(result, lines.join('\n') || 'No modules installed or selected')
     return
   }

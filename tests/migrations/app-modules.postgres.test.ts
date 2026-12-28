@@ -10,6 +10,7 @@ import { projectResources } from '../../packages/cli/src/config/project-parts'
 import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
 import { buildConfigBundle } from '../../packages/cli/src/build/config-bundle'
 import { loadBundle } from '../../packages/cli/src/serve/load-bundle'
+import { removeStoreSnapshot } from '../../packages/cli/src/supabase/store-snapshot'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { as, json, testAuthenticator } from '../../test-support/server'
 
@@ -144,6 +145,9 @@ export const collections = defineModule(import.meta.url, ${JSON.stringify({ ...m
     for (const command of [['migration'], ...readers]) {
       await expect(run(...command)).rejects.toMatchObject({ stderr: `error: ${retired}\n` })
     }
+    expect(JSON.parse(await run('module', 'list', '--json'))).toEqual(expect.arrayContaining([
+      expect.objectContaining({ module: key, invalidOptions: [{ option: 'layout', message: retired }] }),
+    ]))
 
     await run('module', 'configure', key, '--options', '{"layout":"grid"}')
     const pending = `Module settings need a migration: ${key}.layout, ${key}.legacyGrouping, ${key}.pageSize. Run protobase migration and commit protobase.snapshot.json.`
@@ -182,6 +186,20 @@ export const collections = defineModule(import.meta.url, ${JSON.stringify({ ...m
     versionOnly.decisions.appModules[key].version = '1.0.0'
     await writeFile(snapshotFile, JSON.stringify(versionOnly))
     await run('migrate', '--plan', database.url)
+
+    // The import applies numbered SQL while the framework model is being replaced.
+    const configFile = path.join(dir, 'protobase.config.ts')
+    const withAuth = (await readFile(configFile, 'utf8')).replace('auth: false',
+      "url: 'http://localhost:9000', secret: 'module-import-fixture-secret-before-production', auth: {}")
+    await writeFile(configFile, withAuth)
+    await run('migration')
+    await removeStoreSnapshot(dir, path.join(dir, 'db/migrations'))
+    await write(dir, 'supabase-import/import.json', '{}')
+    await write(dir, 'supabase-import/data.sql', '')
+    await write(dir, 'db/migrations/099_imported_schema.sql', '-- protobase:additive\ncreate table imported_records (id integer primary key);\n')
+    await run('migrate', database.url)
+    expect((await sql`select to_regclass('public.imported_records')::text as name`.execute(database.db)).rows).toEqual([{ name: 'imported_records' }])
+    expect(JSON.parse(await snapshot()).decisions.appModules[key].settings).toEqual(settings)
   }), 120_000)
 
   it('reports invalid options and missing dependencies before preparing the app', () => withModuleProject(async (dir, run) => {

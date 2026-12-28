@@ -118,14 +118,15 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
   const prop = grouped && arg && Node.isObjectLiteralExpression(arg) ? arg.getProperty(manifest.id)?.asKind(SyntaxKind.PropertyAssignment) : undefined
   const value = prop?.getInitializer()
   const valueCall = value?.asKind(SyntaxKind.CallExpression)
+  const originalOptions = configuredOptions(module)
+  const serializeOptions = () => Object.keys(originalOptions).length ? JSON.stringify(originalOptions) : undefined
   let sourceArg = arg?.getText()
   if (grouped) {
     if (valueCall) sourceArg = valueCall.getArguments()[0]?.getText()
-    else if (value?.getKind() === SyntaxKind.TrueKeyword) sourceArg = undefined
+    else if (value?.getKind() === SyntaxKind.TrueKeyword) sourceArg = serializeOptions()
     else sourceArg = value?.getText()
   }
-  const originalOptions = configuredOptions(module)
-  const call = `${entry.alias}(${sourceArg ?? (!constructor && Object.keys(originalOptions).length ? JSON.stringify(originalOptions) : '')})`
+  const call = `${entry.alias}(${sourceArg ?? (!constructor ? serializeOptions() : undefined) ?? ''})`
   const removeSelection = grouped
     ? `Turn off ${key} in ${constructor?.getExpression().getText() ?? 'the group'}, or replace the group with the individual module calls you want to keep.`
     : `Remove ${constructor?.getText() ?? `the call selecting ${key}`} from modules, or turn off its option in the group.`

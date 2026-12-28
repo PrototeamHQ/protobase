@@ -54,7 +54,7 @@ export type AppModule<Resources extends Record<string, unknown> = Record<string,
   resolveOptions?: (defaults: ModuleSettings) => AppModule<Resources>
   /** Validate a saved default even when the app overrides it. */
   recordedOptionIssue?: (name: string, value: unknown) => string | undefined
-  /** Options explicitly supplied by the app when the constructor defers setup. */
+  /** Options explicitly supplied by the app. */
   configuredOptions?: object
 }
 
@@ -77,7 +77,7 @@ type ModuleSchema<Input extends object, Output extends object> = {
  */
 export const defineModule = <Input extends object, Output extends object, Resources extends Record<string, unknown> = {}>(
   entry: string,
-  metadata: Omit<ModuleManifest, 'options'>,
+  metadata: Omit<ModuleManifest, 'options' | 'keptOptions'> & { keptOptions?: never },
   schema: ModuleSchema<Input, Output>,
   setup?: (options: Output) => ModuleSetup<Resources>,
   keep?: { [Name in keyof Input]?: { existingDefault?: Extract<Input[Name], ModuleSettings[string]> } },
@@ -85,27 +85,28 @@ export const defineModule = <Input extends object, Output extends object, Resour
   const key = `${metadata.package}/${metadata.id}`
   const keptOptions = keep && keptOptionDefaults(key, schema.shape, keep)
   const options = strictOptionSchema(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12', libraryOptions: { unrepresentable: 'any' } }), key)
-  const manifest = { ...metadata, options, ...(keptOptions && { keptOptions }) }
-  const configure = (input: unknown): AppModule<Resources> => {
+  const { keptOptions: _supplied, ...manifestMetadata } = metadata
+  const manifest = { ...manifestMetadata, options, ...(keptOptions && { keptOptions }) }
+  const configure = (input: unknown, configuredOptions: object): AppModule<Resources> => {
     const parsed = schema.safeParse(input)
     const issues = parsed.success ? [] : parsed.error.issues
     const validateOptions: NonNullable<AppModule['validateOptions']> = (unknownKeys) => {
       const { keys, unmatched, suggestions } = unknownKeys(manifest.options, input)
       return describeModuleOptions(manifest.options, keys, issues, unmatched, suggestions)
     }
-    if (!parsed.success) return { entry, options: {}, manifest, validateOptions, invalidOptions: describeModuleOptions(manifest.options, [], issues) }
-    return { ...setup?.(parsed.data), entry, options: parsed.data, manifest, validateOptions }
+    if (!parsed.success) return { entry, options: {}, configuredOptions, manifest, validateOptions, invalidOptions: describeModuleOptions(manifest.options, [], issues) }
+    return { ...setup?.(parsed.data), entry, options: parsed.data, configuredOptions, manifest, validateOptions }
   }
   const make = (...args: {} extends Input ? [options?: Input] : [options: Input]): AppModule<Resources> => {
     const input = args[0] === undefined ? {} : args[0]
-    if (!keptOptions || Object.keys(keptOptions).length === 0) return configure(input)
+    if (!keptOptions || Object.keys(keptOptions).length === 0) return configure(input, input)
     return {
       entry, options: input, configuredOptions: input, manifest,
       resolveOptions: (defaults) => {
         const effective = input && typeof input === 'object' && !Array.isArray(input)
           ? { ...structuredClone(defaults), ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) }
           : input
-        return { ...configure(effective), configuredOptions: input }
+        return configure(effective, input)
       },
       recordedOptionIssue: (name, value) => recordedOptionIssue(schema.shape, options, name, value),
     }

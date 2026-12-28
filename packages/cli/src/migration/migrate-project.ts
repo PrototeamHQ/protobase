@@ -7,6 +7,7 @@ import { configFramework } from './framework/project-framework'
 import { loadMigrationConfig } from './load-project'
 import { planMigrations } from './plan-migrations'
 import { snapshotFile } from './snapshot/snapshot-file'
+import { importState } from '../supabase/import-state'
 
 export const migrationsDir = 'db/migrations'
 
@@ -33,6 +34,12 @@ export const migrateProject = async (projectDir: string, connectionUrl: () => st
   }
   const url = connectionUrl()
   const framework = await configFramework(config, projectDir, url)
+  const snapshot = framework.target.snapshot
+  if (snapshot?.decisions.appModules && !snapshot.model.auth && !snapshot.model.modules) {
+    // The import applies its SQL first. The snapshot still holds the app modules' settings for this run.
+    const state = importState(projectDir)
+    if (state.hasData() && state.hasManifest()) framework.target.snapshot = undefined
+  }
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(url, { max: 1, onnotice: () => {} })
   try {

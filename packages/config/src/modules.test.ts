@@ -9,6 +9,8 @@ describe('defineModule', () => {
     const notes = defineModule(import.meta.url, metadata, z.strictObject({ label: z.string().default('Notes') }))
     expectTypeOf<Parameters<typeof notes>>().toEqualTypeOf<[options?: { label?: string | undefined }]>()
     expect(notes().options).toEqual({ label: 'Notes' })
+    expect(notes().configuredOptions).toEqual({})
+    expect(notes({ label: 'Entry' }).configuredOptions).toEqual({ label: 'Entry' })
     expect(notes.manifest.options).toMatchObject({ properties: { label: { type: 'string', default: 'Notes' } } })
     expect(notes({ label: 10 as unknown as string }).invalidOptions).toEqual([{ option: 'label', message: 'Expected text.' }])
     const plainObject = defineModule(import.meta.url, metadata, z.object({ label: z.string().optional() }))
@@ -41,7 +43,23 @@ describe('defineModule', () => {
       .toThrow('kept option "count" has an invalid existingDefault')
     const badDefault = z.object({ count: z.number().int().min(1).max(5).default(6) })
     expect(() => defineModule(import.meta.url, metadata, badDefault, undefined, { count: {} }))
-      .toThrow('kept option "count" needs a public JSON default')
+      .toThrow('kept option "count" has a default outside its schema')
+  })
+
+  it('only publishes kept settings from the keep declarations', () => {
+    const schema = z.object({ label: z.string().default('Notes') })
+    const supplied = { ...metadata, keptOptions: { label: { default: 'External' } } }
+    expectTypeOf<typeof supplied>().not.toExtend<Parameters<typeof defineModule>[1]>()
+    const notes = defineModule(import.meta.url, supplied as typeof metadata, schema)
+    expect(notes.manifest).not.toHaveProperty('keptOptions')
+    expect(notes().options).toEqual({ label: 'Notes' })
+  })
+
+  it('rejects a kept default that changes when reapplied from the snapshot', () => {
+    const count = z.number().transform((value) => value + 1).default(1)
+    const schema = z.object({ count })
+    expect(() => defineModule(import.meta.url, metadata, schema, undefined, { count: {} }))
+      .toThrow('kept option "count" must preserve its default when parsed again')
   })
 
   it('refuses a kept default that includes a function', () => {

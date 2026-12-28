@@ -24,6 +24,16 @@ const isSettingValue = (value: unknown, seen = new Set<object>()): value is Modu
   return valid
 }
 
+const sameSettingValue = (left: ModuleSettingValue, right: ModuleSettingValue): boolean => {
+  if (Object.is(left, right)) return true
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false
+  if (Array.isArray(left) !== Array.isArray(right)) return false
+  const entries = Object.entries(left)
+  const other = right as Record<string, ModuleSettingValue>
+  return entries.length === Object.keys(other).length
+    && entries.every(([key, value]) => Object.hasOwn(other, key) && sameSettingValue(value, other[key]!))
+}
+
 /** Use in a module's release tests with the manifest of its previous release. */
 export const checkModuleSettings = (
   previous: { keptOptions?: ModuleSettingDefaults },
@@ -44,8 +54,13 @@ export const keptOptionDefaults = (
   const { existingDefault } = declaration
   const field = Object.hasOwn(shape ?? {}, name) ? shape![name] : undefined
   const parsed = field?.safeParse(undefined)
-  if (!parsed?.success || !isSettingValue(parsed.data) || !field?.safeParse(parsed.data).success) {
+  if (!field || !parsed?.success || !isSettingValue(parsed.data)) {
     throw new Error(`Module ${key} kept option "${name}" needs a public JSON default declared in its object schema.`)
+  }
+  const roundTrip = field.safeParse(JSON.parse(JSON.stringify(parsed.data)))
+  if (!roundTrip.success) throw new Error(`Module ${key} kept option "${name}" has a default outside its schema.`)
+  if (!isSettingValue(roundTrip.data) || !sameSettingValue(parsed.data, roundTrip.data)) {
+    throw new Error(`Module ${key} kept option "${name}" must preserve its default when parsed again.`)
   }
   if (existingDefault !== undefined && (!isSettingValue(existingDefault) || !field.safeParse(existingDefault).success)) {
     throw new Error(`Module ${key} kept option "${name}" has an invalid existingDefault.`)

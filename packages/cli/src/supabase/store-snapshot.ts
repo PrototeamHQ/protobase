@@ -1,9 +1,10 @@
 import { modelFiles, readMigrationFiles } from '../migration/snapshot/migration-files'
-import { readSnapshotJson, removeSnapshot, snapshotFile, type Snapshot } from '../migration/snapshot/snapshot-file'
+import { nextSnapshot } from '../migration/snapshot/next-snapshot'
+import { readSnapshotJson, removeSnapshot, snapshotFile, writeSnapshot, type Snapshot } from '../migration/snapshot/snapshot-file'
 
 // A new project's snapshot records Protobase's own user table, `auth.user`, and the tables pointing at it. An import
 // makes Supabase's auth.users the user table instead, with Better Auth's other tables recorded next to it once its
-// rows are loaded, so that snapshot goes, before any of its steps is applied.
+// rows are loaded. Clear the framework model before any of its steps is applied.
 
 /**
  * Refuses, as the snapshot in `projectDir` records the auth store, a migration of `dir` that states its model, such as
@@ -17,12 +18,18 @@ export const refuseStoreRemoval = async (projectDir: string, dir: string) => {
 }
 
 /**
- * Deletes the snapshot of the project in `projectDir` when it records the auth store, so `migrate` applies the import's
- * files alone until the auth store's steps recorded next start it again with the rest of the config. Refuses first, as
- * `refuseStoreRemoval` does, deleting nothing.
+ * Clears the framework model recorded for the replaced auth store. App modules keep their installation records while
+ * the import applies SQL and records the framework model again.
  */
 export const removeStoreSnapshot = async (projectDir: string, dir: string) => {
   await refuseStoreRemoval(projectDir, dir)
   const snapshot = (await readSnapshotJson(projectDir)) as Snapshot | undefined
-  if (snapshot?.model.auth) await removeSnapshot(projectDir)
+  if (!snapshot?.model.auth) return
+  const appModules = snapshot.decisions.appModules
+  if (!Object.keys(appModules ?? {}).length) {
+    await removeSnapshot(projectDir)
+    return
+  }
+  const reset = nextSnapshot(undefined, undefined, undefined, { on: false }, { id: snapshot.endsAt.id }, snapshot.protobaseVersion)
+  await writeSnapshot(projectDir, { ...reset, decisions: { ...reset.decisions, appModules } })
 }

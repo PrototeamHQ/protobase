@@ -47,6 +47,15 @@ it('reports unsupported saved names and numeric values when the app has not chos
     .toThrow('has recorded display = {"count":8}, which this version cannot use. Too big')
 })
 
+it('can list a retired option as an issue while still applying valid saved options', () => {
+  const sources = [{ config: { modules: [notes()()] }, label: 'app' }]
+  const [selected] = selectModules(sources, { checkOptions: false, installed: { [key]: { layout: 'legacy', display: { count: 2 } } } })
+  expect(selected?.module.invalidOptions).toEqual([
+    { option: 'layout', message: expect.stringContaining('has recorded layout = "legacy"') },
+  ])
+  expect(selected?.module.options).toEqual({ layout: 'grid', display: { count: 2 } })
+})
+
 it('plans an explicit replacement for a retired value and omits the switch hint for configured options', () => {
   const sources = [{ config: { modules: [notes()({ layout: 'list', display: { count: 4 } })] }, label: 'app' }]
   const selection = selectModules(sources, { installed: { [key]: { layout: 'legacy', display: { count: 2 } } } })

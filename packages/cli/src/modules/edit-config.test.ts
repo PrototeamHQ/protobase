@@ -64,8 +64,8 @@ it('adds a local module from a dot directory to a new config', async () => {
   if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o666 & ~process.umask())
 })
 
-const installModule = async (dir: string) => {
-  const moduleDir = await writeModule(dir, `node_modules/${fixture.package}`)
+const installModule = async (dir: string, sourceText = source) => {
+  const moduleDir = await writeModule(dir, `node_modules/${fixture.package}`, sourceText)
   await writeFile(path.join(moduleDir, 'package.json'), JSON.stringify({
     name: fixture.package, type: 'module', version: fixture.version,
     exports: { import: './module.ts' },
@@ -144,4 +144,20 @@ it('switches an ejected module to the local constructor and drops the package im
   expect(text).not.toContain(`from '${fixture.package}'`)
   const [selected] = await readSelection(dir)
   expect(selected?.module.options).toEqual({ label: 'Saved' })
+})
+
+it('preserves options a group supplies for a true member without pinning its implicit defaults', async () => {
+  const dir = await project()
+  await installModule(dir, source.replace(
+    "({ label = 'Notes' } = {}) => ({ entry: import.meta.url, manifest, options: { label } })",
+    "(configuredOptions = {}) => ({ entry: import.meta.url, manifest, configuredOptions, options: { label: 'Notes', size: 2, ...configuredOptions } })",
+  ) + `
+export const collection = ({ notes: enabled } = {}) => enabled === true ? [notes({ label: 'Saved' })] : enabled ? [enabled] : []
+`)
+  await writeConfig(dir, 'collection', 'collection({ notes: true })', fixture.package)
+  await editModule(dir, 'eject', 'notes')
+  const [selected] = await readSelection(dir)
+  expect(selected?.module.entry).toContain('/modules/@example/fixture-notes/notes/module.ts')
+  expect(selected?.module.configuredOptions).toEqual({ label: 'Saved' })
+  expect(selected?.module.options).toEqual({ label: 'Saved', size: 2 })
 })
