@@ -38,20 +38,35 @@ export type JobOptions<Payload> = {
   /** Checks the payload when it is enqueued and again before it runs, such as a zod schema. */
   payload?: StandardSchema<Payload>
   run: (payload: Payload, context: JobContext) => Promise<void> | void
-  /** Tries before the job is kept as failed, listed in the admin app. Default 10. */
+  /**
+   * Tries before the job is kept as failed, listed in the admin app. Default 10.
+   * @configInteger 1
+   */
   maxAttempts?: number
-  /** The wait before the first retry, doubling with each one: milliseconds or text such as `30 seconds`. Default `2s`. */
+  /**
+   * The wait before the first retry, doubling with each one: milliseconds or text such as `30 seconds`. Default `2s`.
+   * @configInteger 1
+   */
   retryDelay?: number | string
-  /** The longest wait between two tries. Default `1 hour`. */
+  /**
+   * The longest wait between two tries. Default `1 hour`.
+   * @configInteger 1
+   */
   maxRetryDelay?: number | string
-  /** How long one try may run before it counts as failed. Default `15 minutes`. */
+  /**
+   * How long one try may run before it counts as failed. Default `15 minutes`.
+   * @configInteger 1
+   */
   timeout?: number | string
   /**
    * Its queries through `db` may run up to 30 seconds instead of the database's own limit, on a connection kept for
    * such work: for imports, backfills, large deletes and other bulk work.
    */
   longQueries?: boolean
-  /** Jobs of this name running at once in each worker process. Default 1. */
+  /**
+   * Jobs of this name running at once in each worker process. Default 1.
+   * @configInteger 1
+   */
   concurrency?: number
   /**
    * Jobs run one at a time per group, in the order they were enqueued, and every enqueue names its group. A job that is

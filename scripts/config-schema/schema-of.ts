@@ -1,7 +1,7 @@
 import ts from 'typescript'
 
 // Both schemas come from the config types. The editor schema leaves out code values and includes `$env` at the
-// positions that can read text. The runtime schema checks the values after resolving those references.
+// positions that can read the environment. The runtime schema checks the values after resolving those references.
 
 export type Schema = Record<string, unknown>
 
@@ -19,6 +19,26 @@ export const envValueSchema: Schema = {
 // Environment variables supply text, or a list when split.
 const readsText = (schema: Schema) => schema.type === 'string' || schema.type === 'array' || typeof schema.const === 'string'
   || (Array.isArray(schema.enum) && schema.enum.some((value) => typeof value === 'string'))
+const readsNumber = (schema: Schema) => schema.type === 'number' || schema.type === 'integer' || typeof schema.const === 'number'
+  || (Array.isArray(schema.enum) && schema.enum.length > 0 && schema.enum.every((value) => typeof value === 'number'))
+
+const numericLimits = (tags: ts.JSDocTagInfo[]): Schema => {
+  const integer = tags.find(({ name }) => name === 'configInteger')
+  if (integer) {
+    const [minimum, maximum = Number.MAX_SAFE_INTEGER] = ts.displayPartsToString(integer.text).trim().split(/\s+/).map(Number)
+    if (!Number.isSafeInteger(minimum) || !Number.isSafeInteger(maximum) || minimum! > maximum) throw new Error('Invalid @configInteger range')
+    return { type: 'integer', minimum, maximum }
+  }
+  const limits: Schema = {}
+  for (const [tag, key] of [['configMinimum', 'minimum'], ['configExclusiveMinimum', 'exclusiveMinimum']] as const) {
+    const text = ts.displayPartsToString(tags.find(({ name }) => name === tag)?.text).trim()
+    if (!text) continue
+    const limit = Number(text)
+    if (!Number.isFinite(limit)) throw new Error(`Invalid @${tag}: ${text}`)
+    limits[key] = limit
+  }
+  return limits
+}
 
 /** The schemas of the types a program's checker gives, sharing the definitions of named types. */
 export const schemaWriter = (program: ts.Program, runtime = false) => {
@@ -44,15 +64,15 @@ export const schemaWriter = (program: ts.Program, runtime = false) => {
     return declarations.length > 0 && declarations.every((declaration) => outside(declaration.getSourceFile()))
   }
 
-  // A value position: the value's schema, or an $env value. `undefined` when JSON cannot write the value at all. A
-  // boolean or an object takes no $env value: that reads as text, and such a key takes only what its type writes.
-  const valueOf = (type: ts.Type): Schema | undefined => {
+  // A value position: the value's schema, or an $env value where the runtime can read one.
+  const valueOf = (type: ts.Type, limits: Schema = {}): Schema | undefined => {
     const schema = schemaOf(type)
-    if (runtime) return schema
     if (!schema) return undefined
-    const members = Object.keys(schema).length === 1 && Array.isArray(schema.anyOf) ? (schema.anyOf as Schema[]) : [schema]
-    if (Object.keys(schema).length === 0 || !members.some(readsText)) return schema
-    return { anyOf: [...members, envRef] }
+    const union = Object.keys(schema).length === 1 && Array.isArray(schema.anyOf)
+    const members = (union ? schema.anyOf as Schema[] : [schema])
+      .map((member) => member.type === 'number' ? { ...member, ...limits } : member)
+    if (!runtime && (members.some(readsText) || members.every(readsNumber))) return { anyOf: [...members, envRef] }
+    return union ? { anyOf: members } : members[0]
   }
 
   const unionOf = (types: ts.Type[]): Schema | undefined => {
@@ -72,12 +92,12 @@ export const schemaWriter = (program: ts.Program, runtime = false) => {
     const properties: Record<string, Schema> = {}
     const required: string[] = []
     for (const property of checker.getPropertiesOfType(type)) {
-      const value = valueOf(checker.getTypeOfSymbol(property))
+      const tags = property.getJsDocTags(checker)
+      const value = valueOf(checker.getTypeOfSymbol(property), numericLimits(tags))
       if (!value) continue
       const text = description(property)
-      const tags = runtime ? property.getJsDocTags(checker) : []
-      const format = tags.find((tag) => tag.name === 'configFormat')
-      const example = tags.find((tag) => tag.name === 'configExample')
+      const format = runtime && tags.find((tag) => tag.name === 'configFormat')
+      const example = runtime && tags.find((tag) => tag.name === 'configExample')
       properties[property.name] = {
         ...(!runtime && text && { description: text }),
         ...value,

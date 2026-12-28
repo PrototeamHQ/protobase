@@ -92,9 +92,24 @@ export default defineConfig(({ env }) => ({
 }))
 ```
 
-A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or empty, and `"split": ","` for a list of its non-empty parts, each trimmed. An unset variable without a default leaves an optional setting out. An item in a list keeps its place as `undefined`. A variable supplies text, or a list of text with `split`. The default is used as written and must match the setting's type. A TypeScript config can use `$env` values too. Read `env` directly to keep TypeScript's type checks.
+A JSON config reads one with an `$env` value: `{ "$env": "NAME" }`, with `"default"` for when the variable is unset or blank, and `"split": ","` for a list of its non-empty parts, each trimmed. An unset variable without a default leaves an optional setting out. An item in a list keeps its place as `undefined`. The default is used as written and must match the setting's type.
 
-For a setting that takes a number, write the number in JSON. To read it from the environment, convert it in `protobase.config.ts`, for example with `Number(env.INVITATION_DAYS)`.
+For a setting that only takes a number, Protobase converts the variable and checks the setting's limits. Settings that also take text, such as durations and sizes, keep the text. In a TypeScript config, the same `$env` value looks like this:
+
+```ts
+export default { signingKeyGraceDays: { $env: 'GRACE_DAYS', default: 7 } }
+```
+
+If a TypeScript config reads the variable directly, use Zod to parse a required positive whole number:
+
+```ts
+import { z } from 'zod'
+
+const days = z.coerce.number().int().min(1)
+export default defineConfig(({ env }) => ({ signingKeyGraceDays: days.parse(env.GRACE_DAYS) }))
+```
+
+For an optional variable, trim it and leave the setting `undefined` if it is missing or blank. Call `.parse()` only when there is text to read. A required variable that could be blank also needs an explicit blank check before parsing.
 
 The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONNECTIONS`; neither is a key of the config.
 
@@ -106,6 +121,7 @@ The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONN
 {
   "$schema": "./node_modules/@protobase/config/schema.json",
   "url": { "$env": "PROTOBASE_URL" },
+  "signingKeyGraceDays": { "$env": "GRACE_DAYS", "default": 7 },
   "timezone": "Europe/Amsterdam",
   "auth": { "roles": ["admin", "sales"], "trustedOrigins": { "$env": "TUNNEL_URLS", "split": "," } },
   "jobs": { "send-invoice": { "arguments": { "invoiceId": "bigint" }, "maxAttempts": 5 } },
@@ -113,7 +129,7 @@ The app's database is `DATABASE_URL`'s, with the pool size of `PROTOBASE_DB_CONN
 }
 ```
 
-JSON cannot branch on the command or compute a value; a config that needs to is written in TypeScript. `$schema` points the editor at the file's JSON Schema, which `@protobase/config` ships as `schema.json`, made from the same types as a TypeScript config. It completes and checks every key and value as it is typed, and offers `$env` where a setting takes text or a list. Protobase itself leaves `$schema` out. Where a key holds the settings of a library underneath, such as `auth.socialProviders`, the schema takes any object, and the app checks it when it starts.
+JSON cannot branch on the command or compute a value; a config that needs to is written in TypeScript. `$schema` points the editor at the file's JSON Schema, which `@protobase/config` ships as `schema.json`, made from the same types as a TypeScript config. It completes and checks every key and value as it is typed, and offers `$env` where a setting takes text, a list, or only a number. Protobase itself leaves `$schema` out. Where a key holds the settings of a library underneath, such as `auth.socialProviders`, the schema takes any object, and the app checks it when it starts.
 
 ## One config per project
 

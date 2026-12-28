@@ -1,5 +1,6 @@
 import { expectedOption, optionType, optionValues, unknownOption } from '@protobase/config/internal'
 import { isSchedule } from '@protobase/server'
+import { z } from 'zod'
 import { envValue } from './env-values'
 import { suggestOption } from './option-suggestion'
 import schema from './runtime-schema.json' with { type: 'json' }
@@ -9,6 +10,9 @@ type RuntimeSchema = {
   type?: string
   format?: string
   example?: string
+  minimum?: number
+  maximum?: number
+  exclusiveMinimum?: number
   const?: unknown
   enum?: readonly unknown[]
   anyOf?: RuntimeSchema[]
@@ -34,15 +38,23 @@ const plainObject = (value: unknown): value is Record<string, unknown> =>
 const environmentReference = (value: unknown): value is Record<string, unknown> => plainObject(value) && Object.hasOwn(value, '$env')
 
 const kind = (value: unknown) => Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
+const valueType = (rule: RuntimeSchema) => rule.type === 'integer' ? 'number' : rule.type
 const hasKind = (rule: RuntimeSchema, value: unknown) =>
-  (!rule.type || rule.type === kind(value)) && (rule.type !== 'number' || Number.isFinite(value))
+  (!rule.type || valueType(rule) === kind(value)) && (valueType(rule) !== 'number' || Number.isFinite(value))
 
 const literals = (rule: RuntimeSchema) => rule.enum ?? (Object.hasOwn(rule, 'const') ? [rule.const] : [])
 const numeric = (rule: RuntimeSchema) => {
   const shape = definition(rule)
   const variants = shape.anyOf?.map(definition) ?? [shape]
-  return variants.some((variant) => variant.type === 'number' || literals(variant).some((value) => typeof value === 'number'))
-    && variants.every((variant) => variant.type !== 'string' && variant.type !== 'array' && !literals(variant).some((value) => typeof value === 'string'))
+  return variants.every((variant) => valueType(variant) === 'number'
+    || (literals(variant).length > 0 && literals(variant).every((value) => typeof value === 'number')))
+}
+const coerceNumber = z.coerce.number()
+const numericProblem = (rule: RuntimeSchema, value: number) => {
+  if (rule.type === 'integer' && !Number.isInteger(value)) return 'Expected a whole number.'
+  if (rule.minimum !== undefined && value < rule.minimum) return `Use a number of at least ${rule.minimum}.`
+  if (rule.maximum !== undefined && value > rule.maximum) return `Use a number of at most ${rule.maximum}.`
+  if (rule.exclusiveMinimum !== undefined && value <= rule.exclusiveMinimum) return `Use a number above ${rule.exclusiveMinimum}.`
 }
 const exampleOf = (rule: RuntimeSchema) => rule.example ? ` For example, write ${rule.example}.` : ''
 const choices = (rule: RuntimeSchema) => literals(rule).map((value) => JSON.stringify(value))
@@ -50,7 +62,7 @@ const expected = (rules: RuntimeSchema[]) => {
   const allowed = rules.flatMap(literals)
   return rules.every((rule) => literals(rule).length)
     ? optionValues([...new Set(allowed)])
-    : expectedOption(rules.flatMap((rule) => rule.type ? [optionType(rule.type)] : choices(rule)))
+    : expectedOption(rules.flatMap((rule) => rule.type ? [optionType(valueType(rule)!)] : choices(rule)))
 }
 
 const childPath = (path: string, key: string) => /^[\w$-]+$/.test(key) ? (path ? `${path}.${key}` : key) : `${path}[${JSON.stringify(key)}]`
@@ -65,11 +77,13 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
     if (readEnv && path && environmentReference(value)) {
       const { $env, split, default: fallback } = record(definitions.EnvValue!, value, path, problems, false)
       if (typeof $env !== 'string' || (split !== undefined && typeof split !== 'string')) return
-      const resolved = envValue({ $env, split, default: fallback }, env)
-      if ((typeof resolved === 'string' || Array.isArray(resolved)) && numeric(rule)) {
-        const access = /^[a-zA-Z_$][\w$]*$/.test($env) ? `env.${$env}` : `env[${JSON.stringify($env)}]`
-        report(`"${$env}" supplies text. Read a number in protobase.config.ts with Number(${access}).`)
-        return value
+      const { value: resolved, fromEnv } = envValue({ $env, split, default: fallback }, env)
+      if (numeric(rule)) {
+        const parsed = fromEnv && typeof resolved === 'string' ? coerceNumber.safeParse(resolved) : undefined
+        const checked: ConfigIssue[] = []
+        const converted = visit(rule, parsed?.success ? parsed.data : resolved, path, checked, optional !== false, false)
+        problems.push(...checked.map((issue) => ({ ...issue, message: `Environment variable ${JSON.stringify($env)}. ${issue.message}` })))
+        return converted
       }
       return visit(rule, resolved, path, problems, optional !== false, false)
     }
@@ -82,6 +96,10 @@ export const runtimeOptions = (input: unknown, env: Record<string, string | unde
     }
     if (rule.format === 'time-zone' && typeof value === 'string' && !isSchedule('* * * * *', value)) {
       report('Choose a time zone such as "UTC" or "Europe/Amsterdam".')
+    }
+    if (typeof value === 'number') {
+      const problem = numericProblem(rule, value)
+      if (problem) report(problem)
     }
     // Unknown data in third-party options can still contain environment references.
     if (readEnv && Object.keys(rule).length === 0) {

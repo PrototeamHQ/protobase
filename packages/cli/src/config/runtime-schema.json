@@ -26,10 +26,14 @@
       }
     },
     "signingKeyDays": {
-      "type": "number"
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
     },
     "signingKeyGraceDays": {
-      "type": "number"
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
     },
     "locale": {
       "enum": [
@@ -71,10 +75,14 @@
       ]
     },
     "statementTimeoutMs": {
-      "type": "number"
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
     },
     "maxBatchOperations": {
-      "type": "number"
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
     },
     "scanGuard": {
       "type": "object",
@@ -186,7 +194,9 @@
               "type": "string"
             },
             "checkEveryMs": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             }
           },
           "additionalProperties": false
@@ -347,16 +357,20 @@
           "type": "object",
           "properties": {
             "claimSeconds": {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             },
             "leaseSeconds": {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             },
             "coldWaitSeconds": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "warmWaitSeconds": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             }
           },
           "additionalProperties": false
@@ -664,7 +678,9 @@
           "maxItems": 4
         },
         "maxzoom": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
         }
       },
       "required": [
@@ -832,10 +848,14 @@
               "type": "boolean"
             },
             "invitationDays": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             "membershipLimit": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             "deleteRecords": {
               "enum": [
@@ -953,7 +973,9 @@
           ]
         },
         "signInPerMinute": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         "socialProviders": {
           "type": "object",
@@ -2382,7 +2404,9 @@
           }
         },
         "sessionMinutes": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
         }
       },
       "required": [
@@ -2756,10 +2780,14 @@
       "type": "object",
       "properties": {
         "refreshMs": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "minReloadMs": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "additionalProperties": false
@@ -2816,7 +2844,9 @@
           }
         },
         "maxAttempts": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         "retryDelay": {
           "anyOf": [
@@ -2824,7 +2854,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             }
           ]
         },
@@ -2834,7 +2866,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             }
           ]
         },
@@ -2844,7 +2878,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             }
           ]
         },
@@ -2852,7 +2888,9 @@
           "type": "boolean"
         },
         "concurrency": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         "ordered": {
           "type": "boolean"
@@ -2928,10 +2966,14 @@
                 "type": "number"
               },
               "precision": {
-                "type": "number"
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
               },
               "scale": {
-                "type": "number"
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -2954,7 +2996,9 @@
               "type": "string"
             },
             {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             }
           ]
         },
@@ -2990,7 +3034,9 @@
                       "type": "string"
                     },
                     {
-                      "type": "number"
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
                     }
                   ]
                 }
@@ -3015,12 +3061,16 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
                       }
                     ]
                   },
                   "maxFiles": {
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   },
                   "dir": {
                     "type": "string"
@@ -3037,7 +3087,9 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       }
                     ]
                   }
@@ -3060,12 +3112,16 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
                       }
                     ]
                   },
                   "maxFiles": {
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   },
                   "bucket": {
                     "type": "string"
@@ -3097,7 +3153,9 @@
                         "type": "string"
                       },
                       {
-                        "type": "number"
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       }
                     ]
                   }
@@ -3145,7 +3203,9 @@
       "type": "object",
       "properties": {
         "days": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         }
       },
       "additionalProperties": false
@@ -3242,7 +3302,9 @@
           "$ref": "#/definitions/RelayPresence"
         },
         "requestBytes": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 524288
         },
         "notices": {
           "type": "boolean"
@@ -3318,13 +3380,18 @@
           "additionalProperties": {}
         },
         "maxBytes": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
         },
         "perSecond": {
-          "type": "number"
+          "type": "number",
+          "exclusiveMinimum": 0
         },
         "burst": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -3385,7 +3452,9 @@
           ]
         },
         "maxMinutes": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         "processes": {
           "enum": [
@@ -3436,7 +3505,9 @@
           }
         },
         "maxMembers": {
-          "type": "number"
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 9007199254740991
         }
       },
       "required": [

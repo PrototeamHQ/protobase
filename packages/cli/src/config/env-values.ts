@@ -3,6 +3,6 @@ type EnvValue = { $env: string; default?: unknown; split?: string }
 
 export const envValue = ({ $env, default: fallback, split }: EnvValue, env: Record<string, string | undefined>) => {
   const text = Object.hasOwn(env, $env) ? env[$env]?.trim() : undefined
-  if (!text) return fallback
-  return split === undefined ? text : text.split(split).map((part) => part.trim()).filter(Boolean)
+  if (!text) return { value: fallback, fromEnv: false }
+  return { value: split === undefined ? text : text.split(split).map((part) => part.trim()).filter(Boolean), fromEnv: true }
 }

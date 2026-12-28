@@ -15,7 +15,12 @@ export type CallIceServer = { urls: string[]; username?: string; credential?: st
  * No media server: each member's browser sends its media to every other member's, and Protobase passes their offers,
  * answers and candidates between them. For small calls: at most `maxMembers`, 8 by default.
  */
-export type PeerBackend = { kind: 'peer'; iceServers?: CallIceServer[]; maxMembers?: number }
+export type PeerBackend = {
+  kind: 'peer'
+  iceServers?: CallIceServer[]
+  /** @configInteger 2 */
+  maxMembers?: number
+}
 
 /** The media plugin a call's members send and receive their media through. */
 export type CallBackend = LiveKitBackend | PeerBackend
@@ -23,7 +28,10 @@ export type CallBackend = LiveKitBackend | PeerBackend
 /** Calls: the media plugin behind them. Without `calls`, an app loads none of the calls code. */
 export type CallsOptions = {
   backend: CallBackend
-  /** How long a call lasts at most, in minutes, 240 by default: then it ends, whoever is still in it. */
+  /**
+   * How long a call lasts at most, in minutes, 240 by default: then it ends, whoever is still in it.
+   * @configInteger 1
+   */
   maxMinutes?: number
   /**
    * `'one'`, the default, when one process serves the app. `'many'` when several serve it behind one address: the

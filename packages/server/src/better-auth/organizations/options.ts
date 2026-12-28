@@ -35,9 +35,15 @@ export type OrganizationsOptions = {
   invitationAppRoles?: string[]
   /** An "Invite people" entry in the sidebar for the organization's owners and admins, which opens the invite form. */
   sidebarInvite?: boolean
-  /** How long an invitation works, in days. Default 7. */
+  /**
+   * How long an invitation works, in days. Default 7.
+   * @configInteger 1
+   */
   invitationDays?: number
-  /** The most members an organization can have. Default 1000. */
+  /**
+   * The most members an organization can have. Default 1000.
+   * @configInteger 1
+   */
   membershipLimit?: number
   /**
    * The id of a new organization. Default `crypto.randomUUID()`. `.tenant` columns hold it: `text` or `uuid` for the

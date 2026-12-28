@@ -127,13 +127,40 @@ describe('runtime config settings', () => {
     })
   })
 
-  it('names the environment variable when a number must be read in TypeScript', () => {
-    expect(runtimeOptions({
-      auth: { organizations: { enabled: true, invitationDays: { $env: 'INVITATION_DAYS' } } },
-    }, { INVITATION_DAYS: '7' }).issues).toEqual([{
-      path: 'auth.organizations.invitationDays',
-      message: '"INVITATION_DAYS" supplies text. Read a number in protobase.config.ts with Number(env.INVITATION_DAYS).',
-    }])
+  it.each([
+    [undefined, 7, undefined],
+    [' \t', 7, undefined],
+    ['30', 30, undefined],
+    ['3o', undefined, 'Expected a number.'],
+    ['2.5', undefined, 'Expected a whole number.'],
+    ['-3', undefined, 'Use a number of at least 1.'],
+    ['1e300', undefined, 'Use a number of at most 9007199254740991.'],
+  ])('checks a numeric environment value %j against the setting’s limits', (raw, expected, message) => {
+    const result = runtimeOptions({ signingKeyGraceDays: { $env: 'GRACE_DAYS', default: 7 } }, { GRACE_DAYS: raw })
+    if (message) {
+      expect(result.issues).toEqual([{ path: 'signingKeyGraceDays', message: `Environment variable "GRACE_DAYS". ${message}` }])
+    } else {
+      expect(result).toEqual({ value: { signingKeyGraceDays: expected }, issues: [] })
+    }
+  })
+
+  it.each([
+    [-3, 'Use a number of at least 1.'],
+    [2.5, 'Expected a whole number.'],
+    [NaN, 'Expected a number.'],
+  ])('checks a directly configured numeric value %j', (value, message) => {
+    expect(runtimeOptions({ signingKeyGraceDays: value }, {}).issues).toEqual([{ path: 'signingKeyGraceDays', message }])
+  })
+
+  it('leaves a missing optional number out and keeps duration and size text', () => {
+    const config = {
+      signingKeyGraceDays: { $env: 'GRACE_DAYS' },
+      jobs: { nightly: { timeout: { $env: 'JOB_TIMEOUT' } } },
+      files: { storage: { maxFileSize: { $env: 'MAX_FILE_SIZE' } } },
+    }
+    expect(runtimeOptions(config, { GRACE_DAYS: '', JOB_TIMEOUT: '5 minutes', MAX_FILE_SIZE: '5 MiB' })).toEqual({
+      value: { jobs: { nightly: { timeout: '5 minutes' } }, files: { storage: { maxFileSize: '5 MiB' } } }, issues: [],
+    })
   })
 
   it('checks plugin setting values at every depth', () => {

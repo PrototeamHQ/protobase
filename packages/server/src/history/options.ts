@@ -1,6 +1,9 @@
 /** How long record history is kept (`history` in `protobase.config.ts`). */
 export type HistoryOptions = {
-  /** Days a change is kept; a daily job deletes older ones. Kept forever when omitted. */
+  /**
+   * Days a change is kept; a daily job deletes older ones. Kept forever when omitted.
+   * @configInteger 1
+   */
   days?: number
 }
 

@@ -35,9 +35,14 @@ describe('the JSON Schema of protobase.config.json', () => {
     expect(validate({ secret: { $env: 'PROTOBASE_SECRET', fallback: 'x' } })).toBe(false)
   })
 
-  it('takes a number for numeric settings', () => {
+  it('takes numbers within the setting’s limits or environment references', () => {
     expect(validate({ jobs: { nightly: { maxAttempts: 5 } } })).toBe(true)
-    expect(validate({ jobs: { nightly: { maxAttempts: { $env: 'ATTEMPTS' } } } })).toBe(false)
+    expect(validate({ jobs: { nightly: { maxAttempts: { $env: 'ATTEMPTS' } } } })).toBe(true)
+    expect(validate({ jobs: { nightly: { maxAttempts: 2.5 } } })).toBe(false)
+    expect(validate({ jobs: { nightly: { maxAttempts: 0 } } })).toBe(false)
+    const layer = { id: 'base', label: 'Base', tiles: 'https://example.com/{z}/{x}/{y}', attribution: '' }
+    expect(validate({ maps: { layers: [{ ...layer, maxzoom: 24 }] } })).toBe(true)
+    expect(validate({ maps: { layers: [{ ...layer, maxzoom: 25 }] } })).toBe(false)
   })
 
   it('takes a boolean key only as true or false, not as an $env value that reads as text', () => {

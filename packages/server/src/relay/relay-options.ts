@@ -46,11 +46,20 @@ export type RelayChannelOptions = {
 export type RelayClientEvent = {
   /** The payload's JSON schema, draft 2020-12 unless it names another; it may load no other document. */
   schema: Record<string, unknown>
-  /** The payload's largest size in bytes, 1 to 65536. */
+  /**
+   * The payload's largest size in bytes, 1 to 65536.
+   * @configInteger 1 65536
+   */
   maxBytes: number
-  /** How often one person may send it, a second, over all their sockets. */
+  /**
+   * How often one person may send it, a second, over all their sockets.
+   * @configExclusiveMinimum 0
+   */
   perSecond: number
-  /** How many one person may send at once before `perSecond` holds them back. */
+  /**
+   * How many one person may send at once before `perSecond` holds them back.
+   * @configInteger 1
+   */
   burst: number
 }
 
@@ -104,6 +113,7 @@ export type RealtimeRelayOptions = {
    * The relay's request limit for the app, its `limits.request_bytes`: a join or leave goes in requests within it, and
    * a notice over it, or a join or leave of someone whose request alone is, which the relay would refuse, is dropped and
    * reported where it is queued. 65536 by default, at most 524288.
+   * @configInteger 1 524288
    */
   requestBytes?: number
   /**
