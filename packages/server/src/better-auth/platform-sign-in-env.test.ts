@@ -60,6 +60,15 @@ describe('readPlatformSignIns, providers named by their id', () => {
     expect(readPlatformSignIns(phone)).toEqual([phoneSettings])
   })
 
+  it('takes true or false for MCP, separately for each provider', () => {
+    const devices = { ...phone, PROTOBASE_SIGN_IN_PHONE_DEVICES: 'true' }
+    expect(readPlatformSignIns({ ...devices, PROTOBASE_SIGN_IN_PHONE_MCP: 'true' })).toEqual([{ ...phoneSettings, devices: true, mcp: true }])
+    expect(one({ ...env, PROTOBASE_SIGN_IN_MCP: 'false' })).toEqual({ ...settings, mcp: false })
+    for (const value of ['1', 'on', 'yes', 'TRUE']) {
+      expect(() => readPlatformSignIns({ ...devices, PROTOBASE_SIGN_IN_PHONE_MCP: value })).toThrow('PROTOBASE_SIGN_IN_PHONE_MCP must be true or false')
+    }
+  })
+
   it('refuses a set without its issuer, a number or other non-id in the name, and a _PROVIDER of its own', () => {
     expect(() => readPlatformSignIns({ ...env, PROTOBASE_SIGN_IN_PHONE_NAME: 'Phone' })).toThrow('The platform sign-in provider phone needs PROTOBASE_SIGN_IN_PHONE_ISSUER')
     for (const variable of ['PROTOBASE_SIGN_IN_2_ISSUER', 'PROTOBASE_SIGN_IN_phone_ISSUER', 'PROTOBASE_SIGN_IN_PHONE.APP_ISSUER']) {

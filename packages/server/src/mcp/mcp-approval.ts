@@ -2,7 +2,7 @@ import { inputRequired, inputResponse, type CallToolResult, type ClientCapabilit
 import type { Locale } from '@protobase/schema/internal'
 import { ApprovalNeeded, type ApprovalAnswer, type ApprovalRequest } from '../assistant/approval'
 import { messages } from '../locale/messages'
-import type { AskedApproval } from './mcp-approval-store'
+import type { AskedInput } from './mcp-form-store'
 
 /** The key of the answer to the approval asked with `nonce`: an answer filed under any other counts for nothing. */
 export const approvalKey = (nonce: string) => `approve-${nonce}`
@@ -40,7 +40,7 @@ export const writesUnasked = (exempt: readonly string[], roles: unknown) => Arra
 export const approvedUnasked = (): Promise<ApprovalAnswer> => Promise.resolve('approved')
 
 // The SDK's rule: `elicitation: {}` means form support, as does `elicitation.form`; `elicitation.url` alone does not.
-const asksForms = (capabilities: ClientCapabilities | undefined) => {
+export const asksForms = (capabilities: ClientCapabilities | undefined) => {
   const elicitation = capabilities?.elicitation
   return elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined)
 }
@@ -57,7 +57,7 @@ const cannotAsk = (locale: Locale): CallToolResult => ({ content: [{ type: 'text
  * show one, filed under the nonce of the state `ask` mints for the call, else a refusal in `locale`. A 2025-protocol
  * request declares no capabilities per request, so it is always refused.
  */
-export const approvalAsked = async (request: ApprovalRequest, capabilities: ClientCapabilities | undefined, ask: () => Promise<AskedApproval>, locale: Locale = 'en'): Promise<CallToolResult | InputRequiredResult> => {
+export const approvalAsked = async (request: ApprovalRequest, capabilities: ClientCapabilities | undefined, ask: () => Promise<AskedInput>, locale: Locale = 'en'): Promise<CallToolResult | InputRequiredResult> => {
   if (!asksForms(capabilities)) return cannotAsk(locale)
   const { state, nonce } = await ask()
   return inputRequired({

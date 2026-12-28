@@ -160,7 +160,7 @@ export { databaseConversationStore } from './assistant/conversation-table/databa
 export { withCacheBreakpoints } from './assistant/cache-breakpoints'
 export { resumeTurn, runTurn } from './assistant/turn'
 export type { TurnOptions } from './assistant/turn-options'
-export { defineTool, type AssistantTool, type BaseToolContext, type ToolContext, type ToolAnnotations, type ReadableResources } from './assistant/tools'
+export { defineTool, type AssistantTool, type McpTool, type McpToolResult, type ToolForm, type ToolFormAnswer, type BaseToolContext, type ToolContext, type ToolAnnotations, type ReadableResources } from './assistant/tools'
 export { refused, refusalOf } from './assistant/record-tool-args'
 export { readableResources } from './assistant/readable-resources'
 export { widget, maxWidgetPropsBytes, type WidgetOptions } from './assistant/widget'
