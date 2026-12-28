@@ -8,6 +8,8 @@ export const connectRoute = '/-/connect'
 export const connectParams = {
   /** The signature the OAuth provider puts on the request, without which the query is no request. */
   signature: 'sig',
+  /** The app function the server names in a resumed MCP request to offer choices on this page. */
+  section: 'connect_page_section',
 } as const
 
 /** Where the connect page is: the signed authorization request, as the provider wrote it, when the query holds one. */

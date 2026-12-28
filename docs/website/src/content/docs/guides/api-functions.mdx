@@ -57,6 +57,7 @@ The second argument of a handler (`c.env` in a [Hono app](#hono-apps)):
 | `caller()` | Resolves to `{ session, records, documents }`. Public functions use it to ask for a caller when they need one. |
 | `decryptField(resource, key, field)` | An [encrypted field](/reference/data-config/#reading-in-jobs-and-functions)'s value, skipping access rules like `db`; each read is audited, naming the function and the caller. |
 | `acceptWebSocket(events)` | Answers a WebSocket upgrade with a socket; return its response. See [WebSockets](#websockets). |
+| `openIdProvider` | [Sign in a device](/reference/mcp/#signing-in-a-device-through-a-provider) for the caller's MCP connection or issue an ID token for their browser session. Requires `auth.openIdProvider`. |
 | `calls.join(member)` | The events of a member's socket in a call, for `acceptWebSocket`. See [Calls](/reference/calls/). |
 | `channels` | `channels.broadcast({ resource, key, event, payload })` sends to whoever is on a record's [channel](/reference/channels/#from-the-server), as the server. |
 | `live` | `live.refresh({ user })` tells a person's open pages to read again once their access changed. See [Refreshing access](/reference/live/#refreshing-access). |

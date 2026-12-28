@@ -82,7 +82,8 @@
     "movedBody": "Een ander tabblad of apparaat wijzigde dit gesprek eerst, dus dit bericht is niet bewaard. Stuur het opnieuw."
   },
   "mcp/approval": {
-    "deviceApproval": "Deze wijziging vereist goedkeuring. Een apparaat dat via een aanmeldprovider is aangemeld kan die niet vragen. Er is niets opgeslagen.",
+    "noForms": "Deze client kan het gevraagde formulier niet tonen. Gebruik een client die MCP-formulieren ondersteunt.",
+    "invalidForm": "Dit antwoord hoort niet bij een openstaand formulier voor deze aanroep. Start het hulpmiddel opnieuw.",
     "cannotAsk": "Deze client kan je niet vragen een wijziging goed te keuren, dus er is niets opgeslagen; gebruik een client die MCP-elicitation ondersteunt.",
     "approve": "Goedkeuren"
   },

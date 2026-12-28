@@ -16,7 +16,8 @@ const toolResult = async (call: ToolCall, tools: AssistantTool[], context: ToolC
   if (!tool) return `There is no tool named "${call.function.name}".`
   const args: unknown = call.function.arguments ? JSON.parse(call.function.arguments) : {}
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return 'The arguments must be a JSON object.'
-  return tool.run(args as Record<string, unknown>, context)
+  const result = await tool.run(args as Record<string, unknown>, context)
+  return typeof result === 'string' ? result : 'Assistant tools must return text.'
 }
 
 const turnText = messages('assistant/turn')

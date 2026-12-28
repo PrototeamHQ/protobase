@@ -2211,6 +2211,10 @@
     "cutOff": ", afgekapt bij de limiet"
   },
   "connect": {
+    "selectAll": "Alles selecteren",
+    "loadingChoices": "Keuzes laden…",
+    "choicesFailed": "Je keuzes konden niet worden geladen. Maak opnieuw verbinding vanuit je app.",
+    "saveFailed": "Je keuzes konden niet worden bevestigd. Maak opnieuw verbinding vanuit je app.",
     "connectTitle": "Log in om een app te koppelen",
     "connectMcp": "Een app wil namens jou MCP-tools gebruiken. Log in om het verzoek te bekijken.",
     "connectApi": "Een app wil namens jou de API gebruiken. Log in om het verzoek te bekijken.",
@@ -2218,7 +2222,8 @@
     "signInAccess": "De app wil bevestigen wie je bent. Na het inloggen ga je terug naar die app.",
     "shareEmail": "De app vraagt om je geverifieerde e-mailadres.",
     "shareProfile": "De app vraagt om je naam en profielfoto.",
-    "sessionAccess": "De toegang eindigt zodra deze sessie eindigt. Je kunt de app ook ontkoppelen op je accountpagina.",
+    "sessionAccess": "Deze app blijft verbonden als je uitlogt. De sessie duurt zeven dagen en wordt bij gebruik hoogstens één keer per dag verlengd. Beëindig de sessie via Account → Apparaten.",
+    "shortAccess": "De toegang duurt 15 minuten. Je kunt de toegang eerder beëindigen via Account → Apparaten.",
     "apiAccess": "De app kan via de API rechtstreeks gegevens lezen en wijzigen, zonder goedkeuring voor schrijfacties via MCP.",
     "mcpAccess": "De app kan via MCP-tools gegevens lezen en wijzigen. Voor wijzigingen gelden de goedkeuringsregels van MCP.",
     "resource": "Het adres is {address}.",

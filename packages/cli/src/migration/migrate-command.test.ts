@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -57,5 +57,38 @@ describe('protobase migrate', { timeout: 60_000 }, () => {
     expect(result.stdout).toContain("Rewrite protobase.snapshot.json to the framework's schema")
     for (const command of ['check', 'contract', 'up']) expect(result.stdout).toContain(command)
     expect(result.stdout).toContain('--custom <name>')
+  })
+
+  it('writes a plain custom migration to an external directory from a read-only checkout', async () => {
+    const cwd = await project('config-only')
+    const output = await mkdtemp(path.join(tmpdir(), 'protobase-custom-migration-'))
+    dirs.push(output)
+    await writeFile(path.join(cwd, 'protobase.config.ts'), 'export default { auth: false }\n')
+    if (process.platform !== 'win32') await chmod(cwd, 0o555)
+    try {
+      expect(await runCommand(['migration', '--custom', 'draft', '--dir', output], { cwd, env: {} })).toEqual({
+        exitCode: 0, stdout: `wrote ${path.relative(cwd, path.join(output, '001_draft.sql'))}: write its statements\n`, stderr: '',
+      })
+      expect(await readdir(output)).toEqual(['001_draft.sql'])
+      expect(await readdir(cwd)).toEqual(['protobase.config.ts'])
+    } finally {
+      if (process.platform !== 'win32') await chmod(cwd, 0o755)
+    }
+  })
+
+  it('rereads a locked app config edited between migration preflight and generation', async () => {
+    const cwd = await project('locked')
+    const server = path.join(cwd, 'node_modules/@protobase/server')
+    await mkdir(server, { recursive: true })
+    await writeFile(path.join(server, 'package.json'), JSON.stringify({ version: protobaseVersion }))
+    const config = path.join(cwd, 'protobase.config.ts')
+    await writeFile(config, `import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(config)}, "throw new Error('the edited config loaded')\\n")
+export default { auth: false }
+`)
+    expect(await runCommand(['migration', '--custom', 'draft', '--record-config'], { cwd, env: {} })).toMatchObject({
+      exitCode: 1, stderr: expect.stringContaining('the edited config loaded'),
+    })
+    expect((await readdir(cwd)).sort()).toEqual(['.protobase', 'node_modules', 'package.json', 'protobase.config.ts'])
   })
 })

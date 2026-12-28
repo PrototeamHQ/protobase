@@ -2,7 +2,7 @@ import { createMcpHandler } from '@modelcontextprotocol/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { batchWriteTool } from '../assistant/batch-write-tool'
 import type { ToolRecords } from '../assistant/records'
-import { defineTool, type AssistantTool } from '../assistant/tools'
+import { defineTool, type McpTool, type ToolForm } from '../assistant/tools'
 import { writeRecordTools } from '../assistant/write-record-tools'
 import { requestLocale } from '../locale/request-locale'
 import { forbidden } from '../problem'
@@ -25,7 +25,7 @@ const records = {
 const writes = () => records.create.mock.calls.length + records.update.mock.calls.length + records.delete.mock.calls.length + records.batch.mock.calls.length
 const report = vi.fn()
 
-type Caller = { session?: Session; resource?: URL; approvals?: McpApprovals; tools?: AssistantTool[]; acceptLanguage?: string }
+type Caller = { session?: Session; resource?: URL; approvals?: McpApprovals; tools?: McpTool[]; acceptLanguage?: string; rolesWithoutApproval?: string[]; capabilities?: object; signal?: AbortSignal }
 type Round = { requestState?: unknown; inputResponses?: object }
 
 let approvals: McpApprovals
@@ -40,7 +40,7 @@ const send = async (name: string, args: object, round: Round = {}, caller: Calle
   const context = { session: caller.session ?? ann, records: records as unknown as ToolRecords, resources: async () => ({ models: [], views: [] }), show: () => {} }
   const tools = caller.tools ?? [...writeRecordTools(), batchWriteTool()]
   const handler = createMcpHandler(
-    ({ requestInfo }) => mcpServer({ info: { name: 'App', version: '1.0.0' }, tools, context: { ...context, locale: requestLocale(undefined, requestInfo!) }, report, approvals: caller.approvals ?? approvals }),
+    ({ requestInfo }) => mcpServer({ info: { name: 'App', version: '1.0.0' }, tools, context: { ...context, locale: requestLocale(undefined, requestInfo!) }, report, rolesWithoutApproval: caller.rolesWithoutApproval, approvals: caller.approvals ?? approvals }),
     { legacy: 'stateless' },
   )
   const params = {
@@ -49,12 +49,13 @@ const send = async (name: string, args: object, round: Round = {}, caller: Calle
     ...round,
     _meta: {
       'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-      'io.modelcontextprotocol/clientCapabilities': { elicitation: {} },
+      'io.modelcontextprotocol/clientCapabilities': caller.capabilities ?? { elicitation: {} },
       'io.modelcontextprotocol/clientInfo': { name: 'client', version: '1.0.0' },
     },
   }
   const response = await handler.fetch(new Request('http://localhost/api/mcp', {
     method: 'POST',
+    signal: caller.signal,
     headers: {
       accept: 'application/json, text/event-stream',
       'content-type': 'application/json',
@@ -65,6 +66,7 @@ const send = async (name: string, args: object, round: Round = {}, caller: Calle
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }),
   }), { authInfo: { token: 't', clientId: 'client', scopes: ['mcp'], resource: caller.resource ?? resource } })
+  if (response.status === 499) return { status: response.status }
   const text = await response.text()
   return JSON.parse(text.startsWith('{') ? text : text.split('\n').find((line) => line.startsWith('data: '))!.slice(6))
 }
@@ -81,6 +83,133 @@ const answer = async (name: string, args: object, asked: { state: unknown; key: 
   (await send(name, args, { requestState: asked.state, inputResponses: { [asked.key]: given } }, caller)).result
 
 const asksAgain = (result: { resultType?: string }) => expect(result).toMatchObject({ resultType: 'input_required' })
+
+describe("an MCP tool's own form", () => {
+  const form: ToolForm = { message: 'Choose a name', requestedSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }, state: { step: 2 } }
+  const received = vi.fn()
+  const choose = defineTool({
+    name: 'choose', description: 'Ask for a name.', parameters: { type: 'object', properties: { id: { type: 'integer' } } },
+    run: async (args, { canAsk, formAnswer }) => {
+      received(canAsk, formAnswer)
+      args.id = 7
+      if (!formAnswer) return form
+      return { content: [{ type: 'text', text: formAnswer.action }], structuredContent: { ...formAnswer }, isError: formAnswer.action !== 'accept' }
+    },
+  })
+  const client = { id: 'one', scopes: ['mcp'], consentId: 'connection' }
+  const session = { ...ann, client }
+  const caller = { tools: [choose, { ...choose, name: 'other' }], session }
+  const args = { id: 1 }
+  const given = { action: 'accept', content: { name: 'Ann' } }
+  const start = () => ask('choose', args, caller)
+
+  it.each([given, { action: 'decline' }, { action: 'cancel' }])('returns the state and %j once, and passes through the native result', async (reply) => {
+    const asked = await start()
+    expect(received).toHaveBeenCalledWith(true, undefined)
+    const result = await answer('choose', args, asked, caller, reply)
+    expect(result).toEqual({
+      resultType: 'complete', _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'App', version: '1.0.0' } },
+      content: [{ type: 'text', text: reply.action }], structuredContent: { state: form.state, ...reply }, isError: reply.action !== 'accept',
+    })
+    expect((await answer('choose', args, asked, caller, reply)).isError).toBe(true)
+    expect(received).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses changed state, another caller, connection, tool, arguments or answer key before running', async () => {
+    const asked = await start()
+    const state = asked.state.slice(0, -1) + (asked.state.endsWith('0') ? '1' : '0')
+    expect((await answer('choose', args, { ...asked, state }, caller)).isError).toBe(true)
+    expect((await answer('choose', args, { ...asked, state: asked.state.slice(1) }, caller)).isError).toBe(true)
+    for (const other of [
+      { session: { ...session, user: { ...ann.user, id: 2 } } },
+      { session: { ...session, tenant: 8 } },
+      { session: { ...session, organization: { id: 8 } } },
+      { session: { ...session, client: { ...client, id: 'two' } } },
+      { session: { ...session, client: { ...client, consentId: 'other' } } },
+      { session: { ...session, client: { ...client, deviceSession: 'another' } } },
+      { session: { ...session, client: { ...client, hostTokenHash: 'another' } } },
+      { resource: new URL('https://other.example/api/mcp') },
+    ]) expect((await answer('choose', args, asked, { ...caller, ...other })).isError).toBe(true)
+    expect(received).toHaveBeenCalledTimes(1)
+    expect((await answer('choose', args, asked, caller, given)).structuredContent).toEqual({ state: form.state, ...given })
+    expect((await answer('other', args, await start(), caller)).isError).toBe(true)
+    expect((await answer('choose', { id: 7 }, await start(), caller)).isError).toBe(true)
+    expect((await answer('choose', args, { ...await start(), key: asked.key }, caller)).isError).toBe(true)
+    expect(received).toHaveBeenCalledTimes(5)
+  })
+
+  it('refuses oversized or deeply nested answers before the tool runs again', async () => {
+    let nested: object = { name: 'Ann' }
+    for (let i = 0; i < 32; i++) nested = { x: nested }
+    for (const content of [{ name: 'é'.repeat(8192) }, nested]) {
+      const result = await answer('choose', args, await start(), caller, { action: 'accept', content })
+      expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('invalid-form') }] })
+    }
+    expect(received).toHaveBeenCalledTimes(2)
+    expect(report).not.toHaveBeenCalled()
+  })
+
+  it('reports a client without forms and sends it no request', async () => {
+    const mint = vi.spyOn(approvals.forms!, 'ask')
+    for (const capabilities of [{}, { elicitation: { url: {} } }]) {
+      const { result } = await send('choose', args, {}, { ...caller, capabilities })
+      expect(received).toHaveBeenLastCalledWith(false, undefined)
+      expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('forms-unsupported') }] })
+      expect(result).not.toHaveProperty('inputRequests')
+    }
+    expect(mint).not.toHaveBeenCalled()
+  })
+
+  it('keeps form input through a separate approval, and only skips that approval for exempt roles', async () => {
+    const saved = vi.fn()
+    const save = defineTool({
+      ...choose, name: 'save',
+      run: async (_, { formAnswer, approve }) => {
+        if (!formAnswer) return form
+        // A tool editing its copy on the first run cannot change the reply carried through approval.
+        const reply = structuredClone(formAnswer)
+        if (formAnswer.content) formAnswer.content.name = 'Edited'
+        if (await approve({ title: 'Save?' }) !== 'approved') return 'declined'
+        saved(reply)
+        return 'saved'
+      },
+    })
+    const user = { tools: [save] }
+    const asked = await ask('save', args, user)
+    const reply = { action: 'accept', content: { name: 'Ann', approve: true } }
+    const forged = asked.key.replace('form-', 'approve-')
+    const approval = (await send('save', args, { requestState: asked.state, inputResponses: { [asked.key]: reply, [forged]: accept } }, user)).result
+    asksAgain(approval)
+    const key = Object.keys(approval.inputRequests)[0]!
+    expect(key).toMatch(/^approve-/)
+    expect(saved).not.toHaveBeenCalled()
+    expect(await answer('save', args, { state: approval.requestState, key }, user)).toMatchObject({ content: [{ text: 'saved' }] })
+    expect(saved).toHaveBeenCalledWith({ state: form.state, ...reply })
+    const exempt = { ...user, rolesWithoutApproval: ['sales'] }
+    expect(await answer('save', args, await ask('save', args, exempt), exempt, given)).toMatchObject({ content: [{ text: 'saved' }] })
+    expect(saved).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts work on disconnect and on normal return', async () => {
+    const disconnect = new AbortController()
+    const signals: AbortSignal[] = []
+    const tool = defineTool({ ...choose, run: async (_, { signal }) => {
+      signals.push(signal!)
+      if (signals.length === 2) {
+        disconnect.abort()
+        await new Promise<void>((resolve) => {
+          if (signal!.aborted) resolve()
+          else signal!.addEventListener('abort', () => resolve(), { once: true })
+        })
+      }
+      return String(signal!.aborted)
+    } })
+    expect((await send('choose', args, {}, { tools: [tool] })).result.content[0].text).toBe('false')
+    expect(signals[0]!.aborted).toBe(true)
+    expect(await send('choose', args, {}, { tools: [tool], signal: disconnect.signal })).toEqual({ status: 499 })
+    expect(signals[1]!.aborted).toBe(true)
+  })
+})
 
 const operations = (count: number, last = 'a') => Array.from({ length: count }, (_, index) => ({ op: 'create', resource: 'tasks', data: { n: index, last: index === count - 1 ? last : 'a' } }))
 
@@ -156,6 +285,25 @@ describe.each(Object.entries(calls))('%s over MCP', (name, args) => {
 })
 
 describe('an MCP approval', () => {
+  it('keeps a device approval with the same person, tenant, organization, app and device sign-in', async () => {
+    const client = { id: 'device:one', scopes: ['mcp'], device: true as const, deviceSession: 'first' }
+    const session: Session = { ...ann, client, tenant: 4, organization: { id: 4 } }
+    const args = calls.create_record!
+    const asked = await ask('create_record', args, { session })
+    for (const caller of [
+      { session: { ...session, user: { ...session.user, id: 2 } } },
+      { session: { ...session, tenant: 5 } },
+      { session: { ...session, organization: { id: 5 } } },
+      { session, resource: new URL('https://other.example/api/mcp') },
+      { session: { ...session, client: { ...client, id: 'device:two' } } },
+      { session: { ...session, client: { ...client, deviceSession: 'second' } } },
+      { session: { ...session, client: { id: client.id, scopes: ['mcp'] } } },
+    ]) asksAgain(await answer('create_record', args, asked, caller))
+    expect(writes()).toBe(0)
+    expect(await answer('create_record', args, asked, { session })).toMatchObject({ resultType: 'complete' })
+    expect(writes()).toBe(1)
+  })
+
   it('asks in the language the request accepts, saying a delete is for good', async () => {
     const { result } = await send('delete_record', calls.delete_record!, {}, { acceptLanguage: 'nl-BE, en;q=0.5' })
     const { params } = Object.values(result.inputRequests as Record<string, { params: { message: string; requestedSchema: { properties: { approve: { title: string } } } } }>)[0]!

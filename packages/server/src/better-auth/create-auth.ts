@@ -95,6 +95,7 @@ import { logoutDeliveryJob, type SignLogoutToken } from './openid-provider/logou
 import type { samlPlugin } from './saml-plugin'
 import { emailInDomains, resolveSamlProviders, samlDisabledPaths, samlGuardPlugin, type ResolvedSamlProvider, type SsoOptions } from './saml-sign-in'
 import { noAccountMailPlugin } from './no-account-mail'
+import { sessionCredentials } from './session-credentials'
 import { signOutEndsSessionPlugin } from './sign-out-ends-session'
 import { emailCodeOptions, twoFactorCodeOptions, unusedEmailCodePaths } from './sign-in-mail'
 import { resolveSignUpDomains, signUpTakes } from './sign-up/sign-up-domains'
@@ -381,7 +382,7 @@ export type UserCreatedHook = NonNullable<UserCreateHooks['after']>
 
 const platformOperator = () => readOperatorSettings(globalThis.process?.env ?? {})
 
-const platformSignInSettings = () => readPlatformSignIns(globalThis.process?.env ?? {})
+const platformSignInSettings = (options: CreateAuthOptions) => readPlatformSignIns(globalThis.process?.env ?? {}, Boolean(options.mcp && options.signInDevices))
 
 const platformOrigins = () => readOrigins(globalThis.process?.env ?? {})
 
@@ -662,6 +663,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       staffSignInPlugin({ ...(operator && { operator }), ...(mail && { mail }), defaultPolicy: signInPolicy, names: named }),
       rolesPlugin({ definitions, names: named }),
       lastAdminGuardPlugin(),
+      sessionCredentials(),
       signOutEndsSessionPlugin(),
       // After the last-admin guard, so a refused removal deletes nothing of the user.
       ...(deletion ? [deletion.plugin] : []),
@@ -797,7 +799,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const mailer = options.mailer === undefined ? platformMailer(undefined, appName) : options.mailer || undefined
   const provider = options.operator === undefined ? platformOperator() : options.operator || undefined
   const operator = provider && resolveOperator(provider)
-  const signInSettings = options.signInProviders ?? platformSignInSettings()
+  const signInSettings = options.signInProviders ?? platformSignInSettings(options)
   const socialProviders = Object.keys(options.socialProviders ?? {})
   const { offered: platformSignIn, notes: deviceNotes } = withoutDeviceSignIn(platformSignInFor(resolvePlatformSignIns(signInSettings, options.baseURL), socialProviders), modulesOf(options))
   for (const note of deviceNotes) console.warn(note)
@@ -816,6 +818,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   if (options.openIdProvider && options.oauth?.api) throw new Error('auth.openIdProvider cannot be used with auth.oauth.api. Turn off auth.oauth.api to offer sign-in.')
   const identityPage = options.openIdProvider && options.openIdProvider !== true ? options.openIdProvider.connectPage : undefined
   const mcp = options.mcp && resolveMcp(options.baseURL, { connectPage: identityPage, ...(options.mcp !== true && options.mcp) }, origins)
+  if (mcp?.connectPageSection && !options.openIdProvider) throw new Error('auth.mcp.connectPageSection requires auth.openIdProvider so each MCP connection has its own consent.')
   const api = resolveOAuthApi(options.baseURL, options.oauth, mcp || undefined)
   const openId = options.openIdProvider && resolveOpenIdProvider(options.openIdProvider, mcp || undefined)
   const personalAccessTokens = options.personalAccessTokens === undefined ? undefined : resolvePersonalAccessTokens(options.personalAccessTokens)
@@ -947,7 +950,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     /** The app's secret, with the ones it rotated through, as `sealToken` seals with it and Better Auth reads it back. */
     secretKey: async () => (await context()).secretConfig,
     /** The OAuth provider for MCP clients, when on: the endpoint's resource (its URL) and path, and the scope its tokens carry. */
-    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint, ...(openId && { openId }) },
+    mcp: mcp && { resource: mcp.resource, path: mcp.path, scope: mcpScope, resources: mcp.resources, endpoint: mcp.endpoint, ...(mcp.connectPageSection && { connectPageSection: mcp.connectPageSection }), ...(openId && { openId }) },
     /** The OAuth resource of the app's API, when clients may get tokens for it (`oauth.api`): the audience the API takes them with. */
     oauthApi: api,
     /** The app is an OpenID provider for the clients its admins register (`openIdProvider`). */

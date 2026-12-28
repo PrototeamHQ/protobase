@@ -22,6 +22,7 @@ import type { RoleDefinitions } from '../organizations/role-definitions'
 import type { AuthContext } from '../organizations/store'
 import type { SignInPolicy } from '../sign-in-policy'
 import { clientPolicies, dynamicSource, identityPermissions, operatorSource, type ProviderConfig } from './client-policy'
+import { connectionSessions } from './connection-session'
 import { grantPolicy, registeredClients } from './grant-policy'
 import { requestPolicy } from './request-policy'
 import { resourceMetadata } from './resource-metadata'
@@ -81,7 +82,7 @@ export const providerPlugins = (options: Options) => {
     ...(openId && { validateRedirectUri, idTokenExpiresIn: idTokenSeconds, customIdTokenClaims: idTokenClaims }),
     extensions: [
       ...(mcp ? [
-        mcpConsentCheck(combined ? account : undefined),
+        mcpConsentCheck(combined ? { ...account, choices: Boolean(mcp.connectPageSection) } : undefined),
         { clientDiscovery: [
           discovery(registeredClients(dynamicSource)),
           discovery(createCimdClientDiscovery({ fetchClientMetadataResource: mcp.fetchClientMetadata ?? fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' })),
@@ -96,6 +97,7 @@ export const providerPlugins = (options: Options) => {
 
   return [
     store,
+    ...(combined ? [connectionSessions()] : []),
     mcpSignedQueryGuard(),
     ...(mcp && external ? [mcpRequestDefaults(mcp.resources, external.grantTypes, combined)] : []),
     mcpSetupGate({ mail, defaultPolicy, connectPage }),

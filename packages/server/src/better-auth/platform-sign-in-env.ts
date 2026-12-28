@@ -2,7 +2,7 @@ import type { PlatformSignIn } from './platform-sign-in'
 
 // The parts of one provider's variables, after `PROTOBASE_SIGN_IN_` or `PROTOBASE_SIGN_IN_<ID>_`. No part ends in
 // `_` and another part, so a variable splits into an id and a part one way only.
-const parts = ['ISSUER', 'CLIENT_ID', 'CLIENT_SECRET', 'PROVIDER', 'NAME', 'TOKENS', 'AUTHORIZATION_PARAMS', 'HIDDEN', 'BUTTON', 'DEVICES'] as const
+const parts = ['ISSUER', 'CLIENT_ID', 'CLIENT_SECRET', 'PROVIDER', 'NAME', 'TOKENS', 'AUTHORIZATION_PARAMS', 'HIDDEN', 'BUTTON', 'DEVICES', 'MCP'] as const
 type Part = (typeof parts)[number]
 
 // A provider id as it is written in a variable: `phone-app` is `PHONE_APP`. Ids have no `_`, so it reads back one way.
@@ -36,12 +36,14 @@ const readParams = (env: Record<string, string | undefined>, name: string) => {
 }
 
 // The provider `id` of the environment, or the unnamed one, or `undefined` when none of its issuer, client id and secret is set.
-const readEntry = (env: Record<string, string | undefined>, id?: string): PlatformSignIn | undefined => {
+const readEntry = (env: Record<string, string | undefined>, allowMcp: boolean, id?: string): PlatformSignIn | undefined => {
   const name = (part: Part) => signInVariable(part, id)
   const required = [name('ISSUER'), name('CLIENT_ID'), name('CLIENT_SECRET')]
   const [issuer, clientId, clientSecret] = required.map((variable) => env[variable]?.trim() || undefined)
   const tokenSignIn = readBoolean(env, name('TOKENS'))
+  const mcp = allowMcp ? readBoolean(env, name('MCP')) : undefined
   if (!issuer && !clientId && !clientSecret) {
+    if (mcp) throw new Error(`${name('MCP')} needs ${name('ISSUER')}`)
     if (tokenSignIn) throw new Error(`${name('TOKENS')} needs the platform sign-in provider: set ${required.join(', ')} too, or leave it out`)
     return undefined
   }
@@ -65,6 +67,7 @@ const readEntry = (env: Record<string, string | undefined>, id?: string): Platfo
     ...(hidden !== undefined && { hidden }),
     ...(button !== undefined && { button }),
     ...(devices !== undefined && { devices }),
+    ...(mcp !== undefined && { mcp }),
   }
 }
 
@@ -73,16 +76,17 @@ const readEntry = (env: Record<string, string | undefined>, id?: string): Platfo
  * unnamed one is `PROTOBASE_SIGN_IN_ISSUER`, `PROTOBASE_SIGN_IN_CLIENT_ID` and `PROTOBASE_SIGN_IN_CLIENT_SECRET` (with
  * `PROTOBASE_SIGN_IN_PROVIDER`, `PROTOBASE_SIGN_IN_NAME` and `PROTOBASE_SIGN_IN_TOKENS`,
  * `PROTOBASE_SIGN_IN_AUTHORIZATION_PARAMS` as `name=value&other=value`, `PROTOBASE_SIGN_IN_HIDDEN`,
- * `PROTOBASE_SIGN_IN_BUTTON` and `PROTOBASE_SIGN_IN_DEVICES` optional); each named one is the same set with its id
+ * `PROTOBASE_SIGN_IN_BUTTON`, `PROTOBASE_SIGN_IN_DEVICES` and `PROTOBASE_SIGN_IN_MCP` optional). Each named one is the same set with its id
  * after `PROTOBASE_SIGN_IN_`, upper case with `_` for `-`, such as `PROTOBASE_SIGN_IN_PHONE_ISSUER` for `phone`, and
  * takes no `_PROVIDER`. With `..._TOKENS=true` the issuer alone will do, or with the client id, for token sign-in
  * alone. Empty when none is set. A set short of all three otherwise, `..._TOKENS=true` without an issuer, `..._TOKENS`,
- * `..._HIDDEN`, `..._BUTTON` or `..._DEVICES` other than `true` or `false`, a named set without its issuer, an id that
- * is not one, or a named `_PROVIDER`, stops the server at startup.
+ * `..._HIDDEN`, `..._BUTTON`, `..._DEVICES` or `..._MCP` other than `true` or `false`, a named set without its issuer, an id that
+ * is not one, or a named `_PROVIDER`, stops the server at startup. Apps without MCP or device sign-in ignore `..._MCP`.
  */
-export const readPlatformSignIns = (env: Record<string, string | undefined>): PlatformSignIn[] => {
+export const readPlatformSignIns = (env: Record<string, string | undefined>, allowMcp = true): PlatformSignIn[] => {
   const given = Object.keys(env).flatMap((variable) => {
     const [, segment, part] = (env[variable]?.trim() && keyed.exec(variable)) || []
+    if (part === 'MCP' && !allowMcp) return []
     return segment && part ? [{ variable, segment, part }] : []
   })
   const odd = given.find(({ segment }) => !segmentPattern.test(segment))
@@ -91,10 +95,10 @@ export const readPlatformSignIns = (env: Record<string, string | undefined>): Pl
   if (named) throw new Error(`${named.variable}: the provider's id is already in the variable's name; leave it out`)
   const ids = [...new Set(given.map(({ segment }) => segmentId(segment)))].sort()
   const entries = ids.map((id) => {
-    const entry = readEntry(env, id)
+    const entry = readEntry(env, allowMcp, id)
     if (!entry) throw new Error(`The platform sign-in provider ${id} needs ${signInVariable('ISSUER', id)}`)
     return entry
   })
-  const first = readEntry(env)
+  const first = readEntry(env, allowMcp)
   return first ? [first, ...entries] : entries
 }

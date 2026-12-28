@@ -73,6 +73,17 @@ describe('mcpTools', () => {
     expect(() => mcpTools({ db, sql: false, writes: false, own: [tool('usage'), tool('usage')] })).toThrow('Two assistant tools are named "usage"')
   })
 
+  it("offers only the app's tools to everyone with a connect page section, even under built-in names", () => {
+    const input = { db, sql: false, writes: false, ownOnly: true, commented: ['tasks'], workflows: { types: [], checkWith: () => ({ resources: [], triggers: {} }), readTrace: async () => [] } }
+    const tool = defineTool({ name: 'get_record', description: 'Read a record', parameters: { type: 'object' }, run: async () => 'own' })
+    const session = { user: { id: 1, roles: ['admin'] } }
+    expect(mcpTools(input)(session)).toEqual([])
+    const tools = mcpTools({ ...input, own: [tool] })
+    expect(tools(session)).toEqual([tool])
+    expect(tools({ ...session, client: { id: 'cli', scopes: ['mcp'] } })).toEqual([tool])
+    expect(() => mcpTools({ ...input, own: [tool, tool] })).toThrow('Two assistant tools are named "get_record"')
+  })
+
   it('gives every session the same tool objects, so their schemas are compiled once', () => {
     const tools = mcpTools({ db, sql: true, writes: true })
     const first = tools({ user: { id: 1, roles: ['admin'] } })

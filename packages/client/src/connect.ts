@@ -33,12 +33,13 @@ export const connectClient = (client: BetterAuthClient) => ({
 
   /**
    * Answers the permission request. Follow the returned URL to the client with a code or `access_denied`,
-   * or to a fresh permission screen if the client changed while the page was open.
+   * or to a fresh permission screen if the client changed while the page was open. When present,
+   * `consentId` identifies the approved MCP connection, as `consent_id` will on its access token.
    */
-  answer: async (accept: boolean, oauthQuery: string) => {
-    const { data, error } = await client.$fetch<{ url: string }>('/oauth2/consent', { method: 'POST', body: { accept, oauth_query: oauthQuery } })
+  answer: async (accept: boolean, oauthQuery: string): Promise<{ url: string; consentId?: string }> => {
+    const { data, error } = await client.$fetch<{ url: string; consent_id?: string }>('/oauth2/consent', { method: 'POST', body: { accept, oauth_query: oauthQuery } })
     if (error || !data?.url) throw connectError(error, 'Could not answer the request')
-    return { url: data.url }
+    return { url: data.url, ...(data.consent_id && { consentId: data.consent_id }) }
   },
 })
 

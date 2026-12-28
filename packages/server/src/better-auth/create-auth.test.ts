@@ -185,6 +185,31 @@ describe('a provider of the environment that signs in devices', () => {
   }
   const options = { ...base, mailer: false as const, operator: false as const, socialProviders: github }
 
+  it.each([{ mcp: true as const }, { signInDevices: true }])('ignores the MCP variable with only %j enabled', async (enabled) => {
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_MCP', 'true')
+    const start = () => buildAuth({ ...options, ...enabled })
+    expect((await start()).mcpDevices).toEqual([])
+    withDevices()
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_CLIENT_ID', 'another-client')
+    const auth = await start()
+    expect(auth.mcpDevices).toEqual([])
+    expect(auth.platformSignIn.map(({ provider }) => provider)).toEqual('signInDevices' in enabled ? ['phone'] : [])
+  })
+
+  it('admits only an opted-in device provider with the app origin as its client id', async () => {
+    withDevices()
+    const start = () => buildAuth({ ...options, mcp: true, signInDevices: true })
+    expect((await start()).mcpDevices).toEqual([])
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_MCP', 'false')
+    expect((await start()).mcpDevices).toEqual([])
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_MCP', 'true')
+    expect((await start()).mcpDevices).toEqual([{ provider: 'phone', issuer: 'https://id.example.com', clientId: base.baseURL }])
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_CLIENT_ID', 'another-client')
+    await expect(start()).rejects.toThrow('the app origin as clientId')
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_DEVICES', 'false')
+    await expect(start()).rejects.toThrow('devices: true')
+  })
+
   it('is left out while auth.signInDevices is off: the app starts, says so once, and takes no tokens of it', async () => {
     const warn = withDevices()
     const auth = createAuth(options)

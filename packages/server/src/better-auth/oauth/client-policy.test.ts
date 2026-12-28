@@ -94,6 +94,11 @@ describe.each(cases)('$kind', ({ client, identity, exchange, refresh: renew }) =
 })
 
 describe('registration ownership', () => {
+  it('reserves named host clients outside OAuth', () => {
+    expect(resolve({ ...dynamic, clientId: 'host-client:Import script' })).toBeUndefined()
+    expect(resolve({ ...operator, clientId: 'host-client:Import script' })).toBeUndefined()
+  })
+
   it.each([operator, dynamic, document])('reserves configured ids and redirects for the declared client ($clientDiscoveryId)', (client) => {
     expect(resolve({ ...client, clientId: phone.clientId })).toBeUndefined()
     expect(resolve({ ...client, redirectUris: phone.redirectUris })).toBeUndefined()

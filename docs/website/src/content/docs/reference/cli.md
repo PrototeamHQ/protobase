@@ -372,6 +372,7 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
   | `kysely`, `kysely/helpers/postgres`, `pg`, `postgres` | the database |
   | `better-auth`, `hono`, `jose`, `zod`, `aip-parsers`, `@hono/node-server`, `@scalar/hono-api-reference` | the main entry of each other dependency the `@protobase` packages run on the server |
   | `hono/cors`, `hono/http-exception`, `hono/validator` | Hono middleware for [API functions](/guides/api-functions/) |
+  | `@modelcontextprotocol/server` | the MCP server SDK shared with [the app's own tools](/reference/mcp/#the-apps-own-tools) |
   | `react`, `react/jsx-runtime`, `@react-email/render` | what [email templates](/reference/email/#in-a-bundle) render with, so a template's component and the renderer share one React |
   | `@protobase/server/email` | the [look of Protobase's own mail](/reference/email/#the-look-of-protobases-own-mail), loaded when the bundle first imports it rather than when the runtime starts |
 
@@ -508,7 +509,7 @@ Serves the API of a bundle from `protobase build` and owns the process around it
 | `PROTOBASE_SMTP_URL` | the SMTP server for password-reset mail, emailed sign-in and two-factor codes and the app's own [email](/reference/email/), credential included: `smtp://user:password@host:587` (STARTTLS required, `?requireTLS=false` sends in plaintext, see [Email](/reference/email/#configuration)) or `smtps://...:465`; without it they are off ([Password reset](/reference/auth/#password-reset), [Emailed sign-in codes](/reference/auth/#emailed-sign-in-codes)) |
 | `PROTOBASE_MAIL_FROM` | the sender of that mail, a plain address such as `noreply@admin.example.com`; set with `PROTOBASE_SMTP_URL` or not at all |
 | `PROTOBASE_APP_NAME` | the app's name, such as `Property Finder`: what its auth emails, its sidebar, its browser tabs and the [installed app](/reference/installable-app/) call it, and the sender's display name of its mail, over the config's [`name`](/reference/config/app/#name) |
-| `PROTOBASE_SIGN_IN_ISSUER`, `PROTOBASE_SIGN_IN_CLIENT_ID`, `PROTOBASE_SIGN_IN_CLIENT_SECRET` | an OpenID Connect provider people who have an account can sign in with; all three or none. `PROTOBASE_SIGN_IN_PROVIDER`, `PROTOBASE_SIGN_IN_NAME`, `PROTOBASE_SIGN_IN_AUTHORIZATION_PARAMS`, `PROTOBASE_SIGN_IN_HIDDEN`, `PROTOBASE_SIGN_IN_BUTTON` and `PROTOBASE_SIGN_IN_DEVICES` are optional, `PROTOBASE_SIGN_IN_TOKENS=true` turns on [token sign-in](/reference/auth/#token-sign-in), and `PROTOBASE_SIGN_IN_<ID>_ISSUER` and so on add more providers, each named by its id ([Platform sign-in providers](/reference/auth/#platform-sign-in-providers)) |
+| `PROTOBASE_SIGN_IN_ISSUER`, `PROTOBASE_SIGN_IN_CLIENT_ID`, `PROTOBASE_SIGN_IN_CLIENT_SECRET` | an OpenID Connect provider people who have an account can sign in with; all three or none. `PROTOBASE_SIGN_IN_PROVIDER`, `PROTOBASE_SIGN_IN_NAME`, `PROTOBASE_SIGN_IN_AUTHORIZATION_PARAMS`, `PROTOBASE_SIGN_IN_HIDDEN`, `PROTOBASE_SIGN_IN_BUTTON`, `PROTOBASE_SIGN_IN_DEVICES` and `PROTOBASE_SIGN_IN_MCP` are optional, `PROTOBASE_SIGN_IN_TOKENS=true` turns on [token sign-in](/reference/auth/#token-sign-in), and `PROTOBASE_SIGN_IN_<ID>_ISSUER` and so on add more providers, each named by its id ([Platform sign-in providers](/reference/auth/#platform-sign-in-providers)) |
 | `PROTOBASE_OPERATOR_ISSUER`, `PROTOBASE_OPERATOR_CLIENT_ID`, `PROTOBASE_OPERATOR_CLIENT_SECRET` | the OpenID Connect provider of the operator's staff, for [staff sign-in](/reference/auth/#staff-sign-in) as people of the app; all three or none. `PROTOBASE_OPERATOR_NAME` and `PROTOBASE_OPERATOR_GROUP` are optional ([Operator provider](/reference/auth/#operator-provider)) |
 | `PROTOBASE_ORIGINS`, `PROTOBASE_PASSKEY_DOMAIN` | the other origins the app is served on, comma separated, and the host new passkeys are made for ([Several origins](/reference/auth/#several-origins)) |
 | `PROTOBASE_CORS_ORIGINS` | other websites whose browser code may call the API, `*` or comma separated http and https origins ([CORS](/reference/api/#cors)) |
@@ -817,15 +818,19 @@ Prints a fresh RSA key pair for the app's [live updater](#the-live-updater): `PR
 ## `token`
 
 ```sh
-protobase token <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
-protobase-serve token <bundle> <email> [--ttl 15m] [--organization <slug|id>] [--verified-only]
+protobase token <email> [--role <role>] [--client <name>] [--ttl 15m] [--organization <slug|id>] [--verified-only]
+protobase-serve token <bundle> <email> [--role <role>] [--client <name>] [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
 
 Prints a signed bearer token with the [`api` and `mcp` scopes](/reference/auth/#tokens-and-roles) for an existing user. The lifetime is `30s`, `15m`, `24h`, ... up to 24 hours, default 15 minutes. With [organizations](/reference/auth/#organizations), `--organization` names the one the token works in; without it, the token works where a new session of the user would start. Only the token goes to stdout and errors go to stderr, so it composes in scripts:
 
 ```sh
-curl -H "Authorization: Bearer $(protobase token me@x)" http://localhost:23456/api/v1/orders?page_size=1
+curl -H "Authorization: Bearer $(protobase token me@x --role sales)" http://localhost:23456/api/v1/orders?page_size=1
 ```
+
+Pass `--role sales` to choose a role the person holds globally or in that organization. If the person holds one role, both commands select it automatically. With several roles, they ask on stderr if stdin is a terminal. Otherwise they stop and list the choices. The role last used in the app has no effect.
+
+Pass `--client "Import script"` to identify a script acting for the user. The [token](/reference/auth/#tokens-for-scripts-and-curl) carries that name in its client ID. Use a nonblank name of up to 100 characters.
 
 Use `protobase token` from the source project or `protobase-serve token` with the built bundle's directory or config module. The runtime command uses the app's sign-in settings and `DATABASE_URL` from the deployment. It needs an existing auth schema and starts only the auth instance.
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -30,6 +30,24 @@ describe('runCommand', { timeout: 60_000 }, () => {
     expect(withUrl).toMatchObject({ exitCode: 1, stderr: `error: No config in ${path.join(projectDir, 'config')}: write it with \`protobase scaffold\`, or pass --config <dir>\n` })
     const withoutUrl = await runCommand(['doctor'], { cwd: projectDir, env: {} })
     expect(withoutUrl.stderr).toContain('Pass a connection string or --env <VARIABLE>')
+  })
+
+  it('passes the caller’s environment and app working directory to registry lookup', async () => {
+    const app = path.join(projectDir, 'registry-app')
+    mkdirSync(app)
+    const registry = 'https://registry.example.test'
+    const manifest = { id: 'notes', package: '@example/fixture-options', export: 'notes', version: '1.0.0', protobase: '*', options: {} }
+    const launcher = process.platform === 'win32'
+      ? `@if defined NODE_OPTIONS exit /b 1\r\n@if not "%NPM_CONFIG_REGISTRY%"=="${registry}" exit /b 1\r\n@if not exist .npmrc exit /b 1\r\n@echo ${JSON.stringify(manifest)}\r\n`
+      : `#!/bin/sh\n[ -z "${'$'}{NODE_OPTIONS+x}" ] && [ "$NPM_CONFIG_REGISTRY" = "${registry}" ] && [ -f .npmrc ] || exit 1\nprintf '%s\\n' '${JSON.stringify(manifest)}'\n`
+    writeFileSync(path.join(otherDir, process.platform === 'win32' ? 'npm.cmd' : 'npm'), launcher, { mode: 0o700 })
+    writeFileSync(path.join(app, '.env'), 'NODE_OPTIONS=--no-warnings\n')
+    writeFileSync(path.join(app, '.npmrc'), `@example:registry=${registry}\n`)
+    const result = await runCommand(['module', 'options', manifest.package, '--json'], {
+      cwd: app,
+      env: { PATH: otherDir, NPM_CONFIG_REGISTRY: registry, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec },
+    })
+    expect(result).toEqual({ exitCode: 0, stdout: `${JSON.stringify([manifest])}\n`, stderr: '' })
   })
 
   it('leaves the working folder, environment, exit code and output of this process as they were', async () => {

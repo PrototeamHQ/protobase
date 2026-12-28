@@ -1,5 +1,6 @@
 import { Console } from 'node:console'
-import { issueToken } from '@protobase/server'
+import { issueToken, TokenRoleRequired } from '@protobase/server'
+import { askTokenRole } from './ask'
 import { withUserCommandAuth, type LoadUserCommandConfig } from './command-auth'
 import type { TokenOptions } from './token-options'
 import { parseTtl } from './ttl'
@@ -14,7 +15,15 @@ export const tokenCommand = async (loadConfig: LoadUserCommandConfig, email: str
   globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr })
   process.stdout.write = process.stderr.write.bind(process.stderr)
   try {
-    const issued = await withUserCommandAuth(loadConfig, (auth) => issueToken(auth, { email, ttlSeconds, organization: options.organization, verifiedOnly: options.verifiedOnly }))
+    const issued = await withUserCommandAuth(loadConfig, async (auth) => {
+      const request = { email, ttlSeconds, organization: options.organization, verifiedOnly: options.verifiedOnly, role: options.role, client: options.client }
+      try {
+        return await issueToken(auth, request)
+      } catch (error) {
+        if (!(error instanceof TokenRoleRequired)) throw error
+        return issueToken(auth, { ...request, role: await askTokenRole(error.roles) })
+      }
+    })
     token = issued.token
   } finally {
     process.stdout.write = write

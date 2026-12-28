@@ -6,9 +6,19 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **auth:** OAuth client IDs starting with `host-client:` are reserved. If you use that prefix, change the ID in `auth.openIdProvider.clients` and in the client, then sign in again.
+
+* **auth:** For people who hold several roles, pass `--role <role>` to `protobase token` and `protobase-serve token`, or set `role` in the options to `issueToken`. The commands prompt in a terminal. Noninteractive calls that omit the role now stop and list the choices.
+
+* **auth:** The [provider device calls](https://docs.protobase.net/reference/mcp/#signing-in-a-device-through-a-provider) and `DeviceTokenOptions` are no longer exports of `@protobase/server`. Call `signInDevice`, `sendDeviceCode`, `verifyDeviceCode`, `chooseDeviceRole` and `issueDeviceToken` on `context.openIdProvider`. Drop the `auth` argument and the `userId`, `sessionId` and `connectionId` options. Pass `consentId` for an MCP connection in a protected function and omit it in a tool.
+
+* **auth:** [MCP devices connected through a provider](https://docs.protobase.net/reference/mcp/#signing-in-a-device-through-a-provider) now keep a role of their own. Upgrade the app and provider together. Handle `choose-role` from both `signInDevice` and `verifyDeviceCode`. Show the labels in `roles` with `active` selected and call `context.openIdProvider.chooseDeviceRole(options, challenge, name)` with the chosen role name. Wait for `signed-in` before issuing access tokens. Restart pending sign-ins and reconnect devices without a saved role.
+
 * **auth:** Apps with `auth.openIdProvider` need a migration before startup. A trigger queues [back-channel logout](https://docs.protobase.net/reference/auth/#back-channel-logout-to-the-origins) in the transaction that deletes the session. Run `protobase migration`, commit `protobase.snapshot.json` and run `protobase migrate` before serving the new version. This also installs the jobs schema for providers with no other jobs. Repeat these steps when turning the provider off or on. MCP alone needs no change.
 
-* **auth:** [Enabling MCP and OpenID together](https://docs.protobase.net/reference/auth/#serving-mcp-and-openid-together) ties MCP tokens to the approving session and omits email and profile claims. Turn off `auth.oauth.api`, choose one `connectPage`, restart pending sign-ins and reconnect existing MCP clients. Metadata documents with `jwks_uri` are unsupported in this configuration. Use the signed subject to identify the user. Reconnect after sign-out or session expiry. Apps using either option alone need no changes.
+* **auth:** Device lists and linked devices now use session ids as sign-out handles. Upgrade the client and server together. Custom account pages should pass the handle from `sessions()` to `revokeSession`. HTTP clients should send the listed `id` to `POST /api/auth/account/end-session`. Discard saved session tokens.
+
+* **auth:** [Enabling MCP and OpenID together](https://docs.protobase.net/reference/auth/#serving-mcp-and-openid-together) gives each MCP connection a separate session and omits email and profile claims. If you already serve both, restart pending authorizations and reconnect each MCP client once with **Allow**. Existing browser-bound connections stop working. End all MCP connections before running any older version against the same auth store. Sign out the client under **Account → Devices** to end its access. When enabling both, first turn off `auth.oauth.api` and choose one `connectPage`. Then restart pending sign-ins and reconnect existing MCP clients. Metadata documents with `jwks_uri` are unsupported in this configuration. Use the signed subject to identify the user. Only apps serving both need to reconnect MCP clients.
 
 * **mcp:** The app now fails to start if `auth.mcp.path` equals `auth.mcp.connectPage` or lies below it. To keep the endpoint, change `auth.mcp.connectPage` and serve the connect page at the new path in the UI. Alternatively, set `auth.mcp.path` to a separate path such as `/api/mcp` and reconnect clients to the new endpoint.
 
@@ -88,6 +98,10 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### Features
 
+* **auth:** Personal access tokens now identify the same client at the API and MCP. They keep live queries, live-only relay tickets and API lists across memberships.
+
+* **auth:** Identify a script at the API and MCP with `--client "Import script"` on either token command or `client` in `issueToken`. MCP write approvals stay with the individual token.
+
 - Manage app module selections with the CLI and eject installed source to customize it.
 
 - Select typed app modules from packages or local folders, record their migrations, and customize them from a local copy.
@@ -107,6 +121,8 @@ The releases of Protobase that the release workflow cut with a release commit. L
 * **ui:** deleting a record that other records point at through a foreign key that refuses the delete opens a dialog listing those records, and the records pointing at them, each a link to its page with a checkbox; once every box is checked, **Delete** removes them, the deepest first, and the record in one batch, all or nothing. `protobase dev` and `serve` read those foreign keys once as they start; an app that calls `createAdmin` itself passes them as `foreignKeys: await blockingForeignKeys(db)`. See [Delete](https://docs.protobase.net/reference/ui-config/).
 
 ### Bug Fixes
+
+* **cli:** verify module configuration edits while holding the migration lock, report every module a proposed removal would disable, and remove unused constructor imports.
 
 * **layout:** a `Timeline` draws every record its `filter` matches, read page after page up to its `limit`, now from 1 to 100,000 and 20,000 by default, instead of the earliest 500, which left out the newest work of a long window. A limit that cuts the records keeps the latest by `start` and says how many it shows, and the text form's table holds the latest 500, the earliest first. See [Timeline](https://docs.protobase.net/reference/blocks/#timeline).
 

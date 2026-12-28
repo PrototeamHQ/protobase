@@ -14,7 +14,7 @@ const isMcpOptions = (options: unknown) =>
 /**
  * The authenticator of the MCP endpoint's tokens, when MCP is on (`auth.mcp`); none when the host serves its
  * own (`options.mcp: false`). Stops the server at startup when `options.mcp` is neither `false` nor
- * `{ sql?: boolean; writes?: boolean | { resources?: string[]; rolesWithoutApproval?: string[] }; tools?: AssistantTool[]; instructions?: string }`, when it is set without MCP, or when `authenticate` cannot verify MCP access.
+ * `{ sql?: boolean; writes?: boolean | { resources?: string[]; rolesWithoutApproval?: string[] }; tools?: McpTool[]; instructions?: string }`, when it is set without MCP, or when `authenticate` cannot verify MCP access.
  */
 export const mcpAuthenticator = (authenticate: Authenticator, mcp: { resource: string } | undefined, options: AdminOptions['mcp']) => {
   if (!isMcpOptions(options)) throw new Error('options.mcp takes false or { sql?: boolean, writes?: boolean | { resources?: [<resource>, ...], rolesWithoutApproval?: [<role>, ...] }, tools?: [<tool>, ...], instructions?: string }')

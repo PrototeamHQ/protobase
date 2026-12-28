@@ -56,6 +56,15 @@ export type McpStores = Awaited<ReturnType<typeof mcpStores>>
 
 let client = 0
 
+// The JSON-RPC answer, sent as JSON or as one server-sent event.
+export const resultOf = async (response: Response) => {
+  const text = await response.text()
+  const data = text.trimStart().startsWith('{') ? text : text.split('\n').find((line) => line.startsWith('data: '))!.slice('data: '.length)
+  const message = JSON.parse(data) as { result?: Record<string, unknown>; error?: unknown }
+  expect(message.error).toBeUndefined()
+  return message.result!
+}
+
 export const cookieOf = (response: Response) => response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
 
 export const pkce = async () => {
@@ -189,7 +198,8 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
     expect(url.startsWith('/-/connect?')).toBe(true)
     const allowed = await answer(cookie, queryOf(url))
     expect(allowed.status, await allowed.clone().text()).toBe(200)
-    return { code: codeOf(((await allowed.json()) as { url: string }).url), verifier }
+    const answerBody = await allowed.json() as { url: string; consent_id?: string }
+    return { code: codeOf(answerBody.url), verifier, consentId: answerBody.consent_id }
   }
 
   const token = (form: Record<string, string>, headers: Record<string, string> = {}) => request('/api/auth/oauth2/token', { form, headers, from: null })

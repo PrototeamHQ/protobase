@@ -3,6 +3,12 @@ import { mcpInstructions } from './mcp-instructions'
 import { mcpServerInstructions } from './mcp-server-instructions'
 
 describe('the MCP endpoint\'s instructions', () => {
+  it('describe only the available tools when the app supplies them all', () => {
+    expect(mcpServerInstructions(undefined, 'Workflows', true)).toBe('')
+    expect(mcpServerInstructions('a'.repeat(4096), 'Workflows', true)).toBe('a'.repeat(4096))
+    expect(() => mcpServerInstructions('a'.repeat(4097), undefined, true)).toThrow('mcpEndpoint.instructions')
+  })
+
   it('leave the app 2,691 characters beside the framework\'s', () => {
     expect(mcpInstructions.length).toBe(1404)
   })

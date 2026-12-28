@@ -173,11 +173,11 @@ export default defineConfig(({ env }) => ({
 
 ## auth.signInProviders
 
-- **Type:** `{ issuer: string; clientId?: string; clientSecret?: string; provider?: string; name?: string; scopes?: string[]; authorizationParams?: Record<string, string>; tokenSignIn?: boolean; hidden?: boolean; button?: boolean; devices?: boolean }[]`
+- **Type:** `{ issuer: string; clientId?: string; clientSecret?: string; provider?: string; name?: string; scopes?: string[]; authorizationParams?: Record<string, string>; tokenSignIn?: boolean; hidden?: boolean; button?: boolean; devices?: boolean; mcp?: boolean }[]`
 - **Default:** the providers of the environment variables below, when set
-- **Environment variables:** `PROTOBASE_SIGN_IN_ISSUER`, `PROTOBASE_SIGN_IN_CLIENT_ID`, `PROTOBASE_SIGN_IN_CLIENT_SECRET`, and optionally `PROTOBASE_SIGN_IN_PROVIDER`, `PROTOBASE_SIGN_IN_NAME`, `PROTOBASE_SIGN_IN_AUTHORIZATION_PARAMS` (`name=value&other=value`), `PROTOBASE_SIGN_IN_TOKENS`, `PROTOBASE_SIGN_IN_HIDDEN`, `PROTOBASE_SIGN_IN_BUTTON` and `PROTOBASE_SIGN_IN_DEVICES` (`true` or `false`); the same with `_2_`, `_3_` and so on after `PROTOBASE_SIGN_IN` for each further provider
+- **Environment variables:** `PROTOBASE_SIGN_IN_ISSUER`, `PROTOBASE_SIGN_IN_CLIENT_ID`, `PROTOBASE_SIGN_IN_CLIENT_SECRET`, and optionally `PROTOBASE_SIGN_IN_PROVIDER`, `PROTOBASE_SIGN_IN_NAME`, `PROTOBASE_SIGN_IN_AUTHORIZATION_PARAMS` (`name=value&other=value`), `PROTOBASE_SIGN_IN_TOKENS`, `PROTOBASE_SIGN_IN_HIDDEN`, `PROTOBASE_SIGN_IN_BUTTON`, `PROTOBASE_SIGN_IN_DEVICES` and `PROTOBASE_SIGN_IN_MCP` (`true` or `false`). For a named provider use `PROTOBASE_SIGN_IN_<ID>_ISSUER` and the other variables with the same prefix, omitting `PROVIDER`.
 
-The OpenID Connect providers the platform adds for people who already have an account; they never sign anyone up. Each has its own `provider` id (default `oidc`) and `name` people see; `authorizationParams` go on every authorization request to it, unchangeable by the client; `tokenSignIn: true` lets a client sign in with a fresh ID token it issued for this app ([Token sign-in](/reference/auth/#token-sign-in), default off); `hidden: true` keeps its links off the account page; `button: false` keeps its button off the sign-in page, so only a sign-in link or another app's redirect starts it; `devices: true` makes each device an account of its own ([Devices](/reference/auth/#device-accounts)). `[]` turns them off whatever the environment says. One is left out when `socialProviders` has a provider with its id. Without `clientSecret` one signs in by token sign-in alone, which `tokenSignIn: true` must then turn on, with tokens for the origin of `url` unless `clientId` names another. See [Platform sign-in providers](/reference/auth/#platform-sign-in-providers).
+The OpenID Connect providers the platform adds for people who already have an account; they never sign anyone up. Each has its own `provider` id (default `oidc`) and `name` people see; `authorizationParams` go on every authorization request to it, unchangeable by the client; `tokenSignIn: true` lets a client sign in with a fresh ID token it issued for this app ([Token sign-in](/reference/auth/#token-sign-in), default off); `hidden: true` keeps its links off the account page; `button: false` keeps its button off the sign-in page, so only a sign-in link or another app's redirect starts it; `devices: true` makes each device an account of its own ([Devices](/reference/auth/#device-accounts)). `[]` turns them off whatever the environment says. One is left out when `socialProviders` has a provider with its id. Without `clientSecret` one signs in by token sign-in alone, which `tokenSignIn: true` must then turn on, with tokens for the origin of `url` unless `clientId` names another. Set `mcp: true` to accept [MCP access tokens for signed-in devices](/reference/mcp/#signing-in-a-device-through-a-provider). See [Platform sign-in providers](/reference/auth/#platform-sign-in-providers).
 
 ```ts
 export default defineConfig({ auth: { signInProviders: [] } })
@@ -349,10 +349,12 @@ export default defineConfig(({ env }) => ({
 
 ## auth.mcp
 
-- **Type:** `true | { path?: string; additionalUrls?: string[]; connectPage?: string }`
+- **Type:** `true | { path?: string; additionalUrls?: string[]; connectPage?: string; connectPageSection?: string }`
 - **Default:** off
 
 Turns on the OAuth provider for MCP clients, and with it the MCP endpoint: a client registers itself, the person signs in and allows it on the connect page, and the client gets tokens for the MCP endpoint only. `path` is the endpoint's (default `/api/mcp`), `connectPage` the page's (default `/-/connect`). Needs an https `url`, or localhost, and the OAuth tables, which [`protobase migration`](/reference/cli/#migration) records and `protobase migrate` applies. Use [`additionalUrls`](/reference/mcp/#several-addresses) to serve the same tools at other HTTPS addresses. The endpoint's tools are [`mcpEndpoint`](/reference/config/api/#mcpendpoint). See [MCP](/reference/mcp/#turning-it-on).
+
+With `auth.openIdProvider` also on, set `auth.mcp.connectPageSection` to the name of an [API function](/guides/api-functions/) to add [choices to the connect page](/reference/auth/#choices-on-the-connect-page). This turns off the built-in MCP tools for every caller. Your tools in `mcp/tools.ts` must check the saved choice on each call. Omit the setting for the standard page and tools. An unknown function name stops startup and fails `protobase doctor`.
 
 ```ts
 export default defineConfig({ auth: { mcp: true } })

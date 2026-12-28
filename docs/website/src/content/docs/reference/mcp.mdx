@@ -51,19 +51,80 @@ An OAuth client gets the `mcp` scope for the exact resource it requested. A brow
 
 ### Using a CLI token
 
-When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client. A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. It acts as the MCP client without registration, and the usual [write approvals](#writes) apply. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
+When `auth.mcp` is on, an MCP client that accepts a bearer token can send `Authorization: Bearer <token>` to the endpoint. Issue the token with [`protobase token <email>` or `protobase-serve token <bundle> <email>`](/reference/cli/#token) and give the output to the client.
+
+If the person holds one role where the token will work, the command selects it automatically. With several roles, pass `--role sales` or choose a role at the terminal. Use `--client "Import script"` to identify the client at both the API and MCP.
+
+A [personal access token](/reference/personal-access-tokens/) also works. Both carry the `api` and `mcp` scopes. The token carries the same role and organization it uses at the API. Each token acts as an MCP client without registration. [Write approvals](#writes) belong to that one token, even when two tokens have the same client name. The endpoint checks revocation the same way as the API, so a ban, a lost role, or a deleted account ends access there too.
 
 ### Signing in a device through a provider
 
 With `auth.mcp` on, add `mcp: true` to an entry of `auth.signInProviders` that uses [token sign-in](/reference/auth/#token-sign-in) with `devices: true` and the app origin as its client id. Device sign-in alone grants no MCP access. When adding device sign-in for the first time, record and apply the auth migrations.
 
-On the provider server, allow the origin in `auth.openIdProvider.audiences`. For an authorized connection, call `signInDevice(auth, { ...connection, provider })` from `@protobase/server`. Use the receiving app's provider id and read `userId`, `sessionId`, a stable `connectionId`, `audience` (the app origin) and optional `deviceName` from trusted server state. Apps requiring a passkey refuse provider sign-in.
+For a [provider from the environment](/reference/auth/#device-accounts), set `PROTOBASE_SIGN_IN_<ID>_MCP=true` or `PROTOBASE_SIGN_IN_MCP=true` for the unnamed provider. The switch takes `true` or `false` and defaults to off. It has no effect unless both `auth.mcp` and `auth.signInDevices` are on. The provider needs `TOKENS=true`, `DEVICES=true`, no client secret and the app origin as its client id (the default). Only one provider per issuer may accept MCP tokens.
 
-For `setup`, send the person to the returned app URL and start again. For `second-step`, store the result server-side for that connection for up to ten minutes. The framework seals the secret `challenge` with the provider's key. On the person's signed-in page, show the app and offered methods. With the same connection options including `provider`, call `sendDeviceCode(auth, options, challenge)` for email, then `verifyDeviceCode(auth, options, challenge, method, code)`. Keep the challenge and codes out of chat. Handle refusals by `DeviceSignInError.code`, including `INVALID_CODE`, `CHALLENGE_EXPIRED`, `DEVICE_SIGNED_OUT` and `SIGN_IN_METHOD_FORBIDDEN`.
+On the provider, allow the receiving app's exact origin in `auth.openIdProvider.audiences`. [Protected functions](/guides/api-functions/#the-context) and [the app's own MCP tools](#the-apps-own-tools) get `context.openIdProvider`. The server supplies the person and session on every call. Public functions have no such access. CLI tokens, personal access tokens and staff signed in as someone else are refused.
 
-After `signed-in`, use `issueDeviceToken(auth, connection, 'access')` for a bearer token with only the `mcp` scope, valid for up to three minutes. The app follows the linked device through address changes and checks its local session, policy, ban, role and organization on each request. Successful calls refresh the session at the app's normal interval. When the session or its second-step confirmation expires, reconnect through the provider.
+A browser acting for itself can get an ID token for one allowed origin with `openIdProvider.issueDeviceToken({ audience }, 'sign-in')`. That token belongs to the browser session. Keep it on the server and send it only to that origin for [token sign-in](/reference/auth/#token-sign-in).
 
-Signing out at the provider stops new tokens for that session. The app ends the matching sessions when it receives [back-channel logout](/reference/auth/#back-channel-logout). If delivery is delayed or missed, an existing token can still work until it expires, including 30 seconds of clock tolerance. Signing out under Account → Devices permanently refuses that connection. <gap>Writes that require approval cannot run through a device because the provider cannot collect approvals.</gap>
+To sign in an MCP connection, [serve MCP and OpenID together](/reference/auth/#serving-mcp-and-openid-together). In a protected function, pass the `consent_id` returned on **Allow** as `consentId`. The provider checks that the signed-in person owns the live connection and uses its separate session. Signing out of the browser leaves the connection working.
+
+For example, this function starts sign-in. Here `approvalResponse` is your code that saves any challenge and returns the next step for the page.
+
+```ts
+// functions/connect.ts
+import { defineFunction } from '@protobase/server'
+import { z } from 'zod'
+import { approvalResponse } from '../approval'
+
+export default defineFunction(
+  { body: z.object({ consent_id: z.string().min(1) }) },
+  async (_, { body, openIdProvider }) => {
+    const options = { audience: 'https://app.example.com', provider: 'central', consentId: body.consent_id }
+    return approvalResponse(options, await openIdProvider.signInDevice(options))
+  },
+)
+```
+
+Use the receiving app's provider id for `provider`. You can include a `deviceName` for the person's device list. Apps requiring a passkey refuse provider sign-in.
+
+Handle the returned `status` on the provider's signed-in approval page. Use the same connection options, including `provider`, for every step.
+
+- For `setup`, send the person to the returned app URL and start again.
+- For `second-step`, show the app and offered methods. For email, call `openIdProvider.sendDeviceCode(options, challenge)`. Check the code with `openIdProvider.verifyDeviceCode(options, challenge, method, code)` and handle its returned status too.
+- Both `signInDevice` and `verifyDeviceCode` return `choose-role` when the person holds several roles where the device will work. Show each `label` in `roles`, with the entry whose `name` matches `active` selected. This is the role a new session in the app would start with. Pass the chosen name to `openIdProvider.chooseDeviceRole(options, challenge, name)`. The app checks that the person still holds the role. With one role the helper saves it automatically and returns `signed-in`.
+
+Store each pending result server-side for that connection for up to ten minutes. The framework seals the `challenge` with the provider's key and binds it to the step and connection. Discard it after success. Keep challenges and codes out of chat. Handle refusals by `DeviceSignInError.code`, including `INVALID_CODE`, `CHALLENGE_EXPIRED`, `ROLE_NOT_HELD`, `DEVICE_SIGNED_OUT` and `SIGN_IN_METHOD_FORBIDDEN`. Someone without a role gets `ROLE_NOT_HELD`.
+
+The role belongs to the device's session alone. Choosing it leaves the person's other sessions and preferred role unchanged. Switching roles in the browser leaves the device on its chosen role. If the person loses that role, MCP refuses access with `401`. A device awaiting a choice cannot act and gets `403` with `error_uri` set to `urn:protobase:problem:device-role-required`. Reconnect devices that have no saved role.
+
+After `signed-in`, a tool can request a bearer token with only the `mcp` scope, valid for up to three minutes. The provider uses `session.client.consentId` for all five calls in a tool. Omit `consentId` from the options. If you offer [choices on the connect page](/reference/auth/#choices-on-the-connect-page), enforce them before requesting a token.
+
+For example, `readRole` below is your MCP client for the receiving app. Return the result to the model and keep the token on the server.
+
+```ts
+// mcp/tools.ts
+import { defineTool } from '@protobase/server'
+import { readRole } from '../client'
+
+export default [defineTool({
+  name: 'read_role',
+  description: 'Read the role this device uses in the app.',
+  parameters: { type: 'object', properties: {} },
+  run: async (_, { openIdProvider }) => {
+    if (!openIdProvider) throw new Error('This tool needs MCP')
+    const audience = 'https://app.example.com'
+    const token = await openIdProvider.issueDeviceToken({ audience }, 'access')
+    return readRole(audience, token)
+  },
+})]
+```
+
+The app follows the linked device through address changes and checks its local session, policy, ban, role and organization on each request. Successful calls refresh the session at the app's normal interval. When the session or its second-step confirmation expires, reconnect through the provider.
+
+Devices follow the app's [write settings](#writes), including [`rolesWithoutApproval`](#writes-without-approval). When approval is required, the client can answer with a fresh access token on any instance of the app. The answer counts once for the exact call, for the same person and organization, while that device's sign-in at the app lasts.
+
+Signing out at the provider stops new tokens for that session. The app ends the matching sessions when it receives [back-channel logout](/reference/auth/#back-channel-logout). If delivery is delayed or missed, an existing token can still work until it expires, including 30 seconds of clock tolerance. Signing out under Account → Devices permanently refuses that connection.
 
 ## The app's icon
 
@@ -314,9 +375,15 @@ The client reads the framework's text on [reading records](#reading-only-what-is
 
 ## The app's own tools
 
-`mcp/tools.ts` adds tools of the app's own, offered after the built-in ones to everyone signed in, whatever `mcpEndpoint.writes` says. Its default export is an array of `defineTool(...)` from `@protobase/server`, the same shape as the [assistant's own tools](/reference/assistant/#the-apps-own-tools): a `name` of 1 to 64 letters, digits, `_` or `-`, a `description` the client's model reads, `parameters`, the JSON Schema of its arguments, which the endpoint checks each call against, `annotations`, MCP's tool hints such as `readOnlyHint`, optionally a `title` and `_meta`, which `tools/list` gives clients as they are, and `run(args, context)`, which returns the text the client reads. The file is found when the app starts, under `protobase dev` and `protobase serve` alike, and only with `auth.mcp` on; with `mcpEndpoint: false` it offers nothing.
+When you enable [choices on the connect page](/reference/auth/#choices-on-the-connect-page), the endpoint offers **only** the app's tools and instructions to every caller. Each tool must enforce the choice for `context.session.client?.consentId` on every call. Refuse missing or empty choices. Reject calls with no ID unless you explicitly allow them. The [endpoint settings](/reference/config/api/#mcpendpoint) for built-in tools no longer apply.
+
+`mcp/tools.ts` adds tools of the app's own, offered after the built-in ones to everyone signed in, whatever `mcpEndpoint.writes` says. Its default export is an array of `defineTool(...)` from `@protobase/server`, the same shape as the [assistant's own tools](/reference/assistant/#the-apps-own-tools): a `name` of 1 to 64 letters, digits, `_` or `-`, a `description` the client's model reads, `parameters`, the JSON Schema of its arguments, which the endpoint checks each call against, `annotations`, MCP's tool hints such as `readOnlyHint`, optionally a `title` and `_meta`, which `tools/list` gives clients as they are, and `run(args, context)`, which returns text, a native MCP result or a [form](#asking-with-a-form). The file is found when the app starts, under `protobase dev` and `protobase serve` alike, and only with `auth.mcp` on; with `mcpEndpoint: false` it offers nothing.
 
 `context` holds the caller's `session`, the `locale` they read, `approve(request)`, `resources()`, the resources they may read, and `records`, the app's records **as that person**: their role's access rules, tenant, hidden fields, `validate` and write hooks apply, as in the REST API and the built-in tools. Its methods are the assistant's, listed [there](/reference/assistant/#the-apps-own-tools); a refusal rejects with an `HttpProblem`. `show` does nothing over MCP, and there is no `conversation`.
+
+Over MCP, `context.db` is the [same scoped database as in a protected API function](/guides/api-functions/#the-organizations-tables). It keeps the organization's tables to the caller's organization. Direct queries bypass resource permissions, row filters, tenant filters and write hooks. Use `records` when these must apply. Pass `context.signal` to work such as `fetch` to stop it when the client disconnects or this call ends. Both are absent in the dock.
+
+A string becomes one text item. Return a native result with `content`, optional `structuredContent` and optional `isError` to send those fields unchanged.
 
 A tool refuses by throwing an `HttpProblem` with a status below 500, such as `notFound(detail)` or `forbidden(slug, detail)`, or by letting through the one `records` rejects with: the client gets `{ "error": <slug>, "message": <detail> }` as an error result, as from the built-in tools, and nothing is reported. A write the database refuses as read-only while the app is being updated reaches the client as "The server failed to answer." and is not reported. Anything else a tool throws is reported to the app's error handler and reaches the client as "The server failed to answer.", or, for a query the database stopped at its statement timeout, as `{ "error": "statement-timeout", "message": <a sentence naming the tool> }`. `refusalOf(error)` from `@protobase/server` gives that `{ error, message }` text for a refusal and `undefined` otherwise, and `refused(error)` gives it or throws the error again, for a tool that returns a refusal as its result rather than as an error.
 
@@ -362,7 +429,7 @@ export default [openTasks, closeTask]
 
 `approve` asks the person through MCP's form elicitation, as the [built-in writes](#writes) do: the client calls the tool again from the start with their answer, so everything before `approve` runs twice and must change nothing. It resolves with `'approved'` only when they approve; declining resolves otherwise, and a client that cannot ask gets the call refused with a message saying so, before anything after `approve` runs. An approval holds once, for the same call with the same arguments, by the same person in the same app, organization and client. A user holding one of [`rolesWithoutApproval`](#writes-without-approval) is approved at once, for these tools too. **A tool that never calls `approve` writes unasked**: whatever it does through `records`, the person's access rules still limit, but nobody is asked first.
 
-With [extensions](/reference/config/#extensions), each folder's `mcp/tools.ts` adds its tools, the extensions' first, in order, then the app's. A name two of them use, or one of the built-in tools' names, such as `get_record` or `create_record`, even one the config leaves off, stops the server at startup, naming it.
+With [extensions](/reference/config/#extensions), each folder's `mcp/tools.ts` adds its tools, the extensions' first, in order, then the app's. A duplicate name stops startup. Built-in tool names such as `get_record` and `create_record` are reserved even when the config leaves a tool off, except with `auth.mcp.connectPageSection`, which frees them all.
 
 `assistant/tools.ts` stays the dock's: it offers nothing over MCP, since the dock serves only the `admin` and `ai` roles while MCP serves everyone signed in. To offer the dock's tools over MCP too, on purpose, export them from `mcp/tools.ts` as well:
 
@@ -375,6 +442,38 @@ export default [...assistantTools]
 
 A host calling `createAdmin` itself passes the tools as `options.mcp.tools`; the JSON config's `mcpEndpoint` takes none.
 
+### Asking with a form
+
+Return a `ToolForm` with a question, MCP's form schema and JSON state. The client shows the form and calls the tool again with the same arguments. On that call, `context.formAnswer` holds the state, the person's action (`accept`, `decline` or `cancel`) and any `content` the client sent. Check the action and validate the values yourself.
+
+```ts
+// mcp/tools.ts
+import { defineTool } from '@protobase/server'
+
+export default [defineTool({
+  name: 'choose_title',
+  description: 'Ask the person for a title.',
+  parameters: { type: 'object', properties: {} },
+  run: async (_, { canAsk, formAnswer }) => {
+    if (!canAsk) return 'Ask the person for a title in the chat.'
+    if (!formAnswer) return {
+      message: 'What title should appear on the page?',
+      requestedSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
+      state: { step: 'title' },
+    }
+    const title = formAnswer.content?.title
+    if (formAnswer.action !== 'accept' || typeof title !== 'string' || !title.trim()) return 'No title chosen.'
+    return { content: [{ type: 'text', text: title }], structuredContent: { title, state: formAnswer.state } }
+  },
+})]
+```
+
+`canAsk` is false for a client without form support, including clients on the 2025 protocol. Returning a form then fails the call. The dock has neither `canAsk` nor `formAnswer`.
+
+Protobase encrypts the state and accepts it once within ten minutes, for the same person, organization, client, connection, endpoint, tool and arguments. The state and the answer's `content` can each hold up to 16 KiB of UTF-8 JSON nested up to 32 levels deep. Any instance can take the answer. To ask another question, return another form with the state you need next.
+
+Collect input before calling `approve`. The tool starts again on every reply, so wait until approval before making changes. Protobase carries the form answer through the separate approval step. A form never grants approval, and `rolesWithoutApproval` skips only the approval step.
+
 ## Browsers and hosts
 
 A client in a browser may call the endpoint from any origin: it sends its token, never cookies. A request addressed to another host than that of the app's [`url`](/reference/config/app/#url) is refused, against DNS rebinding.
@@ -386,8 +485,8 @@ The endpoint serves each request on its own, without an MCP session: a `GET` or 
 `@protobase/server` exports the pieces the endpoint is made of, for an MCP server of your own with tools of your own:
 
 - `mcpHandler({ authenticate, resource, scope, server })`: the endpoint as a fetch handler. It checks the host, admits a valid token (`mcpGate`) and serves the request with the server that `server(session, request)` builds for its caller; `request` is the HTTP request, such as for the language the person reads.
-- `mcpServer({ info, instructions, tools, context, report, rolesWithoutApproval, approvals })`: an MCP server named by `info`, its `name`, `version` and `icons`, such as `mcpIcons(origin, icons)`, the app's icons on `origin`, and offering [assistant tools](/reference/assistant/#the-apps-own-tools), each with its JSON Schema, its `annotations`, MCP's tool hints, and its `title` and `_meta`, and each refusing as [the app's own tools](#the-apps-own-tools) do. `context` is the tools' context without `approve`, with the `locale` its approvals are asked in (English when absent): each call gets its own, which asks the client's user, or approves at once when the session's user holds one of `rolesWithoutApproval`. It is a `ToolContext`, with the app's `records`, `resources()` and `show`, unless every tool is declared with a smaller one, such as `defineTool<BaseToolContext>(...)`, whose context is only `session`, `locale` and `approve`: a host without app records then passes `{ session }`. `report` gets what a tool throws other than a refusal or a read-only database's error. `approvals` is `mcpApprovals({ secret, used })`, built once and passed to every server the endpoint builds: it signs each approval it asks for with a key derived from `secret()`, the host's secret, and takes each answer once in `used`, `createSingleUse()(db)` over a database with the limits schema (`limitsSchemaSql()`), so every instance with the same secret and database takes it, once. `instructions` is what it tells clients when they connect, by default `mcpInstructions`, the advice on reading records above.
-- `mcpTools({ db, sql, writes, commented, workflows, own })`: the endpoint's tools for a session; `writes` is `true`, `false` or `{ resources, rolesWithoutApproval }`, `commented` names the resources with comments, `workflows` offers the [workflow tools](#workflows) with the app's types, and `own` are [the app's own tools](#the-apps-own-tools), offered after the rest.
+- `mcpServer({ info, instructions, tools, context, report, rolesWithoutApproval, approvals })`: an MCP server named by `info`, its `name`, `version` and `icons`, such as `mcpIcons(origin, icons)`, the app's icons on `origin`, and offering [assistant tools](/reference/assistant/#the-apps-own-tools), each with its JSON Schema, its `annotations`, MCP's tool hints, and its `title` and `_meta`, and each refusing as [the app's own tools](#the-apps-own-tools) do. `context` is the tools' context without `approve`, with the `locale` its approvals are asked in (English when absent): each call gets its own, which asks the client's user, or approves at once when the session's user holds one of `rolesWithoutApproval`. It is a `ToolContext`, with the app's `records`, `resources()` and `show`, unless every tool is declared with a smaller one, such as `defineTool<BaseToolContext>(...)`, which also gets `signal`, `canAsk` and any `formAnswer` alongside `session`, `locale` and `approve`. A host without app records can pass `{ session }`. `report` gets what a tool throws other than a refusal or a read-only database's error. `approvals` is `mcpApprovals({ secret, used })`, built once and passed to every server the endpoint builds: it signs each approval it asks for with a key derived from `secret()`, the host's secret, and takes each answer once in `used`, `createSingleUse()(db)` over a database with the limits schema (`limitsSchemaSql()`), so every instance with the same secret and database takes it, once. `instructions` is what it tells clients when they connect, by default `mcpInstructions`, the advice on reading records above.
+- `mcpTools({ db, sql, writes, commented, workflows, own, ownOnly })`: the endpoint's tools for a session; `writes` is `true`, `false` or `{ resources, rolesWithoutApproval }`, `commented` names the resources with comments, `workflows` offers the [workflow tools](#workflows) with the app's types, and `own` are [the app's own tools](#the-apps-own-tools), offered after the rest. Set `ownOnly: true` to offer just those tools and free the built-in names.
 - `workflowTypes(plugins, models)`: the app's workflow types, a `WorkflowCatalog`, which `workflows` and `workflowReadTools` take. `plugins` are the app's own [workflow plugins](/reference/workflow-plugins/), each `{ plugin, source }`, beside the built-in ones, and `models(name)` gives the model of the app's resource of that name, which a record trigger is checked against. An app with `workflows` needs none of this: its endpoint offers the tools with the app's types; these are for an MCP server of your own.
 - `workflowReadTools(catalog)` and `workflowWriteTools({ resources })`: the workflow tools alone, and `workflowInstructions`, what the endpoint tells clients about the language, to append to `mcpInstructions`.
 - `readRecordTools()`, or `listResourcesTool()`, `describeResourceTool()`, `listRecordsTool()` and `getRecordTool()`: the read tools alone; `readOnlyQueryTool(db)` is `run_read_only_query`, and `readWriteQueryTool(db)` proposes one write statement that the user approves before it runs.
