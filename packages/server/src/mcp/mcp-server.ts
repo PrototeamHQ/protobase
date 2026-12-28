@@ -53,17 +53,13 @@ const stopped = (tool: string): CallToolResult => ({
  * counts only for the call it was asked for, once, while it lasts; for a user holding one of `rolesWithoutApproval` it
  * is approved at once. A tool can also return a form. Each answer comes with the tool's state on the next call.
  */
-export const mcpServer = <Context extends BaseToolContext = ToolContext>(input: McpServerInput<Context>) => buildMcpServer(input)
+export const mcpServer = <Context extends BaseToolContext = ToolContext>(input: McpServerInput<Context>) => buildMcpServer(input).server
 
-type ExtraTools<Context extends BaseToolContext> = { tools: McpTool<Context>[]; schemaOf: typeof inputSchemaOf }
-
-export const buildMcpServer = <Context extends BaseToolContext>({ info, instructions = mcpInstructions, tools, context, report, rolesWithoutApproval = [], approvals }: McpServerInput<Context>, extra?: ExtraTools<Context>) => {
+export const buildMcpServer = <Context extends BaseToolContext>({ info, instructions = mcpInstructions, tools, context, report, rolesWithoutApproval = [], approvals }: McpServerInput<Context>, withProviders = false) => {
   // A provider can return an empty list. Keep tools/list available even when no tool registers a handler.
-  const server = new McpServer(info, { instructions, ...(extra && { capabilities: { tools: {} } }) })
+  const server = new McpServer(info, { instructions, ...(withProviders && { capabilities: { tools: {} } }) })
   const unasked = writesUnasked(rolesWithoutApproval, context.session.user.roles)
-  const combined = extra ? [...tools, ...extra.tools] : tools
-  checkedTools(combined).forEach((tool, index) => {
-    const schemaOf = extra && index >= tools.length ? extra.schemaOf : inputSchemaOf
+  const register = (tool: McpTool<Context>, schemaOf: typeof inputSchemaOf) => {
     const config = {
       description: tool.description,
       inputSchema: schemaOf(tool.parameters),
@@ -93,7 +89,7 @@ export const buildMcpServer = <Context extends BaseToolContext>({ info, instruct
         end.abort()
       }
     }
-    server.registerTool(tool.name, config, async (args, ctx): Promise<CallToolResult | InputRequiredResult> => {
+    return server.registerTool(tool.name, config, async (args, ctx): Promise<CallToolResult | InputRequiredResult> => {
       try {
         return await answer(args, ctx)
       } catch (error) {
@@ -106,6 +102,7 @@ export const buildMcpServer = <Context extends BaseToolContext>({ info, instruct
         return isStatementTimeout(error) ? stopped(tool.name) : failed
       }
     })
-  })
-  return server
+  }
+  for (const tool of checkedTools(tools)) register(tool, inputSchemaOf)
+  return { server, register }
 }
