@@ -3,7 +3,7 @@ import type { CorsOrigins } from './api-cors'
 import type { ApiKeysOptions } from './api-keys/api-key-settings'
 import type { SupabaseApiOptions } from './supabase-api/supabase-api-settings'
 import type { AssistantOptions } from './assistant/assistant-settings'
-import type { AssistantTool } from './assistant/tools'
+import type { McpTool } from './assistant/tools'
 import type { ErrorReportingOptions } from './error-reporting/error-reporting-settings'
 import type { LocaleOption } from './locale/locale-option'
 import type { MapOptions } from './maps/map-settings'
@@ -86,9 +86,10 @@ export type AdminOptions = {
    * `writes: { rolesWithoutApproval: ['service'] }` lets a user holding one of those roles, such as a service account
    * with no person present, write without the approval; any other user is still asked. Each must be a role the app's
    * users can hold.
-   * `tools`: the app's own tools, offered after the built-in ones whatever `writes` says, each run as the caller under
-   * their access rules. One that changes data asks through `approve`, which `rolesWithoutApproval` skips too; one that
-   * never calls it writes unasked. A name taken twice, or by a built-in tool, stops startup.
+   * `tools`: the app's own tools, offered after the built-in ones whatever `writes` says. Their `records` follow the
+   * caller's access rules. Direct queries through `db` have the organization scope of a protected API function.
+   * A tool that changes data calls `approve` after any forms. `rolesWithoutApproval` skips only that approval.
+   * A tool that never calls it writes unasked. A name taken twice, or by a built-in tool, stops startup.
    * With `auth.mcp.connectPageSection`, only the app's tools and instructions are offered. The built-in names are
    * free and the app's tools must enforce the choice using `session.client?.consentId` on each call.
    * `instructions`: the app's own text on using its endpoint, which clients read when they connect, after the
@@ -97,7 +98,7 @@ export type AdminOptions = {
    * `false`: the host serves its own MCP endpoint at `auth.mcp.path`, in front of this app. This app then answers 404
    * there and needs no `forScope`, while the OAuth provider's discovery stays.
    */
-  mcp?: { sql?: boolean; writes?: McpWrites; tools?: AssistantTool[]; instructions?: string } | false
+  mcp?: { sql?: boolean; writes?: McpWrites; tools?: McpTool[]; instructions?: string } | false
   /**
    * The websites whose browser code may call the API (`/api/*` but `/api/auth/*`) besides the app's own origins (see
    * `auth.origins`): a list of origins, or `*` for any. Defaults to the one the platform passes in
