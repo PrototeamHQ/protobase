@@ -25,15 +25,10 @@ const Notice = ({ title, children }: { title: string; children: ReactNode }) => 
 )
 
 // The link in the address, also when one opens in this tab: only the fragment changes then. A new object each time, so
-// the same link opened again is read again. `isCurrent` tells an answer for an earlier link from one for this link.
+// the same link opened again is read again.
 const useAuthorizeLink = () => {
   const [opened, setOpened] = useState(() => ({ secret: takeAuthorizeSecret() }))
-  const current = useRef(opened)
-  const open = useCallback((secret: string | undefined) => {
-    current.current = { secret }
-    setOpened(current.current)
-  }, [])
-  const isCurrent = useCallback((link: typeof opened) => current.current === link, [])
+  const open = useCallback((secret: string | undefined) => setOpened({ secret }), [])
   useEffect(() => {
     const changed = () => {
       if (window.location.hash) open(takeAuthorizeSecret())
@@ -41,7 +36,7 @@ const useAuthorizeLink = () => {
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [open])
-  return { opened, open, isCurrent }
+  return { opened, open }
 }
 
 /**
@@ -65,13 +60,16 @@ export const AuthorizePage = ({ isFramed = isFramedWindow }: { isFramed?: () => 
 const Authorize = () => {
   const { session, identity, passkeyDomains, signOut } = useAuth()
   const { basePath, navigate } = useRouter()
-  const { opened, open, isCurrent } = useAuthorizeLink()
+  const { opened, open } = useAuthorizeLink()
   const { secret } = opened
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [codeSent, setCodeSent] = useState(false)
   const [passkeyChosen, setPasskeyChosen] = useState(false)
+  // The one step under way. Another, such as emailing a code while one is checked, waits for its end, and once the page
+  // is left or another link opens, its answer changes nothing.
+  const running = useRef<object>(undefined)
 
   const fail = useCallback((failure: unknown, shown: boolean) => {
     if (!(failure instanceof AuthError || failure instanceof NetworkError)) throw failure
@@ -98,13 +96,14 @@ const Authorize = () => {
     }
     setState({ kind: 'loading' })
     session.authorizeDevice.open(secret).then(
-      (link) => current && isCurrent(opened) && setState({ kind: 'open', link }),
-      (failure: unknown) => current && isCurrent(opened) && fail(failure, false),
+      (link) => current && setState({ kind: 'open', link }),
+      (failure: unknown) => current && fail(failure, false),
     )
     return () => {
       current = false
+      running.current = undefined
     }
-  }, [session, opened, isCurrent, fail])
+  }, [session, opened, fail])
 
   if (state.kind === 'loading') {
     return (
@@ -132,12 +131,14 @@ const Authorize = () => {
   }
 
   const attempt = async (step: () => Promise<AuthorizeAnswer | void>, onDone?: () => void) => {
+    if (running.current) return
+    const mine = {}
+    running.current = mine
     setBusy(true)
     setError(undefined)
     try {
       const answer = await step()
-      // Another link opened in the meantime: this answer is not about it.
-      if (!isCurrent(opened)) return
+      if (running.current !== mine) return
       onDone?.()
       if (answer?.authorized) {
         forgetAuthorizeSecret()
@@ -147,9 +148,12 @@ const Authorize = () => {
         open(answer.secret)
       }
     } catch (failure) {
-      if (isCurrent(opened)) fail(failure, true)
+      if (running.current === mine) fail(failure, true)
     } finally {
-      if (isCurrent(opened)) setBusy(false)
+      if (running.current === mine) {
+        running.current = undefined
+        setBusy(false)
+      }
     }
   }
 

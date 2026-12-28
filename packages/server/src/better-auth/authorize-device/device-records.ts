@@ -12,6 +12,8 @@ export const linkSeconds = 600
 export type DeviceGrant = {
   role: string
   organizationId?: string
+  /** The person's membership it was given in, by its row's id: the grant ends with it, also when they are added again. */
+  membership?: string
   proof: DeviceProof
   /** The passkey or authenticator app of the proof, by its row's id: the grant ends with it. */
   factor?: string

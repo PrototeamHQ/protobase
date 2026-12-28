@@ -10,23 +10,29 @@ const codeSentKey = 'protobase-authorize-code-sent'
 const rows = new Map<string, string>()
 const memory: Kept = { getItem: (name) => rows.get(name) ?? null, setItem: (name, value) => void rows.set(name, value), removeItem: (name) => void rows.delete(name) }
 
-// Where the browser blocks the tab's storage, the page itself keeps the link; only a reload then asks for it again.
+// Where the browser blocks the tab's storage or it has no room, the page itself keeps the link; only a reload then asks
+// for it again.
 const tabStorage = (): Kept => guarded(() => window.sessionStorage, undefined) ?? memory
 
-// Without room in the storage the page goes on with the link it has, in the same way.
+const read = (kept: Kept, name: string) => kept.getItem(name) ?? memory.getItem(name)
+const remove = (kept: Kept, name: string) => [kept, memory].forEach((place) => place.removeItem(name))
 const store = (kept: Kept, name: string, value: string) => {
-  kept.removeItem(name)
-  guarded(() => kept.setItem(name, value), undefined)
+  remove(kept, name)
+  const stored = guarded(() => {
+    kept.setItem(name, value)
+    return true
+  }, false)
+  if (!stored) memory.setItem(name, value)
 }
 
 /**
  * The secret of the link this tab opened: from the address, which it takes out of it at once, or kept in this tab from
- * before, as after signing in on the way. It is in the fragment and the tab's own storage only, so no server, log or
+ * before, as after signing in on the way. It is in the fragment and the tab itself only, so no server, log or
  * `Referer` ever has it. A new link takes the place of the one before.
  */
 export const takeAuthorizeSecret = (place: Place = window.location, tab: Tab = window.history, kept: Kept = tabStorage()) => {
   const secret = place.hash.slice(1)
-  if (!secret) return kept.getItem(key) ?? undefined
+  if (!secret) return read(kept, key) ?? undefined
   tab.replaceState(tab.state, '', `${place.pathname}${place.search}`)
   store(kept, key, secret)
   return secret
@@ -37,10 +43,10 @@ export const keepAuthorizeSecret = (secret: string, kept: Kept = tabStorage()) =
 
 /** Notes that the link emailed its code, so a reload asks for that one instead of sending another. */
 export const noteCodeSent = (secret: string, kept: Kept = tabStorage()) => store(kept, codeSentKey, secret)
-export const wasCodeSent = (secret: string, kept: Kept = tabStorage()) => kept.getItem(codeSentKey) === secret
+export const wasCodeSent = (secret: string, kept: Kept = tabStorage()) => read(kept, codeSentKey) === secret
 
 /** Forgets a link that was used or no longer works. */
 export const forgetAuthorizeSecret = (kept: Kept = tabStorage()) => {
-  kept.removeItem(key)
-  kept.removeItem(codeSentKey)
+  remove(kept, key)
+  remove(kept, codeSentKey)
 }

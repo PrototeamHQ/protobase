@@ -36,8 +36,12 @@ it('takes the secret out of the address and goes on when the tab has no room to 
   keepAuthorizeSecret('before', kept)
   expect(takeAuthorizeSecret({ hash: '#s3cret', pathname: '/-/authorize', search: '' }, history, full)).toBe('s3cret')
   expect(history.replaceState).toHaveBeenCalledOnce()
+  // Back from signing in, on the same page load.
+  expect(takeAuthorizeSecret({ hash: '', pathname: '/-/authorize', search: '' }, history, full)).toBe('s3cret')
   // A reload does not go back to the link before it.
   expect(kept.getItem('protobase-authorize-link')).toBeNull()
+  forgetAuthorizeSecret(full)
+  expect(takeAuthorizeSecret({ hash: '', pathname: '/-/authorize', search: '' }, history, full)).toBeUndefined()
 })
 
 it('takes the secret out of the address and goes on when the browser blocks the storage of the tab', () => {

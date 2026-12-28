@@ -8,13 +8,14 @@ import { AuthProvider } from '../auth/auth-provider'
 import { AuthorizePage } from './authorize-page'
 import { forgetAuthorizeSecret, keepAuthorizeSecret, noteCodeSent, takeAuthorizeSecret } from './authorize-secret'
 
-type Args = Partial<AuthorizeDeviceClient> & { step?: AuthorizeStep; device?: string; seconds?: number; framed?: boolean; codeSent?: boolean }
+type Args = Partial<AuthorizeDeviceClient> & { step?: AuthorizeStep; device?: string; seconds?: number; framed?: boolean; codeSent?: boolean; leaves?: boolean }
 
 const roles = { roles: [{ name: 'editor', label: 'Editor' }, { name: 'reader', label: 'Reader' }], active: 'reader' }
 const user = { id: 'u-sanne', email: 'sanne@veldhuis-supply.example', name: 'Sanne Veldhuis', role: 'editor' }
 
 // The page as a link opened it: what the app asks is `step`, and each call answers as the story says.
-const AuthorizeStory = ({ step = { step: 'prove', codes: ['totp', 'otp'], passkey: true }, device = 'Example Chat', seconds = 30 * 24 * 60 * 60, framed, codeSent, ...calls }: Args) => {
+const AuthorizeStory = ({ step = { step: 'prove', codes: ['totp', 'otp'], passkey: true }, device = 'Example Chat', seconds = 30 * 24 * 60 * 60, framed, codeSent, leaves, ...calls }: Args) => {
+  const [left, setLeft] = useState(false)
   const [session] = useState((): AuthSession => {
     forgetAuthorizeSecret()
     keepAuthorizeSecret('st0ry')
@@ -26,7 +27,8 @@ const AuthorizeStory = ({ step = { step: 'prove', codes: ['totp', 'otp'], passke
   return (
     <AuthProvider session={session}>
       <Router initialUrl={authorizeRoute}>
-        <AuthorizePage isFramed={() => Boolean(framed)} />
+        {!left && <AuthorizePage isFramed={() => Boolean(framed)} />}
+        {leaves && <button type="button" onClick={() => setLeft(true)}>Leave the page</button>}
       </Router>
     </AuthProvider>
   )
@@ -138,10 +140,12 @@ export const WithTheConnectionLost: StoryObj<Args> = {
   },
 }
 
+const authorizedLate = () => new Promise<{ authorized: true }>((resolve) => { setTimeout(() => resolve({ authorized: true }), 400) })
+
 /** An answer about the link before does not end the one that was opened since. */
 export const AnotherLinkOpened: StoryObj<Args> = {
   tags: ['play'],
-  args: { verifyCode: fn(() => new Promise<{ authorized: true }>((resolve) => { setTimeout(() => resolve({ authorized: true }), 400) })) },
+  args: { verifyCode: fn(authorizedLate) },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Code' }), '123456')
@@ -153,6 +157,35 @@ export const AnotherLinkOpened: StoryObj<Args> = {
     await userEvent.type(canvas.getByRole('textbox', { name: 'Code' }), '654321')
     await userEvent.click(canvas.getByRole('button', { name: 'Authorize' }))
     expect(args.verifyCode).toHaveBeenLastCalledWith('an0ther', { method: 'totp', code: '654321' })
+  },
+}
+
+/** Asking for an email while the code is checked waits for it, and does not undo that it went through. */
+export const EmailAskedWhileTheCodeIsChecked: StoryObj<Args> = {
+  tags: ['play'],
+  args: { verifyCode: authorizedLate, sendCode: fn(async () => { throw new AuthError('Ended', 410, 'AUTHORIZE_LINK_ENDED') }) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Code' }), '123456')
+    await userEvent.click(canvas.getByRole('button', { name: 'Authorize' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Email me a code instead' }))
+    expect(await canvas.findByRole('heading', { name: 'Example Chat is authorized' })).toBeVisible()
+    expect(args.sendCode).not.toHaveBeenCalled()
+  },
+}
+
+/** An answer that comes once the page is gone leaves the link opened since alone. */
+export const AnotherLinkKeptAfterLeaving: StoryObj<Args> = {
+  tags: ['play'],
+  args: { verifyCode: authorizedLate, leaves: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Code' }), '123456')
+    await userEvent.click(canvas.getByRole('button', { name: 'Authorize' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Leave the page' }))
+    keepAuthorizeSecret('an0ther')
+    await new Promise((resolve) => { setTimeout(resolve, 600) })
+    expect(takeAuthorizeSecret()).toBe('an0ther')
   },
 }
 

@@ -11,7 +11,7 @@ const problems = {
   SIGN_IN_FAILED: 'The app refused device sign-in.',
 }
 
-const isProblem = (code: unknown): code is keyof typeof problems => typeof code === 'string' && code in problems
+const isProblem = (code: unknown): code is keyof typeof problems => typeof code === 'string' && Object.hasOwn(problems, code)
 
 /** A refusal the provider can display to the person. */
 export class DeviceSignInError extends Error {

@@ -1,6 +1,6 @@
 import { isEveryOrganization } from '@protobase/query'
 import { sql } from 'kysely'
-import { endLostGrants } from '../authorize-device/lost-roles'
+import { endLostGrants, type RolesLeft } from '../authorize-device/lost-roles'
 import type { AdminAuth } from '../create-auth'
 import { pageOf } from '../store/page-of'
 import { mayBeId } from '../store/store-reads'
@@ -147,9 +147,9 @@ const refuseLastOwner = async (auth: AdminAuth, member: StoredMember, action: st
   if (!rows[0]!.found) throw new Error(`Cannot ${action} the last owner`)
 }
 
-// A member's devices lose what was authorized for a role they lose, as through the app's own endpoints.
-const endLostGrantsOf = async (auth: AdminAuth, userId: string) =>
-  endLostGrants(await contextOf(auth), { organizations: Boolean(auth.organizations), pinned: auth.pinnedOrganization }, userId, auth.platformSignIn.filter(({ devices }) => devices).map(({ provider }) => provider))
+/** Ends what was authorized for the roles a change on the host takes away: before it is written, and once more after. */
+export const endLostGrantsOf = async (auth: AdminAuth, left: RolesLeft) =>
+  endLostGrants(await contextOf(auth), { organizations: Boolean(auth.organizations), pinned: auth.pinnedOrganization }, left, auth.platformSignIn.filter(({ devices }) => devices).map(({ provider }) => provider))
 
 /** Changes a member's organization role, app roles, or both. */
 export const setMemberRoles = async (auth: AdminAuth, input: MemberInput) => {
@@ -162,8 +162,10 @@ export const setMemberRoles = async (auth: AdminAuth, input: MemberInput) => {
       await adapter.update({ model: 'member', where: [{ field: 'id', value: member.id }], update: { role } })
     }
     if (input.appRoles !== undefined) {
-      await setAppRoles(adapter, member, checkAppRoles(auth, input.appRoles))
-      await endLostGrantsOf(auth, member.userId)
+      const left = { member: { ...member, appRoles: checkAppRoles(auth, input.appRoles) } }
+      await endLostGrantsOf(auth, left)
+      await setAppRoles(adapter, member, left.member.appRoles)
+      await endLostGrantsOf(auth, left)
     }
     return findMember(adapter, { organizationId: member.organizationId, userId: member.userId })
   })
@@ -176,7 +178,6 @@ export const removeMember = async (auth: AdminAuth, input: { organization: strin
   await inOrganization(member.organizationId, async () => {
     await refuseLastOwner(auth, member, 'remove')
     await adapter.delete({ model: 'member', where: [{ field: 'id', value: member.id }] })
-    await endLostGrantsOf(auth, member.userId)
   })
 }
 

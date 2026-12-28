@@ -63,4 +63,13 @@ describe('whether an authorization still answers what the app asks', () => {
     expect(await stands(inFirst, { user, tables: members, organizations: true, organizationId: 'first' })).toBe(true)
     expect(await stands(inFirst, { user, tables: members, organizations: true, organizationId: 'second' })).toBe(false)
   })
+
+  it('ends with the membership it was given in, also when they are added again', async () => {
+    const inFirst = { ...byCode, organizationId: 'first', membership: 'm1' }
+    const as = (id: string, user = {}): Now => ({ user: { role: 'user', ...user }, tables: { member: [{ id, organizationId: 'first', userId: 'u1', role: 'member', appRoles: '["editor"]' }] }, organizations: true, organizationId: 'first' })
+    expect([await stands(inFirst, as('m1')), await ends(inFirst, as('m1'))]).toEqual([true, false])
+    expect([await stands(inFirst, as('m2')), await ends(inFirst, as('m2'))]).toEqual([false, true])
+    // Also while the app asks nothing.
+    expect(await ends(inFirst, as('m2', { twoFactorEnabled: false }))).toBe(true)
+  })
 })

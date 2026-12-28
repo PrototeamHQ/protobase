@@ -67,10 +67,10 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
 
   // Refuses proof the app does not take now.
   const checkTakes = async (context: AuthContext, link: OpenLink, proof: DeviceProof) => {
-    const { held, missing, needed, takes } = await demandOn(context, link)
+    const { held, missing, needed, takes, proves } = await demandOn(context, link)
     if (missing.length > 0 || !takes(proof)) throw new APIError('FORBIDDEN', notEnough)
     if (!held?.roles.length) throw new APIError('FORBIDDEN', roleNotHeld)
-    return { roles: held.roles, needed }
+    return { ...held, needed, proves }
   }
 
   // Before a code or passkey is asked for. Where a choice of role is all the app needs, their session alone gives it: a
@@ -80,9 +80,11 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
   }
 
   const authorize = async (context: AuthContext, link: OpenLink, role: string, proven: NonNullable<OpenLink['proven']>) => {
-    const { roles } = await checkTakes(context, link, proven.proof)
+    const { roles, membership, proves } = await checkTakes(context, link, proven.proof)
     if (!roles.includes(role)) throw new APIError('FORBIDDEN', roleNotHeld)
-    const grant = { role, ...(link.organizationId && { organizationId: link.organizationId }), ...proven }
+    // The passkey they proved it with may be gone since.
+    if (!(await proves(proven))) throw new APIError('FORBIDDEN', notEnough)
+    const grant = { role, ...(link.organizationId && { organizationId: link.organizationId }), ...(membership && { membership }), ...proven }
     if (!(await moveDevice(context, link.accountId, link.generation, authorizationSeconds, grant))) throw new APIError('GONE', linkEnded)
     return { authorized: true as const }
   }
@@ -102,10 +104,10 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
     openAuthorizeLink: createAuthEndpoint('/authorize-device/open', { method: 'POST', body: secretBody }, async (ctx) => {
       const context = ctx.context as unknown as AuthContext
       const link = await readLink(context, ctx.body.secret)
-      const { policy, held, missing, needed, takes } = await demandOn(context, link)
+      const { policy, held, missing, needed, proves } = await demandOn(context, link)
       const shown = { device: link.device, seconds: authorizationSeconds }
       // What they proved counts while the app takes it. Once it no longer does, the page asks for what it takes now.
-      if (link.proven && missing.length === 0 && takes(link.proven.proof)) {
+      if (link.proven && missing.length === 0 && (await proves(link.proven))) {
         if (!held?.roles.length) throw new APIError('FORBIDDEN', roleNotHeld)
         return ctx.json({ ...shown, step: 'role' as const, ...rolesOf(link, held.roles) })
       }

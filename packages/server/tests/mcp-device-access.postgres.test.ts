@@ -198,10 +198,33 @@ const pair = async ({ writes = false, tools = [], ...options }: Partial<CreateAu
     expect(links).toEqual([expect.objectContaining({ device: connection.deviceName, provider, sessions })])
     expect((await atApp('/account/device-links/sign-out', { id: links[0]!.id }, cookie)).status).toBe(200)
   }
+  // Runs `change`, which takes a role away, with `between` once it ended the devices and before it writes. The role is
+  // given back as soon as it is written, as by another change, before this one ends the devices again.
+  const overlapping = async (table: 'user' | 'member', column: string, change: () => Promise<unknown>, between: () => Promise<unknown>) => {
+    await local.exec(`create function give_back() returns trigger language plpgsql as $$ begin
+        if pg_trigger_depth() = 1 then update "${table}" set ${column} = old.${column} where id = new.id; end if; return null; end $$;
+      create trigger give_back after update of ${column} on "${table}" for each row execute function give_back()`)
+    const running = await local.db.transaction().execute(async (tx) => {
+      await sql`select from ${sql.table(table)} where ${sql.ref(table === 'user' ? 'id' : 'user_id')} = ${person.id} for no key update`.execute(tx)
+      const changed = change()
+      await expect.poll(async () => (await sql`select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(local.db)).rows.length, { timeout: 5000 }).toBe(1)
+      await between()
+      return { changed }
+    })
+    await running.changed
+    await local.exec('drop function give_back() cascade')
+  }
+  // Runs `change` while the store refuses to write the columns, as one that fails halfway.
+  const refused = async (table: 'user' | 'member', columns: string, change: () => Promise<unknown>) => {
+    await local.exec(`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$;
+      create trigger refuse before update of ${columns} on "${table}" for each row execute function refuse()`)
+    await change()
+    await local.exec('drop function refuse() cascade')
+  }
   const checked = async () => deviceStanding(await receiver.$context as unknown as AuthContext, receiver, provider, decodeJwt(token))
   const deadline = async () => (await sql<{ expires: Date }>`select expires_at as expires from session s join device_session d on d.session_id = s.id`.execute(local.db)).rows[0]?.expires
   const age = () => local.exec("update session set expires_at = expires_at - interval '25 hours', updated_at = updated_at - interval '25 hours' where id in (select session_id from device_session)")
-  return { app, auth, server, settings, browser, devices, grant, userId, sessionId, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, loginAsEditor, connect, page, link, useAuthenticator, addPasskey, signOut, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
+  return { app, auth, server, settings, browser, devices, grant, userId, sessionId, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, loginAsEditor, connect, page, link, useAuthenticator, addPasskey, signOut, overlapping, refused, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a signed-in device', () => {
@@ -222,7 +245,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it("asks the person's own browser for the role, and keeps the choice on the device alone", async () => {
-    const { receiver, atApp, owner, connect, page, link, check, rpc, local, person, root } = await pair()
+    const { receiver, atApp, owner, connect, page, link, check, rpc, local, person, root, overlapping } = await pair()
     await setUserRole(receiver, { email, role: 'editor,reader' })
     const switchBrowser = async (role: string) => expect((await atApp('/role/switch', { role }, owner)).status).toBe(200)
     await switchBrowser('reader')
@@ -267,6 +290,12 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     // The app's own change ends it at once, though the device asked for nothing while the role was gone.
     await setUserRole(receiver, { email, role: 'reader' })
     await setUserRole(receiver, { email, role: 'editor,reader' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
+    // Also when they authorize it again as the role goes, and another change gives that back before this one is through.
+    expect(await page(await link(), owner).role('editor')).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    await overlapping('user', 'role', () => setUserRole(receiver, { email, role: 'reader' }), async () => expect(await page(await link(), owner).role('editor')).toEqual({ authorized: true }))
     await expect(check()).rejects.toMatchObject({ status: 401 })
     expect(await connect()).toMatchObject({ status: 'authorize' })
   })
@@ -420,6 +449,96 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect(await mine.role('editor')).toEqual({ authorized: true })
     expect(await connect()).toEqual({ status: 'signed-in' })
     expect((await check()).user.roles).toEqual(['editor'])
+  })
+
+  it('ends before a role is taken away or a ban is written, so failing halfway leaves nothing behind', async () => {
+    const { receiver, atApp, owner, connect, page, link, check, root, person, refused } = await pair()
+    await setUserRole(receiver, { email: root, role: 'admin' })
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    const admin = cookieOf(await atApp('/sign-in/email', { email: root, password }))
+    const take = (cookie: string) => atApp('/admin/set-role', { userId: person.id, role: 'reader' }, cookie)
+    const authorize = async () => {
+      expect(await page(await link(), owner).role('editor')).toEqual({ authorized: true })
+      expect(await connect()).toEqual({ status: 'signed-in' })
+      await check()
+    }
+    await authorize()
+    // Someone who may not take a role away ends nothing.
+    expect((await take(owner)).status).toBe(403)
+    await check()
+    for (const change of [
+      () => expect(setUserRole(receiver, { email, role: 'reader' })).rejects.toThrow('refused'),
+      () => expect(setUserBanned(receiver, { email, banned: true })).rejects.toThrow('refused'),
+      async () => expect((await take(admin)).status).toBe(500),
+      async () => expect((await atApp('/admin/ban-user', { userId: person.id }, admin)).status).toBe(500),
+    ]) {
+      await refused('user', 'role, banned', change)
+      await expect(check()).rejects.toMatchObject({ status: 401 })
+      await authorize()
+    }
+  })
+
+  it('ends before the roles of a member are taken away, so failing halfway leaves nothing behind', async () => {
+    const { receiver, atApp, owner, connect, page, link, check, root, person, local, refused } = await pair({ organizations: {} })
+    const { organization } = await createOrganization(receiver, { slug: 'one', name: 'One', owner: root })
+    const member = { organization: organization.id, email }
+    await addMember(receiver, { ...member, appRoles: ['editor', 'reader'] })
+    const { id: memberId } = (await sql<{ id: string }>`select id from member where user_id = ${person.id}`.execute(local.db)).rows[0]!
+    const admin = cookieOf(await atApp('/sign-in/email', { email: root, password }))
+    const take = (cookie: string) => atApp('/organization/set-app-roles', { memberId, appRoles: ['reader'] }, cookie)
+    const authorize = async () => {
+      expect(await page(await link(), owner).role('editor')).toEqual({ authorized: true })
+      expect(await connect()).toEqual({ status: 'signed-in' })
+      await check()
+    }
+    await authorize()
+    expect((await take(owner)).status).toBe(403)
+    await check()
+    for (const change of [
+      () => expect(setMemberRoles(receiver, { ...member, appRoles: ['reader'] })).rejects.toThrow('refused'),
+      async () => expect((await take(admin)).status).toBe(500),
+    ]) {
+      await refused('member', 'app_roles', change)
+      await expect(check()).rejects.toMatchObject({ status: 401 })
+      await authorize()
+    }
+  })
+
+  it('ends what a code proved once the app requires a passkey, also for someone who has none yet', async () => {
+    const { receiver, connect, page, link, useAuthenticator, check, person } = await pair()
+    const { totpURI } = await useAuthenticator()
+    const { adapter } = await receiver.$context
+    const setPasskeys = (passkey: 'allowed' | 'required') => saveSignInPolicy(adapter, { ...receiver.signInPolicy, passkey }, person.id)
+    expect(await page(await link()).code(authenticatorCode(totpURI))).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    await check()
+    await setPasskeys('required')
+    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'sign-in-setup-required' })
+    await setPasskeys('allowed')
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
+  })
+
+  it('asks for proof again when the passkey is removed before the role is chosen', async () => {
+    const { receiver, connect, page, link, addPasskey, person } = await pair({ signInPolicy: { passkey: 'required' } })
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    const [removed, kept] = [await addPasskey(), await addPasskey()]
+    const mine = page(await link())
+    expect(await mine.passkey(removed)).toMatchObject({ active: 'editor' })
+    await (await receiver.$context).adapter.delete({ model: 'passkey', where: [{ field: 'credentialID', value: removed.id }, { field: 'userId', value: person.id }] })
+    expect(await mine.role('editor')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
+    expect(await mine.open()).toMatchObject({ step: 'prove', passkey: true })
+    expect(await mine.passkey(kept)).toMatchObject({ active: 'editor' })
+    expect(await mine.role('editor')).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+  })
+
+  it('names only the refusals it knows of the app', async () => {
+    const { connect } = await pair()
+    for (const [code, shown] of [['ROLE_NOT_HELD', 'ROLE_NOT_HELD'], ['constructor', 'SIGN_IN_FAILED']]) {
+      vi.stubGlobal('fetch', async () => Response.json({ code }, { status: 403 }))
+      await expect(connect()).rejects.toMatchObject({ code: shown })
+    }
   })
 
   it('counts a passkey no longer once the app turns passkeys off, and not again after', async () => {
@@ -746,7 +865,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
   })
 
   it('stays in its own organization and loses the rights removed there', async () => {
-    const { receiver, connect, check, root, page, link, owner, local, atApp } = await pair({ organizations: {} })
+    const { receiver, connect, check, root, page, link, owner, local, atApp, person, overlapping } = await pair({ organizations: {} })
     await expect(connect()).rejects.toMatchObject({ code: 'ROLE_NOT_HELD' })
     await expect(check()).rejects.toMatchObject({ status: 401 })
     const { organization } = await createOrganization(receiver, { slug: 'one', name: 'One', owner: root })
@@ -764,6 +883,18 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect((await check()).user.roles).toEqual(['reader'])
     await removeMember(receiver, member)
     await addMember(receiver, { ...member, appRoles: ['editor', 'reader'] })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
+    // The membership itself carries it, however it is removed.
+    expect(await page(await link(), owner).role('reader')).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    await sql`delete from member where user_id = ${person.id}`.execute(local.db)
+    await addMember(receiver, { ...member, appRoles: ['editor', 'reader'] })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    // Taking the role away ends it, also when authorized again as it goes and another change gives the role back.
+    expect(await page(await link(), owner).role('reader')).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    await overlapping('member', 'app_roles', () => setMemberRoles(receiver, { ...member, appRoles: ['editor'] }), async () => expect(await page(await link(), owner).role('reader')).toEqual({ authorized: true }))
     await expect(check()).rejects.toMatchObject({ status: 401 })
     expect(await connect()).toMatchObject({ status: 'authorize' })
     await removeMember(receiver, member)

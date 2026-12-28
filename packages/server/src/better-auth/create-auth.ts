@@ -51,7 +51,7 @@ import { revokeMcpGrants } from './mcp/revoke-grants'
 import { authorizeDevicePlugin } from './authorize-device/authorize-device-plugin'
 import { endDeviceAuthorizations } from './authorize-device/device-records'
 import { asksForLink } from './authorize-device/device-sign-in'
-import { endLostGrants } from './authorize-device/lost-roles'
+import { endLostGrants, leftByAdmin, type RolesLeft } from './authorize-device/lost-roles'
 import type { SecondStepApi } from './authorize-device/second-step-check'
 import type { providerPlugins } from './oauth/provider-plugins'
 import { openIdUnusedPaths, resolveOpenIdProvider, type OpenIdProviderOptions, type ResolvedOpenIdProvider } from './openid-provider/openid-provider-options'
@@ -560,6 +560,9 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
   const singleSubject = signIns.filter(({ devices }) => !devices).map(({ provider }) => provider)
   const deviceIds = devices.map(({ provider }) => provider)
   const deviceApp = { mail: Boolean(mailer), signInPolicy, organizations: Boolean(organizations), pinned: async () => pin?.() }
+  const endLost = async (left: RolesLeft) => {
+    if (deviceIds.length > 0) await endLostGrants(await context(), deviceApp, left, deviceIds)
+  }
   const hosts = passkeyHosts([options.baseURL, ...origins])
   const passkeys = { domain: passkeyDomain ?? hosts[0]!, hosts, formerDomain: hosts[0]!, origins: appOrigins(options.baseURL, origins) }
   const mail = mailer && { mailer, appName, baseURL: options.baseURL }
@@ -696,7 +699,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // After the last-admin guard, so a refused removal deletes nothing of the user.
       ...(deletion ? [deletion.plugin] : []),
       ...(organizations
-        ? [organizationPlugin({ resolved: organizations, secret: options.secret, ...(mail && { mail }), context, names: named }), protobaseOrganizationPlugin({ resolved: organizations, mail: Boolean(mailer) }), derivedSlugPlugin()]
+        ? [organizationPlugin({ resolved: organizations, secret: options.secret, ...(mail && { mail }), context, names: named }), protobaseOrganizationPlugin({ resolved: organizations, mail: Boolean(mailer), endLost }), derivedSlugPlugin()]
         : []),
       ...(people ? [appPeoplePlugin(people)] : []),
       usersPlugin({
@@ -747,12 +750,15 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
             : options.onUserCreated && { after: options.onUserCreated }),
         },
         update: {
-          before: async (user) => ({ data: confirmedOnUpdate(user, new Date()) }),
-          // However a ban or role is written, so undoing it brings no authorized device back.
+          // An admin's change of role or ban ends the devices it takes the role from before it is written, and any after.
+          before: async (user, request) => {
+            const left = request?.path && leftByAdmin(request.path, request.body ?? {})
+            if (left) await endLost(left)
+            return { data: confirmedOnUpdate(user, new Date()) }
+          },
           after: async (user) => {
-            if (deviceIds.length === 0) return
-            if (user.banned) await endDeviceAuthorizations(await context(), user.id, deviceIds)
-            else await endLostGrants(await context(), deviceApp, user.id, deviceIds)
+            // An update that found nobody passes no user.
+            if (user) await endLost({ user })
           },
         },
       },

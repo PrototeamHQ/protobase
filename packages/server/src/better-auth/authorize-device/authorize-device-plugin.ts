@@ -7,7 +7,6 @@ import { authorizeEndpoints, type AuthorizeOptions } from './authorize-endpoints
 import type { DeviceUser } from './current-demand'
 import { endDeviceAuthorizations } from './device-records'
 import { asksForLink, signInOrLink } from './device-sign-in'
-import { changedMember, endLostGrants, roleLosingPaths } from './lost-roles'
 
 const secondStepOff = '/two-factor/disable'
 
@@ -47,13 +46,6 @@ export const authorizeDevicePlugin = ({ providers, ...options }: AuthorizeOption
           handler: createAuthMiddleware(async (ctx) => {
             const userId = devicesToEnd(ctx as FinishedRequest)
             if (userId) await endDeviceAuthorizations(ctx.context as unknown as AuthContext, userId, ids)
-          }),
-        },
-        {
-          matcher: (ctx) => ctx.path !== undefined && roleLosingPaths.includes(ctx.path),
-          handler: createAuthMiddleware(async (ctx) => {
-            const userId = changedMember(ctx.context.returned)
-            if (userId) await endLostGrants(ctx.context as unknown as AuthContext, options.app, userId, ids)
           }),
         },
       ],

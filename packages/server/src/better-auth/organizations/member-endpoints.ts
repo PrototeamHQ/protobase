@@ -1,6 +1,7 @@
 import { APIError, createAuthEndpoint, sessionMiddleware } from 'better-auth/api'
 import * as z from 'zod'
 import { inOrganization } from '../../organization-scope/sign-in-organization'
+import type { RolesLeft } from '../authorize-device/lost-roles'
 import { checkAppRoleChange, effectiveRoles, globalRoles } from './app-roles'
 import type { ResolvedOrganizations } from './options'
 import { superuserRole } from './role-definitions'
@@ -10,11 +11,14 @@ const memberNotFound = { code: 'MEMBER_NOT_FOUND', message: 'There is no such me
 
 const pageSize = 20
 
+/** Ends what was authorized for the roles a change takes away (`endLostGrants`). */
+export type EndLost = (left: RolesLeft) => Promise<void>
+
 /**
  * Protobase's member endpoints beside Better Auth's: changing a member's app roles, handing ownership over in one step,
  * and, for people with a global role, finding any organization to work in.
  */
-export const memberEndpoints = ({ resolved }: { resolved: ResolvedOrganizations }) => ({
+export const memberEndpoints = ({ resolved, endLost }: { resolved: ResolvedOrganizations; endLost: EndLost }) => ({
   /**
    * `POST /organization/set-app-roles` with `{ memberId, appRoles }`, by the organization's owners and admins, or a
    * superuser: only roles the caller may give change (`checkAppRoleChange`).
@@ -34,8 +38,11 @@ export const memberEndpoints = ({ resolved }: { resolved: ResolvedOrganizations 
       const after = [...new Set(ctx.body.appRoles)]
       const refusal = checkAppRoleChange({ held: effectiveRoles(global, actor?.appRoles), before: target.appRoles, after, definitions: resolved.definitions })
       if (refusal) throw new APIError(refusal.status, { code: refusal.code, message: refusal.message })
+      const member = { ...target, appRoles: after }
+      await endLost({ member })
       await setAppRoles(adapter, target, after)
-      return ctx.json({ member: { ...target, appRoles: after } })
+      await endLost({ member })
+      return ctx.json({ member })
     },
   ),
 

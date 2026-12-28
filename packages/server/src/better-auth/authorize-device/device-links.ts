@@ -5,8 +5,7 @@ import type { AuthContext } from '../organizations/store'
 import { ownAccount } from '../platform-devices'
 import type { SignInRefusal } from '../sign-in-enforcement'
 import { bannedNow } from '../token-standing'
-import type { DeviceUser } from './current-demand'
-import type { DeviceProof } from './device-demand'
+import type { DeviceProven, DeviceUser } from './current-demand'
 import { deviceRecord, linkSeconds } from './device-records'
 
 export const linkEnded: SignInRefusal = { code: 'AUTHORIZE_LINK_ENDED', message: 'This link does not work any more. Ask for a new one.' }
@@ -21,7 +20,7 @@ export type DeviceLink = {
   /** The device's generation the link belongs to (`DeviceRecord`). */
   generation: string
   /** What its person proved, on the ticket their page gets to choose a role with. */
-  proven?: { proof: DeviceProof; factor?: string }
+  proven?: DeviceProven
 }
 
 export type OpenLink = DeviceLink & { id: string; user: DeviceUser; expiresAt: Date }
