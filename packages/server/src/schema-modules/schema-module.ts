@@ -51,9 +51,12 @@ export type ResourceReplaceable = {
   version: number
   compatibleFrom: number
   sql: (names: ModuleNames, input: unknown) => string
-  /** `moving` gives the new input when the resource still needs its objects in a different place. */
-  drop?: (names: ModuleNames, table: TableName, column: string | undefined, key: string, moving?: ResourceInput) => string
-  replace?: (names: ModuleNames, table: TableName, column: string | undefined, next: ResourceInput) => string
+  /**
+   * `key`: the resource's key in the input, such as a derived value's name. `moving`: the resource still needs its
+   * objects, at another place; an empty string leaves them for `sql` to take away.
+   */
+  drop?: (names: ModuleNames, table: TableName, column: string | undefined, key: string, moving?: boolean) => string
+  replace?: (names: ModuleNames, table: TableName, column?: string) => string
   after?: (names: ModuleNames, input: unknown) => string
   keptWhileOthers: boolean
 }
