@@ -17,7 +17,7 @@ A **subscription** delivers the [events](/reference/events/) of resources as the
 | Target | |
 | --- | --- |
 | `url` | A `POST` of the event as JSON. 2xx is a success; anything else, a redirect too, is a failure. The receiver has 15 seconds. |
-| `function` | One of the app's API functions, called in this process with the same request a URL gets. |
+| `function` | One of the app's API functions, called in this process with the same request a URL gets. An enabled subscription requires a function without a [record target](/reference/access/#record-grants). |
 | `run` | `(event, { db, attempt, signal }) => ...`, run for each event; it throws to fail the try. |
 
 | Option | |
@@ -28,7 +28,7 @@ A **subscription** delivers the [events](/reference/events/) of resources as the
 | `tenant` | Only events of this tenant's records, on resources with `.tenant()`; a resource without one is not tenant-scoped, so its events reach every tenant's subscriptions that may read them. |
 | `payload` | `thin` leaves `after` and `before` out, for a receiver that reads the record through the API. Default `full`. |
 | `ordered` | One delivery at a time per record, in commit order. Default false. |
-| `enabled` | Default true; `false` keeps the subscription in the config without delivering. |
+| `enabled` | Default true; `false` keeps the subscription in the config without delivering. Queued deliveries to a disabled subscription fail before calling the receiver. |
 | `secret` | `whsec_` and base64: signs the requests of a URL or function target. Without it they are unsigned. `newWebhookSecret()` makes one. An array of secrets signs with each of them, for a rotation. |
 | `headers` | Extra request headers, such as an API key the receiver wants. |
 | `body` | `(event) => ...`: what is sent instead of the event, such as Slack's `{ text }`. |

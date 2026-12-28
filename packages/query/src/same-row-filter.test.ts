@@ -4,7 +4,7 @@ import { Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, t
 import { checkFilter, f, printFilter, resource, where, type ResourceModel } from '@protobase/schema'
 import { compiled } from '../../../test-support/compile-sql'
 import { lookupRead } from './linked-read'
-import { withLookupRead } from './lookup-read'
+import { withLookupRead, type LookupPick } from './lookup-read'
 import { relatedPage } from './related-page'
 import { sameRowFilter, sameRowPlan } from './same-row-filter'
 import type { ParentRead, Scope } from './scope'
@@ -61,6 +61,35 @@ describe('sameRowPlan', () => {
     expect(plan()!.subqueries.map((query) => compiled(query).sql)).toEqual([
       'select "t"."channel_id" from "messages" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $1',
     ])
+  })
+
+  describe('a selected lookup that picks a message', () => {
+    const field = resource('channels').table('channels').fields({
+      id: f.integer(), latest: f.text().lookup({ from: 'messages', via: 'channel_id', field: 'body', sort: ['id desc'] }),
+    }).primaryKey((r) => r.id).toModel().lookups!.latest!
+    const rowFilter = checked(channels, inKeyQuery('name', () => compileFilter(channels, checked(channels, where.eq('name', 'private')))))
+    const scope = { tenantValue: 7, rowFilter }
+    const parents = [{ field: messages.fields.channel_id!, parent: { ...channelsParent, scope } }]
+    const read = lookupRead({ model: channels, scope, value: channels.fields.name!, match: channels.fields.id!, link: messages.fields.channel_id! })
+    const channel = withLookupRead(messages.lookups!.channel_name!, read)
+    const linked = { ...messages, fields: { ...messages.fields, channel_name: channel } }
+    const filter = checked(linked, where.eq('channel_name', 'general'))
+    const plan = (criteria: Partial<LookupPick>, fields = ['latest']) => {
+      const pick = { filter: { parents: [] }, prefer: [], sort: [], rows: [], ...criteria }
+      const latest = lookupRead({ model: linked, scope: { tenantValue: 7 }, value: messages.fields.body!, match: messages.fields.channel_id!, link: channels.fields.id!, pick })
+      const model = { ...channels, fields: { ...channels.fields, latest: withLookupRead(field, latest) } }
+      return sameRowPlan(model, { tenantValue: 7 }, undefined, fields)
+    }
+
+    it('checks a lookup in the filter', () => expect(plan({ filter: { filter, parents: [] } })).toBeUndefined())
+    it('checks the filter’s parents', () => expect(plan({ filter: { parents } })).toBeUndefined())
+    it('checks a lookup in a preference', () => expect(plan({ prefer: [{ filter, parents: [] }] })).toBeUndefined())
+    it('checks a preference’s parents', () => expect(plan({ prefer: [{ parents }] })).toBeUndefined())
+    it('checks the lookup fields used to sort', () => expect(plan({ sort: [{ field: channel, direction: 'asc' }] })).toBeUndefined())
+    it('keeps grant-free picks and unselected fields eligible', () => {
+      expect(plan({ sort: [{ field: messages.fields.id!, direction: 'desc' }] })!.subqueries).toEqual([])
+      expect(plan({ filter: { parents } }, ['id'])!.subqueries).toEqual([])
+    })
   })
 
   it('keeps a negated query through checking and refuses a copy that lost it', () => {

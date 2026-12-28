@@ -24,7 +24,7 @@ export const grantInput = (models: readonly ResourceModel[], store?: StoreNames)
     const tenant = model.tenant && quoteIdent(model.fields[model.tenant]!.column)
     const parent = model.recordGrants?.parent
     const link = parent ? model.fields[parent]!.relation!.columns : []
-    const input = { name: model.name, table: tableSql(model), keys, soft, tenant, link, groupOnly: !model.recordGrants?.actions.length }
+    const input = { name: model.name, table: tableSql(model), keyType: types.join(','), keys, soft, tenant, link, groupOnly: !model.recordGrants?.actions.length }
     return [model.name, { table: model.table, input }]
   })))
   return {
@@ -81,7 +81,7 @@ end
 create or replace trigger granted after insert on record_access.grants referencing new table as changed for each statement execute function record_access.changed();
 create or replace trigger revoked after delete on record_access.grants referencing old table as changed for each statement execute function record_access.changed();`
 
-type Cleanup = { name: string; table: string; groupOnly: boolean; keys: string[]; link: string[]; soft?: string; tenant?: string }
+type Cleanup = { name: string; table: string; keyType: string; groupOnly: boolean; keys: string[]; link: string[]; soft?: string; tenant?: string }
 
 // A filterable field alone says nothing about the database's indexes. Check the actual leading columns.
 const checkIndex = ({ table, link }: Cleanup) => link.length ? `do ${literal(`
@@ -106,6 +106,8 @@ const namesResource = (resource: string, keyCheck?: string) =>
   `exists (select from generate_series(0, jsonb_array_length("right") - 3, 2) i
         where "right" ->> i = ${resource}${keyCheck ? ' and ' + keyCheck : ''})`
 
+const namedKey = `"right" -> (i + 1) <> '"*"'::jsonb`
+
 const cleanupSql = (input: Cleanup) => {
   const { name, table, keys, soft, tenant } = input
   const fn = quoteIdent(generatedName('forget_' + name))
@@ -121,7 +123,7 @@ declare
 begin
   if tg_op = 'TRUNCATE' then
     delete from record_access.grants where "right" @> jsonb_build_array(tg_argv[0])
-      and ${namesResource('tg_argv[0]', `"right" -> (i + 1) <> '"*"'::jsonb`)};
+      and ${namesResource('tg_argv[0]', namedKey)};
     return null;
   end if;
   k := ${value};
@@ -134,6 +136,12 @@ begin
 end
 `)};
 revoke execute on function record_access.${fn}() from public;
+-- The function and its comment survive trigger replacement and table moves. A new key type
+-- retires named keys at every depth before a list can cast a former selector to the new type.
+delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)
+  and obj_description(${literal('record_access.' + fn + '()')}::regprocedure, 'pg_proc') is distinct from ${literal(input.keyType)}
+  and ${namesResource(literal(name), namedKey)};
+comment on function record_access.${fn}() is ${literal(input.keyType)};
 create or replace trigger ${fn} after delete on ${table}
   for each row execute function record_access.${fn}(${literal(name)});
 create or replace trigger ${quoteIdent(generatedName('move_' + name))} after update on ${table}
@@ -151,6 +159,8 @@ export const grantModule: SchemaModule = {
   resourceReplaceables: [{
     name: 'cleanup', title: 'Remove grants naming deleted keys', version: 1, compatibleFrom: 1, keptWhileOthers: false,
     sql: (_, input) => cleanupSql(input as Cleanup),
+    // The trigger's WHEN clause would prevent the app's intervening ALTER COLUMN TYPE.
+    replace: (_, table, _column, name) => dropTriggerSql(generatedName('move_' + name), tableSql({ table })) + ';',
     drop: (_, table, _column, name, moving) => {
       const drops = ['forget_', 'move_', 'clear_'].map((prefix) => dropTriggerSql(generatedName(prefix + name), tableSql({ table })) + ';')
       if (!moving) drops.push(`delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)

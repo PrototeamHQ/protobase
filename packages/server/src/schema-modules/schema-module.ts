@@ -53,7 +53,7 @@ export type ResourceReplaceable = {
   sql: (names: ModuleNames, input: unknown) => string
   /** `moving` means the same resource key still needs its objects in a different place. */
   drop?: (names: ModuleNames, table: TableName, column: string | undefined, key: string, moving?: boolean) => string
-  replace?: (names: ModuleNames, table: TableName, column?: string) => string
+  replace?: (names: ModuleNames, table: TableName, column: string | undefined, key: string) => string
   after?: (names: ModuleNames, input: unknown) => string
   keptWhileOthers: boolean
 }

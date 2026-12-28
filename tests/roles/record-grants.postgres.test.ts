@@ -279,6 +279,36 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await request('anna', 'v1/branches/10')).status).toBe(200)
   })
 
+  it('revokes named grants before a changed key type can match a reused key in a list', async () => {
+    const { database, grant, request, input, auth } = await prepare()
+    await database.exec("delete from labels; insert into labels values ('1')")
+    const named = ['labels', '1', 'action:read']
+    await grant(named)
+    const wildcard = ['labels', '*', 'action:read']
+    expect((await request('owner', 'record-grants/grant', { memberId: 'c', right: wildcard, all: true })).status).toBe(200)
+    const numbered = resource('labels').table('labels').fields({ code: f.integer() })
+      .primaryKey((r) => r.code).recordGrants({ actions: ['read'] })
+    const models = [apps, branches, stock, numbered].map((r) => r.toModel())
+    const next = neededModules({ models, signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    const migration = moduleDifference(grantModule, next, latestModel(grantModule, input))
+    // App migrations run between the framework's table and object statements.
+    await database.exec(`${migration.tables}
+      alter table labels alter column code type integer using code::integer;
+      ${migration.objects}`)
+    expect(await grantModule.read(database.db, next)).toEqual(migration.model)
+    expect((await sql`select "right" from record_access.audit where operation = 'DELETE'`.execute(database.db)).rows).toEqual([{ right: named }])
+    await database.exec('delete from labels where code = 1; insert into labels values (1)')
+    expect((await sql`select membership_id, "right" from record_access.grants`.execute(database.db)).rows).toEqual([{ membership_id: 'c', right: wildcard }])
+    const app = createAdmin({ db: database.db, auth, authenticate: betterAuthAuthenticator({ auth }), resources: [apps, branches, stock, numbered], options: { roles, statementTimeoutMs } })
+    onTestFinished(() => app.stopHolding())
+    const list = async (email: string) => {
+      const { token } = await issueToken(auth, { email, organization: 'default' })
+      return (await app.request(origin + '/api/v1/labels', { headers: { authorization: 'Bearer ' + token, host: new URL(origin).host } })).json()
+    }
+    expect(await list('anna@example.com')).toMatchObject({ items: [] })
+    expect(await list('sam@example.com')).toMatchObject({ items: [{ code: 1 }] })
+  })
+
   it('quotes the cleanup body even when a key column contains dollar signs and a quote', async () => {
     const { database, grant, input, auth } = await prepare()
     await grant(['labels', 'another', 'action:read'])

@@ -71,7 +71,7 @@ export const liveTokens = (options: { app: string; ticketKey: string; access: st
     seal: async (trx, subject, read) => {
       const resource = changeResource(read.model)
       if (!resource) return
-      const filter = await sameRowFilter(trx, read.model, read.scope, read.filter)
+      const filter = await sameRowFilter(trx, read.model, read.scope, read.filter, read.fields)
       if (filter === false) return
       const where = filter && changeCondition(filter, options.keyTypesOf)
       if (filter && !where) return

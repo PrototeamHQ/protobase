@@ -19,7 +19,7 @@ const coveredModels = (subscription: SubscriptionDefinition, models: readonly Re
 /**
  * What is wrong with the subscriptions, given the resources and the app's API functions: a pattern that names no
  * declared event, a `when` that does not check against a resource it covers, a missing function or URL, roles left
- * empty. Disabled subscriptions are checked too, except for their URL.
+ * empty. Disabled subscriptions are checked too, except for their URL and record target compatibility.
  */
 export const subscriptionProblems = (subscriptions: readonly SubscriptionDefinition[], models: readonly ResourceModel[], functions: Record<string, ApiFunction> = {}) =>
   subscriptions.flatMap((subscription) => {
@@ -36,7 +36,7 @@ export const subscriptionProblems = (subscriptions: readonly SubscriptionDefinit
             return problem ? [`when ${problem} on ${model.name}`] : []
           })),
       ...(target !== undefined && !fn ? [`calls the function "${target}", which the app does not have`] : []),
-      ...(fn && 'target' in fn.options ? [`calls "${target}", which has a record target. Put the shared work in a plain function and call it from both handlers`] : []),
+      ...(options.enabled !== false && fn && 'target' in fn.options ? [`calls "${target}", which has a record target. Disable the subscription or choose a function without a record target to start the server. Put shared work in a plain function called from both handlers`] : []),
       ...('url' in options && options.enabled !== false && !options.url ? ['has an empty url; is its environment variable set?'] : []),
       ...(options.as && options.as.roles.length === 0 ? ['delivers as no roles'] : []),
     ]

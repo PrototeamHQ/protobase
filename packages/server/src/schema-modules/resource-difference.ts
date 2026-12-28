@@ -64,7 +64,7 @@ export const resourceDifference = (replaceable: ResourceReplaceable, names: Modu
     if (before && sameEntry(before, entry)) return
     // Its objects on the place it had go with the other drops, before any write, which may make them there.
     if (before && !samePlace(before, entry)) dropped(key, before, ' on the table it had', `it drops its ${replaceable.name} of ${key} on the table it had, which the code before still runs with`)
-    if (before && samePlace(before, entry) && replaceable.replace) drops.push(`-- ${replaceable.title} of ${key}, made again.\n${replaceable.replace(names, before.table, before.column).trim()}`)
+    if (before && samePlace(before, entry) && replaceable.replace) drops.push(`-- ${replaceable.title} of ${key}, made again.\n${replaceable.replace(names, before.table, before.column, key).trim()}`)
     writes.push(`-- ${replaceable.title} of ${key}.\n${replaceable.sql(names, input.input).trim()}`)
     const rebuilt = replaceable.after?.(names, input.input)
     if (rebuilt !== undefined) after.push(`-- ${replaceable.title} of ${key}.\n${rebuilt.trim()}`)
