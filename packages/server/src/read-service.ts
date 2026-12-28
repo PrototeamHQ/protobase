@@ -1,4 +1,5 @@
 import type { LiveAsk } from './live/token/live-preference'
+import type { ResourceModel } from '@protobase/schema'
 import { batchEachQuery, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { presentFiles } from './files/present'
@@ -52,9 +53,10 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
     if (!current) return undefined
     const record = pickFields(current.record, names)
     const [row] = await rowPermissions(trx, access, [record])
-    const full = deleted === 'show' ? { ...access.full, softDelete: undefined } : access.full
+    const shown = (model: ResourceModel) => deleted === 'show' ? { ...model, softDelete: undefined } : model
+    const full = shown(access.full)
     const token = subject && (await deps.liveTokens!.seal(trx, subject, {
-      model: access.model, scope: ownScope(access, full), filter: keyFilter(full, key),
+      model: shown(access.model), scope: ownScope(access, full), filter: keyFilter(full, key),
       fields: sealed ?? names, stored: storedColumns(access.model, sealed), ...(live && live.every && { every: live.every }),
     }))
     return { record, etag: current.etag, permissions: { ...row!, fields: fieldModes(access, row!.update) }, token }
