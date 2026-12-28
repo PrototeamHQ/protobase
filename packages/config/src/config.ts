@@ -86,7 +86,7 @@ type ApiOptionKeys = Omit<AdminOptions, 'basePath' | 'roles' | 'writeHooks' | 'a
    * The MCP endpoint's tools: `sql`, `writes`, or `false` for a host that serves its own (`AdminOptions['mcp']`);
    * `auth.mcp` turns MCP on. The app's own tools are mcp/tools.ts's.
    */
-  mcpEndpoint?: Omit<Exclude<AdminOptions['mcp'], false | undefined>, 'tools'> | false
+  mcpEndpoint?: Omit<Exclude<AdminOptions['mcp'], false | undefined>, 'tools' | symbol> | false
   /** The runtime updates endpoint behind the top bar's update button (`AdminOptions['runtime']`). */
   runtimeUpdates?: AdminOptions['runtime']
   /** Other Protobase APIs whose resources the admin app draws as its own (`AdminOptions['sources']`). */

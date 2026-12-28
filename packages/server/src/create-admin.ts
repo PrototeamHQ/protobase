@@ -46,6 +46,7 @@ import { mcpToolContext } from './mcp/mcp-context'
 import { mcpHandler } from './mcp/mcp-handler'
 import { checkAdditionalPath, reservedMcpPaths } from './better-auth/mcp/reserved-paths'
 import { configuredMcpRoutes, matchMcpRoute } from './mcp/mcp-routes'
+import { mcpToolProviders, requestToolServer } from './mcp/mcp-request-tools'
 import { mcpServer } from './mcp/mcp-server'
 import { mcpTools } from './mcp/mcp-tools'
 import { mcpServerInstructions } from './mcp/mcp-server-instructions'
@@ -697,14 +698,17 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const commented = registry.entries.filter((entry) => entry.model.comments).map((entry) => entry.name)
     const ownOnly = Boolean(section)
     const tools = mcpTools({ db, ownOnly, sessionFacts: plugged.sessionFacts, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
+    const providers = options.mcp && options.mcp[mcpToolProviders]
+    const serveTools = providers ? requestToolServer(providers, db, ownOnly) : mcpServer
+    const needsScope = providers || (options.mcp && options.mcp.tools?.length)
     const instructions = mcpServerInstructions(options.mcp ? options.mcp.instructions : undefined, engine ? [workflowInstructions, ...(engine.customSteps ? [customStepInstructions] : [])].join('\n') : undefined, ownOnly)
     const approvals = mcpApprovals({ secret: async () => currentSecret(await auth.secretKey()), used: createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table')) })
     const { resource } = auth.mcp
     const info = { name: appName, version: '1.0.0', icons: mcpIcons(resource, icons) }
     // Built per request, once the functions' routes below made what they call with
     const server = async (session: Session, request: Request | undefined) => {
-      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls, provider, scope: options.mcp && options.mcp.tools?.length ? await scope() : undefined })
-      return mcpServer({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
+      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls, provider, scope: needsScope ? await scope() : undefined })
+      return serveTools({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
     }
     const mcp = auth.mcp
     configuredMcpRoutes(app, mcp, (address) => {

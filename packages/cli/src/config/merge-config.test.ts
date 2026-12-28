@@ -3,6 +3,7 @@ import type { ProtobaseConfig } from '@protobase/config'
 import { Page, page } from '@protobase/layout'
 import { f, resource, userMenu, view } from '@protobase/schema'
 import { configExports, defineFunction, defineTool } from '@protobase/server'
+import { mcpToolProviders } from '@protobase/server/internal'
 import { mergeConfig, type ConfigSource } from './merge-config'
 import type { ProjectFiles } from './project-files'
 import type { ConventionFile } from './convention-modules'
@@ -98,6 +99,18 @@ describe('mergeConfig', () => {
     expect((await projectOptions(mergeConfig(app({ 'mcp/tools.ts': [invoice] }, {})))).mcp).toBeUndefined()
     expect((await projectOptions(mergeConfig(app({ 'mcp/tools.ts': [invoice] }, { auth: { mcp: true }, mcpEndpoint: false })))).mcp).toBe(false)
     await expect(projectOptions(mergeConfig(extension, app({ 'mcp/tools.ts': [tool('usage')] })))).rejects.toThrow('The MCP tool "usage" is defined twice, by cloud and by app; rename one of them')
+  })
+
+  it('loads the MCP providers in folder order without running them at startup, even with no fixed tools', async () => {
+    const first = () => { throw new Error('must wait for a caller') }
+    const second = async () => []
+    const withProvider = (label: string, toolsFor: unknown) => source(label, { auth: { mcp: true } }, {
+      ...folder({}),
+      module: (file) => file === 'mcp/tools.ts' ? async () => ({ default: [], toolsFor }) : undefined,
+    })
+    const options = await projectOptions(mergeConfig(withProvider('extension', first), withProvider('app', second)))
+    expect(options.mcp).toEqual({ tools: [], [mcpToolProviders]: [first, second] })
+    await expect(projectOptions(mergeConfig(withProvider('app', false)))).rejects.toThrow("app's mcp/tools.ts must export toolsFor as a function")
   })
 
   it("finds the audit queue, the error hook, custom file providers, webhook owner and workflow saver roles and notification stores in the folders, the app's own last", async () => {

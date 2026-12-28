@@ -31,7 +31,6 @@ export type McpServerInput<Context extends BaseToolContext = ToolContext> = {
   approvals: McpApprovals
 }
 
-// Far more than the tools any app offers, so only schemas no server uses any more are dropped.
 const inputSchemaOf = inputSchemaMemo(1000)
 
 const failed: CallToolResult = { content: [{ type: 'text', text: 'The server failed to answer.' }], isError: true }
@@ -54,13 +53,20 @@ const stopped = (tool: string): CallToolResult => ({
  * counts only for the call it was asked for, once, while it lasts; for a user holding one of `rolesWithoutApproval` it
  * is approved at once. A tool can also return a form. Each answer comes with the tool's state on the next call.
  */
-export const mcpServer = <Context extends BaseToolContext = ToolContext>({ info, instructions = mcpInstructions, tools, context, report, rolesWithoutApproval = [], approvals }: McpServerInput<Context>) => {
-  const server = new McpServer(info, { instructions })
+export const mcpServer = <Context extends BaseToolContext = ToolContext>(input: McpServerInput<Context>) => buildMcpServer(input)
+
+type ExtraTools<Context extends BaseToolContext> = { tools: McpTool<Context>[]; schemaOf: typeof inputSchemaOf }
+
+export const buildMcpServer = <Context extends BaseToolContext>({ info, instructions = mcpInstructions, tools, context, report, rolesWithoutApproval = [], approvals }: McpServerInput<Context>, extra?: ExtraTools<Context>) => {
+  // A provider can return an empty list. Keep tools/list available even when no tool registers a handler.
+  const server = new McpServer(info, { instructions, ...(extra && { capabilities: { tools: {} } }) })
   const unasked = writesUnasked(rolesWithoutApproval, context.session.user.roles)
-  for (const tool of checkedTools(tools)) {
+  const combined = extra ? [...tools, ...extra.tools] : tools
+  checkedTools(combined).forEach((tool, index) => {
+    const schemaOf = extra && index >= tools.length ? extra.schemaOf : inputSchemaOf
     const config = {
       description: tool.description,
-      inputSchema: inputSchemaOf(tool.parameters),
+      inputSchema: schemaOf(tool.parameters),
       ...(tool.title !== undefined && { title: tool.title }),
       ...(tool.annotations && { annotations: tool.annotations }),
       ...(tool._meta && { _meta: tool._meta }),
@@ -100,6 +106,6 @@ export const mcpServer = <Context extends BaseToolContext = ToolContext>({ info,
         return isStatementTimeout(error) ? stopped(tool.name) : failed
       }
     })
-  }
+  })
   return server
 }

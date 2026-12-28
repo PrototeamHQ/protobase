@@ -7,6 +7,7 @@ import type { McpTool } from './assistant/tools'
 import type { ErrorReportingOptions } from './error-reporting/error-reporting-settings'
 import type { LocaleOption } from './locale/locale-option'
 import type { MapOptions } from './maps/map-settings'
+import type { McpToolsFor, mcpToolProviders } from './mcp/mcp-request-tools'
 import type { McpWrites } from './mcp/mcp-writes'
 import type { RuntimeOptions } from './runtime/runtime-settings'
 import type { SourceOption } from './sources/source-settings'
@@ -100,7 +101,7 @@ export type AdminOptions = {
    * `false`: the host serves its own MCP endpoint at `auth.mcp.path`, in front of this app. This app then answers 404
    * there and needs no `forScope`, while the OAuth provider's discovery stays.
    */
-  mcp?: { sql?: boolean; writes?: McpWrites; tools?: McpTool[]; instructions?: string } | false
+  mcp?: { sql?: boolean; writes?: McpWrites; tools?: McpTool[]; [mcpToolProviders]?: McpToolsFor[]; instructions?: string } | false
   /**
    * The websites whose browser code may call the API (`/api/*` but `/api/auth/*`) besides the app's own origins (see
    * `auth.origins`): a list of origins, or `*` for any. Defaults to the one the platform passes in

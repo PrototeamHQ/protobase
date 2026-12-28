@@ -2,7 +2,7 @@ import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import { AppError } from '@protobase/server'
 import { defineRoles, type RoleEntry } from '@protobase/schema'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, McpTool, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
-import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription } from '@protobase/server/internal'
+import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, mcpToolProviders, type McpToolsFor } from '@protobase/server/internal'
 import { composeResourceExtensions } from '../modules/resource-extensions'
 import { checkUnique, type MergedConfig } from './merge-config'
 import { configuredResourceModules } from './project-built-ins'
@@ -122,21 +122,30 @@ export const projectRoles = async (config: MergedConfig): Promise<AdminOptions['
 }
 
 /** The default export of every config folder's `file`, a list of tools, the extensions' first, each name once. */
-const projectTools = async <Tool extends McpTool>(config: MergedConfig, file: ConventionFile, kind: string): Promise<Tool[]> => {
-  const found = config.sources.flatMap(({ files, label }) => {
+const projectTools = async <Tool extends McpTool>(config: MergedConfig, file: ConventionFile, kind: string) => {
+  const modules = await Promise.all(config.sources.flatMap(({ files, label }) => {
     const load = files.module(file)
-    return load ? [load().then((module) => (module.default as Tool[]).map((tool) => ({ tool, label })))] : []
-  })
-  const tools = (await Promise.all(found)).flat()
+    return load ? [load().then((module) => ({ module, label }))] : []
+  }))
+  const tools = modules.flatMap(({ module, label }) => (module.default as Tool[]).map((tool) => ({ tool, label })))
   checkUnique(kind, tools.map(({ tool, label }) => ({ name: tool.name, value: tool, label })))
-  return tools.map(({ tool }) => tool)
+  return { tools: tools.map(({ tool }) => tool), modules }
 }
 
 /** The dock assistant's own tools, of every config folder's assistant/tools.ts; none while the assistant is off. */
-export const projectAssistantTools = async (config: MergedConfig) => (config.assistant === false ? [] : projectTools<AssistantTool>(config, 'assistant/tools.ts', 'The assistant tool'))
+export const projectAssistantTools = async (config: MergedConfig) => (config.assistant === false ? [] : (await projectTools<AssistantTool>(config, 'assistant/tools.ts', 'The assistant tool')).tools)
 
 /** The MCP endpoint's own tools, of every config folder's mcp/tools.ts; none without `auth.mcp` or with `mcpEndpoint: false`. */
-export const projectMcpTools = async (config: MergedConfig) => (!config.auth || !config.auth.mcp || config.mcpEndpoint === false ? [] : projectTools<McpTool>(config, 'mcp/tools.ts', 'The MCP tool'))
+const projectMcpTools = async (config: MergedConfig) => {
+  if (!config.auth || !config.auth.mcp || config.mcpEndpoint === false) return
+  const { tools, modules } = await projectTools<McpTool>(config, 'mcp/tools.ts', 'The MCP tool')
+  const providers = modules.flatMap(({ module, label }) => {
+    if (module.toolsFor === undefined) return []
+    if (typeof module.toolsFor !== 'function') throw new AppError(`${label}'s mcp/tools.ts must export toolsFor as a function`)
+    return [module.toolsFor as McpToolsFor]
+  })
+  if (tools.length || providers.length) return { tools, ...(providers.length > 0 && { [mcpToolProviders]: providers }) }
+}
 
 /**
  * The API's options, from the config's top-level keys, with what the conventions find: the roles, write hooks,
@@ -159,7 +168,7 @@ export const projectOptions = async (config: MergedConfig): Promise<AdminOptions
     ...(roles && { roles }),
     ...(writeHooks.length > 0 && { writeHooks }),
     ...(tools.length > 0 && { assistant: { ...(options.assistant || {}), tools } }),
-    ...(mcpTools.length > 0 && { mcp: { ...(options.mcp || {}), tools: mcpTools } }),
+    ...(mcpTools && { mcp: { ...(options.mcp || {}), ...mcpTools } }),
     ...(audit && { audit }),
     ...(onUnhandledError && { onUnhandledError }),
   }
