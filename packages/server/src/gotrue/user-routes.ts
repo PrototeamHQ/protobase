@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import * as z from 'zod'
+import { endDeviceAuthorizations } from '../better-auth/authorize-device/device-records'
 import { revokeMcpGrants } from '../better-auth/mcp/revoke-grants'
 import { checkNewAccountPassword } from '../better-auth/new-account-password'
 import { rejectLeakedPassword } from '../better-auth/leaked-passwords'
@@ -47,6 +48,7 @@ export const userRoutes = ({ auth, context }: GoTrueDeps) => {
     const others = { field: 'id', value: claims.session_id, operator: 'ne' } as const
     const where = scope === 'local' ? [{ field: 'id', value: claims.session_id }] : [{ field: 'userId', value: claims.sub }, ...(scope === 'others' ? [others] : [])]
     await adapter.deleteMany({ model: 'session', where })
+    if (scope !== 'local') await endDeviceAuthorizations(store, claims.sub, auth.platformSignIn.filter(({ devices }) => devices).map(({ provider }) => provider))
     if (scope !== 'local' && auth.mcp) await revokeMcpGrants(adapter, claims.sub, undefined, auth.openIdProvider ? store : undefined)
   }
 

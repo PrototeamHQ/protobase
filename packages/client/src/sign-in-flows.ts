@@ -1,7 +1,7 @@
-import { startAuthentication, WebAuthnError, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
-import { AuthError, authError } from './auth-error'
+import { authError } from './auth-error'
 import type { AuthUser, SignInResult, TwoFactorMethod } from './auth-types'
 import type { BetterAuthClient } from './better-auth-client'
+import { askPasskey, type PasskeyRequest } from './passkey-prompt'
 
 type SignInAnswer = { user?: unknown; twoFactorRedirect?: boolean; twoFactorMethods?: TwoFactorMethod[] } | null
 
@@ -72,13 +72,9 @@ export const signInFlows = (client: BetterAuthClient, signedIn: () => Promise<un
      * the app's passkey domain when left out. A browser asks for the passkeys of one domain at a time.
      */
     signInWithPasskey: async (domain?: string): Promise<AuthUser> => {
-      const options = await client.$fetch<PublicKeyCredentialRequestOptionsJSON>('/passkey/generate-authenticate-options', { method: 'GET', ...(domain && { query: { rpId: domain } }) })
+      const options = await client.$fetch<PasskeyRequest>('/passkey/generate-authenticate-options', { method: 'GET', ...(domain && { query: { rpId: domain } }) })
       if (options.error || !options.data) throw authError(options.error, 'Sign-in failed')
-      const answer = await startAuthentication({ optionsJSON: options.data }).catch((error: unknown) => {
-        // Closed, timed out, or no passkey chosen: the browser does not tell these apart.
-        throw new AuthError('Auth cancelled', 400, error instanceof WebAuthnError ? error.code : 'AUTH_CANCELLED')
-      })
-      const { clientExtensionResults: _, ...response } = answer
+      const response = await askPasskey(options.data)
       const verified = await client.$fetch<{ user: unknown }>('/passkey/verify-authentication', { method: 'POST', body: { response } })
       if (verified.error || !verified.data) throw authError(verified.error, 'Sign-in failed')
       await signedIn()

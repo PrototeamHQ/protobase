@@ -11,7 +11,6 @@ import { deviceProvider } from '../src/better-auth/openid-provider/device-access
 import { sessionSid } from '../src/better-auth/openid-provider/session-ids'
 import { signProviderToken } from '../src/better-auth/openid-provider/provider-tokens'
 import { clockToleranceSeconds } from '../src/better-auth/sign-in-token'
-import { DeviceSignInError } from '../src/better-auth/openid-provider/sign-in-device'
 import { addMember, createOrganization, removeMember, setMemberRoles } from '../src/better-auth/organizations/host'
 import type { AuthContext } from '../src/better-auth/organizations/store'
 import { createUser, setUserBanned, setUserRole } from '../src/better-auth/users'
@@ -23,6 +22,7 @@ import { startJobs } from '../src/jobs/runtime'
 import type { McpWrites } from '../src/mcp/mcp-writes'
 import { bodyOf, startFakeRelay } from './support/fake-relay'
 import { cookieOf, password, resultOf, secret, serveMcp, type Tokens } from './support/mcp-app'
+import { softwarePasskey } from './support/software-passkey'
 import { authenticatorCode } from './support/vault-app'
 
 const issuer = 'https://identity.example.com'
@@ -152,18 +152,55 @@ const pair = async ({ writes = false, tools = [], ...options }: Partial<CreateAu
     const response = await login(proof)
     expect(response.status).toBe(200)
     const cookie = cookieOf(response)
-    expect((await atApp('/role/switch', { role: 'editor', initial: true }, cookie)).status).toBe(200)
+    expect((await atApp('/role/switch', { role: 'editor' }, cookie)).status).toBe(200)
     return cookie
   }
-  const signOut = async (cookie = owner) => {
+  // The app's own page for a link: what it calls, with the cookies of the browser it is opened in, or none.
+  const page = (url: string, cookie?: string) => {
+    expect(url).toMatch(new RegExp(`^${audience}/-/authorize#[\\w-]{43}$`))
+    let secret = new URL(url).hash.slice(1)
+    const call = async (step: string, body: object = {}) => {
+      const response = await atApp(`/authorize-device/${step}`, { secret, ...body }, cookie)
+      expect(response.headers.getSetCookie()).toEqual([])
+      const answer = await response.json() as Record<string, any>
+      if (response.status === 200 && answer.secret) secret = answer.secret
+      return response.status === 200 ? answer : { status: response.status, code: answer.code }
+    }
+    return {
+      open: () => call('open'),
+      sendCode: () => call('send-code'),
+      code: (code: string, method = 'totp') => call('verify-code', { method, code }),
+      passkeyOptions: () => call('passkey-options'),
+      passkey: async (key: ReturnType<typeof softwarePasskey>) => {
+        const { challenge, rpId } = await call('passkey-options')
+        return call('verify-passkey', { response: key.answer({ challenge, rpId, origin: audience }) })
+      },
+      role: (role: string) => call('choose-role', { role }),
+    }
+  }
+  const link = async (of: Partial<typeof connection> = {}) => {
+    const answer = await devices.signInDevice({ ...connection, ...of })
+    if (answer.status !== 'authorize') throw new Error('Expected a link to the app')
+    return answer.url
+  }
+  const useAuthenticator = async (cookie = owner) => {
+    const { totpURI } = await (await atApp('/two-factor/enable', { password, method: 'totp' }, cookie)).json() as { totpURI: string }
+    return { totpURI, cookie: cookieOf(await atApp('/two-factor/verify-totp', { code: authenticatorCode(totpURI) }, cookie)) }
+  }
+  const addPasskey = async (userId = person.id) => {
+    const key = softwarePasskey()
+    await (await receiver.$context).adapter.create({ model: 'passkey', data: { userId, credentialID: key.id, publicKey: key.publicKey, counter: 0, deviceType: 'singleDevice', backedUp: false, transports: 'internal', createdAt: new Date(), rpID: 'app.example.com' } })
+    return key
+  }
+  const signOut = async (cookie = owner, sessions: unknown[] = [expect.any(String)]) => {
     const { links } = await (await atApp('/account/device-links', undefined, cookie)).json() as { links: { id: string; sessions: string[] }[] }
-    expect(links).toEqual([expect.objectContaining({ device: connection.deviceName, provider, sessions: [expect.any(String)] })])
+    expect(links).toEqual([expect.objectContaining({ device: connection.deviceName, provider, sessions })])
     expect((await atApp('/account/device-links/sign-out', { id: links[0]!.id }, cookie)).status).toBe(200)
   }
   const checked = async () => deviceStanding(await receiver.$context as unknown as AuthContext, receiver, provider, decodeJwt(token))
   const deadline = async () => (await sql<{ expires: Date }>`select expires_at as expires from session s join device_session d on d.session_id = s.id`.execute(local.db)).rows[0]?.expires
   const age = () => local.exec("update session set expires_at = expires_at - interval '25 hours', updated_at = updated_at - interval '25 hours' where id in (select session_id from device_session)")
-  return { auth, server, settings, browser, devices, grant, userId, sessionId, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, loginAsEditor, connect, signOut, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
+  return { auth, server, settings, browser, devices, grant, userId, sessionId, connection, receiver, local, parent, atId, atApp, owner, ownerAtId, person, token, issue, login, loginAsEditor, connect, page, link, useAuthenticator, addPasskey, signOut, check, checked, deadline, age, authenticate, rpc, root, anotherInstance, create, titles }
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a signed-in device', () => {
@@ -183,46 +220,52 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect(result.content).toEqual([{ type: 'text', text: '["editor"]' }])
   })
 
-  it('offers the browser preference but keeps the choice on the device alone', async () => {
-    const { devices, grant, connection, receiver, atApp, owner, connect, check, rpc, local, person } = await pair()
+  it("asks the person's own browser for the role, and keeps the choice on the device alone", async () => {
+    const { receiver, atApp, owner, connect, page, link, check, rpc, local, person, root } = await pair()
     await setUserRole(receiver, { email, role: 'editor,reader' })
     const switchBrowser = async (role: string) => expect((await atApp('/role/switch', { role }, owner)).status).toBe(200)
     await switchBrowser('reader')
-    const pending = await connect()
-    if (pending.status !== 'choose-role') throw new Error('Expected a choice of roles')
+    const url = await link()
+    const shown = { device: 'Test device', seconds: 30 * 24 * 60 * 60 }
+    expect(await page(url).open()).toEqual({ ...shown, step: 'sign-in', other: false })
+    const stranger = page(url, cookieOf(await atApp('/sign-in/email', { email: root, password })))
+    expect(await stranger.open()).toEqual({ ...shown, step: 'sign-in', other: true })
+    for (const refused of [page(url), stranger]) expect(await refused.role('editor')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
+    // A role is all it asks, so the link gets nobody a code by email.
+    expect(await page(url).sendCode()).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
+    const mine = page(url, owner)
     const roles = [{ name: 'editor', label: 'Editor' }, { name: 'reader', label: 'Reader' }]
-    expect(pending).toEqual({ status: 'choose-role', roles, active: 'reader', challenge: expect.any(String) })
-    expect(pending.challenge).not.toContain('session_token')
-    const denied = await rpc('tools/list')
-    expect(denied.status).toBe(403)
-    expect(await denied.json()).toMatchObject({ error: 'insufficient_scope', error_uri: 'urn:protobase:problem:device-role-required' })
-    await expect(devices.chooseDeviceRole({ ...connection, consentId: (await grant()).consentId }, pending.challenge, 'editor')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
-    await expect(devices.sendDeviceCode(connection, pending.challenge)).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
-    const choose = (role: string) => devices.chooseDeviceRole(connection, pending.challenge, role)
-    await expect(choose('admin')).rejects.toMatchObject({ code: 'ROLE_NOT_HELD' })
-    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
-    expect(await choose('editor')).toEqual({ status: 'signed-in' })
-    await expect(choose('reader')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    expect(await mine.open()).toEqual({ ...shown, step: 'role', roles, active: 'reader' })
+    expect(await mine.role('admin')).toEqual({ status: 403, code: 'ROLE_NOT_HELD' })
+    expect((await rpc('tools/list')).status).toBe(401)
+    expect(await mine.role('editor')).toEqual({ authorized: true })
+    expect(await mine.role('reader')).toEqual({ status: 410, code: 'AUTHORIZE_LINK_ENDED' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toEqual({ status: 'signed-in' })
     expect((await sql`select last_role from "user" where id = ${person.id}`.execute(local.db)).rows).toEqual([{ last_role: 'reader' }])
     expect(await (await atApp('/role/current', undefined, owner)).json()).toEqual({ active: 'reader', roles })
-    expect((await check()).user.roles).toEqual(['editor'])
     await switchBrowser('editor')
     await switchBrowser('reader')
     expect((await check()).user.roles).toEqual(['editor'])
+    // Losing the role ends it: getting it back needs a new link.
     await setUserRole(receiver, { email, role: 'reader' })
     await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
   })
 
-  it('checks the role again at the app and leaves an abandoned choice unable to act', async () => {
-    const { devices, connection, receiver, connect, check } = await pair()
+  it('checks the role again at the app, and ends a link after ten minutes', async () => {
+    const { receiver, owner, page, link, check } = await pair()
     await setUserRole(receiver, { email, role: 'editor,reader' })
-    const pending = await connect()
-    if (pending.status !== 'choose-role') throw new Error('Expected a choice of roles')
+    const mine = page(await link(), owner)
     await setUserRole(receiver, { email, role: 'reader' })
-    await expect(devices.chooseDeviceRole(connection, pending.challenge, 'editor')).rejects.toMatchObject({ code: 'ROLE_NOT_HELD' })
-    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
+    expect(await mine.role('editor')).toMatchObject({ status: 403 })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    await setUserRole(receiver, { email, role: 'editor,reader' })
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 600_000 })
-    await expect(devices.chooseDeviceRole(connection, pending.challenge, 'reader')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    expect(await mine.role('editor')).toEqual({ status: 410, code: 'AUTHORIZE_LINK_ENDED' })
   })
 
   it('keeps ordinary phone sign-in and role switching independent of the MCP requirement', async () => {
@@ -230,30 +273,32 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await setUserRole(receiver, { email, role: 'editor,reader' })
     const phone = cookieOf(await login())
     const tokenRole = async () => decodeJwt((await (await atApp('/token', undefined, phone)).json() as { token: string }).token).role
-    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
+    await expect(check()).rejects.toMatchObject({ status: 401 })
     expect(await tokenRole()).toBe('editor')
     expect((await atApp('/role/switch', { role: 'reader' }, phone)).status).toBe(200)
     expect(await tokenRole()).toBe('reader')
   })
 
-  it('uses the existing second step and asks for approval for a custom tool with record writes off', async () => {
-    const { devices, connection, owner, atApp, login, connect, check, rpc, signOut, person, receiver } = await pair()
+  it('takes the second step on the page, then the role, and asks for approval for a custom tool with record writes off', async () => {
+    const { receiver, atApp, login, connect, page, link, useAuthenticator, check, rpc, signOut, person, root } = await pair()
     await setUserRole(receiver, { email, role: 'editor,reader' })
-    const { totpURI } = await (await atApp('/two-factor/enable', { password, method: 'totp' }, owner)).json() as { totpURI: string }
-    const signedIn = cookieOf(await atApp('/two-factor/verify-totp', { code: authenticatorCode(totpURI) }, owner))
-    const pending = await connect()
-    if (pending.status !== 'second-step') throw new Error('Expected the app to require a second step')
-    expect(pending.methods).toEqual(['totp'])
-    expect(JSON.parse(JSON.stringify(pending))).toEqual(pending)
-    expect(pending.challenge).not.toContain('two_factor')
-    await expect(devices.sendDeviceCode(connection, pending.challenge)).rejects.toMatchObject({ code: 'UNSUPPORTED_METHOD' })
-    await expect(devices.verifyDeviceCode({ ...connection, audience: other }, pending.challenge, 'totp', '123456')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    const { totpURI, cookie: signedIn } = await useAuthenticator()
+    const other = await useAuthenticator(cookieOf(await atApp('/sign-in/email', { email: root, password })))
+    const url = await link()
+    const [first, second] = [page(url), page(await link(), other.cookie)]
+    expect(await first.open()).toEqual({ device: 'Test device', seconds: 30 * 24 * 60 * 60, step: 'prove', codes: ['totp'], passkey: true })
     expect((await rpc('tools/list')).status).toBe(401)
-    await expect(devices.chooseDeviceRole(connection, pending.challenge, 'editor')).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
-    const choice = await devices.verifyDeviceCode(connection, pending.challenge, 'totp', authenticatorCode(totpURI))
-    if (choice.status !== 'choose-role') throw new Error('Expected a choice after the second step')
-    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'device-role-required' })
-    expect(await devices.chooseDeviceRole(connection, choice.challenge, 'editor')).toEqual({ status: 'signed-in' })
+    // Their own session is not their second step, nor is anyone else's code.
+    expect(await page(url, signedIn).role('editor')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
+    expect(await second.code(authenticatorCode(other.totpURI))).toEqual({ status: 401, code: 'INVALID_CODE' })
+    const choice = await first.code(authenticatorCode(totpURI))
+    expect(choice).toEqual({ secret: expect.any(String), roles: [{ name: 'editor', label: 'Editor' }, { name: 'reader', label: 'Reader' }], active: 'editor' })
+    // The link is used up, and so is the other one of the device.
+    for (const used of [page(url), second]) expect(await used.open()).toEqual({ status: 410, code: 'AUTHORIZE_LINK_ENDED' })
+    expect(await first.open()).toMatchObject({ step: 'role' })
+    expect(await first.role('editor')).toEqual({ authorized: true })
+    expect((await (await atApp('/get-session', undefined, other.cookie)).json() as { user: { email: string } }).user.email).toBe(root)
+    expect(await connect()).toEqual({ status: 'signed-in' })
     expect((await check()).user).toEqual({ id: person.id, email, roles: ['editor'] })
     const tools = await rpc('tools/list')
     expect(tools.status).toBe(200)
@@ -318,34 +363,89 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect(await titles()).toEqual([{ title: 'Unasked' }])
   })
 
-  it('requires setup and then a new sign-in with the emailed code on this device', async () => {
+  it('leads through setup, then takes the emailed code, sent only when asked and a few times', async () => {
     const relay = await startFakeRelay()
     onTestFinished(() => relay.close())
     vi.stubEnv('PROTOBASE_SMTP_URL', relay.smtpUrl)
     vi.stubEnv('PROTOBASE_MAIL_FROM', 'noreply@app.example.com')
-    const { settings, browser, devices, connection, parent, owner, atApp, connect, check } = await pair({ mailer: undefined, signInPolicy: { twoFactor: 'required' } })
-    expect(await connect()).toEqual({ status: 'setup', url: audience + '/-/sign-in' })
-    await expect(check()).rejects.toMatchObject({ status: 403, slug: 'sign-in-setup-required' })
+    const { owner, atApp, connect, page, link, check } = await pair({ mailer: undefined, signInPolicy: { twoFactor: 'required' } })
+    const url = await link()
+    expect(await page(url).open()).toMatchObject({ step: 'sign-in', other: false })
+    expect(await page(url, owner).open()).toMatchObject({ step: 'set-up' })
+    expect(await page(url, owner).role('editor')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
     expect((await atApp('/two-factor/enable', { password, method: 'otp' }, owner)).status).toBe(200)
     await expect(check()).rejects.toMatchObject({ status: 401 })
-    const pending = await connect()
-    if (pending.status !== 'second-step') throw new Error('Expected the app to require a second step')
-    expect(pending.methods).toEqual(['otp'])
-    const { challenge } = JSON.parse(JSON.stringify(pending)) as typeof pending
-    const anotherServer = await buildAuth({ ...settings, database: { type: 'postgres', dialect: parent.dialect } })
-    const another = deviceProvider(anotherServer)!(browser, 'function')
-    await another.sendDeviceCode(connection, challenge)
+    // The same link goes on once they set it up.
+    const mine = page(url)
+    expect(await mine.open()).toMatchObject({ step: 'prove', codes: ['otp'] })
+    expect(await mine.sendCode()).toEqual({ sent: true })
     const message = await relay.next()
     expect(message.to).toEqual([email])
     const code = /^\d{6}$/m.exec(bodyOf(message.raw))![0]
     const wrong = (code[0] === '0' ? '1' : '0') + code.slice(1)
-    const refusal = await another.verifyDeviceCode(connection, challenge, 'otp', wrong).catch((error: unknown) => error)
-    expect(refusal).toBeInstanceOf(DeviceSignInError)
-    expect(refusal).toMatchObject({ code: 'INVALID_CODE' })
+    expect(await mine.code(wrong, 'otp')).toEqual({ status: 401, code: 'INVALID_CODE' })
     await expect(check()).rejects.toMatchObject({ status: 401 })
-    expect(await devices.verifyDeviceCode(connection, challenge, 'otp', code)).toEqual({ status: 'signed-in' })
-    await expect(devices.verifyDeviceCode(connection, challenge, 'otp', code)).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' })
+    expect(await mine.code(code, 'otp')).toEqual({ authorized: true })
+    expect(await mine.code(code, 'otp')).toEqual({ status: 410, code: 'AUTHORIZE_LINK_ENDED' })
+    expect(await connect()).toEqual({ status: 'signed-in' })
     expect((await check()).user.roles).toEqual(['editor'])
+  })
+
+  it('counts tries per device over all its links', async () => {
+    const { page, link, useAuthenticator, grant } = await pair()
+    const { totpURI } = await useAuthenticator()
+    for (let n = 0; n < 5; n++) expect(await page(await link()).code('000000')).toEqual({ status: 401, code: 'INVALID_CODE' })
+    expect(await page(await link()).code(authenticatorCode(totpURI))).toEqual({ status: 429, code: 'AUTHORIZE_TRIES_SPENT' })
+    // Another device of the person has tries of its own.
+    expect(await page(await link({ consentId: (await grant()).consentId })).code(authenticatorCode(totpURI))).toEqual({ authorized: true })
+  })
+
+  it('outlives the session for as long as it was given, and then asks again', async () => {
+    const { connect, page, link, useAuthenticator, check, local } = await pair()
+    const { totpURI } = await useAuthenticator()
+    expect(await page(await link()).code(authenticatorCode(totpURI))).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    await local.exec('delete from session where id in (select session_id from device_session)')
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    expect((await check()).user.roles).toEqual(['editor'])
+    await local.exec("update verification set expires_at = now() where identifier like 'protobase-device-%'")
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
+  })
+
+  it('ends with whatever secures the account, and with the device', async () => {
+    const { receiver, atApp, connect, page, link, useAuthenticator, check, signOut } = await pair()
+    let { totpURI, cookie } = await useAuthenticator()
+    const authorize = async () => {
+      expect(await page(await link()).code(authenticatorCode(totpURI))).toEqual({ authorized: true })
+      expect(await connect()).toEqual({ status: 'signed-in' })
+      await check()
+    }
+    const ended = async () => {
+      await expect(check()).rejects.toMatchObject({ status: 401 })
+      expect(await connect()).toMatchObject({ status: 'authorize' })
+    }
+    await authorize()
+    const off = await atApp('/two-factor/disable', { password }, cookie)
+    expect(off.status).toBe(200)
+    ;({ totpURI, cookie } = await useAuthenticator(cookieOf(off)))
+    await ended()
+
+    await authorize()
+    expect((await atApp('/revoke-other-sessions', {}, cookie)).status).toBe(200)
+    await ended()
+
+    await authorize()
+    await setUserBanned(receiver, { email, banned: true })
+    await setUserBanned(receiver, { email, banned: false })
+    await ended()
+
+    const pending = page(await link())
+    const first = cookieOf(await atApp('/sign-in/email', { email, password }))
+    await signOut(cookieOf(await atApp('/two-factor/verify-totp', { code: authenticatorCode(totpURI) }, first)), [])
+    expect(await pending.open()).toEqual({ status: 410, code: 'AUTHORIZE_LINK_ENDED' })
+    await expect(connect()).rejects.toMatchObject({ code: 'DEVICE_SIGNED_OUT' })
   })
 
   it('allows ordinary device sign-in without granting MCP by default', async () => {
@@ -354,16 +454,38 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await expect(check()).rejects.toMatchObject({ status: 401 })
   })
 
-  it('honors a passkey requirement and only issues for the authorized session and origin', async () => {
-    const { auth, server, grant, connect, check, issue } = await pair({ signInPolicy: { passkey: 'required' } })
+  it('only issues for the authorized session and origin', async () => {
+    const { auth, server, grant, issue } = await pair()
     await expect(issue('access', { audience: 'https://unknown.example.com' })).rejects.toThrow('allowed app origin')
     // The function names a consent now. A real consent owned by somebody else must be refused.
     const stranger = 'other@example.com'
     await createUser(auth, { email: stranger, password, role: 'sales' })
     const foreign = await grant(await server.signIn(stranger))
     await expect(issue('sign-in', { consentId: foreign.consentId })).rejects.toMatchObject({ status: 403, slug: 'device-connection-required' })
-    await expect(connect()).rejects.toMatchObject({ code: 'SIGN_IN_METHOD_FORBIDDEN' })
+  })
+
+  it("takes only the person's own passkey where the app requires one, and stops with that passkey", async () => {
+    const { receiver, owner, connect, page, link, addPasskey, check, root, login } = await pair({ signInPolicy: { passkey: 'required' } })
+    // A sign-in that asks for no link is refused as before.
+    expect((await login()).status).toBe(403)
+    const url = await link()
+    expect(await page(url, owner).open()).toMatchObject({ step: 'set-up' })
+    const key = await addPasskey()
+    const { id: rootId } = (await (await receiver.$context).adapter.findOne<{ id: string }>({ model: 'user', where: [{ field: 'email', value: root }] }))!
+    const strangers = await addPasskey(rootId)
+    const mine = page(url)
+    expect(await mine.open()).toMatchObject({ step: 'prove', codes: [], passkey: true })
+    expect(await mine.code('123456')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
+    // Whoever has the link learns no credential of the account.
+    expect(Object.keys(await mine.passkeyOptions()).sort()).toEqual(['challenge', 'rpId', 'timeout', 'userVerification'])
+    expect(await mine.passkey(strangers)).toEqual({ status: 403, code: 'AUTHORIZE_OTHER_PERSON' })
+    expect(await mine.passkey(key)).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    expect((await check()).user.roles).toEqual(['editor'])
+    await addPasskey()
+    await (await receiver.$context).adapter.delete({ model: 'passkey', where: [{ field: 'credentialID', value: key.id }] })
     await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
   })
 
   it('separates ID and access tokens, origins, connections, permissions and local standing', async () => {

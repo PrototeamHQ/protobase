@@ -17,7 +17,15 @@ export type TwoFactorFormProps = {
   onVerify: (input: { method: TwoFactorStep; code: string; trustDevice: boolean }) => void
   /** Emails a code; asked for when the person chooses an emailed code. */
   onSendCode: () => void
-  onBack: () => void
+  /** Goes back to signing in; without it there is no such button, nor the offer to trust this browser. */
+  onBack?: () => void
+  /** Uses a passkey instead; without it there is no such button. */
+  onPasskey?: () => void
+  /** The page's title and the line under it, the button that sends the code and the line above asking for an emailed one; default those of a sign-in. */
+  title?: string
+  description?: string
+  submitLabel?: string
+  emailIntro?: string
   busy?: boolean
   error?: string
   /** A code was emailed, so the emailed-code step asks for it. */
@@ -29,7 +37,7 @@ export type TwoFactorFormProps = {
 const instructions = { totp: 'totpInstruction', otp: 'otpInstruction', backup: 'backupInstruction' } as const satisfies Record<TwoFactorStep, string>
 
 /** The second step of a sign-in, for an account with two-factor authentication. */
-export const TwoFactorForm = ({ methods, onVerify, onSendCode, onBack, busy, error, codeSent, initialStep }: TwoFactorFormProps) => {
+export const TwoFactorForm = ({ methods, onVerify, onSendCode, onBack, onPasskey, title = text('twoFactorTitle'), description = text('twoFactorDescription'), submitLabel = text('verify'), emailIntro = text('codeToFinish'), busy, error, codeSent, initialStep }: TwoFactorFormProps) => {
   const [step, setStep] = useState<TwoFactorStep>(initialStep ?? (methods.includes('totp') ? 'totp' : 'otp'))
   const [code, setCode] = useState('')
   const [trustDevice, setTrustDevice] = useState(false)
@@ -42,10 +50,10 @@ export const TwoFactorForm = ({ methods, onVerify, onSendCode, onBack, busy, err
   }
 
   return (
-    <AuthLayout title={text('twoFactorTitle')} description={text('twoFactorDescription')}>
+    <AuthLayout title={title} description={description}>
       {waitingForEmail ? (
         <div className="flex flex-col gap-4">
-          <p className="text-muted-foreground">{text('codeToFinish')}</p>
+          <p className="text-muted-foreground">{emailIntro}</p>
           {error && (
             <p role="alert" className="text-body font-medium text-danger-text">
               {error}
@@ -72,17 +80,19 @@ export const TwoFactorForm = ({ methods, onVerify, onSendCode, onBack, busy, err
               <OtpInput name="code" required autoFocus value={code} invalid={Boolean(error)} onChange={setCode} />
             )}
           </label>
-          <label className="flex items-center gap-2 text-muted-foreground">
-            <Checkbox checked={trustDevice} onChange={setTrustDevice} label={text('trustBrowser')} />
-            {text('trustBrowserFor')}
-          </label>
+          {onBack && (
+            <label className="flex items-center gap-2 text-muted-foreground">
+              <Checkbox checked={trustDevice} onChange={setTrustDevice} label={text('trustBrowser')} />
+              {text('trustBrowserFor')}
+            </label>
+          )}
           {error && (
             <p role="alert" className="text-body font-medium text-danger-text">
               {error}
             </p>
           )}
           <Button variant="primary" type="submit" loading={busy} className="min-h-10">
-            {text('verify')}
+            {submitLabel}
           </Button>
         </form>
       )}
@@ -102,9 +112,16 @@ export const TwoFactorForm = ({ methods, onVerify, onSendCode, onBack, busy, err
             {text('useBackupCode')}
           </button>
         )}
-        <button type="button" onClick={onBack} className="font-medium text-muted-foreground hover:underline">
-          {text('backToSignIn')}
-        </button>
+        {onPasskey && (
+          <button type="button" onClick={onPasskey} className="font-medium text-primary-text hover:underline">
+            {text('usePasskey')}
+          </button>
+        )}
+        {onBack && (
+          <button type="button" onClick={onBack} className="font-medium text-muted-foreground hover:underline">
+            {text('backToSignIn')}
+          </button>
+        )}
       </div>
     </AuthLayout>
   )

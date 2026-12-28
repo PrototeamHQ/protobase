@@ -1,4 +1,5 @@
 import { authBasePath, isLocale } from '@protobase/schema/internal'
+import { authorizeDeviceClient } from './authorize-device'
 import { accountProfile } from './account-profile'
 import { accountSecurity } from './account-security'
 import { accountMailSenders } from './account-mail-senders'
@@ -211,6 +212,8 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
     },
 
     account: { ...accountSecurity(client), ...accountProfile(client), ...accountTokens(client), ...accountMailSenders(client) },
+    /** The page of a link to authorize a device, such as a chatbot. */
+    authorizeDevice: authorizeDeviceClient(client),
     connect: connectClient(client),
     organizations: organizationsClient(client, () => token({ refresh: true })),
     roles: rolesClient(client, () => token({ refresh: true })),

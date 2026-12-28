@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultSignInPolicy, effectiveSignInPolicy, missingRequiredMethods, parseSignInPolicy, signInPolicyProblem, type AccountMethods, type SignInPolicy } from './sign-in-policy'
+import { defaultSignInPolicy, deviceSignInPolicy, effectiveSignInPolicy, missingRequiredMethods, parseSignInPolicy, signInPolicyProblem, type AccountMethods, type SignInPolicy } from './sign-in-policy'
 
 const admin: AccountMethods = { password: true, passkeys: 0, twoFactor: false, authenticatorApp: false, socialSignIn: false }
 const policy = (changes: Partial<SignInPolicy>): SignInPolicy => ({ ...defaultSignInPolicy, ...changes })
@@ -50,6 +50,11 @@ describe('effectiveSignInPolicy', () => {
     expect(effectiveSignInPolicy(policy({ staffAccess: 'notify' }), { mail: false })).toEqual(policy({ emailCode: 'forbidden', staffAccess: 'forbidden' }))
     expect(effectiveSignInPolicy(policy({ staffAccess: 'notify' }), { mail: true }).staffAccess).toBe('notify')
   })
+})
+
+it('lets a device be authorized with a link where passkeys are required, unless sign-in through the platform is off', () => {
+  expect(deviceSignInPolicy(policy({ passkey: 'required' }), { mail: true })).toEqual(policy({ passkey: 'required' }))
+  expect(deviceSignInPolicy(policy({ platformSignIn: 'forbidden' }), { mail: true }).platformSignIn).toBe('forbidden')
 })
 
 describe('missingRequiredMethods', () => {

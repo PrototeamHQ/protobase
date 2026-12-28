@@ -56,6 +56,9 @@ const ownPaths = ['/revoke-sessions', '/revoke-other-sessions', '/change-passwor
 // An admin securing someone else's account: ending their sessions, banning them, or setting their password.
 const adminPaths = ['/admin/revoke-user-sessions', '/admin/ban-user', '/admin/set-user-password']
 
+/** The requests that can end a person's grants, which `grantOwnerToRevoke` decides on. */
+export const securingPaths = [...ownPaths, ...adminPaths, '/admin/update-user']
+
 const bodyOf = (request: FinishedRequest) => (typeof request.body === 'object' && request.body !== null ? (request.body as Record<string, unknown>) : {})
 
 // An update that bans the user or marks their address unverified, whatever the value's type: only `banned: false` and
@@ -90,7 +93,7 @@ export const mcpGrantRevocation = (combined = false) =>
     hooks: {
       after: [
         {
-          matcher: (context) => context.path !== undefined && [...ownPaths, ...adminPaths, '/admin/update-user'].includes(context.path),
+          matcher: (context) => context.path !== undefined && securingPaths.includes(context.path),
           handler: createAuthMiddleware(async (ctx) => {
             const userId = grantOwnerToRevoke(ctx as FinishedRequest)
             if (userId) await revokeMcpGrants(ctx.context.adapter, userId, undefined, combined ? ctx.context : undefined)

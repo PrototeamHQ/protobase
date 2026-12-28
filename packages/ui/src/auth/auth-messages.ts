@@ -31,6 +31,11 @@ const messages: Record<string, Id> = {
   EMAIL_DOMAIN_NOT_ALLOWED: 'signUpDomainNotAllowed',
   // No device the platform links has that id, as after a sign-out from another tab; the server cannot tell why.
   DEVICE_LINK_NOT_FOUND: 'deviceLinkNotFound',
+  AUTHORIZE_TRIES_SPENT: 'authorizeTriesSpent',
+  AUTHORIZE_EMAILS_SPENT: 'authorizeEmailsSpent',
+  AUTHORIZE_OTHER_PERSON: 'authorizeOtherPerson',
+  AUTHORIZE_NOT_PROVEN: 'authorizeNotProven',
+  ROLE_NOT_HELD: 'roleNotHeld',
 }
 
 const lookup = (ids: Record<string, Id>, code: string | undefined) => {

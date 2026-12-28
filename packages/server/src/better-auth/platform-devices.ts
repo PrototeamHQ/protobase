@@ -3,6 +3,7 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, sessionMiddleware }
 import { decodeJwt } from 'jose'
 import * as z from 'zod'
 import type { AuthContext } from './organizations/store'
+import { endDeviceRecord } from './authorize-device/device-records'
 import { deviceLinkRows, endDeviceSessions } from './platform-device-store'
 import { secondStepNote, secondStepPaths, secondStepSeconds, setTwoFactorIdentifier, twoFactorCookie } from './second-step-notes'
 import { deviceNameClaim } from './session-sign-in'
@@ -145,6 +146,7 @@ export const deviceLinksPlugin = (providers: { provider: string; name: string }[
           })
         }
         await endDeviceSessions(ctx.context, account.id)
+        await endDeviceRecord(ctx.context, account.id)
         await ctx.context.internalAdapter.deleteAccount(account.id)
         return ctx.json({ signedOut: true })
       }),

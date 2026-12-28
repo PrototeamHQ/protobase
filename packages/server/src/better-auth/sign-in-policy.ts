@@ -60,6 +60,12 @@ export const effectiveSignInPolicy = (policy: SignInPolicy, { mail }: { mail: bo
 })
 
 /**
+ * The policy as it applies to a device its person authorizes on the app's own page. A required passkey does not turn
+ * the platform's sign-in off for it, as the page asks for the passkey itself.
+ */
+export const deviceSignInPolicy = (policy: SignInPolicy, app: { mail: boolean }): SignInPolicy => ({ ...effectiveSignInPolicy(policy, app), platformSignIn: policy.platformSignIn })
+
+/**
  * What an account can sign in with and has set up. `authenticatorApp`: its two-factor authentication has an app (and
  * so backup codes), not only emailed codes. `socialSignIn`: it is linked to one of the app's sign-in providers.
  */

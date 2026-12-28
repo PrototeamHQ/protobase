@@ -83,6 +83,13 @@ export const createStaticSession = (token: string, user: AuthUser = { id: 'token
     deviceLinks: async () => [],
     signOutDeviceLink: unsupported('sign out a device'),
   },
+  authorizeDevice: {
+    open: unsupported('authorize a device'),
+    sendCode: unsupported('authorize a device'),
+    verifyCode: unsupported('authorize a device'),
+    verifyPasskey: unsupported('authorize a device'),
+    chooseRole: unsupported('authorize a device'),
+  },
   connect: { client: unsupported('allow an app'), resume: unsupported('allow an app'), answer: unsupported('allow an app') },
   signInPolicy: { read: unsupported('read the sign-in policy'), save: unsupported('save the sign-in policy') },
   staff: { start: unsupported('start a staff sign-in'), current: async () => undefined, stop: unsupported('end a staff session'), log: unsupported('read the staff sign-ins') },

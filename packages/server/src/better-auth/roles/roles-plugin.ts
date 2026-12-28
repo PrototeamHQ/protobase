@@ -5,6 +5,8 @@ import { superuserRole, type RoleDefinitions } from '../organizations/role-defin
 import type { BetterAuthNames } from '../names/better-auth-names'
 import { sessionRoles, type RoleSession, type RoleUser } from './session-role'
 
+export const roleNotHeld = { code: 'ROLE_NOT_HELD', message: 'You do not hold this role.' }
+
 /**
  * Switching the role a session acts with, as switching its organization: the session keeps it, and its tokens carry it
  * alone (see `narrowClaims`), so the API, the views and the menu follow it. The user keeps the last one chosen, for
@@ -25,23 +27,13 @@ export const rolesPlugin = ({ definitions, names }: { definitions: RoleDefinitio
         return ctx.json({ active: active ?? null, roles: held.map((name) => ({ name, label: definitions.labels[name] ?? name })) })
       }),
 
-      /** `initial` sets the role once for this session alone. Ordinary switches also set the next session's start. */
-      switchRole: createAuthEndpoint('/role/switch', { method: 'POST', use: [sessionMiddleware], body: z.object({ role: z.string().min(1), initial: z.boolean().optional() }) }, async (ctx) => {
+      /** `POST /role/switch`: the session acts with the role from now on, and the person's next session starts with it. */
+      switchRole: createAuthEndpoint('/role/switch', { method: 'POST', use: [sessionMiddleware], body: z.object({ role: z.string().min(1) }) }, async (ctx) => {
         const { user, session } = ctx.context.session
         const { held } = await sessionRoles(ctx.context, ctx.context.session as { user: RoleUser; session: RoleSession })
-        if (!held.includes(ctx.body.role)) throw new APIError('FORBIDDEN', { code: 'ROLE_NOT_HELD', message: 'You do not hold this role.' })
-        if (ctx.body.initial) {
-          // A second answer to the same challenge cannot replace the first, even on another app instance.
-          const changed = await ctx.context.adapter.updateMany({
-            model: 'session',
-            where: [{ field: 'id', value: session.id }, { field: 'activeRole', value: null }],
-            update: { activeRole: ctx.body.role },
-          })
-          if (!changed) throw new APIError('CONFLICT', { code: 'ROLE_ALREADY_CHOSEN', message: 'This session already has a role.' })
-        } else {
-          await ctx.context.internalAdapter.updateSession(session.token, { activeRole: ctx.body.role })
-          await ctx.context.internalAdapter.updateUser(user.id, { lastRole: ctx.body.role })
-        }
+        if (!held.includes(ctx.body.role)) throw new APIError('FORBIDDEN', roleNotHeld)
+        await ctx.context.internalAdapter.updateSession(session.token, { activeRole: ctx.body.role })
+        await ctx.context.internalAdapter.updateUser(user.id, { lastRole: ctx.body.role })
         return ctx.json({ role: ctx.body.role })
       }),
     },

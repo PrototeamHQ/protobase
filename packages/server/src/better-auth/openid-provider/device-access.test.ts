@@ -20,10 +20,10 @@ const sessions = () => ({
 })
 
 describe('device calls on the OpenID provider', () => {
-  it('offers only the five calls and reports missing provider configuration on use', async () => {
+  it('offers only the two calls and reports missing provider configuration on use', async () => {
     const auth = { openIdProvider: false, get $context() { throw new Error('Unexpected auth lookup') } } as unknown as AdminAuth
     const methods = deviceProvider(auth)?.(browser, 'function') ?? noProvider
-    expect(Object.keys(methods).sort()).toEqual(['chooseDeviceRole', 'issueDeviceToken', 'sendDeviceCode', 'signInDevice', 'verifyDeviceCode'])
+    expect(Object.keys(methods).sort()).toEqual(['issueDeviceToken', 'signInDevice'])
     await expect(methods.signInDevice({ ...target, provider: 'central' })).rejects.toThrow('auth.openIdProvider')
   })
 
