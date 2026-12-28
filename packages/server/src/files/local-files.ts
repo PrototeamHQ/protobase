@@ -26,7 +26,10 @@ export type LocalFilesOptions = FileLimits & {
   public?: boolean
   /** Where public files are linked from instead of the app's own `/api/files/<provider>`, such as a CDN in front of it. */
   publicUrl?: string
-  /** How long bytes outlive their last reference; default `files.retention`, or 0 for a public provider. */
+  /**
+   * How long bytes outlive their last reference; default `files.retention`, or 0 for a public provider.
+   * @configInteger 0
+   */
   retention?: number | string
 }
 

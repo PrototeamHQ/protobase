@@ -42,7 +42,7 @@ describe('a failed start of protobase-serve', () => {
 
   it('exits 78 with the message alone when the config is not what Protobase takes', async () => {
     const result = await serve('organizations', "{ auth: { organizations: { enabled: 'yes' } } }")
-    expect(result.stderr).toBe('error: auth.organizations takes { enabled: true, default: { id, name, slug }, existingUsersRole }; set enabled: false to turn them off\n')
+    expect(result.stderr).toBe('error: Invalid config settings:\n  protobase.config.ts · auth.organizations.enabled: Expected true or false.\n')
     expect(result.status).toBe(78)
   }, 60_000)
 

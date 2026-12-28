@@ -4,7 +4,12 @@ import type { FileStore } from './store'
 import { isFilePath } from './uri'
 
 /** The most a provider may hold, in bytes and in files; a bucket has no quota of its own. */
-export type FileLimits = { maxBytes?: number | string; maxFiles?: number }
+export type FileLimits = {
+  /** @configInteger 1 */
+  maxBytes?: number | string
+  /** @configInteger 1 */
+  maxFiles?: number
+}
 
 /** How long a count of what a store holds is trusted before it is taken again. */
 export const recountMs = 5 * 60_000

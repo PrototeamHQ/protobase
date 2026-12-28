@@ -1,9 +1,15 @@
 import { createLocalJWKSet, errors, type JSONWebKeySet, type JWTVerifyGetKey } from 'jose'
 
 export type JwksCacheOptions = {
-  /** Reload the whole key set this often, so removed keys stop being accepted. Default 10 minutes. */
+  /**
+   * Reload the whole key set this often, so removed keys stop being accepted. Default 10 minutes.
+   * @configInteger 0
+   */
   refreshMs?: number
-  /** A token with an unknown `kid` reloads the set, but at most this often. Default 30 seconds. */
+  /**
+   * A token with an unknown `kid` reloads the set, but at most this often. Default 30 seconds.
+   * @configInteger 0
+   */
   minReloadMs?: number
 }
 

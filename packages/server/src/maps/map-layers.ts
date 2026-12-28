@@ -8,7 +8,15 @@
  * `bounds`: `[west, south, east, north]` in degrees, where the tiles are: elsewhere the style's map shows through.
  * `maxzoom`: the deepest zoom the tiles go to; the map enlarges them past it. Default 22.
  */
-export type MapLayer = { id: string; label: string; tiles: string; attribution: string; bounds?: [number, number, number, number]; maxzoom?: number }
+export type MapLayer = {
+  id: string
+  label: string
+  tiles: string
+  attribution: string
+  bounds?: [number, number, number, number]
+  /** @configInteger 0 24 */
+  maxzoom?: number
+}
 
 const idPattern = /^[a-z][a-z0-9_]*$/
 

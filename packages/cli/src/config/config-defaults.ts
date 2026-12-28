@@ -1,18 +1,16 @@
 import type { ConfigCommand } from '@protobase/config'
 import type { MergedConfig } from './merge-config'
-import { currentOrganizations } from './organizations-shape'
 
 const listOf = (text: string | undefined) => text?.split(',').map((part) => part.trim()).filter(Boolean)
 
-// The config's `auth`, with `organizations` in the current shape (`currentOrganizations`).
+// Development serves the app's own MCP endpoint.
 const authOf = (auth: MergedConfig['auth'], command: ConfigCommand) => {
   if (!auth) return {}
   if (command === 'dev' && auth.mcp && auth.mcp !== true) {
     const { additionalUrls: _, ...mcp } = auth.mcp
-    auth = { ...auth, mcp }
+    return { ...auth, mcp }
   }
-  if (auth.organizations === undefined) return auth
-  return { ...auth, organizations: currentOrganizations(auth.organizations) }
+  return auth
 }
 
 /**
@@ -23,7 +21,6 @@ const authOf = (auth: MergedConfig['auth'], command: ConfigCommand) => {
  * - `previousSecrets`: `PROTOBASE_PREVIOUS_SECRETS`, comma separated;
  * - `auth`: on, with its own defaults, unless it is `false` or `authenticate.jwksUrl` trusts an auth server elsewhere;
  * - `auth.trustedOrigins`: `PROTOBASE_TRUSTED_ORIGINS`, comma separated;
- * - `auth.organizations`: `true`, or options without `enabled`, as a Protobase before 0.130 took them, turn them on.
  *
  * The other keys' defaults are the API's own, applied where they are used (`apiPath` `/api/v1`, `timezone` UTC, ...).
  */

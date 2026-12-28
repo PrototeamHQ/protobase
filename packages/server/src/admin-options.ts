@@ -30,11 +30,13 @@ export type AdminOptions = {
    * How long a query of an API request may run, set on every request's transaction with SET LOCAL; a query that runs
    * longer is a 504 that names the request. Default 1000: a query that needs longer wants an index or a simpler filter,
    * or belongs in a function or job with `longQueries`.
+   * @configInteger 1
    */
   statementTimeoutMs?: number
   /**
    * How many operations one batch write (`POST /api/v1:batchWrite`) takes; a larger batch is a 400 and writes nothing.
    * Default 1000. The admin app's delete of a record with the records pointing at it sends them all in one batch.
+   * @configInteger 1
    */
   maxBatchOperations?: number
   /** Reads that filter, sort or count values by a column no index serves. Default mode `reject`. */

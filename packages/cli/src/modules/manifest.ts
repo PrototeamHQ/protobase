@@ -1,4 +1,4 @@
-import type { ModuleManifest } from '@protobase/config'
+import type { AppModule, ModuleManifest } from '@protobase/config'
 import semver from 'semver'
 import { z } from 'zod'
 
@@ -32,3 +32,5 @@ export const readManifest = (value: unknown, source: string): ModuleManifest => 
 
 /** A module's identity is stable across package releases and ejection. */
 export const moduleKey = ({ package: pkg, id }: Pick<ModuleManifest, 'package' | 'id'>) => `${pkg}/${id}`
+
+export const moduleLabel = ({ manifest }: AppModule) => `module "${moduleKey(manifest)}"`
