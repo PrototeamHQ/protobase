@@ -27,6 +27,18 @@ const pageAddress = (file) => {
 
 /** @param {import('typedoc').Application} app */
 export const load = (app) => {
+  // The config schema generator reads these tags from the types. Keep them out of the API reference.
+  const configTags = ['@configInteger', '@configMinimum', '@configExclusiveMinimum']
+  app.options.addReader({
+    name: 'config-schema-tags',
+    order: 1000,
+    supportsPackages: true,
+    read(options) {
+      options.setValue('blockTags', [...options.getValue('blockTags'), ...configTags])
+      options.setValue('excludeTags', [...options.getValue('excludeTags'), ...configTags])
+    },
+  })
+
   app.converter.on(Converter.EVENT_RESOLVE_END, (context) => {
     const project = context.project
     for (const reflection of Object.values(project.reflections)) {
