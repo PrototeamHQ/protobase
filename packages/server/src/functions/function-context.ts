@@ -8,7 +8,7 @@ import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
 import type { ChannelSender } from '../channels/channel-sender'
 import type { LiveRefresh } from '../live/refresh/live-refresh'
-import type { AppScope } from '../organization-scope/app-scope'
+import { callerDb, type AppScope } from '../organization-scope/app-scope'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import { namingTimeouts } from '../statement-timeout'
 import type { ApiFunction, FunctionCaller, FunctionContext, PublicFunctionContext } from './define-function'
@@ -49,11 +49,11 @@ export const publicContext = async (input: FunctionContextInput, name: string, c
 export const protectedContext = async (input: FunctionContextInput, name: string, caller: FunctionCaller, headers: Headers, acceptWebSocket: FunctionContext['acceptWebSocket']): Promise<FunctionContext> => {
   const { user } = caller.session
   const reader = { function: name, actor: { id: user.id, roles: [...user.roles] }, origin: auditOrigin(headers) }
-  const { tables, organizationOf } = await input.scope()
+  const scope = await input.scope()
   const people = await appPeopleDirectory(input.people)
   return {
     name,
-    db: scopedDb(input.db, tables, organizationOf(caller.session)),
+    db: callerDb(input.db, scope, caller.session),
     channels: input.channels,
     live: input.live,
     ...caller,

@@ -388,7 +388,7 @@ export type UserCreatedHook = NonNullable<UserCreateHooks['after']>
 
 const platformOperator = () => readOperatorSettings(globalThis.process?.env ?? {})
 
-const platformSignInSettings = () => readPlatformSignIns(globalThis.process?.env ?? {})
+const platformSignInSettings = (options: CreateAuthOptions) => readPlatformSignIns(globalThis.process?.env ?? {}, Boolean(options.mcp && options.signInDevices))
 
 const platformOrigins = () => readOrigins(globalThis.process?.env ?? {})
 
@@ -808,7 +808,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const mailer = options.mailer === undefined ? platformMailer(undefined, appName) : options.mailer || undefined
   const provider = options.operator === undefined ? platformOperator() : options.operator || undefined
   const operator = provider && resolveOperator(provider)
-  const signInSettings = options.signInProviders ?? platformSignInSettings()
+  const signInSettings = options.signInProviders ?? platformSignInSettings(options)
   const socialProviders = Object.keys(options.socialProviders ?? {})
   const { offered: platformSignIn, notes: deviceNotes } = withoutDeviceSignIn(platformSignInFor(resolvePlatformSignIns(signInSettings, options.baseURL), socialProviders), modulesOf(options))
   for (const note of deviceNotes) console.warn(note)

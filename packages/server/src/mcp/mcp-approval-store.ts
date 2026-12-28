@@ -1,15 +1,13 @@
 import { createRequestStateCodec, type ServerContext } from '@modelcontextprotocol/server'
 import type { SingleUse } from '../limits/single-use'
+import { formStore, type AskedInput, type Binding, type McpForms } from './mcp-form-store'
 
-/** How long an approval asked for can be answered: RFC 6749's longest life for a one-time code. */
+/** How long an approval or a tool's form can be answered. */
 export const approvalLifetime = 600_000
 
 const purpose = 'mcp.approve'
 
-type Payload = { purpose: typeof purpose; nonce: string; scope: string; call: string; expiresAt: number }
-
-/** An approval asked for: the `requestState` the client echoes with the answer, and the nonce the answer is filed under. */
-export type AskedApproval = { state: string; nonce: string }
+type Payload = Binding & { purpose: typeof purpose }
 
 /**
  * The approvals an MCP server asked for and has not had answered: `ask` mints the state for the call `call` hashes to,
@@ -17,8 +15,10 @@ export type AskedApproval = { state: string; nonce: string }
  * app minted it for that very call and scope, it is unexpired and no other check took it first, on any instance.
  */
 export type McpApprovals = {
-  ask: (scope: string, call: string) => Promise<AskedApproval>
+  ask: (scope: string, call: string) => Promise<AskedInput>
   check: (scope: string, call: string, state: unknown) => Promise<string | undefined>
+  /** Sealed tool forms, supplied by mcpApprovals. A host with only ask and check supports approvals alone. */
+  forms?: McpForms
 }
 
 export type ApprovalStoreInput = {
@@ -43,14 +43,21 @@ const newNonce = () => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).t
  * An approval store with the key given; `mcpApprovals` is the one a server uses. An ask keeps nothing: the state it
  * mints carries the call, the scope and the expiry under the key's MAC, and a check claims the state's nonce in `used`.
  */
-export const approvalStore = ({ key, used, now = () => Date.now() }: ApprovalStoreInput): McpApprovals => {
+export const approvalStore = ({ key, used, now = () => Date.now() }: ApprovalStoreInput) => {
   // The codec's own expiry, in whole seconds, outlasts `expiresAt`, which is the one that counts.
   const codec = createRequestStateCodec<unknown>({ key, ttlSeconds: approvalLifetime / 1000 })
+  const issue = (scope: string, call: string): Binding => ({ nonce: newNonce(), scope, call, expiresAt: now() + approvalLifetime })
+  const claim = async (binding: Binding, scope: string, call: string) => {
+    if (binding.scope !== scope || now() >= binding.expiresAt) return false
+    // A state checked for another call in its own scope is used up, whatever follows.
+    return (await used.claim(`${purpose}|${binding.nonce}`, binding.expiresAt)) && binding.call === call
+  }
   return {
+    forms: formStore(key, issue, claim),
     ask: async (scope, call) => {
-      const nonce = newNonce()
-      const state = await codec.mint({ purpose, nonce, scope, call, expiresAt: now() + approvalLifetime } satisfies Payload)
-      return { state, nonce }
+      const binding = issue(scope, call)
+      const state = await codec.mint({ purpose, ...binding } satisfies Payload)
+      return { state, nonce: binding.nonce }
     },
     check: async (scope, call, state) => {
       if (typeof state !== 'string') return
@@ -58,13 +65,10 @@ export const approvalStore = ({ key, used, now = () => Date.now() }: ApprovalSto
       // opaque reason: to the caller that is a state that does not count, which asks again. The codec binds nothing to
       // a context, so it reads none.
       const payload = await codec.verify(state, undefined as unknown as ServerContext).catch(() => undefined)
-      if (!isPayload(payload) || payload.scope !== scope || now() >= payload.expiresAt) return
-      // Claimed before the call is compared, so a state checked for another call is used up, whatever follows.
-      if (!(await used.claim(`${purpose}|${payload.nonce}`, payload.expiresAt))) return
-      if (payload.call !== call) return
+      if (!isPayload(payload) || !(await claim(payload, scope, call))) return
       return payload.nonce
     },
-  }
+  } satisfies McpApprovals
 }
 
 const encoder = new TextEncoder()
@@ -81,7 +85,7 @@ const approvalKey = async (secret: string) => {
  * answered on any other, once.
  */
 export const mcpApprovals = ({ secret, used }: { secret: () => Promise<string>; used: SingleUse }): McpApprovals => {
-  let store: Promise<McpApprovals> | undefined
+  let store: Promise<ReturnType<typeof approvalStore>> | undefined
   // A failed read of the secret is not kept, so the next ask or check reads it again.
   const opened = () =>
     (store ??= secret()
@@ -93,5 +97,9 @@ export const mcpApprovals = ({ secret, used }: { secret: () => Promise<string>; 
   return {
     ask: async (scope, call) => (await opened()).ask(scope, call),
     check: async (scope, call, state) => (await opened()).check(scope, call, state),
+    forms: {
+      ask: async (...args) => (await opened()).forms.ask(...args),
+      check: async (...args) => (await opened()).forms.check(...args),
+    },
   }
 }

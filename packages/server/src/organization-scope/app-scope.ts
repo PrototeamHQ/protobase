@@ -1,4 +1,4 @@
-import type { Organization, ScopedTables } from '@protobase/query'
+import { scopedDb, type Db, type Organization, type ScopedTables } from '@protobase/query'
 import { keptNamesOf, type PinRead } from '../better-auth/organizations/kept-organizations'
 import type { ResolvedNames } from '../better-auth/names/resolve-names'
 import type { Session } from '../types'
@@ -9,6 +9,9 @@ import { noOrganizationTables, organizationTables, sessionOrganization } from '.
  * organization, the organization work about none works in (`pinned`), and the one a signed-in session works in.
  */
 export type AppScope = { tables: ScopedTables; pinned: Organization; organizationOf: (session: Session | undefined) => Organization }
+
+/** The database a protected API function or MCP tool works in for this caller. */
+export const callerDb = (db: Db, { tables, organizationOf }: AppScope, session: Session) => scopedDb(db, tables, organizationOf(session))
 
 /** What the scope reads of sign-in: whether organizations are on, the store's names, and the organization pinned while they are off. */
 export type AppScopeInput = { organizations: boolean; names: ResolvedNames | undefined; pinned?: PinRead | undefined }

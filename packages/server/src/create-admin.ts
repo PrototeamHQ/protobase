@@ -688,8 +688,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const { resource } = auth.mcp
     const info = { name: appName, version: '1.0.0', icons: mcpIcons(resource, icons) }
     // Built per request, once the functions' routes below made what they call with
-    const server = (session: Session, request: Request | undefined) => {
-      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls, provider })
+    const server = async (session: Session, request: Request | undefined) => {
+      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls, provider, scope: options.mcp && options.mcp.tools?.length ? await scope() : undefined })
       return mcpServer({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
     }
     const mcp = auth.mcp

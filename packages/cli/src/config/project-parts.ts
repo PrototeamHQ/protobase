@@ -1,7 +1,7 @@
 import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import { AppError } from '@protobase/server'
 import { defineRoles, type RoleEntry } from '@protobase/schema'
-import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
+import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, McpTool, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
 import { checkUnique, type MergedConfig } from './merge-config'
 import type { ConventionFile } from './convention-modules'
@@ -118,10 +118,10 @@ export const projectRoles = async (config: MergedConfig): Promise<AdminOptions['
 }
 
 /** The default export of every config folder's `file`, a list of tools, the extensions' first, each name once. */
-const projectTools = async (config: MergedConfig, file: ConventionFile, kind: string): Promise<AssistantTool[]> => {
+const projectTools = async <Tool extends McpTool>(config: MergedConfig, file: ConventionFile, kind: string): Promise<Tool[]> => {
   const found = config.sources.flatMap(({ files, label }) => {
     const load = files.module(file)
-    return load ? [load().then((module) => (module.default as AssistantTool[]).map((tool) => ({ tool, label })))] : []
+    return load ? [load().then((module) => (module.default as Tool[]).map((tool) => ({ tool, label })))] : []
   })
   const tools = (await Promise.all(found)).flat()
   checkUnique(kind, tools.map(({ tool, label }) => ({ name: tool.name, value: tool, label })))
@@ -129,10 +129,10 @@ const projectTools = async (config: MergedConfig, file: ConventionFile, kind: st
 }
 
 /** The dock assistant's own tools, of every config folder's assistant/tools.ts; none while the assistant is off. */
-export const projectAssistantTools = async (config: MergedConfig) => (config.assistant === false ? [] : projectTools(config, 'assistant/tools.ts', 'The assistant tool'))
+export const projectAssistantTools = async (config: MergedConfig) => (config.assistant === false ? [] : projectTools<AssistantTool>(config, 'assistant/tools.ts', 'The assistant tool'))
 
 /** The MCP endpoint's own tools, of every config folder's mcp/tools.ts; none without `auth.mcp` or with `mcpEndpoint: false`. */
-export const projectMcpTools = async (config: MergedConfig) => (!config.auth || !config.auth.mcp || config.mcpEndpoint === false ? [] : projectTools(config, 'mcp/tools.ts', 'The MCP tool'))
+export const projectMcpTools = async (config: MergedConfig) => (!config.auth || !config.auth.mcp || config.mcpEndpoint === false ? [] : projectTools<McpTool>(config, 'mcp/tools.ts', 'The MCP tool'))
 
 /**
  * The API's options, from the config's top-level keys, with what the conventions find: the roles, write hooks,

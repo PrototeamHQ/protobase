@@ -3,7 +3,7 @@ import { Kysely, PostgresDialect, sql } from 'kysely'
 import { f, resource } from '@protobase/schema'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
-import { defineTool } from '../src/assistant/tools'
+import { defineTool, type McpTool } from '../src/assistant/tools'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { buildAuth, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { deviceStanding } from '../src/better-auth/device-standing'
@@ -55,7 +55,7 @@ afterEach(() => {
 })
 
 // Both servers use their real handlers and signing keys. Discovery, JWKS and logout travel in process.
-const pair = async ({ writes = false, ...options }: Partial<CreateAuthOptions> & { writes?: McpWrites } = {}) => {
+const pair = async ({ writes = false, tools = [], ...options }: Partial<CreateAuthOptions> & { writes?: McpWrites; tools?: McpTool[] } = {}) => {
   const parent = await openPostgresDatabase('auth')
   const local = await openPostgresDatabase('auth')
   const common = { operator: false, mailer: false, signInPerMinute: 100 } as const
@@ -116,7 +116,7 @@ const pair = async ({ writes = false, ...options }: Partial<CreateAuthOptions> &
     run: async (_, { approve }) => approve({ title: 'Make a change?' }),
   })
   const serve = (auth: typeof receiver, db: typeof local.db, verify = betterAuthAuthenticator({ auth })) =>
-    createAdmin({ resources: writes ? [notes] : [], auth, db, authenticate: verify, options: { mcp: { writes, tools: [action] } } })
+    createAdmin({ resources: writes ? [notes] : [], auth, db, authenticate: verify, options: { mcp: { writes, tools: [action, ...tools] } } })
   const app = serve(receiver, local.db, authenticate)
   const anotherInstance = async () => {
     const dialect = new PostgresDialect({ pool: local.pool() })
@@ -496,6 +496,34 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     await admitted.extend()
     expect(await deadline()).toEqual(expired)
     await expect(check()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('answers an app tool form on another instance with the caller’s scoped database', async () => {
+    const signals: AbortSignal[] = []
+    const requestedSchema = { type: 'object' as const, properties: { label: { type: 'string' as const } }, required: ['label'] }
+    const tool = defineTool({
+      name: 'members', description: 'Label the membership list.', parameters: { type: 'object', properties: {} },
+      run: async (_, { db, signal, formAnswer }) => {
+        signals.push(signal!)
+        if (!formAnswer) return { message: 'Which label?', requestedSchema, state: 'members' }
+        const rows = await db!.selectFrom('member').select('organization_id').distinct().execute()
+        return { content: [{ type: 'text', text: String(formAnswer.content?.label) }], structuredContent: { rows, state: formAnswer.state, aborted: signal!.aborted } }
+      },
+    })
+    const { receiver, connect, root, rpc, anotherInstance } = await pair({ organizations: {}, tools: [tool] })
+    const { organization } = await createOrganization(receiver, { slug: 'one', name: 'One', owner: root })
+    await addMember(receiver, { organization: organization.id, email, appRoles: ['editor'] })
+    await createOrganization(receiver, { slug: 'two', name: 'Two', owner: root })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    const asked = await resultOf(await rpc('tools/call', 'members'))
+    const [key] = Object.keys(asked.inputRequests as object)
+    expect(asked.inputRequests).toEqual({ [key!]: { method: 'elicitation/create', params: { mode: 'form', message: 'Which label?', requestedSchema } } })
+    const params = { requestState: asked.requestState, inputResponses: { [key!]: { action: 'accept', content: { label: 'Team' } } } }
+    const result = await resultOf(await rpc('tools/call', 'members', { params, server: await anotherInstance() }))
+    expect(result.content).toEqual([{ type: 'text', text: 'Team' }])
+    expect(result.structuredContent).toEqual({ rows: [{ organization_id: organization.id }], state: 'members', aborted: false })
+    expect((await resultOf(await rpc('tools/call', 'members', { params }))).isError).toBe(true)
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true])
   })
 
   it('asks again if the same device switches organizations before answering', async () => {
