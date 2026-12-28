@@ -126,7 +126,7 @@ const cleanupSql = (input: Cleanup) => {
   const { name, table, columns, keyTypes, tenant, soft } = input
   const fn = quoteIdent(generatedName('forget_' + name))
   const routine = `${literal('record_access.' + fn + '()')}::regprocedure`
-  const identity = literal(`${keyTypes.join(', ')} key (${columns.join(', ')})`)
+  const identity = literal(JSON.stringify({ keyTypes, columns }))
   const typed = readChange(input, (row, column) => `${row}.${quoteIdent(column)}`, (row, column) => `${row}.${quoteIdent(column)}::text`)
   const byName = readChange(input, (row, column) => `${row}_row -> ${literal(column)}`, (row, column) => `(${row}_row ->> ${literal(column)})`)
   // A former grant target can still be needed to group descendants.

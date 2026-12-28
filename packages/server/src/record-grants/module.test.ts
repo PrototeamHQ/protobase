@@ -54,6 +54,16 @@ describe('record grants are opt-in', () => {
     expect(moduleDifference(grantModule, input(plain), retired.model).sql).toBeUndefined()
   })
 
+  it('saves a key identity that no other key columns share, whatever their names', () => {
+    const identity = (first: string, second: string) => {
+      const pairs = resource('pairs').table('pairs').fields({ left: f.text().column(first), right: f.text().column(second) }).primaryKey((r) => [r.left, r.right]).recordGrants({ actions: ['read'] })
+      const input = neededModules({ ...base, models: [pairs.toModel()], authStore }).record_grants!
+      return /comment on function record_access\."forget_pairs"\(\) is (.+);/.exec(moduleDifference(grantModule, input, undefined).objects!)![1]
+    }
+    expect(identity('a, b', 'c')).toBe(`'{"keyTypes":["text","text"],"columns":["a, b","c"]}'`)
+    expect(identity('a', 'b, c')).toBe(`'{"keyTypes":["text","text"],"columns":["a","b, c"]}'`)
+  })
+
   it('only admits a target with a body schema, capability and grantable action', () => {
     const capability = apps.actionCapability('deploy')
     expect(() => defineFunction({ target: 'id', capability }, () => new Response())).toThrow('body schema')
