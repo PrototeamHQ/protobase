@@ -422,6 +422,29 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('provider access to a si
     expect((await check()).user.roles).toEqual(['editor'])
   })
 
+  it('counts a passkey no longer once the app turns passkeys off, and not again after', async () => {
+    const { receiver, connect, page, link, useAuthenticator, addPasskey, check, person } = await pair()
+    await setUserRole(receiver, { email, role: 'editor,reader' })
+    await useAuthenticator()
+    const key = await addPasskey()
+    const { adapter } = await receiver.$context
+    const setPasskeys = (passkey: 'allowed' | 'forbidden') => saveSignInPolicy(adapter, { ...receiver.signInPolicy, passkey }, person.id)
+    const mine = page(await link())
+    expect(await mine.passkey(key)).toMatchObject({ active: 'editor' })
+    await setPasskeys('forbidden')
+    expect(await mine.role('editor')).toEqual({ status: 403, code: 'AUTHORIZE_NOT_PROVEN' })
+    expect(await mine.open()).toMatchObject({ step: 'prove', codes: ['totp'], passkey: false })
+    await setPasskeys('allowed')
+    expect(await mine.role('editor')).toEqual({ authorized: true })
+    expect(await connect()).toEqual({ status: 'signed-in' })
+    expect((await check()).user.roles).toEqual(['editor'])
+    await setPasskeys('forbidden')
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    await setPasskeys('allowed')
+    await expect(check()).rejects.toMatchObject({ status: 401 })
+    expect(await connect()).toMatchObject({ status: 'authorize' })
+  })
+
   it('counts tries per device over all its links', async () => {
     const { page, link, useAuthenticator, grant } = await pair()
     const { totpURI } = await useAuthenticator()

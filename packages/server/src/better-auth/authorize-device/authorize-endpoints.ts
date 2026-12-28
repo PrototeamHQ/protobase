@@ -9,7 +9,7 @@ import { roleNotHeld } from '../roles/roles-plugin'
 import type { SignInRefusal } from '../sign-in-enforcement'
 import { isStaffSession } from '../staff-checks'
 import { authenticatorOf, currentDemand, type DeviceApp } from './current-demand'
-import { isEnough, type DeviceProof } from './device-demand'
+import type { DeviceProof } from './device-demand'
 import { linkEnded, readLink, saveLink, type OpenLink } from './device-links'
 import { linkSeconds, moveDevice } from './device-records'
 import { checkCode, codeMethods, sendCode, type SecondStepApi } from './second-step-check'
@@ -23,7 +23,7 @@ const triesLimit = { window: linkSeconds, max: 5 }
 const emailsLimit = { window: linkSeconds, max: 3 }
 
 const triesSpent: SignInRefusal = { code: 'AUTHORIZE_TRIES_SPENT', message: 'Too many tries. Wait ten minutes, then ask for a new link.' }
-const emailsSpent: SignInRefusal = { code: 'AUTHORIZE_EMAILS_SPENT', message: 'Too many codes were emailed. Use the last one, or ask for a new link in ten minutes.' }
+const emailsSpent: SignInRefusal = { code: 'AUTHORIZE_EMAILS_SPENT', message: 'Too many codes were emailed. Wait ten minutes, then ask for a new link.' }
 const otherPerson: SignInRefusal = { code: 'AUTHORIZE_OTHER_PERSON', message: 'This passkey is not of the account the link is for.' }
 const notEnough: SignInRefusal = { code: 'AUTHORIZE_NOT_PROVEN', message: 'The app needs more to authorize this device. Open the link again.' }
 
@@ -67,8 +67,8 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
 
   // Refuses proof the app does not take now.
   const checkTakes = async (context: AuthContext, link: OpenLink, proof: DeviceProof) => {
-    const { policy, held, missing, needed } = await demandOn(context, link)
-    if (missing.length > 0 || !needed || !isEnough(proof, needed) || (proof === 'passkey' && policy.passkey === 'forbidden')) throw new APIError('FORBIDDEN', notEnough)
+    const { held, missing, needed, takes } = await demandOn(context, link)
+    if (missing.length > 0 || !takes(proof)) throw new APIError('FORBIDDEN', notEnough)
     if (!held?.roles.length) throw new APIError('FORBIDDEN', roleNotHeld)
     return { roles: held.roles, needed }
   }
@@ -102,10 +102,10 @@ export const authorizeEndpoints = ({ app, limiter, passkeys, definitions, api }:
     openAuthorizeLink: createAuthEndpoint('/authorize-device/open', { method: 'POST', body: secretBody }, async (ctx) => {
       const context = ctx.context as unknown as AuthContext
       const link = await readLink(context, ctx.body.secret)
-      const { policy, held, missing, needed } = await demandOn(context, link)
+      const { policy, held, missing, needed, takes } = await demandOn(context, link)
       const shown = { device: link.device, seconds: authorizationSeconds }
-      // What they proved counts while the app takes it. Once it asks for more, the page asks for that.
-      if (link.proven && missing.length === 0 && needed && isEnough(link.proven.proof, needed)) {
+      // What they proved counts while the app takes it. Once it no longer does, the page asks for what it takes now.
+      if (link.proven && missing.length === 0 && takes(link.proven.proof)) {
         if (!held?.roles.length) throw new APIError('FORBIDDEN', roleNotHeld)
         return ctx.json({ ...shown, step: 'role' as const, ...rolesOf(link, held.roles) })
       }

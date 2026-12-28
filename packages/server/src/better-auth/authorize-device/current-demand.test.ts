@@ -11,11 +11,13 @@ const byRole: DeviceGrant = { role: 'editor', proof: 'session' }
 
 type Now = { policy?: Partial<SignInPolicy>; user?: Partial<typeof person>; tables?: Parameters<typeof fakeContext>[0]; organizationId?: string; organizations?: boolean }
 
-const stands = async (grant: DeviceGrant, { policy, user, tables, organizationId, organizations = false }: Now = {}) => {
+const demandNow = async ({ policy, user, tables, organizationId, organizations = false }: Now) => {
   const { context } = fakeContext({ twoFactor: [{ id: 'app-1', userId: 'u1' }], passkey: [{ id: 'key-1', userId: 'u1' }], ...tables })
   const app = { mail: true, signInPolicy: { ...defaultSignInPolicy, ...policy }, organizations, pinned: async () => undefined }
-  return (await currentDemand(context, app, { ...person, ...user }, organizationId)).grantStands(grant)
+  return currentDemand(context, app, { ...person, ...user }, organizationId)
 }
+const stands = async (grant: DeviceGrant, now: Now = {}) => (await demandNow(now)).grantStands(grant)
+const ends = async (grant: DeviceGrant, now: Now = {}) => (await demandNow(now)).grantEnds(grant)
 
 describe('whether an authorization still answers what the app asks', () => {
   it('stands while the app asks no more than was proven', async () => {
@@ -27,6 +29,16 @@ describe('whether an authorization still answers what the app asks', () => {
   it('counts a code no longer once the app requires a passkey', async () => {
     expect(await stands(byCode, { policy: { passkey: 'required' } })).toBe(false)
     expect(await stands(byPasskey, { policy: { passkey: 'required' } })).toBe(true)
+  })
+
+  it('counts a passkey no longer once the app forbids them, also while it asks nothing', async () => {
+    const policy = { passkey: 'forbidden' } as const
+    const nothingAsked = { twoFactorEnabled: false, role: 'editor' }
+    expect(await stands(byPasskey, { policy })).toBe(false)
+    expect(await stands(byPasskey, { policy, user: { twoFactorEnabled: false } })).toBe(false)
+    expect(await ends(byPasskey, { policy, user: nothingAsked })).toBe(true)
+    expect(await ends(byPasskey, { user: nothingAsked })).toBe(false)
+    expect(await stands(byCode, { policy })).toBe(true)
   })
 
   it('counts a choice of role no longer once the person turns a second step on', async () => {

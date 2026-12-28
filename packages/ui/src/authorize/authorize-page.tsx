@@ -85,7 +85,7 @@ const Authorize = () => {
     else setState({ kind: 'failed', message })
   }, [])
 
-  const load = useCallback(() => {
+  useEffect(() => {
     const { secret } = opened
     let current = true
     setBusy(false)
@@ -98,14 +98,13 @@ const Authorize = () => {
     }
     setState({ kind: 'loading' })
     session.authorizeDevice.open(secret).then(
-      (link) => current && setState({ kind: 'open', link }),
-      (failure: unknown) => current && fail(failure, false),
+      (link) => current && isCurrent(opened) && setState({ kind: 'open', link }),
+      (failure: unknown) => current && isCurrent(opened) && fail(failure, false),
     )
     return () => {
       current = false
     }
-  }, [session, opened, fail])
-  useEffect(() => load(), [load])
+  }, [session, opened, isCurrent, fail])
 
   if (state.kind === 'loading') {
     return (
@@ -120,7 +119,7 @@ const Authorize = () => {
     return (
       <Notice title={text('failedTitle')}>
         <p role="alert">{state.message}</p>
-        <Button onClick={load}>{text('tryAgain')}</Button>
+        <Button onClick={() => open(secret)}>{text('tryAgain')}</Button>
       </Notice>
     )
   }

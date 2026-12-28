@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, mocked, userEvent, waitFor, within } from 'storybook/test'
 import { AuthError, createStaticSession, NetworkError, type AuthorizeDeviceClient, type AuthorizeStep, type AuthSession } from '@protobase/client'
 import { authorizeRoute } from '@protobase/schema'
 import { Router } from '../app/router'
 import { AuthProvider } from '../auth/auth-provider'
 import { AuthorizePage } from './authorize-page'
-import { forgetAuthorizeSecret, keepAuthorizeSecret, noteCodeSent } from './authorize-secret'
+import { forgetAuthorizeSecret, keepAuthorizeSecret, noteCodeSent, takeAuthorizeSecret } from './authorize-secret'
 
 type Args = Partial<AuthorizeDeviceClient> & { step?: AuthorizeStep; device?: string; seconds?: number; framed?: boolean; codeSent?: boolean }
 
@@ -153,6 +153,30 @@ export const AnotherLinkOpened: StoryObj<Args> = {
     await userEvent.type(canvas.getByRole('textbox', { name: 'Code' }), '654321')
     await userEvent.click(canvas.getByRole('button', { name: 'Authorize' }))
     expect(args.verifyCode).toHaveBeenLastCalledWith('an0ther', { method: 'totp', code: '654321' })
+  },
+}
+
+/** Nor does a late answer to trying the link before again. */
+export const AnotherLinkOpenedWhileTryingAgain: StoryObj<Args> = {
+  tags: ['play'],
+  args: { open: fn() },
+  beforeEach: ({ args }) => {
+    mocked(args.open!)
+      .mockReset()
+      .mockImplementationOnce(offline)
+      .mockImplementationOnce(() => new Promise((_, reject) => { setTimeout(() => reject(new AuthError('Ended', 410, 'AUTHORIZE_LINK_ENDED')), 400) }))
+      .mockResolvedValue({ device: 'Example Chat', seconds: 60 * 60, step: 'prove', codes: ['totp'], passkey: false })
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(args.open).toHaveBeenCalledTimes(2))
+    window.location.hash = 'an0ther'
+    await canvas.findByRole('textbox', { name: 'Code' })
+    await new Promise((resolve) => { setTimeout(resolve, 600) })
+    expect(canvas.getByRole('textbox', { name: 'Code' })).toBeVisible()
+    // A reload still opens the newer link.
+    expect(takeAuthorizeSecret()).toBe('an0ther')
   },
 }
 

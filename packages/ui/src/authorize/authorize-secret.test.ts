@@ -1,6 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { signInPath, authorizeRoute } from '@protobase/schema'
 import { forgetAuthorizeSecret, keepAuthorizeSecret, noteCodeSent, takeAuthorizeSecret, wasCodeSent } from './authorize-secret'
+
+afterEach(() => vi.unstubAllGlobals())
 
 const tab = () => {
   const rows = new Map<string, string>()
@@ -36,6 +38,20 @@ it('takes the secret out of the address and goes on when the tab has no room to 
   expect(history.replaceState).toHaveBeenCalledOnce()
   // A reload does not go back to the link before it.
   expect(kept.getItem('protobase-authorize-link')).toBeNull()
+})
+
+it('takes the secret out of the address and goes on when the browser blocks the storage of the tab', () => {
+  vi.stubGlobal('window', { get sessionStorage() { throw new DOMException('Blocked', 'SecurityError') } })
+  const { history } = tab()
+  const open = (hash: string) => takeAuthorizeSecret({ hash, pathname: '/-/authorize', search: '' }, history)
+  expect(open('#s3cret')).toBe('s3cret')
+  expect(history.replaceState).toHaveBeenCalledOnce()
+  // Back from signing in, on the same page load.
+  expect(open('')).toBe('s3cret')
+  noteCodeSent('s3cret')
+  expect(wasCodeSent('s3cret')).toBe(true)
+  forgetAuthorizeSecret()
+  expect([open(''), wasCodeSent('s3cret')]).toEqual([undefined, false])
 })
 
 it('remembers which link emailed its code until it is used', () => {

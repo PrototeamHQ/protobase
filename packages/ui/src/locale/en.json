@@ -2123,7 +2123,7 @@
     "providerFailed": "Signing in with {name} did not go through. Try again.",
     "unreachable": "Could not reach the server. Try again.",
     "authorizeTriesSpent": "Too many tries. Wait ten minutes, then ask for a new link.",
-    "authorizeEmailsSpent": "Too many codes were emailed. Use the last one, or ask for a new link in ten minutes.",
+    "authorizeEmailsSpent": "Too many codes were emailed. Wait ten minutes, then ask for a new link.",
     "authorizeOtherPerson": "This passkey is not of the account the link is for.",
     "authorizeNotProven": "The app now asks for something else. Reload this page.",
     "roleNotHeld": "You do not have this role any more. Reload this page."
