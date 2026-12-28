@@ -55,7 +55,7 @@ Install module packages with your package manager before running `add`. If a sel
 
 `options` reads package metadata from the install or registry. `list` shows enabled modules, including members returned by groups, and modules available from installed packages. `configure` replaces the options object and checks the resulting module options. The editor handles direct `export default defineConfig({ ... })` with a literal `modules` array. If the editor cannot make the requested change, it prints the edit to make.
 
-`eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name.
+`eject` copies source into `modules/<package>/<id>/` and switches to that source, even if a module dependency is missing. It leaves the package installed for other modules and code that imports it. It can replace a group member when the option selecting it has the module's ID as its name. Use the exported constructor from the copy when a group uses a different option name. If an inferred option matches an environment value, the command asks you to read that option from the environment in the local constructor call.
 
 Module config edits and migration generation share a lock in the checkout's ignored `.protobase/` folder. A plain `migration --custom` that writes only SQL can use a writable `--dir` from a read-only checkout.
 

@@ -50,6 +50,20 @@ const manualEdit = (action: EditAction, key: string, lines: string) => new Error
 
 const configuredOptions = (module: AppModule) => module.configuredOptions ?? module.options
 
+/** Inferred options can contain environment values even when the config itself contains only a group switch. */
+const serializeEjectionOptions = (options: object, refuse: (option?: string) => never) => {
+  const environment = new Set(Object.values(process.env).flatMap((value) => value ? [value, value.trim()].filter(Boolean) : []))
+  let option: string | undefined
+  return JSON.stringify(options, function (key, value: unknown) {
+    if (this === options) option = key
+    // The replacer sees the keys and values that would actually be written, including the result of toJSON.
+    if (environment.has(key) || (typeof value === 'string' && environment.has(value))) {
+      refuse(option && !environment.has(option) ? option : undefined)
+    }
+    return value
+  })
+}
+
 const sameModule = (old: AppModule, candidate: AppModule) =>
   old.entry === candidate.entry && old.manifest.version === candidate.manifest.version && isDeepStrictEqual(configuredOptions(old), configuredOptions(candidate))
     && isDeepStrictEqual(old.invalidOptions, candidate.invalidOptions)
@@ -119,7 +133,13 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
   const value = prop?.getInitializer()
   const valueCall = value?.asKind(SyntaxKind.CallExpression)
   const originalOptions = configuredOptions(module)
-  const serializeOptions = () => Object.keys(originalOptions).length ? JSON.stringify(originalOptions) : undefined
+  const copyInstructions = () => `Copy ${from} to ${destination}.\n${editor.textImport(entry)}`
+  const serializeOptions = () => action === 'eject' && Object.keys(originalOptions).length
+    ? serializeEjectionOptions(originalOptions, (option) => {
+      const field = option ? `option ${JSON.stringify(option)}` : 'the environment-backed option'
+      throw manualEdit(action, key, `${copyInstructions()}\nReplace the module call or the group option with the local constructor. Read ${field} from the environment in that call.`)
+    })
+    : undefined
   let sourceArg = arg?.getText()
   if (grouped) {
     if (valueCall) sourceArg = valueCall.getArguments()[0]?.getText()
@@ -134,7 +154,7 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
     ? removeSelection + (removed.length ? `\nModules the proposed edit would disable: ${removed.join(', ')}.` : '')
     : action === 'configure'
       ? `Pass ${JSON.stringify(options)} to the constructor for ${key}.`
-      : `Copy ${from} to ${destination}.\n${editor.textImport(entry)}\nReplace the module call or the group option value that selects it with ${call}.`)
+      : `${copyInstructions()}\nReplace the module call or the group option value that selects it with ${call}.`)
   if (!safe || !constructor || !Node.isIdentifier(constructor.getExpression()) || constructor.getArguments().length > 1 || !editor.array || (grouped && !value)) throw manual()
   const replacedCall = prop ? valueCall : constructor
   const cleanup = action !== 'configure' && replacedCall ? editor.forgetImport(replacedCall) : undefined

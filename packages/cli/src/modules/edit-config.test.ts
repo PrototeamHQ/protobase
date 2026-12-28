@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { readSelection } from './command-config'
 import { addModules, editModule } from './edit-config'
 
@@ -160,4 +160,26 @@ export const collection = ({ notes: enabled } = {}) => enabled === true ? [notes
   expect(selected?.module.entry).toContain('/modules/@example/fixture-notes/notes/module.ts')
   expect(selected?.module.configuredOptions).toEqual({ label: 'Saved' })
   expect(selected?.module.options).toEqual({ label: 'Saved', size: 2 })
+})
+
+it.each(['collection({ notes: true })', 'selected'])('keeps environment values out of the config and manual ejection instructions for %s', async (selection) => {
+  const dir = await project()
+  const secret = 'fixture-group-environment-value'
+  vi.stubEnv('FIXTURE_NOTES_EJECT_TOKEN', secret)
+  try {
+    await installModule(dir, source + `
+export const collection = ({ notes: enabled } = {}) => enabled
+  ? [{ ...notes(), configuredOptions: { connection: [{ token: process.env.FIXTURE_NOTES_EJECT_TOKEN }] } }]
+  : []
+export const selected = collection({ notes: true })
+`)
+    const { file, text } = await writeConfig(dir, 'collection, selected', selection, fixture.package)
+    const message = await editModule(dir, 'eject', 'notes').catch((error: Error) => error.message)
+    expect(message).toContain('Read option "connection" from the environment in that call.')
+    expect(message).not.toContain(secret)
+    expect(await readFile(file, 'utf8')).toBe(text)
+    expect(await readdir(dir)).not.toContain('modules')
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
