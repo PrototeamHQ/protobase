@@ -1,7 +1,7 @@
 import { markFieldRefs } from './field-ref'
 import { tabAddressProblem } from './tab-address'
 import { actions as viewActions } from './view-actions'
-import type { ActionModel, BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
+import type { ActionModel, BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
 import type { Ref } from './refs'
 
 /** The actions a record page's block tree may have of its own: links, and flows of dialogs, calls and a go step. */
@@ -39,7 +39,7 @@ export const layout = {
    * each value under its field's `.icon(...)`, or under its label without one, leaving out the empty ones. See
    * [Key facts](docs/website/src/content/docs/reference/ui-config.mdx#key-facts).
    */
-  section: (title: string, fields: Ref[], o: { help?: string; helpWhen?: HelpWhen; presentation?: SectionPresentation; when?: RecordWhen } = {}): LayoutItemModel => ({
+  section: (title: string, fields: Ref[], o: { help?: string; helpWhen?: HelpWhen; presentation?: SectionPresentation; when?: RecordWhen } = {}): SectionModel => ({
     kind: 'section',
     title,
     fields: fields.map((ref) => ref.name),
@@ -106,7 +106,7 @@ export const layout = {
     return { kind: 'tab', title, items: items as TabItemModel[], ...(o.when !== undefined && { when: o.when }), ...(o.param !== undefined && { param: o.param }), ...(o.value !== undefined && { value: o.value }), ...(o.gone !== undefined && { gone: o.gone }) }
   },
   /** A table of the records of another resource that point at this one, directly or through a join table. */
-  related: (title: string, o: Omit<RelatedModel, 'kind' | 'title'>): LayoutItemModel => ({ kind: 'related', title, ...structuredClone(o) }),
+  related: (title: string, o: Omit<RelatedModel, 'kind' | 'title'>): RelatedModel => ({ kind: 'related', title, ...structuredClone(o) }),
   /**
    * A map with a marker at the record's position, read from two fields in decimal degrees (WGS84), at `zoom` (default
    * 15): in the main column, or in the sidebar with `sidebar: true`. The app draws it with the map style of the server's

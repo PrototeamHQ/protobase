@@ -7,7 +7,7 @@ import type { ResourceModel } from '@protobase/schema'
  */
 export type ChangeResource = { table: { schema: string | null; name: string }; key: string[]; tenant: string | null; personal: string[] }
 
-/** The change model `protobase build` writes into the manifest: every resource of the config folder, by name. */
+/** The change model `protobase build` writes into the manifest: every configured resource the bundle serves, by name. */
 export type BundleChanges = { resources: Record<string, ChangeResource> }
 
 const changeResource = (model: ResourceModel): ChangeResource => {

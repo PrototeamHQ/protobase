@@ -393,6 +393,7 @@ const viewShape = (
     list: listShape(resource, model, models, prompted),
     filters: s.list(widgetShape),
     layout: s.list(layoutShape(resource, model, models, writeOnly, creatable)),
+    defaultLayout: s.data,
     chart,
     recordMode: s.data,
     tabStrip: s.data,

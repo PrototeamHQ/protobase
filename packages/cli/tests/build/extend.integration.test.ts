@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { configExports } from '@protobase/server/config-exports'
 import { buildDeployBundle } from '../../src/build/deploy-bundle'
 import { projectOptions, projectResources } from '../../src/config/project-parts'
 import { loadBundle } from '../../src/serve/load-bundle'
@@ -63,6 +64,26 @@ describe('protobase build --extend', () => {
     expect(Object.keys(await projectResources(served))).toEqual(['things'])
     const { assistant } = await projectOptions(served)
     expect(assistant && assistant.tools?.map((entry) => entry.name)).toEqual(['protobase_test_show'])
+  }, buildTimeout)
+
+  it('describes the built-in and extended resources the bundle serves', async () => {
+    projectDir = await createProject({
+      'protobase.config.ts': 'export default { auth: false, webhooks: { deliveryLog: true } }',
+      'config/index.ts': things,
+    })
+    extensionDir = await createExtension({
+      'protobase.config.ts': 'export default {}',
+      'config/index.ts': `import { f, resource } from '@protobase/schema'
+export const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id).live()
+`,
+    })
+    const outDir = path.join(projectDir, 'dist')
+    const manifest = await buildDeployBundle({ projectDir, outDir, extensions: resolveExtensions([extensionDir]) })
+    const served = await loadBundle(path.join(outDir, 'protobase.config.js'))
+    const resources = configExports(await projectResources(served)).resources.map((resource) => resource.toModel().name)
+    expect(resources.sort()).toEqual(['notes', 'things', 'webhook_deliveries', 'webhook_delivery_log', 'webhook_subscriptions'])
+    expect(Object.keys(manifest.changes?.resources ?? {}).sort()).toEqual(resources)
+    expect(manifest.realtime?.open_channels).toBeDefined()
   }, buildTimeout)
 
   it("fails to build a served app whose assistant tool the extension defines too, naming both", async () => {

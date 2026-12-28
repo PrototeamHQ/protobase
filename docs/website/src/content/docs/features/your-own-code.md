@@ -30,3 +30,4 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Platform server plugins](/reference/server-plugins/#loading): A hosting platform runs its server plugins in every app it hosts by listing them in `PROTOBASE_SERVER_PLUGINS`.
 - [Moving off client code](/guides/plugin-build/): Take an app that had a `protobase.ui.tsx`, or loaded client plugins, to config and server code piece by piece.
 - [App modules](/reference/app-modules/#select-and-configure): Add a typed module from a package or folder, record its migrations, and eject a local copy of its source to customize it.
+- [Extend a resource](/reference/app-modules/#extend-a-resource): Add fields, buttons and related lists to a resource from an app or another module.

@@ -60,3 +60,7 @@ export { schemaModules, latestModules, targetIds, type ModuleTargets, type Modul
 export { moduleDifference, retiredDifference } from './schema-modules/module-difference'
 export { noInput, type ModuleInput, type ModuleModel, type SchemaModule } from './schema-modules/schema-module'
 export { liveTokenKey } from './live/token/live-key'
+
+export { viewProblems } from './check-views'
+export { goErrors } from './check-flows'
+export { builtInReaders } from './readers/built-in-readers'

@@ -94,6 +94,11 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
     return new ResourceBuilder<N, never, typeof this.$name, A>({ ...this.state, fields })
   }
 
+  /** @internal Keeps the original checks, access policy and prepare hooks when composing extra fields. */
+  withAddedFields(fields: FieldsInput) {
+    return this.next({ fields: { ...this.state.fields, ...fields } })
+  }
+
   /**
    * Makes it a time rollup of `source`: one row per hour or day, in UTC, of `time`, and per value of the `by` fields,
    * with the count of records as `events` and each measure as `<field>_sum` or `<field>_max`. Sets the fields, the key

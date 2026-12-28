@@ -5,6 +5,7 @@ import { typesCompatible } from '../infer/compat'
 import { columnDefault } from '../infer/defaults'
 import { inferKind } from '../infer/type-map'
 import type { ResourceModel } from '@protobase/schema'
+import { storedColumns } from '@protobase/schema/internal'
 
 export type Issue = {
   severity: 'error' | 'warning'
@@ -26,7 +27,7 @@ const checkField = (model: ResourceModel, table: DbTable, name: string): Issue[]
     message: `${name}: ${message}`,
     ...(suggestion && { suggestion }),
   })
-  const columns = field.relation?.columns ?? [field.column]
+  const columns = storedColumns(field)
   for (const columnName of columns) {
     if (!table.columns.some((c) => c.name === columnName)) {
       issues.push(error(`column "${columnName}" does not exist in ${tableKey(table)}`))

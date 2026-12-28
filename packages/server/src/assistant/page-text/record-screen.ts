@@ -1,6 +1,6 @@
 import type { RecordScreenText, TableText } from '@protobase/layout'
 import { createWhere, isRecordCondition, printFilter, type LayoutItemModel, type RelatedModel, type ResourceModel, type ViewModel } from '@protobase/schema'
-import { listColumnNames, recordTitle } from '@protobase/schema/internal'
+import { recordLayoutItems, listColumnNames, recordTitle } from '@protobase/schema/internal'
 import type { ToolContext } from '../tools'
 import { pageTextText } from './page-text-messages'
 import { conditionHolds, unlessRefused } from './screen-conditions'
@@ -41,17 +41,6 @@ const shownItems = async (context: ToolContext, models: readonly ResourceModel[]
   return keep(items)
 }
 
-// A view without a layout shows one section of the fields the caller reads, then its history and comments
-const itemsOf = (model: ResourceModel, view: ViewModel | undefined, text: ReturnType<typeof pageTextText>): LayoutItemModel[] => {
-  if (view && view.layout.length > 0) return view.layout
-  const fields = Object.values(model.fields).filter((field) => field.name !== model.tenant && !model.primaryKey.includes(field.name) && !field.writeOnly)
-  return [
-    { kind: 'section', title: text('details'), fields: fields.map((field) => field.name) },
-    ...(model.history ? [{ kind: 'history' as const, title: text('history') }] : []),
-    ...(model.comments ? [{ kind: 'comments' as const, title: text('comments') }] : []),
-  ]
-}
-
 /**
  * A record page's state as its text reads it: the record, the first records of each related item that points at its
  * key, each one read, all at once, and its comments' first page, as the caller reads them.
@@ -59,7 +48,7 @@ const itemsOf = (model: ResourceModel, view: ViewModel | undefined, text: Return
 export const recordScreen = async (context: ToolContext, models: readonly ResourceModel[], views: readonly ViewModel[], model: ResourceModel, view: ViewModel | undefined, key: string) => {
   const { record } = await context.records.get(model.name, key)
   const keyValue = record[model.primaryKey[0]!] as string | number
-  const items = await shownItems(context, models, model, record, itemsOf(model, view, pageTextText(context.locale ?? 'en')))
+  const items = await shownItems(context, models, model, record, recordLayoutItems(model, view, true, pageTextText(context.locale ?? 'en')))
   // A related item through a join resource, or matching another field of the record, reads as its heading
   const listed = flat(items).filter((item): item is RelatedModel => item.kind === 'related' && item.from === undefined && item.through === undefined && models.some((entry) => entry.name === item.resource))
   // A related list the caller may not read reads as its heading, the rest of the page still read

@@ -15,7 +15,7 @@ import { shellForBuild, shellManifestFile } from './shell'
 import { buildTheme } from './theme'
 import { buildIcons } from './app-icons'
 import { checkPageScopes } from './page-scope-check'
-import { checkViews, checkProjectViews, extensionTrees } from './view-check'
+import { checkProjectViews, extensionTrees } from './view-check'
 import { moduleFolder } from '../modules/source'
 import type { Extension } from '../project/extensions'
 import { protobaseFolder } from '../project/protobase-folder'
@@ -71,6 +71,7 @@ const copyShell = async (publicDir: string, sourceMaps: boolean) => {
 // its app id, native plugins and whether it has native push, with a signing key the app's release.json beside the public files (writeBundleRelease), and for an app that uses or can move to Realtime the app's part of its entry in the Protobase Realtime apps file, as `realtime`, and the change model a reader of the WAL maps rows to resources by, as `changes`, and the SHA-256 of the config module, which holds every access rule, as `access`. Of the project's server config only the config folder runs at build time, to check its views against its resources.
 export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = [], sourceMaps = false, onWarning, strict = false, signingKey }: DeployBundleInput): Promise<BundleManifest> => {
   const config = await buildSourceConfig(projectDir, extensions)
+  const { pages, views, models, dialogs, shell: shellTrees } = await checkProjectViews(config)
   const moduleSteps = await moduleStepSources(config.appModules)
   const moduleDirs = (config.appModules ?? []).map(moduleFolder)
   const protobase = bundleProtobaseVersion(projectDir)
@@ -84,7 +85,6 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const { native, mobile, notifications, realtime } = await buildConfigBundle({ projectDir, outFile: path.join(outDir, bundleLayout.server), bun, extensions }, config, moduleSteps)
   const access = await configCodeHash(path.join(outDir, bundleLayout.server))
   const mobileSection = bundleMobile(mobile, notifications)
-  const { pages, views, models, dialogs, shell: shellTrees } = await (moduleDirs.length ? checkProjectViews(config) : checkViews(projectDir))
   const realtimePart = await realtime({ views, models })
   checkPageScopes(pages, models, { strict, onWarning, views })
   const packages = native.length > 0 ? await copyPackages(native, path.join(outDir, bundleNodeModules)) : []
