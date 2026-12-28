@@ -6,6 +6,9 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **modules:** An enabled module recorded without settings takes its current defaults the next time you run
+  `protobase migration`. To keep a different choice, set the option in `protobase.config.ts` before running the migration.
+
 * **people:** Apps with their own sign-in and organizations off must declare `auth.people` to use shared relay channels,
   members fields and titles, status, or calls. Add the roles that should share those features, such as
   `auth: { people: ['staff'] }` for an app that defines the `staff` role. Apps with organizations on or a pinned organization
