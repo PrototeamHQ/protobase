@@ -104,16 +104,17 @@ const prepare = async (options: {
         const timeout = () => sql`select current_setting('statement_timeout') as at`.execute(db).then(({ rows }) => rows)
         const before = await timeout()
         // Sent at once, so each waits for the one before. The refusal leaves the transaction usable.
-        const [updated, refused, seen] = await Promise.allSettled([
-          records.update('branches', body.id, { name: 'Renamed' }), records.update('branches', 11, { name: 'Refused' }),
+        const [updated, sibling, refused, seen] = await Promise.allSettled([
+          records.update('branches', body.id, { name: 'Renamed' }), records.update('branches', 12, { name: 'Sibling' }), records.update('branches', 11, { name: 'Refused' }),
           (await caller()).records.list('branches'),
         ])
         expect(updated).toMatchObject({ status: 'fulfilled', value: { record: { name: 'Renamed' } } })
+        expect(sibling).toMatchObject({ status: 'fulfilled', value: { record: { name: 'Sibling' } } })
         expect(refused).toMatchObject({ status: 'rejected', reason: { status: 404 } })
-        expect(seen).toMatchObject({ status: 'fulfilled', value: { items: [{ id: body.id, name: 'Renamed' }] } })
+        expect(seen).toMatchObject({ status: 'fulfilled', value: { items: [{ id: body.id, name: 'Renamed' }, { id: 12, name: 'Sibling' }] } })
         expect(await records.get('branches', body.id)).toMatchObject({ record: { name: 'Renamed' } })
         expect(await timeout()).toEqual(before)
-        expect((await sql`select from branches where name = 'Renamed'`.execute(database.db)).rows).toEqual([])
+        expect((await sql`select from branches where name in ('Renamed', 'Sibling')`.execute(database.db)).rows).toEqual([])
         if (body.fail) throw badRequest('stopped', 'Stopped after writing')
         return Response.json({ renamed: body.id })
       }),
@@ -336,13 +337,14 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
   it('writes through records in the transaction that holds the target, and rolls back with the handler', async () => {
     const { database, request, grant } = await prepare()
     for (const action of ['read', 'update', 'deploy']) await grant(right(10, action))
-    const names = async () => (await sql`select name from branches where id in (10, 11) order by id`.execute(database.db)).rows
+    for (const action of ['read', 'update']) await grant(['apps', 2, 'branches', 12, `action:${action}`])
+    const names = async () => (await sql<{ name: string }>`select name from branches order by id`.execute(database.db)).rows.map(({ name }) => name)
     const failed = await request('anna', 'functions/rename', { id: 10, fail: true })
     expect(await failed.json()).toMatchObject({ type: 'urn:protobase:problem:stopped' })
-    expect(await names()).toEqual([{ name: 'Development' }, { name: 'Production' }])
+    expect(await names()).toEqual(['Development', 'Production', 'Another'])
     const renamed = await request('anna', 'functions/rename', { id: 10 })
     expect(await renamed.json()).toEqual({ renamed: 10 })
-    expect(await names()).toEqual([{ name: 'Renamed' }, { name: 'Production' }])
+    expect(await names()).toEqual(['Renamed', 'Production', 'Sibling'])
   })
 
   it.each(['same table', 'rename', 'existing copy', 'new copy'])('keeps cleanup during a migration rekey when retiring a parent declaration (%s)', async (move) => {

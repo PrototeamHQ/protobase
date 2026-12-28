@@ -45,6 +45,7 @@ const mocking = [
   'packages/server/src/dropped-connections.test.ts',
   'packages/server/src/files/providers.test.ts',
   'packages/server/src/files/store-file.test.ts',
+  'packages/server/src/functions/records.test.ts',
   'packages/server/src/functions/require-env.test.ts',
   'packages/server/src/mail/define-email.test.ts',
   'packages/server/src/mail/smtp-mailer.test.ts',
