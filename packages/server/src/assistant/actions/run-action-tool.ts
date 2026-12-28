@@ -42,9 +42,11 @@ export const runActionTool = (input: WriteRecordToolsInput = {}) =>
       const { action, resource, key, read } = target
       if (target.refusal !== undefined) return refusalText('does-not-apply', `${target.refusal}; nothing ran.`, [])
       if (action.run.kind === 'link') return JSON.stringify({ link: linkOf(action, read.record) })
-      // A create action writes a record of its own resource, which the limit reaches too
-      const creates = action.run.kind === 'create' ? outside(input, action.run.resource) : undefined
-      if (creates) return creates
+      // The limit reaches the resource a create action writes and those a flow's targeted functions act on
+      const { run } = action
+      const written = run.kind === 'create' ? [run.resource] : run.kind === 'flow' ? run.steps.flatMap((step) => ('call' in step ? target.actions.targetOf(step.call) ?? [] : [])) : []
+      const beyond = written.find((name) => outside(input, name))
+      if (beyond) return outside(input, beyond)!
       const locale = context.locale ?? 'en'
       const words = writeText(locale)
       const prepared = action.run.kind === 'flow' ? await prepareFlow(target, answers, words, locale) : prepareRecordAction(target, context.records, answers, words, locale)
