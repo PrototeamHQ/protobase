@@ -72,6 +72,6 @@ export const composeModules = async (
   const merged = mergeConfig(...ordered.map((module) => byModule.get(module)!), ...sources)
   merged.appModules = ordered
   merged.moduleSelections = selections
-  await Promise.all([projectResources(merged), projectRoles(merged)])
+  await Promise.all([projectResources(merged, { allowUnmetDependencies }), projectRoles(merged)])
   return merged
 }

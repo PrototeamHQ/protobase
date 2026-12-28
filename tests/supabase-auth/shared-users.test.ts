@@ -344,6 +344,50 @@ describe('a project on a Supabase database it shares with Supabase Auth', () => 
       expect((await signIn('ada@example.com', 'ada-supabase-password')).status).toBe(200)
     })
 
+    it("keeps the user out until both bans expire and shows only the longer ban's reason", async () => {
+      const yesterday = new Date(Date.now() - 86_400_000)
+      const tomorrow = new Date(Date.now() + 86_400_000)
+      const later = new Date(Date.now() + 2 * 86_400_000)
+      const ban = async () => (await app`select banned, ban_reason, ban_expires from app_auth.users where id = ${ada.id}`)[0]
+
+      await app`update app_auth.users set banned = true, ban_reason = 'Project', ban_expires = ${yesterday} where id = ${ada.id}`
+      await admin`update auth.users set banned_until = ${tomorrow} where id = ${ada.id}`
+      expect(await auth.activeAccountIds([ada.id])).toEqual([])
+      expect(await ban()).toEqual({ banned: true, ban_reason: null, ban_expires: tomorrow })
+      expect((await signIn('ada@example.com', 'ada-supabase-password')).status).toBe(403)
+
+      await app`update app_auth.users set ban_expires = ${later} where id = ${ada.id}`
+      expect(await ban()).toEqual({ banned: true, ban_reason: 'Project', ban_expires: later })
+      await app`update app_auth.users set ban_expires = null where id = ${ada.id}`
+      expect(await ban()).toEqual({ banned: true, ban_reason: 'Project', ban_expires: null })
+
+      await app`update app_auth.users set ban_expires = ${yesterday} where id = ${ada.id}`
+      await admin`update auth.users set banned_until = ${yesterday} where id = ${ada.id}`
+      expect(await ban()).toEqual({ banned: true, ban_reason: 'Project', ban_expires: yesterday })
+      expect(await auth.activeAccountIds([ada.id])).toEqual([ada.id])
+      expect((await signIn('ada@example.com', 'ada-supabase-password')).status).toBe(200)
+    })
+
+    it("writes only the project's ban when Supabase banned the user first", async () => {
+      const id = randomUUID()
+      const email = 'overlap@example.com'
+      await app`insert into app_auth.users (id, email, email_verified) values (${id}, ${email}, true)`
+      const sooner = new Date(Date.now() + 86_400_000)
+      const later = new Date(Date.now() + 2 * 86_400_000)
+      const extra = async () => (await app`select banned, ban_reason, ban_expires from app_auth.user_extra where id = ${id}`)[0]
+      await admin`update auth.users set banned_until = ${later} where id = ${id}`
+      await app`update app_auth.users set banned = true, ban_reason = 'Project', ban_expires = ${sooner} where id = ${id}`
+      await app`update app_auth.users set ban_reason = 'Changed' where id = ${id}`
+      expect(await extra()).toEqual({ banned: true, ban_reason: 'Changed', ban_expires: sooner })
+      const [shown] = await app`select banned, ban_reason, ban_expires from app_auth.users where id = ${id}`
+      expect(shown).toEqual({ banned: true, ban_reason: null, ban_expires: later })
+
+      await setUserBanned(auth, { email, banned: false })
+      expect(await extra()).toEqual({ banned: false, ban_reason: null, ban_expires: null })
+      expect((await authUser(email))!.banned_until).toEqual(later)
+      expect(await auth.activeAccountIds([id])).toEqual([])
+    })
+
     it('gives nothing to a role a user writes into their own Supabase metadata', async () => {
       const { session } = await supabaseAuth.passwordSignIn('ada@example.com', 'ada-supabase-password')
       expect((await supabaseAuth.updateOwnUser(session!, { role: 'admin', app_role: 'admin' })).status).toBe(200)

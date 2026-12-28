@@ -48,5 +48,6 @@ export const createSections = (model: ResourceModel, view: ViewModel | undefined
   })
   const rest = creatable.filter((name) => !placed.has(name) && !model.fields[name]!.writeOnly)
   if (rest.length === 0) return sections
+  if (view?.defaultLayout) return [{ title: titles.details, fields: rest }, ...sections]
   return [...sections, { title: sections.length === 0 ? titles.details : titles.otherFields, fields: rest }]
 }

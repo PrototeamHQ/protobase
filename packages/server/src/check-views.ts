@@ -286,6 +286,58 @@ const listOfErrors = (model: ResourceModel, name: string, models: Record<string,
   return target.primaryKey.length === 1 ? [] : [`${target.name} has a composite key, so its records cannot be listed by key`]
 }
 
+/** Checks one view against the app's complete models, views and pages. */
+export const viewProblems = (view: ViewModel, model: ResourceModel, { models, views, pageNames, createPages }: {
+  models: Record<string, ResourceModel>
+  views: readonly ViewModel[]
+  pageNames: ReadonlySet<string>
+  createPages: ReadonlySet<string>
+}) => {
+  const related = [
+    ...layoutItems(view.layout).flatMap((item) => (item.kind === 'related' ? [...relatedSectionErrors(item, view.resource, models), ...relatedActionErrors(item, views), ...relatedButtonErrors(item, models, pageNames, createPages)].map((error) => `related "${item.title}": ${error}`) : [])),
+    ...relatedColumnsErrors(view, model, models),
+    ...(layoutItems(view.layout).filter((item) => item.kind === 'related' && item.lines).length > 1 ? ['only one related section holds the lines'] : []),
+  ]
+  const photos = [
+    ...(view.list?.displays ?? []).flatMap((display) =>
+      display.kind === 'cards' && display.photos ? cardPhotosErrors(display.photos, view.resource, models).map((error) => `display "${display.name}" photos: ${error}`) : [],
+    ),
+    ...sharedPhotosErrors(view),
+    ...layoutItems(view.layout).flatMap((item) => (item.kind === 'gallery' ? galleryErrors(item, view.resource, model, models).map((error) => `gallery "${item.title}": ${error}`) : [])),
+  ]
+  const favorites = (view.list?.displays ?? []).flatMap((display) =>
+    display.kind === 'cards' && display.favorite
+      ? [...cardFavoriteErrors(display.favorite, view.resource, models), ...favoriteOwnerErrors(display.favorite, models)].map((error) => `display "${display.name}" favorite: ${error}`)
+      : [],
+  )
+  const listOf = view.listOf === undefined ? [] : listOfErrors(model, view.listOf, models).map((error) => `listOf: ${error}`)
+  const searches = [
+    ...(view.saveSearch ? saveSearchErrors(view.saveSearch, view.resource, models, views).map((error) => `saveSearch: ${error}`) : []),
+    ...(view.searchesOf ? searchesOfErrors(view.searchesOf, view.resource, models).map((error) => `searchesOf: ${error}`) : []),
+  ]
+  const maps = [
+    ...layoutItems(view.layout).flatMap((item) => (item.kind === 'map' ? mapErrors(item, model).map((error) => `map "${item.title}": ${error}`) : [])),
+    ...(view.list?.displays ?? []).flatMap((display) => (display.kind === 'map' ? mapDisplayErrors(display, model).map((error) => `display "${display.name}": ${error}`) : [])),
+  ]
+  const boards = (view.list?.displays ?? []).flatMap((display) => (display.kind === 'board' ? boardErrors(display, model, view.list?.drag?.board).map((error) => `display "${display.name}": ${error}`) : []))
+  const calendars = (view.list?.displays ?? []).flatMap((display) => (display.kind === 'calendar' || display.kind === 'timeline' ? datesErrors(display, model).map((error) => `display "${display.name}": ${error}`) : []))
+  const chart = [
+    ...(view.chart ? chartErrors(view.chart, model).map((error) => `chart: ${error}`) : []),
+    ...layoutItems(view.layout).flatMap((item) => (item.kind === 'chart' ? recordChartErrors(item, view.resource, models).map((error) => `chart "${item.title}": ${error}`) : [])),
+    ...layoutItems(view.layout).flatMap((item) => (item.kind === 'trend' ? recordTrendErrors(item, view.resource, models).map((error) => `trend "${item.title}": ${error}`) : [])),
+  ]
+  const history = model.history ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'history' ? [`history "${item.title}" needs .history() on resource "${view.resource}"`] : []))
+  const conversations = layoutItems(view.layout).flatMap((item) => {
+    if (item.kind === 'thread') return threadSectionErrors(item, view.resource, models).map((error) => `thread "${item.title}": ${error}`)
+    if (item.kind === 'composer') return composerSectionErrors(item, view.resource, models).map((error) => `composer of ${item.resource}: ${error}`)
+    return []
+  })
+  const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
+  const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
+  const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
+  return [...sensitiveErrors(view, model), ...readerTitleErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+}
+
 /**
  * Fails at startup when a view uses a sensitive field where it would show empty, a display or custom section names a
  * field the resource does not have, labels or colours values its enum does not have, shows a field with a field type that
@@ -298,60 +350,14 @@ const listOfErrors = (model: ResourceModel, name: string, models: Record<string,
  */
 export const checkViews = (registry: Registry, views: ViewModel[], pages: readonly string[] = []) => {
   const models = Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
-  const pageNames = new Set(pages)
-  const createPages = new Set(views.filter((view) => view.create).map((view) => view.resource))
-  const viewProblems = (view: ViewModel, model: ResourceModel) => {
-    const related = [
-      ...layoutItems(view.layout).flatMap((item) => (item.kind === 'related' ? [...relatedSectionErrors(item, view.resource, models), ...relatedActionErrors(item, views), ...relatedButtonErrors(item, models, pageNames, createPages)].map((error) => `related "${item.title}": ${error}`) : [])),
-      ...relatedColumnsErrors(view, model, models),
-      ...(layoutItems(view.layout).filter((item) => item.kind === 'related' && item.lines).length > 1 ? ['only one related section holds the lines'] : []),
-    ]
-    const photos = [
-      ...(view.list?.displays ?? []).flatMap((display) =>
-        display.kind === 'cards' && display.photos ? cardPhotosErrors(display.photos, view.resource, models).map((error) => `display "${display.name}" photos: ${error}`) : [],
-      ),
-      ...sharedPhotosErrors(view),
-      ...layoutItems(view.layout).flatMap((item) => (item.kind === 'gallery' ? galleryErrors(item, view.resource, model, models).map((error) => `gallery "${item.title}": ${error}`) : [])),
-    ]
-    const favorites = (view.list?.displays ?? []).flatMap((display) =>
-      display.kind === 'cards' && display.favorite
-        ? [...cardFavoriteErrors(display.favorite, view.resource, models), ...favoriteOwnerErrors(display.favorite, models)].map((error) => `display "${display.name}" favorite: ${error}`)
-        : [],
-    )
-    const listOf = view.listOf === undefined ? [] : listOfErrors(model, view.listOf, models).map((error) => `listOf: ${error}`)
-    const searches = [
-      ...(view.saveSearch ? saveSearchErrors(view.saveSearch, view.resource, models, views).map((error) => `saveSearch: ${error}`) : []),
-      ...(view.searchesOf ? searchesOfErrors(view.searchesOf, view.resource, models).map((error) => `searchesOf: ${error}`) : []),
-    ]
-    const maps = [
-      ...layoutItems(view.layout).flatMap((item) => (item.kind === 'map' ? mapErrors(item, model).map((error) => `map "${item.title}": ${error}`) : [])),
-      ...(view.list?.displays ?? []).flatMap((display) => (display.kind === 'map' ? mapDisplayErrors(display, model).map((error) => `display "${display.name}": ${error}`) : [])),
-    ]
-    const boards = (view.list?.displays ?? []).flatMap((display) => (display.kind === 'board' ? boardErrors(display, model, view.list?.drag?.board).map((error) => `display "${display.name}": ${error}`) : []))
-    const calendars = (view.list?.displays ?? []).flatMap((display) => (display.kind === 'calendar' || display.kind === 'timeline' ? datesErrors(display, model).map((error) => `display "${display.name}": ${error}`) : []))
-    const chart = [
-      ...(view.chart ? chartErrors(view.chart, model).map((error) => `chart: ${error}`) : []),
-      ...layoutItems(view.layout).flatMap((item) => (item.kind === 'chart' ? recordChartErrors(item, view.resource, models).map((error) => `chart "${item.title}": ${error}`) : [])),
-      ...layoutItems(view.layout).flatMap((item) => (item.kind === 'trend' ? recordTrendErrors(item, view.resource, models).map((error) => `trend "${item.title}": ${error}`) : [])),
-    ]
-    const history = model.history ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'history' ? [`history "${item.title}" needs .history() on resource "${view.resource}"`] : []))
-    const conversations = layoutItems(view.layout).flatMap((item) => {
-      if (item.kind === 'thread') return threadSectionErrors(item, view.resource, models).map((error) => `thread "${item.title}": ${error}`)
-      if (item.kind === 'composer') return composerSectionErrors(item, view.resource, models).map((error) => `composer of ${item.resource}: ${error}`)
-      return []
-    })
-    const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
-    const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
-    const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...readerTitleErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
-  }
+  const context = { models, views, pageNames: new Set(pages), createPages: new Set(views.filter((view) => view.create).map((view) => view.resource)) }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {
     const model = models[view.resource]
     if (!model) return []
     return [
-      ...viewProblems(view, model).map((problem) => `View "${view.resource}": ${problem}`),
-      ...(view.lists ?? []).flatMap((named) => viewProblems({ ...viewOfList(view, named.name)!, layout: [], actions: [] }, model).map((problem) => `View "${view.resource}" list "${named.name}": ${problem}`)),
+      ...viewProblems(view, model, context).map((problem) => `View "${view.resource}": ${problem}`),
+      ...(view.lists ?? []).flatMap((named) => viewProblems({ ...viewOfList(view, named.name)!, layout: [], actions: [] }, model, context).map((problem) => `View "${view.resource}" list "${named.name}": ${problem}`)),
     ]
   })
   if (problems.length > 0) throw new Error(`The views do not match the resources:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)

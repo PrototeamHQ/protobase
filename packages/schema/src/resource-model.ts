@@ -67,7 +67,7 @@ const writtenFields = (file: FileOptions) => [
   ...[file.placeholder, file.typeField, file.sizeField].filter((name) => name !== undefined),
 ]
 
-const fieldModel = (name: string, field: AnyField): FieldModel => {
+export const fieldModel = (name: string, field: AnyField): FieldModel => {
   const { meta } = field
   const column = meta.column ?? snakeCase(name)
   return {
@@ -351,6 +351,9 @@ export const buildResourceModel = (state: ResourceState): ResourceModel => {
   if (problems.length > 0) throw new Error(`Resource "${model.name}": ${problems.join('; ')}`)
   return events && events.events.length > 0 ? { ...model, events: events.events } : model
 }
+
+// A relation can store its key in columns that differ from its own name.
+export const storedColumns = (field: FieldModel) => field.relation?.columns ?? [field.column]
 
 export const ignoredColumns = (fields: FieldsInput = {}) =>
   Object.entries(fields)

@@ -1,4 +1,4 @@
-import type { InferRecord, ResourceBuilder } from '@protobase/schema'
+import type { InferRecord, ResourceBuilder, ResourceExtension } from '@protobase/schema'
 import type { Condition, Now, ReaderValue } from './record'
 
 /**
@@ -19,8 +19,17 @@ export type ResourcesIn<A> = { [B in BuildersIn<A> as B extends { $name: infer N
 /** The resource names a config module exports, or any name when it exports none. */
 export type ResourceNameIn<A> = [BuildersIn<A>] extends [never] ? string : keyof ResourcesIn<A> & string
 
+// Each extension contributes an object of fields. Intersect the objects applying to this resource.
+type FieldsAddedTo<E, R extends string> = E extends ResourceExtension<infer N, infer F>
+  ? R extends N ? (fields: F) => void : never
+  : never
+type AddedFields<A, R extends string> = [FieldsAddedTo<A[keyof A], R>] extends [never] ? {}
+  : FieldsAddedTo<A[keyof A], R> extends (fields: infer F) => void ? F : {}
+
 /** A record of resource `R` of a config module, as its fields type it. */
-export type RecordIn<A, R extends string> = R extends keyof ResourcesIn<A> ? (ResourcesIn<A>[R] extends { readonly $fields: unknown } ? InferRecord<ResourcesIn<A>[R]> : never) : Record<string, unknown>
+export type RecordIn<A, R extends string> = R extends keyof ResourcesIn<A>
+  ? (ResourcesIn<A>[R] extends { readonly $fields: infer F } ? InferRecord<{ readonly $fields: F & AddedFields<A, R> }> : never)
+  : Record<string, unknown>
 
 /** The app's resource names, or any name without the generated types. */
 export type ResourceName = ResourceNameIn<App>
