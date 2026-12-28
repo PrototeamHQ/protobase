@@ -470,7 +470,7 @@ export default [defineTool({
 
 `canAsk` is false for a client without form support, including clients on the 2025 protocol. Returning a form then fails the call. The dock has neither `canAsk` nor `formAnswer`.
 
-Protobase encrypts the state (up to 16 KiB of UTF-8 JSON) and accepts it once within ten minutes, for the same person, organization, client, connection, endpoint, tool and arguments. Any instance can take the answer. To ask another question, return another form with the state you need next.
+Protobase encrypts the state and accepts it once within ten minutes, for the same person, organization, client, connection, endpoint, tool and arguments. The state and the answer's `content` can each hold up to 16 KiB of UTF-8 JSON nested up to 32 levels deep. Any instance can take the answer. To ask another question, return another form with the state you need next.
 
 Collect input before calling `approve`. The tool starts again on every reply, so wait until approval before making changes. Protobase carries the form answer through the separate approval step. A form never grants approval, and `rolesWithoutApproval` skips only the approval step.
 

@@ -25,14 +25,24 @@ const maxBytes = 16 * 1024
 // Room for the state and, on an approval, the answer, plus binding and encryption overhead. Ciphertext is hex.
 const maxLength = 2 * (2 * maxBytes + 1024)
 
+// State and answer content each get the same budget, independent of the envelope carrying them through approval.
+export const fitsFormData = (value: unknown) => {
+  try {
+    return Buffer.byteLength(canonicalJson(value)) <= maxBytes
+  } catch {
+    return false
+  }
+}
+
 /** Reuse the approvals' binding and claims, keeping application data confidential even from the client. */
 export const formStore = (key: Uint8Array, issue: (scope: string, call: string) => Binding, claim: (binding: Binding, scope: string, call: string) => Promise<boolean>): McpForms => {
   const secret = `protobase mcp forms:${Buffer.from(key).toString('base64url')}`
   return {
     ask: async (scope, call, pending) => {
-      const value = 'state' in pending ? pending.state : pending.answer
-      const limit = 'state' in pending ? maxBytes : 2 * maxBytes
-      if (Buffer.byteLength(canonicalJson(value)) > limit) throw new Error(`MCP form data exceeds ${limit} bytes`)
+      const { state, content }: Pick<ToolFormAnswer, 'state' | 'content'> = 'state' in pending ? pending : pending.answer
+      if (!fitsFormData(state) || (content !== undefined && !fitsFormData(content))) {
+        throw new Error(`MCP form state and answer content must each be JSON of at most ${maxBytes} bytes`)
+      }
       const binding = issue(scope, call)
       if ('answer' in pending) binding.expiresAt = Math.min(binding.expiresAt, pending.expiresAt)
       const sealed = await symmetricEncrypt({ key: secret, data: JSON.stringify({ ...pending, ...binding }) })

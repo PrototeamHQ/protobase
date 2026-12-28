@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { JsonValue } from '@protobase/schema'
 import { memorySingleUse } from '../limits/testing/memory-single-use'
 import { approvalStore } from './mcp-approval-store'
 
@@ -46,5 +47,18 @@ describe('MCP form state', () => {
     await expect(forms.ask(scope, call, { state: [NaN] })).rejects.toThrow('JSON')
     expect(await forms.check(scope, call, 'form.' + '0'.repeat(100_000))).toBeUndefined()
     expect(await forms.check(scope, call, state)).toMatchObject({ nonce, state: limit })
+  })
+
+  it('carries the full state and answer through approval without counting the envelope against either limit', async () => {
+    const { forms } = approvalStore({ key, used: memorySingleUse() })
+    const content = { name: 'a'.repeat(16_384 - JSON.stringify({ name: '' }).length) }
+    let state: JsonValue = 'a'.repeat(16_384 - 32 * 2 - 2)
+    for (let i = 0; i < 32; i++) state = [state]
+    expect(JSON.stringify(state).length).toBe(16_384)
+    const asked = await forms.ask(scope, call, { state })
+    const opened = await forms.check(scope, call, asked.state)
+    const answer = { state, action: 'accept' as const, content }
+    const approval = await forms.ask(scope, call, { answer, expiresAt: opened!.expiresAt })
+    expect(await forms.check(scope, call, approval.state)).toMatchObject({ answer })
   })
 })

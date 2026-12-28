@@ -138,6 +138,17 @@ describe("an MCP tool's own form", () => {
     expect(received).toHaveBeenCalledTimes(5)
   })
 
+  it('refuses oversized or deeply nested answers before the tool runs again', async () => {
+    let nested: object = { name: 'Ann' }
+    for (let i = 0; i < 32; i++) nested = { x: nested }
+    for (const content of [{ name: 'é'.repeat(8192) }, nested]) {
+      const result = await answer('choose', args, await start(), caller, { action: 'accept', content })
+      expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('invalid-form') }] })
+    }
+    expect(received).toHaveBeenCalledTimes(2)
+    expect(report).not.toHaveBeenCalled()
+  })
+
   it('reports a client without forms and sends it no request', async () => {
     const mint = vi.spyOn(approvals.forms!, 'ask')
     for (const capabilities of [{}, { elicitation: { url: {} } }]) {
@@ -155,8 +166,11 @@ describe("an MCP tool's own form", () => {
       ...choose, name: 'save',
       run: async (_, { formAnswer, approve }) => {
         if (!formAnswer) return form
+        // A tool editing its copy on the first run cannot change the reply carried through approval.
+        const reply = structuredClone(formAnswer)
+        if (formAnswer.content) formAnswer.content.name = 'Edited'
         if (await approve({ title: 'Save?' }) !== 'approved') return 'declined'
-        saved(formAnswer)
+        saved(reply)
         return 'saved'
       },
     })

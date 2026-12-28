@@ -1,4 +1,5 @@
 import * as nodeServer from '@hono/node-server'
+import * as mcp from '@modelcontextprotocol/server'
 import * as reactEmailRender from '@react-email/render'
 import * as apiReference from '@scalar/hono-api-reference'
 import * as aipParsers from 'aip-parsers'
@@ -46,6 +47,7 @@ const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId>, Record<string
   zod,
   'aip-parsers': aipParsers,
   '@hono/node-server': nodeServer,
+  '@modelcontextprotocol/server': mcp,
   '@scalar/hono-api-reference': apiReference,
   react,
   'react/jsx-runtime': reactJsxRuntime,

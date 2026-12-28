@@ -19,7 +19,7 @@ export type ToolForm = {
   message: string
   /** MCP's form schema, with one property per input. */
   requestedSchema: ElicitRequestFormParams['requestedSchema']
-  /** JSON to recover with the answer, up to 16 KiB encoded as UTF-8. */
+  /** JSON to recover with the answer, up to 16 KiB encoded as UTF-8 and 32 levels deep. */
   state: JsonValue
 }
 
@@ -29,7 +29,7 @@ export type ToolFormAnswer = {
   state: JsonValue
   /** What the person did with the form. */
   action: 'accept' | 'decline' | 'cancel'
-  /** The client's answers. Check the action and validate these values before using them. */
+  /** The client's answers, up to 16 KiB of UTF-8 JSON and 32 levels deep. Check the action and validate the values. */
   content?: Record<string, unknown>
 }
 

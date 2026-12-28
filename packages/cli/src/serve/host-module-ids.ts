@@ -30,6 +30,7 @@ export const hostModuleIds = [
   'zod',
   'aip-parsers',
   '@hono/node-server',
+  '@modelcontextprotocol/server',
   '@scalar/hono-api-reference',
   'react',
   'react/jsx-runtime',

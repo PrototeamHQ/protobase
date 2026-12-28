@@ -6,7 +6,7 @@ import { messages } from '../locale/messages'
 import { badRequest } from '../problem'
 import { approvalAsked, approvedUnasked, asksForms, mcpApproval } from './mcp-approval'
 import type { McpApprovals } from './mcp-approval-store'
-import { formPrefix } from './mcp-form-store'
+import { fitsFormData, formPrefix } from './mcp-form-store'
 
 // The SDK's published types leave the envelope's shape empty. The 2026 protocol carries capabilities here.
 const capabilitiesOf = (envelope: object | undefined) => (envelope as Record<string, ClientCapabilities | undefined> | undefined)?.[CLIENT_CAPABILITIES_META_KEY]
@@ -34,7 +34,7 @@ export const toolInput = async (request: ServerContext['mcpReq'], approvals: Mcp
       approvalNonce = pending.nonce
     } else {
       const answer = inputResponse(inputResponses, formKey(pending.nonce))
-      if (answer.kind !== 'elicit') throw invalid()
+      if (answer.kind !== 'elicit' || (answer.content !== undefined && !fitsFormData(answer.content))) throw invalid()
       form = { answer: { state: pending.state, action: answer.action, ...(answer.content && { content: answer.content }) }, expiresAt }
     }
   } else if (Object.keys(inputResponses ?? {}).some((key) => key.startsWith('form-'))) {
@@ -64,5 +64,6 @@ export const toolInput = async (request: ServerContext['mcpReq'], approvals: Mcp
       requestState: asked.state,
     })
   }
-  return { approve, canAsk, formAnswer: form?.answer, askApproval, askForm }
+  // An approval carries the original reply, even if the tool edits its copy.
+  return { approve, canAsk, formAnswer: form && structuredClone(form.answer), askApproval, askForm }
 }

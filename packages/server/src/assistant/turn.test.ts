@@ -53,6 +53,13 @@ describe('runTurn', () => {
     expect(first).not.toHaveProperty('reasoning')
   })
 
+  it('keeps an MCP result out of the model messages if the app also loads the tool in the dock', async () => {
+    const tool = defineTool({ ...countTool, run: async () => ({ content: [{ type: 'text', text: '42' }] }) })
+    const { model, turn } = await setup([calls('count', {}), says('Unable to count.')], { tools: [tool as unknown as typeof countTool] })
+    await turn('How many?')
+    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-count', content: 'Assistant tools must return text.' })
+  })
+
   it('marks cache breakpoints on the system prompt, the earlier transcript and the latest message', async () => {
     const { model, turn } = await setup([says('Hi.'), calls('count', {}), says('42.')], { cache: true, reasoning: 'low' })
     await turn('Hello')
