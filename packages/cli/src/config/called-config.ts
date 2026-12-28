@@ -11,6 +11,22 @@ class ConfigOptionsError extends AppError {
   }
 }
 
+const checkedContribution = (module: AppModule, env: ConfigEnv['env'], file: string, problems: FileIssue[]) => {
+  const { value, issues } = runtimeOptions(module.config, env)
+  problems.push(...issues.map((issue) => ({ ...issue, file })))
+  return value as ProtobaseConfig
+}
+
+/** Validate contributions created after the loader resolves each installation's settings. */
+export const moduleConfigs = (modules: readonly AppModule[], env: ConfigEnv['env']) => {
+  const problems: FileIssue[] = []
+  const configs = modules.map((module) => module.configuredOptions !== undefined && module.config !== undefined
+    ? checkedContribution(module, env, moduleLabel(module), problems)
+    : module.config ?? {})
+  if (problems.length) throw new ConfigOptionsError(problems)
+  return configs
+}
+
 /** Read each config in merge order and report invalid settings from all of them together. */
 export const collectConfigs = async <Input, Result>(inputs: Input[], read: (input: Input) => Promise<Result>) => {
   const results: Result[] = []
@@ -38,12 +54,8 @@ export const calledConfig = async (input: unknown, configEnv: ConfigEnv, label: 
       if (typeof module !== 'object' || !module) return module
       const contribution = module.config
       if (contribution === undefined) return module
-      const { value, issues } = runtimeOptions(contribution, configEnv.env)
-      if (issues.length) {
-        const file = module.manifest ? moduleLabel(module) : `${label} · ${place}.config`
-        problems.push(...issues.map((issue) => ({ ...issue, file })))
-        return module
-      }
+      const file = module.manifest ? moduleLabel(module) : `${label} · ${place}.config`
+      const value = checkedContribution(module, configEnv.env, file, problems)
       // Copy the contribution without reading the module's other fields or changing the exported instance.
       return Object.create(Object.getPrototypeOf(module), {
         ...Object.getOwnPropertyDescriptors(module),

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { ModuleSettings } from '@protobase/config'
 import type { DefaultOrganization } from '@protobase/server'
 import { modelHash as recordModelHash, type ArchivedModule, type KeptModule, type ModulesModel, type StoreModel } from '@protobase/server/internal'
 
@@ -48,7 +49,7 @@ export type Snapshot = {
     /** The relations of the store Protobase did not make, such as a user view over another system's users, which no step alters; none when absent. */
     external?: string[]
     /** The app modules initialized by its migrations, keyed by package/module-id, including disabled ones. */
-    appModules?: Record<string, { version: string; installation?: string }>
+    appModules?: Record<string, { version: string; installation?: string; settings: ModuleSettings }>
   }
   /** Every name the migrations make, by part. */
   physical: { auth?: string[] }
@@ -96,8 +97,14 @@ export const readSnapshot = async (projectDir: string): Promise<Snapshot | undef
   const json = await readSnapshotJson(projectDir)
   if (!json) return
   checkFormat(json.format)
-  checkKept(json as Snapshot)
-  return json as Snapshot
+  const snapshot = json as Snapshot
+  checkKept(snapshot)
+  for (const [key, entry] of Object.entries(snapshot.decisions.appModules ?? {})) {
+    if (!entry?.settings || typeof entry.settings !== 'object' || Array.isArray(entry.settings)) {
+      throw new Error(`${snapshotFile} records module ${key} in an obsolete pre-release format without module settings. Regenerate the snapshot for this version of Protobase.`)
+    }
+  }
+  return snapshot
 }
 
 export const writeSnapshot = (projectDir: string, snapshot: Snapshot) => writeFile(path.join(projectDir, snapshotFile), snapshotText(snapshot))

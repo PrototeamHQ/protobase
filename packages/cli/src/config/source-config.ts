@@ -6,6 +6,8 @@ import { typesFile, writeProjectTypes } from '../project/project-types'
 import { importProjectFiles } from '../project/import-project-file'
 import { withDefaults } from './config-defaults'
 import { composeModules } from '../modules/compose'
+import { selectModules } from '../modules/selection'
+import { readModuleSettings } from '../modules/settings'
 import { installedModule, moduleFolder } from '../modules/source'
 import { bundleProtobaseVersion } from '../version/project-version'
 import { checkUserTables } from './user-tables-config'
@@ -52,8 +54,11 @@ export const loadSourceConfig = async (dir: string, { command, extensions = [], 
     files: sourceFiles(folder, load, configDir),
     label,
   }))
-  const version = sources.some(({ config }) => config.modules?.length) ? bundleProtobaseVersion(dir) : ''
-  const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { allowUnmetDependencies })
+  const hasModules = sources.some(({ config }) => config.modules?.length)
+  const version = hasModules ? bundleProtobaseVersion(dir) : ''
+  const installed = hasModules ? await readModuleSettings(dir) : {}
+  const selections = selectModules(sources, { installed })
+  const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { allowUnmetDependencies, selections })
   if (merged.appModules?.length) {
     const { checkModuleSqlTables } = await import('../modules/migrations')
     await checkModuleSqlTables(merged.appModules)

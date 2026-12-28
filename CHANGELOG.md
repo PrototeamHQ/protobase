@@ -6,6 +6,9 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **modules:** App module records in `protobase.snapshot.json` now include each installation's kept settings.
+  Regenerate snapshots that recorded app modules in the earlier pre-release format.
+
 * **people:** Apps with their own sign-in and organizations off must declare `auth.people` to use shared relay channels,
   members fields and titles, status, or calls. Add the roles that should share those features, such as
   `auth: { people: ['staff'] }` for an app that defines the `staff` role. Apps with organizations on or a pinned organization

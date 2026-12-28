@@ -105,8 +105,10 @@ export const registerMigration = (program: Command) => {
         const written = await recordMigration({ projectDir: process.cwd(), dir, auth, modules, database, protobaseVersion, newId: randomUUID, ...(off && { off }), force: Boolean(opts.force), ...asks?.prompts }).finally(() => asks?.close())
         out(migrationSummary(written, process.cwd(), { hasAuth: Boolean(auth), compared: Boolean(project) }))
         const moduleFiles = await recordModuleSteps(process.cwd(), dir, moduleSteps)
-        await recordModuleVersions(process.cwd(), dir, config.appModules ?? [], randomUUID)
+        const { settingsSummary } = await import('../modules/settings')
+        await recordModuleVersions(process.cwd(), dir, config.moduleSelections ?? [], randomUUID)
         for (const file of moduleFiles) out(`wrote ${path.relative(process.cwd(), file)}\n`)
+        for (const line of settingsSummary(config.moduleSelections ?? [])) out(`${line}\n`)
       } finally {
         await project?.close()
       }
@@ -128,7 +130,7 @@ export const registerMigration = (program: Command) => {
     await requireRecordedModuleSteps(dir, config.appModules)
     const found = [
       ...await checkMigrations(process.cwd(), dir, auth, await configModules(config)),
-      ...await checkModuleVersions(process.cwd(), dir, config.appModules),
+      ...await checkModuleVersions(process.cwd(), dir, config.moduleSelections),
     ]
     out(fileWarnings(await readMigrationFiles(dir)).map((line) => `warning: ${line}\n`).join(''))
     if (found.length === 0) {

@@ -1,4 +1,4 @@
-import { moduleStepSources, requireFinishedModuleForgets, requireRecordedModuleSteps } from '../modules/migrations'
+import { moduleStepSources, requireRecordedModuleVersions, requireRecordedModuleSteps } from '../modules/migrations'
 import type { KeyObject } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { cp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -78,8 +78,8 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const ownPackages = await ownsFolder(outDir, bundleNodeModules, 'nodeModules')
   const replace = await ownsFolder(outDir, bundleMigrations, 'migrations')
   const migrations = await checkedBundleMigrations({ projectDir, outDir, replace }, async (dir) => {
-    await requireFinishedModuleForgets(dir, dir)
     if (config.appModules?.length) await requireRecordedModuleSteps(dir, config.appModules, moduleSteps)
+    await requireRecordedModuleVersions(dir, dir, config.moduleSelections)
   })
   if (ownPackages) await rm(path.join(outDir, bundleNodeModules), { recursive: true, force: true })
   const { native, mobile, notifications, realtime } = await buildConfigBundle({ projectDir, outFile: path.join(outDir, bundleLayout.server), bun, extensions }, config, moduleSteps)

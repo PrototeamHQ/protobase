@@ -8,7 +8,7 @@ import { installedModule, moduleFolder } from './source'
 type ModuleAction = EditAction | 'list' | 'options' | 'manifest'
 
 const listModules = async (dir: string) => {
-  const [selected, installed] = await Promise.all([readSelection(dir), installedCatalog(dir)])
+  const [selected, installed] = await Promise.all([readSelection(dir, { useInstalledSettings: true }), installedCatalog(dir)])
   const active = selected.map(({ module, places }) => ({
     id: module.manifest.id, package: module.manifest.package, module: moduleKey(module.manifest), version: module.manifest.version,
     enabled: true, options: module.options, places, source: moduleFolder(module), installed: Boolean(installedModule(dir, module)),

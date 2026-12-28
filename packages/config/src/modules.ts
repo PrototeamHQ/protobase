@@ -1,5 +1,6 @@
 import type { ConfigSettings } from './config'
 import { describeModuleOptions, strictOptionSchema, type ModuleOptionIssue } from './module-options'
+import { keptOptionDefaults, recordedOptionIssue, type ModuleSettingDefaults, type ModuleSettings } from './module-settings'
 
 /** A dependency and the reason it is needed. A binding can satisfy it with a resource declared in the app. */
 export type ModuleRequirement = {
@@ -24,6 +25,8 @@ export type ModuleManifest = {
   /** Links users can opt into through a group when both modules are selected. */
   links?: readonly { with: string; link: string; group: string }[]
   options: Record<string, unknown>
+  /** Public defaults that migration keeps per installation. */
+  keptOptions?: ModuleSettingDefaults
 }
 
 /** The optional settings and option-dependent code a module contributes. */
@@ -47,6 +50,12 @@ export type AppModule<Resources extends Record<string, unknown> = Record<string,
   invalidOptions?: ModuleOptionIssue[]
   /** Check the unparsed options using the loader's checker for published option schemas. */
   validateOptions?: (unknownKeys: (schema: Record<string, unknown>, input: unknown) => { keys: string[]; unmatched: string[][]; suggestions?: ReadonlyMap<string, string> }) => ModuleOptionIssue[]
+  /** Resolve the selection with the defaults of this installation before loading its contributions. */
+  resolveOptions?: (defaults: ModuleSettings) => AppModule<Resources>
+  /** Validate a saved default even when the app overrides it. */
+  recordedOptionIssue?: (name: string, value: unknown) => string | undefined
+  /** Options explicitly supplied by the app when the constructor defers setup. */
+  configuredOptions?: object
 }
 
 // A schema such as a Zod object. Its input types, parser and Standard JSON Schema conversion describe the same options.
@@ -56,23 +65,28 @@ type ModuleSchema<Input extends object, Output extends object> = {
     | { success: false; error: { issues: Parameters<typeof describeModuleOptions>[2] } }
   '~standard': {
     types?: { input: Input; output: Output } | undefined
-    jsonSchema: { input(options: { target: 'draft-2020-12' }): Record<string, unknown> }
+    jsonSchema: { input(options: { target: 'draft-2020-12'; libraryOptions?: Record<string, unknown> }): Record<string, unknown> }
   }
+  shape?: Parameters<typeof keptOptionDefaults>[1]
 }
 
 /**
  * Defines a typed module constructor in its source entry. Pass `import.meta.url`, its metadata, an object schema
- * for its options, and optionally a function of the parsed options. The constructor's manifest is also JSON data.
+ * for its options, optionally a function of the parsed options, and the public options to keep per installation.
+ * A kept option declares its default in the schema and may declare an existingDefault here.
  */
 export const defineModule = <Input extends object, Output extends object, Resources extends Record<string, unknown> = {}>(
   entry: string,
   metadata: Omit<ModuleManifest, 'options'>,
   schema: ModuleSchema<Input, Output>,
   setup?: (options: Output) => ModuleSetup<Resources>,
+  keep?: { [Name in keyof Input]?: { existingDefault?: Extract<Input[Name], ModuleSettings[string]> } },
 ) => {
-  const manifest = { ...metadata, options: strictOptionSchema(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }), `${metadata.package}/${metadata.id}`) }
-  const make = (...args: {} extends Input ? [options?: Input] : [options: Input]): AppModule<Resources> => {
-    const input = args[0] === undefined ? {} : args[0]
+  const key = `${metadata.package}/${metadata.id}`
+  const keptOptions = keep && keptOptionDefaults(key, schema.shape, keep)
+  const options = strictOptionSchema(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12', libraryOptions: { unrepresentable: 'any' } }), key)
+  const manifest = { ...metadata, options, ...(keptOptions && { keptOptions }) }
+  const configure = (input: unknown): AppModule<Resources> => {
     const parsed = schema.safeParse(input)
     const issues = parsed.success ? [] : parsed.error.issues
     const validateOptions: NonNullable<AppModule['validateOptions']> = (unknownKeys) => {
@@ -81,6 +95,20 @@ export const defineModule = <Input extends object, Output extends object, Resour
     }
     if (!parsed.success) return { entry, options: {}, manifest, validateOptions, invalidOptions: describeModuleOptions(manifest.options, [], issues) }
     return { ...setup?.(parsed.data), entry, options: parsed.data, manifest, validateOptions }
+  }
+  const make = (...args: {} extends Input ? [options?: Input] : [options: Input]): AppModule<Resources> => {
+    const input = args[0] === undefined ? {} : args[0]
+    if (!keptOptions || Object.keys(keptOptions).length === 0) return configure(input)
+    return {
+      entry, options: input, configuredOptions: input, manifest,
+      resolveOptions: (defaults) => {
+        const effective = input && typeof input === 'object' && !Array.isArray(input)
+          ? { ...structuredClone(defaults), ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) }
+          : input
+        return { ...configure(effective), configuredOptions: input }
+      },
+      recordedOptionIssue: (name, value) => recordedOptionIssue(schema.shape, options, name, value),
+    }
   }
   return Object.assign(make, { manifest })
 }

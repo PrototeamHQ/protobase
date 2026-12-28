@@ -30,7 +30,7 @@ const openEditor = async (dir: string) => {
   const file = path.join(dir, configName)
   const before = existing === file ? await readFile(file, 'utf8') : undefined
   const editor = configEditor(file, before ?? initialConfig)
-  const selected = await readSelection(dir, existing)
+  const selected = await readSelection(dir, { file: existing })
   const safe = !existing || (existing === file && !(await lstat(file)).isSymbolicLink())
   return { file, before, editor, selected, safe }
 }
@@ -48,8 +48,10 @@ const selectionKey = ({ module }: Selection) => moduleKey(module.manifest)
 
 const manualEdit = (action: EditAction, key: string, lines: string) => new Error(`Edit ${configName} to ${action} ${key}.\n${lines}`)
 
+const configuredOptions = (module: AppModule) => module.configuredOptions ?? module.options
+
 const sameModule = (old: AppModule, candidate: AppModule) =>
-  old.entry === candidate.entry && old.manifest.version === candidate.manifest.version && isDeepStrictEqual(old.options, candidate.options)
+  old.entry === candidate.entry && old.manifest.version === candidate.manifest.version && isDeepStrictEqual(configuredOptions(old), configuredOptions(candidate))
     && isDeepStrictEqual(old.invalidOptions, candidate.invalidOptions)
 
 export const addModules = async (dir: string, targets: string[], input?: string) => {
@@ -91,7 +93,7 @@ const desiredOptions = async (dir: string, module: AppModule, options: object) =
   const { manifest } = module
   const constructor = exported?.[manifest.export]
   if (typeof constructor !== 'function') return
-  return (constructor(options) as AppModule).options
+  return configuredOptions(constructor(options) as AppModule)
 }
 
 type EditResult = { action: Exclude<EditAction, 'add'>; module: string; source?: string; version?: string }
@@ -119,10 +121,11 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
   let sourceArg = arg?.getText()
   if (grouped) {
     if (valueCall) sourceArg = valueCall.getArguments()[0]?.getText()
-    else if (value?.getKind() === SyntaxKind.TrueKeyword) sourceArg = Object.keys(module.options).length ? JSON.stringify(module.options) : undefined
+    else if (value?.getKind() === SyntaxKind.TrueKeyword) sourceArg = undefined
     else sourceArg = value?.getText()
   }
-  const call = `${entry.alias}(${sourceArg ?? (!constructor && Object.keys(module.options).length ? JSON.stringify(module.options) : '')})`
+  const originalOptions = configuredOptions(module)
+  const call = `${entry.alias}(${sourceArg ?? (!constructor && Object.keys(originalOptions).length ? JSON.stringify(originalOptions) : '')})`
   const removeSelection = grouped
     ? `Turn off ${key} in ${constructor?.getExpression().getText() ?? 'the group'}, or replace the group with the individual module calls you want to keep.`
     : `Remove ${constructor?.getText() ?? `the call selecting ${key}`} from modules, or turn off its option in the group.`
@@ -171,15 +174,15 @@ export const editModule = async (dir: string, action: EditResult['action'], targ
       if (!next || !sameModule(original.module, next)) throw manual()
     }
     if (action === 'configure' && (replacement!.entry !== module.entry
-      || !isDeepStrictEqual(replacement!.options, await desiredOptions(dir, module, options!)))) throw manual()
+      || !isDeepStrictEqual(configuredOptions(replacement!), await desiredOptions(dir, module, options!)))) throw manual()
     if (action === 'eject' && (await realpath(moduleFolder(replacement!)) !== await realpath(destination)
-      || replacement!.manifest.version !== manifest.version || !isDeepStrictEqual(module.options, replacement!.options)
+      || replacement!.manifest.version !== manifest.version || !isDeepStrictEqual(configuredOptions(module), configuredOptions(replacement!))
       || !isDeepStrictEqual(module.invalidOptions, replacement!.invalidOptions))) throw manual()
   }
 
   if (action !== 'eject') {
     await withConfigEdit(dir, file, before, async () => {
-      if (action === 'remove') await checkSelection(await readSelection(dir, file, text))
+      if (action === 'remove') await checkSelection(await readSelection(dir, { file, configText: text }))
       const config = await validateConfig(dir, text)
       await checkSelection(config.moduleSelections ?? [])
       await replaceConfig(dir, file, before, text)

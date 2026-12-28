@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
-import { defineModule } from './index'
+import { checkModuleSettings, defineModule } from './index'
 
 const metadata = { id: 'notes', package: 'module-fixtures', export: 'notes', version: '1.0.0', protobase: '*' }
 
@@ -23,5 +23,30 @@ describe('defineModule', () => {
     const schema = z.object({ settings: z.intersection(z.object({ left: z.string() }), z.record(z.string(), z.string())) })
     expect(() => defineModule(import.meta.url, metadata, schema))
       .toThrow('Module module-fixtures/notes uses an intersection in its options schema')
+  })
+
+  it('requires an existing default for an option added to a released module', () => {
+    const schema = z.object({ layout: z.enum(['list', 'grid']).default('grid') })
+    const previous = defineModule(import.meta.url, metadata, z.object({}))
+    const missing = defineModule(import.meta.url, metadata, schema, undefined, { layout: {} })
+    const next = defineModule(import.meta.url, metadata, schema, undefined, { layout: { existingDefault: 'list' } })
+    expect(() => checkModuleSettings(previous.manifest, missing.manifest)).toThrow('added kept option "layout" without an existingDefault')
+    expect(() => checkModuleSettings(previous.manifest, next.manifest)).not.toThrow()
+    expectTypeOf<Parameters<typeof next>>().toEqualTypeOf<[options?: { layout?: 'list' | 'grid' | undefined }]>()
+  })
+
+  it('checks both numeric defaults against their schema limits', () => {
+    const schema = z.object({ count: z.number().int().min(1).max(5).default(2) })
+    expect(() => defineModule(import.meta.url, metadata, schema, undefined, { count: { existingDefault: 6 } }))
+      .toThrow('kept option "count" has an invalid existingDefault')
+    const badDefault = z.object({ count: z.number().int().min(1).max(5).default(6) })
+    expect(() => defineModule(import.meta.url, metadata, badDefault, undefined, { count: {} }))
+      .toThrow('kept option "count" needs a public JSON default')
+  })
+
+  it('refuses a kept default that includes a function', () => {
+    const schema = z.object({ callback: z.function().default(() => () => 'notice') })
+    expect(() => defineModule(import.meta.url, metadata, schema, undefined, { callback: {} }))
+      .toThrow('kept option "callback" needs a public JSON default')
   })
 })

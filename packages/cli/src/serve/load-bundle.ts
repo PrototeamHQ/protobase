@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { ConfigCommand, ConfigInput } from '@protobase/config'
+import type { ConfigCommand, ConfigInput, ModuleSettings } from '@protobase/config'
 import { AppError } from '@protobase/server'
 import { bundleBasePath, bundleConfigFile } from '../bundle/manifest'
 import { withDefaults } from '../config/config-defaults'
@@ -11,6 +11,7 @@ import type { ConventionFile } from '../config/convention-modules'
 import { calledConfig, collectConfigs } from '../config/called-config'
 import { composeModules } from '../modules/compose'
 import { selectModules } from '../modules/selection'
+import { requireRecordedSettings } from '../modules/settings'
 import { checkBundledModuleSql, type ModuleSql } from '../modules/module-sql'
 import { moduleKey } from '../modules/manifest'
 import { protobaseVersion } from '../version/version'
@@ -24,7 +25,7 @@ export type BundleFiles = { resources?: () => Promise<Module>; functions: Record
 type BundledConfig = { config: ConfigInput; label: string; files: BundleFiles }
 
 /** What the config module of a bundle from `protobase build` exports. */
-export type BundleModule = { own: BundledConfig; extensions: BundledConfig[]; packages: Record<string, () => Promise<Module>>; appModules?: Record<string, { files: BundleFiles; release?: string; sql: ModuleSql[] }> }
+export type BundleModule = { own: BundledConfig; extensions: BundledConfig[]; packages: Record<string, () => Promise<Module>>; appModules?: Record<string, { files: BundleFiles; release?: string; sql: ModuleSql[]; settings: ModuleSettings }> }
 
 /** Checks a bundle's config module: one `protobase build` wrote. */
 export const bundleModule = (module: Record<string, unknown>, file: string): BundleModule => {
@@ -73,13 +74,16 @@ export const bundledConfig = async (bundle: BundleModule, command: ConfigCommand
   }))
   const appModules = bundle.appModules ?? {}
   const release = (module: import('@protobase/config').AppModule) => appModules[moduleKey(module.manifest)]?.release
-  const selected = selectModules(sources).map(({ module }) => module)
+  const installed = Object.fromEntries(Object.entries(appModules).map(([key, { settings }]) => [key, settings]))
+  const selections = selectModules(sources, { installed })
+  const selected = selections.map(({ module }) => module)
   if (selected.length !== Object.keys(appModules).length || selected.some(({ manifest }) => !Object.hasOwn(appModules, moduleKey(manifest)))) {
     throw new AppError('The module selection differs from the built bundle; use the same selection for every command and build again')
   }
+  requireRecordedSettings(selections)
   for (const module of selected) checkBundledModuleSql(module, appModules[moduleKey(module.manifest)]!.sql)
   const merged = await composeModules(sources, (module) => projectFiles(appModules[moduleKey(module.manifest)]!.files, bundle.packages), protobaseVersion,
-    release)
+    release, { selections })
   const config = checkUserTables(withDefaults(merged, command, process.env))
   const basePath = config.apiPath
   if (basePath !== undefined && basePath !== bundleBasePath) {

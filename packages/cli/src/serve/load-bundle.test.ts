@@ -47,7 +47,7 @@ describe('bundledConfig', () => {
     }
     const bundle = bundleModule({
       ...module({ modules: [scheduled] }),
-      appModules: { 'fixture-modules/scheduling': { files: files(), sql: [] } },
+      appModules: { 'fixture-modules/scheduling': { files: files(), sql: [], settings: {} } },
     }, 'bundle.js')
     vi.stubEnv('NIGHTLY_SCHEDULE', ' 0 3 * * * ')
     try {

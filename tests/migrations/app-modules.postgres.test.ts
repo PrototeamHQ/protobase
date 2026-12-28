@@ -103,6 +103,74 @@ const readResource = async (dir: string, database: PostgresDatabase, name: strin
 const groupConfig = appConfig('catalog', 'catalog({ collections: true, entries: true })')
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('app module lifecycle', { timeout: 60_000 }, () => {
+  it('keeps installed defaults while recording and applying the next module release', () => withModuleProject(async (dir, run) => {
+    const database = await openPostgresDatabase('empty')
+    const key = `${packageName}/collections`
+    const source = `node_modules/${packageName}/modules/collections`
+    const snapshotFile = path.join(dir, 'protobase.snapshot.json')
+    const snapshot = () => readFile(snapshotFile, 'utf8')
+    const installConfig = appConfig('catalog', 'catalog({ collections: true })')
+    const writeModule = (version: string, layout: string, added = false) => write(dir, `${source}/module.ts`, `
+import { defineModule } from '@protobase/config'
+import { z } from 'zod'
+export const collections = defineModule(import.meta.url, ${JSON.stringify({ ...makeManifest('collections'), version })},
+  z.object({
+    layout: z.enum(['list', 'grid']).default('${layout}'),
+    ${added ? 'pageSize: z.number().int().min(1).max(10).default(8),' : ''}
+    privateKey: z.string().optional(),
+  }), undefined, { layout: {} ${added ? ', pageSize: { existingDefault: 4 }' : ''} })
+`)
+    await writeModule('1.0.0', 'list')
+    await write(dir, 'protobase.config.ts', installConfig)
+    expect(await run('migration')).toContain(`Recorded ${key} option "layout" as "list".`)
+    await run('migrate', database.url)
+    expect(JSON.parse(await snapshot()).decisions.appModules[key]).toEqual({ version: '1.0.0', settings: { layout: 'list' } })
+
+    await writeModule('2.0.0', 'grid', true)
+    const packageFile = `node_modules/${packageName}/package.json`
+    const packageManifest = JSON.parse(await readFile(path.join(dir, packageFile), 'utf8'))
+    await write(dir, packageFile, JSON.stringify({
+      ...packageManifest,
+      version: '2.0.0',
+      protobaseModule: packageManifest.protobaseModule.map((value: object) => ({ ...value, version: '2.0.0' })),
+    }))
+    await write(dir, `${source}/migrations/002_description.sql`, '-- protobase:additive\nalter table collections add column description text;\n')
+    const before = await snapshot()
+    await expect(run('build')).rejects.toMatchObject({ stderr: expect.stringContaining(`Module settings have not been recorded: ${key}.pageSize`) })
+    expect(await snapshot()).toBe(before)
+    const generated = await run('migration')
+    expect(generated).toContain(`Recorded ${key} option "pageSize" as 4.`)
+    expect(generated).toContain('set "layout" to "grid"')
+    await run('migrate', database.url)
+    expect((await sql`select description from collections`.execute(database.db)).rows).toEqual([{ description: null }])
+    const updated = await snapshot()
+    expect(JSON.parse(updated).decisions.appModules[key]).toEqual({ version: '2.0.0', settings: { layout: 'list', pageSize: 4 } })
+
+    await write(dir, 'protobase.config.ts', appConfig('catalog', 'catalog({ collections: false })'))
+    await run('migration')
+    expect(await snapshot()).toBe(updated)
+    await write(dir, 'protobase.config.ts', installConfig)
+    expect(JSON.parse(await run('module', 'list', '--json'))).toEqual(expect.arrayContaining([
+      expect.objectContaining({ module: key, enabled: true, options: { layout: 'list', pageSize: 4 } }),
+    ]))
+    await run('module', 'eject', key)
+    const [copy] = (await currentSource(dir)).appModules ?? []
+    expect(copy?.entry).toContain(`/modules/${key}/module.ts`)
+    expect(copy?.configuredOptions).toEqual({})
+    expect(copy?.options).toEqual({ layout: 'list', pageSize: 4 })
+    const bundle = path.join(dir, 'dist', 'kept-settings.mjs')
+    await buildConfigBundle({ projectDir: dir, outFile: bundle })
+    expect((await loadBundle(bundle)).appModules?.[0]?.options).toEqual({ layout: 'list', pageSize: 4 })
+
+    const incompatible = JSON.parse(updated)
+    incompatible.decisions.appModules[key].settings.layout = 'retired'
+    await writeFile(snapshotFile, JSON.stringify(incompatible))
+    const message = `Module ${key} has recorded layout = "retired", which this version cannot use. Choose "list" or "grid". To keep the old behavior, eject the module before upgrading.`
+    for (const command of [['migration'], ['migrate'], ['build'], ['doctor', '--without-database']]) {
+      await expect(run(...command)).rejects.toMatchObject({ stderr: `error: ${message}\n` })
+    }
+  }))
+
   it('reports invalid options and missing dependencies before preparing the app', () => withModuleProject(async (dir, run) => {
     await write(dir, 'protobase.config.ts', appConfig('collections, entries', `collections({ mode: 'wide', misspelled: true }), entries({ count: 'several' })`))
     const doctor = await run('doctor', '--without-database').catch((error: { stderr: string }) => error.stderr)
@@ -368,7 +436,7 @@ export default defineConfig(({ command }) => ({ url: 'http://localhost:9000', se
     await buildConfigBundle({ projectDir: dir, outFile: bundle })
     await expect(loadBundle(bundle)).rejects.toThrow(`Module ${key} renders different SQL for step 001_create.sql`)
     const first = await snapshot()
-    expect(first).toEqual({ [key]: { version: '1.0.0' } })
+    expect(first).toEqual({ [key]: { version: '1.0.0', settings: {} } })
 
     await write(dir, 'protobase.config.ts', config(''))
     const forget = () => run('migration', '--custom', 'drop_collections', '--forget-module', key)
@@ -414,7 +482,7 @@ export default defineConfig(({ command }) => ({ url: 'http://localhost:9000', se
     await apply()
     expect((await sql`select to_regclass('public.collections') as found`.execute(database.db)).rows).toEqual([{ found: null }])
     await install()
-    expect(await snapshot()).toEqual({ [key]: { version: '1.0.0', installation: expect.any(String) } })
+    expect(await snapshot()).toEqual({ [key]: { version: '1.0.0', installation: expect.any(String), settings: {} } })
     const recorded = await sql<{ id: string }>`select id from migrations.history where id like 'app-module:%' order by number`.execute(database.db)
     expect(recorded.rows).toHaveLength(2)
     expect(new Set(recorded.rows.map(({ id }) => id)).size).toBe(2)
