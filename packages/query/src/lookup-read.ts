@@ -14,11 +14,11 @@ export type PickFilter = { filter?: CheckedFilter; parents: readonly ParentRead[
 export type LookupPick = { filter: PickFilter; prefer: PickFilter[]; sort: SortKey[]; rows: FieldModel[] }
 
 /**
- * A pick as its grouped query reads it, compiled once with the read (`lookupRead`): what the linked records hold to be
+ * A pick as its grouped query reads it, keeping its source for live dependency checks: what the linked records hold to be
  * picked from (`where`, with the caller's scope on them), the order picking within each group after its fields
  * (`order`), and the fields of the record each group stands for (`rows`: the link first, then those `{{name}}` reads).
  */
-export type CompiledPick = { where: Expression<SqlBool>[]; order: RawBuilder<unknown>[]; rows: FieldModel[] }
+export type CompiledPick = { source: LookupPick; where: Expression<SqlBool>[]; order: RawBuilder<unknown>[]; rows: FieldModel[] }
 
 /**
  * How one read reads a lookup field: the linked resource's full model and the caller's scope on it with the conditions

@@ -8,6 +8,7 @@ import type { ModuleNames } from './schema-module'
 const notifications = notificationsTargets({}, undefined)
 const names: Record<SchemaModuleId, ModuleNames> = {
   jobs: {},
+  record_grants: { member: '"auth"."member"', id: 'text' },
   mail_feedback: {},
   computed: {},
   changes: { schema: 'changes' },
@@ -43,6 +44,7 @@ const names: Record<SchemaModuleId, ModuleNames> = {
 // The SHA-256 of each step's statements, by module and step. Steps that call builders shared with other code, such as
 // the workflows' tables, are pinned here so an edit to one of them fails this test.
 const pinned: Record<string, string> = {
+  'record_grants 1': '092c365f47c26430',
   'jobs 1': '5b539ac15e3656f8',
   'mail_feedback 1': 'be4f83f7805e3736',
   'computed 1': '847f661dba56a7b8',

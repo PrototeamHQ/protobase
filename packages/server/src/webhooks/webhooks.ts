@@ -112,7 +112,7 @@ const deliveryGroup = ({ subscription, change }: Delivery) => `${subscription.na
 export const createWebhooks = ({ deps, subscriptions, functions, channels, live = liveRefresh(undefined), schema, log, table, onChanges }: WebhooksInput) => {
   const entries = deps.registry.entries
   const models = entries.map((entry) => entry.model)
-  const problems = subscriptionProblems(subscriptions, models, Object.keys(functions))
+  const problems = subscriptionProblems(subscriptions, models, functions)
   if (problems.length > 0) throw new Error(problems.join('; '))
   if (!models.some(capturedBy(models))) return { jobs: [] }
 
@@ -140,7 +140,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
   // The config's subscriptions and the enabled table ones whose events and filter still check out against the resources.
   const current = async (db: Db) => {
     if (!table) return subscriptions
-    const rows = (await table.subscriptions.load(db)).filter((row) => subscriptionProblems([row], models, []).length === 0)
+    const rows = (await table.subscriptions.load(db)).filter((row) => subscriptionProblems([row], models).length === 0)
     return [...subscriptions, ...rows]
   }
 
@@ -156,7 +156,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     if (!found) throw new FatalJobError(`The subscription "${name}" no longer exists`)
     if (found.options.enabled === false) throw new FatalJobError(`The subscription "${name}" is disabled`)
     // A table subscription as it is now, such as one whose owner holds no roles any more.
-    const problems = id === undefined ? [] : subscriptionProblems([found], models, [])
+    const problems = id === undefined ? [] : subscriptionProblems([found], models)
     if (problems.length > 0) throw new FatalJobError(problems.join('; '))
     return found
   }

@@ -69,7 +69,7 @@ export default defineConfig({ defaultAccess: 'deny' })
 - **Type:** `boolean | { except: string[] }`
 - **Default:** `true`
 
-Whether list items carry their `permissions` (update, delete), or `{ except: [...] }` for the resources that leave them out. See [Record permissions](/reference/api/#record-permissions).
+Whether list items carry update and delete permissions. Use `{ except: [...] }` to omit them for selected resources. Items with [record actions](/reference/access/#record-grants) still carry `permissions.actions`. See [Record permissions](/reference/api/#record-permissions).
 
 ```ts
 export default defineConfig({ rowPermissions: { except: ['events'] } })

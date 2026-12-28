@@ -206,6 +206,13 @@ export type ResourceModel = {
   etagFrom?: string
   /** The app's declared action capabilities, by name with their display labels. */
   actionCapabilities?: Readonly<Record<string, string>>
+  /** Which rights can name individual records, and how to reach their parent. */
+  recordGrants?: {
+    /** The grantable operations and declared actions. */
+    actions: readonly string[]
+    /** The relation field pointing at the next resource up. */
+    parent?: string
+  }
   /** Whether role wildcards such as `*.read` leave it out, so only `*` and capabilities naming it grant it (`.explicitGrants()`). */
   explicitGrants?: true
   /**
@@ -1776,6 +1783,8 @@ export type FlowStep =
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */
 export type ActionModel = {
+  /** The record action permissions a flow's functions need, as the server declares them in metadata. */
+  requiresActions?: string[]
   /** The action's name, which `<Action name="..." />` places it by. */
   name: string
   /** The button's label. */

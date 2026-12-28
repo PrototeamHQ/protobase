@@ -272,7 +272,7 @@ export type AppTexts = { locale: string; messages: Record<string, string> }
 export type MetaResult = { status: 'modified'; meta: Meta; etag: string } | { status: 'unchanged' }
 
 /** What the caller may do with one record; `fields` maps each readable field to `edit` or `read`, hidden ones are absent. */
-export type RecordPermissions = { update: boolean; delete: boolean; fields?: Record<string, 'edit' | 'read'> }
+export type RecordPermissions = { update: boolean; delete: boolean; actions?: string[]; fields?: Record<string, 'edit' | 'read'> }
 
 export type Stored<T> = { record: T; etag: string; permissions?: RecordPermissions }
 

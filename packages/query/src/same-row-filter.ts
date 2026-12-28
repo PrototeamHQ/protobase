@@ -1,7 +1,7 @@
 import { sql, type RawBuilder, type SqlBool } from 'kysely'
 import type { CheckedFilter, FieldModel, FilterValue, Literal, ResourceModel } from '@protobase/schema'
 import { columnRef, tableSource } from './columns'
-import { compileFilter } from './compile-filter'
+import { compileFilter, keyQuery } from './compile-filter'
 import type { Db } from './db'
 import { lookupReadOf } from './lookup-read'
 import { parentKeys } from './parent-keys'
@@ -56,12 +56,39 @@ const asWritten = (keys: string[], type: string): string[] | undefined => {
   return spelled.every((key) => key !== undefined) ? (spelled as string[]) : undefined
 }
 
+// A grant can change without a row changing. Never freeze its result into a token, even as a set
+// of keys read from a parent, a related record or a lookup.
+const lookupNeedsGrant = (field: FieldModel): boolean => {
+  const lookup = lookupReadOf(field)
+  if (!lookup) return false
+  if (needsGrant(lookup.scope)) return true
+  const pick = lookup.pick?.source
+  return !!pick && ([pick.filter, ...pick.prefer].some((part) => needsGrant(part, part.filter))
+    || pick.sort.some(({ field }) => lookupNeedsGrant(field)))
+}
+
+const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean => {
+  const hasQuery = (node?: CheckedFilter): boolean => {
+    if (!node) return false
+    if (keyQuery(node)) return true
+    if (node.kind === 'and' || node.kind === 'or') return node.args.some(hasQuery)
+    if (node.kind === 'not') return hasQuery(node.arg)
+    return 'field' in node && lookupNeedsGrant(node.field)
+  }
+  return hasQuery(filter) || hasQuery(scope?.rowFilter) || hasQuery(scope?.within)
+    || !!scope?.parents?.some(({ parent, related }) => {
+      const page = related?.page
+      return needsGrant(parent?.scope, related?.filter) || (page?.limit !== undefined && page.keys.some(({ field }) => lookupNeedsGrant(field)))
+    })
+}
+
 /**
  * The read's filter with every condition that reads another row (a parent the caller must read, a `related()` term, a
  * lookup field) resolved to the values it holds now, so the rest only reads the row itself: what a subscriber of the
- * read checks each changed row against. Undefined when a part cannot be made so: a search over a lookup field.
+ * read checks each changed row against. Undefined for a search over a lookup field or a read that depends on a grant.
  */
-export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filter: CheckedFilter | undefined) => {
+export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filter: CheckedFilter | undefined, fields?: readonly string[]) => {
+  if (needsGrant(scope, filter) || fields?.some((name) => model.fields[name]?.lookup && lookupNeedsGrant(model.fields[name]!))) return
   const full = fullModelOf(model, scope)
   const subqueries: RawBuilder<unknown>[] = []
   const pending = (query: RawBuilder<unknown>) => subqueries.push(query) - 1
@@ -145,8 +172,8 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
  * and `filter`, with each subquery among them read once, all in one statement, in `trx`, so with its snapshot. Undefined
  * for a read that keeps no row out, `false` when a part cannot be made to read the row alone.
  */
-export const sameRowFilter = async (trx: Db, model: ResourceModel, scope: Scope | undefined, filter: CheckedFilter | undefined) => {
-  const planned = sameRowPlan(model, scope, filter)
+export const sameRowFilter = async (trx: Db, model: ResourceModel, scope: Scope | undefined, filter: CheckedFilter | undefined, fields?: readonly string[]) => {
+  const planned = sameRowPlan(model, scope, filter, fields)
   if (!planned) return false
   if (planned.subqueries.length === 0) return planned.build([])
   const columns = planned.subqueries.map((query, i) => sql`array(select v::text from (${query}) as s(v) where v is not null) as ${sql.id(`s${i}`)}`)

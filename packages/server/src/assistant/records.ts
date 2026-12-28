@@ -7,6 +7,7 @@ import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
 import { listRecords } from '../list-service'
 import { notFound } from '../problem'
+import type { RowPermissions } from '../row-permissions'
 import { readRecord } from '../read-service'
 import { recordFields } from './record-fields'
 import type { Row, Session } from '../types'
@@ -16,7 +17,7 @@ import { runWrite } from '../write-pipeline'
 export type RecordKeyInput = string | number | Array<string | number>
 
 /** A record as the user may see it, with the ETag a later update can pass to fail when someone changed it since. */
-export type ToolRecord = { record: Row; etag: string }
+export type ToolRecord = { record: Row; etag: string; allowedActions?: string[] }
 
 /** The list parameters of the REST API (AIP-132), as values rather than query text. */
 export type ListParams = {
@@ -38,11 +39,11 @@ export type ListParams = {
 }
 
 /**
- * A page of records as the REST API lists it: each item with its `etag` and, unless the resource opts out, whether the
+ * A page of records as the REST API lists it: each item with its `etag`, grantable actions and, unless the resource opts out, whether the
  * caller may update and delete it; and the token of the next page, empty on the last.
  */
 export type RecordPage = {
-  items: Array<Row & { etag?: string; permissions?: { update: boolean; delete: boolean } }>
+  items: Array<Row & { etag?: string; permissions?: Partial<RowPermissions> }>
   next_page_token: string
   total_size_estimate: number
   total_size?: number
@@ -123,8 +124,8 @@ export const assistantRecords = (deps: Deps, session: Session): ToolRecords => {
     aggregate: async (resource, params) => (await aggregate(deps, entryOf(resource), session, params, await within(resource, params.belongs_to))).body as RecordGroups,
     get: async (resource, input, { show_deleted, fields } = {}) => {
       const { entry, key } = keyOf(resource, input)
-      const { record, etag } = await readRecord(deps, entry, session, key, show_deleted)
-      return { record: recordFields(entry.model, record, fields), etag }
+      const { record, etag, permissions } = await readRecord(deps, entry, session, key, show_deleted)
+      return { record: recordFields(entry.model, record, fields), etag, ...(permissions.actions && { allowedActions: permissions.actions }) }
     },
     create: async (resource, data) => runWrite(deps, entryOf(resource), session, { operation: 'create', body: data }),
     update: async (resource, input, data, { etag } = {}) => {

@@ -49,10 +49,11 @@ export const batchTransaction = async <const Queries extends readonly Compilable
  * under the statement timeout with a caller's claims, all on one connection of `db`'s pool, held until `run` is done.
  * Queries sent at once, such as by `Promise.all`, are not serialised: their batches follow each other on the wire, in
  * one round trip. Statements share no snapshot, as they would not under READ COMMITTED either, and a pooler in
- * transaction mode holds a server connection only while a batch runs.
+ * transaction mode holds a server connection only while a batch runs. In an open transaction the queries are part of
+ * it, under its own settings.
  */
 export const batchEachQuery = <T>(db: Db, framing: Framing, run: (each: Db) => Promise<T>) => {
-  ownDatabase(db)
+  if (db.isTransaction) return run(db)
   return db.getExecutor().provideConnection((connection) => {
     const sending = sendingConnection(async (query) => (await sendBatch(connection, framing, [query]))[0] as QueryResult<any>)
     return run(overProvider(db, { provideConnection: (consumer) => consumer(sending) }))

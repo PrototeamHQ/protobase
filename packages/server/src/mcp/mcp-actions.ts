@@ -43,6 +43,7 @@ export const mcpActions = ({ deps, meta, calls, session, preferred, request }: M
     return { models, views: body.views.filter((view) => names.has(view.resource)), permissions: body.permissions, dialogs: body.dialogs ?? [], ...(body.texts && { texts: body.texts }) }
   },
   call: (name, input) => calls(name, functionRequest(request, input), session).then((response) => functionAnswer(name, response), thrownAnswer),
+  targetOf: (name) => deps.targets?.get(name)?.name,
   generate: (resource, input, action, etag) => {
     const { entry, key } = toolKey(deps, resource, input)
     return generateField(deps, entry, session, key, { action }, new AbortController().signal, etag)

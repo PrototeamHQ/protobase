@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { notFound } from '../problem'
 import type { AdminEnv } from '../types'
-import type { ApiFunction } from './define-function'
+import { refuseTargetSocket, type ApiFunction } from './define-function'
 import { functionGate, requireCaller, type FunctionAccess } from './function-gate'
 import { readJson } from './read-json'
 import { socketParams } from './socket-params'
@@ -22,6 +22,7 @@ export const socketTicketRoutes = (functions: Readonly<Record<string, ApiFunctio
     const name = c.req.param('name')
     const fn = Object.hasOwn(functions, name) ? functions[name]! : undefined
     if (!fn) throw notFound(`There is no function "${name}"`)
+    if ('target' in fn.options) refuseTargetSocket()
     await requireCaller(name, functionGate(name, fn.options, access), fn.options, c.get('session'))
     const body = await bodyOf(c.req.raw)
     const given = typeof body === 'object' && body !== null && 'params' in body ? body.params : undefined

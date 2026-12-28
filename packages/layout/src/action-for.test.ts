@@ -12,6 +12,14 @@ describe('actionFor', () => {
     expect(actionFor(source, undefined)).toBeUndefined()
   })
 
+  it('keeps a flow without hints and requires all targeted actions with hints', () => {
+    const flow: ActionModel = { name: 'go', label: 'Go', bulk: false, run: { kind: 'flow', steps: [{ call: 'publish' }] }, requiresActions: ['build', 'deploy'] }
+    expect(actionFor(flow, { id: 1 })).toBe(flow)
+    expect(actionFor(flow, { id: 1 }, {}, [])).toBeUndefined()
+    expect(actionFor(flow, { id: 1 }, {}, ['build'])).toBeUndefined()
+    expect(actionFor(flow, { id: 1 }, {}, ['build', 'deploy'])).toBe(flow)
+  })
+
   it('asks its question only on a record where confirmWhen holds', () => {
     const approve: ActionModel = { name: 'approve', label: 'Approve', bulk: false, confirm: 'Start it?', confirmWhen: 'starts', run: { kind: 'update', values: { verdict: 'approved' } } }
     const { confirmWhen: _, confirm: __, ...plain } = approve

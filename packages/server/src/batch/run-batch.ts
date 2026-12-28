@@ -1,4 +1,5 @@
 import { actorSettings, sessionActor, wakeDispatch } from '../changes/actor'
+import { runCommitChecks, type CommitCheck } from '../commit-checks'
 import type { Deps } from '../deps'
 import { problemOf } from '../error-handler'
 import { once, type Idempotency } from '../idempotency'
@@ -45,7 +46,9 @@ const atOperation = (deps: Deps, error: unknown, index: number, operation: Batch
  * whole batch back and names the failing operation. With `idempotency`, a batch repeated with its key writes nothing and
  * returns the results of the one that committed.
  */
-export const runBatch = async (deps: Deps, session: Session, operations: BatchOperation[], idempotency?: Idempotency): Promise<BatchResult[]> => {
+export const runBatch = async (given: Deps, session: Session, operations: BatchOperation[], idempotency?: Idempotency): Promise<BatchResult[]> => {
+  const commitChecks: CommitCheck[] = []
+  const deps = { ...given, commitChecks }
   const refs = operations.flatMap((operation) => (operation.op === 'create' && operation.ref ? [operation.ref] : []))
   if (new Set(refs).size !== refs.length) throw badRequest('invalid-parameter', 'Each create may use a ref name once')
   const accesses = new Map<string, RequestAccess>()
@@ -133,6 +136,7 @@ export const runBatch = async (deps: Deps, session: Session, operations: BatchOp
       const shown = await presentedAll(access, mine.map(({ result }) => result), trx)
       for (const [at, { result }] of mine.entries()) Object.assign(result, shown[at])
     }
+    await runCommitChecks(trx, commitChecks)
     return results
   }), actorSettings(deps, session), sessionActor(session)), seen)
   await scheduleRemovedFiles(deps, removed)

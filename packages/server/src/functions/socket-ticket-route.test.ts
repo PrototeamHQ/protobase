@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { resource } from '@protobase/schema'
 import { createErrorHandler } from '../error-handler'
 import type { AdminEnv } from '../types'
 import { defineFunction } from './define-function'
@@ -12,6 +13,7 @@ const accept = defineFunction((_request, context) => context.acceptWebSocket({})
 const functions = {
   'vm-console': defineFunction({ roles: ['admin'], query: z.object({ vm_id: z.uuid() }) }, (_request, context) => context.acceptWebSocket({})),
   logs: accept,
+  publish: defineFunction({ target: 'id', capability: resource('apps').actionCapabilities({ deploy: 'Deploy' }).actionCapability('deploy'), body: z.object({ id: z.number() }) }, () => new Response()),
 }
 
 const serve = () => {
@@ -32,6 +34,12 @@ const vmId = '0e8f6a52-7d34-4c1e-9b1a-2f5d6c7e8a90'
 const upgrade = new Request('https://app.example.com/api/functions/vm-console', { headers: { upgrade: 'websocket' } })
 
 describe('socketTicketRoutes', () => {
+  it('refuses a targeted function before issuing a ticket', async () => {
+    const response = await ask('publish', { params: { id: 1 } })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ detail: 'A targeted function cannot open a socket' })
+  })
+
   it("seals the params the function's query schema takes into its ticket", async () => {
     const answer = await ask('vm-console', { params: { vm_id: vmId } })
     expect(answer.status).toBe(200)

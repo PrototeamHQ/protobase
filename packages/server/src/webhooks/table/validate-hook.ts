@@ -18,7 +18,7 @@ export const subscriptionWriteCheck = (models: readonly ResourceModel[]): Pipeli
   const candidate = { kind: 'subscription', name: 'it', options: { events: parseEvents(events), url, ...(filter && { when: filter }) } } as const
   const problems = [
     ...(parseEvents(events).length === 0 ? ['names no events'] : []),
-    ...subscriptionProblems([candidate], models, []).map((problem) => problem.replace('Subscription "it" ', '')),
+    ...subscriptionProblems([candidate], models).map((problem) => problem.replace('Subscription "it" ', '')),
     ...(isHeaders(headers) ? [] : ['headers must be an object of text values']),
   ]
   if (problems.length > 0) throw badRequest('invalid-webhook-subscription', `The webhook subscription cannot be saved: ${problems.join('; ')}`)

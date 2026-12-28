@@ -51,7 +51,10 @@ export const useListActions = (model: ResourceModel) => {
     })
 
   const rowActions = listed.map((action): RowAction => {
-    const shown = (row: GridRow) => actionFor(action, rowRecord(model, row).record, resources)
+    const shown = (row: GridRow) => {
+      const on = rowRecord(model, row)
+      return actionFor(action, on.record, resources, on.permissions?.actions)
+    }
     const base = { label: (row: GridRow) => shown(row)?.label ?? action.label, destructive: isDanger(action) }
     const run = action.run
     const blocked = (row: GridRow) => runner.blockedOn(action, rowRecord(model, row))

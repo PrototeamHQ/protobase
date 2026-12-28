@@ -1,7 +1,8 @@
 import type { Db } from '@protobase/query'
-import type { CheckedFilter } from '@protobase/schema'
+import { fitsKeyType, type CheckedFilter, type KeyType } from '@protobase/schema'
 import { maskEncrypted } from './encryption/mask-stored'
 import { ifMatchSatisfied } from './etag'
+import type { CommitCheck } from './commit-checks'
 import type { Deps } from './deps'
 import { forbidden, HttpProblem, notFound, preconditionFailed, preconditionRequired } from './problem'
 import type { Entry } from './registry'
@@ -48,9 +49,47 @@ export const changedWhileWriting = () =>
 
 export const denied = (entry: Entry, operation: string) => forbidden('access-denied', `You may not ${operation} this ${entry.name} record`)
 
+// Whether an input can be another spelling of the stored key: a URL's, or a char(n) without its padding. Never round a
+// bigint through a JS number.
+const canBeSameKey = (type: KeyType, stored: unknown, input: unknown) => {
+  if (stored === input) return true
+  if (stored == null || input == null) return false
+  if (type === 'text') return String(stored).replace(/ +$/, '') === String(input).replace(/ +$/, '')
+  if (type === 'uuid') return String(stored).toLowerCase() === String(input).toLowerCase()
+  return fitsKeyType(String(stored), type) && fitsKeyType(String(input), type) && BigInt(String(stored)) === BigInt(String(input))
+}
+
+/** Refuses a move from `from`, the record as the write found it unless given; what it returns must hold for the moved record. */
+export type GrantMove = (row: Row, from?: Row) => CheckedFilter | undefined
+
+// A grant can cover both parents. Check independent permission against the locked row before it changes. An input that
+// names another parent is refused before the write, so the answer never tells whether that parent exists. The row as
+// stored decides the rest, such as a move by a trigger. A filtered permission must also hold after the move.
+export const grantMove = async (trx: Db, access: RequestAccess, before: Row, input?: Row): Promise<GrantMove | undefined> => {
+  const parent = access.full.recordGrants?.parent
+  if (!parent) return
+  const { columns, resource } = access.full.fields[parent]!.relation!
+  const types = access.deps.registry.find(resource)!.keyTypes
+  const moves = (row: Row, same: (type: KeyType, stored: unknown, value: unknown) => boolean, from = before) => Object.keys(row).some((name) => {
+    const index = columns.indexOf(access.full.fields[name]!.column)
+    return index >= 0 && !same(types[index]!, from[name], row[name])
+  })
+  const rule = await recordDecision(access, 'update', before, input, true)
+  if (rule === true) return
+  const allowed = rule && await fetchRecord(trx, access.entry, keyOf(access, before), tenantScope(access.entry, access.session)?.tenantValue,
+    { filter: rule, fields: [firstKeyField(access)], deleted: input ? 'hide' : 'only' })
+  const permitted = rule && allowed ? rule : undefined
+  if (input && !permitted && moves(input, canBeSameKey)) throw denied(access.entry, 'update')
+  return (row, from) => {
+    if (!moves(row, (_, stored, value) => stored === value, from)) return
+    if (!permitted) throw denied(access.entry, 'update')
+    return permitted
+  }
+}
+
 // A record-level rule decides with the stored record (and the input); a filter it returns is checked in the database.
 export const decide = async (access: RequestAccess, operation: 'create' | 'update' | 'delete', record?: Row, input?: Row) => {
-  if (!access.resolved.recordChecks.includes(operation)) return undefined
+  if (!access.resolved.recordChecks.includes(operation)) return
   const decision = await recordDecision(access, operation, record, input)
   if (decision === false) throw denied(access.entry, operation)
   return decision === true ? undefined : decision
@@ -72,13 +111,39 @@ export const keyOf = (access: RequestAccess, record: Row) => access.full.primary
 
 export const firstKeyField = (access: RequestAccess) => access.full.fields[access.full.primaryKey[0]!]!
 
+// A deferred trigger can still move the record at the commit, after `assertWritten` read it. Only what those triggers
+// change counts: the app's own code may have moved the record since.
+const deferredMove = (access: RequestAccess, key: (string | number)[], move: GrantMove): CommitCheck => async (trx) => {
+  const { fields, recordGrants } = access.full
+  const { columns } = fields[recordGrants!.parent!]!.relation!
+  const parent = Object.values(fields).filter((field) => !field.lookup && columns.includes(field.column))
+  const tenant = tenantScope(access.entry, access.session)?.tenantValue
+  const read = () => fetchRecord(trx, access.entry, key, tenant, { deleted: 'show', fields: parent })
+  const before = await read()
+  return async () => {
+    if (!before) return
+    const after = await read()
+    const filter = after && move(after.record, before.record)
+    if (!after || (filter && !(await fetchRecord(trx, access.entry, key, tenant, { deleted: 'show', filter, fields: [firstKeyField(access)] })))) throw denied(access.entry, 'update')
+  }
+}
+
 // Row filters and record-level filters are checked in the database against the row as written, with the same semantics as
 // reads; a miss throws, which rolls the write back.
-export const assertWritten = async (trx: Db, access: RequestAccess, written: StoredRecord, operation: string, ...filters: Array<CheckedFilter | undefined>) => {
-  const filter = andFilters(filters)
-  if (!filter) return
-  const visible = await fetchRecord(trx, access.entry, keyOf(access, written.record), tenantScope(access.entry, access.session)?.tenantValue, { filter, fields: [firstKeyField(access)] })
+export const assertWritten = async (trx: Db, access: RequestAccess, written: StoredRecord, operation: 'create' | 'update' | 'undelete', decision?: CheckedFilter, move?: GrantMove) => {
+  const filter = andFilters([access.resolved.rowFilter[operation === 'undelete' ? 'update' : operation], decision])
+  // RETURNING precedes any writes an AFTER trigger makes. Use the same read for the final parent.
+  const persisted = access.full.recordGrants?.parent
+  if (!filter && !persisted) return written
+  const key = keyOf(access, written.record)
+  const tenant = tenantScope(access.entry, access.session)?.tenantValue
+  const fields = [firstKeyField(access)]
+  const visible = await fetchRecord(trx, access.entry, key, tenant, { filter, ...(persisted ? { etagFields: Object.keys(access.model.fields) } : { fields }) })
   if (!visible) throw denied(access.entry, `leave in that state (${operation})`)
+  const independent = move?.(visible.record)
+  if (independent && !(await fetchRecord(trx, access.entry, key, tenant, { filter: independent, fields }))) throw denied(access.entry, 'update')
+  if (move) access.deps.commitChecks!.push(deferredMove(access, key, move))
+  return persisted ? visible : written
 }
 
 // The lookup fields the caller reads, of the record as written, read after the write as a read of it would; a deleted

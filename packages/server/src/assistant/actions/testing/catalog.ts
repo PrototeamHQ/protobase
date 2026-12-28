@@ -58,7 +58,7 @@ export const catalog: ActionCatalog = {
 /** A context whose invoice 7 is a draft, whose functions answer `answers` by name, and whose user approves. */
 export const actionContext = (answers: Record<string, FunctionAnswer> = {}, record: Record<string, unknown> = { id: 7, number: 'F-7', status: 'draft' }) => {
   const call = vi.fn(async (name: string, _request: FunctionRequest): Promise<FunctionAnswer> => answers[name] ?? { ok: true, value: null })
-  const actions: ToolActions = { catalog: async () => catalog, call, generate: vi.fn(async () => ({ record: { ...record, summary: 'Short' }, etag: '"v2"' })), create: vi.fn(async () => ({ resource: 'credit_notes', record: { id: 9 }, etag: '"c1"' })) }
+  const actions: ToolActions = { catalog: async () => catalog, call, targetOf: (name) => (name === 'transfer' ? 'owners' : undefined), generate: vi.fn(async () => ({ record: { ...record, summary: 'Short' }, etag: '"v2"' })), create: vi.fn(async () => ({ resource: 'credit_notes', record: { id: 9 }, etag: '"c1"' })) }
   const records = {
     get: vi.fn(async () => ({ record, etag: '"v1"' })),
     update: vi.fn(async () => ({ record, etag: '"v2"' })),

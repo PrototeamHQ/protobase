@@ -66,9 +66,61 @@ export default defineFunction(
 
 A [view or page flow](/reference/dialogs/#flows) with a call such as `{ call: 'deploy-workspace', body: { id: '{{id}}' } }` is offered to callers who can call its function. The same capability gate refuses a direct API or MCP function call without the grant. For an access rule on the declaring resource, use `roles.can(workspaces.actionCapability('deploy'))`.
 
-A resource wildcard such as `workspaces.*` includes the resource's app actions. A wildcard over resources respects [named grants](#resources-that-need-named-grants). Grant separate CRUD permissions for any reading or editing the caller needs. App actions take unscoped grants, so `.own`, `.team`, field lists and row filters apply only to built-in operations.
+A resource wildcard such as `workspaces.*` includes the resource's app actions. A wildcard over resources respects [named grants](#resources-that-need-named-grants). Grant separate CRUD permissions for any reading or editing the caller needs. In roles, app actions take unscoped grants, so `.own`, `.team`, field lists and row filters apply only to built-in operations.
 
-<gap>An app action cannot be granted on one record because per-record action grants are not implemented.</gap>
+### Record grants
+
+An organization can let one member deploy the development branch of an app while keeping production closed. Declare which actions the resource allows on individual records. Use a relation to group them under a parent and index its foreign key.
+
+```ts
+const branches = resource('branches')
+  .table('branches')
+  .fields({ id: f.integer(), app_id: f.relation('apps').filterable() })
+  .primaryKey((r) => r.id)
+  .actionCapabilities({ deploy: 'Deploy' })
+  .recordGrants({ parent: (r) => r.app_id, actions: ['read', 'update', 'deploy'] })
+
+export default defineFunction(
+  { capability: branches.actionCapability('deploy'), target: 'id', body: z.object({ id: z.number().int() }) },
+  async (_request, { db, body }) => {
+    await deployBranch(db, body.id)
+    return Response.json({ deployed: body.id })
+  },
+)
+```
+
+Use `defineRoles` and enable [organizations](/reference/auth/#organizations). Grants belong to memberships. With organizations off, the config is refused. Run `protobase migration` and apply it with `protobase migrate` before serving. Only apps with a declaration need the `record_access` schema. The parent can group records without granting any actions itself. Omit `parent` at the root. Every resource in the path needs a unique index on its key columns across the whole table, including when records belong to tenants. A resource with a `parent` needs a field for each column of that relation.
+
+If a separate database role runs the server, give it access to the grants table in a migration. For example, for a role named `app_server`, use the following permissions. The column update privilege lets the server take shared row locks. A trigger rejects in-place changes to grants. The cleanup and audit triggers run as their owner, so the server needs no direct access to the audit table.
+
+```sql
+grant usage on schema record_access to app_server;
+grant select, insert, delete, update (membership_id) on record_access.grants to app_server;
+```
+
+The record grants API follows the [project’s versioning rules](/reference/versioning/). Each right lists resource names and primary keys from the root, followed by one action. For example, send this JSON to `POST /api/record-grants/grant` to allow a member to deploy branch 456 of app 123.
+
+```json
+{ "memberId": "m1", "right": ["apps", 123, "branches", 456, "action:deploy"] }
+```
+
+- `["apps", 123, "branches", "*", "action:deploy"]` includes branches added later to app 123.
+- `["apps", 123, "branches", 456, "action:*"]` includes every grantable action on that branch, including actions added later.
+- `["stock", ["NL1", 42], "action:read"]` uses a composite key. Put its parts in primary key order. Integers are numbers, text and lowercase UUIDs are strings, and bigint keys are decimal strings.
+- The text key `"*"` is reserved and cannot be named. To deliberately select every record at a text key position, include `"all": true` in the request.
+
+Give `read`, `update` and `delete` independently of app actions. Each must be listed to be grantable. The default role rules and `roles.can(...)` include these rights alongside existing role capabilities such as `orders.read.own`. Field rules and other conditions still apply. Moving a record to another parent requires update permission independent of record grants, even if a wildcard covers both parents. That includes a move by a trigger of the app, also one deferred to the commit.
+
+Action hints are advisory. A view flow uses the record's `permissions.actions` for unconditional calls that pass the displayed record's key, such as `body: { id: '{{id}}' }`. The body schema must preserve that key when validating the call. Conditional calls and other targets are checked when the call runs. Lists still include action permissions when `rowPermissions` is off.
+
+The API and MCP check the validated target and run the handler in the same database transaction. Calls on the same record run one after another. Use the handler's `db` or `records` with the validated body key for the work. Both work in that transaction, so a handler that throws undoes what they wrote. A targeted function cannot open a socket or receive webhooks. Disable any subscription that names it or choose a function without a record target before starting the server. Without `target`, the function requires the role capability. The server checks the target when someone clicks a page or dialog button and refuses unauthorized calls before the handler runs. <gap>Pages and dialogs cannot always hide unauthorized actions because checking their targets before a click is not implemented.</gap>
+
+An owner or administrator who manages members can see all record grants in the organization, including grants on records they cannot read. They can give or revoke only what they hold. A role must grant the whole capability without field or row limits. A record grant allows onward delegation only when given with `"delegable": true`. A specific key or action never covers its wildcard.
+
+- Send the same selector to `POST /api/record-grants/revoke` to remove it. Both calls return `{ changed: true }` for a change and `{ changed: false }` for a repeated request. To change delegation, revoke the grant and give it again.
+- `POST /api/record-grants/list` accepts `{ memberId: "m1" }`, `{ path: ["apps", 123] }` or both. A path includes grants on that record and below it, including matching wildcards. The result holds `grants` with `memberId`, `right` and `delegable`. Pass `next` back as `after` for another page. The default `limit` is 50, up to 100.
+
+Changes and their audit entries commit together. Removing a membership or person removes their grants. The migration that removes a resource’s `recordGrants` declaration revokes its grants, even when the grant tables stay in place. Renaming a table keeps its grants. Switching to another table, or changing the primary key’s type or columns, revokes grants that name a key of that resource and preserves wildcards at that position. Renaming a key column counts as such a change. So does renaming a column that holds the tenant or soft deletion when the same migration then updates rows. Deleting a record removes grants naming its key. Soft deletion removes the record's own grants and blocks access through it while deleted. Changes through the API [refresh open pages](/reference/live/#refreshing-access) and their live queries through the relay. Reads that depend on a grant on the record or any of its parents use polling. <gap>These reads cannot use live tokens because rechecking grants after a token is issued is not implemented.</gap>
 
 ### Wildcards in has, can and holds
 

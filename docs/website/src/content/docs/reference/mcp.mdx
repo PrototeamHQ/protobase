@@ -233,7 +233,7 @@ The person then approves it, as any write, in their language: `Send on Invoice #
 
 A call a function refuses stops the flow: it returns `{ error, message, errors, ran }`, the problem's slug and detail, or `invalid-input` for a plain `422` that names a message per input, each of its `errors` under the `input` its `field` names, with that input's `label`, worded by the app's `errors.<code>` text as the dialog words it, and the calls that ran before it. A later dialog that refuses its answers stops it the same way, with `invalid-input`. A link returns `{ link }` without asking anything.
 
-`run_action` comes with [writes](#writes): with writes limited to some resources, it runs actions on those only, and a user holding one of the [roles without approval](#writes-without-approval) runs them unasked. The action tools are the same for every person and connection; what each may run reaches the client through their results.
+`run_action` comes with [writes](#writes): with writes limited to some resources, it runs actions on those only and refuses a flow that calls a function with a [record target](/reference/access/#record-grants) on another resource, and a user holding one of the [roles without approval](#writes-without-approval) runs them unasked. The action tools are the same for every person and connection; what each may run reaches the client through their results.
 
 <gap>An input guarded by a condition that reads a related record or a count cannot be checked over MCP because reading related records and counts for a dialog's conditions on the server is not implemented; the function's own checks still apply.</gap>
 

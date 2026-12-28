@@ -3,8 +3,7 @@ import * as z from 'zod'
 import { inOrganization } from '../../organization-scope/sign-in-organization'
 import { checkAppRoleChange, effectiveRoles, globalRoles } from './app-roles'
 import type { ResolvedOrganizations } from './options'
-import { superuserRole } from './role-definitions'
-import { findMember, findMemberById, findOrganization, organizationRoleOf, setAppRoles, type StoredOrganization } from './store'
+import { findMember, findMemberById, findOrganization, managesMembers, organizationRoleOf, setAppRoles, type StoredOrganization } from './store'
 
 const memberNotFound = { code: 'MEMBER_NOT_FOUND', message: 'There is no such member.' }
 
@@ -29,8 +28,7 @@ export const memberEndpoints = ({ resolved }: { resolved: ResolvedOrganizations 
       if (!target) throw new APIError('BAD_REQUEST', memberNotFound)
       const actor = await findMember(adapter, { organizationId: target.organizationId, userId: user.id })
       const global = globalRoles(user.role as string | null | undefined)
-      const manages = global.includes(superuserRole) || (actor !== undefined && organizationRoleOf(actor) !== 'member')
-      if (!manages) throw new APIError('FORBIDDEN', { code: 'NOT_AN_ORGANIZATION_ADMIN', message: "Only the organization's owners and admins can change members' roles." })
+      if (!managesMembers(global, actor)) throw new APIError('FORBIDDEN', { code: 'NOT_AN_ORGANIZATION_ADMIN', message: "Only the organization's owners and admins can change members' roles." })
       const after = [...new Set(ctx.body.appRoles)]
       const refusal = checkAppRoleChange({ held: effectiveRoles(global, actor?.appRoles), before: target.appRoles, after, definitions: resolved.definitions })
       if (refusal) throw new APIError(refusal.status, { code: refusal.code, message: refusal.message })

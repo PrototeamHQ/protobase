@@ -21,6 +21,6 @@ export const recordWithActions = async (context: ToolContext, resource: string, 
   const found = resourceActions(catalog, resource)
   if (!found || found.actions.length === 0) return
   const read = await context.records.get(resource, key, { show_deleted: showDeleted })
-  const offered = recordActions(found.actions, read.record, new Set(catalog.models.map((model) => model.name)))
+  const offered = recordActions(found.actions, read.record, new Set(catalog.models.map((model) => model.name)), read.allowedActions)
   return { record: recordFields(found.model, read.record, fields), etag: read.etag, ...(offered.length > 0 && { actions: offered }) }
 }

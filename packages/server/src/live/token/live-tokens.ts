@@ -22,14 +22,15 @@ const changeResource = ({ table }: ResourceModel) => {
 export const streamedColumns = (model: ResourceModel, fields: readonly string[]) =>
   fields.flatMap((name) => {
     const field = model.fields[name]
-    return field && !field.lookup ? [field.column] : []
+    return field && !field.lookup && !field.reader ? [field.column] : []
   })
 
 /**
- * What a read gave a live token for: the query's model and scope, the caller's filter and the fields it returned, and
+ * What a read gave a live token for: the query's model and scope, the caller's filter and the fields it returned,
+ * `stored`, the fields its readers need, kept separate from the columns a token may stream, and
  * `every`, to hear at most once per that many milliseconds, the latest change of each row by the model's key.
  */
-export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[]; every?: number }
+export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[]; stored?: string[]; every?: number }
 
 export type LiveTokens = {
   /** Whom a token would be for, before the read's transaction opens; undefined when the caller gets none. */
@@ -71,7 +72,7 @@ export const liveTokens = (options: { app: string; ticketKey: string; access: st
     seal: async (trx, subject, read) => {
       const resource = changeResource(read.model)
       if (!resource) return
-      const filter = await sameRowFilter(trx, read.model, read.scope, read.filter)
+      const filter = await sameRowFilter(trx, read.model, read.scope, read.filter, read.stored ?? read.fields)
       if (filter === false) return
       const where = filter && changeCondition(filter, options.keyTypesOf)
       if (filter && !where) return

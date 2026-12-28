@@ -179,7 +179,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const functions = (name: string) => deps.functionGates?.[name]?.(session) ?? false
     const permissions = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }]))
     const pruned = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
-    const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], pruned, functions))
+    const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], pruned, functions, deps.targets))
     const recordDialogs = openedDialogs(pruned, views)
     const reader = readerOf(session, deps.sessionFacts)
     const callerAccess = {

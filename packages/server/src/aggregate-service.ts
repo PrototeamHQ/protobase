@@ -73,7 +73,7 @@ const earliest = async (deps: Deps, access: RequestAccess, fieldName: string, sc
   const target = access.model.fields[fieldName]!
   // A list across tenants names them all, as the query layer reads them
   const across = scope.tenantValues ? [tenantCondition(access.full, scope)!] : []
-  const conditions = [...scopeConditions(access.full, scope.tenantValue), ...across, ...filterCondition(access.full, scope.rowFilter), ...(scope.parents ?? []).map(parentCondition), ...filterCondition(access.full, scope.within)]
+  const conditions = [...scopeConditions(access.full, scope.tenantValue), ...across, ...filterCondition(access.full, scope.rowFilter, false), ...(scope.parents ?? []).map(parentCondition), ...filterCondition(access.full, scope.within)]
   const result = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
     sql<{ lowest: string | null }>`select min(${columnId(target)})::text as lowest from ${tableId(access.full)} as t${whereClause(conditions)}`.execute(trx))
   return result.rows[0]?.lowest ?? undefined

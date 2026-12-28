@@ -52,7 +52,8 @@ export const resourceDifference = (replaceable: ResourceReplaceable, names: Modu
   const taken = new Set<string>()
   const dropped = (key: string, before: ResourceEntry, why: string, broken: string) => {
     if (!replaceable.drop) return
-    drops.push(`-- ${replaceable.title} of ${key}${why}.\n${replaceable.drop(names, before.table, before.column, key).trim()}`)
+    const sql = replaceable.drop(names, before.table, before.column, key, Object.hasOwn(entries, key)).trim()
+    if (sql) drops.push(`-- ${replaceable.title} of ${key}${why}.\n${sql}`)
     breaks.push(broken)
   }
   const write = (key: string, input: ResourceInput) => {

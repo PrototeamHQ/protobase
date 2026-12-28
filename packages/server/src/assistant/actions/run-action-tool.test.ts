@@ -117,4 +117,14 @@ describe('run_action', () => {
     expect(await run({ action: 'credit', inputs: { reason: 'Damaged' } }, setup, { resources: ['invoices'] })).toEqual({ error: 'forbidden', message: 'Writes over MCP reach only invoices, not credit_notes; nothing was written.' })
     expect(setup.actions.create).not.toHaveBeenCalled()
   })
+
+  it('runs no flow whose targeted function acts on a resource outside the ones writes reach', async () => {
+    const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } } })
+    const transfer = { action: 'transfer', inputs: { pick_owner: { owner: 'ann' }, confirm_owner: { owner: 'bo' } } }
+    expect(await run(transfer, setup, { resources: ['invoices'] })).toEqual({ error: 'forbidden', message: 'Writes over MCP reach only invoices, not owners; nothing was written.' })
+    expect(setup.call).not.toHaveBeenCalled()
+    expect(setup.context.approve).not.toHaveBeenCalled()
+    expect(await run(transfer, setup, { resources: ['invoices', 'owners'] })).toMatchObject({ ran: [{ call: 'reserve' }, { call: 'transfer' }] })
+    expect(await run({ action: 'refresh' }, setup, { resources: ['invoices'] })).toMatchObject({ ran: [{ call: 'refresh' }] })
+  })
 })

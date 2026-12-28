@@ -1,5 +1,6 @@
 import type { Db } from '@protobase/query'
 import type { FormModel } from '@protobase/schema'
+import { runCommitChecks, type CommitCheck } from './commit-checks'
 import type { Deps } from './deps'
 import { blockedDelete } from './blocked-delete'
 import { insertOrOpen } from './open-existing'
@@ -16,7 +17,7 @@ import { actorSettings, sessionActor, wakeDispatch } from './changes/actor'
 import { writeTransaction } from './transactions'
 import type { Row, Session, WriteCheck } from './types'
 import { applyUpdate, planUpdate } from './write-update'
-import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type Present, type WriteRequest, type WriteResult } from './write-shared'
+import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, grantMove, keyOf, missing, notifier, shown, type Present, type WriteRequest, type WriteResult } from './write-shared'
 import { checkRankAfter } from './rank-after'
 import { withAuthor } from './author'
 import type { Entry } from './registry'
@@ -57,8 +58,8 @@ const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown,
   await parents(row)
   const shape = { etagFields: Object.keys(access.model.fields) }
   const inserted = await insertOrOpen(trx, access, sealValues(deps.encryption, full, row, (field) => pendingBinding(full, field)), shape)
-  const created = await bindEncrypted(trx, deps, access, row, inserted, shape)
-  await assertWritten(trx, access, created, 'create', access.resolved.rowFilter.create, filter)
+  const bound = await bindEncrypted(trx, deps, access, row, inserted, shape)
+  const created = await assertWritten(trx, access, bound, 'create', filter)
   await parents(created.record)
   // A new record had no rank before, so any pair it ranks out of order counts
   if (full.position) await checkRankAfter(trx, deps, access, full.position.field, [{ key: keyOf(access, created.record), before: null }])
@@ -103,8 +104,9 @@ const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, reque
   await checkParents(trx, access, operation)(current.record)
   const notify = notifier(deps, access, removed)
   if (undelete) {
-    const restored = await restoreRecord(trx, entry, request.key, scope?.tenantValue, shape)
-    await assertWritten(trx, access, restored, 'undelete', access.resolved.rowFilter.update, filter)
+    const move = await grantMove(trx, access, current.record)
+    const written = await restoreRecord(trx, entry, request.key, scope?.tenantValue, shape)
+    const restored = await assertWritten(trx, access, written, 'undelete', filter, move)
     await notify(trx, 'undelete', current.record, restored.record)
     return present(trx, access, restored)
   }
@@ -144,15 +146,20 @@ export const checkBeforeWrite = async (deps: Deps, write: Parameters<WriteCheck>
  * either with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The
  * caller has already authenticated `session`; `form` is the public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
  */
-export const runWrite = async (deps: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FormModel): Promise<WriteResult> => {
+export const runWrite = async (given: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FormModel): Promise<WriteResult> => {
+  // In a transaction that is open already, whoever opened it runs the checks before it commits.
+  const checks: CommitCheck[] = []
+  const deps = given.commitChecks ? given : { ...given, commitChecks: checks }
   const access = await requestAccess(deps, entry, session, form)
   requireOperation(access, request.operation === 'undelete' ? 'update' : request.operation)
   if (request.operation === 'create' || request.operation === 'update') await checkBeforeWrite(deps, { resource: entry.name, operation: request.operation, body: request.body })
   const removed: ScheduledDelete[] = []
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
   const send = async () => {
-    if (batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
-    if (readsFirst(deps, access, request)) {
+    // An open transaction holds the write already. A grant's parent is checked on the locked row, in one transaction too.
+    const interactive = deps.db.isTransaction || (access.full.recordGrants?.parent && (request.operation === 'update' || request.operation === 'create'))
+    if (!interactive && batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
+    if (!interactive && readsFirst(deps, access, request)) {
       const chain = await parentChain(access, request)
       // A parent its own triggers changed is decided again in the transaction, on the parent as written
       const result = chain && (await readThenWrite(deps, access, request, locks, chain).catch((error: unknown) => {
@@ -163,7 +170,9 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
     }
     return writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
       await lockOrders(trx, locks)
-      return writeIn(trx, deps, access, request, removed)
+      const written = await writeIn(trx, deps, access, request, removed)
+      await runCommitChecks(trx, checks)
+      return written
     }, actorSettings(deps, session), sessionActor(session))
   }
   const result = await withDeclaredChecks(deps.registry, send, seenBy((resource) => (resource === entry.name ? access : undefined)))

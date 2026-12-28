@@ -23,6 +23,7 @@ const all = (conditions: Expression<SqlBool>[]) => (conditions.length === 0 ? sq
  * and `filter`, then a record holding an earlier `prefer` first (a filter unknown for it does not hold), then `sort`.
  */
 export const compilePick = (model: ResourceModel, link: FieldModel, conditions: Expression<SqlBool>[], pick: LookupPick): CompiledPick => ({
+  source: pick,
   where: [...conditions, ...holds(model, pick.filter)],
   order: [...pick.prefer.map((prefer) => sql`(${all(holds(model, prefer))}) is true desc`), ...pick.sort.map((key) => orderTerm(key))],
   rows: [link, ...pick.rows.filter((field) => field.name !== link.name)],
