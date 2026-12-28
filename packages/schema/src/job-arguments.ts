@@ -36,9 +36,15 @@ export type ArgumentSpec =
       min?: number
       /** The greatest value, or for text the longest length. */
       max?: number
-      /** A decimal's number of digits. */
+      /**
+       * A decimal's number of digits.
+       * @configInteger 1
+       */
       precision?: number
-      /** A decimal's number of digits after the point. */
+      /**
+       * A decimal's number of digits after the point.
+       * @configInteger 0
+       */
       scale?: number
     }
 

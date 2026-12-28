@@ -18,6 +18,10 @@ it('evaluates the edited app config and loads extension config from disk', async
     })
     expect(loaded.userTables).toBe(false)
     expect(loaded.name).toBe('Shared app')
+    await expect(loadSourceConfig(dir, {
+      command: 'tool', extensions: [{ dir: extension, config }], readOnly: true,
+      configText: 'export default { userTables: "false" }',
+    })).rejects.toThrow('Invalid config settings:\n  protobase.config.ts · userTables: Expected true or false.')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

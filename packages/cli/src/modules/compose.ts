@@ -2,12 +2,10 @@ import type { AppModule } from '@protobase/config'
 import { configExports } from '@protobase/server/config-exports'
 import { checkUnique, mergeConfig, type ConfigSource } from '../config/merge-config'
 import { projectResources, projectRoles } from '../config/project-parts'
-import { moduleKey } from './manifest'
+import { moduleKey, moduleLabel } from './manifest'
 import { appConventionError, appConventionFiles, moduleConventionFiles } from './module-conventions'
 import { orderModules } from './requirements'
 import { selectModules } from './selection'
-
-export const moduleLabel = ({ manifest }: AppModule) => `module "${moduleKey(manifest)}"`
 
 const contributionSettings = new Map<string, true | ReadonlySet<string>>([
   ['jobs', true],

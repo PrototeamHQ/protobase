@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import type { ConfigCommand, ProtobaseConfig } from '@protobase/config'
+import type { ConfigCommand } from '@protobase/config'
 import type { Extension } from '../project/extensions'
 import { typesFile, writeProjectTypes } from '../project/project-types'
 import { importProjectFiles } from '../project/import-project-file'
@@ -11,6 +11,7 @@ import { bundleProtobaseVersion } from '../version/project-version'
 import { checkUserTables } from './user-tables-config'
 import { sourceFiles } from './project-files'
 import { configFileOf, readConfigFile, type ImportModules } from './read-config'
+import { collectConfigs } from './called-config'
 
 export type SourceConfigOptions = {
   command: ConfigCommand
@@ -37,16 +38,20 @@ export type SourceConfigOptions = {
 export const loadSourceConfig = async (dir: string, { command, extensions = [], importModules, readOnly = false, fresh = false, configDir, configText, allowUnmetDependencies }: SourceConfigOptions) => {
   const load = importModules ?? ((files) => importProjectFiles(files, dir, undefined, { readOnly: true, fresh }))
   const configEnv = { command, env: process.env, root: dir }
-  const extended = []
-  for (const extension of extensions) {
-    if (!extension.config) continue
-    extended.push({ config: await readConfigFile(extension.config, configEnv, load), files: sourceFiles(extension.dir, load), label: path.basename(extension.dir) })
-  }
   const file = configText === undefined ? configFileOf(dir) : path.join(dir, 'protobase.config.ts')
   const loadOwn = configText === undefined || importModules ? load
     : (files: string[]) => importProjectFiles(files, dir, undefined, { readOnly: true, configText })
-  const own: ProtobaseConfig = file ? await readConfigFile(file, configEnv, loadOwn, configText) : {}
-  const sources = [...extended, { config: own, files: sourceFiles(dir, load, configDir), label: file ? path.basename(file) : 'config/index.ts' }]
+  const inputs: { file?: string; label: string; folder: string; configDir?: string; text?: string }[] = [
+    ...extensions.flatMap((extension) => extension.config ? [{
+      file: extension.config, label: path.basename(extension.dir), folder: extension.dir,
+    }] : []),
+    { file, label: file ? path.basename(file) : 'config/index.ts', folder: dir, configDir, text: configText },
+  ]
+  const sources = await collectConfigs(inputs, async ({ file, label, folder, configDir, text }) => ({
+    config: file ? await readConfigFile(file, configEnv, text === undefined ? load : loadOwn, text) : {},
+    files: sourceFiles(folder, load, configDir),
+    label,
+  }))
   const version = sources.some(({ config }) => config.modules?.length) ? bundleProtobaseVersion(dir) : ''
   const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { allowUnmetDependencies })
   if (merged.appModules?.length) {
