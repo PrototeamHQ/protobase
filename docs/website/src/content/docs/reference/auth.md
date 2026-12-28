@@ -834,6 +834,18 @@ The app offers the roles in the profile menu, below the organizations, for someo
 
 MCP devices use `POST /api/auth/role/switch` with `{ role, initial: true }` to set the role for that session alone. This leaves `user.last_role` unchanged and fails with `409 ROLE_ALREADY_CHOSEN` if the session already has a saved role. MCP refuses the device if the person loses that role.
 
+### People directory
+
+A signed-in member can read the people in their active organization. With organizations off, set `auth.people` to the roles that may use the directory. For example, an app with `staff` and `customer` roles can set `auth: { people: ['staff'] }` for its staff. The directory includes accounts holding one of those roles while they have no active ban. An app that [kept an organization](#the-default-organization) uses its unbanned members without setting `auth.people`.
+
+People in that audience can find one another in member fields, shared relay channels, presence, status, calls and mentions. If the app has neither `auth.people` nor a pinned organization, it serves no people directory. Notifications still go to the recipients the app names, including accounts outside the directory, while the account exists and is not banned.
+
+With organizations off, `GET /api/auth/organization/people` returns the app's people in pages by default. Search and continuation work as they do for [finding people](#finding-people) in an organization.
+
+Functions and subscription `run` handlers receive `people` in an app with organizations off and an audience set by `auth.people` or a pinned organization. Use `people.eligible(ids)` to check a batch of recipients and `people.list({ q, after, limit })` to read a directory page in id order. `people.scope()` gives the tenant from the app's configuration or its pinned organization when it has one.
+
+When upgrading an app with its own sign-in and organizations off, declare `auth.people` before using shared relay channels, members fields, status or calls. A pinned organization already provides the audience. `protobase doctor` and startup name the setting if one of those features needs it. Run `protobase migration` and `protobase migrate` when the app uses the relay so changes to the audience update channel access on open connections.
+
 ## Organizations
 
 Off by default: without `organizations`, an app is one organization, as above. Turned on, people work in one organization at a time, `.tenant` resources show only its rows, and the organization comes from the signed-in person instead of `authenticate.tenant`:

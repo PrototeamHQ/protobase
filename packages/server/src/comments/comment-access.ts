@@ -31,15 +31,21 @@ export const readableRecord = (trx: Db, access: RequestAccess, key: (string | nu
  * The sessions these users act with now, in the caller's tenant, built as a subscription's is (see `subscriberSession`);
  * none for one who holds no role there, or when the project has no auth to ask.
  */
-export const userSessions = (deps: Deps, caller: Session, ids: readonly string[]) =>
-  Promise.all(
+export const userSessions = async (deps: Deps, caller: Session, ids: readonly string[]) => {
+  if (ids.length === 0) return []
+  const viewer = String(caller.user.id)
+  const people = deps.appPeople && await deps.appPeople.available() ? deps.appPeople : undefined
+  const audience = people && new Set(await people.eligible([viewer, ...ids]))
+  return Promise.all(
     ids.map(async (id): Promise<{ id: string; session?: Session }> => {
+      if (audience && (!audience.has(viewer) || !audience.has(id))) return { id }
       const users = deps.comments?.users
       const roles = users ? await users.roles({ id, ...(caller.tenant !== undefined && { tenant: caller.tenant }) }) : []
       if (roles.length === 0) return { id }
       return { id, session: { user: { id, roles }, ...(caller.tenant !== undefined && { tenant: caller.tenant, organization: { id: caller.tenant } }) } }
     }),
   )
+}
 
 /** Whether the user of `session` may read the record: the same operation, tenant, row filter and record-level rule as a get. */
 export const mayRead = async (trx: Db, deps: Deps, entry: Entry, session: Session | undefined, key: (string | number)[]) => {

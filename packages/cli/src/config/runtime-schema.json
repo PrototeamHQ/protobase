@@ -891,6 +891,12 @@
             "type": "string"
           }
         },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "defaultRole": {
           "type": "string"
         },
@@ -2363,6 +2369,32 @@
             "table"
           ],
           "additionalProperties": false
+        },
+        "accessChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "table": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "schema",
+              "table",
+              "columns"
+            ],
+            "additionalProperties": false
+          }
         },
         "guardedSchemas": {
           "type": "array",

@@ -1,11 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import type { AuthSession, OrganizationPerson, PersonStatus } from '@protobase/client'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { keys } from '../data/query-keys'
 import { useDebounced } from '../lib/use-debounced'
 import { useStatuses } from '../status/use-statuses'
-import { batchPeople } from './batch-people'
+import { batchPeople, canLookUpPerson } from './batch-people'
 
 type PeoplePageRead = NonNullable<AuthSession['organizations']['peoplePage']>
 const peopleById = batchPeople(async (read: PeoplePageRead, ids) => (await read({ ids })).people, ({ id }) => id)
@@ -32,16 +32,17 @@ export const withStatuses = (people: readonly OrganizationPerson[], statuses: re
 }
 
 /** Searches directory pages for a picker, and looks up missing names by user id in batches. */
-export const useMembers = (searchText?: string, ids: readonly string[] = []) => {
+export const useMembers = (searchText?: string, ids?: readonly string[]) => {
   const auth = useOptionalAuth()
   const user = auth?.state.kind === 'signed-in' ? auth.state.user : undefined
+  const userId = user?.id
   const organizations = auth?.session.organizations
   const peoplePage = organizations?.peoplePage
   const directory = Boolean(auth?.peopleDirectory)
   const q = searchText?.trim().slice(0, 100)
   const settled = useDebounced(q, 150)
   const ready = q === settled
-  const key = keys.members(user?.id ?? '')
+  const key = keys.members(userId ?? '')
   const query = useInfiniteQuery({
     queryKey: [...key, 'page', peoplePage ? settled : undefined],
     enabled: directory && user !== undefined && (!peoplePage || (ready && settled !== undefined)),
@@ -51,47 +52,56 @@ export const useMembers = (searchText?: string, ids: readonly string[] = []) => 
     getNextPageParam: (page) => page.next,
   })
 
-  // Rendering many messages can ask for many missing authors together. Read their ids in batches after render.
-  const [lookup, setLookup] = useState<{ user: string | undefined; ids: string[] }>()
-  const wanted = [...new Set([...ids, ...(lookup?.user === user?.id ? lookup?.ids ?? [] : [])])].sort()
-  const pending = useRef(new Set<string>())
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => {
-    clearTimeout(timer.current)
-    timer.current = undefined
-    pending.current.clear()
-  }, [user?.id])
+  const [lookup, setLookup] = useState<{ user: string; ids: string[] }>()
+  const wanted = [...new Set([...(ids ?? []).filter(canLookUpPerson), ...(lookup?.user === userId ? lookup?.ids ?? [] : [])])].sort()
+  const pending = useMemo(() => new Set<string>(), [userId])
   const found = useQuery({
     queryKey: [...key, 'ids', wanted],
     enabled: directory && user !== undefined && Boolean(peoplePage) && wanted.length > 0,
-    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === user?.id ? previous : undefined,
-    queryFn: () => peopleById(peoplePage!, user!.id, wanted),
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === userId ? previous : undefined,
+    queryFn: () => peopleById(peoplePage!, userId!, wanted),
   })
   const listed = useMemo(() => query.data?.pages.flatMap(({ people }) => people), [query.data])
   const listedIds = [...(listed ?? []), ...(found.data ?? [])].map(({ id }) => id)
   const statuses = useStatuses(listedIds).data
   const data = useMemo(() => listed && (statuses ? withStatuses(listed, statuses) : listed), [listed, statuses])
   const byId = useMemo(() => new Map<string, Member>([...(statuses ? withStatuses(found.data ?? [], statuses) : found.data ?? []), ...(data ?? [])].map((person) => [person.id, person])), [data, found.data, statuses])
-  const { refetch } = query
+  const readPending = useEffectEvent(() => {
+    if (!directory || userId === undefined || pending.size === 0) return
+    const missing = [...pending].filter((id) => !byId.has(id))
+    pending.clear()
+    if (missing.length === 0) return
+    if (!peoplePage) {
+      if (asksAgainFor(query)) void query.refetch({ cancelRefetch: false })
+      return
+    }
+    const added = missing.filter((id) => !wanted.includes(id))
+    if (added.length > 0) {
+      setLookup((previous) => ({
+        user: userId,
+        ids: [...new Set([...(previous?.user === userId ? previous.ids : []), ...added])],
+      }))
+    } else if (asksAgainFor(found)) {
+      void found.refetch({ cancelRefetch: false })
+    }
+  })
+  useEffect(() => {
+    readPending()
+  })
+  const readsFromChildren = ids === undefined
+  useEffect(() => {
+    if (!directory || userId === undefined || !readsFromChildren) return
+    // A descendant can ask for a name, for example when someone joins a call, without rendering this hook's owner.
+    const timer = setInterval(() => readPending(), 150)
+    return () => clearInterval(timer)
+  }, [directory, userId, readsFromChildren])
   const member = useCallback(
     (id: string) => {
       const person = byId.get(id)
-      if (!person && !peoplePage && asksAgainFor(query)) setTimeout(() => void refetch(), 0)
-      if (!person && directory && peoplePage && user && !wanted.includes(id)) {
-        pending.current.add(id)
-        timer.current ??= setTimeout(() => {
-          const ids = [...pending.current]
-          pending.current.clear()
-          timer.current = undefined
-          setLookup((previous) => ({
-            user: user.id,
-            ids: [...new Set([...(previous?.user === user.id ? previous.ids : []), ...ids])],
-          }))
-        }, 0)
-      }
+      if (!person && directory && userId !== undefined && canLookUpPerson(id)) pending.add(id)
       return person
     },
-    [byId, directory, peoplePage, query, refetch, user, wanted],
+    [byId, directory, pending, userId],
   )
   const search = async (q: string, after?: string) => {
     if (!directory) return { people: [] }

@@ -2,6 +2,7 @@ import type { Db } from '@protobase/query'
 import { appPath } from '@protobase/schema'
 import { decodeKey, encodeKey } from '@protobase/schema/internal'
 import { toolKey } from '../assistant/records'
+import type { AppPeople } from '../better-auth/organizations/app-people'
 import type { Deps } from '../deps'
 import { sendNotification } from '../notifications/send-notification'
 import type { CallRecord } from './call-store'
@@ -23,6 +24,7 @@ export type CallsWiring = {
   origin?: string
   /** With organizations: a call's guest links are for the organization of its record, whose admin may turn them off. */
   organizations: boolean
+  people?: AppPeople
 }
 
 /** An app's calls over its resources: the runtime loaded at the first use, so an app that never calls loads none of it. */
@@ -36,6 +38,7 @@ export const callsService = (deps: () => Deps, options: CallsOptions, wiring: Ca
     const rings = ringer({
       store: sqlRingStore(db, wiring.tellRings),
       recordUrl,
+      ...(wiring.people && { audience: wiring.people }),
       ...(wiring.doNotDisturb && { doNotDisturb: (userIds: readonly string[]) => wiring.doNotDisturb!(db, userIds) }),
       ...(wiring.notifications && {
         notify: ({ userIds, ...notification }) => sendNotification(db, { userIds, inbox: true }, ringMessage(notification)),
@@ -52,6 +55,7 @@ export const callsService = (deps: () => Deps, options: CallsOptions, wiring: Ca
     })
   }
   return {
+    ...(wiring.people && { eligible: wiring.people.has }),
     runtime: () => (runtime ??= load()),
     recordOf: (resource, key) => {
       const found = toolKey(deps(), resource, key)

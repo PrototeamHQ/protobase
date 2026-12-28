@@ -28,8 +28,15 @@ export const presenceReport = (value: Record<string, unknown>, fields = { user: 
   return { user, status: status as Presence, at }
 }
 
+// The calendar comparison normalizes time zones. Compare all fractional digits when both times fall in one millisecond.
+const fraction = (at: string) => (at.match(/\d{2}:\d{2}:\d{2}\.(\d+)/)?.[1] ?? '').replace(/0+$/, '')
+
 /** Whether a report is news against the one known for the person: none known, or one that began no later. */
-export const isNewer = (known: PresenceReport | undefined, report: PresenceReport) => !known || Date.parse(report.at) >= Date.parse(known.at)
+export const isNewer = (known: PresenceReport | undefined, report: PresenceReport) => {
+  if (!known) return true
+  const elapsed = new Date(report.at).getTime() - new Date(known.at).getTime()
+  return elapsed > 0 || (elapsed === 0 && fraction(report.at) >= fraction(known.at))
+}
 
 /** The filter of the presence records of `people`, by the resource's user field: a whole number bare, anything else quoted. */
 export const presenceFilter = (user: string, people: readonly string[]) => `in(${user}, ${people.map(literal).join(', ')})`

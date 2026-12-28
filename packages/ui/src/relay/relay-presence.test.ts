@@ -25,6 +25,14 @@ describe('isNewer', () => {
     expect(isNewer(known, { ...known, status: 'offline', at: '2026-11-21T10:00:01.000Z' })).toBe(true)
     expect(isNewer(known, { ...known, status: 'offline', at: '2026-11-21T09:59:59.000Z' })).toBe(false)
   })
+
+  it('keeps an offline event when an earlier read returns in the same millisecond', () => {
+    const cleanup = { user: 'u1', status: 'offline' as const, at: '2026-11-21T10:00:00.000001Z' }
+    const online = { ...cleanup, status: 'online' as const }
+    expect(isNewer(cleanup, { ...online, at: '2026-11-21T10:00:00.000Z' })).toBe(false)
+    expect(isNewer(cleanup, { ...online, at: '2026-11-21T11:00:00.0000010+01:00' })).toBe(true)
+    expect(isNewer(cleanup, { ...online, at: '2026-11-21T10:00:00.001Z' })).toBe(true)
+  })
 })
 
 describe('presenceFilter', () => {

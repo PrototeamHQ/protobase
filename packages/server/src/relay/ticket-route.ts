@@ -7,6 +7,7 @@ import type { Deps } from '../deps'
 import { jsonBody, jsonOnly } from '../notifications/history-request'
 import { badRequest, forbidden, HttpProblem, notFound } from '../problem'
 import type { AdminEnv, Session } from '../types'
+import type { AppRelayAudience } from './app-audience'
 import { memberships } from './members-sql'
 import { organizationMemberships } from './organization-audience'
 import type { OrganizationMembers } from './organization-members'
@@ -44,6 +45,7 @@ type TicketRouteInput = {
   models: RelayModels
   /** The auth store's member table, when a channel's records reach their whole organization. */
   organizations: OrganizationMembers | undefined
+  audience?: AppRelayAudience
   jobs: RelayJobs
   sessionEnd: (session: string) => Promise<Date | undefined>
 }
@@ -62,7 +64,7 @@ type TicketRouteInput = {
  * sockets at its expiry, once for each session. A personal access token's ticket is live only (`liveOnly`): it names
  * the person and the token, whose revocation closes the socket, lists no channel, and refuses any asked for with `403`.
  */
-export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessionEnd }: TicketRouteInput) => {
+export const ticketRoutes = ({ deps, options, models, organizations, audience, jobs, sessionEnd }: TicketRouteInput) => {
   const app = new Hono<AdminEnv>()
 
   // An open channel of a public record, one a visitor may read, so no one's own access to it can end while their
@@ -101,10 +103,22 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
     const open: string[] = []
     for (const name of asked) open.push(await openChannel(name))
     const subject = await subjectOf(session)
-    const member = 'user' in subject && !subject.liveOnly ? [peopleChannel, ...(await memberships(deps.db, models, subject.user)), ...(await organizationMemberships(deps.db, models, organizations, subject.user))] : []
+    // A ticket issued using pre-change memberships must expire before the ordered people recheck runs.
+    const readingAt = audience ? new Date() : undefined
+    const people = audience && await audience.available() ? audience : undefined
+    const member = []
+    if ('user' in subject && !subject.liveOnly) {
+      member.push(peopleChannel)
+      if (!people || await people.has(subject.user)) {
+        const listed = await memberships(deps.db, models, subject.user)
+        const allowed = people ? await people.scopedChannels(deps.db, listed) : listed
+        const shared = people ? await people.channels() : await organizationMemberships(deps.db, models, organizations, subject.user)
+        member.push(...allowed, ...shared)
+      }
+    }
     const channels = [...new Set([...member, ...open])]
     if (channels.length > maxTicketChannels) throw new HttpProblem(422, 'too-many-channels', 'Unprocessable Content', `The ticket would list ${channels.length} channels, over the ${maxTicketChannels} the relay takes`)
-    const { ticket, expiresAt } = await signTicket(options, subject, channels)
+    const { ticket, expiresAt } = await signTicket(options, subject, channels, readingAt)
     // A visitor's ticket names an anonymous session of its own, which its join key proves to the join of a supabase-js topic.
     const visitor = 'anonymous' in subject && { joinKey: joinKey(options.ticketKey, subject.session) }
     return c.json({ ticket, url: options.socketUrl, channels, expiresAt: expiresAt.toISOString(), ...visitor }, 200, noStore)

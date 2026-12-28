@@ -125,7 +125,7 @@ describe('neededModules', () => {
       names: { schema: 'presence', table: 'statuses', users: '"auth"."user"', user_id_type: 'uuid' },
       resources: {},
     })
-    expect(() => neededModules(app([], { status: {} }))).toThrow('status: {} shows people to the members of their organizations')
+    expect(() => neededModules(app([], { status: {} }))).toThrow("status: {} needs the app's own sign-in")
   })
 
   it("needs the realtime_relay schema with several processes, and the channels schema with SQL's sends", () => {

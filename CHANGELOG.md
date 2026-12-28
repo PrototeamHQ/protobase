@@ -6,6 +6,13 @@ The releases of Protobase that the release workflow cut with a release commit. L
 
 ### ⚠ BREAKING CHANGES
 
+* **people:** Apps with their own sign-in and organizations off must declare `auth.people` to use shared relay channels,
+  members fields and titles, status, or calls. Add the roles that should share those features, such as
+  `auth: { people: ['staff'] }` for an app that defines the `staff` role. Apps with organizations on or a pinned organization
+  already have their audience. With organizations off, a user view and any relay member channel or presence require
+  `auth.schema` and `auth.users.accessChanges` naming the tables and columns that control access through the view.
+  Run `protobase migration` and `protobase migrate` to install the relay access triggers.
+
 * **auth:** OAuth client IDs starting with `host-client:` are reserved. If you use that prefix, change the ID in `auth.openIdProvider.clients` and in the client, then sign in again.
 
 * **auth:** For people who hold several roles, pass `--role <role>` to `protobase token` and `protobase-serve token`, or set `role` in the options to `issueToken`. The commands prompt in a terminal. Noninteractive calls that omit the role now stop and list the choices.

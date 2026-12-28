@@ -72,6 +72,7 @@ export const statusRoute = (auth: AdminAuth, { anonymous = false, locale, firstA
       ...(appIcon && { appIcon }),
       ...(runsOnNote && { runsOnNote }),
       ...(signIn && { signIn }),
+      ...(await auth.appPeople?.available() && { peopleDirectory: true }),
       ...(auth.organizations && {
         organizations: {
           create: auth.organizations.create,

@@ -10,7 +10,9 @@ export type PeopleSearch<Result = readonly PickedUser[]> = (query: string, after
 /** A mention search that can return a complete list or a page and its continuation. */
 export type MentionPeopleSearch = PeopleSearch<readonly PickedUser[] | PeoplePage>
 
-type Found = { people: readonly PickedUser[]; paged?: boolean; more?: () => void } | { failed: true }
+export type ContinuePeopleSearch = (() => void) & { retry?: true }
+
+type Found = { people: readonly PickedUser[]; paged?: boolean; more?: ContinuePeopleSearch } | { failed: true }
 
 const isPage = (result: readonly PickedUser[] | PeoplePage): result is PeoplePage => 'people' in result
 
@@ -44,7 +46,13 @@ export const usePeopleSearch = (search: MentionPeopleSearch | undefined, query: 
         const next = result.next
         setFound({ people, paged: true, ...(next !== undefined && { more: () => void load(next, people) }) })
       } catch {
-        if (current) setFound({ failed: true })
+        if (!current) return
+        if (after === undefined) {
+          setFound({ failed: true })
+        } else {
+          const more = Object.assign(() => void load(after, read), { retry: true as const })
+          setFound({ people: read, paged: true, more })
+        }
       } finally {
         loading = false
       }

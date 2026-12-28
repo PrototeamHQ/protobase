@@ -18,6 +18,25 @@ describe('ringer', () => {
     expect(sent).toEqual([{ userIds: ['bob', 'cat'], title: 'Ann is calling', url: 'https://chat.example.com/conversations/7', data: { call: 'c1', resource: 'conversations', key: '7' } }])
   })
 
+  it('rings and notifies only eligible people and stops showing a ring when eligibility ends', async () => {
+    const store = memoryRingStore()
+    const sent: RingNotification[] = []
+    const allowed = new Set(['bob'])
+    const rings = ringer({
+      store, recordUrl, notify: async (notification) => void sent.push(notification),
+      audience: {
+        has: async (id) => allowed.has(id),
+        eligible: async (ids) => ids.filter((id) => allowed.has(id)),
+      },
+    })
+    await rings.start('c1', record, 'ann', ring)
+    expect(store.notices).toEqual([['bob']])
+    expect(sent[0]!.userIds).toEqual(['bob'])
+    expect(await rings.of('bob')).toHaveLength(1)
+    allowed.delete('bob')
+    expect(await rings.of('bob')).toEqual([])
+  })
+
   it('rings no one on do not disturb on any page, and still keeps the ring in their bell', async () => {
     const store = memoryRingStore()
     const sent: RingNotification[] = []

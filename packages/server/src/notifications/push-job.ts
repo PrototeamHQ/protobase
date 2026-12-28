@@ -39,7 +39,7 @@ const recordOnce = (db: Db, options: NotificationsOptions, job: JobContext['job'
  * try resumes where the last one stopped (see `deliver`); once delivered, the job keeps no message. A few tries only: a
  * device that keeps asking for a retry is given up on the second time.
  */
-export const pushJob = (options: NotificationsOptions, senders: readonly PushSender[], liveSessions?: DeliverySteps['liveSessions'], quiet?: (db: Db, userIds: readonly string[]) => Promise<Set<string>>) =>
+export const pushJob = (options: NotificationsOptions, senders: readonly PushSender[], liveSessions?: DeliverySteps['liveSessions'], quiet?: (db: Db, userIds: readonly string[]) => Promise<Set<string>>, eligible?: DeliverySteps['eligible']) =>
   defineJob({
     name: pushJobName,
     payload: pushPayload,
@@ -55,6 +55,7 @@ export const pushJob = (options: NotificationsOptions, senders: readonly PushSen
         hold: () => holdJob(db, job),
         complete: () => replaceJobData(db, job, { complete: true }),
         ...(liveSessions && { liveSessions }),
+        ...(eligible && { eligible }),
         ...(quiet && { quiet: (userIds: readonly string[]) => quiet(db, userIds) }),
       })
     },

@@ -2,6 +2,7 @@ import { qualified } from '../notifications/schema-sql'
 import type { ResourceReplaceable, SchemaModule } from '../schema-modules/schema-module'
 import { accessTokensSql, accessTokensVersion, dropAccessTokensSql, type AccessTokenTables } from './access-tokens-sql'
 import { dropMemberTableSql, memberTableSql, organizationMembersVersion, type MemberTable } from './organization-members-sql'
+import { appPeopleSql, appPeopleVersion, dropAppPeopleSql, type AppPeopleTables } from './app-people-sql'
 import { readRelay } from './read-relay'
 import { dropListedSql, listedTableSql, membersFunctionsSql, membersTableSql, membersVersion, type ListedTable } from './realtime-members-sql'
 import { sessionsSql, sessionsVersion } from './sessions-sql'
@@ -47,6 +48,16 @@ const accessTokens: ResourceReplaceable = {
   keptWhileOthers: false,
 }
 
+const appPeople: ResourceReplaceable = {
+  name: 'app_people',
+  title: "The triggers that update relay access for the app's people",
+  version: appPeopleVersion,
+  compatibleFrom: appPeopleVersion,
+  sql: (_names, input) => statements(appPeopleSql(input as AppPeopleTables)),
+  drop: () => statements(dropAppPeopleSql()),
+  keptWhileOthers: false,
+}
+
 /**
  * What the realtime relay needs of the app's database: the trigger that ends a deleted sign-in session's sockets and
  * live tokens, on the sessions table the auth store names (`names.sessions`, as SQL names it, with its end column
@@ -64,6 +75,6 @@ export const relayModule: SchemaModule = {
     { name: 'sessions', title: "The trigger that ends a deleted session's sockets and live tokens", version: sessionsVersion, compatibleFrom: 1, sql: (names) => statements(sessionsSql(names.sessions!, names.session_expires_at!)) },
     { name: 'members', title: 'The functions that keep realtime.members', version: membersVersion, compatibleFrom: membersVersion, sql: () => statements(membersFunctionsSql) },
   ],
-  resourceReplaceables: [members, organization, accessTokens],
-  read: readRelay(members, organization, accessTokens),
+  resourceReplaceables: [members, organization, accessTokens, appPeople],
+  read: readRelay(members, organization, accessTokens, appPeople),
 }
