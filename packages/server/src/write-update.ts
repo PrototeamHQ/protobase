@@ -9,14 +9,14 @@ import type { ScheduledDelete } from './files/cleanup-schedule'
 import { badRequest } from './problem'
 import { fetchRecord, updateRecord, type StoredRecord } from './records'
 import { targetFilter, type RequestAccess } from './request-access'
-import { assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, missing, notifier } from './write-shared'
+import { assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, grantMove, missing, notifier, type GrantMove } from './write-shared'
 import { tenantScope } from './tenant'
 import type { Row } from './types'
 import { checkRules, validateFields } from './validate-body'
 import { prepareValues } from './prepare-values'
 
 /** An update that was loaded, locked and checked but not yet written; `parents` checks the record as written. */
-export type UpdatePlan = { current: StoredRecord; values: Row; filter?: CheckedFilter; parents: (record: Row) => Promise<void> }
+export type UpdatePlan = { current: StoredRecord; values: Row; filter?: CheckedFilter; move?: GrantMove; parents: (record: Row) => Promise<void> }
 
 /**
  * Everything an update needs before it writes: the row (locked, inside the caller's tenant and row filters), the ETag
@@ -34,11 +34,13 @@ export const planUpdate = async (trx: Db, access: RequestAccess, key: (string | 
   const checked = checkRules(access, 'update', await checkMailSenders(access, validateFields(access, 'update', body), current.record), current.record)
   // The rules check what the caller sent, and again what `.prepare()` returns.
   const values = await prepareValues(trx, access, 'update', await attachFiles(access, checked, current.record), current.record)
-  const filter = Object.keys(values).length === 0 ? undefined : await decide(access, 'update', current.record, values)
+  const changing = Object.keys(values).length > 0
+  const filter = changing ? await decide(access, 'update', current.record, values) : undefined
   if (filter && !(await fetchRecord(trx, entry, key, tenant, { filter, fields: [firstKeyField(access)] }))) throw denied(entry, 'update')
   const parents = checkParents(trx, access, 'update')
-  if (Object.keys(values).length > 0) await parents(current.record, { ...current.record, ...values })
-  return { current, values, ...(filter && { filter }), parents }
+  const move = changing && full.recordGrants?.parent ? await grantMove(trx, access, current.record, values) : undefined
+  if (changing) await parents(current.record, { ...current.record, ...values })
+  return { current, values, ...(filter && { filter }), parents, move }
 }
 
 // Encrypted values are bound to their record's key, so a record that has encrypted fields keeps its key.
@@ -55,8 +57,8 @@ export const applyUpdate = async (trx: Db, deps: Deps, access: RequestAccess, ke
   refuseKeyChange(access, plan)
   const tenant = tenantScope(entry, access.session)?.tenantValue
   const values = sealValues(deps.encryption, full, plan.values, (field) => bindingOf(full, field, plan.current.record))
-  const updated = await updateRecord(trx, entry, key, tenant, values, { etagFields: Object.keys(access.model.fields) })
-  await assertWritten(trx, access, updated, 'update', access.resolved.rowFilter.update, plan.filter)
+  const written = await updateRecord(trx, entry, key, tenant, values, { etagFields: Object.keys(access.model.fields) })
+  const updated = await assertWritten(trx, access, written, 'update', plan.filter, plan.move)
   await plan.parents(updated.record)
   await notifier(deps, access, removed)(trx, 'update', plan.current.record, updated.record)
   return updated

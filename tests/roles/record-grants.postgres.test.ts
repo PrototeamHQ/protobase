@@ -30,16 +30,20 @@ const labels = resource('labels').table('labels').fields({ code: f.text() })
   .primaryKey((r) => r.code).recordGrants({ actions: ['read'] })
 const builds = resource('builds').table('builds').fields({ id: f.integer(), branch_id: f.relation('branches') })
   .primaryKey((r) => r.id).parent((r) => r.branch_id, 'read').live()
+const withLookup = resource('builds').table('builds').fields({
+  id: f.integer(), branch_id: f.relation('branches'), branch_name: f.text().lookup({ via: 'branch_id', field: 'name' }),
+}).primaryKey((r) => r.id).live()
+  .reader('title', { field: f.text(), reads: (r) => [r.branch_name], compute: (rows) => rows.map((row) => typeof row.branch_name === 'string' ? row.branch_name : undefined) })
 const deploy = branches.actionCapability('deploy')
 const roles = defineRoles<'branches' | 'builds'>({
-  admin: ['*'], viewer: ['builds.read'], limited: [{ 'branches.read': { filter: 'id = 10' } }],
+  admin: ['*'], viewer: ['builds.read'], limited: [{ 'branches.read': { filter: 'id = 10' } }, { 'branches.update': { filter: 'parent_ref = 1' } }],
 })
 const right = (key: number | string, action: string) => ['apps', 1, 'branches', key, 'action:' + action]
 
 const prepare = async (options: {
   rowPermissions?: boolean | { except: string[] }
   beforeWrite?: (pid: number) => Promise<void>
-  live?: boolean
+  live?: boolean | 'lookup'
   socket?: boolean
   padded?: boolean
 } = {}) => {
@@ -48,7 +52,7 @@ const prepare = async (options: {
     database: { dialect: database.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, mcp: true,
     organizations: { default: { id: 'default', name: 'Default', slug: 'default' } }, roles: { viewer: 'Viewer', limited: 'Limited' },
   })
-  const resources = [apps, branches, stock, labels, ...(options.live ? [builds] : [])]
+  const resources = [apps, branches, stock, labels, ...(options.live ? [options.live === 'lookup' ? withLookup : builds] : [])]
   const modules = neededModules({ models: resources.map((r) => r.toModel()), signIn: true, authStore: storeNames(auth), jobs: [], views: [] })
   await database.exec(`
     create table stock (store text, item bigint, quantity int, primary key (store, item));
@@ -110,8 +114,8 @@ const prepare = async (options: {
       ...(body !== undefined && { body: JSON.stringify(body) }),
     })
   }
-  const mcp = async (name: string, key: number) => {
-    const args = { resource: 'branches', key, ...(name === 'run_action' && { action: 'release' }) }
+  const mcp = async (name: string, key: number, data?: object) => {
+    const args = { resource: 'branches', key, ...(data && { data, etag: '*' }), ...(name === 'run_action' && { action: 'release' }) }
     const result = await rpcResult(await request('anna', 'mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))
     return JSON.parse(result.content[0].text)
   }
@@ -175,6 +179,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect(after.headers.get('protobase-live')).toBeNull()
     expect(await after.json()).toMatchObject({ items: [] })
     expect((await request('anna', 'v1/builds/2')).status).toBe(404)
+  })
+
+  it.each(['builds/1?fields=branch_name', 'builds/1?fields=title', 'builds?fields=title'])('keeps grant-dependent lookups out of live tokens for %s', async (selection) => {
+    const { request, grant } = await prepare({ live: 'lookup' })
+    await grant(right(10, 'read'))
+    const path = 'v1/' + selection
+    expect((await request('owner', path)).headers.get('protobase-live')).toBeTruthy()
+    expect((await request('anna', path.split('?')[0] + '?fields=id')).headers.get('protobase-live')).toBeTruthy()
+    const result = await request('anna', path)
+    expect(await result.text()).toContain('Development')
+    expect(result.headers.get('protobase-live')).toBeNull()
   })
 
   it('rolls back a targeted handler that tries to open a socket after writing', async () => {
@@ -277,6 +292,42 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
       ${moduleDifference(grantModule, input, changed.model).sql}`)
     expect((await run(10)).status).toBe(403)
     expect((await request('anna', 'v1/branches/10')).status).toBe(200)
+  })
+
+  it.each(['same table', 'rename', 'existing copy', 'new copy'])('keeps cleanup during a migration rekey when retiring a parent declaration (%s)', async (move) => {
+    const { database, input, auth, grant } = await prepare()
+    const before = neededModules({ models: [apps.recordGrants({ actions: ['read'] }), branches, stock, labels].map((r) => r.toModel()),
+      signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    await database.exec(moduleDifference(grantModule, before, latestModel(grantModule, input)).sql!)
+    await database.exec("insert into apps (id, org) values (4, 'default')")
+    const named = ['apps', 4, 'branches', '*', 'action:read']
+    await grant(named)
+    await grant(right('*', 'read'))
+    const table = move === 'same table' ? 'apps' : 'moved_apps'
+    const copy = 'create table moved_apps (like apps including all); insert into moved_apps select * from apps;'
+    if (move === 'existing copy') await database.exec(copy)
+    const next = neededModules({ models: [apps.table(table), branches, stock, labels].map((r) => r.toModel()),
+      signIn: true, authStore: storeNames(auth), jobs: [], views: [] }).record_grants!
+    const migration = moduleDifference(grantModule, next, latestModel(grantModule, before))
+    await database.exec(`${migration.tables ?? ''}
+      ${move === 'rename' ? 'alter table apps rename to moved_apps;' : ''}
+      ${move === 'new copy' ? copy : ''}
+      update ${table} set id = 5 where id = 4;
+      insert into ${table} (id, org) values (4, 'default');
+      ${migration.objects}`)
+    // A table first created in the gap has no cleanup history. Only selectors with a wildcard here can survive.
+    const kept = move === 'new copy' ? [] : [{ right: right('*', 'read') }]
+    expect((await sql`select "right" from record_access.grants`.execute(database.db)).rows).toEqual(kept)
+    expect((await sql`select "right" from record_access.audit where operation = 'DELETE'`.execute(database.db)).rows).toContainEqual({ right: named })
+  })
+
+  it('refuses a parent key that is unique only within a tenant', async () => {
+    const { database, input } = await prepare()
+    await database.exec(`alter table apps drop constraint apps_pkey cascade;
+      create unique index by_org on apps (org, id);
+      create unique index limited on apps (id) where org = 'default';
+      insert into apps (id, org) values (1, 'other')`)
+    await expect(database.exec(moduleDifference(grantModule, input, undefined).objects!)).rejects.toThrow('recordGrants needs a unique index on "apps" (id)')
   })
 
   it('revokes named grants before a changed key type can match a reused key in a list', async () => {
@@ -411,6 +462,37 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await run(12)).status).toBe(403)
     expect((await move('owner')).status).toBe(200)
     expect((await run(12)).status).toBe(200)
+  })
+
+  it('requires create separately and checks an independent update filter on both sides of a triggered move', async () => {
+    const { database, request } = await prepare()
+    const right = ['apps', '*', 'branches', '*', 'action:*']
+    expect((await request('owner', 'record-grants/grant', { memberId: 'd', right })).status).toBe(200)
+    expect((await request('pat', 'v1/branches', { id: 13, app_id: 1, name: 'New' })).status).toBe(403)
+    await database.exec(`create function change_app() returns trigger language plpgsql as $$
+      begin new.app_id := 3 - old.app_id; return new; end $$;
+      create trigger change_app before update of name on branches for each row execute function change_app()`)
+    for (const id of [10, 12]) expect((await request('pat', 'v1/branches/' + id, { name: 'Moved' }, 'PATCH')).status).toBe(403)
+    expect((await sql`select app_id from branches where id in (10,12) order by id`.execute(database.db)).rows).toEqual([{ app_id: 1 }, { app_id: 2 }])
+  })
+
+  it.each(['PATCH', 'batch', 'MCP', 'after update'])('checks the parent a trigger writes on %s and rolls back an unauthorized move', async (route) => {
+    const { database, request, grant, mcp } = await prepare()
+    for (const action of ['read', 'update']) await grant(['apps', '*', 'branches', 12, 'action:' + action])
+    await database.exec(`create function move_parent() returns trigger language plpgsql as $$
+      begin
+        if tg_when = 'BEFORE' then new.app_id := 1; else update branches set app_id = 1 where id = new.id; end if;
+        return new;
+      end $$;
+      create trigger move_parent ${route === 'after update' ? 'after' : 'before'} update of name on branches for each row execute function move_parent()`)
+    const data = { name: 'Moved' }
+    if (route === 'MCP') expect(await mcp('update_record', 12, data)).toMatchObject({ error: 'access-denied' })
+    else if (route === 'batch') expect((await request('anna', 'v1:batchWrite', { ops: [{ op: 'update', resource: 'branches', key: 12, data, etag: '*' }] })).status).toBe(403)
+    else expect((await request('anna', 'v1/branches/12', data, 'PATCH')).status).toBe(403)
+    const row = async () => (await sql`select app_id, name from branches where id = 12`.execute(database.db)).rows
+    expect(await row()).toEqual([{ app_id: 2, name: 'Another' }])
+    expect((await request('owner', 'v1/branches/12', data, 'PATCH')).status).toBe(200)
+    expect(await row()).toEqual([{ app_id: 1, name: 'Moved' }])
   })
 
   it('runs cleanup and audit as the migration owner when a different role serves writes', async () => {

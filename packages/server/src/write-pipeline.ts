@@ -16,7 +16,7 @@ import { actorSettings, sessionActor, wakeDispatch } from './changes/actor'
 import { writeTransaction } from './transactions'
 import type { Row, Session, WriteCheck } from './types'
 import { applyUpdate, planUpdate } from './write-update'
-import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type Present, type WriteRequest, type WriteResult } from './write-shared'
+import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, grantMove, keyOf, missing, notifier, shown, type Present, type WriteRequest, type WriteResult } from './write-shared'
 import { checkRankAfter } from './rank-after'
 import { withAuthor } from './author'
 import type { Entry } from './registry'
@@ -57,8 +57,8 @@ const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown,
   await parents(row)
   const shape = { etagFields: Object.keys(access.model.fields) }
   const inserted = await insertOrOpen(trx, access, sealValues(deps.encryption, full, row, (field) => pendingBinding(full, field)), shape)
-  const created = await bindEncrypted(trx, deps, access, row, inserted, shape)
-  await assertWritten(trx, access, created, 'create', access.resolved.rowFilter.create, filter)
+  const bound = await bindEncrypted(trx, deps, access, row, inserted, shape)
+  const created = await assertWritten(trx, access, bound, 'create', filter)
   await parents(created.record)
   // A new record had no rank before, so any pair it ranks out of order counts
   if (full.position) await checkRankAfter(trx, deps, access, full.position.field, [{ key: keyOf(access, created.record), before: null }])
@@ -103,8 +103,9 @@ const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, reque
   await checkParents(trx, access, operation)(current.record)
   const notify = notifier(deps, access, removed)
   if (undelete) {
-    const restored = await restoreRecord(trx, entry, request.key, scope?.tenantValue, shape)
-    await assertWritten(trx, access, restored, 'undelete', access.resolved.rowFilter.update, filter)
+    const move = await grantMove(trx, access, current.record)
+    const written = await restoreRecord(trx, entry, request.key, scope?.tenantValue, shape)
+    const restored = await assertWritten(trx, access, written, 'undelete', filter, move)
     await notify(trx, 'undelete', current.record, restored.record)
     return present(trx, access, restored)
   }
@@ -151,8 +152,10 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
   const removed: ScheduledDelete[] = []
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
   const send = async () => {
-    if (batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
-    if (readsFirst(deps, access, request)) {
+    // Keep the locked row and the check of its persisted grant parent in one transaction.
+    const checkMove = access.full.recordGrants?.parent && (request.operation === 'update' || request.operation === 'create')
+    if (!checkMove && batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
+    if (!checkMove && readsFirst(deps, access, request)) {
       const chain = await parentChain(access, request)
       // A parent its own triggers changed is decided again in the transaction, on the parent as written
       const result = chain && (await readThenWrite(deps, access, request, locks, chain).catch((error: unknown) => {

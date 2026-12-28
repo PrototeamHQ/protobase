@@ -2,6 +2,7 @@ import type { LiveAsk } from './live/token/live-preference'
 import { batchEachQuery, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { presentFiles } from './files/present'
+import { storedColumns } from './readers/reader-columns'
 import { withReaderValues } from './readers/reader-values'
 import { deletedRows, selectedFields } from './params'
 import { notFound } from './problem'
@@ -52,12 +53,14 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
     const record = pickFields(current.record, names)
     const [row] = await rowPermissions(trx, access, [record])
     const full = deleted === 'show' ? { ...access.full, softDelete: undefined } : access.full
-    const read = { model: full, scope: ownScope(access, full), filter: keyFilter(full, key), fields: sealed || names, ...(live && live.every && { every: live.every }) }
-    const token = subject && (await deps.liveTokens!.seal(trx, subject, read))
+    const token = subject && (await deps.liveTokens!.seal(trx, subject, {
+      model: access.model, scope: ownScope(access, full), filter: keyFilter(full, key),
+      fields: sealed ?? names, stored: storedColumns(access.model, sealed), ...(live && live.every && { every: live.every }),
+    }))
     return { record, etag: current.etag, permissions: { ...row!, fields: fieldModes(access, row!.update) }, token }
   }
   const found = subject ? await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, readFound) : await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, readFound)
   if (!found) throw notFound(`No ${entry.name} with this key`)
-  const columns = selectedFields(access.model, fields)
+  const columns = subject ? sealed : selectedFields(access.model, fields)
   return { ...found, columns, record: (await presentFiles(access, await withReaderValues(access, [found.record], deps.db, columns)))[0]! }
 }

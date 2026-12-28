@@ -107,7 +107,7 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
       Promise.all([
         permitted ? rowPermissions(trx, access, rows) : actions?.length ? actionPermissions(trx, access, rows, actions) : undefined,
         params.labels !== undefined ? relatedLabels(trx, labels, rows) : undefined,
-        subject && deps.liveTokens!.seal(trx, subject, { model: queryModel, scope, ...(filter && { filter }), fields: columns ?? Object.keys(model.fields), ...(live && live.every && { every: live.every }) }),
+        subject && deps.liveTokens!.seal(trx, subject, { model: queryModel, scope, ...(filter && { filter }), fields: columns ?? Object.keys(model.fields), stored, ...(live && live.every && { every: live.every }) }),
       ]),
     )
     return {

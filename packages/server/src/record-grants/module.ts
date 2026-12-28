@@ -19,12 +19,13 @@ export const grantInput = (models: readonly ResourceModel[], store?: StoreNames)
   const paths = models.filter((model) => model.recordGrants).map((leaf) => ancestry(leaf, find))
   const cleanup = Object.fromEntries(paths.flatMap((path) => path.map((model) => {
     const types = keyTypes(model, find)
-    const keys = model.primaryKey.map((name, i) => `old.${quoteIdent(model.fields[name]!.column)}${types[i] === 'bigint' ? '::text' : ''}`)
+    const columns = model.primaryKey.map((name) => model.fields[name]!.column)
+    const keys = columns.map((column, i) => `old.${quoteIdent(column)}${types[i] === 'bigint' ? '::text' : ''}`)
     const soft = model.softDelete && quoteIdent(model.fields[model.softDelete]!.column)
     const tenant = model.tenant && quoteIdent(model.fields[model.tenant]!.column)
     const parent = model.recordGrants?.parent
     const link = parent ? model.fields[parent]!.relation!.columns : []
-    const input = { name: model.name, table: tableSql(model), keyType: types.join(','), keys, soft, tenant, link, groupOnly: !model.recordGrants?.actions.length }
+    const input = { name: model.name, table: tableSql(model), keyType: types.join(','), columns, keys, soft, tenant, link, groupOnly: !model.recordGrants?.actions.length }
     return [model.name, { table: model.table, input }]
   })))
   return {
@@ -81,20 +82,20 @@ end
 create or replace trigger granted after insert on record_access.grants referencing new table as changed for each statement execute function record_access.changed();
 create or replace trigger revoked after delete on record_access.grants referencing old table as changed for each statement execute function record_access.changed();`
 
-type Cleanup = { name: string; table: string; keyType: string; groupOnly: boolean; keys: string[]; link: string[]; soft?: string; tenant?: string }
+type Cleanup = { name: string; table: string; keyType: string; columns: string[]; groupOnly: boolean; keys: string[]; link: string[]; soft?: string; tenant?: string }
 
 // A filterable field alone says nothing about the database's indexes. Check the actual leading columns.
-const checkIndex = ({ table, link }: Cleanup) => link.length ? `do ${literal(`
+const checkIndex = (table: string, columns: string[], unique = false) => columns.length ? `do ${literal(`
 begin
   if not exists (
     select from pg_index i join pg_class c on c.oid = i.indexrelid join pg_am am on am.oid = c.relam
     where i.indrelid = ${literal(table)}::regclass and i.indisvalid and i.indpred is null and am.amname = 'btree'
-    and i.indnkeyatts >= ${link.length} and array(
+    and ${unique ? 'i.indisunique and i.indnkeyatts =' : 'i.indnkeyatts >='} ${columns.length} and array(
       select a.attname::text from unnest(i.indkey) with ordinality as k(num, pos)
       join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.num
-      where k.pos <= ${link.length} order by k.pos
-    ) @> array[${link.map(literal).join(', ')}]
-  ) then raise exception 'recordGrants needs a B-tree index on % (%)', ${literal(table)}, ${literal(link.join(', '))};
+      where k.pos <= ${columns.length} order by k.pos
+    ) @> array[${columns.map(literal).join(', ')}]
+  ) then raise exception 'recordGrants needs a ${unique ? 'unique' : 'B-tree'} index on % (%)', ${literal(table)}, ${literal(columns.join(', '))};
   end if;
 end
 `)};
@@ -108,15 +109,46 @@ const namesResource = (resource: string, keyCheck?: string) =>
 
 const namedKey = `"right" -> (i + 1) <> '"*"'::jsonb`
 
-const cleanupSql = (input: Cleanup) => {
+const cleanupNames = (name: string) => ['forget_', 'move_', 'clear_'].map((prefix) => generatedName(prefix + name))
+
+const cleanupTriggers = (input: Cleanup) => {
   const { name, table, keys, soft, tenant } = input
   const fn = quoteIdent(generatedName('forget_' + name))
   const changed = [...keys, ...(tenant ? ['old.' + tenant] : [])].map((key) => `${key} is distinct from new.${key.slice(4)}`).join(' or ')
   const removed = soft ? `old.${soft} is null and new.${soft} is not null` : 'false'
+  const triggers = `create or replace trigger ${fn} after delete on ${table}
+  for each row execute function record_access.${fn}(${literal(name)});
+create or replace trigger ${quoteIdent(generatedName('move_' + name))} after update on ${table}
+  for each row when (${changed} or (${removed})) execute function record_access.${fn}(${literal(name)});
+create or replace trigger ${quoteIdent(generatedName('clear_' + name))} after truncate on ${table}
+  for each statement execute function record_access.${fn}(${literal(name)});`
+  const routine = `${literal('record_access.' + fn + '()')}::regprocedure`
+  const typeChanged = `obj_description(${routine}, 'pg_proc') is distinct from ${literal(input.keyType)}`
+  return { fn, changed, triggers, routine, typeChanged }
+}
+
+// Keep cleanup through the app SQL, including on a renamed table or an existing destination.
+// Only a type change needs the UPDATE trigger's column dependency released for ALTER COLUMN TYPE.
+const beforeChange = (previous: string, input: Cleanup) => {
+  const { typeChanged, triggers } = cleanupTriggers(input)
+  return `do ${literal(`
+begin
+  if ${typeChanged} then
+    ${dropTriggerSql(generatedName('move_' + input.name), previous)};${previous === input.table ? '' : `
+  elsif to_regclass(${literal(input.table)}) is not null then
+    ${triggers}`}
+  end if;
+end
+`)};`
+}
+
+const cleanupSql = (input: Cleanup) => {
+  const { name, table, keys } = input
+  const { fn, changed, triggers, routine, typeChanged } = cleanupTriggers(input)
   const value = keys.length === 1 ? `to_jsonb(${keys[0]})` : `jsonb_build_array(${keys.join(', ')})`
   // A former grant target can still be needed to group descendants.
   const retire = input.groupOnly ? `delete from record_access.grants where "right" ->> -3 = ${literal(name)};\n` : ''
-  return `${retire}${checkIndex(input)}create or replace function record_access.${fn}() returns trigger
+  return `${retire}${checkIndex(table, input.columns, true)}${checkIndex(table, input.link)}create or replace function record_access.${fn}() returns trigger
 language plpgsql security definer set search_path = pg_catalog, pg_temp as ${literal(`
 declare
   k jsonb;
@@ -136,18 +168,26 @@ begin
 end
 `)};
 revoke execute on function record_access.${fn}() from public;
--- The function and its comment survive trigger replacement and table moves. A new key type
--- retires named keys at every depth before a list can cast a former selector to the new type.
-delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)
-  and obj_description(${literal('record_access.' + fn + '()')}::regprocedure, 'pg_proc') is distinct from ${literal(input.keyType)}
-  and ${namesResource(literal(name), namedKey)};
+-- A rename carries its triggers. A new table created during the app SQL has no cleanup history.
+do ${literal(`
+declare
+  previous record;
+begin
+  for previous in select tgname, tgrelid::regclass as relation from pg_trigger
+    where tgfoid = ${routine} and tgparentid = 0 and tgrelid <> ${literal(table)}::regclass
+      and tgname in (${cleanupNames(name).map(literal).join(', ')})
+  loop
+    execute format('drop trigger %I on %s', previous.tgname, previous.relation);
+  end loop;
+  if ${typeChanged} or not exists (select from pg_trigger where tgfoid = ${routine}
+      and tgrelid = ${literal(table)}::regclass and tgname = ${literal(generatedName('move_' + name))}) then
+    delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)
+      and ${namesResource(literal(name), namedKey)};
+  end if;
+end
+`)};
 comment on function record_access.${fn}() is ${literal(input.keyType)};
-create or replace trigger ${fn} after delete on ${table}
-  for each row execute function record_access.${fn}(${literal(name)});
-create or replace trigger ${quoteIdent(generatedName('move_' + name))} after update on ${table}
-  for each row when (${changed} or (${removed})) execute function record_access.${fn}(${literal(name)});
-create or replace trigger ${quoteIdent(generatedName('clear_' + name))} after truncate on ${table}
-  for each statement execute function record_access.${fn}(${literal(name)});
+${triggers}
 comment on trigger ${fn} on ${table} is '${statementsDigest(JSON.stringify(input))}';`
 }
 
@@ -159,11 +199,11 @@ export const grantModule: SchemaModule = {
   resourceReplaceables: [{
     name: 'cleanup', title: 'Remove grants naming deleted keys', version: 1, compatibleFrom: 1, keptWhileOthers: false,
     sql: (_, input) => cleanupSql(input as Cleanup),
-    // The trigger's WHEN clause would prevent the app's intervening ALTER COLUMN TYPE.
-    replace: (_, table, _column, name) => dropTriggerSql(generatedName('move_' + name), tableSql({ table })) + ';',
+    replace: (_, table, _column, next) => beforeChange(tableSql({ table }), next.input as Cleanup),
     drop: (_, table, _column, name, moving) => {
-      const drops = ['forget_', 'move_', 'clear_'].map((prefix) => dropTriggerSql(generatedName(prefix + name), tableSql({ table })) + ';')
-      if (!moving) drops.push(`delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)
+      if (moving) return beforeChange(tableSql({ table }), moving.input as Cleanup)
+      const drops = cleanupNames(name).map((trigger) => dropTriggerSql(trigger, tableSql({ table })) + ';')
+      drops.push(`delete from record_access.grants where "right" @> jsonb_build_array(${literal(name)}::text)
   and ${namesResource(literal(name))};`)
       return drops.join('\n')
     },

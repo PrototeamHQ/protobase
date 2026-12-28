@@ -48,8 +48,15 @@ describe('record grants are opt-in', () => {
     const before = moduleDifference(grantModule, input(apps), undefined)
     const retired = moduleDifference(grantModule, input(plain), before.model)
     expect(retired.objects).toContain(`delete from record_access.grants where "right" ->> -3 = 'apps';`)
-    // Release the UPDATE trigger's column dependency before the app's migrations run.
-    expect(retired.tables).toBe('-- Remove grants naming deleted keys of apps, made again.\ndrop trigger if exists "move_apps" on "apps";')
+    // Only a change of key type may release the trigger's column dependency before app SQL.
+    expect(retired.tables).toBe(`-- Remove grants naming deleted keys of apps, made again.
+do '
+begin
+  if obj_description(''record_access."forget_apps"()''::regprocedure, ''pg_proc'') is distinct from ''integer'' then
+    drop trigger if exists "move_apps" on "apps";
+  end if;
+end
+';`)
     expect(moduleDifference(grantModule, input(plain), retired.model).sql).toBeUndefined()
   })
 
