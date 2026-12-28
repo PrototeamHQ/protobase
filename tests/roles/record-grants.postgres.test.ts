@@ -106,8 +106,9 @@ const prepare = async (options: {
   onTestFinished(() => app.stopHolding())
   const jobs = await startJobs({ db: database.db, jobs: app.jobs, work: false, onError: (error) => { throw error } })
   onTestFinished(() => jobs.stop())
-  const request = async (user: string, path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') => {
-    const { token } = await issueToken(auth, { email: user + '@example.com', organization: 'default' })
+  const tokenOf = async (user: string) => (await issueToken(auth, { email: user + '@example.com', organization: 'default' })).token
+  const request = async (user: string, path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', held?: string) => {
+    const token = held ?? await tokenOf(user)
     return app.request(origin + '/api/' + path, {
       method, headers: { ...(options.live && { prefer: 'live' }), authorization: 'Bearer ' + token, 'content-type': 'application/json', 'if-match': '*',
         host: new URL(origin).host, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
@@ -125,7 +126,7 @@ const prepare = async (options: {
     expect(await response.json()).toEqual({ changed: true })
   }
   const run = (id: number) => request('anna', 'functions/publish', { id })
-  return { database, request, mcp, grant, run, input, auth }
+  return { database, request, tokenOf, mcp, grant, run, input, auth }
 }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgres', () => {
@@ -163,6 +164,27 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await run(10)).status).toBe(403)
     expect((await sql`select runs from branches order by id`.execute(database.db)).rows).toEqual([{ runs: 2 }, { runs: 0 }, { runs: 0 }])
     expect((await sql`select operation, actor, "right" from record_access.audit order by id desc limit 1`.execute(database.db)).rows).toEqual([{ operation: 'DELETE', actor: 'owner', right: right(10, 'deploy') }])
+  })
+
+  it('ends tokens relying on a grant after a ban, a changed role and a removed membership', async () => {
+    const { database, request, tokenOf, grant } = await prepare()
+    await grant(right(11, 'read'))
+    const read = (token?: string) => request('anna', 'v1/branches/11', undefined, 'GET', token)
+    const endedBy = async (change: string) => {
+      const token = await tokenOf('anna')
+      expect((await read(token)).status).toBe(200)
+      await database.exec(change)
+      await vi.waitFor(async () => expect((await read(token)).status).toBe(401), { timeout: 5000 })
+    }
+    await endedBy(`update "user" set banned = true where id = 'anna'`)
+    await expect(tokenOf('anna')).rejects.toThrow('is banned')
+    await database.exec(`update "user" set banned = false where id = 'anna'`)
+    await endedBy(`update member set app_roles = '["limited"]' where id = 'b'`)
+    await endedBy(`delete from member where id = 'b'`)
+    expect((await sql`select from record_access.grants`.execute(database.db)).rows).toEqual([])
+    // The same membership id again inherits nothing.
+    await database.exec(`insert into member (id, organization_id, user_id, role, created_at, app_roles) values ('b','default','anna','admin',now(),'["viewer"]')`)
+    expect((await read()).status).toBe(404)
   })
 
   it('keeps a grant-dependent parent out of child live tokens before and after revocation', async () => {
