@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import type { InlineConfig, Plugin } from 'vite'
 import { serverPackage, type ServerPackage } from '../dev/server-package'
+import { packageName } from '../build/packages/package-dir'
 import { typesFile, writeProjectTypes } from './project-types'
 
 // Imports project files through Vite's module runner, which transforms the project's files and imports its packages
@@ -50,11 +51,20 @@ export const importProjectFiles = async (files: string[], projectDir: string, re
   }
   const id = path.join(path.dirname(files[0]!), 'protobase-project-files.js')
   const code = [...files.map((file, i) => `import * as m${i} from ${JSON.stringify(file)}`), `export const modules = [${files.map((_, i) => `m${i}`).join(', ')}]`].join('\n')
+  const virtualConfig = configText !== undefined ? files[0] : undefined
   const loaded = await runnerImport(id, projectDir, resolution, [
     {
       name: 'protobase-project-files',
-      resolveId: (source) => source === id ? `\0${id}` : configText !== undefined && source === files[0] ? source : undefined,
-      load: (source) => source === `\0${id}` ? code : source === files[0] ? configText : undefined,
+      enforce: 'pre',
+      resolveId(source, importer) {
+        if (source === id) return `\0${id}`
+        if (source === virtualConfig) return source
+        if (virtualConfig && importer === virtualConfig && !existsSync(virtualConfig) && packageName(source)) {
+          // Resolve from the app even when the config has no file yet. Vite still applies its dedupe list.
+          return this.resolve(source, `${path.dirname(virtualConfig)}/.`, { skipSelf: true })
+        }
+      },
+      load: (source) => source === `\0${id}` ? code : source === virtualConfig ? configText : undefined,
     },
   ], readOnly)
   return loaded.modules as Array<Record<string, unknown>>
