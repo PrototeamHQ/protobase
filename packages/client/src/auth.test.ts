@@ -100,6 +100,14 @@ describe('auth session tokens', () => {
   })
 })
 
+describe('auth session status', () => {
+  it('passes on what the signed-out pages show of the app', async () => {
+    const shown = { appName: 'Service desk', appIcon: '/icon.svg', runsOnNote: true }
+    const session = createAuthSession({ origin: 'http://localhost', fetch: (async () => json({ needsAdmin: false, ...shown })) as typeof fetch })
+    expect(await session.status()).toMatchObject(shown)
+  })
+})
+
 describe('deleting the account', () => {
   const setup = (respond: (path: string) => Response) => {
     const calls: { path: string; body: unknown }[] = []

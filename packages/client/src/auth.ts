@@ -115,6 +115,9 @@ export const createAuthSession = (options: AuthSessionOptions = {}) => {
         ...(body.personalAccessTokens && { personalAccessTokens: true }),
         ...(body.personalMail && body.personalMail.length > 0 && { personalMail: body.personalMail }),
         ...(isLocale(body.locale) && { locale: body.locale }),
+        ...(body.appName && { appName: body.appName }),
+        ...(body.appIcon && { appIcon: body.appIcon }),
+        ...(body.runsOnNote && { runsOnNote: true }),
         ...(body.signIn && { signIn: body.signIn }),
       }
     },
