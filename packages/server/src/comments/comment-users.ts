@@ -28,6 +28,10 @@ export const betterAuthCommentUsers = (auth: AdminAuth): CommentUsers => ({
   // Only users with a name and no standing ban count towards `limit`, so it is asked of Postgres with them: a ban stands
   // while it has no end or its end is still to come.
   search: async (query, limit) => {
+    if (await auth.appPeople?.available()) {
+      const people = await auth.appPeople!.searchNames(query, limit)
+      return people.flatMap(({ id, name }) => name ? [{ id, name }] : [])
+    }
     const store = storeSqlOf((await auth.$context) as unknown as AuthContext)
     const user = store.table('user')
     const { name, banned, ban_expires } = user.columns
@@ -39,6 +43,7 @@ export const betterAuthCommentUsers = (auth: AdminAuth): CommentUsers => ({
     return rows.map((user) => ({ id: String(user.id), name: user.name }))
   },
   email: async (id) => {
+    if (await auth.appPeople?.available()) return auth.appPeople!.email(id)
     const { internalAdapter } = (await auth.$context) as unknown as AuthContext
     const user = (await internalAdapter.findUserById(id)) as UserRow | null
     return user && !bannedNow(user, new Date()) && user.email ? user.email : undefined

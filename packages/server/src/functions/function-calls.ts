@@ -37,7 +37,7 @@ export const functionCalls = (input: FunctionCallsInput): FunctionCalls => {
     if (!fn) return Promise.reject(notFound(`There is no function "${name}"`))
     return runCall(fn, `${request.method} ${name}`, input.wake, async () => {
       const caller = { session, records: input.records(session), documents: (input.documents ?? noDocuments)(session) }
-      if (fn.options.public) return invokeFunction(name, fn, request, await publicContext(input, name, async () => caller, noSocket))
+      if (fn.options.public) return invokeFunction(name, fn, request, await publicContext(input, name, async () => caller, noSocket, request.headers))
       await requireCaller(name, gates[name]!, fn.options, session)
       return invokeFunction(name, fn, request, await protectedContext(input, name, caller, request.headers, noSocket))
     })

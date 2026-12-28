@@ -30,7 +30,7 @@ const recordingSender = (answers: Record<string, PushAnswer['result'] | 'throw'>
 }
 
 // A job in memory: its stores, its progress between tries and whether it completed.
-const harness = (options: { devices?: DeviceStore; senders?: PushSender[]; liveSessions?: DeliverySteps['liveSessions']; quiet?: DeliverySteps['quiet'] } = {}) => {
+const harness = (options: { devices?: DeviceStore; senders?: PushSender[]; liveSessions?: DeliverySteps['liveSessions']; quiet?: DeliverySteps['quiet']; eligible?: DeliverySteps['eligible'] } = {}) => {
   const memory = memoryDeviceStore()
   const devices = options.devices ?? memory
   const history = memoryHistoryStore()
@@ -54,6 +54,7 @@ const harness = (options: { devices?: DeviceStore; senders?: PushSender[]; liveS
       completed = true
     },
     ...(options.liveSessions && { liveSessions: options.liveSessions }),
+    ...(options.eligible && { eligible: options.eligible }),
     ...(options.quiet && { quiet: options.quiet }),
   })
   const run = (to: NotificationRecipients, message: PushMessage = { title: 'Hi' }) => deliver(checkedSend(to, message), progress, steps())
@@ -78,6 +79,19 @@ describe('deliver', () => {
     await job.run({ userIds: ['a', 'b'], inbox: true }, { title: 'Update', url: 'https://app.example/x' })
     expect(entriesOf(job.history).map((entry) => [entry.userId, entry.title, entry.url])).toEqual([['a', 'Update', 'https://app.example/x'], ['b', 'Update', 'https://app.example/x']])
     expect(push.tokens()).toEqual(['a-phone', 'b-phone'])
+    expect(job.completed()).toBe(true)
+  })
+
+  it('keeps inbox entries and pushes only for eligible users, including explicit device sends', async () => {
+    const push = recordingSender()
+    const job = harness({ senders: [push.sender], eligible: async (ids) => ids.filter((id) => id === 'a') })
+    const allowed = await job.register('a', newDevice('a-phone'))
+    const refused = await job.register('b', newDevice('b-phone'))
+    await job.run({ userIds: ['a', 'b'], inbox: true })
+    expect(entriesOf(job.history).map(({ userId }) => userId)).toEqual(['a'])
+    job.nextSend()
+    await job.run({ deviceIds: [allowed.id, refused.id] })
+    expect(push.tokens()).toEqual(['a-phone', 'a-phone'])
     expect(job.completed()).toBe(true)
   })
 

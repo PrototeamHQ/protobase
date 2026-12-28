@@ -13,7 +13,14 @@ const contextOf = ({ session, deps }: RequestAccess, db: Db): ReaderContext => {
       ...(session.anonymous && { anonymous: true as const }),
     },
     db,
-    memberNames: async (ids) => (organization === undefined || !deps.memberNames || ids.length === 0 ? {} : deps.memberNames(organization, ids)),
+    memberNames: async (ids) => {
+      if (ids.length === 0) return {}
+      if (deps.appPeople && !session.anonymous && !session.client) {
+        const people = await deps.appPeople.list({ ids, limit: ids.length }, String(session.user.id), db)
+        return Object.fromEntries(people.flatMap(({ id, name }) => name ? [[id, name]] : []))
+      }
+      return organization === undefined || !deps.memberNames ? {} : deps.memberNames(organization, ids)
+    },
   }
 }
 

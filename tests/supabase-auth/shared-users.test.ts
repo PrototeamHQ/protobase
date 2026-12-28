@@ -108,7 +108,7 @@ describe('a project on a Supabase database it shares with Supabase Auth', () => 
 
   it('writes the config and migrations under create protobase, and the migrations apply as postgres', async () => {
     expect(await project.config()).toContain("tables: { user: { name: 'users', columns: { role: 'app_role' } } },")
-    expect(await project.config()).toContain("users: { metadata: 'raw_user_meta_data', guardedSchemas: ['auth'], keyTable: { schema: 'auth', table: 'users' } }")
+    expect(await project.config()).toContain("users: { metadata: 'raw_user_meta_data', guardedSchemas: ['auth'], keyTable: { schema: 'auth', table: 'users' }, accessChanges: [{ schema: 'auth', table: 'users', columns: ['banned_until', 'deleted_at', 'email', 'is_anonymous'] }, { schema: 'app_auth', table: 'user_extra', columns: ['app_role', 'banned', 'ban_expires'] }] }")
     expect(Object.keys(project.migrations)).toEqual(['001_supabase_users.sql'])
     // Better Auth's tables and the limits schema its rate limits count in are the framework's, which the snapshot
     // records and migrate applies before the view's migration.

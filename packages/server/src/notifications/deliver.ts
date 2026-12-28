@@ -27,6 +27,8 @@ export type DeliverySteps = {
    * gets push only while the session it was registered in stands for its user; one without a session counts as ended.
    */
   liveSessions?: (ids: readonly string[]) => Promise<Map<string, string>>
+  /** Which of these users belong to the app's people audience. */
+  eligible?: (ids: readonly string[]) => Promise<string[]>
   /** Which of these users are on do not disturb now (see `onDoNotDisturb`): their devices get nothing pushed. */
   quiet?: (userIds: readonly string[]) => Promise<Set<string>>
 }
@@ -145,7 +147,8 @@ export const deliver = async ({ to, message }: CheckedSend, given: Progress, ste
   }
 
   if ('userIds' in to) {
-    for (const userId of to.userIds) {
+    const userIds = steps.eligible ? await steps.eligible(to.userIds) : to.userIds
+    for (const userId of userIds) {
       await forRecipient(async () => {
         if (to.inbox && !recorded.has(userId)) {
           const next = { ...progress, recorded: [...progress.recorded, userId] }
@@ -167,7 +170,8 @@ export const deliver = async ({ to, message }: CheckedSend, given: Progress, ste
         const devices = await storeCall('listByIds', () => steps.devices.listByIds(ids))
         const asked = devices.filter((device) => wanted.has(device.id))
         if (asked.length < devices.length) counted(left.strays, 'listByIds', devices.length - asked.length)
-        await push(asked)
+        const allowed = steps.eligible && new Set(await steps.eligible([...new Set(asked.map(({ userId }) => userId))]))
+        await push(allowed ? asked.filter(({ userId }) => allowed.has(userId)) : asked)
       })
     }
   }

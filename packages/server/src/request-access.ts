@@ -93,7 +93,10 @@ const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
  */
 export const requestAccess = async (deps: Deps, entry: Entry, session: Session, form?: FormModel, chain: readonly string[] = [], options: { lookups?: LookupsToRead } = {}): Promise<RequestAccess> => {
   const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...organizationOf(session) }, deps.accessOptions)
-  const allowed = form ? throughForm(all, form) : withoutAnonymousCreate(all, session)
+  const people = entry.name === deps.peoplePresence ? deps.appPeople : undefined
+  const allowed = people && await people.available() && (session.anonymous || session.client || !(await people.has(String(session.user.id))))
+    ? noAccess
+    : form ? throughForm(all, form) : withoutAnonymousCreate(all, session)
   const resolved = deps.settingsResources.has(entry.name) ? ownOnly(allowed, entry, session) : allowed
   checkOwnerId(entry, session.user, resolved)
   // The reader fields the framework adds have no rule of their own: they are read with the fields they read

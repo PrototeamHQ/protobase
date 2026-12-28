@@ -23,10 +23,15 @@ const startupForeignKeys = (db: Db) =>
 export const servedAdmin = async (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, replica?: ReplicaWatch) => {
   const access = builtModules(project).live_access ? await readLiveAccess(db, ui?.access) : undefined
   const foreignKeys = configExports(project.config).resources.length > 0 || project.userTables ? await startupForeignKeys(db) : undefined
-  if (!project.userTables) return projectAdmin(project, db, ui, reporter, upgradeWebSocket, undefined, replica, access, foreignKeys)
+  if (!project.userTables) {
+    const built = projectAdmin(project, db, ui, reporter, upgradeWebSocket, undefined, replica, access, foreignKeys)
+    await built.admin.verifyPeople?.()
+    return built
+  }
   const version = await readDefinitionsVersion(db)
   const tables = await readUserTables(db)
   const built = projectAdmin(project, db, ui, reporter, upgradeWebSocket, tables, replica, access, foreignKeys)
+  await built.admin.verifyPeople?.()
   const admin = reloadingAdmin({
     first: built.admin,
     version,

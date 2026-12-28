@@ -10,6 +10,8 @@ export type UserTableOptions = {
    * nothing of the user table, which the app's own migration makes, and every foreign key points at this table.
    */
   keyTable?: { schema: string; table: string }
+  /** With a user view, the tables keyed by user id and the columns whose changes may change the user's access. */
+  accessChanges?: readonly { schema: string; table: string; columns: readonly string[] }[]
   /**
    * Schemas the other system that made the user table keeps its sign-in data in, such as `['auth']` for Supabase Auth's
    * identities, sessions, refresh tokens and two-factor secrets: every table in them, today's or one added later,
@@ -19,7 +21,9 @@ export type UserTableOptions = {
 }
 
 /** The user table's options, from `auth.users`. */
-export const userTable = ({ metadata, keyTable, guardedSchemas = [] }: UserTableOptions = {}) => ({ metadata, keyTable, guardedSchemas })
+export const userTable = ({ metadata, keyTable, accessChanges, guardedSchemas = [] }: UserTableOptions = {}) => ({
+  metadata, keyTable, ...(accessChanges && { accessChanges }), guardedSchemas,
+})
 
 export type UserTable = ReturnType<typeof userTable>
 

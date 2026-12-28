@@ -20,8 +20,8 @@ export type RelayListedMembers = {
   field: string
   /**
    * `'when-null'`: a record whose field is null reaches every member of its tenant's organization, such as a public
-   * channel beside private ones that list their members; an empty list still reaches nobody. Needs a `.tenant` resource
-   * and organizations.
+   * channel beside private ones that list their members; an empty list still reaches nobody. With organizations off,
+   * a null field reaches the app's people, or the kept organization's people when it is pinned.
    */
   organization?: 'when-null'
 }

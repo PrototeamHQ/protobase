@@ -1,4 +1,4 @@
-/** People's own status, turned on with `status: {}` in `protobase.config.ts`; it needs auth with organizations. */
+/** People's own status, turned on with `status: {}` in `protobase.config.ts`; it needs the app's sign-in. */
 export type StatusOptions = {
   /** The schema of the statuses table; default `status`. */
   schema?: string
@@ -27,7 +27,7 @@ export const checkStatusOptions = (options: StatusOptions) => {
   return options
 }
 
-/** Status shows people to the members of their organizations, so an app without organizations cannot turn it on. */
-export const checkStatusAuth = (auth: { organizations?: unknown } | undefined) => {
-  if (!auth?.organizations) throw new Error('status: {} shows people to the members of their organizations: turn organizations on in the auth config, or remove status')
+/** Status needs the app's sign-in to resolve its audience. */
+export const checkStatusAuth = (auth: object | undefined) => {
+  if (!auth) throw new Error("status: {} needs the app's own sign-in (auth)")
 }

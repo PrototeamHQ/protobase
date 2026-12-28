@@ -182,6 +182,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
   const staffSignIn = status?.staffSignIn
   const deviceLinks = Boolean(status?.deviceLinks)
   const organizations = status?.organizations
+  const peopleDirectory = Boolean(organizations || status?.peopleDirectory)
   // Whether visitors may browse without signing in; signing out then goes back to browsing.
   const anonymous = Boolean(status?.anonymous)
   const signInOptions = status?.signIn ?? noSignInOptions
@@ -310,7 +311,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       deviceLinks,
       staffSignIn,
       ...(organizations && { organizations }),
-      peopleDirectory: Boolean(organizations),
+      peopleDirectory,
       markSignedOut,
       recheck,
       signInOptions,
@@ -378,7 +379,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       },
       push,
     }),
-    [push, state, cachedSession, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
+    [push, state, cachedSession, session, signInMethods, signInFirst, passwordReset, changeEmail, accountDeletion, mcp, personalAccessTokens, canSignUp, signUpAsksName, passkeyDomains, socialProviders, platformProviders, deviceLinks, personalMail, samlProviders, staffSignIn, organizations, peopleDirectory, anonymous, signInOptions, locale, identity, signedOutState, markSignedOut, recheck, finish, signIn],
   )
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>
 }

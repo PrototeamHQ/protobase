@@ -90,6 +90,15 @@
   "better-auth": {
     "scopeRequired": "This access token lacks the {scope} scope."
   },
+  "better-auth/people": {
+    "denied": "Your account cannot see the people directory."
+  },
+  "status": {
+    "setDenied": "Your account cannot set a status."
+  },
+  "calls": {
+    "joinDenied": "Your account cannot join a call."
+  },
   "better-auth/connections": {
     "CONNECTION_NOT_FOUND": "You have no connected account with this id.",
     "FAILED_TO_UNLINK_LAST_ACCOUNT": "This is your only way to sign in: add another before you disconnect it.",
