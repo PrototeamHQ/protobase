@@ -11,8 +11,8 @@ import { accountIdSql, accountProviderSql, carriesAccountSql } from './identity-
 const signsIn = (u: string) => `${u}.email is not null and ${u}.email <> '' and ${u}.deleted_at is null and not coalesce(${u}.is_anonymous, false)`
 
 const viewSql = `-- Each user as Better Auth reads them. The name and picture are read from Supabase's user metadata, where a change made
--- in Supabase shows at once. A ban is the app's own, in the side table, or Supabase's while it lasts: lifting the app's
--- never lifts Supabase's. No password, token or app metadata of auth.users is in it.
+-- in Supabase shows at once. The longer ban counts, with the app's reason only when its ban lasts at least as long.
+-- No password, token or app metadata of auth.users is in it.
 create view ${schema}.users with (security_invoker = on) as
 select u.id,
   coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name') as name,
@@ -24,8 +24,13 @@ select u.id,
   u.updated_at,
   x.app_role,
   case when x.banned then true when u.banned_until > now() then true end as banned,
-  case when x.banned then x.ban_reason end as ban_reason,
-  case when x.banned then x.ban_expires when u.banned_until > now() then u.banned_until end as ban_expires,
+  case when x.banned and (x.ban_expires is null or u.banned_until is null or x.ban_expires >= u.banned_until)
+    then x.ban_reason end as ban_reason,
+  case
+    when x.banned and x.ban_expires is null then null
+    when x.banned then greatest(x.ban_expires, u.banned_until)
+    when u.banned_until > now() then u.banned_until
+  end as ban_expires,
   x.last_role,
   x.two_factor_enabled,
   x.last_organization_id,
@@ -33,11 +38,15 @@ select u.id,
 from auth.users u left join ${schema}.user_extra x on x.id = u.id
 where ${signsIn('u')};`
 
-// A side column takes a write only when the write changes it, so a value the view reads from Supabase, such as its
-// ban, is never copied into the side table.
+// Only write changed values, so the end of Supabase's ban never passes into the side table. A new end (including
+// no end) can set the app's ban when the view already shows banned. Lifting it clears even a reason the view hid.
 const sideTypes = { app_role: 'text', banned: 'boolean', ban_reason: 'text', ban_expires: 'timestamptz', last_role: 'text', two_factor_enabled: 'boolean', last_organization_id: 'text' }
 const sideColumns = Object.keys(sideTypes)
-const changedSide = sideColumns.map((column) => `${column} = case when new.${column} is distinct from old.${column} then new.${column} else x.${column} end`).join(',\n      ')
+const changedSide = sideColumns.map((column) => {
+  const clear = column === 'ban_reason' || column === 'ban_expires' ? 'when old.banned and new.banned is not true then null ' : ''
+  const changedEnd = column === 'banned' ? ' or new.ban_expires is distinct from old.ban_expires' : ''
+  return `${column} = case ${clear}when new.${column} is distinct from old.${column}${changedEnd} then new.${column} else x.${column} end`
+}).join(',\n      ')
 
 const triggerSql = `-- Writes through the view. A user the app creates gets a row in auth.users as Supabase Auth makes one, with '' in the
 -- token columns it reads as text, and Supabase's own role, audience and app metadata; an id or email auth.users has
