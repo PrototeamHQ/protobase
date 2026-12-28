@@ -588,6 +588,31 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect(await row()).toEqual([{ app_id: 1, name: 'Moved' }])
   })
 
+  it.each(['PATCH', 'batch', 'function'])('refuses a move by a trigger deferred to the commit on %s and rolls back', async (route) => {
+    const { database, request, grant } = await prepare()
+    for (const action of ['read', 'update']) await grant(['apps', '*', 'branches', 12, 'action:' + action])
+    for (const action of ['read', 'update', 'deploy']) await grant(right(10, action))
+    await database.exec(`create function move_parent() returns trigger language plpgsql as $$
+      begin update branches set app_id = 1 where id = 12; return null; end $$;
+      create constraint trigger move_parent after update of name on branches deferrable initially deferred
+        for each row when (new.id = 12) execute function move_parent();
+      alter table branches add constraint one_name unique (name) deferrable initially deferred`)
+    const rename = (key: number, name: string) => ({ op: 'update', resource: 'branches', key, data: { name }, etag: '*' })
+    const write = (user: string) => {
+      if (route === 'PATCH') return request(user, 'v1/branches/12', { name: 'Moved' }, 'PATCH')
+      if (route === 'batch') return request(user, 'v1:batchWrite', { ops: [rename(12, 'Development'), rename(10, 'Another')] })
+      return request(user, 'functions/rename', { id: 10 })
+    }
+    const rows = async () => (await sql`select app_id, name from branches order by id`.execute(database.db)).rows
+    const before = await rows()
+    expect((await write('anna')).status).toBe(403)
+    expect(await rows()).toEqual(before)
+    // Without the move, the two names swap: each write alone breaks the deferred unique constraint.
+    await database.exec('drop trigger move_parent on branches')
+    expect((await write('anna')).status).toBe(200)
+    expect((await rows())[2]).toMatchObject({ app_id: 2, name: { PATCH: 'Moved', batch: 'Development', function: 'Sibling' }[route] })
+  })
+
   it('runs cleanup and audit as the migration owner when a different role serves writes', async () => {
     const { database, grant } = await prepare()
     await grant(right(10, 'read'))

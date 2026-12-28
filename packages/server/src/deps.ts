@@ -19,6 +19,7 @@ import type { MapSettings } from './maps/map-settings'
 import type { Registry } from './registry'
 import type { SourceOption } from './sources/source-settings'
 import type { ScanGuard } from './scan-guard'
+import type { CommitCheck } from './commit-checks'
 import type { AuditQueue, Session, TenantValue, WriteCheck } from './types'
 import type { ScopedHook } from './hook-scope'
 import type { CallsService } from './calls/calls-service-type'
@@ -59,6 +60,8 @@ export type Deps = {
   hooks: readonly ScopedHook[]
   /** Run on a create's or update's body before its transaction opens (see `WriteCheck`). */
   writeChecks: readonly WriteCheck[]
+  /** What the writes of one transaction leave to check before it commits; set for that transaction only. */
+  commitChecks?: CommitCheck[]
   accessOptions: ResolveOptions
   grantNames?: import('./better-auth/names/resolve-names').ResolvedNames
   targets?: Map<string, { name: string; action: string; target: string }>

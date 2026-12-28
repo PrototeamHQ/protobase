@@ -21,8 +21,10 @@ export const onTarget = async (access: FunctionAccess | undefined, session: Sess
     const scoped = transaction as unknown as ScopedDb
     const [row] = await actionRows(scoped, access, session, entry, [parts], [action], true)
     if (!row?.allowed[0]) throw forbidden('function-forbidden', 'You may not run this action on this record')
-    const { records, committed } = access.targetRecords!(session, scoped)
-    return { response: await run(scoped, records), committed }
+    const { records, beforeCommit, committed } = access.targetRecords!(session, scoped)
+    const response = await run(scoped, records)
+    await beforeCommit()
+    return { response, committed }
   })
   await committed()
   return response

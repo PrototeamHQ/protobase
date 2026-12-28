@@ -1,5 +1,6 @@
 import type { Db } from '@protobase/query'
 import type { FormModel } from '@protobase/schema'
+import { runCommitChecks, type CommitCheck } from './commit-checks'
 import type { Deps } from './deps'
 import { blockedDelete } from './blocked-delete'
 import { insertOrOpen } from './open-existing'
@@ -145,7 +146,10 @@ export const checkBeforeWrite = async (deps: Deps, write: Parameters<WriteCheck>
  * either with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The
  * caller has already authenticated `session`; `form` is the public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
  */
-export const runWrite = async (deps: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FormModel): Promise<WriteResult> => {
+export const runWrite = async (given: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FormModel): Promise<WriteResult> => {
+  // In a transaction that is open already, whoever opened it runs the checks before it commits.
+  const checks: CommitCheck[] = []
+  const deps = given.commitChecks ? given : { ...given, commitChecks: checks }
   const access = await requestAccess(deps, entry, session, form)
   requireOperation(access, request.operation === 'undelete' ? 'update' : request.operation)
   if (request.operation === 'create' || request.operation === 'update') await checkBeforeWrite(deps, { resource: entry.name, operation: request.operation, body: request.body })
@@ -166,7 +170,9 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
     }
     return writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
       await lockOrders(trx, locks)
-      return writeIn(trx, deps, access, request, removed)
+      const written = await writeIn(trx, deps, access, request, removed)
+      await runCommitChecks(trx, checks)
+      return written
     }, actorSettings(deps, session), sessionActor(session))
   }
   const result = await withDeclaredChecks(deps.registry, send, seenBy((resource) => (resource === entry.name ? access : undefined)))

@@ -2,6 +2,7 @@ import type { Db } from '@protobase/query'
 import { fitsKeyType, type CheckedFilter, type KeyType } from '@protobase/schema'
 import { maskEncrypted } from './encryption/mask-stored'
 import { ifMatchSatisfied } from './etag'
+import type { CommitCheck } from './commit-checks'
 import type { Deps } from './deps'
 import { forbidden, HttpProblem, notFound, preconditionFailed, preconditionRequired } from './problem'
 import type { Entry } from './registry'
@@ -58,7 +59,8 @@ const canBeSameKey = (type: KeyType, stored: unknown, input: unknown) => {
   return fitsKeyType(String(stored), type) && fitsKeyType(String(input), type) && BigInt(String(stored)) === BigInt(String(input))
 }
 
-export type GrantMove = (row: Row) => CheckedFilter | undefined
+/** Refuses a move from `from`, the record as the write found it unless given; what it returns must hold for the moved record. */
+export type GrantMove = (row: Row, from?: Row) => CheckedFilter | undefined
 
 // A grant can cover both parents. Check independent permission against the locked row before it changes. An input that
 // names another parent is refused before the write, so the answer never tells whether that parent exists. The row as
@@ -68,9 +70,9 @@ export const grantMove = async (trx: Db, access: RequestAccess, before: Row, inp
   if (!parent) return
   const { columns, resource } = access.full.fields[parent]!.relation!
   const types = access.deps.registry.find(resource)!.keyTypes
-  const moves = (row: Row, same: (type: KeyType, stored: unknown, value: unknown) => boolean) => Object.keys(row).some((name) => {
+  const moves = (row: Row, same: (type: KeyType, stored: unknown, value: unknown) => boolean, from = before) => Object.keys(row).some((name) => {
     const index = columns.indexOf(access.full.fields[name]!.column)
-    return index >= 0 && !same(types[index]!, before[name], row[name])
+    return index >= 0 && !same(types[index]!, from[name], row[name])
   })
   const rule = await recordDecision(access, 'update', before, input, true)
   if (rule === true) return
@@ -78,8 +80,8 @@ export const grantMove = async (trx: Db, access: RequestAccess, before: Row, inp
     { filter: rule, fields: [firstKeyField(access)], deleted: input ? 'hide' : 'only' })
   const permitted = rule && allowed ? rule : undefined
   if (input && !permitted && moves(input, canBeSameKey)) throw denied(access.entry, 'update')
-  return (row) => {
-    if (!moves(row, (_, stored, value) => stored === value)) return
+  return (row, from) => {
+    if (!moves(row, (_, stored, value) => stored === value, from)) return
     if (!permitted) throw denied(access.entry, 'update')
     return permitted
   }
@@ -109,6 +111,23 @@ export const keyOf = (access: RequestAccess, record: Row) => access.full.primary
 
 export const firstKeyField = (access: RequestAccess) => access.full.fields[access.full.primaryKey[0]!]!
 
+// A deferred trigger can still move the record at the commit, after `assertWritten` read it. Only what those triggers
+// change counts: the app's own code may have moved the record since.
+const deferredMove = (access: RequestAccess, key: (string | number)[], move: GrantMove): CommitCheck => async (trx) => {
+  const { fields, recordGrants } = access.full
+  const { columns } = fields[recordGrants!.parent!]!.relation!
+  const parent = Object.values(fields).filter((field) => !field.lookup && columns.includes(field.column))
+  const tenant = tenantScope(access.entry, access.session)?.tenantValue
+  const read = () => fetchRecord(trx, access.entry, key, tenant, { deleted: 'show', fields: parent })
+  const before = await read()
+  return async () => {
+    if (!before) return
+    const after = await read()
+    const filter = after && move(after.record, before.record)
+    if (!after || (filter && !(await fetchRecord(trx, access.entry, key, tenant, { deleted: 'show', filter, fields: [firstKeyField(access)] })))) throw denied(access.entry, 'update')
+  }
+}
+
 // Row filters and record-level filters are checked in the database against the row as written, with the same semantics as
 // reads; a miss throws, which rolls the write back.
 export const assertWritten = async (trx: Db, access: RequestAccess, written: StoredRecord, operation: 'create' | 'update' | 'undelete', decision?: CheckedFilter, move?: GrantMove) => {
@@ -123,6 +142,7 @@ export const assertWritten = async (trx: Db, access: RequestAccess, written: Sto
   if (!visible) throw denied(access.entry, `leave in that state (${operation})`)
   const independent = move?.(visible.record)
   if (independent && !(await fetchRecord(trx, access.entry, key, tenant, { filter: independent, fields }))) throw denied(access.entry, 'update')
+  if (move) access.deps.commitChecks!.push(deferredMove(access, key, move))
   return persisted ? visible : written
 }
 

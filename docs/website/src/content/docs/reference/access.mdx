@@ -109,7 +109,7 @@ The record grants API follows the [project’s versioning rules](/reference/vers
 - `["stock", ["NL1", 42], "action:read"]` uses a composite key. Put its parts in primary key order. Integers are numbers, text and lowercase UUIDs are strings, and bigint keys are decimal strings.
 - The text key `"*"` is reserved and cannot be named. To deliberately select every record at a text key position, include `"all": true` in the request.
 
-Give `read`, `update` and `delete` independently of app actions. Each must be listed to be grantable. The default role rules and `roles.can(...)` include these rights alongside existing role capabilities such as `orders.read.own`. Field rules and other conditions still apply. Moving a record to another parent requires update permission independent of record grants, even if a wildcard covers both parents.
+Give `read`, `update` and `delete` independently of app actions. Each must be listed to be grantable. The default role rules and `roles.can(...)` include these rights alongside existing role capabilities such as `orders.read.own`. Field rules and other conditions still apply. Moving a record to another parent requires update permission independent of record grants, even if a wildcard covers both parents. That includes a move by a trigger of the app, also one deferred to the commit.
 
 Action hints are advisory. A view flow uses the record's `permissions.actions` for unconditional calls that pass the displayed record's key, such as `body: { id: '{{id}}' }`. The body schema must preserve that key when validating the call. Conditional calls and other targets are checked when the call runs. Lists still include action permissions when `rowPermissions` is off.
 
