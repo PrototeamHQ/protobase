@@ -57,22 +57,22 @@ Running the workflow by hand with a tag (`gh workflow run release.yml -f tag=v0.
 
 ## Bundled and locked projects
 
-Where a project's `package.json` lists the `@protobase` packages decides whose copies dev, the build and its scripts use:
+Where a project's `package.json` lists the Protobase framework packages decides whose copies dev, the build and its scripts use. The project installs `@protobase/modules` as an app dependency at its own version, independent of the framework's version and mode.
 
 | `package.json` | Mode | Copies used by `dev`, `build` and `protobase run` | The bundle's `protobase` |
 | --- | --- | --- | --- |
-| `@protobase/*` in `devDependencies` | bundled (what the presets write) | the CLI's own | the CLI's version |
-| `@protobase/*` in `dependencies` | locked | the project's installed copies, but the build reads the config with the CLI's own | the installed version |
-| no `@protobase/*`, or no `package.json` | bundled | the CLI's own | the CLI's version |
+| Framework packages in `devDependencies` | bundled (what the presets write) | the CLI's own | the CLI's version |
+| Framework packages in `dependencies` | locked | the project's installed copies, but the build reads the config with the CLI's own | the installed version |
+| No framework packages, or no `package.json` | bundled | the CLI's own | the CLI's version |
 
-- **Bundled.** Nothing of Protobase has to be installed: a `protobase.config.ts` alone is a project. The CLI that runs, installed globally or as the project's dev dependency, supplies every `@protobase` package and every package the serve runtime supplies to a bundle (`kysely`, `pg`, `react`, ...), whatever the project installed: to `dev`'s API and page, to the build, to [`protobase run`](/reference/cli/#run) and, through [`protobase types`](/reference/cli/#types), to the editor. Installing a newer CLI that the specifier holds updates the app with no change to its files or lockfile: dev and the next build use it, and the bundle names its version. `@types/react` and `@types/node` stay the project's own dev dependencies, since the CLI carries no types for them.
-- **Locked.** Move every `@protobase` package to `dependencies` at one exact version, and install. Dev and scripts use the installed copies, and the bundle names that version, so a host serves exactly it. The build reads the config with the building CLI's own `@protobase` packages, as a serve runtime supplies its own to the bundle, so it loads one copy of each. A CLI installed elsewhere hands a locked project over to the `@protobase/cli` it installed (see [CLI](/reference/cli/)). The version moves only when the specifier and the lockfile do.
+- **Bundled.** A `protobase.config.ts` alone is a project. The CLI that runs, installed globally or as the project's dev dependency, supplies the framework packages and every package the serve runtime supplies to a bundle (`kysely`, `pg`, `react`, ...) to dev, build, [`protobase run`](/reference/cli/#run) and, through [`protobase types`](/reference/cli/#types), to the editor. Installing a newer CLI that the specifier holds updates the app with no change to its files or lockfile: dev and the next build use it, and the bundle names its version. `@types/react` and `@types/node` stay the project's own dev dependencies, since the CLI carries no types for them.
+- **Locked.** Move every framework package to `dependencies` at one exact version, and install. Dev and scripts use the installed copies, and the bundle names that version, so a host serves exactly it. The build reads the config with the building CLI's own framework packages, as a serve runtime supplies its own to the bundle, so it loads one copy of each. A CLI installed elsewhere hands a locked project over to the `@protobase/cli` it installed (see [CLI](/reference/cli/)). The framework version moves only when the specifier and the lockfile do.
 
 Packages the runtime supplies, such as React, may be listed for their types, in either mode: in a bundle the runtime's copy runs, whichever the project installed. `dependencies` holds the packages the project's own code uses at runtime.
 
 ## Bundles and runtimes
 
-The CLI makes one version check, when it starts. The project's `package.json` lists its `@protobase` packages at one version specifier, the same for every one of them, and semver must say the CLI's version satisfies it. A `^0.14.0` project runs on a 0.14.2 CLI and is refused by a 0.15.0 or a 1.2.0 one before any command runs:
+The CLI checks the framework version when it starts. The project's `package.json` lists the framework packages at one version specifier, and the CLI's version must satisfy it. A `^0.14.0` project runs on a 0.14.2 CLI. A 0.15.0 or 1.2.0 CLI refuses it before running a command.
 
 ```
 error: This project asks for Protobase ^0.14.0, and this CLI is Protobase 0.15.0: run it with a CLI whose version ^0.14.0 holds
@@ -80,7 +80,7 @@ error: This project asks for Protobase ^0.14.0, and this CLI is Protobase 0.15.0
 
 A prerelease CLI, such as a build from main, is compared the same way, just before its own release: `0.94.4-main.4f8859dd` runs a `^0.94.0` project, and `0.95.0-main.4f8859dd` is refused by it.
 
-In a locked project the installed copies must also be ones the CLI runs: its version in their caret range, which from 1.0 on is the same major and below 1.0, where a minor may break, the same minor, never older. A specifier that is no range, such as `workspace:*`, says no version, so the installed copies are checked instead. A project that lists no `@protobase` package, or has no `package.json`, has nothing to check.
+In a locked project the installed copies must also be ones the CLI runs: its version in their caret range, which from 1.0 on is the same major and below 1.0, where a minor may break, the same minor, never older. A specifier that is no range, such as `workspace:*`, says no version, so the installed copies are checked instead. The framework version check applies to projects that list framework packages in `package.json`.
 
 Nothing else compares versions: not the build, not the serve runtime. `protobase build` writes the version of the copies it used into [the manifest](/reference/cli/#the-manifest) as `protobase`: the building CLI's own in a bundled project, the `@protobase` packages its lockfile installed in a locked one, and a host serves the bundle on the runtime of that version. The check is `checkProjectVersion` in `packages/cli/src/version/project-version.ts`.
 
