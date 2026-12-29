@@ -541,6 +541,9 @@ export const AllowAllNotebooks: StoryObj<Args> = {
       expect(box).toBeChecked()
       expect(box).toBeDisabled()
       expect(box).toBeVisible()
+      expect(getComputedStyle(box).cursor).toBe('default')
+      expect(getComputedStyle(box).opacity).toBe('0.6')
+      expect(getComputedStyle(box.closest('label')!).opacity).toBe('1')
     }
     await userEvent.click(manage)
     expect(manage).not.toBeChecked()

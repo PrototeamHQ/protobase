@@ -47,7 +47,7 @@ export const GridHeader = ({ cells, specs, gutter, selectedCount, selectable, tr
   <div className="grid h-8 shrink-0 items-center border-b bg-surface text-body font-medium text-muted-foreground" style={{ gridTemplateColumns: gridTemplate(specs, gutter, trailing, minScale) }} role="row">
     <div className={cn('sticky left-0 z-10 flex h-full items-center gap-2 bg-inherit pl-3', scrolled && !lastPinned && 'shadow-[1px_0_0_var(--border),4px_0_6px_-2px_rgb(0_0_0/0.12)]')} style={{ width: gutter }}>
       {/* It only clears a selection, so with none it says so and cannot be pressed */}
-      {selectable && <Checkbox checked={false} indeterminate={selectedCount > 0} label={selectedCount > 0 ? text('clearSelection') : text('noRowsSelected')} disabled={selectedCount === 0} onChange={onClearSelection} className={cn(selectedCount === 0 && 'opacity-60')} />}
+      {selectable && <Checkbox checked={false} indeterminate={selectedCount > 0} label={selectedCount > 0 ? text('clearSelection') : text('noRowsSelected')} disabled={selectedCount === 0} onChange={onClearSelection} />}
       {gutter > compactGutter && <span className="w-6 text-right text-faint-foreground">#</span>}
     </div>
     {cells.map(({ spec, sorted, onSort }) => {
