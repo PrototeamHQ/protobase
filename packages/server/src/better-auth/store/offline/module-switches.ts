@@ -77,10 +77,15 @@ export const keepStatements = (names: StoreNames, module: ModuleId, existing: re
 export const retiredNames = (names: StoreNames, module: ModuleId, existing: readonly ModuleId[], externalUser?: boolean) =>
   retiredColumns(names, module, existing, externalUser).map(({ table, column }) => ({ table: table.name, column: column.name }))
 
-/** The tables of `module` its steps up to `step` made, under the store's names. */
+/** The tables to check before reviving `module`, excluding server registrations by internal name before resolving the app's names. */
 export const keptTables = (names: StoreNames, module: ModuleId, step: number) => {
   const every = everyTable(names)
-  return moduleSteps[module].filter((made) => made.step <= step).flatMap((made) => made.tables.map((table) => every[table]!))
+  const { tables }: ModuleDeclaration = builtInModules.find(({ id }) => id === module)!
+  return moduleSteps[module]
+    .filter((made) => made.step <= step)
+    .flatMap((made) => made.tables)
+    .filter((table) => !tables[table]!.serverRegistration)
+    .map((table) => every[table]!)
 }
 
 /** The message that refuses turning `module` on again while its kept tables hold rows: `found` lists each table with its count. */
@@ -93,6 +98,7 @@ export const revivalRefusal = (module: ModuleId, found: string) =>
  */
 export const revivalCheckSql = (names: StoreNames, module: ModuleId, step: number) => {
   const counts = keptTables(names, module, step).map((table) => ddl`select ${sql.lit(table.name)} as name, (select count(*) from ${table}) as rows`)
+  if (counts.length === 0) return ''
   const check = ddl`do $revive$
 declare
   found text;
@@ -107,7 +113,7 @@ begin
   end if;
 end
 $revive$`
-  return `-- ${module} on again: its kept tables must be empty, or the migration applied with \`protobase migrate --force\`.\n${statementsSql([check])}`
+  return `-- ${module} on again: its kept tables must be empty, or the migration applied with \`protobase migrate --force\`. Server registrations do not count.\n${statementsSql([check])}`
 }
 
 /** The statements that keep `module` while off, as SQL text under a comment naming it; none when there are none. */

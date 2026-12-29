@@ -23,6 +23,8 @@ export const mcp = {
     },
     oauth_resource: {
       model: 'oauthResource',
+      // The provider seeds the configured URLs. Client access to them lives in oauth_client_resource.
+      serverRegistration: true,
       scope: 'global',
       columns: fields('identifier', 'name', 'access_token_ttl', 'refresh_token_ttl', 'signing_algorithm', 'signing_key_id', 'allowed_scopes', 'custom_claims', 'dpop_bound_access_tokens_required', 'disabled', 'created_at', 'updated_at', 'policy_version', 'metadata'),
     },

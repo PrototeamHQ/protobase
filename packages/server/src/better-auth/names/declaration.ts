@@ -24,6 +24,8 @@ export type IndexScope = 'organization' | 'global'
 type TableBase = {
   /** Better Auth's model the table holds; none for a table only Protobase reads, such as the record of migrations. */
   model?: string
+  /** Only the server's own registrations, never a person's or client's access. These rows need no confirmation when the module returns. */
+  serverRegistration?: true
   /** Each column but `id`, which keeps its name, by internal name. */
   columns: Record<string, ColumnDeclaration>
 }
