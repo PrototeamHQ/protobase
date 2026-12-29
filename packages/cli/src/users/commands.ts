@@ -55,7 +55,7 @@ export const createUserCommand = async (
   api: UsersApi,
   options: CreateUserOptions,
   deps: PasswordDeps,
-  out: (text: string) => void,
+  out?: (text: string) => void,
 ) => {
   if (!options.email.includes('@')) throw new Error(`"${options.email}" is not an email address`)
   if (options.githubId !== undefined && !githubId.test(options.githubId)) throw new Error(`"${options.githubId}" is not a GitHub user id, a number such as 583231`)
@@ -70,10 +70,12 @@ export const createUserCommand = async (
     ...(options.name && { name: options.name }),
     ...(options.githubId && { accounts: [{ providerId: 'github', accountId: options.githubId }] }),
   })
-  const { labels } = await api.roles()
-  out(`Created ${user.role} ${user.email}${shownAs(user.role, labels)}${options.githubId ? `, linked to GitHub user ${options.githubId}` : ''}\n`)
-  if (generated) out(`Password (shown once): ${password}\n`)
-  return { email: user.email, first }
+  if (out) {
+    const { labels } = await api.roles()
+    out(`Created ${user.role} ${user.email}${shownAs(user.role, labels)}${options.githubId ? `, linked to GitHub user ${options.githubId}` : ''}\n`)
+    if (generated) out(`Password (shown once): ${password}\n`)
+  }
+  return { ...user, first, ...(generated && { generatedPassword: password }) }
 }
 
 /**

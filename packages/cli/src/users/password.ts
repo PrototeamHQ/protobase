@@ -63,7 +63,7 @@ const checkPasswordLength = (password: string) => {
   if (password.length < min || password.length > max) throw new Error(`Choose a password of ${min} to ${max} characters`)
 }
 
-export type PasswordDeps = {
+export type PasswordDeps = { supplied: string | undefined } | {
   stdin: Readable
   prompt: (question: string) => Promise<string>
 }
@@ -77,6 +77,10 @@ export const resolvePassword = async (
   }
   if (options.noPassword) return { generated: false }
   if (options.generatePassword) return { password: generatePassword(), generated: true }
+  if ('supplied' in deps) {
+    if (deps.supplied !== undefined) checkPasswordLength(deps.supplied)
+    return { password: deps.supplied, generated: false }
+  }
   const password = options.passwordStdin ? await readPasswordFromStream(deps.stdin) : await deps.prompt('Password: ')
   if (!options.passwordStdin && password !== (await deps.prompt('Repeat password: '))) throw new Error('The passwords do not match')
   checkPasswordLength(password)

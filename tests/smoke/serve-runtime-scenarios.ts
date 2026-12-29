@@ -307,6 +307,29 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
       }
     })
 
+    it('creates a user beside the server and reports a duplicate without changing the user', async () => {
+      const executable = await compiled
+      const email = 'reader@example.com'
+      const call = (input: object) => spawnSync(executable, ['call', 'app', 'users.create'], {
+        cwd: dir, env: { PATH: process.env.PATH, ...erp().env, PROTOBASE_URL: base }, input: JSON.stringify(input), encoding: 'utf8',
+      })
+      const created = call({ email, name: 'Reader', role: 'auditor' })
+      expect(created.status, created.stderr).toBe(0)
+      const sql = postgres(erp().env.DATABASE_URL!, { max: 1 })
+      try {
+        const [row] = await sql`select id, name, role from auth."user" where email = ${email}`
+        expect(row).toEqual({ id: expect.any(String), name: 'Reader', role: 'auditor' })
+        expect(created.stdout).toBe(`${JSON.stringify({ created: true, id: row!.id, role: 'auditor' })}\n`)
+      } finally {
+        await sql.end()
+      }
+      const duplicate = call({ email: email.toUpperCase(), role: 'admin', generatePassword: true })
+      expect(duplicate.status).toBe(0)
+      expect(duplicate.stdout).toBe('{"created":false}\n')
+      expect(await roleOf(email)).toBe('auditor')
+      expect((await fetch(`${base}/health`)).status).toBe(200)
+    }, commandTimeout)
+
     it('makes no admin for an anonymous caller', async () => {
       const created = await fetch(`${base}/api/auth/admin/create-user`, {
         method: 'POST',

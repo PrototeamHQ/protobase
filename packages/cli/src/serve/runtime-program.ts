@@ -9,6 +9,7 @@ export type RuntimeActions = {
   serve: (bundle: string) => Promise<void>
   migrate: (bundle: string) => Promise<void>
   migrateRelease: (bundle: string, options: { plan: boolean }) => Promise<void>
+  call: (bundle: string, operation: string) => Promise<void>
   createAdmin: (bundle: string, email: string, options: CreateAdminOptions) => Promise<void>
   token: (bundle: string, email: string, options: TokenOptions) => Promise<void>
 }
@@ -38,6 +39,13 @@ export const runtimeProgram = (actions: RuntimeActions) => {
     .argument('<bundle>')
     .option('--plan', 'print the steps as SQL, and apply nothing', false)
     .action((bundle: string, opts: { plan: boolean }) => actions.migrateRelease(bundle, { plan: opts.plan }))
+
+  program
+    .command('call')
+    .description('Run a named bundle operation with JSON on stdin and one JSON answer on stdout')
+    .argument('<bundle>')
+    .argument('<operation>')
+    .action((bundle: string, operation: string) => actions.call(bundle, operation))
 
   program
     .command('create-admin')

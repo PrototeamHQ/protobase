@@ -133,6 +133,7 @@ The image includes these commands:
 
 - `/app` serves the admin app and its API.
 - `migrate /app` applies the bundle's pending migrations and the framework's steps its snapshot records. It loads the bundle's config for their names, which imports the resources' modules and `auth/hooks.ts`, so it needs `DATABASE_URL` and whatever those modules need when they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant.
+- `call /app users.create` [adds a user](#add-a-user) from JSON on stdin.
 - `create-admin /app <email>` creates an admin, with `--generate-password` (printed once) or `--password-stdin`. It refuses a schema that is behind.
 - `token /app <email>` prints a bearer token for an existing user with the same options as [`protobase token`](/reference/cli/#token).
 
@@ -304,6 +305,17 @@ docker compose run --rm --no-deps app create-admin /app you@example.com --genera
 ```
 
 Then open the address in `PROTOBASE_URL` and sign in with that email and the printed password: `https://app.example.com` once the proxy is in front, `http://localhost:8787` (or the SSH tunnel) only while `PROTOBASE_URL` is still `http://localhost:8787`, since sign-in from any other address is refused as another origin. `--no-deps` keeps compose from running `migrate` first, which during an upgrade would migrate under the old version while it serves; use it with every `docker compose run … app`. Where container logs leave the host, pass the password on stdin instead: `docker compose run --rm --no-deps -T app create-admin /app you@example.com --password-stdin < password.txt`.
+
+### Add a user
+
+Run the image's executable in the running app container. For example, to add a user who signs in by emailed code in an app with a default role, run this from the host.
+
+```sh
+printf '%s\n' '{"email":"reader@example.com"}' |
+  docker compose exec -T app /opt/protobase/protobase-serve call /app users.create
+```
+
+The command uses the app's environment and database. It exits after writing one JSON answer and leaves the server running. If the answer has `"code":"role_required"`, send the request again with `role` set to one of the returned `roles`. See [Call a bundle operation](/reference/cli/#call-a-bundle-operation) for password options and the answer types.
 
 ### Issue a bearer token
 
