@@ -53,6 +53,16 @@ describe('a module kept while off', () => {
     expect(keepStatements(names, 'organizations', before).map(ddlText).join('\n')).not.toContain('personal_access_token')
   })
 
+  it('checks every kept MCP table except the server registration, even under configured names', () => {
+    const store = settingsStoreNames({ mcp: true, tables: { oauth_resource: { name: 'endpoints' }, oauth_client: { name: 'clients' } } })
+    const check = revivalCheckSql(store, 'mcp', 2)
+    expect([...check.matchAll(/select count\(\*\) from "auth"\."([^"]+)"/g)].map((match) => match[1])).toEqual([
+      'clients', 'oauth_client_resource', 'oauth_refresh_token', 'oauth_access_token', 'oauth_consent', 'oauth_client_assertion', 'session_audience',
+    ])
+    expect(check).toContain('where counted.rows > 0')
+    expect(check).toContain("raise exception '%', format('The mcp module was kept while off")
+  })
+
   it('counts the rows of the tables its steps up to the kept one made, once on again, unless forced', () => {
     expect(keptTables(names, 'mail_senders', 1).map(({ name }) => name)).toEqual(['mail_sender'])
     expect(keptTables(names, 'mail_senders', 5).map(({ name }) => name)).toEqual(['mail_sender', 'mail_sender_verification'])
