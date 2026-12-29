@@ -5,7 +5,8 @@ import type { BetterAuthNames } from './names/better-auth-names'
 import { readSignInPolicy, saveSignInPolicy, signInPolicyModel } from './policy-store'
 import { isPoliced, lastPasskeyRequired, policyRefusal, setupRequired } from './sign-in-enforcement'
 import { accountMethods } from './sign-in-setup'
-import { effectiveSignInPolicy, missingRequiredMethods, parseSignInPolicy, signInPolicyProblem, type SignInPolicy } from './sign-in-policy'
+import { asksForLink } from './authorize-device/device-sign-in'
+import { deviceSignInPolicy, effectiveSignInPolicy, missingRequiredMethods, parseSignInPolicy, signInPolicyProblem, type SignInPolicy } from './sign-in-policy'
 import { adminOnly } from './admin-only'
 import { isStaffSession } from './staff-checks'
 
@@ -21,8 +22,8 @@ export type SignInPolicyPluginOptions = {
   socialProviders: string[]
   /** The name of the operator provider staff sign in with, when one is configured. */
   operator?: string
-  /** The id and name of each sign-in provider the platform adds. */
-  platformSignIn: { provider: string; name: string }[]
+  /** The id and name of each sign-in provider the platform adds, and whether its accounts are devices. */
+  platformSignIn: { provider: string; name: string; devices?: boolean }[]
   /** The names of the policy's table and its columns. */
   names: BetterAuthNames
 }
@@ -111,7 +112,9 @@ export const signInPolicyPlugin = (options: SignInPolicyPluginOptions) => {
             if (path === '/email-otp/send-verification-otp' && (ctx.body as { type?: unknown } | undefined)?.type !== 'sign-in') {
               throw refuse('BAD_REQUEST', { code: 'SIGN_IN_CODES_ONLY', message: 'Only sign-in codes can be emailed.' })
             }
-            const policy = await currentPolicy(ctx.context, options)
+            const { policy: saved } = await readSignInPolicy(ctx.context.adapter, defaultPolicy)
+            const devices = platformSignIn.filter((provider) => provider.devices).map(({ provider }) => provider)
+            const policy = asksForLink(path, ctx.body, devices) ? deviceSignInPolicy(saved, { mail }) : effectiveSignInPolicy(saved, { mail })
             const refusal = policyRefusal(policy, { path, body: ctx.body, params: ctx.params, platformProviders: platformSignIn.map(({ provider }) => provider) })
             if (refusal) throw refuse('FORBIDDEN', refusal)
             if (path === '/sign-in/email-otp') return vouchForCreatedAccount(ctx.context, (ctx.body as { email?: unknown }).email)

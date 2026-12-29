@@ -43,6 +43,7 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [SAML sign-in](/reference/auth/#sign-in-with-saml): People sign in through any SAML provider.
 - [OpenID Connect providers](/reference/auth/#platform-sign-in-providers): A host adds OpenID Connect providers for people who already have an account, each with its own id, name and ways to sign in.
 - [Devices](/reference/auth/#device-accounts): A provider that signs in phones links each device as an account of its own, which the person signs out for good from the Devices tab.
+- [Authorizing a chatbot](/reference/auth/#authorizing-a-device): Someone whose app asks for a second step, a passkey or a choice of role lets a chatbot use the app from a link to the app's own page, for 30 days, without signing in the browser.
 - [Token sign-in](/reference/auth/#token-sign-in): A client that holds a fresh ID token from that provider for this app signs in with it once, in place of an emailed code, and gets the app's own session, with the app's second step when one is on.
 - [Sessions by device](/reference/auth/#token-sign-in): A session a phone began with a provider's token is listed by the phone's own name when the token gives one, and signing it out says how to keep the phone out for good.
 - [Back-channel logout](/reference/auth/#back-channel-logout): Signing a phone out at the provider it signed in with ends its sessions in the app too, once the provider's logout token arrives.

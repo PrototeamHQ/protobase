@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import type { AdminAuth } from './create-auth'
 import { isActiveAdmin } from './last-admin'
 import { revokeMcpGrants } from './mcp/revoke-grants'
-import { ownOrganizationsWithoutMembers } from './organizations/host'
+import { endLostGrantsOf, ownOrganizationsWithoutMembers } from './organizations/host'
 import { rowsIn, type HostScope } from './organizations/host-scope'
 import type { AuthContext } from './organizations/store'
 import { parseRoles } from './parse-roles'
@@ -163,8 +163,11 @@ export const setUserRole = async (auth: AdminAuth, input: { email: string; role:
   const wanted = checkRoles(auth, input.role)
   const user = await findUser(auth, input.email)
   if (!wanted.includes('admin')) await refuseLastAdmin(auth, user, 'demote')
-  await (await auth.$context).internalAdapter.updateUser(user.id, { role: wanted.join(',') })
-  return { email: user.email, role: wanted.join(',') }
+  const role = wanted.join(',')
+  // Once more after it, as after any change of a user (`createAuth`).
+  await endLostGrantsOf(auth, { user: { id: user.id, role } })
+  await (await auth.$context).internalAdapter.updateUser(user.id, { role })
+  return { email: user.email, role }
 }
 
 /**
@@ -179,6 +182,7 @@ export const setUserBanned = async (auth: AdminAuth, input: { email: string; ban
     return
   }
   await refuseLastAdmin(auth, user, 'ban')
+  await endLostGrantsOf(auth, { user: { id: user.id, banned: true } })
   await internalAdapter.updateUser(user.id, { banned: true, banReason: 'Disabled by an administrator', banExpires: null })
   await internalAdapter.deleteUserSessions(user.id)
   // Without MCP the OAuth plugin is not loaded, so its tables are not read.

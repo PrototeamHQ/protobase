@@ -2082,7 +2082,8 @@
     "useBackupCode": "Use a backup code",
     "admin": "Admin",
     "redeemRefused": "This link could not be used.",
-    "redeemNoAnswer": "This link could not be used: the app did not answer. Open it again to try once more."
+    "redeemNoAnswer": "This link could not be used: the app did not answer. Open it again to try once more.",
+    "usePasskey": "Use a passkey"
   },
   "auth/errors": {
     "tooManyRequests": "Too many attempts. Wait a minute and try again.",
@@ -2120,7 +2121,40 @@
     "accessDenied": "{name} did not let you in, or you cancelled.",
     "domainNotAllowed": "{name} signed you in with an address this app does not accept from it. Sign in another way.",
     "providerFailed": "Signing in with {name} did not go through. Try again.",
-    "unreachable": "Could not reach the server. Try again."
+    "unreachable": "Could not reach the server. Try again.",
+    "authorizeTriesSpent": "Too many tries. Wait ten minutes, then ask for a new link.",
+    "authorizeEmailsSpent": "Too many codes were emailed. Wait ten minutes, then ask for a new link.",
+    "authorizeOtherPerson": "This passkey is not of the account the link is for.",
+    "authorizeNotProven": "The app now asks for something else. Reload this page.",
+    "roleNotHeld": "You do not have this role any more. Reload this page."
+  },
+  "authorize": {
+    "loading": "Loading",
+    "title": "Authorize {device} for the next {duration}",
+    "hours": "{hours, plural, one {hour} other {# hours}}",
+    "days": "{days, plural, one {day} other {# days}}",
+    "description": "It can use {app} as you until then.",
+    "descriptionUnnamed": "It can use this app as you until then.",
+    "device": "this device",
+    "authorize": "Authorize",
+    "role": "Role it works with",
+    "emailIntro": "We email you a code to make sure it is you.",
+    "passkeyInstruction": "Confirm it is you with your passkey. Your browser asks which one to use.",
+    "useCode": "Use a code instead",
+    "signInFirst": "Sign in first. You come back to this page.",
+    "otherPerson": "You are signed in as someone else. Sign in to the account this link is for.",
+    "signIn": "Sign in",
+    "signInAsOther": "Sign out and sign in again",
+    "setUpFirst": "This app asks for more to sign in than your account has. Set it up first. You come back to this page.",
+    "setUp": "Set it up",
+    "doneTitle": "{device} is authorized",
+    "done": "You can close this page and go on there.",
+    "endedTitle": "This link no longer works",
+    "ended": "A link works once, for ten minutes. Ask for a new one where you got it.",
+    "failedTitle": "This link could not be opened",
+    "tryAgain": "Try again",
+    "framedTitle": "This page cannot be used inside another site",
+    "openOnItsOwn": "Open it on its own"
   },
   "calls": {
     "accept": "Accept",

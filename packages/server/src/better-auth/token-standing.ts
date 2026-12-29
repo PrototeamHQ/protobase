@@ -36,14 +36,18 @@ export const bannedNow = (user: Pick<StandingUser, 'banned' | 'banExpires'>, now
 
 // The roles the user holds where the token works: globally, and in its organization as a member, with their
 // organization role there; `undefined` when they may no longer work in that organization at all. While organizations
-// are off after being on, that is the pinned one, `pin`, where they must still be a member.
-export const heldWhere = async ({ adapter }: AuthContext, user: StandingUser, organizations: boolean, organizationId?: string, pin?: string): Promise<{ roles: string[]; organizationRole?: OrganizationRole } | undefined> => {
-  if (!organizations && pin !== undefined && !(await findMember(adapter, { organizationId: pin, userId: user.id }))) return
-  if (!organizations) return { roles: parseRoles(user.role) }
+// are off after being on, that is the pinned one, `pin`, where they must still be a member. `membership` is the id of
+// their membership there, which another one after being removed does not have.
+export const heldWhere = async ({ adapter }: AuthContext, user: StandingUser, organizations: boolean, organizationId?: string, pin?: string): Promise<{ roles: string[]; organizationRole?: OrganizationRole; membership?: string } | undefined> => {
+  if (!organizations) {
+    if (pin === undefined) return { roles: parseRoles(user.role) }
+    const pinned = await findMember(adapter, { organizationId: pin, userId: user.id })
+    return pinned && { roles: parseRoles(user.role), membership: pinned.id }
+  }
   const global = globalRoles(user.role)
   if (!organizationId) return { roles: global }
   const member = await findMember(adapter, { organizationId, userId: user.id })
-  if (member) return { roles: effectiveRoles(global, member.appRoles), organizationRole: organizationRoleOf(member) }
+  if (member) return { roles: effectiveRoles(global, member.appRoles), organizationRole: organizationRoleOf(member), membership: member.id }
   return global.length > 0 && (await findOrganization(adapter, organizationId)) !== null ? { roles: global } : undefined
 }
 

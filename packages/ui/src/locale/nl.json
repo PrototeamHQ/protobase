@@ -2082,7 +2082,8 @@
     "useBackupCode": "Een back-upcode gebruiken",
     "admin": "Beheerder",
     "redeemRefused": "Deze link kon niet worden gebruikt.",
-    "redeemNoAnswer": "Deze link kon niet worden gebruikt: de app antwoordde niet. Open hem opnieuw om het nog eens te proberen."
+    "redeemNoAnswer": "Deze link kon niet worden gebruikt: de app antwoordde niet. Open hem opnieuw om het nog eens te proberen.",
+    "usePasskey": "Een passkey gebruiken"
   },
   "auth/errors": {
     "tooManyRequests": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
@@ -2120,7 +2121,40 @@
     "accessDenied": "{name} liet je niet binnen, of je hebt geannuleerd.",
     "domainNotAllowed": "{name} logde je in met een adres dat deze app daarvan niet accepteert. Log op een andere manier in.",
     "providerFailed": "Inloggen met {name} lukte niet. Probeer het opnieuw.",
-    "unreachable": "De server is niet bereikbaar. Probeer het opnieuw."
+    "unreachable": "De server is niet bereikbaar. Probeer het opnieuw.",
+    "authorizeTriesSpent": "Te veel pogingen. Wacht tien minuten en vraag dan een nieuwe link aan.",
+    "authorizeEmailsSpent": "Er zijn te veel codes gemaild. Wacht tien minuten en vraag dan een nieuwe link aan.",
+    "authorizeOtherPerson": "Deze passkey hoort niet bij het account waar de link voor is.",
+    "authorizeNotProven": "De app vraagt nu iets anders. Laad deze pagina opnieuw.",
+    "roleNotHeld": "Je hebt deze rol niet meer. Laad deze pagina opnieuw."
+  },
+  "authorize": {
+    "loading": "Laden",
+    "title": "{device} toestaan voor de komende {duration}",
+    "hours": "{hours, plural, one {uur} other {# uur}}",
+    "days": "{days, plural, one {dag} other {# dagen}}",
+    "description": "Tot dan kan die {app} namens jou gebruiken.",
+    "descriptionUnnamed": "Tot dan kan die deze app namens jou gebruiken.",
+    "device": "dit apparaat",
+    "authorize": "Toestaan",
+    "role": "Rol waarmee die werkt",
+    "emailIntro": "We mailen je een code om te controleren dat jij het bent.",
+    "passkeyInstruction": "Bevestig met je passkey dat jij het bent. Je browser vraagt welke je gebruikt.",
+    "useCode": "Liever een code gebruiken",
+    "signInFirst": "Log eerst in. Daarna kom je terug op deze pagina.",
+    "otherPerson": "Je bent ingelogd als iemand anders. Log in op het account waar deze link voor is.",
+    "signIn": "Inloggen",
+    "signInAsOther": "Uitloggen en opnieuw inloggen",
+    "setUpFirst": "Deze app vraagt meer om in te loggen dan je account heeft. Stel dat eerst in. Daarna kom je terug op deze pagina.",
+    "setUp": "Instellen",
+    "doneTitle": "{device} is toegestaan",
+    "done": "Je kunt deze pagina sluiten en daar verdergaan.",
+    "endedTitle": "Deze link werkt niet meer",
+    "ended": "Een link werkt één keer, tien minuten lang. Vraag een nieuwe aan waar je deze kreeg.",
+    "failedTitle": "Deze link kon niet worden geopend",
+    "tryAgain": "Opnieuw proberen",
+    "framedTitle": "Deze pagina werkt niet binnen een andere site",
+    "openOnItsOwn": "Apart openen"
   },
   "calls": {
     "accept": "Opnemen",

@@ -2,7 +2,7 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { invitationLinkHook } from '../invitations/invitation-link-hook'
 import { invitationEndpoints } from './invitation-endpoints'
 import { inviteManyEndpoint } from './invite-many-endpoint'
-import { memberEndpoints } from './member-endpoints'
+import { memberEndpoints, type EndLost } from './member-endpoints'
 import type { ResolvedOrganizations } from './options'
 import { peopleEndpoint } from './people-endpoint'
 
@@ -12,9 +12,9 @@ import { peopleEndpoint } from './people-endpoint'
  * members, and finding organizations for people with a global role. Without a mailer, whoever invites gets the link
  * in the answer.
  */
-export const protobaseOrganizationPlugin = ({ resolved, mail }: { resolved: ResolvedOrganizations; mail: boolean }) =>
+export const protobaseOrganizationPlugin = ({ resolved, mail, endLost }: { resolved: ResolvedOrganizations; mail: boolean; endLost: EndLost }) =>
   ({
     id: 'protobase-organizations',
-    endpoints: { ...invitationEndpoints({ resolved }), ...inviteManyEndpoint({ resolved, mail }), ...memberEndpoints({ resolved }), peopleEndpoint },
+    endpoints: { ...invitationEndpoints({ resolved }), ...inviteManyEndpoint({ resolved, mail }), ...memberEndpoints({ resolved, endLost }), peopleEndpoint },
     hooks: { after: mail ? [] : [invitationLinkHook(['/organization/invite-member'], resolved.invitationUrl)] },
   }) satisfies BetterAuthPlugin

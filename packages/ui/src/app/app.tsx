@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AssistantClient, AuthSession, Client, RuntimeClient } from '@protobase/client'
 import { accountMenuItems, accountPath, readAccountPath, signInPolicyPath } from '../account/account-pages'
 import { useAccountPage } from '../account/use-account-page'
-import { connectRoute, isOwnPagePath } from '@protobase/schema'
+import { authorizeRoute, connectRoute, isOwnPagePath } from '@protobase/schema'
 import { AppShell, type SidebarMode } from '../app-shell'
 import { ApiProvider } from '../data/api-provider'
 import { createQueryPersistence } from '../data/start-cache/query-persistence'
@@ -63,7 +63,7 @@ import { NewVersionButton } from './new-version/new-version-button'
 import { NewVersionToast } from './new-version/new-version-toast'
 import { Router, useRouter } from './router'
 import { InResource } from './pages/in-resource'
-import { preloadPages, AccountPage, AssistantPanel, CallRings, ComposedPage, ConnectRoute, CreateRoute, FirstOrganizationPage, GuestCallPage, InvitationsPage, ListPage, MembersPage, OrganizationPage, OrganizationsPage, PublicFormPage, RecordPage, RuntimeUpdateButton, SignInPolicyPage } from './lazy-routes'
+import { preloadPages, AccountPage, AssistantPanel, AuthorizePage, CallRings, ComposedPage, ConnectRoute, CreateRoute, FirstOrganizationPage, GuestCallPage, InvitationsPage, ListPage, MembersPage, OrganizationPage, OrganizationsPage, PublicFormPage, RecordPage, RuntimeUpdateButton, SignInPolicyPage } from './lazy-routes'
 import { StaffBanner } from './staff-banner'
 import { ReplicaNotice } from './replica-notice/replica-notice'
 import { useNavRecent } from './use-nav-recent'
@@ -484,8 +484,14 @@ const GuestCallGate = ({ baseUrl, socketOrigin, children }: { baseUrl?: string; 
   return <GuestCallPage link={address.token} systemPath={systemPath} base={`${window.location.origin}${basePath}`} {...(socketOrigin && { socketOrigin })} />
 }
 
+// A link to authorize a device opens its page, whoever is signed in: the page asks for them itself.
+const AuthorizeGate = ({ children }: { children: ReactNode }) => {
+  const { path } = useRouter()
+  return path === authorizeRoute ? <AuthorizePage /> : children
+}
+
 /**
- * The admin: a public form at `/-/forms/<name>` for anyone, a guest link's call at `/-/call-guest` for its guest, the sign-in route first, `/-/sign-in`, or browsing as a
+ * The admin: a public form at `/-/forms/<name>` for anyone, a guest link's call at `/-/call-guest` for its guest, a link to authorize a device at `/-/authorize`, the sign-in route first, `/-/sign-in`, or browsing as a
  * visitor when the project's anonymous role reads, then a sidebar from `/meta`, `/:page` composed pages, `/:resource`
  * lists and `/:resource/:key` records. Fills its parent, in the theme this browser chose, light, dark or the system's.
  */
@@ -528,9 +534,11 @@ export const App = ({ auth, workspace, basePath, initialUrl, locale, nativeBridg
                   <PublicFormGate baseUrl={rest.baseUrl} client={rest.client}>
                     <GuestCallGate {...(rest.baseUrl && { baseUrl: rest.baseUrl })} {...(rest.socketOrigin && { socketOrigin: rest.socketOrigin })}>
                       <SignedOutApiProvider value={{ ...(rest.baseUrl && { baseUrl: rest.baseUrl }), ...(rest.client && { client: rest.client }) }}>
-                        <AuthGate workspace={workspace}>
-                          <Authenticated workspace={workspace} {...rest} />
-                        </AuthGate>
+                        <AuthorizeGate>
+                          <AuthGate workspace={workspace}>
+                            <Authenticated workspace={workspace} {...rest} />
+                          </AuthGate>
+                        </AuthorizeGate>
                       </SignedOutApiProvider>
                     </GuestCallGate>
                   </PublicFormGate>

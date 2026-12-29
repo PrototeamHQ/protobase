@@ -48,6 +48,11 @@ import { lockedAccountsPlugin, readLockedAccounts } from './locked-accounts'
 import { selfDeletionCallbackPath, selfDeletionOptions, selfDeletionPath } from './self-deletion'
 import { userDeletion, type UserDeletion } from './user-deletion'
 import { revokeMcpGrants } from './mcp/revoke-grants'
+import { authorizeDevicePlugin } from './authorize-device/authorize-device-plugin'
+import { endDeviceAuthorizations } from './authorize-device/device-records'
+import { asksForLink } from './authorize-device/device-sign-in'
+import { endLostGrants, leftByAdmin, type RolesLeft } from './authorize-device/lost-roles'
+import type { SecondStepApi } from './authorize-device/second-step-check'
 import type { providerPlugins } from './oauth/provider-plugins'
 import { openIdUnusedPaths, resolveOpenIdProvider, type OpenIdProviderOptions, type ResolvedOpenIdProvider } from './openid-provider/openid-provider-options'
 import { resolveOAuthApi, type OAuthApiOptions, type OAuthApiResource } from './oauth-api'
@@ -70,6 +75,7 @@ import { noGlobalRole, roleDefinitions, type RoleDefinitions, type RolesInput } 
 import type { AuthContext } from './organizations/store'
 import { appOrigins, multiHostBaseURL, readOrigins, resolveOrigins } from './origins'
 import { passkeyHosts, readPasskeyDomain, resolvePasskeyDomain } from './passkey-domain'
+import { passkeyCeremony } from './passkey-ceremony'
 import { passkeyPlugin } from './passkey-plugin'
 import { passwordResetOptions } from './password-reset'
 import { mailPasswordChanged, passwordChangePlugin } from './password-change'
@@ -466,6 +472,8 @@ type Resolved = {
   personalAccessTokens?: PersonalAccessTokensOptions
   /** The auth context once the instance exists, for the organization hooks and claims and the MCP provider. */
   context?: () => Promise<AuthContext>
+  /** The instance's own endpoints once it exists, for the page a device is authorized on. */
+  ownApi?: () => SecondStepApi
   /** The policy until an admin saves one, from `appSignInPolicy`; default everything allowed. */
   signInPolicy?: SignInPolicy
   /** The requests from the app's iOS or Android build, whose Capacitor origin is trusted too (see `handleMobile`). */
@@ -505,6 +513,9 @@ const loaded = <T>(plugin: T | undefined, option: string): T => {
 
 const newUserId = (generate: NonNullable<CreateAuthOptions['generateUserId']>) => (generate === 'uuid' ? crypto.randomUUID() : generate())
 
+const noApi = () => {
+  throw new Error('The auth endpoints are called only once createAuth has made the instance')
+}
 const noContext = () => Promise.reject(new Error('The auth context is read only once createAuth has made the instance'))
 // Only createAuth wires a person's mailbox to the account page's refresh: options made alone, as in a test, have none.
 const mailboxOff = () => Promise.reject(new Error('Not implemented: refreshing send-as addresses needs the mailer createAuth wires'))
@@ -531,7 +542,7 @@ const pageLoadReads = ['/get-session', '/role/current', '/token']
  * The options `createAuth` gives Better Auth, with the roles, default role, mailer, operator provider and platform
  * sign-in provider already resolved.
  */
-export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = optionsNames(options), pinned: off, limiter, appPeople: people, ...plugins }: Resolved) => {
+export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, ownApi = noApi, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = optionsNames(options), pinned: off, limiter, appPeople: people, ...plugins }: Resolved) => {
   const named = betterAuthNames(names)
   // Organizations off, maybe after being on: the tables they keep, under their kept names, read while the pin holds.
   const kept = off?.kept
@@ -547,7 +558,13 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
   // A device provider's accounts are on the account page's devices, not its connected accounts.
   const offAccountPage = signIns.filter(({ hidden, devices }) => hidden || devices).map(({ provider }) => provider)
   const singleSubject = signIns.filter(({ devices }) => !devices).map(({ provider }) => provider)
+  const deviceIds = devices.map(({ provider }) => provider)
+  const deviceApp = { mail: Boolean(mailer), signInPolicy, organizations: Boolean(organizations), pinned: async () => pin?.() }
+  const endLost = async (left: RolesLeft) => {
+    if (deviceIds.length > 0) await endLostGrants(await context(), deviceApp, left, deviceIds)
+  }
   const hosts = passkeyHosts([options.baseURL, ...origins])
+  const passkeys = { domain: passkeyDomain ?? hosts[0]!, hosts, formerDomain: hosts[0]!, origins: appOrigins(options.baseURL, origins) }
   const mail = mailer && { mailer, appName, baseURL: options.baseURL }
   // The role of accounts the emailed sign-in code makes on the spot, when open sign-up asks for the address only.
   const codeSignUp = signUpFields.includes('name') ? undefined : signUpRole
@@ -559,7 +576,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
     defaultPolicy: signInPolicy,
     socialProviders: [...Object.keys(options.socialProviders ?? {}), ...samlIds],
     ...(operator && { operator: operator.name }),
-    platformSignIn: signIns.map(({ provider, name }) => ({ provider, name })),
+    platformSignIn: signIns.map(({ provider, name, devices }) => ({ provider, name, ...(devices && { devices }) })),
     names: named,
   }
   const jwtOptions = {
@@ -613,6 +630,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
           onPasswordReset: async ({ user }, request) => {
             const auth = await context()
             if (mcp) await revokeMcpGrants(auth.adapter, user.id, undefined, openId ? auth : undefined)
+            await endDeviceAuthorizations(auth, user.id, deviceIds)
             await mailPasswordChanged({ context: auth, headers: request?.headers }, mail, user.email)
           },
         })),
@@ -642,8 +660,11 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       jwt(jwtOptions),
       keys.plugin,
       // Without a password, as for someone who signs in with a provider only, two-factor authentication is turned on without one.
-      twoFactorAfterFirstFactor({ schema: named.schema('user', 'twoFactor'), allowPasswordless: true, ...(mail && { otpOptions: twoFactorCodeOptions(mail) }) }),
-      passkeyPlugin({ domain: passkeyDomain ?? hosts[0]!, hosts, formerDomain: hosts[0]!, origins: appOrigins(options.baseURL, origins), names: named }),
+      twoFactorAfterFirstFactor({ schema: named.schema('user', 'twoFactor'), allowPasswordless: true, ...(mail && { otpOptions: twoFactorCodeOptions(mail) }) }, (path, body) => asksForLink(path, body, deviceIds)),
+      ...(devices.length > 0
+        ? [authorizeDevicePlugin({ providers: devices.map(({ provider, name }) => ({ provider, name })), app: deviceApp, limiter, passkeys: passkeyCeremony(passkeys), definitions, api: ownApi })]
+        : []),
+      passkeyPlugin({ ...passkeys, names: named }),
       strongSignInsPlugin(),
       recentConfirmationPlugin(),
       passwordConfirmationPlugin(),
@@ -678,7 +699,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // After the last-admin guard, so a refused removal deletes nothing of the user.
       ...(deletion ? [deletion.plugin] : []),
       ...(organizations
-        ? [organizationPlugin({ resolved: organizations, secret: options.secret, ...(mail && { mail }), context, names: named }), protobaseOrganizationPlugin({ resolved: organizations, mail: Boolean(mailer) }), derivedSlugPlugin()]
+        ? [organizationPlugin({ resolved: organizations, secret: options.secret, ...(mail && { mail }), context, names: named }), protobaseOrganizationPlugin({ resolved: organizations, mail: Boolean(mailer), endLost }), derivedSlugPlugin()]
         : []),
       ...(people ? [appPeoplePlugin(people)] : []),
       usersPlugin({
@@ -728,7 +749,18 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
               }
             : options.onUserCreated && { after: options.onUserCreated }),
         },
-        update: { before: async (user) => ({ data: confirmedOnUpdate(user, new Date()) }) },
+        update: {
+          // An admin's change of role or ban ends the devices it takes the role from before it is written, and any after.
+          before: async (user, request) => {
+            const left = request?.path && leftByAdmin(request.path, request.body ?? {})
+            if (left) await endLost(left)
+            return { data: confirmedOnUpdate(user, new Date()) }
+          },
+          after: async (user) => {
+            // An update that found nobody passes no user.
+            if (user) await endLost({ user })
+          },
+        },
       },
       session: refusingConnectionSessions(refusingConnectionSessions(withEndedReplaced(organizations ? sessionOrganizationHooks(context) : {}) as SessionHooks, connectionHooks?.session.create?.before), pinned?.session),
       // Linking a mailbox makes that account the one mail goes through; linking a connection's account resumes its
@@ -872,7 +904,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const people = !organizations && (directoryRoles || couldPin) ? appPeople({
     ...accounts, roles: directoryRoles, kept, pinned: pin, tenant: options.organizationsOff?.tenant,
   }) : undefined
-  const authOptions = betterAuthOptions(options, { ...plugins, limiter: createLimiter(() => plainStoreDb({ options })), names, ...(people && { appPeople: people }), ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
+  const authOptions = betterAuthOptions(options, { ...plugins, limiter: createLimiter(() => plainStoreDb({ options })), names, ...(people && { appPeople: people }), ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, ownApi: () => auth.api as unknown as SecondStepApi, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
   // Better Auth merges the plugins' endpoints by key, so a clash would hide one of them without a word.
   assertNoEndpointKeyClashes(authOptions.plugins)
   const auth = betterAuth(authOptions)

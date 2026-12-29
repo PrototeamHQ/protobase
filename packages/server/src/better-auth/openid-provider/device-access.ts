@@ -7,7 +7,7 @@ import { deviceConnection, liveSession } from '../oauth/session-consent'
 import type { AuthContext } from '../organizations/store'
 import { matchesAudience, type AudiencePattern } from './audience-patterns'
 import { issueDeviceToken, type DeviceTokenOptions } from './device-tokens'
-import { chooseDeviceRole, sendDeviceCode, signInDevice, verifyDeviceCode } from './sign-in-device'
+import { signInDevice } from './sign-in-device'
 
 type Target = Pick<DeviceTokenOptions, 'audience' | 'deviceName'>
 type Device = Target & { consentId?: string }
@@ -16,14 +16,8 @@ type Source = 'function' | 'mcp'
 type Kind = 'sign-in' | 'access'
 
 type ProviderDevices<Options extends Device> = {
-  /** Start sign-in at the receiving app through its named provider. */
+  /** Sign the device in at the receiving app through its named provider, or get the link its person authorizes it with. */
   signInDevice: (options: SignIn<Options>) => ReturnType<typeof signInDevice>
-  /** Ask the app to send the code for a pending email step. */
-  sendDeviceCode: (options: SignIn<Options>, challenge: string) => Promise<void>
-  /** Check the code at the app and continue sign-in. */
-  verifyDeviceCode: (options: SignIn<Options>, challenge: string, method: 'otp' | 'totp', code: string) => ReturnType<typeof verifyDeviceCode>
-  /** Finish a pending role choice with one of the offered role names. */
-  chooseDeviceRole: (options: SignIn<Options>, challenge: string, role: string) => ReturnType<typeof chooseDeviceRole>
   /** Issue an ID token for sign-in or a short-lived MCP access token for a connection. */
   issueDeviceToken: (...args: [options: Options, kind: Kind] | [options: Target, kind: 'sign-in']) => Promise<string>
 }
@@ -33,7 +27,7 @@ export type ToolProvider = ProviderDevices<Target & { consentId?: never }>
 export type DeviceProvider = (session: Session, source: Source) => ProviderDevices<Device>
 
 const off = async (): Promise<never> => { throw new Error('Device sign-in requires auth.openIdProvider in protobase.config.ts') }
-export const noProvider = Object.freeze({ signInDevice: off, sendDeviceCode: off, verifyDeviceCode: off, chooseDeviceRole: off, issueDeviceToken: off })
+export const noProvider = Object.freeze({ signInDevice: off, issueDeviceToken: off })
 
 type Sessions = {
   browser: (userId: string, sessionId: string) => Promise<boolean | null>
@@ -67,7 +61,7 @@ export const deviceCaller = (session: Session, source: Source, audiences: Audien
   }
 }
 
-/** Bind only the five provider operations. Opening a context never reads the auth store. */
+/** Bind only the two provider operations. Opening a context never reads the auth store. */
 export const deviceProvider = (auth: AdminAuth | undefined): DeviceProvider | undefined => {
   if (!auth?.openIdProvider) return
   const context = () => auth.$context as unknown as Promise<AuthContext>
@@ -78,12 +72,8 @@ export const deviceProvider = (auth: AdminAuth | undefined): DeviceProvider | un
   }
   return (session, source) => {
     const resolve = deviceCaller(session, source, auth.deviceAudiences, sessions)
-    const signIn = async (options: SignIn<Device>) => ({ ...await resolve(options), provider: options.provider })
     return {
-      signInDevice: async (options) => signInDevice(auth, await signIn(options)),
-      sendDeviceCode: async (options, challenge) => sendDeviceCode(auth, await signIn(options), challenge),
-      verifyDeviceCode: async (options, challenge, method, code) => verifyDeviceCode(auth, await signIn(options), challenge, method, code),
-      chooseDeviceRole: async (options, challenge, role) => chooseDeviceRole(auth, await signIn(options), challenge, role),
+      signInDevice: async (options) => signInDevice(auth, { ...await resolve(options), provider: options.provider }),
       issueDeviceToken: async (options, kind) => {
         if (kind !== 'sign-in' && kind !== 'access') throw new TypeError("Expected 'sign-in' or 'access'")
         return issueDeviceToken(auth, await resolve(options, kind === 'sign-in'), kind)
