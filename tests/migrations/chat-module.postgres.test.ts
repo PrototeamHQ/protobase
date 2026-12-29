@@ -253,9 +253,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     const explicit = await created(await member.request('v1/channels', { ...channelBody, name: 'Review', member_ids: withCreator }))
     expect(explicit.member_ids).toEqual(withCreator)
 
-    const self = await member.request('v1/direct_messages', { member_ids: ['member'] })
-    expect(self.status).toBe(400)
-    expect(await self.json()).toMatchObject({ type: 'urn:protobase:problem:invalid-record' })
+    for (const member_ids of [[], ['member'], ['member', 'member']]) {
+      const self = await member.request('v1/direct_messages', { member_ids })
+      expect(self.status).toBe(422)
+      expect((await self.json()).errors).toEqual([
+        { field: 'member_ids', code: 'invalid-value', message: 'Pick at least one other person' },
+      ])
+    }
     const directOverflow = await member.request('v1/direct_messages', { member_ids: guests })
     expect(directOverflow.status).toBe(400)
     expect((await directOverflow.json()).errors).toEqual([

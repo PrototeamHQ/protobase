@@ -1,5 +1,5 @@
 // Adapted for use as a Protobase app module.
-import { f, resource } from '@protobase/schema'
+import { f, FieldIssue, resource } from '@protobase/schema'
 import { holdsMe, maxMembers, memberIds } from '../conversations/members'
 import { chatRoles } from '../roles'
 
@@ -30,6 +30,7 @@ export const directMessages = resource('direct_messages')
     if (!Array.isArray(members)) return values
     // Validate the full list the database will store, including the creator.
     const creator = String(user.id)
+    if (!members.some((id) => id !== creator)) throw new FieldIssue('member_ids', 'Pick at least one other person')
     return members.includes(creator) ? values : { ...values, member_ids: [...members, creator] }
   })
   // Its members alone read it, the superuser too. Nobody changes or deletes one: its people are who it is between.
