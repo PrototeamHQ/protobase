@@ -184,6 +184,20 @@ describe('relayLive', () => {
     expect(heard.changes).toEqual([stale('thread')])
   })
 
+  it('reads each resource once from a fresh snapshot after a burst of channel joins', async () => {
+    const { follow, open, send, joins, answer, token } = setup()
+    const stop = follow(['messages', 'threads'])
+    await open()
+    send('live:messages', 'change', { id: 'r1', cursor: 'c1', changes: [] })
+    for (let i = 0; i < 100; i++) send('people', 'joined', { channel: `rooms/${i}` })
+    await answer()
+    await vi.advanceTimersByTimeAsync(50)
+    await answer()
+    expect(token.mock.calls).toEqual([['messages'], ['threads'], ['messages'], ['threads']])
+    expect(joins('live:messages').map(({ payload }) => payload)).toEqual([{ live: 'messages-token-1' }, { live: 'messages-token-3' }])
+    stop()
+  })
+
   it("reads again and joins with fresh tokens after the last cursor once the app refreshes the person's access", async () => {
     const { follow, open, send, joins, answer, heard } = setup()
     follow(['messages'])

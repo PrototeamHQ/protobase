@@ -295,7 +295,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const text = await readFile(file, 'utf8')
     expect(text).toContain("-- The statuses table of people's own status: at step 1 (statuses).")
     expect(text).toContain('at step 2 (guests).')
-    expect(text).toContain('realtime.members with the triggers that keep it from the channel records that list their members: at step 1 (members)')
+    expect(text).toContain('realtime.members with the triggers that keep it from the channel records that list their members: at step 2 (live_revision)')
     expect(text).toContain('-- The relay of Realtime broadcasts and presence between the processes serving the app: at step 1 (relay).')
     expect(text).toContain("-- SQL's broadcasts to the record channels, channels.send(): at step 1 (sends)")
     expect(text).toContain("-- The database's broadcasts to supabase-js topics on the relay: at step 1 (schema)")

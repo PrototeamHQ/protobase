@@ -30,6 +30,8 @@ type RelayJobsInput = {
   departures: (db: Db, pairs: readonly MemberPair[]) => Promise<Departure[]>
   /** Marks the departures a move read settled, once the relay took every command of it. */
   settle: (db: Db, read: readonly Departure[]) => Promise<void>
+  /** Check queued grants against current organization membership before sending. */
+  grants?: (db: Db, commands: RelayCommand[]) => Promise<readonly RelayCommand[]>
   /** Reconciles the changed accounts with their app's current people audience. */
   people?: {
     eligible: (users: readonly string[], db: Db) => Promise<string[]>
@@ -72,7 +74,7 @@ const orderedSend = { ordered: true, maxAttempts: 1_000_000, retryDelay: '1 seco
  * - `relay.people-recheck`, which waits out tickets that may still hold the previous people access, then queues
  *   their recheck in the ordered group without holding up sends during the wait.
  */
-export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle, people, requestBytes }: RelayJobsInput) => {
+export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle, people, grants, requestBytes }: RelayJobsInput) => {
   // The commands without those over the relay's request limit, which are reported, in jobs of bounded size.
   const bounded = (commands: readonly RelayCommand[]) => {
     const { batches, dropped } = commandBatches(commands, requestBytes)
@@ -101,7 +103,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
         if (legacy.length) work.unshift({ payload: { legacy }, options })
         await peopleSend.enqueueMany(db, work)
       } else {
-        for (const command of commands) await sendCommand(command)
+        for (const command of grants ? await grants(db, commands) : commands) await sendCommand(command)
       }
       await settle(db, read)
     },

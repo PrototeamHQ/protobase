@@ -55,6 +55,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
   const followers = new Set<RelayLiveHandlers>()
   const topics = new Map<string, Topic>()
   let unfollow: (() => void) | undefined
+  let joined: ReturnType<typeof setTimeout> | undefined
 
   const tell = (changes: LiveChange[]) => {
     for (const follower of [...followers]) {
@@ -81,13 +82,14 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
 
   // Joins with a fresh token, after the topic's cursor when it has one; a join from the token's snapshot reads the
   // resource once more, as the page's read came before it. A later join of the same topic wins.
-  const join = async (topic: Topic) => {
+  const join = async (topic: Topic, reset = false) => {
     const attempt = ++topic.attempt
     const current = () => topics.get(topic.resource) === topic && topic.attempt === attempt
     const live = await token(topic.resource).catch(unreadable)
     if (!current()) return
     topic.retry = live === 'retry'
     if (!live || live === 'retry') return poll(topic)
+    if (reset) topic.cursor = undefined
     const fresh = topic.cursor === undefined
     const refusal = await relay.joinLive(`${liveTopicPrefix}${topic.resource}`, { live, ...(topic.cursor !== undefined && { cursor: topic.cursor }) }).then(
       () => undefined,
@@ -140,6 +142,14 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
       },
       // Back after a drop, it may have missed a `refresh` or `rings` on `people`; the reconnect joined again already.
       onResync: resync,
+      // One organization join can grant many channels. Read each resource once after the burst, starting
+      // from the new snapshot so the wider set of parent keys never replays changes from before the grant.
+      onJoined: () => {
+        clearTimeout(joined)
+        joined = setTimeout(() => {
+          for (const topic of topics.values()) if (topic.joins) void join(topic, true)
+        }, 50)
+      },
       onPublished: ({ channel, event }) => {
         if (channel !== peopleTopic) return
         if (event === peopleEvents.rings) return tell([{ resource: ringNotice, key: '', operation: 'update' }])
@@ -179,6 +189,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
       for (const resource of follower.resources) remove(resource)
       for (const resource of follower.polled ?? []) remove(resource)
       if (followers.size > 0) return
+      clearTimeout(joined)
       unfollow?.()
       unfollow = undefined
     }

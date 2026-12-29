@@ -22,6 +22,12 @@ export const rotateLiveAccess = async (sql: ISql, config: string | undefined, ou
     if (revocations!.found) {
       await sql.unsafe(`delete from changes.revocations where exp <= extract(epoch from clock_timestamp())`)
       await sql.unsafe(`insert into changes.revocations (sid, exp) values ($1, ceil(extract(epoch from clock_timestamp()))::bigint + ${2 * liveTokenSeconds})`, [accessRevocation(row.id)])
+      const [members] = await sql.unsafe<{ found: boolean }[]>(`select to_regprocedure('relay.live_member_grants()') is not null as found`)
+      if (members!.found) {
+        await sql.unsafe(`insert into changes.revocations (sid, exp)
+          select $1 || ':' || grant_id, ceil(extract(epoch from clock_timestamp()))::bigint + ${2 * liveTokenSeconds}
+          from relay.live_member_grants() grant_id`, [accessRevocation(row.id)])
+      }
       out('ended the live tokens given under the config before\n')
     }
   }

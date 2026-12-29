@@ -1,12 +1,26 @@
 import { sql } from 'kysely'
 import { sameRowFilter, type Db, type Scope } from '@protobase/query'
 import type { CheckedFilter, ResourceModel } from '@protobase/schema'
+import type { ResolvedNames } from '../../better-auth/names/resolve-names'
+import { revoked } from '../../better-auth/token-standing'
 import type { Session } from '../../types'
 import { revocationsTableExists } from '../../relay/session-revocations-sql'
 import { changeCondition, type KeyTypesOf } from './change-condition'
 import { liveTokenKey } from './live-key'
 import { liveSubject, sessionSubject } from './live-subject'
 import { sealLiveToken, type LiveRead, type LiveSubject } from './live-token'
+
+// Authentication can precede the removal, or still see a cached membership. Refuse that read in the
+// same snapshot that resolved the keys, before handing out a fresh token or returning its rows.
+const memberAccess = (store: ResolvedNames, subject: Extract<LiveSubject, { user: string }>, config: string) => {
+  const revision = store.table('token_revision')
+  const member = store.tables.member
+  const joined = member && subject.organization !== undefined
+    ? sql`exists (select from ${member} m where m.${member.columns.user_id} = ${subject.user} and m.${member.columns.organization_id} = ${subject.organization})`
+    : sql`true`
+  return sql`, ${joined} as joined, (select a.id || ':' || coalesce(r.live_rev, 0) || ':' || ${subject.user}::text
+    from relay.live_access a left join ${revision} r on r.id = ${subject.user} where a.id = ${config}) as access`
+}
 
 // The read's table as the change stream names it: `schema.table` outside the public schema; undefined for a name with a
 // dot, which the stream never takes, since it could name another table too.
@@ -57,17 +71,28 @@ export type LiveTokens = {
  * none without it.
  * `keyTypesOf` gives the key types of a resource a relation points at, which its conditions compare by.
  */
-export const liveTokens = (options: { app: string; ticketKey: string; access: string | undefined; sessionEnd: (id: string) => Promise<Date | undefined>; keyTypesOf: KeyTypesOf }): LiveTokens => {
+export const liveTokens = (options: { app: string; ticketKey: string; access: string | undefined; members?: ResolvedNames; sessionEnd: (id: string) => Promise<Date | undefined>; keyTypesOf: KeyTypesOf }): LiveTokens => {
   const key = liveTokenKey(options.ticketKey)
   const sealRows: LiveTokens['sealRows'] = async (trx, subject, { fields, ...sub }) => {
     if (options.access === undefined) return
-    const { rows } = await sql<{ snapshot: string; revocable: boolean }>`select pg_current_snapshot()::text as snapshot, ${sql.raw(revocationsTableExists)} as revocable`.execute(trx)
+    // Match the revision to the snapshot that resolved parent keys. A process still serving an old config
+    // must never mint an access id for a revision raised after the config was revoked.
+    const store = 'user' in subject && options.members
+    const grant = store && 'user' in subject ? memberAccess(store, subject, options.access) : sql``
+    const { rows } = await sql<{ snapshot: string; revocable: boolean; access?: string; joined?: boolean }>`select pg_current_snapshot()::text as snapshot, ${sql.raw(revocationsTableExists)} as revocable${grant}`.execute(trx)
+    const access = store ? rows[0]!.access : options.access
     if (!rows[0]!.revocable) return
-    const claims = { subs: [sub], fields, snapshot: rows[0]!.snapshot, access: options.access }
+    if (rows[0]!.joined === false) throw revoked()
+    if (!access) return
+    const claims = { subs: [sub], fields, snapshot: rows[0]!.snapshot, access }
     return sealLiveToken(await key, options.app, claims, subject)
   }
   return {
-    subject: (session) => liveSubject(session, options.sessionEnd),
+    subject: async (session) => {
+      const subject = await liveSubject(session, options.sessionEnd)
+      if (subject && 'user' in subject && session.organization) subject.organization = String(session.organization.id)
+      return subject
+    },
     sessionSubject: (user, session) => sessionSubject(user, session, options.sessionEnd),
     seal: async (trx, subject, read) => {
       const resource = changeResource(read.model)

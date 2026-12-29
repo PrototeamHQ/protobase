@@ -534,7 +534,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp, (line) => console.log(line))
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its
   // key, and the database holds an access id, which ends the token once a release changes the config code.
-  const tokens = relaySettings && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, access: liveAccess, sessionEnd: appSessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
+  const tokens = relaySettings && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, access: liveAccess, members: Object.values(relaySettings.channels).some((channel) => channel.members) ? auth?.names : undefined, sessionEnd: appSessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
   const deps: Deps = {
     db,
     limiter: createLimiter(() => withoutAppPlugins(db, 'the rate limits count every organization in one table')),

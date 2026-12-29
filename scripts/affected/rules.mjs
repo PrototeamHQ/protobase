@@ -203,6 +203,9 @@ export const postgresSuite = [
   'packages/cli/src/migration/rotate-live-access.ts',
   // A personal access token's change feed, ended by the triggers its revoke or ban fires.
   'packages/server/src/relay/{access-tokens-sql,session-revocations-sql}.ts',
+  // Live queries and notices after a channel or organization membership changes.
+  'packages/server/src/relay/{member-revocations-sql,organization-*,members-sql,change-commands,relay-jobs,relay-targets,relay-models,relay-module}.ts',
+  'packages/server/src/changes/outbox.ts',
   'packages/server/src/rest/live/**',
   'packages/cli/src/dev/realtime-release.json',
   'test-support/changes-binary.ts',

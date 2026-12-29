@@ -14,6 +14,7 @@ import { changeCommands, changeEvent, joinedEvent, openChannels, organizationsNo
 import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
 import { coMembers } from './members-sql'
 import { organizationAudience, presenceOrganizations } from './organization-audience'
+import { organizationCommands } from './organization-grants'
 import { organizationMembersOf } from './organization-members'
 import { organizationMoves, type MemberPair } from './organization-moves'
 import { peopleCommands } from './people-commands'
@@ -52,6 +53,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
   const jobs = relayJobs({
     client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle,
+    ...(organizations && { grants: (db, commands) => organizationCommands(db, models, organizations, commands) }),
     ...(audience && { people: {
       eligible: audience.eligible,
       currentGrants: audience.currentGrants,

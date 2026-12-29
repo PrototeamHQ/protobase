@@ -2,6 +2,8 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { quoteIdent, tableSql } from '../changes/capture-sql'
 import { channelName } from './change-commands'
+import { organizationGrants } from './organization-grants'
+import type { OrganizationMembers } from './organization-members'
 import type { CoMembers } from './presence-commands'
 import { listedCoMembers, listedMemberships, listedResources } from './realtime-members-reads'
 import { realtimeMembersTable } from './realtime-members-sql'
@@ -19,7 +21,7 @@ const live = (members: MembersModel) => {
  * The channels with members that the person is in: one query for each channel resource with a members resource, whose
  * user column needs an index, and one of `realtime.members` for those whose records list their members.
  */
-export const memberships = async (db: Db, models: RelayModels, user: string) => {
+export const memberships = async (db: Db, models: RelayModels, user: string, store?: OrganizationMembers) => {
   const channels: string[] = []
   const listed = listedResources(models)
   if (listed.length > 0) {
@@ -32,7 +34,9 @@ export const memberships = async (db: Db, models: RelayModels, user: string) => 
       from ${sql.raw(tableSql(members.model))} where ${column(members, members.user)} = ${user} and ${live(members)}`.execute(db)
     channels.push(...rows.map((row) => channelName(resource, row.channel)))
   }
-  return channels
+  if (!store) return channels
+  const allowed = await organizationGrants(db, models, store, channels, [user])
+  return channels.filter((channel) => allowed(channel, user))
 }
 
 const aliased = (alias: string, members: MembersModel, field: string) => sql.raw(`${alias}.${quoteIdent(members.model.fields[field]!.column)}`)

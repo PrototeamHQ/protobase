@@ -8,6 +8,7 @@ import { memberships } from '../src/relay/members-sql'
 import { organizationAudience, organizationMemberships, presenceOrganizations } from '../src/relay/organization-audience'
 import { membersPerSend, memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
+import { organizationCommands } from '../src/relay/organization-grants'
 import { departedChannels } from '../src/relay/organization-channels-sql'
 import type { OrganizationMembers } from '../src/relay/organization-members'
 import { listedTable, listedTableSql, membersFunctionsSql, membersTableSql } from '../src/relay/realtime-members-sql'
@@ -72,7 +73,7 @@ const queued = async (): Promise<MemberPair[]> => {
 
 describe.skipIf(!ready)('channels that reach their whole organization', () => {
   it('list a public channel in the tickets of its organization alone, beside the private ones a person is listed in', async () => {
-    const ticket = async (user: string) => [...(await memberships(pg.db, models, user)), ...(await organizationMemberships(pg.db, models, store, user))].sort()
+    const ticket = async (user: string) => [...(await memberships(pg.db, models, user, store)), ...(await organizationMemberships(pg.db, models, store, user))].sort()
     expect(await ticket('ann')).toEqual(['channels/1', 'channels/2', 'people/a'])
     expect(await ticket('bob')).toEqual(['channels/1', 'people/a'])
     expect(await ticket('carl')).toEqual(['channels/4', 'people/b'])
@@ -129,18 +130,22 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     ])
   })
 
-  it('move someone who left out of a channel that stopped reaching the organization before their move ran, and keep one that lists them', async () => {
+  it('move someone who left out of both a formerly public channel and a private one still listing them', async () => {
     await sql`insert into auth.member values ('m5', 'a', 'eve', 'member')`.execute(pg.db)
     await queued()
     await sql`delete from auth.member where id = 'm5'`.execute(pg.db)
     const left = await queued()
     // Before the move runs, the public channel turns private with nobody listed: its own change read the members
-    // without eve, so only her move takes her out of it. A channel that lists her keeps her.
+    // without eve, so only her move takes her out of it. The explicit list cannot override her departure.
     await sql`update channels set member_ids = '[]' where id = 1`.execute(pg.db)
     await sql`update channels set member_ids = '["ann", "eve"]' where id = 2`.execute(pg.db)
     const commands = sortedMoves(await organizationMoves(pg.db, models, store, left, 'job-4'))
     expect(commands).toContainEqual({ kind: 'remove', channel: 'channels/1', users: ['eve'] })
-    expect(commands.map((command) => command.channel)).not.toContain('channels/2')
+    expect.soft(commands).toContainEqual({ kind: 'remove', channel: 'channels/2', users: ['eve'] })
+    const named = change('channels', 'update', { before: { id: 2, organization_id: 'a', member_ids: ['ann'] }, after: { id: 2, organization_id: 'a', member_ids: ['ann', 'eve'] } })
+    const reached = await organizationAudience(pg.db, models, store, [named])
+    expect.soft((await organizationCommands(pg.db, models, store, changeCommands(models, [named], new Set(), reached))).filter((command) => command.kind === 'add')).toEqual([])
+    expect.soft(await memberships(pg.db, models, 'eve', store)).toEqual([])
     await sql`update channels set member_ids = null where id = 1`.execute(pg.db)
     await sql`update channels set member_ids = '["ann"]' where id = 2`.execute(pg.db)
   })
@@ -210,8 +215,8 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     const rooms = resource('rooms').table('rooms').fields({ user: f.text(), organization: f.text(), member_ids: f.json().optional() }).primaryKey((r) => r.user).tenant((r) => r.organization).live().toModel()
     const listed = relayModels({ channels: { rooms: { members: { field: 'member_ids', organization: 'when-null' } } } }, [rooms]).channels.get('rooms')!.listed!
     await pg.exec(`create table rooms ("user" text primary key, organization text not null, member_ids jsonb); insert into rooms values ('r1', 'a', null), ('r2', 'a', '["fay"]'), ('r3', 'b', null)`)
-    const { rows } = await departedChannels([['rooms', listed]], [{ organization: 'a', user: 'fay' }]).execute(pg.db)
-    expect(rows).toEqual([{ resource: 'rooms', channel: 'r1', user: 'fay' }])
+    const { rows } = await departedChannels([['rooms', listed.model]], [{ organization: 'a', user: 'fay' }]).execute(pg.db)
+    expect(rows.sort((a, b) => a.channel.localeCompare(b.channel))).toEqual([{ resource: 'rooms', channel: 'r1', user: 'fay' }, { resource: 'rooms', channel: 'r2', user: 'fay' }])
   })
 
   it('keep a presence change small in an organization of 10,000 members, and moving them all at once in small jobs and commands the relay takes', async () => {

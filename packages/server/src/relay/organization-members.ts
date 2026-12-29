@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import { unscoped, type Db } from '@protobase/query'
 import type { ResolvedNames } from '../better-auth/names/resolve-names'
 import { quoteIdent } from '../changes/capture-sql'
-import type { ListedModel, RelayModels } from './relay-models'
+import { tenantChannels, type ListedModel, type RelayModels } from './relay-models'
 
 /** The auth store's member table as the relay reads who is in each organization: `schema.table`, and its columns. */
 export type OrganizationMembers = { table: string; organization: string; user: string }
@@ -20,9 +20,9 @@ export const organizationResources = (models: RelayModels) =>
  */
 export const organizationMembersOf = (models: RelayModels, names: ResolvedNames | undefined): OrganizationMembers | undefined => {
   const [first] = organizationResources(models)
-  if (!first) return
   const member = names?.tables.member
-  if (!member) throw new Error(`realtime.relay.channels.${first[0]}.members.organization needs organizations (auth.organizations), whose members it reaches`)
+  if (!first && (!member || !tenantChannels(models).length)) return
+  if (!member) throw new Error(`realtime.relay.channels.${first![0]}.members.organization needs organizations (auth.organizations), whose members it reaches`)
   return { table: member.schema === undefined ? member.name : `${member.schema}.${member.name}`, organization: member.columns.organization_id!.name, user: member.columns.user_id!.name }
 }
 

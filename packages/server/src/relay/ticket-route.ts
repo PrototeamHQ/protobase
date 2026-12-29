@@ -110,7 +110,7 @@ export const ticketRoutes = ({ deps, options, models, organizations, audience, j
     if ('user' in subject && !subject.liveOnly) {
       member.push(peopleChannel)
       if (!people || await people.has(subject.user)) {
-        const listed = await memberships(deps.db, models, subject.user)
+        const listed = await memberships(deps.db, models, subject.user, organizations)
         const allowed = people ? await people.scopedChannels(deps.db, listed) : listed
         const shared = people ? await people.channels() : await organizationMemberships(deps.db, models, organizations, subject.user)
         member.push(...allowed, ...shared)
