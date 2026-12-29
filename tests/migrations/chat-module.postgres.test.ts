@@ -37,12 +37,16 @@ const prepareChat = async (organizations: boolean) => {
     auth,
     statementTimeoutMs,
     ...(!organizations && { authenticate: { tenant: workspace.id } }),
+    files: { providers: { private: { kind: 'local', dir: path.join(dir, 'files') } } },
     realtime: { relay: {
       url: 'http://127.0.0.1:1',
       app: 'chat-test',
       apiKey: 'a'.repeat(40),
       ticketKey: 't'.repeat(40),
-      channels: { channels: { members: { field: 'member_ids', organization: 'when-null' }, mentions: 'mentions' } },
+      channels: {
+        channels: { members: { field: 'member_ids', organization: 'when-null' }, mentions: 'mentions' },
+        direct_messages: { members: { field: 'member_ids' }, mentions: 'mentions' },
+      },
     } },
   }
   const scope = path.join(dir, 'node_modules/@protobase')
@@ -67,10 +71,12 @@ const prepareChat = async (organizations: boolean) => {
   await database.exec(`
     insert into auth."user" (id, name, email, email_verified, role)
     values ('member', 'Member', 'member@example.com', true, 'participant'),
+           ('partner', 'Partner', 'partner@example.com', true, 'participant'),
            ('other', 'Other', 'other@example.com', true, 'admin');
     ${organizations ? `
       insert into auth.member (id, organization_id, user_id, role, created_at, app_roles)
       values ('member-link', 'main', 'member', 'member', now(), '["participant"]'),
+             ('partner-link', 'main', 'partner', 'member', now(), '["participant"]'),
              ('other-link', 'main', 'other', 'admin', now(), '["participant"]');
     ` : ''}
   `)
@@ -88,12 +94,12 @@ const prepareChat = async (organizations: boolean) => {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
+        'content-type': typeof body === 'string' ? 'text/plain' : 'application/json',
         accept: 'application/json, text/event-stream',
         host: new URL(origin).host,
         'mcp-protocol-version': '2025-11-25',
       },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
+      ...(body !== undefined && { body: typeof body === 'string' ? body : JSON.stringify(body) }),
     })
     const tool = async (name: string, args: object) => {
       const result = await rpcResult(await request('mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))
@@ -142,7 +148,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     expect(startupCheck).not.toThrow()
   }, 90_000)
 
-  it.each([false, true])('keeps private channels and messages from nonmembers when organizations are %s', async (organizations) => {
+  it.each([false, true])('keeps private conversations and their contents from nonmembers when organizations are %s', async (organizations) => {
     const { caller } = await prepareChat(organizations)
     const member = await caller('member')
     const nonmember = await caller('other')
@@ -151,9 +157,23 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     expect(await nonmember.tool('get_record', { resource: 'channels', key: publicChannel.id })).toMatchObject({ record: { id: publicChannel.id } })
     const channel = await created(await member.request('v1/channels', { name: 'Planning', kind: 'private' }))
     const message = await created(await member.request('v1/messages', { channel_id: channel.id, body: 'Private discussion' }))
+    const upload = await member.request('v1/attachments:upload?field=file&name=notes.txt', 'Private attachment')
+    expect(upload.status, await upload.clone().text()).toBe(201)
+    const attachment = await created(await member.request('v1/attachments', { message_id: message.id, file: (await upload.json()).value }))
+    const reaction = await created(await member.request('v1/reactions', { message_id: message.id, emoji: 'heart' }))
+    const direct = await created(await member.request('v1/direct_messages', { member_ids: ['partner'] }))
+    const directMessage = await created(await member.request('v1/messages', { direct_message_id: direct.id, body: 'Private direct message' }))
+    const partner = await caller('partner')
+    expect((await partner.request(`v1/messages/${directMessage.id}`)).status).toBe(200)
+    const position = await created(await member.request('v1/read_positions', { channel_id: channel.id, last_read_id: message.id }))
     const rows = [
       { resource: 'channels', key: channel.id, filter: `id = ${channel.id}` },
       { resource: 'messages', key: message.id, filter: `channel_id = ${channel.id}` },
+      { resource: 'attachments', key: attachment.id, filter: `message_id = ${message.id}` },
+      { resource: 'reactions', key: reaction.id, filter: `message_id = ${message.id}` },
+      { resource: 'direct_messages', key: direct.id, filter: `id = ${direct.id}` },
+      { resource: 'messages', key: directMessage.id, filter: `direct_message_id = ${direct.id}` },
+      { resource: 'read_positions', key: position.id, filter: `channel_id = ${channel.id}` },
     ]
 
     for (const { resource, key, filter } of rows) {

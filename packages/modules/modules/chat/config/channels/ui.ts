@@ -12,7 +12,7 @@ import type { channels } from './data'
  */
 export const channelsView = view<typeof channels>('channels')
   .names({ singular: 'Channel', plural: 'Channels' })
-  .nav({ recent: { orderBy: 'name asc', limit: 20, typing: true }, start: { filter: 'is_default = true' } })
+  .nav({ recent: { orderBy: 'name asc', limit: 20, typing: true, unread: true }, start: { filter: 'is_default = true' } })
   .title((r) => r.name)
   .fields((r) => ({
     topic: r.topic.help('What the channel is for, shown under its name'),
@@ -29,6 +29,7 @@ export const channelsView = view<typeof channels>('channels')
       ...messagesConversation,
       field: 'channel_id',
       subtitle: 'topic',
+      readPosition: { resource: 'read_positions', field: 'channel_id', message: 'last_read_id' },
       placeholder: 'Message #{{name}}',
       empty: 'This is the start of #{{name}}.',
     },

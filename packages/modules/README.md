@@ -2,4 +2,4 @@
 
 This package holds the official Protobase app modules. Each module includes the TypeScript and SQL that developers can read or copy into their app with `protobase module eject`.
 
-The chat module adds public and private channels, searchable messages and thread replies. Add `chat()` to the app's `modules` array, then follow the settings reported by `protobase doctor`. Record the module SQL with `protobase migration` and apply it with `protobase migrate` before serving the app.
+The chat module adds public and private channels, direct messages, search, threads, reactions, read positions and attachments. Add `chat()` to the app's `modules` array, then follow the settings reported by `protobase doctor`. Record the module SQL with `protobase migration` and apply it with `protobase migrate` before serving the app.
