@@ -1173,6 +1173,10 @@ For example, set `auth: { openIdProvider: true, mcp: { connectPageSection: 'note
 
 All boxes start unchecked. **Select all** selects the options shown. **Deny** works even while the choices load and saves nothing. **Allow** waits for the choices to load, then takes the selection as it stands. If the person selects only Research notes and approves, the page sends the same function a **POST** with JSON like `{ "consent_id": "abc", "values": ["research"] }`. An empty selection sends `values: []`.
 
+To offer a choice that includes every other option, add `"coversAll": true` to one option. For example, add `{ "value": "manage", "label": "Manage all notebooks", "coversAll": true }` to the list above. It appears first in place of **Select all**. Its description explains that checking it keeps the other boxes checked and disabled. Unchecking it restores the previous selection. Checking the other boxes individually never selects **Manage all notebooks**.
+
+With **Manage all notebooks** checked, **Allow** sends `values: ["manage", "research", "plans"]`. The function receives every checked value as usual. The page refuses an answer with more than one covering option. A [dialog checklist](/reference/dialogs/#inputs) can offer the same choice when someone edits the connection later.
+
 The ID comes from the approval response and matches the access token's `consent_id`. It never travels in the redirect. Several approvals can coexist, so look up that exact connection by ID. The ID alone proves nothing.
 
 In one transaction, check that the MCP connection belongs to the signed-in person, was allowed just now and has no saved choice yet. Check every value against the options you offered that person. Save the choice exactly once, including an empty one, for example with a unique key on `consent_id`. Reject a failed check with a non-success status. Return success only after commit, for example `204 No Content`.

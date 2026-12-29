@@ -5,6 +5,8 @@ import { cn } from '../../lib/cn'
 import { useDensity } from '../../primitives/density'
 import { formChoices, functionChoicesOf, lineOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
+import { ChecklistOptions } from '../../checklist/checklist-options'
+import { checklistSelection } from '../../checklist/selection'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
 import { SecretInput, SecretLinesInput } from '../pages/action-inputs/secret-input'
 import { Input } from '../../primitives/input'
@@ -194,10 +196,11 @@ const fixedChoices = (choices: ChoiceInputProps['choices'], scope: ValueScope) =
 
 // An answer from the page's address is text until the choices are known: it then becomes its choice's own id, such as a
 // number. Until its first choices are read it holds the form's button, so none is sent as text meanwhile.
-const useOwnIds = (input: ReturnType<typeof useFormInput>, choices: readonly FormChoice[], reading = false) => {
+const useOwnIds = (input: ReturnType<typeof useFormInput>, choices: readonly FormChoice[], reading = false, covered = false) => {
   const own = (value: unknown) => choices.find((choice) => String(choice.id) === String(value))?.id ?? value
-  const value = Array.isArray(input.value) ? input.value.map(own) : own(input.value)
-  const differs = input.chosen && JSON.stringify(value) !== JSON.stringify(input.value)
+  // A saved covering choice includes every box shown, including those just read on a new page.
+  const value = covered ? choices.map((choice) => choice.id) : Array.isArray(input.value) ? input.value.map(own) : own(input.value)
+  const differs = (input.chosen || covered) && JSON.stringify(value) !== JSON.stringify(input.value)
   const choose = useRef(input.choose)
   choose.current = input.choose
   useEffect(() => {
@@ -350,14 +353,31 @@ export const ChecklistBlock = ({ node, className }: BlockProps) => {
   const { scope, input, field } = useInput(node, (inner) => (props.all ? { every: fixedChoices(props.choices, inner).map((choice) => choice.id) } : {}))
   const paged = usePagedFunctionChoices(functionChoicesOf(node), scope)
   const choices = paged?.choices ?? fixedChoices(props.choices, scope)
-  useOwnIds(input, choices, paged?.reading)
-  const ticked = new Set(Array.isArray(input.value) ? input.value.map(String) : [])
-  // Boxes by their text, as the checklist draws them, back to the ids the form holds
-  const tick = (names: string[]) => input.choose(choices.filter((choice) => names.includes(choice.name)).map((choice) => choice.id))
+  const selected = Array.isArray(input.value) ? input.value.map(String) : []
+  const selection = checklistSelection(choices, selected)
+  const invalid = choices.filter((choice) => choice.coversAll).length > 1
+  const readFailed = useFlowForm()?.readFailed
+  const id = useId()
+  useLayoutEffect(() => {
+    if (!invalid) return
+    readFailed?.(id, [{ message: text('multipleCoveringChoices') }])
+    return () => readFailed?.(id, [])
+  }, [invalid, readFailed, id])
+  useOwnIds(input, choices, paged?.reading, selection.covered && !invalid)
+  if (invalid) return null
+  const tick = (ids: string[]) => {
+    const picked = new Set(ids)
+    input.choose(choices.filter((choice) => picked.has(String(choice.id))).map((choice) => choice.id))
+  }
   return (
     <div className={className}>
       <Field {...field}>
-        <ChecklistInput label={field.label} boxes={choices.map((choice) => choice.name)} ticked={choices.filter((choice) => ticked.has(String(choice.id))).map((choice) => choice.name)} onChange={tick} />
+        {selection.covering ? (
+          <ChecklistOptions key={selection.covering.id} label={field.label} selection={selection} onChange={tick} />
+        ) : (
+          <ChecklistInput label={field.label} boxes={choices.map((choice) => choice.name)} ticked={choices.filter((choice) => selection.checked.has(String(choice.id))).map((choice) => choice.name)}
+            onChange={(names) => input.choose(choices.filter((choice) => names.includes(choice.name)).map((choice) => choice.id))} />
+        )}
         {paged?.more && (
           <Button type="button" variant="secondary" size="sm" className="mt-2" loading={paged.loading} onClick={paged.more}>
             {text('moreChoices')}
