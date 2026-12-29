@@ -107,11 +107,13 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await sql`delete from auth.member where id = 'm2'`.execute(pg.db)
     const left = await queued()
     expect(left).toEqual([{ organization: 'a', user: 'bob' }])
-    // Out of its people channel and every channel of the organization's records that does not list him, the
-    // soft-deleted one too.
+    // Out of its people channel and every channel of the organization's records, the soft-deleted one too.
     expect(sortedMoves(await organizationMoves(pg.db, models, store, left, 'job-2'))).toEqual(['channels/1', 'channels/2', 'channels/3', 'channels/5', 'people/a'].map((channel) => ({ kind: 'remove', channel, users: ['bob'] })))
     const touched = { resource: 'channels', key: '1', operation: 'update', before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'a', member_ids: null } } as never
-    expect((await organizationAudience(pg.db, models, store, [touched])).get('a')?.sort()).toEqual(['ann', 'dora'])
+    // An unchanged audience takes no lookup. A membership change still reads the current organization.
+    expect(await organizationAudience(pg.db, models, store, [touched])).toEqual(new Map())
+    const closed = change('channels', 'update', { before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'a', member_ids: [] } })
+    expect((await organizationAudience(pg.db, models, store, [closed])).get('a')?.sort()).toEqual(['ann', 'dora'])
   })
 
   it("move someone a statement moves to another organization out of the old one's public channels and into the new one's", async () => {

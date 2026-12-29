@@ -20,7 +20,7 @@ export const appChannels = (resources: ReadonlyArray<[string, ListedModel]>, gro
   sql<Row>`${sql.join(
     resources.map(([resource, listed]) => {
       const selected = keys ? sql`and ${column(listed, listed.model.primaryKey[0]!)} = any(${keys.get(resource)})` : sql``
-      return sql`${select(resource, listed, sql.val(group))} where ${open(listed)} and ${appTenant(listed, tenant)} ${selected}`
+      return sql`${select(resource, listed, sql.val(group))} where ${sharedChannel(listed)} and ${appTenant(listed, tenant)} ${selected}`
     }),
     sql` union all `,
   )}`
@@ -34,7 +34,7 @@ export const appFormerChannels = (listed: ListedModel, tenant: TenantValue | und
 }
 
 // A record whose members field is null, and not soft-deleted, reaches its organization.
-const open = (listed: ListedModel) => {
+export const sharedChannel = (listed: ListedModel) => {
   const deleted = listed.model.softDelete
   return deleted === undefined ? sql`${column(listed, listed.field)} is null` : sql`${column(listed, listed.field)} is null and ${column(listed, deleted)} is null`
 }
@@ -47,7 +47,7 @@ export const organizationChannels = (resources: ReadonlyArray<[string, ListedMod
   sql<Row>`${sql.join(
     resources.map(([resource, listed]) => {
       const field = column(listed, listed.tenant!)
-      return sql`${select(resource, listed, field)} where ${field} = any(${organizations}) and ${open(listed)}`
+      return sql`${select(resource, listed, field)} where ${field} = any(${organizations}) and ${sharedChannel(listed)}`
     }),
     sql` union all `,
   )}`

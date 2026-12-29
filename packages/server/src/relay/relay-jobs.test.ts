@@ -8,7 +8,6 @@ const context = { db } as never
 const requestBytes = 65536
 const peopleAccess = {
   eligible: async (users: readonly string[]) => [...users],
-  currentGrants: async () => new Map<string, Set<string>>(),
   moves: async () => undefined,
   presence: async () => [],
 }
@@ -143,9 +142,10 @@ describe('relayJobs', () => {
     const relay = relayJobs({
       client, report: vi.fn(), requestBytes,
       sessionEnd: async () => undefined, moves: async () => [], departures: async () => [], settle: async () => {},
-      people: { ...peopleAccess, currentGrants },
+      people: peopleAccess, currentGrants,
     })
-    const [send, , , , peopleSend] = relay.jobs
+    const [send, , , , peopleSend, recheck] = relay.jobs
+    const delayed = vi.spyOn(recheck!, 'enqueueMany').mockResolvedValue([])
     const enqueue = vi.spyOn(peopleSend!, 'enqueueMany').mockResolvedValue([])
     const remove = { kind: 'remove' as const, channel: 'rooms/1', users: ['u3', 'u4'] }
     const publish = { kind: 'publish' as const, id: 'notice', channel: 'rooms/1', event: 'change', payload: {} }
@@ -155,6 +155,7 @@ describe('relayJobs', () => {
       { kind: 'add' as const, channel: 'rooms/2', users: ['u1', 'u2'] },
       publish,
     ]
+    const started = Date.now()
     await send!.options.run({ commands } as never, { db, job: { id: 'previous-send' } } as never)
     expect(client.send).not.toHaveBeenCalled()
     expect(enqueue).toHaveBeenCalledExactlyOnceWith(db, [
@@ -162,6 +163,8 @@ describe('relayJobs', () => {
       { payload: { people: ['u1', 'u2'] }, options: { group: 'relay' } },
     ])
     await peopleSend!.options.run({ legacy: [remove, publish] } as never, context)
+    expect(delayed).toHaveBeenCalledExactlyOnceWith(db, [{ payload: { removals: [remove] }, options: { key: 'previous-send:0', runAt: expect.any(Date) } }])
+    expect(delayed.mock.calls[0]![1][0]!.options!.runAt!.getTime()).toBeGreaterThanOrEqual(started + 61_000)
     expect(currentGrants).toHaveBeenCalledExactlyOnceWith(db, [remove])
     expect(client.send.mock.calls).toEqual([[{ ...remove, users: ['u4'] }], [publish]])
   })

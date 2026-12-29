@@ -32,11 +32,12 @@ type RelayJobsInput = {
   settle: (db: Db, read: readonly Departure[]) => Promise<void>
   /** Check queued grants against current organization membership before sending. */
   grants?: (db: Db, commands: RelayCommand[]) => Promise<readonly RelayCommand[]>
+  /** Current grants on channels from which a ticket holder was removed. */
+  currentGrants?: (db: Db, removals: readonly MembersCommand[]) => Promise<Map<string, Set<string>>>
   /** Reconciles the changed accounts with their app's current people audience. */
   people?: {
     eligible: (users: readonly string[], db: Db) => Promise<string[]>
     moves: (db: Db, users: readonly string[], id: string) => Promise<PeopleMove | undefined>
-    currentGrants: (db: Db, commands: readonly MembersCommand[]) => Promise<Map<string, Set<string>>>
     presence: (db: Db, move: PeopleMove, id: string) => Promise<RelayCommand[]>
   }
   /** The relay's request limit for the app: a join or leave is split within it, and a command it cannot fit is dropped where it is queued. */
@@ -47,7 +48,8 @@ type RelayJobsInput = {
 type PeoplePayload = { people: string[]; recheck?: true }
 type Commands = { commands: RelayCommand[] }
 type FormerSends = { legacy: RelayCommand[] }
-type SendPayload = Commands | { members: MemberPair[] }
+type Withdrawals = { removals: MembersCommand[] }
+type SendPayload = Commands | { members: MemberPair[] } | Withdrawals
 const peopleRecheckJob = 'relay.people-recheck'
 const orderedSend = { ordered: true, maxAttempts: 1_000_000, retryDelay: '1 second', maxRetryDelay: '1 minute', timeout: '5 minutes' } as const
 
@@ -71,10 +73,10 @@ const orderedSend = { ordered: true, maxAttempts: 1_000_000, retryDelay: '1 seco
  * - `relay.organization-members`, which an earlier version's trigger queued for a change of the auth store's member
  *   table: it queues the commands that move those people in or out of the organization-wide channels, after the sends
  *   queued before it.
- * - `relay.people-recheck`, which waits out tickets that may still hold the previous people access, then queues
+ * - `relay.people-recheck`, which waits out tickets that may still hold a previous grant, then queues
  *   their recheck in the ordered group without holding up sends during the wait.
  */
-export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle, people, grants, requestBytes }: RelayJobsInput) => {
+export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle, people, grants, currentGrants, requestBytes }: RelayJobsInput) => {
   // The commands without those over the relay's request limit, which are reported, in jobs of bounded size.
   const bounded = (commands: readonly RelayCommand[]) => {
     const { batches, dropped } = commandBatches(commands, requestBytes)
@@ -88,10 +90,34 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     if (command.kind === 'remove') throw error
   })
 
+  // The relay applies a removal to open sockets. One unused ticket can still open another socket
+  // with the old grants. After those tickets expire, check again in order with later additions.
+  const schedule = async (db: Db, commands: RelayCommand[], id: string) => {
+    const removals = commands.filter((command) => command.kind === 'remove')
+    if (!removals.length) return
+    const runAt = new Date(Date.now() + (ticketSeconds + 1) * 1000)
+    await peopleRecheck.enqueueMany(db, bounded(removals).map((batch, index) => ({
+      payload: { removals: batch as MembersCommand[] }, options: { key: `${id}:${index}`, runAt },
+    })))
+  }
+
+  const recheck = async (db: Db, commands: RelayCommand[]) => {
+    const removals = commands.filter((command): command is MembersCommand => command.kind === 'remove')
+    const current = removals.length && currentGrants ? await currentGrants(db, removals) : undefined
+    for (const command of commands) {
+      if (command.kind === 'publish') await sendCommand(command)
+      if (command.kind !== 'remove') continue
+      const kept = current?.get(command.channel)
+      const users = command.users.filter((user) => !kept?.has(user))
+      if (users.length) await sendCommand({ ...command, users })
+    }
+  }
+
   const send = defineJob<SendPayload>({
     ...orderedSend,
     name: relaySendJob,
     run: async (payload, { db, job }): Promise<void> => {
+      if ('removals' in payload) return recheck(db, payload.removals)
       const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
       if (peopleSend) {
@@ -105,14 +131,16 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
       } else {
         for (const command of grants ? await grants(db, commands) : commands) await sendCommand(command)
       }
+      if (currentGrants) await schedule(db, commands, job.id)
       await settle(db, read)
     },
   })
 
-  const peopleSend = people && defineJob<PeoplePayload | Commands | FormerSends>({
+  const peopleSend = people && defineJob<PeoplePayload | Commands | FormerSends | Withdrawals>({
     ...orderedSend,
     name: relayPeopleSendJob,
     run: async (payload, { db, job }) => {
+      if ('removals' in payload) return recheck(db, payload.removals)
       if ('commands' in payload) {
         for (const command of payload.commands) {
           if (command.kind !== 'add') {
@@ -123,22 +151,10 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
           const users = command.users.filter((user) => eligible.has(user))
           if (users.length) await sendCommand({ ...command, users })
         }
+        if (currentGrants) await schedule(db, payload.commands, job.id)
         return
       }
-      if ('legacy' in payload) {
-        const removals = payload.legacy.filter((command): command is MembersCommand => command.kind === 'remove')
-        const current = removals.length ? await people.currentGrants(db, removals) : undefined
-        for (const command of payload.legacy) {
-          if (command.kind === 'publish') {
-            await sendCommand(command)
-          } else if (command.kind === 'remove') {
-            const granted = current?.get(command.channel)
-            const users = command.users.filter((user) => !granted?.has(user))
-            if (users.length) await sendCommand({ ...command, users })
-          }
-        }
-        return
-      }
+      if ('legacy' in payload) return recheck(db, payload.legacy)
       const move = await people.moves(db, payload.people, job.id)
       if (!move) return
       for await (const commands of move.commands) {
@@ -153,11 +169,14 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     },
   })
 
-  const peopleRecheck = defineJob<{ people: string[] }>({
+  const peopleRecheck = defineJob<{ people: string[] } | Withdrawals>({
     name: peopleRecheckJob,
     retryDelay: '5 seconds',
-    run: async ({ people }, { db }) => {
-      await peopleSend?.enqueue(db, { people, recheck: true }, { group: relaySendGroup })
+    run: async (payload, { db }) => {
+      const options = { group: relaySendGroup }
+      if ('people' in payload) await peopleSend?.enqueue(db, { people: payload.people, recheck: true }, options)
+      else if (peopleSend) await peopleSend.enqueue(db, payload, options)
+      else await send.enqueue(db, payload, options)
     },
   })
 
@@ -196,7 +215,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
   })
 
   return {
-    jobs: [send, closeSessions, sessionExpiry, organizationMembers, ...(peopleSend ? [peopleSend, peopleRecheck] : [])],
+    jobs: [send, closeSessions, sessionExpiry, organizationMembers, ...(peopleSend ? [peopleSend] : []), peopleRecheck],
     /** Queues a dispatch's commands, in its transaction; nothing when it has none. */
     queue,
     /** Queues the close of the session's sockets at its expiry, once for each session. */

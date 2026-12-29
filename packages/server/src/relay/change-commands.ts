@@ -57,11 +57,19 @@ export type OrganizationMembership = Map<string, string[]>
 export const reachesOrganization = (listed: ListedModel, record: Row) =>
   (listed.tenant !== undefined || listed.audience) && !present(record[listed.field]) && !(listed.model.softDelete !== undefined && present(record[listed.model.softDelete]))
 
+// A title edit still publishes the notice, without fetching or expanding the entire audience twice.
+const stillShared = (listed: ListedModel, { operation, before, after }: ResourceChange) => {
+  const key = listed.model.primaryKey[0]!
+  return operation === 'update' && before && after && listed.tenant !== undefined &&
+    before[key] === after[key] && before[listed.tenant] === after[listed.tenant] &&
+    reachesOrganization(listed, before) && reachesOrganization(listed, after)
+}
+
 /** The organizations whose members a batch's channel records reach, before or after their change, which `membersOf` reads. */
 export const organizationsNoticed = (models: RelayModels, changes: readonly ResourceChange[]) => {
   const found = changes.flatMap((change) => {
     const listed = models.channels.get(change.resource)?.listed
-    if (!listed?.tenant) return []
+    if (!listed?.tenant || stillShared(listed, change)) return []
     return [change.before, change.after].flatMap((record) => (record && reachesOrganization(listed, record) && present(record[listed.tenant!]) ? [String(record[listed.tenant!])] : []))
   })
   return [...new Set(found)]
@@ -95,7 +103,7 @@ const members = (kind: MembersCommand['kind'], channel: string, users: string[])
 // without a new ticket.
 export const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership, app?: string) => {
   const listed = models.channels.get(change.resource)?.listed
-  if (!listed) return { moved: [], gone: [] }
+  if (!listed || stillShared(listed, change)) return { moved: [], gone: [] }
   const before = change.operation === 'create' || change.operation === 'undelete' ? undefined : listedIn(listed, change.before, organizations, left, app)
   const after = change.operation === 'delete' ? undefined : listedIn(listed, change.after, organizations, undefined, app)
   const moved = before && after && before.channel !== after.channel

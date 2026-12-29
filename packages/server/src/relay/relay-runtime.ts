@@ -12,7 +12,7 @@ import { channelAccess } from '../realtime/channel-access'
 import { callsCommands } from './calls-commands'
 import { changeCommands, changeEvent, joinedEvent, openChannels, organizationsNoticed } from './change-commands'
 import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
-import { coMembers } from './members-sql'
+import { coMembers, currentChannelGrants } from './members-sql'
 import { organizationAudience, presenceOrganizations } from './organization-audience'
 import { organizationCommands } from './organization-grants'
 import { organizationMembersOf } from './organization-members'
@@ -53,10 +53,10 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
   const jobs = relayJobs({
     client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle,
+    currentGrants: audience?.currentGrants ?? ((db, commands) => currentChannelGrants(db, models, organizations, commands)),
     ...(organizations && { grants: (db, commands) => organizationCommands(db, models, organizations, commands) }),
     ...(audience && { people: {
       eligible: audience.eligible,
-      currentGrants: audience.currentGrants,
       moves: async (db, ids, id) => {
         if (!(await audience.available(db))) return
         const observed = models.presence ? await observePeoplePresence(db, models.presence, ids) : []

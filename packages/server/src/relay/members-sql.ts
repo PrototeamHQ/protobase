@@ -2,7 +2,8 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { quoteIdent, tableSql } from '../changes/capture-sql'
 import { channelName } from './change-commands'
-import { organizationGrants } from './organization-grants'
+import type { MembersCommand } from './relay-commands'
+import { channelKeys, organizationGrants } from './organization-grants'
 import type { OrganizationMembers } from './organization-members'
 import type { CoMembers } from './presence-commands'
 import { listedCoMembers, listedMemberships, listedResources } from './realtime-members-reads'
@@ -84,6 +85,22 @@ export const membershipsOf = async (db: Db, models: RelayModels, users: readonly
     found.get(name)!.add(user)
   }
   return found
+}
+
+/** Current ticket grants for a delayed check of withdrawals, including channels now shared with the organization. */
+export const currentChannelGrants = async (db: Db, models: RelayModels, store: OrganizationMembers | undefined, removals: readonly MembersCommand[]) => {
+  const users = [...new Set(removals.flatMap(({ users }) => users))]
+  const channels = removals.map(({ channel }) => channel)
+  const explicit = await membershipsOf(db, models, users, channelKeys(channels))
+  if (!store) return explicit
+  const allowed = await organizationGrants(db, models, store, channels, users, explicit)
+  const grants = new Map<string, Set<string>>()
+  for (const { channel, users } of removals) {
+    const kept = grants.get(channel) ?? new Set<string>()
+    for (const user of users) if (allowed(channel, user)) kept.add(user)
+    grants.set(channel, kept)
+  }
+  return grants
 }
 
 /**

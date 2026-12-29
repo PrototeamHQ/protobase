@@ -50,7 +50,7 @@ const resources = [
 const channels = { customers: {}, rooms: { members: { field: 'readers', organization: 'when-null' as const } }, teams: { members: { resource: 'roster', channel: 'team', user: 'person' } } }
 const roles = defineRoles<'customers' | 'orders' | 'rooms' | 'notes'>({ admin: ['customers.read', 'orders.read', 'rooms.read', 'notes.read'], reader: ['rooms.read', 'notes.read'] })
 const tables = `
-create table rooms (id integer primary key, workspace text not null, readers jsonb);
+create table rooms (id integer primary key, workspace text not null, readers jsonb, topic text);
 create index on rooms (workspace);
 create index on rooms using gin (readers);
 create table notes (id integer primary key, room_id integer references rooms, body text not null);
@@ -107,6 +107,7 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     await auth.$context
     ana = String((await createUser(auth, { email: 'ana@example.com', name: 'ana', password })).id)
     ben = String((await createUser(auth, { email: 'ben@example.com', name: 'ben', password })).id)
+    await createUser(auth, { email: 'pat@example.com', name: 'pat', password, role: 'admin' })
     await createOrganization(auth, { id: 'shop', name: 'Shop', slug: 'shop', owner: 'ana@example.com' })
     await addMember(auth, { organization: 'shop', email: 'ben@example.com', appRoles: ['reader'] })
     const models = resources.map((entry) => entry.toModel())
@@ -260,9 +261,16 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
       }))
       onTestFinished(client.relay.live({ resources: ['notes'], onChanges: (batch) => changes.push(...batch.map((change) => change.key)) }))
       await until(() => expect(changes).toEqual(['']))
-      return { values, notices, joined, ends, changes }
+      return { values, notices, joined, ends, changes, headers, relay: client.relay }
     }
     const note = (id: number, room: number) => sql`insert into notes values (${id}, ${room}, ${'note ' + id})`.execute(pg.db)
+    const advanceRechecks = async () => {
+      expect((await runtime.drain(20)).drained).toBe(true)
+      const due = await sql`update jobs.job set start_after = now() where name = 'relay.people-recheck'
+        and state < 'active' and data ? 'removals' returning data->'removals' as removals`.execute(pg.db)
+      expect((await runtime.drain(20)).drained).toBe(true)
+      return due.rows
+    }
     const owner = await page('ana')
     const reader = await page('ben')
     await note(1, 1)
@@ -280,6 +288,8 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     await sql`update rooms set readers = ${JSON.stringify([ana, ben])} where id = 1`.execute(pg.db)
     await until(() => expect(reader.joined).toContain('rooms/1'))
     await until(() => expect(reader.changes).toEqual(['', '1', '', '4', '']))
+    // The old withdrawal is due after the reader was added back. The recheck must keep the new grant.
+    expect(await advanceRechecks()).toEqual([{ removals: [{ kind: 'remove', channel: 'rooms/1', users: [ben] }] }])
     await note(5, 1)
     await until(() => expect([reader.values, reader.notices]).toEqual([['note 1', 'note 4', 'note 5'], ['1', '4', '5']]))
 
@@ -290,15 +300,58 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     await note(6, 1)
     await until(() => expect([reader.values.at(-1), reader.notices.at(-1), owner.notices.at(-1)]).toEqual(['note 6', '6', '6']))
 
+    const held = await app.request(`${origin}/api/relay/ticket`, { method: 'POST', headers: { ...reader.headers, 'content-type': 'application/json' }, body: '{}' })
+    const before = await app.request(`${origin}/api/v1/notes?estimate=false`, { headers: { ...reader.headers, prefer: 'live' } })
+    const live = before.headers.get('protobase-live')
+    expect(live).toBeTruthy()
     await sql`delete from member where user_id = ${ben} and organization_id = 'shop'`.execute(pg.db)
     await note(7, 1)
     await until(() => expect(reader.ends).toEqual(['revoked', 'revoked', 'revoked']))
+    await until(() => expect(reader.relay.joined('rooms/2')).toBe(false))
+    await until(() => expect(owner.notices.at(-1)).toBe('7'))
+    // First use of a ticket from before the withdrawal. A channel can join until the recheck runs,
+    // but even on that socket the old live token cannot follow row values.
+    const delayed = createClient({ baseUrl: `${appUrl}/api/v1`, fetch: async () => held.clone() }).relay
+    const frames: unknown[] = []
+    const notices: unknown[] = []
+    onTestFinished(delayed.follow({
+      onLive: ({ event, payload }) => frames.push(event === 'phx_close' ? payload.reason : payload),
+      onNotice: (notice) => notices.push(notice),
+    }))
+    await until(() => expect(delayed.joined('rooms/2')).toBe(true))
+    await delayed.joinLive('live:notes', { live: live! })
+    await until(() => expect(frames).toEqual(['revoked']))
     await note(8, 2)
     await until(() => expect(owner.notices).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']))
     await until(() => expect(owner.values).toEqual(['note 1', 'note 2', 'note 3', 'note 4', 'note 5', 'note 6', 'note 7', 'note 8']))
+    await until(() => expect(notices).toEqual([{ kind: 'create', channel: 'rooms/2', resource: 'notes', key: '8' }]))
+    const due = await advanceRechecks()
+    expect(due).toContainEqual({ removals: expect.arrayContaining([
+      { kind: 'remove', channel: 'rooms/1', users: [ben] }, { kind: 'remove', channel: 'rooms/2', users: [ben] },
+    ]) })
+    await until(() => expect(['rooms/1', 'rooms/2', 'teams/1'].map(delayed.joined)).toEqual([false, false, false]))
+    await note(9, 2)
+    await until(() => expect([owner.notices.at(-1), owner.values.at(-1)]).toEqual(['9', 'note 9']))
+    expect(frames).toEqual(['revoked'])
+    expect(notices).toHaveLength(1)
     expect(owner.ends).toEqual([])
     expect(reader.values).toEqual(['note 1', 'note 4', 'note 5', 'note 6'])
     expect(reader.notices).toEqual(['1', '4', '5', '6'])
+  })
+
+  it('allows the same live read as an ordinary read for a global administrator outside the organization', async () => {
+    const signedIn = await post('/api/auth/sign-in/email', '', { email: 'pat@example.com', password })
+    const cookie = signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
+    expect((await post('/api/auth/organization/switch', cookie, { organizationId: 'shop' })).status).toBe(200)
+    const { token } = (await (await app.request(`${origin}/api/auth/token`, { headers: { cookie, origin } })).json()) as { token: string }
+    const headers = { authorization: `Bearer ${token}`, origin }
+    const url = `${origin}/api/v1/customers?estimate=false`
+    const ordinary = await app.request(url, { headers })
+    expect(ordinary.status).toBe(200)
+    const live = await app.request(url, { headers: { ...headers, prefer: 'live' } })
+    expect(live.status).toBe(200)
+    expect(live.headers.get('protobase-live')).toBeTruthy()
+    expect(await live.json()).toEqual(await ordinary.json())
   })
 
   it('revokes thousands of readers in one insert per removal statement and rolls back both writes with it', async () => {
@@ -312,6 +365,11 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
       const count = async () => (await sql`select count(*)::int as rows, count(distinct cmin::text)::int as commands
         from changes.revocations where sid like 'access:a1:%:bulk-%'`.execute(trx)).rows
       await sql`insert into rooms values (3, 'shop', null)`.execute(trx)
+      // A topic edit must do no work on the member table, even on a shared room.
+      const scans = async () => (await sql`select seq_scan, idx_scan from pg_stat_xact_user_tables where relid = 'member'::regclass`.execute(trx)).rows
+      const before = await scans()
+      await sql`update rooms set topic = 'Edited' where id = 3`.execute(trx)
+      expect(await scans()).toEqual(before)
       await sql`update rooms set readers = jsonb_build_array(${ana}::text) where id = 3`.execute(trx)
       expect(await count()).toEqual([{ rows: 2000, commands: 1 }])
       // The auth trigger raises rev once for the organization join, once for the departure.

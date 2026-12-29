@@ -45,6 +45,7 @@ describe('changeCommands of a channel whose record reaches its organization when
 
   it('adds nobody to the people channel again for a change of a record that reached the organization already', () => {
     const renamed = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null, name: 'a' }, after: { id: 1, organization_id: 'o1', member_ids: null, name: 'b' } })
+    expect(organizationsNoticed(models, [renamed])).toEqual([])
     expect(shape(changeCommands(models, [renamed], none, organizations))).toEqual(['change'])
   })
 

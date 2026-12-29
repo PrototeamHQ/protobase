@@ -103,8 +103,8 @@ export const ticketRoutes = ({ deps, options, models, organizations, audience, j
     const open: string[] = []
     for (const name of asked) open.push(await openChannel(name))
     const subject = await subjectOf(session)
-    // A ticket issued using pre-change memberships must expire before the ordered people recheck runs.
-    const readingAt = audience ? new Date() : undefined
+    // A ticket issued using pre-change memberships must expire before the ordered recheck runs.
+    const readingAt = new Date()
     const people = audience && await audience.available() ? audience : undefined
     const member = []
     if ('user' in subject && !subject.liveOnly) {

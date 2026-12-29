@@ -140,6 +140,12 @@ In an app with API keys and `supabaseApi` on, a page that connected to the relay
 
 The answer is `{ broadcast: { channel, read, write }, presence: { channel, read, write } }`: each part's channel, `null` when it was not joined, and what the caller may do there. The app adds the caller's sign-in session to the channels with the relay's `channels/add` before it answers, so the page joins them at once. The secret key, which is no one's, is refused with `403`.
 
+## Tickets issued before a removal
+
+Removing someone from a channel or organization takes the channel off their open sockets. <gap>An unused ticket issued before removal can still open a socket that receives channel notices for about a minute because the relay does not recheck its channel list at connection time.</gap> This does not restore access to row values through a revoked [live token](/reference/live/#live-tokens).
+
+After the old tickets expire, one `relay.people-recheck` job per removal batch queues a second check in the same order as channel changes. It removes anyone who still lacks access and leaves anyone added back in the meantime. The check runs after 61 seconds, plus any delay in the queue or in reaching the relay.
+
 ## Notices
 
 The [dispatch](/reference/events/) that turns each transaction's changes into events also hands them to the relay. In its own transaction it queues the commands for the batch as jobs of at most 512 KB each, on `relay.people-send` for apps configured with the app audience and on `relay.send` for other apps. A record of a channel resource is noticed on its own channel, and a record of a resource with a relation to one on the channel it points at, both where it was and where it moved. Each notice is one `change` event to the channel, the same bytes to every socket it reaches:

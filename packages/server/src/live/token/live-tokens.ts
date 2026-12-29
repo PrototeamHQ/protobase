@@ -90,7 +90,8 @@ export const liveTokens = (options: { app: string; ticketKey: string; access: st
   return {
     subject: async (session) => {
       const subject = await liveSubject(session, options.sessionEnd)
-      if (subject && 'user' in subject && session.organization) subject.organization = String(session.organization.id)
+      // Only a member's session carries an organization role. A global role can enter without membership.
+      if (subject && 'user' in subject && session.organization?.role) subject.organization = String(session.organization.id)
       return subject
     },
     sessionSubject: (user, session) => sessionSubject(user, session, options.sessionEnd),

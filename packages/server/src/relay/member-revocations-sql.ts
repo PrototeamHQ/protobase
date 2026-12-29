@@ -9,8 +9,8 @@ import type { ModuleInput, ResourceReplaceable } from '../schema-modules/schema-
 import type { RelayModels } from './relay-models'
 import { revocationsTableExists } from './session-revocations-sql'
 
-type Watch = { table: string; pairs: (from: string) => string }
-type Input = { watches: { table: string; before: string; after: string; all: string }[]; holders: string }
+type Watch = { table: string; pairs: (from: string, except?: string) => string }
+type Input = { watches: { table: string; update: string; before: string; all: string }[]; holders: string }
 const column = (model: ResourceModel, name: string) => quoteIdent(model.fields[name]!.column)
 const active = (model: ResourceModel) => model.softDelete ? `t.${column(model, model.softDelete)} is null` : 'true'
 
@@ -25,12 +25,15 @@ export const memberRevocationsInput = (models: RelayModels, store: StoreNames) =
       const key = column(model, model.primaryKey[0]!)
       const group = model.tenant ? `t.${column(model, model.tenant)}::text` : 'null::text'
       const list = column(model, field)
+      // Compare just the active channel, tenant and list before expanding either side. An unrelated
+      // update on an organization-wide channel must never read that organization's members.
+      const records = (from: string) => `select t.${key}::text as channel, ${group} as tenant, t.${list}::jsonb as ids from ${from} t where ${active(model)}`
       const shared = tenant && member ? `union all select m.${member.columns.user_id}::text from ${member} m
-        where t.${list} is null and m.${member.columns.organization_id}::text = ${group}` : ''
-      watches.push({ table: tableSql(model), pairs: (from) =>
-        `select t.${key}::text, ${group}, u.person from ${from} t cross join lateral (
-          select jsonb_array_elements_text(case when jsonb_typeof(t.${list}::jsonb) = 'array' then t.${list}::jsonb else '[]'::jsonb end) ${shared}
-        ) u(person) where ${active(model)}` })
+          where c.ids is null and m.${member.columns.organization_id}::text = c.tenant` : ''
+      watches.push({ table: tableSql(model), pairs: (from, except) =>
+        `select c.channel, c.tenant, u.person from (${records(from)}${except ? ' except ' + records(except) : ''}) c cross join lateral (
+          select jsonb_array_elements_text(case when jsonb_typeof(c.ids) = 'array' then c.ids else '[]'::jsonb end) ${shared}
+        ) u(person)` })
     }
     if (members) {
       const { model, field, user } = members
@@ -46,7 +49,9 @@ export const memberRevocationsInput = (models: RelayModels, store: StoreNames) =
   const tokens = store.names.tables.personal_access_token
   const holders = [sessions, ...(tokens ? [tokens] : [])].map((table) =>
     `select ${table.columns.user_id}::text as person from ${table} where ${table.columns.expires_at} is null or ${table.columns.expires_at} > now()`).join(' union ')
-  const input: Input = { holders, watches: watches.map(({ table, pairs }) => ({ table, before: pairs('removed'), after: pairs('added'), all: pairs(table) })) }
+  const input: Input = { holders, watches: watches.map(({ table, pairs }) => ({
+    table, update: `${pairs('removed', 'added')} except ${pairs('added', 'removed')}`, before: pairs('removed'), all: pairs(table),
+  })) }
   return { live_members: { sessions: { table: { ...(sessions.schema && { schema: sessions.schema }), name: sessions.name }, input } } }
 }
 
@@ -63,10 +68,10 @@ const events = {
 const triggers = ({ watches }: Input) => watches.flatMap(({ table }, index) => Object.entries(events).map(([event, clause]) =>
   `create trigger relay_live_${index}_${event} ${clause.replace('%s', () => table)} for each statement execute function relay.live_members_changed('${index}')`))
 
-const removed = ({ watches }: Input) => watches.map(({ before, after, all }, index) =>
+const removed = ({ watches }: Input) => watches.map(({ update, before, all }, index) =>
   `when '${index}' then
       if tg_op = 'UPDATE' then
-        ids := array(select person from (${before} except ${after}) gone(channel, tenant, person));
+        ids := array(select person from (${update}) gone(channel, tenant, person));
       elsif tg_op = 'DELETE' then
         ids := array(select person from (${before}) gone(channel, tenant, person));
       else
