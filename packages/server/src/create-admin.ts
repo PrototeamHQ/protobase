@@ -219,7 +219,7 @@ import { withPluginReaders } from './plugins/server/plugin-readers'
 import type { EnabledServerPlugin } from './plugins/server/server-plugin'
 import { checkSourceNames, sourceOptions } from './sources/source-settings'
 import { createScanGuard } from './scan-guard'
-import type { AdminOptions } from './admin-options'
+import { defaultApiPath, type AdminOptions } from './admin-options'
 import type { Deps } from './deps'
 import type { ReplicaWatch } from './replica/watch-replica'
 import type { Admin, AdminEnv, Authenticator, DialogSource, PageSource, Session, ViewSource } from './types'
@@ -368,7 +368,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
 export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
-  const basePath = options.basePath ?? '/api/v1'
+  const basePath = options.basePath ?? defaultApiPath
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
   const appModels = appResources.map((resource) => resource.toModel())

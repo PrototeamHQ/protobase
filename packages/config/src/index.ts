@@ -8,7 +8,7 @@ export type { ModuleOptionIssue } from './module-options'
 export { checkModuleSettings } from './module-settings'
 export type { ModuleSettingValue, ModuleSettings } from './module-settings'
 export { defineModule } from './modules'
-export type { AppModule, ModuleManifest, ModuleRequirement, ModuleSelection, ModuleSetup } from './modules'
+export type { AppModule, AppSettingRequirement, ModuleManifest, ModuleRequirement, ModuleSelection, ModuleSetup } from './modules'
 
 export type { AuthConfig, ConfigCommand, ConfigEnv, FilesConfig } from './config'
 

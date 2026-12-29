@@ -83,7 +83,7 @@ export const bundledConfig = async (bundle: BundleModule, command: ConfigCommand
   requireRecordedSettings(selections)
   for (const module of selected) checkBundledModuleSql(module, appModules[moduleKey(module.manifest)]!.sql)
   const merged = await composeModules(sources, (module) => projectFiles(appModules[moduleKey(module.manifest)]!.files, bundle.packages), protobaseVersion,
-    release, { selections })
+    release, { command, selections })
   const config = checkUserTables(withDefaults(merged, command, process.env))
   const basePath = config.apiPath
   if (basePath !== undefined && basePath !== bundleBasePath) {

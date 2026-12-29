@@ -3,6 +3,7 @@
 // extensions' parts.
 export { appPool, longQueryPool } from './app-pool'
 export { appDialect } from './app-dialect'
+export { defaultApiPath } from './admin-options'
 export { buildAuth, createAuth, loadAuthPlugins, type AuthPlugins } from './better-auth/create-auth'
 export { appAuthOptions, buildAppAuth, type AppAuthInput } from './better-auth/auth-settings'
 export { betterAuthAuthenticator } from './better-auth/authenticator'

@@ -1,6 +1,8 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { defineModule, type ConfigEnv } from '@protobase/config'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { projectResources } from '../config/project-parts'
 import { bundledConfig, bundleModule } from './load-bundle'
 
@@ -54,6 +56,35 @@ describe('bundledConfig', () => {
       const config = await bundledConfig(bundle, 'serve', '/srv/app')
       expect(config.jobs.nightly?.declaration.schedule).toBe('0 3 * * *')
       expect(scheduled.config.jobs.nightly.schedule).toBe(schedule)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('checks requirements from parsed options against environment values and defaults at serve time', async () => {
+    const notices = defineModule(import.meta.url,
+      { package: 'fixtures', id: 'notices', export: 'notices', version: '1.0.0', protobase: '*' },
+      z.object({ enabled: z.boolean().default(true) }),
+      ({ enabled }) => ({ appSettings: enabled ? [
+        { path: 'auth', reason: 'Notices go to signed-in users' },
+        { path: 'locale', value: 'en', reason: 'Notice templates are in English', option: 'enabled' },
+      ] : [] }),
+    )
+    const bundle = bundleModule({
+      ...module(({ env }: ConfigEnv) => ({
+        modules: [notices({ enabled: env.NOTICES_TEST_LOCALE !== 'disabled' })],
+        locale: { $env: 'NOTICES_TEST_LOCALE', default: 'en' },
+        ...(env.NOTICES_TEST_LOCALE === 'disabled' && { auth: false, locale: 'nl' }),
+      })),
+      appModules: { 'fixtures/notices': { files: files(), sql: [], settings: {} } },
+    }, 'bundle.js')
+    try {
+      vi.stubEnv('NOTICES_TEST_LOCALE', undefined)
+      await expect(bundledConfig(bundle, 'serve', '/srv/app')).resolves.toMatchObject({ auth: {}, locale: 'en' })
+      vi.stubEnv('NOTICES_TEST_LOCALE', 'nl')
+      await expect(bundledConfig(bundle, 'serve', '/srv/app')).rejects.toThrow('fixtures/notices needs locale to contain "en"')
+      vi.stubEnv('NOTICES_TEST_LOCALE', 'disabled')
+      await expect(bundledConfig(bundle, 'serve', '/srv/app')).resolves.toMatchObject({ locale: 'nl' })
     } finally {
       vi.unstubAllEnvs()
     }

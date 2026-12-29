@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { writePackage } from '../../tests/support/packages'
+import { projectPackages } from './project-packages'
 import { bundleProtobaseVersion, checkProjectVersion, projectProtobaseVersion } from './project-version'
 
 describe('project versions', () => {
@@ -51,6 +52,18 @@ describe('project versions', () => {
     }
   })
 
+  it('lets an app pin the separately released modules package alongside framework ranges', async () => {
+    const dependencies = { '@protobase/modules': '1.2.3' }
+    const devDependencies = { '@protobase/cli': '^0.14.0', '@protobase/config': '^0.14.0' }
+    await manifest({ dependencies, devDependencies })
+    expect(projectPackages(dir)).toEqual({ mode: 'bundled', specifier: '^0.14.0' })
+    expect(() => checkProjectVersion(dir, '0.14.2')).not.toThrow()
+
+    await manifest({ dependencies, devDependencies: { ...devDependencies, '@protobase/config': '^0.14.1' } })
+    expect(() => checkProjectVersion(dir, '0.14.2'))
+      .toThrow('lists @protobase/cli at ^0.14.0 and @protobase/config at ^0.14.1')
+  })
+
   it('runs a prerelease CLI, such as a build from main, as just before its own release', async () => {
     await manifest({ dependencies: { '@protobase/server': '^0.94.0' } })
     await writePackage(dir, { name: '@protobase/server', version: '0.94.3' })
@@ -68,7 +81,7 @@ describe('project versions', () => {
 
   it('refuses @protobase packages listed at different specifiers, naming them', async () => {
     await manifest({ dependencies: { '@protobase/server': '^0.14.0' }, devDependencies: { '@protobase/cli': '^0.14.1' } })
-    expect(() => checkProjectVersion(dir, '0.14.2')).toThrow('lists @protobase/server at ^0.14.0 and @protobase/cli at ^0.14.1; list every @protobase package at the same version')
+    expect(() => checkProjectVersion(dir, '0.14.2')).toThrow('lists @protobase/server at ^0.14.0 and @protobase/cli at ^0.14.1; list every Protobase framework package at the same version')
   })
 
   it("refuses a locked project's installed copies outside the caret range of the CLI, below 1.0 another minor", async () => {

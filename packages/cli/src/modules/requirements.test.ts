@@ -15,7 +15,7 @@ it('reports all missing and incompatible requirements and their remedies', () =>
     throw new Error('Expected requirements to fail')
   } catch (error) {
     expect(error).toBeInstanceOf(ModuleRequirementsError)
-    expect((error as ModuleRequirementsError).issues.map(({ dependency, found }) => [dependency, found])).toEqual([
+    expect((error as ModuleRequirementsError).issues.map(({ path, found }) => [path, found])).toEqual([
       ['fixtures/missing', undefined], ['fixtures/old', '1.0.0 (local copy)'], ['other/external', '1.0.0 (local copy)'],
     ])
     expect((error as Error).message).toContain('Edit the requirement and the source that uses it in the local copy of fixtures/linked.')
@@ -25,10 +25,33 @@ it('reports all missing and incompatible requirements and their remedies', () =>
 })
 
 it('allows unmet module dependencies for ejection while keeping the Protobase version check', () => {
-  const module = make('linked', '1.0.0', [needs('missing')])
+  const module: AppModule = {
+    ...make('linked', '1.0.0', [needs('missing')]),
+    appSettings: [{ path: 'notifications', reason: 'Deliver notices' }],
+  }
   const options = { allowUnmetDependencies: true }
   expect(orderModules([module], '1.0.0', new Map(), () => undefined, options)).toEqual([module])
   expect(() => orderModules([module], '2.0.0', new Map(), () => undefined, options)).toThrow('needs Protobase ^1 (found 2.0.0)')
+})
+
+it('reports missing dependencies and app settings in one error', () => {
+  const module: AppModule = {
+    ...make('linked', '1.0.0', [needs('missing')]),
+    appSettings: [{ path: 'notifications', reason: 'Deliver notices', example: {}, option: 'notices' }],
+  }
+  expect(() => orderModules([module], '1.0.0', new Map(), () => 'installed')).toThrow(
+    expect.objectContaining({ issues: [
+      expect.objectContaining({ kind: 'module', module: 'fixtures/linked', path: 'fixtures/missing', needed: '^2' }),
+      {
+        kind: 'app_setting', module: 'fixtures/linked', path: 'notifications', needed: { enabled: true },
+        found: 'missing', reason: 'Deliver notices', steps: [
+          'Add or update notifications in protobase.config.ts with {"notifications":{}}. Keep the other settings.',
+          'Set notices to false in the fixtures/linked constructor in protobase.config.ts.',
+          'Run protobase module eject fixtures/linked, then edit its requirement and the source that uses it.',
+        ],
+      },
+    ] }),
+  )
 })
 
 it('allows mutual requirements from one installed release but checks a local copy', () => {

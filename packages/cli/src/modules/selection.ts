@@ -41,7 +41,7 @@ export const selectModules = (
   }) ?? [])
   const checked = entries.map(({ module, place }) => {
     const key = moduleKey(readManifest(module?.manifest, place))
-    const { settingIssues, ...resolved } = resolveModuleSettings(module, installed[key], { checkOptions })
+    const { settingIssues, ...resolved } = resolveModuleSettings(module, installed[key])
     const value = resolved.module
     return { key, place, resolved, issues: [
       ...(settingIssues ?? []),

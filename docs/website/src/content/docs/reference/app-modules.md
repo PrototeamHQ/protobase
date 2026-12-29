@@ -129,7 +129,7 @@ Put the constructor in `module.ts` at the package root or at `modules/<id>/modul
 
 Declare options in an object or a union of objects. <gap>Module option schemas cannot use intersections because validation checks each option against one declared shape.</gap>
 
-A module can declare named jobs, write hooks and media types in its config. It can contribute resources, views, roles, functions, job implementations, derived values, named write hooks, workflow plugins, assistant tools, MCP tools, translations, frames and migrations. Put app-wide settings and their convention files in the app, including sign-in, storage providers, audit delivery, the error hook, webhook owner roles, workflow saver roles and notification stores and senders. Document any app settings the module needs.
+A module can declare named jobs, write hooks and media types in its config. It can contribute resources, views, roles, functions, job implementations, derived values, named write hooks, workflow plugins, assistant tools, MCP tools, translations, frames and migrations. Put app-wide settings and their convention files in the app, including sign-in, storage providers, audit delivery, the error hook, webhook owner roles, workflow saver roles and notification stores and senders. Declare [required app settings](#require-app-wide-settings) in the module's setup.
 
 ```ts
 // modules/bookmarks/module.ts
@@ -173,3 +173,27 @@ Export the constructor from the package's main entry. Keep each module's folder 
 To make the module discoverable by the CLI, put `bookmarks.manifest` in the `protobaseModule` array of `package.json` before publishing. `protobase module manifest ./modules/bookmarks` prints the entry.
 
 `protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions and kept settings in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. Kept options are for appearance and behavior. Give every installation the same schema steps. A module can render a step with its configured options, for example to bind it to a table the app declares. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.
+
+### Require app-wide settings
+
+Return `appSettings` from the module's setup. Give each requirement a dot-separated config `path` and a `reason`. With a `value`, each named object key must match recursively and scalar and array values must match exactly. Without a `value`, the setting must be enabled. An `example` shows one way to enable it. Use public values and examples because they appear in the error.
+
+```ts
+export const reminders = defineModule(
+  import.meta.url,
+  { id: 'reminders', package: '@example/tools', export: 'reminders', version: '1.0.0', protobase: '*' },
+  z.strictObject({ inbox: z.boolean().default(true) }),
+  ({ inbox }) => ({
+    appSettings: inbox ? [{
+      path: 'notifications',
+      reason: 'Reminders appear in the inbox.',
+      example: {},
+      option: 'inbox',
+    }] : [],
+  }),
+)
+```
+
+Doctor reports `@example/tools/reminders needs notifications to be enabled (found missing). Reminders appear in the inbox.` It shows how to add `{ notifications: {} }` to `protobase.config.ts`, set `inbox: false`, or edit the requirement in an ejected copy.
+
+Commands and bundle startup check the resolved app config, including environment values and config defaults. Doctor lists unmet module and app setting requirements together and names the modules whose requirements conflict. With `--json`, app setting issues have the kind `app_setting` and include the module, path, reason, needed value and steps. The report describes the status of the app's setting without printing its value.

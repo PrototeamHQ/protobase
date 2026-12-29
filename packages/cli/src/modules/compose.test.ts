@@ -70,6 +70,42 @@ it('combines named settings from modules with the app settings', async () => {
   expect(composed.files).toEqual({ types: { 'application/vnd.example.note+json': ['note.json'] }, trustedHosts: ['images.example.com'] })
 })
 
+it('matches a requirement for an explicitly disabled setting', async () => {
+  const first: AppModule = {
+    ...module('first'),
+    appSettings: [{ path: 'auth', value: false, reason: 'Requires the app to turn off built-in sign-in' }],
+  }
+  const config = { modules: [first], auth: false as const }
+  await expect(composeModules([{ config, files: files(), label: 'app' }], () => files(), '1.0.0', () => undefined))
+    .resolves.toHaveProperty('appModules', [first])
+})
+
+it('matches job declarations and checks write-hook names in app merge order', async () => {
+  const first: AppModule = {
+    ...module('first'),
+    appSettings: [
+      { path: 'jobs.cleanup.schedule', value: '0 3 * * *', reason: 'Clean up expired data each night' },
+      { path: 'writeHooks', value: ['prepare', 'validate'], reason: 'Prepare records before validation' },
+    ],
+  }
+  const selection = [
+    { config: { writeHooks: ['prepare'] }, files: files(), label: 'extension' },
+    { config: { modules: [first], jobs: { cleanup: { schedule: '0 3 * * *' } }, writeHooks: ['validate'] }, files: files(), label: 'app' },
+  ]
+  await expect(composeModules(selection, () => files(), '1.0.0', () => undefined)).resolves.toHaveProperty('appModules', [first])
+})
+
+it('checks the default API path unless the app sets its own', async () => {
+  const first: AppModule = {
+    ...module('first'),
+    appSettings: [{ path: 'apiPath', value: '/api/v1', reason: 'Uses the default path for records' }],
+  }
+  const source = { config: { modules: [first] }, files: files(), label: 'app' }
+  await expect(composeModules([source], () => files(), '1.0.0', () => undefined)).resolves.toHaveProperty('appModules', [first])
+  await expect(composeModules([{ ...source, config: { ...source.config, apiPath: '/custom/v1' } }], () => files(), '1.0.0', () => undefined))
+    .rejects.toThrow('fixtures/first needs apiPath to contain "/api/v1" (found set to a different value)')
+})
+
 it('rejects a module auth folder before loading its files', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-module-auth-'))
   try {

@@ -1,4 +1,5 @@
 import type { ConfigCommand } from '@protobase/config'
+import { defaultApiPath } from '@protobase/server/internal'
 import type { MergedConfig } from './merge-config'
 
 const listOf = (text: string | undefined) => text?.split(',').map((part) => part.trim()).filter(Boolean)
@@ -21,8 +22,9 @@ const authOf = (auth: MergedConfig['auth'], command: ConfigCommand) => {
  * - `previousSecrets`: `PROTOBASE_PREVIOUS_SECRETS`, comma separated;
  * - `auth`: on, with its own defaults, unless it is `false` or `authenticate.jwksUrl` trusts an auth server elsewhere;
  * - `auth.trustedOrigins`: `PROTOBASE_TRUSTED_ORIGINS`, comma separated;
+ * - `apiPath`: the resources API's default path.
  *
- * The other keys' defaults are the API's own, applied where they are used (`apiPath` `/api/v1`, `timezone` UTC, ...).
+ * The other keys' defaults are the API's own, applied where they are used.
  */
 export const withDefaults = (config: MergedConfig, command: ConfigCommand, env: Record<string, string | undefined>): MergedConfig => {
   const url = config.url ?? (env.PROTOBASE_URL?.trim() || undefined) ?? (command === 'dev' ? env.PROTOBASE_DEV_URL : undefined)
@@ -33,6 +35,7 @@ export const withDefaults = (config: MergedConfig, command: ConfigCommand, env: 
   const { auth: _, ...rest } = config
   return {
     ...rest,
+    apiPath: config.apiPath ?? defaultApiPath,
     ...(url && { url }),
     ...(secret && { secret }),
     ...(previousSecrets?.length && { previousSecrets }),
