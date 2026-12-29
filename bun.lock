@@ -172,10 +172,11 @@
         "create-protobase": "./bin/create-protobase.mjs",
       },
       "dependencies": {
+        "@protobase/cli": "workspace:*",
+        "jsonc-parser": "^3.3.1",
         "postgres": "^3.4.9",
       },
       "devDependencies": {
-        "@protobase/cli": "workspace:*",
         "tsdown": "^0.23.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },

@@ -47,9 +47,9 @@ export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => 
   }
 }
 
-const resolvedAppSettings = (sources: ConfigSource[], command: ConfigCommand): ProtobaseConfig => {
+const resolvedAppSettings = (sources: ConfigSource[], command: ConfigCommand, env: Record<string, string | undefined>): ProtobaseConfig => {
   const app = mergeConfig(...sources)
-  const { jobs, writeHooks, auth, ...settings } = withDefaults(app, command, process.env)
+  const { jobs, writeHooks, auth, ...settings } = withDefaults(app, command, env)
   return {
     ...settings,
     auth: auth ?? app.auth,
@@ -61,13 +61,13 @@ const resolvedAppSettings = (sources: ConfigSource[], command: ConfigCommand): P
 /** Merge modules ahead of the app, with dependency order for their contributions. */
 export const composeModules = async (
   sources: ConfigSource[], filesOf: (module: AppModule) => ConfigSource['files'], version: string, releaseOf: (module: AppModule) => string | undefined,
-  { command = 'tool', allowUnmetDependencies = false, selections = selectModules(sources) }: {
-    command?: ConfigCommand; allowUnmetDependencies?: boolean; selections?: Selection[]
+  { command = 'tool', env = process.env, allowUnmetDependencies = false, selections = selectModules(sources) }: {
+    command?: ConfigCommand; env?: Record<string, string | undefined>; allowUnmetDependencies?: boolean; selections?: Selection[]
   } = {},
 ) => {
   const modules = selections.map(({ module }) => module)
   if (modules.length === 0) return mergeConfig(...sources)
-  const configs = moduleConfigs(modules, process.env)
+  const configs = moduleConfigs(modules, env)
   const discovered = modules.map((module, index) => ({
     ...moduleContributions({ config: configs[index]!, label: moduleLabel(module), files: moduleFiles(module, filesOf(module)) }), module,
   }))
@@ -79,7 +79,7 @@ export const composeModules = async (
   }))).flat()
   const ordered = orderModules(modules, version, new Map(models.map(({ model, owner }) => [model.name, owner])), releaseOf, {
     allowUnmetDependencies,
-    appSettings: () => resolvedAppSettings(sources, command),
+    appSettings: () => resolvedAppSettings(sources, command, env),
   })
   checkUnique('The resource', models.map(({ model, label, resource }) => ({ name: model.name, value: resource, label })))
   checkUnique('The table', models.filter(({ owner }) => owner).map(({ model, label }) => ({

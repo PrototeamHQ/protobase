@@ -50,5 +50,10 @@ export const configEditor = (file: string, text: string) => {
     }
     return clean
   }
-  return { source, config: writable ? config : undefined, array: writable ? array : undefined, freshAlias, insertImport, forgetImport, textImport }
+  const declareResources = () => {
+    const property = config?.getProperty('resources')
+    if (writable && property && Node.isPropertyAssignment(property)
+      && property.getInitializerIfKind(SyntaxKind.StringLiteral)?.getLiteralValue() === 'none') property.remove()
+  }
+  return { source, declareResources, config: writable ? config : undefined, array: writable ? array : undefined, freshAlias, insertImport, forgetImport, textImport }
 }

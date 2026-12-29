@@ -5,7 +5,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { Node, SyntaxKind } from 'ts-morph'
 import type { AppModule, ModuleManifest } from '@protobase/config'
 import { configFileOf } from '../config/read-config'
-import { errorMessage } from '../error-message'
+import { configExports } from '@protobase/server/config-exports'
+import { projectResources } from '../config/project-parts'
+import { additionError } from './add-errors'
 import { importProjectFiles } from '../project/import-project-file'
 import { catalog, localManifest, selectModule } from './catalog'
 import { configName, importPath, initialConfig, readSelection, replaceConfig, validateConfig, withConfigEdit } from './command-config'
@@ -35,12 +37,12 @@ const openEditor = async (dir: string) => {
   return { file, before, editor, selected, safe }
 }
 
-const addTarget = async (dir: string, target: string) => {
-  if (isLocalTarget(target)) {
+const addTarget = async (dir: string, target: string, packages?: ReadonlySet<string>) => {
+  if (!packages && isLocalTarget(target)) {
     const folder = path.resolve(dir, target)
     return { manifest: await localManifest(dir, target), specifier: importPath(dir, path.join(folder, 'module')) }
   }
-  const { entries, specifier } = await catalog(dir, target)
+  const { entries, specifier } = await catalog(dir, target, false, packages)
   return { manifest: entries.length === 1 ? entries[0]! : selectModule(entries, target, moduleKey), specifier }
 }
 
@@ -68,15 +70,20 @@ const sameModule = (old: AppModule, candidate: AppModule) =>
   old.entry === candidate.entry && old.manifest.version === candidate.manifest.version && isDeepStrictEqual(configuredOptions(old), configuredOptions(candidate))
     && isDeepStrictEqual(old.invalidOptions, candidate.invalidOptions)
 
-export const addModules = async (dir: string, targets: string[], input?: string) => {
-  const options = parseOptions(input)
-  if (options && targets.length !== 1) throw new Error('Use --options with one module at a time, or set each module’s options in protobase.config.ts')
-  const { file, before, editor, selected, safe } = await openEditor(dir)
-  const resolved = await Promise.allSettled(targets.map((target) => addTarget(dir, target)))
+export type ModuleRequest = { target: string; options?: Record<string, unknown> }
+
+/** Plan and check the same edit for a new app and for module add, without replacing the file. */
+export const planAddition = async (
+  dir: string, requests: readonly ModuleRequest[], { editor, selected, safe }: Pick<Awaited<ReturnType<typeof openEditor>>, 'editor' | 'selected' | 'safe'>,
+  packages?: ReadonlySet<string>,
+) => {
+  const resolved = await Promise.allSettled(requests.map(async ({ target, options }) => {
+    if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options))) throw new Error('--options must be a JSON object')
+    return { ...await addTarget(dir, target, packages), options }
+  }))
   const errors = resolved.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
-  if (errors.length === 1) throw errors[0]
-  if (errors.length > 1) throw new Error(`Cannot add modules:\n${errors.map((error) => `  ${errorMessage(error)}`).join('\n')}`)
   const additions = resolved.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+  if (errors.length && !additions.length) throw additionError(errors)
   const keys = additions.map(({ manifest }) => moduleKey(manifest))
   if (new Set(keys).size !== keys.length) throw new Error('Each module to add must appear once')
   const active = new Set(selected.map(selectionKey))
@@ -85,19 +92,39 @@ export const addModules = async (dir: string, targets: string[], input?: string)
   const imports = additions.map(({ manifest, specifier }) => ({
     alias: editor.freshAlias(manifest.id), exported: manifest.export, specifier,
   }))
-  const calls = imports.map(({ alias }) => `${alias}(${options === undefined ? '' : JSON.stringify(options)})`)
+  const calls = imports.map(({ alias }, index) => {
+    const { options } = additions[index]!
+    return `${alias}(${options === undefined ? '' : JSON.stringify(options)})`
+  })
   const manual = () => manualEdit('add', keys.join(', '), `${imports.map(editor.textImport).join('\n')}\nAdd ${calls.join(', ')} to the modules array.`)
   if (!safe || !editor.config) throw manual()
-  if (editor.array) editor.array.addElements(calls)
-  else editor.config.addPropertyAssignment({ name: 'modules', initializer: `[${calls.join(', ')}]` })
+  if (editor.array && calls.length) editor.array.addElements(calls)
+  else if (calls.length) editor.config.addPropertyAssignment({ name: 'modules', initializer: `[${calls.join(', ')}]` })
   for (const entry of imports) editor.insertImport(entry)
-  const text = editor.source.getFullText()
-  await withConfigEdit(dir, file, before, async () => {
-    const config = await validateConfig(dir, text)
+  const validate = async (env: Record<string, string | undefined> = process.env) => {
+    const config = await validateConfig(dir, editor.source.getFullText(), false, { adding: true, env }).catch((error) => { throw additionError([...errors, error]) })
+    if (errors.length) throw additionError(errors)
     const updated = new Map((config.appModules ?? []).map((module) => [moduleKey(module.manifest), module]))
     if (updated.size !== active.size + keys.length || keys.some((key) => !updated.has(key))
       || selected.some(({ module }) => !updated.has(moduleKey(module.manifest)) || !sameModule(module, updated.get(moduleKey(module.manifest))!))) throw manual()
+    if (config.resources === 'none' && configExports(await projectResources(config, { builtIn: false })).resources.length) {
+      editor.declareResources()
+    }
+    return { config, keys, text: editor.source.getFullText() }
+  }
+  return validate
+}
+
+export const addModules = async (dir: string, targets: string[], input?: string) => {
+  const options = parseOptions(input)
+  if (options && targets.length !== 1) throw new Error('Use --options with one module at a time, or set each module’s options in protobase.config.ts')
+  const opened = await openEditor(dir)
+  const { file, before } = opened
+  const validate = await planAddition(dir, targets.map((target) => ({ target, options })), opened)
+  const keys = await withConfigEdit(dir, file, before, async () => {
+    const { text, keys } = await validate()
     await replaceConfig(dir, file, before, text)
+    return keys
   })
   return { action: 'add' as const, modules: keys, ...(keys.length === 1 && { module: keys[0] }) }
 }

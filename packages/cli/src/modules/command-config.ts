@@ -28,8 +28,11 @@ export const readSelection = async (
 }] : [], { checkOptions: false, ...(useInstalledSettings && { installed: await readModuleSettings(dir) }) })
 
 /** Load an edited config from memory using the normal source and migration checks. */
-export const validateConfig = async (dir: string, configText: string, allowUnmetDependencies = false) => {
-  const config = await loadSourceConfig(dir, { command: 'tool', configText, readOnly: true, allowUnmetDependencies })
+export const validateConfig = async (
+  dir: string, configText: string, allowUnmetDependencies = false,
+  options: { env?: Record<string, string | undefined>; adding?: boolean } = {},
+) => {
+  const config = await loadSourceConfig(dir, { command: 'tool', configText, readOnly: true, allowUnmetDependencies, ...options })
   await pendingModuleSteps(path.join(dir, migrationsDir), config.appModules)
   return config
 }

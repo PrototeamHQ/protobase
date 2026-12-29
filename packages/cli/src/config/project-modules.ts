@@ -47,7 +47,7 @@ export const builtModules = (project: BuiltProject) =>
 export const builtRuntimeModel = (project: BuiltProject) => runtimeModel(project.auth, builtModules(project))
 
 /** The schema modules of the app `config` makes, from the config alone. */
-export const configModules = async (config: MergedConfig) => {
+export const configModules = async (config: MergedConfig, env: Record<string, string | undefined> = process.env) => {
   const [resources, webhooks, notifications, auth] = await Promise.all([projectResources(config), projectWebhooks(config), projectNotifications(config), authTarget(config)])
   return neededModules({
     ...models(resources),
@@ -65,10 +65,10 @@ export const configModules = async (config: MergedConfig) => {
     realtime: config.realtime,
     events: config.events,
     userTables: userTablesOn(config),
-    readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, process.env),
-    assistant: builtInAssistantOn(config.assistant, process.env),
+    readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, env),
+    assistant: builtInAssistantOn(config.assistant, env),
     functions: hasFunctions(config),
     supabaseApi: Boolean(config.supabaseApi),
-    consentRecords: Boolean(config.auth && consentRecordsSettings(config.auth, process.env)),
+    consentRecords: Boolean(config.auth && consentRecordsSettings(config.auth, env)),
   })
 }

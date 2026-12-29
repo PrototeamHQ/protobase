@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { configEditor } from '../modules/config-editor'
 import { keyColumns } from '../db/keys'
 import { tableKey, type DbTable } from '../db/model'
 import { camelCase } from '../infer/names'
@@ -154,6 +155,15 @@ export const planScaffold = async (input: ScaffoldInput): Promise<ScaffoldPlan> 
   const exports = [...missingIndex, ...registrations]
   if (exports.length > 0 || indexBefore === undefined) {
     changes.push(...change(indexFile, indexBefore, ensureExports(indexBefore ?? '', exports)))
+  }
+  if (exports.length && path.basename(configDir) === 'config') {
+    const file = path.join(configDir, '..', 'protobase.config.ts')
+    const before = await input.readText(file)
+    if (before) {
+      const editor = configEditor(file, before)
+      editor.declareResources()
+      changes.push(...change(file, before, editor.source.getFullText()))
+    }
   }
   return { changes, drift, warnings, skipped, live, referenced }
 }

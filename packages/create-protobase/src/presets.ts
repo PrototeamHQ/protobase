@@ -9,8 +9,8 @@ export const presetNames = (templatesDir: string) => {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort()
-  if (!names.includes(defaultPreset)) throw new Error(`no ${defaultPreset} preset in ${templatesDir}`)
-  return [defaultPreset, ...names.filter((name) => name !== defaultPreset)]
+  if (names.includes(defaultPreset)) throw new Error(`${defaultPreset} is generated and must not have a template in ${templatesDir}`)
+  return [defaultPreset, ...names]
 }
 
 /** `name` when it is one of `names`, else an error that lists them. */

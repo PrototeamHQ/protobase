@@ -103,12 +103,18 @@ const buildAndPack = async (pending) => {
   // Every package is built before any package.json is rewritten for packing, since a build resolves its dependencies'
   // sources through their workspace exports, and before any is published, so a failing build publishes nothing. A
   // package without a build script, such as @protobase/mobile, which holds no JavaScript, is packed as it is.
+  const generator = pending.find(({ name }) => name === 'create-protobase')
   await Promise.all(pending.filter(({ build }) => build).map(({ dir }) => run('bun', ['run', 'build'], dir)))
   // One pack at a time: `bun pm pack` reads every workspace's package.json to pin the workspace:* dependencies, and one
   // rewritten or restored for another pack meanwhile can be read half-written, failing the pack with `Failed to resolve
   // workspace version`.
   const packed = []
-  for (const p of pending) packed.push({ name: p.name, version: p.version, tarball: await pack(p) })
+  for (const p of pending) if (p !== generator) packed.push({ name: p.name, version: p.version, tarball: await pack(p) })
+  if (generator) {
+    const archives = Object.fromEntries(packed.map(({ name, tarball }) => [name, tarball]))
+    await run('bun', ['build-lock.mjs', JSON.stringify(archives)], generator.dir)
+    packed.push({ name: generator.name, version: generator.version, tarball: await pack(generator) })
+  }
   return packed
 }
 
@@ -153,6 +159,8 @@ if (values.from) {
   const list = packed.map(({ name, version, tarball }) => ({ name, version, tarball: path.basename(tarball) }))
   writeFileSync(path.join(outDir, 'packages.json'), `${JSON.stringify(list, null, 2)}\n`)
   for (const { tarball } of packed) console.log(`packed ${tarball}`)
+  // CI's --pack verifies the archives. --out prepares them for a separate publishing job.
+  if (!values.out) console.log(await run('bun', ['tests/create-app/packed.mjs', outDir]))
 } else {
   await publishAll(await buildAndPack(await unpublished(readPackages())))
 }

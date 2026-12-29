@@ -1,0 +1,27 @@
+{
+  "name": "fixture",
+  "type": "module",
+  "version": "1.0.0",
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "exports": "./module.ts",
+  "protobaseModule": [
+    {
+      "id": "entries",
+      "export": "entries",
+      "package": "fixture",
+      "version": "1.0.0",
+      "protobase": "*",
+      "options": {}
+    },
+    {
+      "id": "extra",
+      "export": "extra",
+      "package": "fixture",
+      "version": "1.0.0",
+      "protobase": "*",
+      "options": {}
+    }
+  ]
+}
