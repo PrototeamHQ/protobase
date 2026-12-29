@@ -1,5 +1,5 @@
 import type { ISql, ReservedSql, Sql } from 'postgres'
-import { forceSetting, recordTable } from '@protobase/server/internal'
+import { forceSetting, recordTable } from '@protobase/server/internal/migrations'
 import { adoptPublicRecord } from './adopt-public-record'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
 import { frameworkSteps, noSnapshot, refuseSnapshotBehind, type FrameworkTarget } from './framework/framework-steps'

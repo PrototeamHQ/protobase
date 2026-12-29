@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { oauthWellKnownPaths, pngIcons, type AppIcons } from '@protobase/server'
+import { oauthWellKnownPaths, pngIcons, type AppIcons } from '@protobase/server/internal/project'
 import type { BundleChanges } from '../build/bundle-changes'
 import type { relayAppPart } from '../relay/app-entry'
 

@@ -1,5 +1,5 @@
 import { expectedOption, optionType, optionValues, unknownOption } from '@protobase/config/internal'
-import { isSchedule } from '@protobase/server'
+import { isSchedule } from '@protobase/server/internal/config'
 import { z } from 'zod'
 import { envValue } from './env-values'
 import { suggestOption } from './option-suggestion'

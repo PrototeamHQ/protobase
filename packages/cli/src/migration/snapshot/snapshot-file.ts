@@ -3,7 +3,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ModuleSettings } from '@protobase/config'
 import type { DefaultOrganization } from '@protobase/server'
-import { modelHash as recordModelHash, type ArchivedModule, type KeptModule, type ModulesModel, type StoreModel } from '@protobase/server/internal'
+import { modelHash as recordModelHash, type ArchivedModule, type KeptModule, type ModulesModel, type StoreModel } from '@protobase/server/internal/migrations'
 
 // `protobase.snapshot.json`: the framework's schema the project's database is brought to, which `protobase migration`
 // compares with what the config and this version of Protobase would make and rewrites, so the change shows in review,

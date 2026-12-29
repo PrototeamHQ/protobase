@@ -1,5 +1,4 @@
-import { readDbConnections, wantsLongQueries } from '@protobase/server'
-import { appDialect, appPool, longQueryPool } from '@protobase/server/internal'
+import { appDialect, appPool, longQueryPool, readDbConnections, wantsLongQueries } from '@protobase/server/internal'
 import { Kysely } from 'kysely'
 import { gateBackgroundWork } from './background-gate'
 import { connectLong } from './long-connect'

@@ -2,8 +2,12 @@ import { Ajv, type ErrorObject } from 'ajv'
 import { dataflowDefinitionSchema, definitionSchema } from './schema'
 import { fieldPath, type Problem } from './problem'
 
-const ajv = new Ajv({ allErrors: true, discriminator: true, strict: false })
-const validators = { sequence: ajv.compile(definitionSchema), data: ajv.compile(dataflowDefinitionSchema) }
+const compileValidators = () => {
+  const ajv = new Ajv({ allErrors: true, discriminator: true, strict: false })
+  return { sequence: ajv.compile(definitionSchema), data: ajv.compile(dataflowDefinitionSchema) }
+}
+
+let validators: ReturnType<typeof compileValidators> | undefined
 
 // `/stateMachine/States/Each/ItemProcessor/States/Fetch/Retry/0` (or a Block's `Processor`) as the state `Each/Fetch` and its field `Retry[0]`;
 // `/trigger/schedule` as the field `trigger.schedule`.
@@ -49,6 +53,7 @@ const choices: Record<string, string> = { Next: 'needs either Next or End', Seco
 /** The ways a definition does not fit the schema of its order, each with the state and field it is about. */
 export const schemaProblems = (definition: unknown): Problem[] => {
   const data = typeof definition === 'object' && definition !== null && (definition as { order?: unknown }).order === 'data'
+  validators ??= compileValidators()
   const validate = data ? validators.data : validators.sequence
   if (validate(definition)) return []
   const problems: Problem[] = []

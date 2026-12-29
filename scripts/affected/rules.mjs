@@ -42,6 +42,7 @@ export const edges = [
   // The config bundle's test loads the host modules under Bun and @protobase/documents from disk.
   { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts', 'packages/cli/src/serve/host-modules.ts'] },
   // The test of when React PDF's renderer loads imports the package's entries in a Bun process of its own.
+  { from: ['packages/cli/src/modules/preflight.test.ts'], starts: ['packages/cli/src/modules/preflight.ts'] },
   { from: ['packages/documents/src/pdf/pdf-loading.test.ts'], starts: ['packages/documents/src/index.ts', 'packages/documents/src/server.ts', 'packages/documents/src/pdf.ts'] },
   // The CLI's tests start the CLI from source in the ERP, or in a project beside it.
   { from: ['packages/cli/tests/support/auth-project.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },

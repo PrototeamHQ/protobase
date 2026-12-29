@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { schemaModules, targetIds, type ModuleInput, type ModuleModel, type ModuleTargets, type OffChoice, type SchemaModuleId } from '@protobase/server/internal'
+import { schemaModules, targetIds, type ModuleInput, type ModuleModel, type ModuleTargets, type OffChoice, type SchemaModuleId } from '@protobase/server/internal/migrations'
 import { authMigrationTitle } from '../../auth/migration-file'
 import type { MigrationPart } from '../parts'
 import { moduleChanges } from './module-changes'

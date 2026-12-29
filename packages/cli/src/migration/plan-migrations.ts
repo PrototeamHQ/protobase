@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres'
-import { targetIds } from '@protobase/server/internal'
+import { targetIds } from '@protobase/server/internal/migrations'
 import { unfinishedAfter, type FrameworkRun } from './apply-migrations'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
 import { frameworkSteps, noSnapshot, refuseSnapshotBehind } from './framework/framework-steps'

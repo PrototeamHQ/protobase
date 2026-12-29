@@ -1,4 +1,4 @@
-import { storeModel } from '@protobase/server/internal'
+import { storeModel } from '@protobase/server/internal/migrations'
 import { authMigrationTitle } from '../../auth/migration-file'
 import { authRefusals, organizationRefusals, redescribed, snapshotStore, stepsAfter } from './auth-difference'
 import type { AuthTarget } from './auth-target'

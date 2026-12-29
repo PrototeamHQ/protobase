@@ -1,5 +1,5 @@
 import type { DefaultOrganization } from '@protobase/server'
-import { storeNamesList, type ModulesModel, type StoreModel } from '@protobase/server/internal'
+import { storeNamesList, type ModulesModel, type StoreModel } from '@protobase/server/internal/migrations'
 import { lastStepsOf } from './auth-difference'
 import type { Header } from './header'
 import { modelHash, snapshotFormat, type Snapshot } from './snapshot-file'

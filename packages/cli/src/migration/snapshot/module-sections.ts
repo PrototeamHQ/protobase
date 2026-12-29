@@ -1,4 +1,4 @@
-import { moduleDifference, retiredDifference, schemaModules, targetIds, type ModuleTargets, type SchemaModuleId } from '@protobase/server/internal'
+import { moduleDifference, retiredDifference, schemaModules, targetIds, type ModuleTargets, type SchemaModuleId } from '@protobase/server/internal/migrations'
 import type { Snapshot } from './snapshot-file'
 
 /**

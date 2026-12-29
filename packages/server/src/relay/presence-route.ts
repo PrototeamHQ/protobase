@@ -5,9 +5,6 @@ import { jsonBody, jsonOnly } from '../notifications/history-request'
 import { HttpProblem, unauthorized } from '../problem'
 import { presenceReport, type PresenceReport } from './presence-report'
 
-/** Where the relay posts its presence reports, under the system path. */
-export const relayPresencePath = (systemPath: string) => `${systemPath}/relay/presence`
-
 // 500 changes of user ids up to a few hundred bytes each.
 const maxBodyBytes = 256 * 1024
 

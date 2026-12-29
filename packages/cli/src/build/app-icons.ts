@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { copyFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { pngIcons, type AppIcons, type PngIcon } from '@protobase/server'
+import { pngIcons, type AppIcons, type PngIcon } from '@protobase/server/internal/project'
 import { buildFavicon, faviconFile } from './favicon'
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])

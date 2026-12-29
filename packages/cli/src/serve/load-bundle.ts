@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ConfigCommand, ConfigInput, ModuleSettings } from '@protobase/config'
-import { AppError } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
 import { bundleBasePath, bundleConfigFile } from '../bundle/manifest'
 import { withDefaults } from '../config/config-defaults'
 import { type MergedConfig } from '../config/merge-config'

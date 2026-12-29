@@ -1,4 +1,4 @@
-import { contractingRules, contractingSql, lockingRules, squawkReport } from '@protobase/server/internal'
+import { contractingRules, contractingSql, lockingRules, squawkReport } from '@protobase/server/internal/migrations'
 import { breaksOlderCodeLine } from '../snapshot/header'
 import type { MigrationFile } from '../snapshot/migration-files'
 

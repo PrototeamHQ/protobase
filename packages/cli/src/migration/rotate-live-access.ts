@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ISql } from 'postgres'
-import { accessRevocation, liveAccessTable, liveTokenSeconds, revocationsTableExists } from '@protobase/server'
+import { accessRevocation, liveAccessTable, liveTokenSeconds, revocationsTableExists } from '@protobase/server/internal/migrations'
 
 /**
  * Gives the live tokens a new access id when the config code changed, in the caller's transaction under the lock of
