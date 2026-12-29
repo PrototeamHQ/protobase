@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import postgres from 'postgres'
-import { createProject } from './create-project'
+import { createScratch } from './create-project'
 import type { DatabaseSteps, PackageManager } from './database-wizard'
 import type { DatabaseTable } from './ask-tables'
 import type { Tools } from './next-steps'
@@ -14,7 +14,7 @@ type Decide = (...args: never[]) => Promise<unknown>
 
 /**
  * What `npm create protobase <database-url>` uses of `@protobase/cli/scaffold`, the scaffold command as functions, loaded
- * from the project it writes; it is no dependency of this package, so its shape is written out here.
+ * from the project it writes; its version is the one the app installed.
  */
 export type ScaffoldModule = {
   listTables(url: string): Promise<{ tables: DatabaseTable[]; skipped: string[]; supabaseSchemas: string[] }>
@@ -51,8 +51,7 @@ const install = (dir: string, manager: PackageManager) =>
   })
 
 export type DatabaseStepsOptions = {
-  // The scratch preset's template.
-  templateDir: string
+  packagesDir?: string
   secret: string
   tools: Tools
   // The terminal the column review asks on; `closePrompt` lets go of it while the install runs.
@@ -62,10 +61,10 @@ export type DatabaseStepsOptions = {
 }
 
 /** The steps of `createFromDatabase` on this machine: its folders, its package manager and the database. */
-export const databaseSteps = ({ templateDir, secret, tools, terminal, loadScaffold = projectScaffold }: DatabaseStepsOptions): DatabaseSteps => ({
+export const databaseSteps = ({ packagesDir, secret, tools, terminal, loadScaffold = projectScaffold }: DatabaseStepsOptions): DatabaseSteps => ({
   checkConnection,
   writeProject: async (dir, url) => {
-    createProject(templateDir, path.resolve(dir), { secret, database: { url } })
+    await createScratch(path.resolve(dir), { secret, database: { url } }, packagesDir)
   },
   install: async (dir, manager) => {
     terminal.closePrompt()

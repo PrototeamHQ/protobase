@@ -60,7 +60,12 @@ export const serveOnFreePort = async (start: (port: number) => ChildProcess, tim
   for (let tries = 0; tries < 5; tries++) {
     const port = await freePort()
     const child = start(port)
-    if ((await listensOrPortTaken(child, timeout)) === 'listening') return { child, port, base: `http://localhost:${port}` }
+    try {
+      if ((await listensOrPortTaken(child, timeout)) === 'listening') return { child, port, base: `http://localhost:${port}` }
+    } catch (error) {
+      await stopProcess(child)
+      throw error
+    }
   }
   throw new Error('the server found its port taken 5 times in a row')
 }

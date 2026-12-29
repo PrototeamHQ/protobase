@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { databaseUrl, envFile, withDatabasePort, withDatabaseUrl, withoutDatabaseUrl, withoutPassword } from './env-file'
+import { generateApp } from './generate'
 import { composeFile, databaseScripts } from './local-database'
 
 /**
@@ -58,12 +59,23 @@ export const createProject = (templateDir: string, targetDir: string, { secret, 
   const gitignore = path.join(targetDir, '.gitignore')
   if (existsSync(gitignore)) writeFileSync(gitignore, withProtobaseIgnored(readFileSync(gitignore, 'utf8')))
 
+  return configureProject(targetDir, readFileSync(path.join(targetDir, '.env.example'), 'utf8'), { secret, database })
+}
+
+const configureProject = (targetDir: string, example: string, { secret, database }: ProjectSettings) => {
   const packageFile = path.join(targetDir, 'package.json')
   const source = JSON.parse(readFileSync(packageFile, 'utf8'))
   const scripts = 'port' in database ? { ...databaseScripts, ...source.scripts } : source.scripts
   const manifest = { ...source, name: path.basename(targetDir), scripts }
   writeFileSync(packageFile, `${JSON.stringify(manifest, null, 2)}\n`)
 
-  writeEnv(targetDir, readFileSync(path.join(targetDir, '.env.example'), 'utf8'), secret, database)
+  writeEnv(targetDir, example, secret, database)
   return manifest
+}
+
+/** The interactive command adds local development settings to the generated files. */
+export const createScratch = async (targetDir: string, settings: ProjectSettings, packagesDir?: string) => {
+  await generateApp({ name: path.basename(targetDir), modules: [], targetDir, packagesDir })
+  const example = 'DATABASE_URL=postgres://protobase:protobase@localhost:55432/scratch\nPROTOBASE_SECRET=change-me-generate-with-openssl-rand-base64-32\n'
+  return configureProject(targetDir, example, settings)
 }

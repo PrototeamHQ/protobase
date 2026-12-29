@@ -17,11 +17,11 @@ export const selectModule = <T>(entries: T[], target: string, key: (entry: T) =>
   return matches[0]!
 }
 
-export const catalog = async (projectDir: string, target: string, remote = false) => {
+export const catalog = async (projectDir: string, target: string, remote = false, packages?: ReadonlySet<string>) => {
   const pkg = packageName(target)
   const id = pkg && target.slice(pkg.length + 1)
   if (!pkg || !packageSpecifier.test(pkg) || (id && !moduleId.test(id)) || (target !== pkg && !id)) throw new Error(`Use a package name or package/module-id, or give a ./folder: ${target}`)
-  const dir = findPackageDirSync(pkg, projectDir)
+  const dir = !packages || packages.has(pkg) ? findPackageDirSync(pkg, projectDir) : undefined
   let data: unknown
   if (dir) data = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'))[manifestKey]
   else if (remote) {

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { askDir } from './ask-dir'
 import { askPreset } from './ask-preset'
-import { createProject } from './create-project'
+import { createProject, createScratch } from './create-project'
 import { databaseSteps } from './database-steps'
 import { createFromDatabase } from './database-wizard'
 import { freePort } from './free-port'
@@ -54,7 +54,10 @@ const fromPreset = async (positionals: string[], flag: string | undefined, docke
   const preset = await pickPreset(flag, terminal.ask)
   terminal.closePrompt()
   const database = docker ? { port: await freePort(defaultPort) } : { own: true as const }
-  const { scripts } = createProject(path.join(templatesDir, preset), path.resolve(dir), { secret: newSecret(), database })
+  const settings = { secret: newSecret(), database }
+  const { scripts } = preset === defaultPreset
+    ? await createScratch(path.resolve(dir), settings)
+    : createProject(path.join(templatesDir, preset), path.resolve(dir), settings)
   const steps = nextSteps(dir, scripts, database, findTools())
   terminal.print(`Created a Protobase project in ${dir} from the ${preset} preset. Next:\n\n${steps}`)
 }
@@ -65,7 +68,7 @@ const fromDatabase = async (url: string, positionals: string[], flag: string | u
   if (flag !== undefined && flag !== defaultPreset) throw new Error(`a project on an existing database starts from ${defaultPreset}: leave out --preset`)
   const [dir, ...extra] = positionals
   if (extra.length > 0) throw new Error(usage)
-  const steps = databaseSteps({ templateDir: path.join(templatesDir, defaultPreset), secret: newSecret(), tools: findTools(), terminal })
+  const steps = databaseSteps({ secret: newSecret(), tools: findTools(), terminal })
   await createFromDatabase(url, dir, terminal, steps)
 }
 

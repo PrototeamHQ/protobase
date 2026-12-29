@@ -19,7 +19,7 @@ It downloads `protobase-try.exe` from the latest release, about 75 MB, and Postg
 
 ## Start an app
 
-`npm create protobase my-app` asks which preset to start from, scratch (the default), automations (scratch with [workflows](/reference/workflows/) on), the ERP, the property portal or real estate, writes the project into `my-app`, with the `@protobase` packages in `devDependencies` at the caret range of the latest release, so it is [bundled](/reference/versioning/#bundled-and-locked-projects): dev, the build and its scripts run the CLI's own copies, and a newer CLI in that range updates it with no change to its files. It prints the next steps. Without a folder it asks for one too. `--preset <name>` picks the preset without asking; without a terminal it takes scratch. `--docker` runs the project's Postgres in Docker in place of its own PostgreSQL (below). `bun create protobase` and `pnpm create protobase` do the same, and take `--preset` without the `--` that npm needs. It needs Node 22.12 or later. Each preset has an `AGENTS.md` with the rules for a coding agent that changes the app, such as a new migration file for every schema change.
+`npm create protobase my-app` asks which preset to start from, scratch (the default), automations (scratch with [workflows](/reference/workflows/) on), the ERP, the property portal or real estate, writes the project into `my-app`, with the `@protobase` packages in `devDependencies` at the caret range of the latest release, so it is [bundled](/reference/versioning/#bundled-and-locked-projects): dev, the build and its scripts run the CLI's own copies, and a newer CLI in that range updates it with no change to its files. It prints the next steps. Without a folder it asks for one too. `--preset <name>` picks the preset without asking; without a terminal it takes scratch. `--docker` runs the project's Postgres in Docker in place of its own PostgreSQL (below). `bun create protobase` and `pnpm create protobase` do the same, and take `--preset` without the `--` that npm needs. It needs Node 22.12 or later. Each example preset has an `AGENTS.md` with the rules for a coding agent that changes the app, such as a new migration file for every schema change.
 
 ```sh
 npm create protobase my-app
@@ -46,10 +46,13 @@ bun run db:migrate
 
 ### The first table
 
-A scratch app starts without resources, so `protobase doctor` refuses it until it has one. A table comes in through a migration, the next file in `db/migrations/`, and `scaffold` writes its resource from the database:
+A scratch app starts with [an empty module list](/reference/app-modules/#generate-an-app) and `resources: 'none'`, so doctor accepts it before you add a table. Device sign-in and MCP are on, MCP writes ask for approval, and organizations are off. The initial snapshot creates the sign-in tables in one migration.
+
+Add your first table in `db/migrations/`. When `scaffold` or `module add` supplies the first resource, it removes `resources: 'none'`.
 
 ```sh
-# db/migrations/007_customers.sql: create table customers (id bigint generated always as identity primary key, name text not null);
+mkdir -p db/migrations
+echo 'create table customers (id bigint generated always as identity primary key, name text not null);' > db/migrations/001_customers.sql
 bun run db:migrate
 bun run protobase scaffold --ui --yes
 bun run protobase doctor

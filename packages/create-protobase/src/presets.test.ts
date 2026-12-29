@@ -12,13 +12,13 @@ const templates = (...names: string[]) => {
 
 describe('presetNames', () => {
   it('lists every template folder, scratch first and the others by name', () => {
-    const dir = templates('real-estate', 'scratch', 'erp')
+    const dir = templates('real-estate', 'erp')
     writeFileSync(path.join(dir, 'notes.txt'), '')
     expect(presetNames(dir)).toEqual(['scratch', 'erp', 'real-estate'])
   })
 
-  it('refuses templates without scratch', () => {
-    expect(() => presetNames(templates('erp'))).toThrow('no scratch preset')
+  it('refuses a second copy of the generated scratch app', () => {
+    expect(() => presetNames(templates('scratch', 'erp'))).toThrow('scratch is generated')
   })
 })
 

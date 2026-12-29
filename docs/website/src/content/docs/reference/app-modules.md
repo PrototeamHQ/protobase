@@ -22,9 +22,37 @@ protobase migration
 protobase migrate
 ```
 
-Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read module option and requirement errors as JSON on stderr.
+Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read module option and requirement errors as JSON on stderr. A single check keeps its `module_options` or `module_requirements` code. When `module add` reports several checks together, `code` is `module_addition` and each entry in `issues` identifies its `module` and `kind` (`option`, `module`, `app_setting` or `target` for a target it could not resolve).
 
 A module can require another module and give a reason and a version range. List that dependency explicitly, or set the named binding option to an app resource backed by a compatible table when the module supports one. The enabled module remains responsible for using that resource and its table in its config and SQL. Requirements between modules from the same package install check selection alone. An ejected copy participates with its original package version, so a newer module can reject it if its declared range no longer fits.
+
+## Generate an app
+
+`generateApp` from `create-protobase` makes a project without prompting. It returns a `Map<string, string>` of relative paths to file contents. Give it a `targetDir` to also write the files into an empty or new folder.
+
+```ts
+import { generateApp } from 'create-protobase'
+
+await generateApp({ name: 'my-app', modules: [], targetDir: './my-app' })
+```
+
+An empty selection gives you the same [scratch app](/getting-started/#start-an-app) as the command. The command also prepares a local database and a fresh secret. A program supplies `DATABASE_URL`, `PROTOBASE_URL` and `PROTOBASE_SECRET` at deployment. Run `bun install --frozen-lockfile`, `bun run typecheck`, `bun run db:migrate` and `bun run doctor` before `bun run build` and `bun run serve`.
+
+For modules, prepare a standalone scratch directory once for the release. For example, generate `./catalog` with an empty selection as above, then run `bun add @example/tools` in that folder. Keep its `bun.lock` and installed packages together. Install published versions from a registry so the project can install on another machine. The generated manifest keeps the lockfile’s explicit `trustedDependencies`. Use trusted module packages because their constructors run during generation.
+
+```ts
+const files = await generateApp({
+  name: 'reading-list',
+  packagesDir: './catalog',
+  modules: [
+    { target: '@example/tools/bookmarks', options: { titleLabel: 'Saved link' } },
+  ],
+})
+```
+
+List each module with its own options, including dependencies. Supply any required app settings as JSON values in `settings`. The generator uses the same editor and checks as `protobase module add`. It reports missing modules, invalid options and unmet settings together before writing to the destination. It records the initial framework snapshot, the selected modules' settings and their SQL migrations.
+
+The release ships the app lockfile. With `packagesDir` the entire prepared dependency set and its lockfile go into the project, and only the selected modules are enabled. Generation needs no registry access or warm package cache. Reuse the same release, installed packages and inputs to reproduce the files.
 
 ## Keep settings across updates
 

@@ -1,6 +1,8 @@
 import type { AppModule } from '@protobase/config'
 import semver from 'semver'
 import { appSettingIssues, appSettingIssueText, type AppSettingIssue } from './app-settings'
+import { additionError } from './add-errors'
+import { ModuleOptionsError } from './selection'
 import { moduleKey, readManifest } from './manifest'
 
 export type ModuleIssue = {
@@ -88,7 +90,13 @@ export const orderModules = (
   if (!allowUnmetDependencies && modules.some(({ appSettings }) => appSettings?.length)) {
     issues.push(...appSettingIssues(modules, appSettings?.() ?? {}, releaseOf))
   }
-  if (issues.length) throw new ModuleRequirementsError(issues)
+  // An addition checks every resolved constructor, including requirements of its valid siblings.
+  const options = modules.flatMap(({ manifest, invalidOptions }) =>
+    (invalidOptions ?? []).map((issue) => ({ ...issue, module: moduleKey(manifest) })))
+  if (options.length || issues.length) throw additionError([
+    ...(options.length ? [new ModuleOptionsError(options)] : []),
+    ...(issues.length ? [new ModuleRequirementsError(issues)] : []),
+  ])
 
   const visiting = new Set<string>()
   const ordered = new Set<AppModule>()

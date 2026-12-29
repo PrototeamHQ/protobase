@@ -8,7 +8,7 @@ import { writeHostModulesFile } from './src/serve/host-modules-file'
 // `#server-email`, the CLI's alias for @protobase/server/email (see serve/host-modules.ts), stays an import, as the
 // package it names does.
 export default defineConfig({
-  entry: ['src/index.ts', 'src/runner.ts', 'src/project-auth.ts', 'src/postgres/index.ts', 'src/scaffold-api.ts', 'src/dev/entry.ts', 'src/dev/api-support.ts', 'src/dev/api-process.ts', 'src/serve/main.ts', 'src/run/preload.ts', 'src/hand-over.ts'],
+  entry: ['src/index.ts', 'src/runner.ts', 'src/project-auth.ts', 'src/create.ts', 'src/postgres/index.ts', 'src/scaffold-api.ts', 'src/dev/entry.ts', 'src/dev/api-support.ts', 'src/dev/api-process.ts', 'src/serve/main.ts', 'src/run/preload.ts', 'src/hand-over.ts'],
   unbundle: true,
   fixedExtension: false,
   dts: true,

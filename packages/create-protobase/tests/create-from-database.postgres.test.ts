@@ -1,22 +1,24 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import * as scaffold from '@protobase/cli/scaffold'
 import { sql, type Kysely } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
+import { version } from '../package.json'
+import { appPackage } from '../src/app-package'
 import { databaseSteps } from '../src/database-steps'
 import { createFromDatabase } from '../src/database-wizard'
 
 const ready = await postgresTemplateReady('empty')
 
-// A scratch template with what scaffold reads and writes beside: config/index.ts, package.json and .env.example.
-const template = () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'create-protobase-template-'))
-  mkdirSync(path.join(dir, 'config'))
-  writeFileSync(path.join(dir, 'config', 'index.ts'), "export { usersPage } from '@protobase/layout'\n")
-  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'scratch', private: true, scripts: { dev: 'protobase dev' } }))
-  writeFileSync(path.join(dir, '.env.example'), 'DATABASE_URL=postgres://protobase:protobase@localhost:55432/scratch\nPROTOBASE_SECRET=change-me\n')
+// The wizard skips installation in this test, so only the lockfile's app manifest and release are needed.
+const packages = () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'create-protobase-packages-'))
+  writeFileSync(path.join(dir, 'bun.lock'), JSON.stringify({
+    workspaces: { '': { devDependencies: appPackage(version).devDependencies } },
+    packages: { '@protobase/cli': [`@protobase/cli@${version}`] },
+  }))
   return dir
 }
 
@@ -43,11 +45,12 @@ describe.skipIf(!ready)('npm create protobase <database-url> on Postgres', () =>
     const answers = ['orders, notes', '', '']
     let printed = ''
     const terminal = { ask: async () => answers.shift() ?? '', print: (text: string) => void (printed += text), closePrompt: () => {} }
-    const steps = databaseSteps({ templateDir: template(), secret: 'abc', tools: { bun: true, docker: false }, terminal, loadScaffold: async () => scaffold })
+    const steps = databaseSteps({ packagesDir: packages(), secret: 'abc', tools: { bun: true, docker: false }, terminal, loadScaffold: async () => scaffold })
     await createFromDatabase(database.url, dir, terminal, { ...steps, install: async () => {} })
 
     const read = (...parts: string[]) => readFileSync(path.join(dir, ...parts), 'utf8')
     expect(read('.env')).toBe(`DATABASE_URL=${database.url}\nPROTOBASE_SECRET=abc\n`)
+    expect(read('protobase.config.ts')).not.toContain("resources: 'none'")
     expect(read('config', 'customers', 'data.ts')).toContain("export const customers = resource('customers')")
     expect(read('config', 'orders', 'data.ts')).toContain("customer_id: f.relation('customers')")
     expect(read('config', 'orders', 'ui.ts')).toContain('.list(')
