@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { runtimeProgram } from './runtime-program'
 
 const parse = async (...args: string[]) => {
-  const actions = { serve: vi.fn(async () => {}), migrate: vi.fn(async () => {}), migrateRelease: vi.fn(async () => {}), createAdmin: vi.fn(async () => {}), token: vi.fn(async () => {}) }
+  const actions = { serve: vi.fn(async () => {}), migrate: vi.fn(async () => {}), migrateRelease: vi.fn(async () => {}), call: vi.fn(async () => {}), createAdmin: vi.fn(async () => {}), token: vi.fn(async () => {}) }
   const program = runtimeProgram(actions)
     .exitOverride()
     .configureOutput({ writeErr: () => {}, writeOut: () => {} })
@@ -35,6 +35,13 @@ describe('runtimeProgram', () => {
     const planned = await parse('migrate-release', '/app', '--plan')
     expect(planned.actions.migrateRelease).toHaveBeenCalledWith('/app', { plan: true })
     expect(planned.actions.migrate).not.toHaveBeenCalled()
+  })
+
+  it('routes a named operation without starting the server', async () => {
+    const { actions, error } = await parse('call', '/app', 'users.create')
+    expect(error).toBeUndefined()
+    expect(actions.call).toHaveBeenCalledWith('/app', 'users.create')
+    expect(actions.serve).not.toHaveBeenCalled()
   })
 
   it('creates an admin from a bundle, an email and the password options', async () => {

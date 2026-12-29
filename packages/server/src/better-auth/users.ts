@@ -1,3 +1,4 @@
+import { APIError } from 'better-auth/api'
 import { sql } from 'kysely'
 import type { AdminAuth } from './create-auth'
 import { isActiveAdmin } from './last-admin'
@@ -27,10 +28,20 @@ const contextOf = async (auth: AdminAuth) => (await auth.$context) as unknown as
 /** The roles this auth instance allows, `admin` first. */
 export const roleChoices = (auth: AdminAuth) => [...auth.roles]
 
+export class UserRoleError extends Error {
+  constructor(readonly code: 'role_required' | 'unknown_role', readonly roles: readonly string[], message: string) {
+    super(message)
+  }
+}
+
+// Better Auth checks for an existing address when given a role. Report the same code when no role was given.
+const duplicateEmail = 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL'
+export const isExistingUser = (error: unknown) => error instanceof APIError && error.body?.code === duplicateEmail
+
 const checkRoles = (auth: AdminAuth, role: string) => {
   const wanted = role.split(',').map((name) => name.trim()).filter(Boolean)
   const unknown = wanted.filter((name) => !auth.roles.includes(name))
-  if (wanted.length === 0 || unknown.length > 0) throw new Error(`Unknown role "${unknown[0] ?? role}"; use ${auth.roles.join(', ')}`)
+  if (wanted.length === 0 || unknown.length > 0) throw new UserRoleError('unknown_role', auth.roles, `Unknown role "${unknown[0] ?? role}"; use ${auth.roles.join(', ')}`)
   return wanted
 }
 
@@ -71,9 +82,9 @@ export const createUser = async (auth: AdminAuth, input: NewUser) => {
   if (!first && requested === undefined) {
     // An address that has its user already is the problem then, not the missing role (Better Auth says so with one).
     if (await (await auth.$context).internalAdapter.findUserByEmail(input.email.toLowerCase())) {
-      throw new Error(`A user with email ${input.email} exists already; use another email`)
+      throw new APIError('BAD_REQUEST', { code: duplicateEmail, message: `A user with email ${input.email} exists already; use another email` })
     }
-    throw new Error(`A role is required: choose one of ${auth.roles.join(', ')}`)
+    throw new UserRoleError('role_required', auth.roles, `A role is required: choose one of ${auth.roles.join(', ')}`)
   }
   const role = first ? 'admin' : checkRoles(auth, requested!).join(',')
   const accounts = input.accounts ?? []

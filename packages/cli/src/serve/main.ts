@@ -1,10 +1,11 @@
 // The serve runtime that `protobase build-serve` bundles into one file: `bun protobase-serve.js [serve] <bundle>`,
-// `migrate <bundle>`, `migrate-release <bundle>`, `create-admin` and `token` (runtime-program.ts). It owns the
+// `migrate <bundle>`, `migrate-release <bundle>`, `call`, `create-admin` and `token` (runtime-program.ts). It owns the
 // process: environment, database pool, HTTP server and shutdown; the bundle only carries the config, the app and its
 // migrations.
 import type { IsAppFile } from '@protobase/server'
 import { appFilesIn } from '../project/app-files'
 import { tokenCommand } from '../users/token'
+import { callOperation } from './call'
 import { createAdminInBundle } from './create-admin'
 import { provideHostModules } from './host-modules'
 import { loadRuntimeBundle } from './load-bundle'
@@ -31,7 +32,7 @@ const fail = (error: unknown) => {
 const out = (text: string) => process.stdout.write(text)
 
 // Ends the process once stdout has written everything before it: a write to a pipe completes later.
-const exitWhenWritten = () => process.stdout.write('', () => process.exit(0))
+const exitWhenWritten = (code = 0) => process.stdout.write('', () => process.exit(code))
 
 provideHostModules()
 await runtimeProgram({
@@ -49,6 +50,11 @@ await runtimeProgram({
   createAdmin: async (bundle, email, options) => {
     await createAdminInBundle(ofApp(bundle), email, options, out)
     exitWhenWritten()
+  },
+  call: async (bundle, operation) => {
+    const answer = await callOperation(operation, process.stdin, () => loadRuntimeBundle(ofApp(bundle)))
+    out(`${JSON.stringify(answer)}\n`)
+    exitWhenWritten('error' in answer ? 1 : 0)
   },
   token: (bundle, email, options) => {
     ofApp(bundle)
