@@ -102,9 +102,14 @@ begin
   else
     thread := old.thread_id;
   end if;
+
+  -- Take the lock before counting so the next statement sees the previous writer's committed replies.
+  perform 1 from public.messages where id = thread for no key update;
+
   update public.messages
-  set reply_count = (select count(*) from public.messages reply where reply.thread_id = thread),
-    last_reply_at = (select max(reply.sent_at) from public.messages reply where reply.thread_id = thread)
+  set (reply_count, last_reply_at) = (
+    select count(*), max(reply.sent_at) from public.messages reply where reply.thread_id = thread
+  )
   where id = thread;
   return null;
 end
