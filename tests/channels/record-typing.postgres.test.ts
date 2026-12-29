@@ -36,7 +36,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('typing over a record c
     pg = await openPostgresDatabase('empty')
     await pg.exec(`create table rooms (id integer generated always as identity primary key, team text not null);
       insert into rooms (team) values ('red');`)
-    const admin = createAdmin({
+    const admin = await createAdmin({
       resources: [rooms],
       db: pg.db,
       authenticate: (request) => {

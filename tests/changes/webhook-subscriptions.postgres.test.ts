@@ -1,18 +1,9 @@
 import { Kysely, sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import {
-  captureSchemaSql,
-  configExports,
-  createAdmin,
-  startJobs,
-  verifyStandardWebhook,
-  webhooksSchemaSql,
-  type JobsRuntime,
-  type ResourceChange,
-  type SubscriptionEvent,
-  type WebhooksOptions,
-} from '@protobase/server'
+import { createAdmin, startJobs, verifyStandardWebhook, type JobsRuntime, type ResourceChange, type SubscriptionEvent, type WebhooksOptions } from '@protobase/server'
+import { captureSchemaSql, webhooksSchemaSql } from '@protobase/server/internal/migrations'
+import { configExports } from '@protobase/server/internal/project'
 import { webhooksModule } from '@protobase/server/internal'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 import { startReceiver } from './receiver'
@@ -45,7 +36,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('webhook subscriptions m
   let db: Kysely<any>
   let runtime: JobsRuntime
   let receiver: Awaited<ReturnType<typeof startReceiver>>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let subscription: { id: string; etag: string }
   const errors: unknown[] = []
 
@@ -59,7 +50,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('webhook subscriptions m
     receiver = await startReceiver()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const { resources, views } = configExports({ orders, ...webhooksModule(webhooks) })
-    admin = createAdmin({
+    admin = await createAdmin({
       resources,
       views,
       db,

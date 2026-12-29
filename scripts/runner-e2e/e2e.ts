@@ -11,7 +11,9 @@ import { serve } from '@hono/node-server'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, jobsSchemaSql, startJobs, workflowsSchemaSql, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { jobsSchemaSql, workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, workflowsModule } from '@protobase/server/internal'
 import { partsOfDefinition, type Definition } from '@protobase/workflows'
 import { appKey } from '../../packages/runner/src/engine'
@@ -133,7 +135,7 @@ try {
   await pool.query(jobsSchemaSql())
   await pool.query(workflowsSchemaSql(workflows))
   const { resources, views } = configExports(workflowsModule(workflows))
-  const admin = createAdmin({
+  const admin = await createAdmin({
     resources, views, db, workflows,
     files: { providers: { private: localFiles({ dir: path.join(dir, 'private') }) }, secret: randomBytes(32).toString('base64url') },
     authenticate: () => ({ user: { id: 'ada', roles: ['keeper'] }, tenant: '1' }),

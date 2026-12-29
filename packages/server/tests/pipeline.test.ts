@@ -11,7 +11,7 @@ afterAll(async () => { await fixture.db.destroy() })
 describe('write pipeline hooks', () => {
   it('run inside the write transaction with the statement timeout, the user and both row versions', async () => {
     const seen: Array<WriteEvent & { timeout: string }> = []
-    const app = createTestApp(fixture, { statementTimeoutMs: 4321 }, [
+    const app = await createTestApp(fixture, { statementTimeoutMs: 4321 }, [
       async (event, trx) => {
         const shown = await sql<{ statement_timeout: string }>`show statement_timeout`.execute(trx)
         seen.push({ ...event, timeout: shown.rows[0]!.statement_timeout })
@@ -29,7 +29,7 @@ describe('write pipeline hooks', () => {
   })
 
   it('roll the write back when a hook throws', async () => {
-    const app = createTestApp(fixture, {}, [async () => { throw new Error('audit unavailable') }])
+    const app = await createTestApp(fixture, {}, [async () => { throw new Error('audit unavailable') }])
     const response = await app.request('/api/v1/labels', json({ name: 'rolled-back' }, as(1)))
     expect(response.status).toBe(500)
     expect(JSON.stringify(await response.json())).not.toContain('audit unavailable')
@@ -38,7 +38,7 @@ describe('write pipeline hooks', () => {
 
   it('reports unexpected errors to onUnhandledError', async () => {
     const reported: unknown[] = []
-    const app = createTestApp(fixture, { onUnhandledError: (error) => reported.push(error) }, [async () => { throw new Error('boom') }])
+    const app = await createTestApp(fixture, { onUnhandledError: (error) => reported.push(error) }, [async () => { throw new Error('boom') }])
     await app.request('/api/v1/labels', json({ name: 'x' }, as(1)))
     expect(reported).toHaveLength(1)
   })

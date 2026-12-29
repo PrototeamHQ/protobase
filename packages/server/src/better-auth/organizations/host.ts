@@ -1,3 +1,4 @@
+import { organizationsPageSize } from '../directory'
 import { isEveryOrganization } from '@protobase/query'
 import { sql } from 'kysely'
 import { endLostGrants, type RolesLeft } from '../authorize-device/lost-roles'
@@ -187,9 +188,6 @@ export type ListedOrganization = { id: string; name: string; slug: string; membe
 
 /** The organizations a page holds, oldest first, and where the next page starts; no `next` on the last page. */
 export type OrganizationsPage = { organizations: ListedOrganization[]; next?: OrganizationsCursor }
-
-/** The organizations a page of `listOrganizations` holds when it is not told. */
-export const organizationsPageSize = 100
 
 /**
  * A page of the organizations `scope` holds, oldest first, each with its members' emails and roles, oldest member

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { defineRoles, f, printFilter, resource, view, where, type AccessContext } from '@protobase/schema'
-import { checkViewQueries, createAdmin } from '@protobase/server'
+import { createAdmin } from '@protobase/server'
+import { checkViewQueries } from '@protobase/server/internal/project'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 import { signTestToken, testAuthenticator } from '../../../test-support/server'
 import type { Authenticator, Membership } from '../src/types'
@@ -126,7 +127,7 @@ const guest = as(1, 'guest')
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access', () => {
   let database: PostgresDatabase
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     database = await openPostgresDatabase('empty')
@@ -196,7 +197,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
       insert into room_notes values (1, 1, 10), (2, 2, 11);
       insert into unindexed values (1, 10, 'red');
       insert into builds values (1, 1, 'done', 10), (2, 1, 'secret', 10), (3, 2, 'done', 20), (4, 2, 'secret', 20);`)
-    app = createAdmin({
+    app = await createAdmin({
       resources: everything,
       db: database.db,
       authenticate,
@@ -326,13 +327,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
   it('9: an access rule, a role or a view cannot hold it', async () => {
     const ruled = resource('labels').table('labels').fields({ id: f.integer().readOnly().filterable() }).primaryKey((r) => r.id).access({ read: () => 'related(id, tickets.id)' })
     const refused: unknown[] = []
-    const served = createAdmin({ resources: [ruled], db: database.db, authenticate, options: { onUnhandledError: (error) => refused.push(error) } })
+    const served = await createAdmin({ resources: [ruled], db: database.db, authenticate, options: { onUnhandledError: (error) => refused.push(error) } })
     expect((await served.request('/api/v1/labels', { headers: admin })).status).toBe(500)
     expect(String(refused[0])).toContain('related()')
     const inView = view<typeof tickets>('tickets').list((r) => ({ columns: [r.title], filter: 'related(project_id, projects.id)' }))
     expect(() => checkViewQueries([tickets.toModel()], [inView.toModel()])).toThrow('related()')
     const inRole = defineRoles<'tickets'>({ member: [{ 'tickets.read': { filter: 'related(project_id, projects.id)' } }] })
-    expect(() => createAdmin({ resources: everything, db: database.db, authenticate, options: { roles: inRole } })).toThrow('related()')
+    await expect(createAdmin({ resources: everything, db: database.db, authenticate, options: { roles: inRole } })).rejects.toThrow('related()')
   })
 
   it('10: a row the outer row filter hides stays out of rows, counts and facets', async () => {
@@ -453,7 +454,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
     const bare = await openPostgresDatabase('empty')
     await bare.exec(`create table items (id integer primary key, name text not null); insert into items values (1, 'lamp');`)
     const items = resource('items').table('items').fields({ id: f.integer().readOnly().filterable(), name: f.text().filterable() }).primaryKey((r) => r.id)
-    const served = createAdmin({ resources: [items], db: bare.db, authenticate, options: { scanGuard: { mode: 'off' } } })
+    const served = await createAdmin({ resources: [items], db: bare.db, authenticate, options: { scanGuard: { mode: 'off' } } })
     const response = await served.request(`/api/v1/items?filter=${encodeURIComponent('related(id, items.id, (similar(name, "lamp")))')}`, { headers: admin })
     expect(response.status).toBe(501)
     expect((await response.json()).detail).toContain('pg_trgm')

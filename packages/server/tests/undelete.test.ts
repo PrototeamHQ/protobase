@@ -6,7 +6,7 @@ let fixture: Awaited<ReturnType<typeof createFixtureDb>>
 let app: TestApp
 beforeAll(async () => {
   fixture = await createFixtureDb()
-  app = createTestApp(fixture)
+  app = await createTestApp(fixture)
 })
 afterAll(async () => { await fixture.db.destroy() })
 
@@ -53,7 +53,7 @@ describe('POST /{resource}/{key}:undelete (AIP-164)', () => {
 
   it('runs the write hooks as an undelete', async () => {
     const events: string[] = []
-    const hooked = createTestApp(fixture, {}, [async (event) => { events.push(event.operation) }])
+    const hooked = await createTestApp(fixture, {}, [async (event) => { events.push(event.operation) }])
     await hooked.request('/api/v1/companies/35', { method: 'DELETE', headers: as(1) })
     await hooked.request('/api/v1/companies/35:undelete', { method: 'POST', headers: as(1) })
     expect(events).toEqual(['delete', 'undelete'])

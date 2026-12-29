@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { f, resource, type AccessContext } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, jobsSchemaSql, startJobs, type JobsRuntime } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime } from '@protobase/server'
+import { captureSchemaSql, jobsSchemaSql } from '@protobase/server/internal/migrations'
 import type { TestDatabase } from './capture-scenarios'
 
 const ddl = `
@@ -36,7 +37,7 @@ export const historyScenarios = (connect: () => Promise<TestDatabase>, { roles =
   let database: TestDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   const errors: unknown[] = []
 
   beforeAll(async () => {
@@ -45,7 +46,7 @@ export const historyScenarios = (connect: () => Promise<TestDatabase>, { roles =
     await database.exec(jobsSchemaSql())
     await database.exec(ddl)
     await database.exec(captureSchemaSql([orders.toModel()]))
-    admin = createAdmin({
+    admin = await createAdmin({
       resources: [orders],
       db,
       authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'u1', roles: [request.headers.get('x-role') ?? 'admin'] } }),

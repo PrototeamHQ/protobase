@@ -58,7 +58,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('a page in one frame fro
       insert into notes (title, body) select 'Note ' || n, 'Body of note ' || n from generate_series(1, 60) n`)
     const auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret: 'frame-secret-frame-secret-frame-secret-1', mailer: false })
     await createUser(auth, { email, password })
-    const app = createAdmin({ resources: [notes], views: [notesView], pages: [overview], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
+    const app = await createAdmin({ resources: [notes], views: [notesView], pages: [overview], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
     server.use(async (request) => {
       const { pathname } = new URL(request.url)
       if (pathname.startsWith('/api/')) return app.fetch(request)

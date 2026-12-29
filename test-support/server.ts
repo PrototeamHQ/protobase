@@ -1,7 +1,7 @@
 import { f, resource } from '@protobase/schema'
 import { createHmac } from 'node:crypto'
 import { openSnapshotDb } from './sql-snapshot'
-import { createAdmin, jwtAuthenticator, type AdminOptions, type PipelineHook } from '@protobase/server'
+import { jwtAuthenticator, createAdmin, type AdminOptions, type PipelineHook } from '@protobase/server'
 
 export const organizations = resource('organizations')
   .table('organizations')
@@ -99,7 +99,7 @@ export const createTestApp = (fixture: Fixture, options: AdminOptions = {}, hook
     options: { ...options, writeHooks: hooks },
   })
 
-export type TestApp = ReturnType<typeof createTestApp>
+export type TestApp = Awaited<ReturnType<typeof createTestApp>>
 
 /** Request headers for a caller in organization `org` (none for `undefined`) with these comma separated roles. */
 export const as = (org: number | undefined, roles = 'admin', init: Record<string, string> = {}) => ({

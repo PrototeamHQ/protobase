@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, createAdmin } from '@protobase/server'
+import { createAdmin } from '@protobase/server'
+import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // The logical messages a reader of the WAL maps changes by, read back from the WAL itself with pg_walinspect, which
@@ -24,7 +25,7 @@ const messageOf = (record: WalRecord): Message | undefined => {
 describe.skipIf(!(await postgresTemplateReady('jobs')))('the change stream messages on Postgres', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   // A user id no other database's writes name.
   const writer = `writer-${crypto.randomUUID()}`
 
@@ -34,7 +35,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the change stream messa
     await pg.exec('create extension if not exists pg_walinspect')
     await pg.exec('create table orders (id integer generated always as identity primary key, status text not null)')
     await pg.exec(captureSchemaSql([orders.toModel()], { stream: true }))
-    admin = createAdmin({ resources: [orders], db, authenticate: () => ({ user: { id: writer, roles: ['admin'] } }), options: { statementTimeoutMs } })
+    admin = await createAdmin({ resources: [orders], db, authenticate: () => ({ user: { id: writer, roles: ['admin'] } }), options: { statementTimeoutMs } })
   })
 
   afterAll(async () => {

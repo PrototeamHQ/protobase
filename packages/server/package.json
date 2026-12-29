@@ -19,13 +19,22 @@
     "./auth-store": "./src/auth-store.ts",
     "./config-exports": "./src/config-exports.ts",
     "./email": "./src/email.ts",
+    "./notifications": "./src/notifications.ts",
+    "./template": "./src/template.ts",
+    "./tools": "./src/tools.ts",
+    "./tcp-bridge": "./src/tcp-bridge.ts",
+    "./function-app": "./src/function-app.ts",
     "./mobile-release": "./src/mobile-release.ts",
     "./vapid": "./src/vapid.ts",
     "./internal": "./src/internal.ts",
     "./internal/*": "./src/internal/*.ts"
   },
   "types": "./src/index.ts",
+  "imports": {
+    "#schedule-parser": "./schedule-parser.js"
+  },
   "files": [
+    "schedule-parser.js",
     "dist",
     "!dist/**/*.map"
   ],
@@ -55,6 +64,31 @@
         "types": "./dist/email.d.ts",
         "protobase-unbundled": "./dist/email.js",
         "default": "./dist/bundle/email.js"
+      },
+      "./notifications": {
+        "types": "./dist/notifications.d.ts",
+        "protobase-unbundled": "./dist/notifications.js",
+        "default": "./dist/bundle/notifications.js"
+      },
+      "./template": {
+        "types": "./dist/template.d.ts",
+        "protobase-unbundled": "./dist/template.js",
+        "default": "./dist/bundle/template.js"
+      },
+      "./tools": {
+        "types": "./dist/tools.d.ts",
+        "protobase-unbundled": "./dist/tools.js",
+        "default": "./dist/bundle/tools.js"
+      },
+      "./tcp-bridge": {
+        "types": "./dist/tcp-bridge.d.ts",
+        "protobase-unbundled": "./dist/tcp-bridge.js",
+        "default": "./dist/bundle/tcp-bridge.js"
+      },
+      "./function-app": {
+        "types": "./dist/function-app.d.ts",
+        "protobase-unbundled": "./dist/function-app.js",
+        "default": "./dist/bundle/function-app.js"
       },
       "./mobile-release": {
         "types": "./dist/mobile-release.d.ts",

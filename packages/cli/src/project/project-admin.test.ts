@@ -8,9 +8,9 @@ vi.mock('@protobase/server', async (real) => {
 })
 
 describe('projectAdmin', () => {
-  it('hands options.mcp false to createAdmin as it is, as dev and serve build the app', () => {
+  it('hands options.mcp false to createAdmin as it is, as dev and serve build the app', async () => {
     const authenticate = () => ({ user: { id: 1, roles: [] } })
-    projectAdmin({ config: {}, jobs: [], authenticate, options: { mcp: false } }, {} as never)
+    await projectAdmin({ config: {}, jobs: [], authenticate, options: { mcp: false } }, {} as never)
     expect(vi.mocked(createAdmin).mock.calls[0]![0].options!.mcp).toBe(false)
   })
 })

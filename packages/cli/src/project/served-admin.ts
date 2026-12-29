@@ -1,6 +1,9 @@
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { Db } from '@protobase/query'
-import { blockingForeignKeys, configExports, readDefinitionsVersion, readLiveAccess, reloadingAdmin, type ErrorReporter, type ReplicaWatch } from '@protobase/server'
+import type { ErrorReporter, ReplicaWatch } from '@protobase/server'
+import { reloadingAdmin } from '@protobase/server/internal'
+import { blockingForeignKeys, readDefinitionsVersion, readLiveAccess } from '@protobase/server/internal/migrations'
+import { configExports } from '@protobase/server/internal/project'
 import type { BuiltProject } from '../config/build-project'
 import { builtModules } from '../config/project-modules'
 import type { BundleUi } from '../serve/bundle-ui'
@@ -24,20 +27,20 @@ export const servedAdmin = async (project: BuiltProject, db: Db, ui?: BundleUi, 
   const access = builtModules(project).live_access ? await readLiveAccess(db, ui?.access) : undefined
   const foreignKeys = configExports(project.config).resources.length > 0 || project.userTables ? await startupForeignKeys(db) : undefined
   if (!project.userTables) {
-    const built = projectAdmin(project, db, ui, reporter, upgradeWebSocket, undefined, replica, access, foreignKeys)
+    const built = await projectAdmin(project, db, ui, reporter, upgradeWebSocket, undefined, replica, access, foreignKeys)
     await built.admin.verifyPeople?.()
     return built
   }
   const version = await readDefinitionsVersion(db)
   const tables = await readUserTables(db)
-  const built = projectAdmin(project, db, ui, reporter, upgradeWebSocket, tables, replica, access, foreignKeys)
+  const built = await projectAdmin(project, db, ui, reporter, upgradeWebSocket, tables, replica, access, foreignKeys)
   await built.admin.verifyPeople?.()
   const admin = reloadingAdmin({
     first: built.admin,
     version,
     readVersion: () => readDefinitionsVersion(db),
     readTables: () => readUserTables(db),
-    build: (changed) => projectAdmin(project, db, ui, reporter, upgradeWebSocket, changed, replica, access, foreignKeys).admin,
+    build: async (changed) => (await projectAdmin(project, db, ui, reporter, upgradeWebSocket, changed, replica, access, foreignKeys)).admin,
     report: built.report,
     ...(project.options?.statementTimeoutMs !== undefined && { statementTimeoutMs: project.options.statementTimeoutMs }),
   })

@@ -1,5 +1,6 @@
 import type { Db } from '@protobase/query'
-import { createSingleUse, defineTool, mcpApprovals, mcpHandler, mcpServer, notFound, type Authenticator, type BaseToolContext, type McpApprovals } from '@protobase/server'
+import { defineTool, notFound, type Authenticator, type BaseToolContext, type McpApprovals } from '@protobase/server'
+import { createSingleUse, mcpApprovals, mcpHandler, mcpServer } from '@protobase/server/internal'
 
 // The host's own data: here a map, in a real host its own database or API.
 const projects = new Map([[1, { id: 1, name: 'Website', owner: 'ann', archived: false }]])

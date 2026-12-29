@@ -12,7 +12,7 @@ const spy: KyselyPlugin = {
 }
 beforeAll(async () => {
   fixture = await createFixtureDb()
-  app = createTestApp({ ...fixture, db: fixture.db.withPlugin(spy) })
+  app = await createTestApp({ ...fixture, db: fixture.db.withPlugin(spy) })
 })
 afterAll(async () => { await fixture.db.destroy() })
 

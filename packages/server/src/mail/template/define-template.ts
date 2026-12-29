@@ -1,3 +1,4 @@
+import { TemplateDataError } from './template-data-error'
 import { dataLayout, Email, fillProps, formatText, mailTreeProblems, readerLanguage, scopeValue, Text, translationProblems, type LayoutChildren, type LayoutNode, type Recorded, type Translations, type ValueScope } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import type { RenderedEmail } from '../define-email'
@@ -6,6 +7,8 @@ import { mailFromVariable, smtpUrlVariable } from '../mail-settings'
 import type { MailingApp } from '../mailing-app'
 import { platformMailer } from '../platform-mailer'
 import { derivedSchema, type JsonSchema } from './template-schema'
+
+export { TemplateDataError } from './template-data-error'
 
 // An email template: a static tree of mail blocks, written with typed data in hand as a typed layout is, its texts in
 // each of the app's languages, and its data checked by a schema of the app's or one derived from what it reads.
@@ -67,17 +70,6 @@ export type MailTemplate<Data extends object> = {
   render(data: Data, options?: { locale?: string; app?: MailingApp }): Promise<RenderedTemplate>
   /** Renders the mail and sends it to `to` through `mailer`, else the app's SMTP server. Rejects when mail is off. */
   send(to: string, data: Data, options?: TemplateSendOptions): Promise<RenderedTemplate>
-}
-
-/** Data a template's schema refuses, naming each path; a workflow's step fails with `Mail.InvalidData` on it. */
-export class TemplateDataError extends Error {
-  constructor(
-    readonly template: string,
-    readonly issues: { path: string; message: string }[],
-  ) {
-    super(`Email "${template}" cannot be sent with this data: ${issues.map((issue) => `${issue.path || '(data)'}: ${issue.message}`).join('; ')}`)
-    this.name = 'TemplateDataError'
-  }
 }
 
 const templateName = /^[a-z][a-z0-9-]*$/
@@ -175,7 +167,3 @@ export const defineTemplate = <Data extends object = Record<string, unknown>>(op
 
   return { kind: 'mail-template', name: options.name, languages, dataSchema, tree: { ...tree, props: { ...tree.props, subject, ...(preview && { preview }) } }, render, send }
 }
-
-/** Whether a config export is an email template. */
-export const isMailTemplate = (value: unknown): value is MailTemplate<object> => typeof value === 'object' && value !== null && (value as MailTemplate<object>).kind === 'mail-template' && typeof (value as MailTemplate<object>).render === 'function'
-

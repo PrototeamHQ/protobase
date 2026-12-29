@@ -1,6 +1,7 @@
 import type { LayoutItemModel } from '@protobase/schema'
 import sharp from 'sharp'
-import { configExports, createAdmin, MissingCredentials } from '@protobase/server'
+import { createAdmin, MissingCredentials } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import { describe, expect, it } from 'vitest'
 import * as config from './index'
 import { roles } from './roles'
@@ -11,8 +12,8 @@ describe('the portal config', () => {
   // The API functions the views' flows call, as the server loads them from functions/
   const functions = { 'remove-favorite': removeFavorite }
 
-  it('passes the checks the server makes at startup: views, pages, role limits and the anonymous role', () => {
-    expect(() => createAdmin({ resources, views, functions, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new Error('No requests in this test') }, options: { roles } })).not.toThrow()
+  it('passes the checks the server makes at startup: views, pages, role limits and the anonymous role', async () => {
+    await expect(createAdmin({ resources, views, functions, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new Error('No requests in this test') }, options: { roles } })).resolves.toHaveProperty('fetch', expect.any(Function))
   })
 
   it('has a view for every table, and more for members and admins on listings and for admins on photos', () => {
@@ -56,7 +57,7 @@ describe('the portal config', () => {
   it('saves a listing from its card to favorites, whose page lists the saved listings, and asks a visitor to sign in for both', async () => {
     const [everyone] = views.map((view) => view.toModel()).filter((view) => view.resource === 'listings')
     expect(everyone!.list?.displays?.[0]).toMatchObject({ favorite: { resource: 'favorites', field: 'listing_id' } })
-    const visitor = createAdmin({ resources, views, functions, pages, bottomBars: configExports(config).bottomBars, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new MissingCredentials('No token in this test') }, options: { roles } })
+    const visitor = await createAdmin({ resources, views, functions, pages, bottomBars: configExports(config).bottomBars, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new MissingCredentials('No token in this test') }, options: { roles } })
     const meta = (await (await visitor.request('/api/meta')).json()) as { signIn: Array<{ resource: string; signIn: { title: string } }>; views: Array<{ resource: string; list?: { displays?: unknown[] } }> }
     expect(meta.signIn.map((entry) => [entry.resource, entry.signIn.title])).toEqual([['saved_searches', 'Hear of new homes first'], ['favorites', 'Keep the homes you like']])
     expect(meta.views.find((view) => view.resource === 'listings')?.list?.displays?.[0]).toMatchObject({ favorite: { resource: 'favorites' } })
@@ -69,7 +70,7 @@ describe('the portal config', () => {
     expect(models.find((view) => view.resource === 'saved_searches')?.searchesOf).toEqual({
       resource: 'listings', filter: 'filter', name: 'name', controls: ['alert_frequency'], unseen: { seenAt: 'seen_at', field: 'published_at' },
     })
-    const visitor = createAdmin({ resources, views, functions, pages, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new MissingCredentials('No token in this test') }, options: { roles } })
+    const visitor = await createAdmin({ resources, views, functions, pages, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new MissingCredentials('No token in this test') }, options: { roles } })
     const meta = (await (await visitor.request('/api/meta')).json()) as { views: Array<{ resource: string; saveSearch?: unknown }> }
     expect(meta.views.find((view) => view.resource === 'listings')?.saveSearch).toEqual({ resource: 'saved_searches' })
   })

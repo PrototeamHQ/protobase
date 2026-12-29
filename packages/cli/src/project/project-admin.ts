@@ -1,6 +1,7 @@
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { Db } from '@protobase/query'
-import { configExports, createAdmin, type ErrorReporter, type ForeignKey, type ReplicaWatch, type UserTables } from '@protobase/server'
+import { createAdmin, type ErrorReporter, type ForeignKey, type ReplicaWatch, type UserTables } from '@protobase/server'
+import { configExports } from '@protobase/server/internal/project'
 import type { BuiltProject } from '../config/build-project'
 import type { BundleUi } from '../serve/bundle-ui'
 
@@ -16,14 +17,14 @@ import type { BundleUi } from '../serve/bundle-ui'
  * `readLiveAccess`). With `foreignKeys`, read as it starts, `/meta` names what can keep records from being deleted (see
  * `blockingForeignKeys`). `report` is what the admin does with an unhandled error.
  */
-export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string, foreignKeys?: ForeignKey[]) => {
+export const projectAdmin = async (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string, foreignKeys?: ForeignKey[]) => {
   const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, shell, subscriptions } = configExports(project.config)
   const unhandled = project.options?.onUnhandledError ?? ((error: unknown) => console.error(error))
   const report = (error: unknown, request?: Request) => {
     reporter?.report(error, request)
     unhandled(error, request)
   }
-  const admin = createAdmin({
+  const admin = await createAdmin({
     resources,
     views,
     ...(userTables && { userTables }),

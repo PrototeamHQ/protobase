@@ -1,5 +1,6 @@
 import type { Db } from '@protobase/query'
-import { authStoreTables, checkQueryRoleSafety, checkResourcesOutsideAuthStore, checkMigrationRecord, configExports } from '@protobase/server'
+import { authStoreTables, checkQueryRoleSafety, checkResourcesOutsideAuthStore, checkMigrationRecord } from '@protobase/server/internal/migrations'
+import { configExports } from '@protobase/server/internal/project'
 import type { BuiltProject } from '../config/build-project'
 import { builtRuntimeModel } from '../config/project-modules'
 import { readOnlyQueriesOn } from '../config/read-only-queries'

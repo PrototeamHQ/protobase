@@ -1,7 +1,8 @@
 import { sql, Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, startJobs, subscription, type JobsRuntime, type ResourceChange, type SubscriptionEvent } from '@protobase/server'
+import { createAdmin, startJobs, subscription, type JobsRuntime, type ResourceChange, type SubscriptionEvent } from '@protobase/server'
+import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // Workers poll and retry on real timers, which a busy machine stretches.
@@ -55,7 +56,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('dispatch when event cod
     await pg.exec('create table keys (id integer generated always as identity primary key, name text not null, api_secret text)')
     await pg.exec(captureSchemaSql([orders.toModel(), keysResource.toModel()]))
     vi.spyOn(console, 'log').mockImplementation((line: string) => void logged.push(line))
-    const admin = createAdmin({
+    const admin = await createAdmin({
       resources: [orders, keysResource],
       db,
       authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }),

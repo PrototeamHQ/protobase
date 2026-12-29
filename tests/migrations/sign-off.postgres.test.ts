@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import postgres from 'postgres'
-import { neededModules } from '@protobase/server'
+import { neededModules } from '@protobase/server/internal/migrations'
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { writeContract } from '../../packages/cli/src/migration/sign-off/contract'

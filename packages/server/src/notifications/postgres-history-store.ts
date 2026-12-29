@@ -3,7 +3,7 @@ import type { Db } from '@protobase/query'
 import { isDatabaseError } from '../error-handler'
 import { checkedNotification, type StoredNotification } from './history'
 import { maxUnreadCount, requiredPage, requiredText, requiredTime, type HistoryStore } from './history-store'
-import { historyColumns, historyNames, type HistoryColumn, type NotificationsOptions } from './options'
+import { historyColumns, historyNames, type HistoryColumn, type NotificationsOptions, type HistoryNames } from './options'
 
 /**
  * A database error of the history store, holding its SQLSTATE alone: the driver's own carries the failing row in its
@@ -31,8 +31,9 @@ const entryOf = (row: HistoryRow): StoredNotification => ({
 })
 
 /** The default history store: the history table `protobase migration` writes, under the names the options give. */
-export const postgresHistoryStore = (db: Db, options: NotificationsOptions = {}): HistoryStore => {
-  const { schema, table, columns } = historyNames(options)
+export const postgresHistoryStore = (db: Db, options: NotificationsOptions = {}): HistoryStore => historyStoreFor(db, historyNames(options))
+
+export const historyStoreFor = (db: Db, { schema, table, columns }: HistoryNames): HistoryStore => {
   const history = sql.id(schema, table)
   const column = (name: HistoryColumn) => sql.id(columns[name])
   // Each column under the name Protobase gives it.

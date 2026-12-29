@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { limitedFileStore, localFileStore, objectKey, type FileStore } from '@protobase/server'
+import type { FileStore } from '@protobase/server'
+import { limitedFileStore, localFileStore, objectKey } from '@protobase/server/internal'
 import { copyObject } from './storage-copy'
 
 const hello = new TextEncoder().encode('hello')

@@ -5,7 +5,9 @@ const trace = await traceFiles()
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { authSchemaMigration, configExports, createAdmin, createUser, startJobs, workflowsSchemaSql, type AdminAuth, type JobsRuntime, type Session, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, createUser, startJobs, type AdminAuth, type JobsRuntime, type Session, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { authSchemaMigration, workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { createAuth, workflowsModule } from '@protobase/server/internal'
 import { gmailPlugin } from '@protobase/workflow-plugins/gmail'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -43,7 +45,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('gmail:new_mail on the s
   let gmail: ReturnType<typeof fakeGmail>
   let served: Awaited<ReturnType<ReturnType<typeof fakeGmail>['serve']>>
   let auth: AdminAuth
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   let ada: string
 
   beforeAll(async () => {
@@ -75,7 +77,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('gmail:new_mail on the s
     const authenticate = (): Session => ({ user: { id: ada, roles: ['builder'] }, tenant: 1, organization: { id: 1 }, signIn: { staff: false } })
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const { resources, views } = configExports({ ...workflowsModule(workflows) })
-    app = createAdmin({ resources, views, db, files: trace.files, auth, authenticate, workflows, options: { statementTimeoutMs, roles } })
+    app = await createAdmin({ resources, views, db, files: trace.files, auth, authenticate, workflows, options: { statementTimeoutMs, roles } })
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => { throw error } })
   })
 

@@ -1,7 +1,7 @@
 import { Kysely } from 'kysely'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { computedSchemaSql } from '@protobase/server'
+import { computedSchemaSql } from '@protobase/server/internal/migrations'
 import { bucketsRefreshes, refreshBuckets } from '@protobase/server/internal'
 import { openSnapshotDb, type SnapshotDb } from '../../../../test-support/sql-snapshot'
 import { parseFrom, rebuildBuckets } from '../../src/buckets/rebuild'

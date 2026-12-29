@@ -1,7 +1,9 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, unauthorized, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, unauthorized, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { workflowsModule } from '@protobase/server/internal'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 import { traceFiles } from './support/run-trace'
@@ -46,7 +48,7 @@ const definition = (name = 'Done') => ({
 describe.skipIf(!(await postgresTemplateReady('jobs')))("a workflow's status from its last ended runs", () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime
 
   beforeAll(async () => {
@@ -59,7 +61,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("a workflow's status fro
       if (!people[id]) throw unauthorized('Sign in first')
       return { user: { id, roles: people[id] }, tenant: '1' }
     }
-    admin = createAdmin({ resources, views, db, files: trace.files, authenticate, workflows, options: { statementTimeoutMs, roles } })
+    admin = await createAdmin({ resources, views, db, files: trace.files, authenticate, workflows, options: { statementTimeoutMs, roles } })
     runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => { throw error } })
   })
 

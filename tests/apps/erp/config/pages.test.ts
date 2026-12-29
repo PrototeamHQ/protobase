@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkPages } from '@protobase/layout'
-import { configExports } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import * as config from './index'
 
 describe('ERP pages', () => {

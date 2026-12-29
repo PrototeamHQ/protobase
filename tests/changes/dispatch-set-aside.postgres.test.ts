@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, jobsSchemaSql, startJobs, subscription, type JobsRuntime, type SubscriptionEvent } from '@protobase/server'
+import { createAdmin, startJobs, subscription, type JobsRuntime, type SubscriptionEvent } from '@protobase/server'
+import { captureSchemaSql, jobsSchemaSql } from '@protobase/server/internal/migrations'
 import { serverReachable } from '../../scripts/test-db/templates'
 import type { TestDatabase } from './capture-scenarios'
 import { freshDeliveryDatabases } from './delivery-database'
@@ -33,7 +34,7 @@ describe.skipIf(!(await serverReachable()))('a change that can never be dispatch
     await database.exec('create table notes (id integer generated always as identity primary key, body text not null)')
     await database.exec(captureSchemaSql([notes.toModel()]))
     vi.spyOn(console, 'log').mockImplementation((line: string) => void logged.push(line))
-    const admin = createAdmin({
+    const admin = await createAdmin({
       resources: [notes],
       db,
       authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }),

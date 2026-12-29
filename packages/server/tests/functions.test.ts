@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createAdmin, defineFunction, functionApp, readJson, type FunctionSource, type PipelineHook, type WriteEvent } from '@protobase/server'
+import { createAdmin, defineFunction, readJson, type FunctionSource, type PipelineHook, type WriteEvent } from '@protobase/server'
+import { functionApp } from '@protobase/server/function-app'
 import { allResources, as, createFixtureDb, json, testAuthenticator } from '../../../test-support/server'
 
 let fixture: Awaited<ReturnType<typeof createFixtureDb>>
@@ -13,21 +14,21 @@ afterAll(async () => {
 const serve = (functions: Record<string, FunctionSource>, hooks: PipelineHook[] = []) =>
   createAdmin({ resources: allResources, db: fixture.db, authenticate: testAuthenticator, functions, options: { writeHooks: hooks } })
 
-const call = async (app: ReturnType<typeof serve>, path: string, init: RequestInit) => {
+const call = async (app: Awaited<ReturnType<typeof serve>>, path: string, init: RequestInit) => {
   const response = await app.request(path, init)
   return { status: response.status, body: await response.json() }
 }
 
 describe('API functions', () => {
   it('list records as the caller: their tenant and row filter, as in the REST API', async () => {
-    const app = serve({ labels: defineFunction(async (_request, { records }) => Response.json(await records.list('labels', { order_by: 'id', fields: ['id', 'name'] }))) })
+    const app = await serve({ labels: defineFunction(async (_request, { records }) => Response.json(await records.list('labels', { order_by: 'id', fields: ['id', 'name'] }))) })
     const { status, body } = await call(app, '/api/functions/labels', { headers: as(1) })
     expect(status).toBe(200)
     expect(body.items.map((item: { name: string }) => item.name)).toEqual(['urgent', 'later'])
     expect(body.items[0]).toEqual({ id: 1, name: 'urgent', etag: expect.any(String), permissions: { update: true, delete: true } })
     expect((await call(app, '/api/functions/labels', { headers: as(2) })).body.items.map((item: { name: string }) => item.name)).toEqual(['other-org'])
 
-    const open = serve({ companies: defineFunction(async (_request, { records }) => Response.json(await records.list('companies', { filter: 'revenue > 990', page_size: 5 }))) })
+    const open = await serve({ companies: defineFunction(async (_request, { records }) => Response.json(await records.list('companies', { filter: 'revenue > 990', page_size: 5 }))) })
     const sales = await call(open, '/api/functions/companies', { headers: as(1, 'sales') })
     expect(new Set(sales.body.items.map((item: { status: string }) => item.status))).toEqual(new Set(['open']))
     expect(sales.body.items).toHaveLength(5)
@@ -35,7 +36,7 @@ describe('API functions', () => {
 
   it('write through the pipeline as the caller: tenant, validation, hooks and access rules', async () => {
     const seen: WriteEvent[] = []
-    const app = serve({
+    const app = await serve({
       companies: defineFunction(async (request, { records }) => {
         const { name } = (await readJson(request)) as { name: string }
         const created = await records.create('companies', { name })
@@ -57,7 +58,7 @@ describe('API functions', () => {
   })
 
   it('give the raw database to privileged work, past tenants and rules', async () => {
-    const app = serve({ count: defineFunction(async (_request, { db }) => Response.json(await db.selectFrom('labels').select((eb) => eb.fn.countAll<number>().as('count')).executeTakeFirst())) })
+    const app = await serve({ count: defineFunction(async (_request, { db }) => Response.json(await db.selectFrom('labels').select((eb) => eb.fn.countAll<number>().as('count')).executeTakeFirst())) })
     // count(*) is a bigint, which node-postgres hands over as text.
     expect((await call(app, '/api/functions/count', { headers: as(1) })).body).toEqual({ count: '3' })
   })
@@ -65,7 +66,7 @@ describe('API functions', () => {
   it('serve a Hono app as the caller, and need a token unless public', async () => {
     const labels = functionApp()
     labels.get('/:id', async (c) => c.json((await c.env.records.get('labels', c.req.param('id'))).record))
-    const app = serve({ labels })
+    const app = await serve({ labels })
 
     expect((await call(app, '/api/functions/labels/1', { headers: as(1) })).body).toMatchObject({ name: 'urgent' })
     expect((await call(app, '/api/functions/labels/3', { headers: as(1) })).status).toBe(404)
@@ -73,7 +74,7 @@ describe('API functions', () => {
   })
 
   it('live beside the system endpoints, while /api/v1 stays resources only', async () => {
-    const app = serve({ hello: () => new Response('hi') })
+    const app = await serve({ hello: () => new Response('hi') })
     expect(await (await app.request('/api/functions/hello', { headers: as(1) })).text()).toBe('hi')
     expect(await call(app, '/api/v1/functions', { headers: as(1) })).toMatchObject({ status: 404, body: { detail: expect.stringContaining('functions') } })
     expect((await app.request('/api/meta', { headers: as(1) })).status).toBe(200)

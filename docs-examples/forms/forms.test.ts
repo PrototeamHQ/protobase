@@ -25,11 +25,11 @@ describe('the contact form', () => {
     expect(project.jobs).toHaveProperty('email-contact-request')
   })
 
-  it('starts with a secret to sign its bot checks, and not without one', () => {
+  it('starts with a secret to sign its bot checks, and not without one', async () => {
     vi.stubEnv('PROTOBASE_SECRET', undefined)
     vi.stubEnv('PROTOBASE_FORMS_SECRET', undefined)
-    expect(start).toThrow('Public forms need a secret')
+    await expect(start()).rejects.toThrow('Public forms need a secret')
     vi.stubEnv('PROTOBASE_FORMS_SECRET', 'a long random secret')
-    expect(start().jobs.map((job) => job.name)).toContain('changes.dispatch')
+    expect((await start()).jobs.map((job) => job.name)).toContain('changes.dispatch')
   })
 })

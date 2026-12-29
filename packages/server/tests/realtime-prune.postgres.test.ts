@@ -1,6 +1,7 @@
 import { Kysely, sql } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
-import { channelSendsSchemaSql, createAdmin, realtimeRelaySchemaSql } from '@protobase/server'
+import { createAdmin } from '@protobase/server'
+import { channelSendsSchemaSql, realtimeRelaySchemaSql } from '@protobase/server/internal/migrations'
 import { pruneBroadcasts } from '../src/realtime/broadcast-prune'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
@@ -30,7 +31,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('Pruning the realtime t
     await message(pg, 'recent', 'broadcast', '1 hour')
     await message(pg, 'presence', 'presence', '3 days')
     const report = vi.fn()
-    await admin(pg, report).startRealtimePrune().stop()
+    await (await admin(pg, report)).startRealtimePrune().stop()
     expect(await topics(pg)).toEqual(['presence', 'recent'])
     expect(report).not.toHaveBeenCalled()
   })
@@ -63,7 +64,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('Pruning the realtime t
   it('does nothing, and reports nothing, on a database without realtime.messages', async () => {
     const pg = await openPostgresDatabase('empty')
     const report = vi.fn()
-    await admin(pg, report).startRealtimePrune().stop()
+    await (await admin(pg, report)).startRealtimePrune().stop()
     expect(report).not.toHaveBeenCalled()
   })
 
@@ -76,7 +77,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('Pruning the realtime t
     await pg.exec(`insert into realtime_relay.rates (topic, second, count) values
       ('old', extract(epoch from now())::bigint - 120, 1), ('new', extract(epoch from now())::bigint, 1)`)
     const report = vi.fn()
-    await admin(pg, report, 'many').startRealtimePrune().stop()
+    await (await admin(pg, report, 'many')).startRealtimePrune().stop()
     expect((await sql<{ topic: string }>`select topic from realtime_relay.frames`.execute(pg.db)).rows).toEqual([{ topic: 'new' }])
     expect((await sql<{ topic: string }>`select topic from realtime_relay.rates`.execute(pg.db)).rows).toEqual([{ topic: 'new' }])
     expect(report).not.toHaveBeenCalled()
@@ -88,7 +89,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('Pruning the realtime t
     await pg.exec(`insert into channels.sends (resource, key, event, payload, sent_at) values
       ('rooms', '1', 'old', '{}', now() - interval '3 days'), ('rooms', '1', 'recent', '{}', now() - interval '1 hour')`)
     const report = vi.fn()
-    await admin(pg, report, 'one', true).startRealtimePrune().stop()
+    await (await admin(pg, report, 'one', true)).startRealtimePrune().stop()
     expect((await sql<{ event: string }>`select event from channels.sends`.execute(pg.db)).rows).toEqual([{ event: 'recent' }])
     expect(report).not.toHaveBeenCalled()
   })

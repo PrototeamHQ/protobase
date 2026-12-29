@@ -1,7 +1,9 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, unsubscribesSchemaSql, workflowsSchemaSql, type JobsRuntime, type MailMessage, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type MailMessage, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { unsubscribesSchemaSql, workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, workflowsModule } from '@protobase/server/internal'
 import welcomeSeries from '../../docs-examples/workflows/welcome-series.json'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
@@ -22,7 +24,7 @@ quick.stateMachine.States['Two weeks'].Seconds = 1
 describe.skipIf(!(await postgresTemplateReady('jobs')))('an email series in a workflow', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime
   let folder: Awaited<ReturnType<typeof tempDir>>
   const sent: MailMessage[] = []
@@ -39,7 +41,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an email series in a wo
     await pg.exec(unsubscribesSchemaSql())
     const { resources, views } = configExports(workflowsModule(workflows))
     const files = { providers: { private: localFiles({ dir: folder.dir }) }, secret: 'files-secret-for-the-email-series' }
-    admin = createAdmin({ resources, views, db, files, secret: 'secret-for-the-email-series', unsubscribe: { appUrl: 'https://shop.example.com' }, authenticate: () => ({ user: { id: 'ada', roles: ['builder'] }, tenant: '1' }), workflows, options: { statementTimeoutMs, roles } })
+    admin = await createAdmin({ resources, views, db, files, secret: 'secret-for-the-email-series', unsubscribe: { appUrl: 'https://shop.example.com' }, authenticate: () => ({ user: { id: 'ada', roles: ['builder'] }, tenant: '1' }), workflows, options: { statementTimeoutMs, roles } })
     const mailer = {
       send: async (message: MailMessage) => {
         sent.push(message)

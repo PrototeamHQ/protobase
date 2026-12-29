@@ -52,5 +52,5 @@ Each bar names its roles, and a role belongs to one bar. A caller gets the bar t
 
 ```ts
 const { resources, views, bottomBars } = configExports(config)
-const admin = createAdmin({ resources, views, bottomBars, db, authenticate })
+const admin = await createAdmin({ resources, views, bottomBars, db, authenticate })
 ```

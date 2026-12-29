@@ -2,15 +2,8 @@ import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import type { ResourceModel } from '@protobase/schema'
-import {
-  coalesce,
-  createAdmin,
-  eventMatcher,
-  jobsSchemaSql,
-  neededModules,
-  readOutbox,
-  resourceChange,
-} from '@protobase/server'
+import { coalesce, createAdmin } from '@protobase/server'
+import { eventMatcher, jobsSchemaSql, neededModules, readOutbox, resourceChange } from '@protobase/server/internal/migrations'
 import { moduleDifference, retiredDifference, schemaModules, type ModuleModel } from '@protobase/server/internal'
 
 /** A fresh database with the jobs schema: Kysely over it, a way to run several statements as a migration does, and its end. */
@@ -107,7 +100,7 @@ export const captureScenarios = (connect: () => Promise<TestDatabase>) => {
   describe('capture', () => {
     it('records an API transaction once per record, with its actor and without sensitive values', async () => {
       await clear()
-      const response = await api(db).request('/api/v1:batchWrite', {
+      const response = await (await api(db)).request('/api/v1:batchWrite', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-user': 'u_12' },
         body: JSON.stringify({

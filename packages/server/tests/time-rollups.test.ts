@@ -1,7 +1,8 @@
 import { Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { computedSchemaSql, createAdmin, type JobContext } from '../src/index'
+import { createAdmin, type JobContext } from '../src/index'
+import { computedSchemaSql } from '../src/internal/migrations'
 import { as, testAuthenticator } from '../../../test-support/server'
 import { openSnapshotDb, type SnapshotDb } from '../../../test-support/sql-snapshot'
 
@@ -101,14 +102,14 @@ describe('a time rollup', () => {
     await pg.exec(`
       insert into readings (org_id, kind, taken_at, watts) values (1, 'solar', now() - interval '30 minutes', 5), (1, 'solar', now() - interval '1 minute', 6), (1, 'tidal', now() - interval '5 hours', 7);
     `)
-    const refresh = createAdmin({ resources: [readings, hourly], db, authenticate: testAuthenticator }).jobs.find((job) => job.name === 'buckets.refresh')!
+    const refresh = (await createAdmin({ resources: [readings, hourly], db, authenticate: testAuthenticator })).jobs.find((job) => job.name === 'buckets.refresh')!
     await refresh.options.run(undefined, { db } as JobContext)
     const added = `select kind, sum(events)::int as events, sum(watts_sum)::int as watts from readings_hourly where kind in ('solar', 'tidal') group by kind`
     expect((await pg.query(added)).rows).toEqual([{ kind: 'solar', events: 2, watts: 11 }])
   })
 
   it('is listed in the caller tenant through the indexes, and never written', async () => {
-    const app = createAdmin({ resources: [readings, hourly], db, authenticate: testAuthenticator })
+    const app = await createAdmin({ resources: [readings, hourly], db, authenticate: testAuthenticator })
     const filter = encodeURIComponent('kind = "heat" AND bucket >= "2026-07-07T00:00:00Z"')
     const list = await app.request(`/api/v1/readings_hourly?filter=${filter}&order_by=bucket&page_size=2`, { headers: as(1) })
     expect(list.status).toBe(200)

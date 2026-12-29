@@ -5,14 +5,16 @@ description: The REST API that @protobase/server generates, with its routes, acc
 
 `@protobase/server` turns resource definitions into a Hono app that follows Google's API design conventions ([AIP-131 to 136](https://google.aip.dev/131), [158](https://google.aip.dev/158), [160](https://google.aip.dev/160)). It uses Web APIs only and runs on Node, Bun and Workers; `protobase dev` and `serve` serve it on Node or Bun.
 
-`protobase dev` and `serve` build it from the project: the resources of `config/`, the functions of `functions/`, sign-in from `auth`, and the API's settings from the top-level keys of [`protobase.config.ts`](/reference/config/), such as `statementTimeoutMs` and `scanGuard`. In code of its own, an app builds it with `createAdmin`, whose `options` take the same settings:
+`protobase dev` and `serve` build it from the project: the resources of `config/`, the functions of `functions/`, sign-in from `auth`, and the API's settings from the top-level keys of [`protobase.config.ts`](/reference/config/), such as `statementTimeoutMs` and `scanGuard`. An app that embeds the server calls `await createAdmin(...)` with the same settings in `options`. The call loads the server, runs the startup checks and returns the admin. A failed check rejects the promise.
 
 ```ts
-import { blockingForeignKeys, configExports, createAdmin, jwtAuthenticator } from '@protobase/server'
+import { createAdmin, jwtAuthenticator } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { blockingForeignKeys } from '@protobase/server/internal/migrations'
 import * as config from './config'
 
 const { resources, views } = configExports(config) // splits a config's index.ts exports
-const admin = createAdmin({
+const admin = await createAdmin({
   resources,
   views,                                            // optional, served by /meta
   db,                                               // Kysely<any> on Postgres

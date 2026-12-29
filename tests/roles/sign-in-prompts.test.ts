@@ -33,10 +33,10 @@ const bottomBars = [
 // No request here reads a row: /meta comes from the config and the caller's roles, and from the database's catalog
 // the foreign keys that can refuse a delete, of which this empty one has none.
 let db: Kysely<any>
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 beforeAll(async () => {
   db = new Kysely({ dialect: (await openSnapshotDb('empty')).dialect })
-  app = createAdmin({ resources: [listings, favorites, notes], views, bottomBars, db, authenticate: testAuthenticator, options: { roles } })
+  app = await createAdmin({ resources: [listings, favorites, notes], views, bottomBars, db, authenticate: testAuthenticator, options: { roles } })
 })
 afterAll(async () => { await db.destroy() })
 
@@ -59,7 +59,7 @@ describe('sign-in prompts in /meta', () => {
   })
 
   it('leaves the favorite button out for a signed-in caller who cannot save with it', async () => {
-    const readers = createAdmin({ resources: [listings, favorites, notes], views, db, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'], reader: ['listings.read'] }) } })
+    const readers = await createAdmin({ resources: [listings, favorites, notes], views, db, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'], reader: ['listings.read'] }) } })
     const body = (await (await readers.request('/api/meta', { headers: as(undefined, 'reader') })).json()) as Meta
     expect(body.signIn).toBeUndefined()
     expect(cards(body)).not.toHaveProperty('favorite')

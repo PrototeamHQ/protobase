@@ -1,7 +1,7 @@
 import { Kysely } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, neededModules } from '@protobase/server'
+import { captureSchemaSql, neededModules } from '@protobase/server/internal/migrations'
 import { startServe } from '../../src/serve/lifecycle'
 import { servedConfig } from '../support/served-config'
 import { recordModules } from '../support/recorded-modules'

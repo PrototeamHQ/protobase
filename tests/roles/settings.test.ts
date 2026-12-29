@@ -25,8 +25,8 @@ const root = as('root', 'admin')
 
 describe('a resource that a Settings block shows', () => {
   let db: Kysely<any>
-  let app: ReturnType<typeof createAdmin>
-  let plain: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
+  let plain: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     const pg = await openSnapshotDb('empty')
@@ -35,8 +35,8 @@ describe('a resource that a Settings block shows', () => {
       insert into preferences (user_id, digest, dark_mode) values ('bob', 'daily', true);
     `)
     db = new Kysely({ dialect: pg.dialect })
-    app = createAdmin({ resources: [preferences], pages: [account], db, authenticate: testAuthenticator, options: { roles } })
-    plain = createAdmin({ resources: [preferences], db, authenticate: testAuthenticator, options: { roles } })
+    app = await createAdmin({ resources: [preferences], pages: [account], db, authenticate: testAuthenticator, options: { roles } })
+    plain = await createAdmin({ resources: [preferences], db, authenticate: testAuthenticator, options: { roles } })
   })
   afterAll(async () => { await db.destroy() })
 
@@ -71,10 +71,10 @@ describe('a resource that a Settings block shows', () => {
     expect((await items(root, plain)).map((item) => item.user_id).sort()).toEqual(['ann', 'bob'])
   })
 
-  it('stops startup on a Settings whose resource is not one record per person', () => {
+  it('stops startup on a Settings whose resource is not one record per person', async () => {
     const notes = resource('notes').table('notes').fields({ id: f.integer().readOnly(), user_id: f.text() }).primaryKey((r) => r.id).owner((r) => r.user_id)
     const own = page('account', Page({ title: 'Account', children: Settings({ resource: 'notes' }) }))
-    expect(() => createAdmin({ resources: [notes], pages: [own], db: {} as never, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'] }) } })).toThrow(
+    await expect(createAdmin({ resources: [notes], pages: [own], db: {} as never, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'] }) } })).rejects.toThrow(
       'the owner "user_id" must be the key of notes',
     )
   })

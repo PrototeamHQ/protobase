@@ -51,7 +51,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))("an app that draws anoth
     deskDb = deskPg.db
     const deskAuth = createAuth({ database: { dialect: (await openDatabase('auth')).dialect, type: 'postgres' }, baseURL: desk, secret: 'desk-secret-desk-secret-desk-secret-12', roles: ['admin', 'shop'], mailer: false })
     // The desk reads the shop's keys from the shop's own /api/auth/jwks.
-    const deskApp = createAdmin({
+    const deskApp = await createAdmin({
       resources: [tickets, agents],
       views: [ticketsView],
       db: deskDb,
@@ -64,7 +64,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))("an app that draws anoth
     const shopStore = await openDatabase('auth')
     const shopAuth = createAuth({ database: { dialect: shopStore.dialect, type: 'postgres' }, baseURL: shop, secret: 'shop-secret-shop-secret-shop-secret-12', mailer: false })
     await createUser(shopAuth, { email, password })
-    const shopApp = createAdmin({
+    const shopApp = await createAdmin({
       resources: [],
       db: shopStore.db,
       auth: shopAuth,

@@ -2,7 +2,9 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, workflowsModule } from '@protobase/server/internal'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -16,7 +18,7 @@ const workflows: WorkflowsOptions = { allowPrivateAddresses: true, savedByRoles:
 describe.skipIf(!(await postgresTemplateReady('jobs')))('the http step of a workflow run on the app\'s jobs', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime
   let receiver: Server
   let folder: Awaited<ReturnType<typeof tempDir>>
@@ -28,7 +30,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the http step of a work
     const { resources, views } = configExports(workflowsModule(workflows))
     folder = await tempDir()
     const files = { providers: { private: localFiles({ dir: folder.dir }) }, secret: 'files-secret-for-the-http-limit' }
-    admin = createAdmin({ resources, views, db, files, authenticate: () => ({ user: { id: 'ada', roles: ['admin'] }, tenant: '1' }), workflows, options: { statementTimeoutMs } })
+    admin = await createAdmin({ resources, views, db, files, authenticate: () => ({ user: { id: 'ada', roles: ['admin'] }, tenant: '1' }), workflows, options: { statementTimeoutMs } })
     receiver = createServer((request, response) => {
       if (request.url !== '/big') return response.end('small')
       // Writes 11 MiB, more than the step reads.

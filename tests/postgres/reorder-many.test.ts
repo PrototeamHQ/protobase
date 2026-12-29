@@ -17,7 +17,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a reorder of 22,000 re
     const database = await openPostgresDatabase('empty')
     await database.exec(`create table lines (id integer primary key, position integer not null unique);
       insert into lines (id, position) select i, i from generate_series(1, 22000) i`)
-    const app = createAdmin({ resources: [lines], db: database.db, authenticate: testAuthenticator, options: { statementTimeoutMs: 120_000 } })
+    const app = await createAdmin({ resources: [lines], db: database.db, authenticate: testAuthenticator, options: { statementTimeoutMs: 120_000 } })
     const keys = Array.from({ length: 22_000 }, (_, i) => 22_000 - i)
     const response = await app.request('/api/v1:batchWrite', {
       method: 'POST',

@@ -14,7 +14,7 @@ export type ReloadingAdminInput = {
   /** The user tables now (`userTableResources`). */
   readTables: () => Promise<UserTables>
   /** The admin of the app with these user tables, as startup built `first`. */
-  build: (tables: UserTables) => Admin
+  build: (tables: UserTables) => Admin | Promise<Admin>
   /** The app's `onUnhandledError`: a failed version read, and an admin that does not build. */
   report?: (error: unknown, request?: Request) => void
   statementTimeoutMs?: number
@@ -62,7 +62,7 @@ export const reloadingAdmin = ({ first, version, readVersion, readTables, build,
     const tables = await readTables()
     // Any error of the build: the checks of createAdmin throw plain errors, each naming what it refused.
     try {
-      return keep(build(tables))
+      return keep(await build(tables))
     } catch (error) {
       report?.(new Error('The tables users add changed, but the app does not build with them, so it serves the tables it served before', { cause: error }))
       return current

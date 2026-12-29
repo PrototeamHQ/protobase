@@ -8,9 +8,9 @@ const db = new Kysely<any>({
 })
 
 describe('the reader fields example', () => {
-  it('declares a read-only reader field, which the sidebar marks the records by', () => {
+  it('declares a read-only reader field, which the sidebar marks the records by', async () => {
     expect(tasks.toModel().readers!.is_favorite).toMatchObject({ type: 'boolean', readOnly: true, nullable: true, reader: { reads: ['id'] } })
     expect(tasksView.toModel().nav?.recent?.marks).toEqual({ strong: 'is_favorite' })
-    expect(() => createAdmin({ resources: [tasks], views: [tasksView], db, authenticate: () => ({ user: { id: 1, roles: ['admin'] } }) })).not.toThrow()
+    await expect(createAdmin({ resources: [tasks], views: [tasksView], db, authenticate: () => ({ user: { id: 1, roles: ['admin'] } }) })).resolves.toHaveProperty('fetch', expect.any(Function))
   })
 })

@@ -41,7 +41,7 @@ const member = as(1, 'member')
 
 describe('limit_per', () => {
   let database: SnapshotDb
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     database = await openSnapshotDb('empty')
@@ -64,7 +64,7 @@ describe('limit_per', () => {
         (5, 1, 1, 9, 'note', true, '2026-01-05', 5), (6, 1, 2, 7, 'question', false, '2026-01-02', 1),
         (7, 1, 4, 7, 'note', false, '2026-01-06', 1), (8, 1, 4, 7, 'note', false, '2026-01-07', 2),
         (9, 1, null, 7, 'note', false, '2026-01-08', 1), (10, 2, 5, 7, 'note', false, '2026-01-09', 1);`)
-    app = createAdmin({ resources: [organizations, tasks, comments], db: database.db, authenticate: testAuthenticator, options: { roles } })
+    app = await createAdmin({ resources: [organizations, tasks, comments], db: database.db, authenticate: testAuthenticator, options: { roles } })
   })
   afterAll(async () => { await database?.close() })
 
