@@ -115,6 +115,14 @@ const created = async (response: Response) => {
   return await response.json() as { id: number; member_ids?: string[] }
 }
 
+type ChatCaller = Awaited<ReturnType<Awaited<ReturnType<typeof prepareChat>>['caller']>>
+
+const attach = async (caller: ChatCaller, messageId: number, content: string) => {
+  const upload = await caller.request('v1/attachments:upload?field=file&name=notes.txt', content)
+  expect(upload.status, await upload.clone().text()).toBe(201)
+  return created(await caller.request('v1/attachments', { message_id: messageId, file: (await upload.json()).value }))
+}
+
 describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgres', () => {
   it('requires the built-in assistant off and still configures AI fields from the model key', async () => {
     onTestFinished(() => { vi.unstubAllEnvs() })
@@ -157,14 +165,20 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     expect(await nonmember.tool('get_record', { resource: 'channels', key: publicChannel.id })).toMatchObject({ record: { id: publicChannel.id } })
     const channel = await created(await member.request('v1/channels', { name: 'Planning', kind: 'private' }))
     const message = await created(await member.request('v1/messages', { channel_id: channel.id, body: 'Private discussion' }))
-    const upload = await member.request('v1/attachments:upload?field=file&name=notes.txt', 'Private attachment')
-    expect(upload.status, await upload.clone().text()).toBe(201)
-    const attachment = await created(await member.request('v1/attachments', { message_id: message.id, file: (await upload.json()).value }))
+    const attachment = await attach(member, message.id, 'Private attachment')
     const reaction = await created(await member.request('v1/reactions', { message_id: message.id, emoji: 'heart' }))
-    const direct = await created(await member.request('v1/direct_messages', { member_ids: ['partner'] }))
-    const directMessage = await created(await member.request('v1/messages', { direct_message_id: direct.id, body: 'Private direct message' }))
     const partner = await caller('partner')
+    const starts = await Promise.all([
+      member.request('v1/direct_messages', { member_ids: ['partner'] }),
+      partner.request('v1/direct_messages', { member_ids: ['member'] }),
+    ])
+    expect(starts.map((response) => response.status).sort()).toEqual([201, 409])
+    const direct = await created(starts.find((response) => response.status === 201)!)
+    expect(await starts.find((response) => response.status === 409)!.json()).toMatchObject({ existing: { key: String(direct.id) } })
+    const directMessage = await created(await member.request('v1/messages', { direct_message_id: direct.id, body: 'Private direct message' }))
     expect((await partner.request(`v1/messages/${directMessage.id}`)).status).toBe(200)
+    const directFile = await attach(member, directMessage.id, 'Direct message attachment')
+    const directReaction = await created(await partner.request('v1/reactions', { message_id: directMessage.id, emoji: 'heart' }))
     const position = await created(await member.request('v1/read_positions', { channel_id: channel.id, last_read_id: message.id }))
     const rows = [
       { resource: 'channels', key: channel.id, filter: `id = ${channel.id}` },
@@ -173,6 +187,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
       { resource: 'reactions', key: reaction.id, filter: `message_id = ${message.id}` },
       { resource: 'direct_messages', key: direct.id, filter: `id = ${direct.id}` },
       { resource: 'messages', key: directMessage.id, filter: `direct_message_id = ${direct.id}` },
+      { resource: 'attachments', key: directFile.id, filter: `message_id = ${directMessage.id}` },
+      { resource: 'reactions', key: directReaction.id, filter: `message_id = ${directMessage.id}` },
       { resource: 'read_positions', key: position.id, filter: `channel_id = ${channel.id}` },
     ]
 
@@ -184,9 +200,40 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
       expect(await (await member.request(list)).json()).toMatchObject({ items: [{ id: key }] })
       expect(await (await nonmember.request(list)).json()).toMatchObject({ items: [] })
       expect(await member.tool('get_record', { resource, key })).toMatchObject({ record: { id: key } })
-      expect(await nonmember.tool('get_record', { resource, key })).toMatchObject({ error: 'not-found' })
-      expect(await member.tool('list_records', { resource, filter })).toMatchObject({ items: [{ id: key }] })
-      expect(await nonmember.tool('list_records', { resource, filter })).toMatchObject({ items: [] })
+      const refused = await nonmember.tool('get_record', { resource, key })
+      expect(refused).toMatchObject({ error: 'not-found' })
+      expect(refused).not.toHaveProperty('record')
+      const listArgs = { resource, filter, ...(resource === 'attachments' && { fields: ['id', 'file'] }) }
+      expect(await member.tool('list_records', listArgs)).toMatchObject({ items: [{ id: key }] })
+      expect(await nonmember.tool('list_records', listArgs)).toMatchObject({ items: [] })
+    }
+
+    const otherMessage = await created(await nonmember.request('v1/messages', { channel_id: publicChannel.id, body: 'Public discussion' }))
+    for (const [file, parent, content, otherFile] of [
+      [attachment, message, 'Private attachment', directFile],
+      [directFile, directMessage, 'Direct message attachment', attachment],
+    ] as const) {
+      const { file: { uri, url } } = await (await member.request(`v1/attachments/${file.id}`)).json()
+      const attachmentQuery = { filter: `message_id = ${parent.id}`, fields: 'id,file' }
+      const visibleFile = { uri, url: expect.stringContaining('/files/private/') }
+      expect(await (await member.request('v1/attachments:search', attachmentQuery)).json()).toMatchObject({ items: [{ id: file.id, file: visibleFile }] })
+      expect(await (await nonmember.request('v1/attachments:search', attachmentQuery)).json()).toMatchObject({ items: [] })
+      const query = new URLSearchParams({ filter: `id = ${parent.id}`, photos: 'attachments.message_id.file' })
+      expect(await (await member.request(`v1/messages?${query}`)).json()).toMatchObject({ photos: { [parent.id]: [visibleFile] } })
+      const hidden = await (await nonmember.request(`v1/messages?${query}`)).json()
+      expect(hidden.items).toEqual([])
+      expect(hidden.photos).toEqual({})
+
+      const download = new URL(url, origin)
+      const fileRoute = download.pathname.slice('/api/'.length)
+      expect(await (await member.request(`${fileRoute}${download.search}`)).text()).toBe(content)
+      expect((await nonmember.request(fileRoute)).status).toBe(403)
+      download.searchParams.set('k', String(otherFile.id))
+      expect((await nonmember.request(`${fileRoute}${download.search}`)).status).toBe(403)
+
+      const copy = await nonmember.request('v1/attachments', { message_id: otherMessage.id, file: uri })
+      expect(copy.status).toBe(400)
+      expect((await copy.json()).errors).toMatchObject([{ field: 'file', code: 'invalid-value' }])
     }
   }, 90_000)
 
@@ -206,9 +253,27 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     const explicit = await created(await member.request('v1/channels', { ...channelBody, name: 'Review', member_ids: withCreator }))
     expect(explicit.member_ids).toEqual(withCreator)
 
+    const self = await member.request('v1/direct_messages', { member_ids: ['member'] })
+    expect(self.status).toBe(400)
+    expect(await self.json()).toMatchObject({ type: 'urn:protobase:problem:invalid-record' })
+    const directOverflow = await member.request('v1/direct_messages', { member_ids: guests })
+    expect(directOverflow.status).toBe(400)
+    expect((await directOverflow.json()).errors).toEqual([
+      { field: 'member_ids', code: 'invalid-record', message: 'Pick at most 50 people, by their user ids' },
+    ])
+    const direct = await created(await member.request('v1/direct_messages', { member_ids: guests.slice(0, -1) }))
+    expect(direct.member_ids).toEqual(withCreator)
+    const one = await created(await member.request('v1/direct_messages', { member_ids: ['a,b'] }))
+    const two = await created(await member.request('v1/direct_messages', { member_ids: ['a', 'b'] }))
+    expect(one.id).not.toBe(two.id)
+
     const starter = await created(await member.request('v1/messages', { channel_id: channel.id, body: 'Private discussion' }))
     const reply = await created(await member.request('v1/messages', {
       channel_id: channel.id, thread_id: starter.id, body: 'Private discussion reply',
+    }))
+    const directStarter = await created(await member.request('v1/messages', { direct_message_id: direct.id, body: 'Direct discussion' }))
+    const directReply = await created(await member.request('v1/messages', {
+      direct_message_id: direct.id, thread_id: directStarter.id, body: 'Direct discussion reply',
     }))
     const meta = await (await member.request('meta')).json() as CallerMeta
     const target = {
@@ -224,6 +289,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     expect(hits).toEqual({
       [starter.id]: `/channels/${channel.id}`,
       [reply.id]: `/channels/${channel.id}?thread=${starter.id}`,
+      [directStarter.id]: `/direct_messages/${direct.id}`,
+      [directReply.id]: `/direct_messages/${direct.id}?thread=${directStarter.id}`,
     })
+    const nonmember = await caller('other')
+    expect(await (await nonmember.request(`v1/messages?${query}`)).json()).toMatchObject({ items: [] })
   }, 90_000)
 })

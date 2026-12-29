@@ -16,7 +16,7 @@ export const directMessages = resource('direct_messages')
     // The people in it, as user ids.
     member_ids: f.json(),
     // The sorted members the database generates for the unique key; the app reads member_ids instead.
-    member_key: f.text().readOnly(),
+    member_key: f.json().readOnly(),
     author_id: f.text().readOnly(),
     created_at: f.timestamp().readOnly().filterable().sortable().dbDefault(),
   })
@@ -25,6 +25,13 @@ export const directMessages = resource('direct_messages')
   .author((r) => r.author_id)
   .openExisting((r) => [r.organization_id, r.member_key])
   .validate((conversation) => (memberIds(conversation.member_ids) ? undefined : [{ field: 'member_ids', message: `Pick at most ${maxMembers} people, by their user ids` }]))
+  .prepare((values, { user }) => {
+    const members = values.member_ids
+    if (!Array.isArray(members)) return values
+    // Validate the full list the database will store, including the creator.
+    const creator = String(user.id)
+    return members.includes(creator) ? values : { ...values, member_ids: [...members, creator] }
+  })
   // Its members alone read it, the superuser too. Nobody changes or deletes one: its people are who it is between.
   .access({
     read: chatRoles.can('direct_messages.read').and(holdsMe),
