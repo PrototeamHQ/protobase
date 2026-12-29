@@ -1,0 +1,17 @@
+{
+  "name": "@protobase/modules",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Official app modules for Protobase",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "files": ["index.ts", "modules"],
+  "peerDependencies": {
+    "@protobase/config": "workspace:*",
+    "@protobase/schema": "workspace:*"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  }
+}

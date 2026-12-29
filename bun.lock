@@ -241,6 +241,17 @@
         "sharp": "0.35.5",
       },
     },
+    "packages/modules": {
+      "name": "@protobase/modules",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.5",
+      },
+      "peerDependencies": {
+        "@protobase/config": "workspace:*",
+        "@protobase/schema": "workspace:*",
+      },
+    },
     "packages/presets": {
       "name": "@protobase/presets",
       "dependencies": {
@@ -1195,6 +1206,8 @@
     "@protobase/layout": ["@protobase/layout@workspace:packages/layout"],
 
     "@protobase/mobile": ["@protobase/mobile@workspace:packages/mobile"],
+
+    "@protobase/modules": ["@protobase/modules@workspace:packages/modules"],
 
     "@protobase/presets": ["@protobase/presets@workspace:packages/presets"],
 
