@@ -50,10 +50,12 @@ const fixture = async (dir: string) => {
     const source = `modules/${id}`
     await write(pkg, `${source}/module.ts`, `import { defineModule } from '@protobase/config'
 import { z } from 'zod'
-export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({ mode: z.enum(['classic', 'compact']).optional(), count: z.number().optional() }),
-  ({ count, mode }) => ({
+export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({
+  mode: z.enum(['classic', 'compact']).optional(), count: z.number().optional(), notices: z.boolean().optional(),
+}),
+  ({ count, notices }) => ({
     migration: (_file, sql) => count === undefined ? sql : sql + '\\n-- count ' + count + '\\n',
-    appSettings: mode === 'compact' ? [{ path: 'notifications', reason: 'Compact mode sends notices', example: {} }] : [],
+    appSettings: notices ? [{ path: 'notifications', reason: 'Notices appear in the inbox', example: {}, option: 'notices' }] : [],
   }),
 )
 `)
@@ -112,7 +114,7 @@ it('reports invalid options and unmet module requirements before preparing the a
   expect(doctor).toContain('fixture-modules/collections, option "mode": Choose "classic" or "compact".')
   expect(doctor).toContain('fixture-modules/collections, option "misspelled": Unknown option.')
   expect(doctor).toContain('fixture-modules/entries, option "count": Expected a number.')
-  await write(dir, 'protobase.config.ts', appConfig('collection_entries', "collection_entries({ mode: 'compact' })"))
+  await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries({ notices: true })'))
   for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
     const report = await run(command, '--json').catch(({ stderr }: { stderr: string }) => stderr)
     expect(JSON.parse(report)).toMatchObject({
@@ -122,8 +124,11 @@ it('reports invalid options and unmet module requirements before preparing the a
         { kind: 'module', path: `${packageName}/entries` },
         {
           kind: 'app_setting', module: `${packageName}/collection_entries`, path: 'notifications',
-          reason: 'Compact mode sends notices', needed: { enabled: true }, found: 'missing',
-          steps: expect.arrayContaining(['Add or update notifications in protobase.config.ts with {"notifications":{}}. Keep the other settings.']),
+          reason: 'Notices appear in the inbox', needed: { enabled: true }, found: 'missing',
+          steps: expect.arrayContaining([
+            'Add or update notifications in protobase.config.ts with {"notifications":{}}. Keep the other settings.',
+            `Set notices to false in the ${packageName}/collection_entries constructor in protobase.config.ts.`,
+          ]),
         },
       ],
     })
