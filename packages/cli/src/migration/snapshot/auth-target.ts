@@ -1,4 +1,4 @@
-import { organizationsEnabled, organizationsInput, settingsStoreNames, type OrganizationsInput, type StoreNames } from '@protobase/server/internal'
+import { organizationsEnabled, organizationsInput, settingsStoreNames, type OrganizationsInput, type StoreNames } from '@protobase/server/internal/migrations'
 import type { MergedConfig } from '../../config/merge-config'
 
 /**

@@ -1,5 +1,5 @@
 import type { ISql } from 'postgres'
-import { recordTable } from '@protobase/server/internal'
+import { recordTable } from '@protobase/server/internal/migrations'
 import { moduleMigrationPrefix, sqlHash } from './record-block'
 import type { DirMigration } from './migration-dir'
 

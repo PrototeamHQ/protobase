@@ -1,6 +1,6 @@
 import postgres from 'postgres'
 import type { DefaultOrganization } from '@protobase/server'
-import { keptNames, resolveNames, type StoreNames } from '@protobase/server/internal'
+import { keptNames, resolveNames, type StoreNames } from '@protobase/server/internal/migrations'
 
 /**
  * What goes dark once organizations are off and the default organization stands in for every one: the people who are

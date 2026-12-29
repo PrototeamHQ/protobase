@@ -1,4 +1,4 @@
-import { ownedDefinitionsMigration } from '@protobase/server'
+import { ownedDefinitionsMigration } from '@protobase/server/internal/project'
 import type { MigrationProject } from './migration-project'
 
 /** What one feature still needs of the database, compared with it, written as a part of the next migration. */

@@ -1,6 +1,6 @@
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { pageFindings, type PageModel } from '@protobase/layout'
-import { recordBlocksOf } from '@protobase/server'
+import { recordBlocksOf } from '@protobase/server/internal/project'
 
 /**
  * Hears of each bare name in the pages, and in the block trees of the views' record pages, that a nearer record

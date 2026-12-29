@@ -3,11 +3,7 @@ import { maxNameBytes } from '@protobase/schema/internal'
 
 export { isUserTableName, maxNameBytes, maxOrganizationNameBytes, organizationColumn, reservedFieldNames, userTableName } from '@protobase/schema/internal'
 
-/** The schema the definitions of the tables users add live in: `tables`, and `fields` of each. */
-export const definitionsSchema = 'table_definitions'
-
-/** The schema the tables users add live in, apart from their definitions, so no name of one reaches a definitions table. */
-export const userTablesSchema = 'user_tables'
+export { definitionsSchema, userTablesSchema } from '../internal/table-names'
 
 /** The field types a definition may give, each with the Postgres types its column may have. */
 export const definitionColumnTypes = {

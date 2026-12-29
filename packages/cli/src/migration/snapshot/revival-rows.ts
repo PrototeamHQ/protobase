@@ -1,5 +1,5 @@
 import postgres from 'postgres'
-import { keptTables, type StoreNames } from '@protobase/server/internal'
+import { keptTables, type StoreNames } from '@protobase/server/internal/migrations'
 import type { KeptModule } from './snapshot-file'
 
 /** A module turned on again whose kept tables hold rows: each such table with its count, as `name count`, joined. */

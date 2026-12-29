@@ -1,4 +1,4 @@
-import { forgetStepsSql, keepSql, missingDefaultSql, restoredKeysSql, latestSteps, nameChanges, resolveNames, offlineStepsMigration, retiredNames, revivalCheckSql, stepRecordOf, storeModel, unwatchSql, type KeptModule, type LastSteps, type ModuleId, type OffChoice, type SnapshotStore, type StoreModel } from '@protobase/server/internal'
+import { forgetStepsSql, keepSql, missingDefaultSql, restoredKeysSql, latestSteps, nameChanges, resolveNames, offlineStepsMigration, retiredNames, revivalCheckSql, stepRecordOf, storeModel, unwatchSql, type KeptModule, type LastSteps, type ModuleId, type OffChoice, type SnapshotStore, type StoreModel } from '@protobase/server/internal/migrations'
 import type { AuthTarget } from './auth-target'
 import { keptAfter, moduleChanges } from './module-changes'
 import { sameJson } from './same-json'

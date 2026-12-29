@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { modelHash, recordTable, recordTableSql, type RecordModel } from '@protobase/server/internal'
+import { modelHash, recordTable, recordTableSql, type RecordModel } from '@protobase/server/internal/migrations'
 
 // The last lines of every migration Protobase writes: the statements that make the record of migrations when it is
 // missing, then the insert of the file's own row, so the file records itself whichever runner applies it.

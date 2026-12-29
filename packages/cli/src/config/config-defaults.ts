@@ -1,5 +1,5 @@
 import type { ConfigCommand } from '@protobase/config'
-import { defaultApiPath } from '@protobase/server/internal'
+import { defaultApiPath } from '@protobase/server/internal/config'
 import type { MergedConfig } from './merge-config'
 
 const listOf = (text: string | undefined) => text?.split(',').map((part) => part.trim()).filter(Boolean)

@@ -1,5 +1,7 @@
 import { pathToFileURL } from 'node:url'
-import { AppError, isServerPlugin, serverPluginOptions, type EnabledServerPlugin } from '@protobase/server'
+import type { EnabledServerPlugin } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
+import { isServerPlugin, serverPluginOptions } from '@protobase/server/internal/project'
 import type { MergedConfig } from './merge-config'
 
 /**

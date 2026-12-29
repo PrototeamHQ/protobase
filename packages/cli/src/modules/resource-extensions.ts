@@ -1,6 +1,6 @@
 import { isResourceExtension, withLookups } from '@protobase/schema/internal'
-import { AppError, serverPluginOptions } from '@protobase/server'
-import { configExports } from '@protobase/server/config-exports'
+import { AppError } from '@protobase/server/internal/config'
+import { configExports, serverPluginOptions } from '@protobase/server/internal/project'
 import type { Found, MergedConfig } from '../config/merge-config'
 import { projectFrameworkResources, type configuredResourceModules } from '../config/project-built-ins'
 import { userTablesOn } from '../config/user-tables-config'

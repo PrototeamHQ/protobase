@@ -1,4 +1,4 @@
-import { appRelayChannels, configExports } from '@protobase/server'
+import { appRelayChannels, configExports } from '@protobase/server/internal/project'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import type { MergedConfig } from '../config/merge-config'
 import { projectResources } from '../config/project-parts'

@@ -1,5 +1,5 @@
-import { configExports, consentRecordsSettings, neededModules } from '@protobase/server'
-import { runtimeModel, storeNames } from '@protobase/server/internal'
+import { configExports, consentRecordsSettings } from '@protobase/server/internal/project'
+import { neededModules, runtimeModel, storeNames } from '@protobase/server/internal/migrations'
 import { authTarget } from '../migration/snapshot/auth-target'
 import type { BuiltProject } from './build-project'
 import { mailFeedbackOn } from './mail-feedback-config'

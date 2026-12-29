@@ -1,4 +1,5 @@
-import { relayClientEvents, relayPresencePath, supabaseChannelPrefixes, typingResources, type RealtimeRelayOptions, type RealtimeRelaySettings } from '@protobase/server'
+import { relayClientEvents, relayPresencePath, supabaseChannelPrefixes, typingResources } from '@protobase/server/internal/project'
+import type { RealtimeRelayOptions, RealtimeRelaySettings } from '@protobase/server'
 import type { ViewModel } from '@protobase/schema'
 
 /** How long a person who closed their last socket still counts as present, so a phone that reconnects never goes offline. */

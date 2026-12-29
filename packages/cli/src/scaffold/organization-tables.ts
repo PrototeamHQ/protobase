@@ -1,4 +1,4 @@
-import { definitionsSchema, userTablesSchema } from '@protobase/server/config-exports'
+import { definitionsSchema, userTablesSchema } from '@protobase/server/internal/table-names'
 import type { Sql } from '../db/connect'
 
 /**

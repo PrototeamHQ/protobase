@@ -1,5 +1,5 @@
 import type { AppModule, ConfigEnv, ProtobaseConfig } from '@protobase/config'
-import { AppError } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
 import { moduleLabel } from '../modules/manifest'
 import { runtimeOptions, type ConfigIssue } from './runtime-options'
 

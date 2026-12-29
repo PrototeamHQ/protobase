@@ -16,9 +16,6 @@ type RequestContext = Omit<ToolContext, 'approve' | 'canAsk' | 'formAnswer'>
  */
 export type McpToolsFor = (context: RequestContext) => readonly McpTool[] | Promise<readonly McpTool[]>
 
-// Only the convention loader supplies these, never an app setting.
-export const mcpToolProviders = Symbol('mcpToolProviders')
-
 const providerTimeoutMs = 5_000
 
 // Stop waiting even for a provider that ignores its signal.

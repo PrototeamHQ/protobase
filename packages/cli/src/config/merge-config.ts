@@ -1,6 +1,7 @@
 import type { Selection } from '../modules/selection'
 import type { AppModule, FilesConfig, ProtobaseConfig } from '@protobase/config'
-import { AppError, type JobDeclaration } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
+import type { JobDeclaration } from '@protobase/server'
 import type { ProjectFiles } from './project-files'
 
 /** A config, with the folder whose code its conventions find and the name errors give it. */

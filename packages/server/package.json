@@ -21,7 +21,8 @@
     "./email": "./src/email.ts",
     "./mobile-release": "./src/mobile-release.ts",
     "./vapid": "./src/vapid.ts",
-    "./internal": "./src/internal.ts"
+    "./internal": "./src/internal.ts",
+    "./internal/*": "./src/internal/*.ts"
   },
   "types": "./src/index.ts",
   "files": [
@@ -40,7 +41,8 @@
       "./email": "./dist/email.js",
       "./mobile-release": "./dist/mobile-release.js",
       "./vapid": "./dist/vapid.js",
-      "./internal": "./dist/internal.js"
+      "./internal": "./dist/internal.js",
+      "./internal/*": "./dist/internal/*.js"
     },
     "types": "./dist/index.d.ts"
   },

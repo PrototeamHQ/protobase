@@ -1,5 +1,5 @@
 import postgres from 'postgres'
-import { forceSetting } from '@protobase/server/internal'
+import { forceSetting } from '@protobase/server/internal/migrations'
 import { executeMigration } from '../record/execute-file'
 import { readCatalog } from './catalog'
 import { contractions } from './contractions'

@@ -1,4 +1,4 @@
-import { AppError } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
 import type { MergedConfig } from './merge-config'
 
 /** Whether bulk mail carries a one-click unsubscribe. */
