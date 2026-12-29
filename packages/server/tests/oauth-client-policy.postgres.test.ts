@@ -11,6 +11,8 @@ import { accessTokenType, idTokenType } from '../src/better-auth/openid-provider
 import { storeNames } from '../src/better-auth/store/store-names'
 import { modulesSql } from '../src/schema-modules/modules-sql'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
+import { documentClient, documents } from './support/client-documents'
+import { issued } from './support/issuer-matrix'
 import { cimdClientId, cimdDocument, origin, password, redirectUri, resource, resultOf, serveMcp, type ServeMcpOptions, type Tokens } from './support/mcp-app'
 
 const serve = async (auth?: ServeMcpOptions['auth'], options: Pick<ServeMcpOptions, 'functions' | 'admin'> = {}) => {
@@ -32,6 +34,54 @@ const phone = { name: 'Phone', clientId: 'native', type: 'public' as const, redi
 const identity = { mcp: undefined, openIdProvider: { clients: [phone], audiences: ['https://*.example.app'] } }
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance across requests and deployments', () => {
+  describe.each([false, true])('combined issuer %s', (combined) => {
+    const grants = ['authorization_code', 'refresh_token']
+    const bearer = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+
+    it.each(documents)('connects, calls MCP and refreshes with $token_endpoint_auth_method', async (document) => {
+      const { client_id, redirect_uris: [redirect_uri] } = document
+      const { fetchClientMetadata, authenticate } = await documentClient(document)
+      const app = await serve({ openIdProvider: combined || undefined, mcp: { fetchClientMetadata } })
+      const cookie = await app.signIn('ana@example.com')
+      const code = await app.connect(cookie, client_id, { redirect_uri, resource })
+      const first = await issued(await app.exchange(client_id, code, {}, { redirect_uri, ...await authenticate() }))
+      const call = async (tokens: Tokens) => {
+        expect(decodeJwt(tokens.access_token)).toMatchObject({ client_id, aud: resource, scope: 'mcp offline_access' })
+        const response = await app.request(resource, {
+          body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_resources', arguments: {} } },
+          headers: { host: new URL(resource).host, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25', authorization: `Bearer ${tokens.access_token}` },
+        })
+        expect(response.status, await response.clone().text()).toBe(200)
+        expect((await resultOf(response)).content).toEqual([{ type: 'text', text: '[]' }])
+      }
+      await call(first)
+      if (document.token_endpoint_auth_method === 'private_key_jwt') {
+        const unsigned = await app.refresh(client_id, first.refresh_token!)
+        expect(unsigned.status).toBe(400)
+        expect(await unsigned.json()).toMatchObject({ error: 'invalid_client' })
+      }
+      await call(await issued(await app.refresh(client_id, first.refresh_token!, {}, await authenticate())))
+      expect((await app.pool.query('select grant_types from oauth_client where client_id = $1', [client_id])).rows).toEqual([{ grant_types: grants }])
+      const refused = await app.token({ client_id, grant_type: bearer, assertion: first.access_token, ...await authenticate() })
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({ error: 'unsupported_grant_type' })
+    })
+
+    it('returns and stores only supported self-registration grants', async () => {
+      const app = await serve({ openIdProvider: combined || undefined })
+      const body = { redirect_uris: [redirectUri], token_endpoint_auth_method: 'none', grant_types: [...grants, bearer, tokenExchangeGrant, 'client_credentials'] }
+      for (const extra of [{ grant_types: ['authorization_code', null] }, { token_endpoint_auth_method: 'private_key_jwt', jwks_uri: documents[1].jwks_uri }]) {
+        const refused = await app.request('/api/auth/oauth2/register', { body: { ...body, ...extra }, from: null })
+        expect(refused.status).toBe(400)
+        expect(await refused.json()).toMatchObject({ error: 'invalid_client_metadata' })
+      }
+      const response = await app.request('/api/auth/oauth2/register', { body, from: null })
+      expect(response.status, await response.clone().text()).toBe(201)
+      expect(await response.json()).toMatchObject({ grant_types: grants })
+      expect((await app.pool.query('select grant_types from oauth_client')).rows).toEqual([{ grant_types: grants }])
+    })
+  })
+
   it.each([[`${origin}/api`, 'api', 'mcp'], [resource, 'mcp', 'api']] as const)('keeps the scope of %s through consent, exchange and refresh', async (target, scope, other) => {
     const app = await serve({ oauth: { api: true } })
     const cookie = await app.signIn('ana@example.com')
@@ -111,7 +161,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     const cookie = await app.signIn('ana@example.com')
     const dynamic = await app.register({ client_id: phone.clientId, client_name: phone.name, scope: 'mcp', clientDiscoveryId: 'operator', metadata: { protobase_operator_client: true } })
     expect(dynamic).not.toBe(phone.clientId)
-    for (const metadata of [{ scope: 'mcp openid' }, { grant_types: ['authorization_code', tokenExchangeGrant] }]) {
+    for (const metadata of [{ scope: 'mcp openid' }, { grant_types: ['refresh_token', tokenExchangeGrant] }]) {
       const response = await app.request('/api/auth/oauth2/register', { body: { redirect_uris: [redirectUri], ...metadata }, from: null })
       expect(response.status).toBe(400)
     }
@@ -153,7 +203,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     const app = await serve()
     const cookie = await app.signIn('ana@example.com')
     const code = await app.connect(cookie, cimdClientId)
-    const fetchClientMetadata = async () => Response.json({ ...cimdDocument, grant_types: ['authorization_code', tokenExchangeGrant], client_name: 'Changed' })
+    const fetchClientMetadata = async () => Response.json({ ...cimdDocument, grant_types: ['refresh_token', tokenExchangeGrant], client_name: 'Changed' })
     const after = await app.restart({ mcp: { fetchClientMetadata } })
     expect((await after.exchange(cimdClientId, code)).status).toBe(400)
     expect((await app.pool.query('select client_discovery_id, name from oauth_client')).rows).toEqual([{ client_discovery_id: 'cimd', name: cimdDocument.client_name }])

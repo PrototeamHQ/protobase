@@ -106,10 +106,29 @@ describe('registration ownership', () => {
     expect(resolve({ ...client, redirectUris: ['https://shop.example.app/cb'] })).toBeUndefined()
   })
 
-  it.each([dynamic, document])('rejects extra scopes, grants and consent bypass on creation or refresh ($clientDiscoveryId)', (client) => {
+  it.each([dynamic, document])('keeps only supported grants and requires code ($clientDiscoveryId)', (client) => {
+    const extra = [tokenExchangeGrant, 'client_credentials', 'urn:ietf:params:oauth:grant-type:jwt-bearer']
+    expect(resolve({ ...client, grantTypes: [code, refresh, ...extra] })!.grantTypes).toEqual([code, refresh])
+    expect(resolve({ ...client, scopes: ['mcp'], grantTypes: [code, ...extra] })!.grantTypes).toEqual([code])
+    expect(resolve({ ...client, grantTypes: [refresh, ...extra] })).toBeUndefined()
+    expect(resolve({ ...client, grantTypes: extra })).toBeUndefined()
+  })
+
+  it('still rejects unsupported grants on operator registrations', () => {
+    expect(resolve({ ...operator, grantTypes: [code, 'client_credentials'] })).toBeUndefined()
+  })
+
+  it('accepts a key set URL only for a same-origin signed document client on the combined issuer', () => {
+    const signed = { tokenEndpointAuthMethod: 'private_key_jwt', jwksUri: 'https://client.example.org/keys' }
+    expect(resolve({ ...document, ...signed })).toEqual(resolve(document))
+    expect(resolve({ ...dynamic, ...signed })).toBeUndefined()
+    for (const jwksUri of ['https://other.example.org/keys', 'https://client.example.org:8443/keys', 'http://client.example.org/keys', 'invalid']) {
+      expect(resolve({ ...document, ...signed, jwksUri })).toBeUndefined()
+    }
+  })
+
+  it.each([dynamic, document])('rejects extra scopes and consent bypass on creation or refresh ($clientDiscoveryId)', (client) => {
     expect(resolve({ ...client, scopes: [...client.scopes, 'openid'] })).toBeUndefined()
-    expect(resolve({ ...client, grantTypes: [code, tokenExchangeGrant] })).toBeUndefined()
-    expect(resolve({ ...client, grantTypes: [code, 'client_credentials'] })).toBeUndefined()
     expect(resolve({ ...client, skipConsent: true })).toBeUndefined()
     expect(resolve({ ...client, jwksUri: 'https://client.example.org/keys' })).toBeUndefined()
     expect(resolve({ ...client, responseTypes: ['code', 'id_token'] })).toBeUndefined()

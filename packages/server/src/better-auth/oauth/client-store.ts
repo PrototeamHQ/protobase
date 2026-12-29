@@ -49,7 +49,12 @@ export const clientStore = (policies: ClientPolicies, checkRefresh: (row: Refres
     init: (ctx) => {
       const isModel = (model: string, key: string) => model === key || model === ctx.tables[key]?.modelName
       const checked = (client: Client) => {
-        if (!policies.resolve(client)) throw refused()
+        const policy = policies.resolve(client)
+        if (!policy) throw refused()
+        // The provider validates document grants but writes the full advertised list on both insert and refresh.
+        if (client.clientDiscoveryId === documentSource && client.grantTypes) {
+          client.grantTypes = client.grantTypes.filter((grant) => policy.grantTypes.includes(grant))
+        }
       }
       const guard = <A extends Adapter>(adapter: A, managed?: Set<string>): A => ({
         ...adapter,
