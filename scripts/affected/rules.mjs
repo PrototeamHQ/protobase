@@ -64,6 +64,7 @@ export const edges = [
   { from: ['tests/auth/bundle-token.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
+  { from: ['tests/migrations/chat-module.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
   // The test that each command exits once done starts the CLI's sources through its own runner, in the ERP.
   { from: ['packages/cli/tests/project/command-exit.integration.test.ts'], starts: ['packages/cli/tests/support/exit-check.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
