@@ -1,5 +1,5 @@
 {
-  "name": "fixture",
+  "name": "@fixture/modules",
   "type": "module",
   "version": "1.0.0",
   "dependencies": {
@@ -10,7 +10,7 @@
     {
       "id": "entries",
       "export": "entries",
-      "package": "fixture",
+      "package": "@fixture/modules",
       "version": "1.0.0",
       "protobase": "*",
       "options": {}
@@ -18,10 +18,13 @@
     {
       "id": "extra",
       "export": "extra",
-      "package": "fixture",
+      "package": "@fixture/modules",
       "version": "1.0.0",
       "protobase": "*",
       "options": {}
     }
-  ]
+  ],
+  "scripts": {
+    "postinstall": "node -e \"require('node:fs').writeFileSync('installed', 'ok')\""
+  }
 }

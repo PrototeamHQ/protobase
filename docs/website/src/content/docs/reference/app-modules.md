@@ -38,7 +38,7 @@ await generateApp({ name: 'my-app', modules: [], targetDir: './my-app' })
 
 An empty selection gives you the same [scratch app](/getting-started/#start-an-app) as the command. The command also prepares a local database and a fresh secret. A program supplies `DATABASE_URL`, `PROTOBASE_URL` and `PROTOBASE_SECRET` at deployment. Run `bun install --frozen-lockfile`, `bun run typecheck`, `bun run db:migrate` and `bun run doctor` before `bun run build` and `bun run serve`.
 
-For modules, prepare a standalone scratch directory once for the release. For example, generate `./catalog` with an empty selection as above, then run `bun add @example/tools` in that folder. Keep its `bun.lock` and installed packages together. Use trusted module packages because their constructors run during generation.
+For modules, prepare a standalone scratch directory once for the release. For example, generate `./catalog` with an empty selection as above, then run `bun add @example/tools` in that folder. Keep its `bun.lock` and installed packages together. Install published versions from a registry so the project can install on another machine. The generated manifest keeps the lockfile’s explicit `trustedDependencies`. Use trusted module packages because their constructors run during generation.
 
 ```ts
 const files = await generateApp({

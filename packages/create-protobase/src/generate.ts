@@ -21,12 +21,19 @@ export type NewApp = {
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
 
 const dependencies = async (name: string, packagesDir?: string) => {
-  const file = packagesDir ? path.join(packagesDir, 'bun.lock') : path.join(import.meta.dirname, 'app-lock.json')
+  const file = packagesDir ? path.join(packagesDir, 'bun.lock') : path.join(import.meta.dirname, '..', 'dist', 'app-lock.json')
   if (!packagesDir && !existsSync(file)) throw new Error('Missing release lockfile. Run node scripts/publish.mjs --pack from the repository root.')
   const errors: ParseError[] = []
   const lock = parse(await readFile(file, 'utf8'), errors, { allowTrailingComma: true })
   const root = lock?.workspaces?.['']
   const app = appPackage(manifest.version)
+  // Registry resolutions have a package name and an exact version. Local paths, Git and
+  // direct tarballs instead record the source after the package name, even for nested installs.
+  const unpublished = Object.keys(lock?.packages ?? {}).filter((key) =>
+    !/^(?:@[^/]+\/)?[^@/]+@\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(lock.packages[key][0]))
+  if (unpublished.length) {
+    throw new Error(`Non-registry dependencies: ${unpublished.join(', ')}. Publish them or install published versions before generating an app.`)
+  }
   if (errors.length || !root || Object.keys(lock.workspaces).length !== 1
     || Object.keys(app.devDependencies).some((key) => !root.devDependencies?.[key])
     || lock.packages?.['@protobase/cli']?.[0] !== `@protobase/cli@${manifest.version}`) {
@@ -35,7 +42,11 @@ const dependencies = async (name: string, packagesDir?: string) => {
   root.name = name
   return {
     lock: json(lock),
-    pkg: { ...app, ...root, ...(lock.overrides && { overrides: lock.overrides }) },
+    pkg: {
+      ...app, ...root,
+      ...(lock.overrides && { overrides: lock.overrides }),
+      ...(lock.trustedDependencies && { trustedDependencies: lock.trustedDependencies }),
+    },
   }
 }
 

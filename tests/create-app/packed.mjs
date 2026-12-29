@@ -2,12 +2,13 @@
 // scope alone so a frozen install checks every integrity hash in the shipped lock.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { databaseUrl, installPostgres, startPostgres, stopPostgres } from '@protobase/cli/postgres'
 import postgres from 'postgres'
+import { generateApp } from '../../packages/create-protobase/src/generate'
 import { checkModuleErrors } from './module-errors.mjs'
 import { postgresInstallDir } from '../../packages/cli/src/db/project-postgres'
 import { freePort } from '../../packages/cli/tests/support/database'
@@ -16,10 +17,23 @@ import { serveOnFreePort, stopProcess } from '../../packages/cli/tests/support/s
 const archives = path.resolve(process.argv[2])
 const packed = JSON.parse(readFileSync(path.join(archives, 'packages.json'), 'utf8'))
 const root = mkdtempSync(path.join(tmpdir(), 'protobase-packed-'))
+const fixture = await Bun.file(path.join(import.meta.dirname, 'fixture/package.json')).json()
+const archive = 'fixture-modules-1.0.0.tgz'
 const registry = Bun.serve({
   hostname: '127.0.0.1', port: 0,
   fetch(request) {
-    const file = `protobase-${path.basename(new URL(request.url).pathname)}`
+    const pathname = decodeURIComponent(new URL(request.url).pathname)
+    const tarball = path.join(root, archive)
+    if (pathname === `/${fixture.name}`) {
+      const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`
+      const dist = { tarball: new URL(archive, registry.url).href, integrity }
+      return Response.json({
+        name: fixture.name, 'dist-tags': { latest: fixture.version },
+        versions: { [fixture.version]: { ...fixture, dist } },
+      })
+    }
+    if (pathname === `/${archive}`) return new Response(Bun.file(tarball))
+    const file = `protobase-${path.basename(pathname)}`
     return packed.some(({ tarball }) => tarball === file) ? new Response(Bun.file(path.join(archives, file))) : new Response(null, { status: 404 })
   },
 })
@@ -30,7 +44,7 @@ const run = async (cwd, ...cmd) => {
 }
 
 const install = async (cwd) => {
-  writeFileSync(path.join(cwd, '.npmrc'), `@protobase:registry=${registry.url}\n`)
+  writeFileSync(path.join(cwd, '.npmrc'), `@protobase:registry=${registry.url}\n@fixture:registry=${registry.url}\n`)
   await run(cwd, 'bun', 'install', '--frozen-lockfile')
 }
 
@@ -45,6 +59,7 @@ const check = async (cwd, withModules) => {
     env.PROTOBASE_SECRET = randomBytes(32).toString('base64')
     env.PROTOBASE_URL = 'http://localhost'
     await install(cwd)
+    if (withModules) assert.equal(readFileSync(path.join(cwd, 'node_modules', fixture.name, 'installed'), 'utf8'), 'ok')
     await run(cwd, 'bun', 'run', 'typecheck')
     await run(cwd, 'bun', 'run', 'db:migrate')
     await run(cwd, 'bun', 'run', 'doctor')
@@ -52,10 +67,10 @@ const check = async (cwd, withModules) => {
     try {
       const rows = await sql`select id from migrations.history order by applied_at`
       const snapshot = JSON.parse(readFileSync(path.join(cwd, 'protobase.snapshot.json')))
-      assert.deepEqual(rows.map(({ id }) => id).sort(), [snapshot.endsAt.id, ...(withModules ? ['app-module:fixture%2Fentries/001_create.sql'] : [])].sort())
+      assert.deepEqual(rows.map(({ id }) => id).sort(), [snapshot.endsAt.id, ...(withModules ? ['app-module:%40fixture%2Fmodules%2Fentries/001_create.sql'] : [])].sort())
       if (withModules) assert.deepEqual(snapshot.decisions.appModules, {
-        'fixture/entries': { version: '1.0.0', settings: { visible: true } },
-        'fixture/extra': { version: '1.0.0', settings: {} },
+        '@fixture/modules/entries': { version: '1.0.0', settings: { visible: true } },
+        '@fixture/modules/extra': { version: '1.0.0', settings: {} },
       })
       assert.equal(snapshot.decisions.organizations.everOn, false)
       assert.ok(snapshot.model.auth.modules.mcp)
@@ -78,6 +93,13 @@ const check = async (cwd, withModules) => {
 }
 
 try {
+  let stalled
+  await assert.rejects(serveOnFreePort(() => {
+    stalled = spawn('bun', ['-e', 'setInterval(() => {}, 1000)'])
+    return stalled
+  }, 50), /did not listen in time/)
+  assert.equal(stalled.signalCode, 'SIGKILL')
+
   const host = path.join(root, 'host')
   mkdirSync(host)
   const { 'create-protobase': generator, ...overrides } = Object.fromEntries(packed.map(({ name, tarball }) => [name, `file:${path.join(archives, tarball)}`]))
@@ -91,9 +113,15 @@ try {
   assert.match(config(blank), /name: "blank"/)
   assert.match(config(blank), /resources: 'none'/)
   assert.match(config(blank), /mcpEndpoint: \{"writes":true\}/)
+  const source = await generateApp({ name: 'blank', modules: [] })
+  assert.equal(source.get('bun.lock'), readFileSync(path.join(blank, 'bun.lock'), 'utf8'))
+  assert.equal(source.get('protobase.config.ts'), config(blank))
   await check(blank, false)
   await run(path.join(import.meta.dirname, 'fixture'), 'bun', 'pm', 'pack', '--destination', root)
-  await run(blank, 'bun', 'add', `file:${path.join(root, 'fixture-1.0.0.tgz')}`)
+  const file = path.join(blank, 'package.json')
+  const app = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...app, trustedDependencies: [fixture.name] }))
+  await run(blank, 'bun', 'add', `${fixture.name}@${fixture.version}`)
   const before = config(blank)
   await checkModuleErrors(blank, env)
   assert.equal(config(blank), before)
@@ -103,20 +131,22 @@ try {
     const options = {
       name: 'blank', packagesDir: '../blank',
       modules: [
-        { target: 'fixture/entries', options: { table: 'entries' } },
-        { target: 'fixture/extra', options: { enabled: false } },
+        { target: '@fixture/modules/entries', options: { table: 'entries' } },
+        { target: '@fixture/modules/extra', options: { enabled: false } },
       ],
     }
     const files = await generateApp(options)
+    assert.deepEqual(JSON.parse(files.get('package.json')).trustedDependencies, ['@fixture/modules'])
     assert.deepEqual(await generateApp({ ...options, targetDir: '../selected' }), files)
-    await assert.rejects(generateApp({ ...options, modules: [{ target: 'fixture/absent' }], targetDir: '../refused' }), /No module/)
+    await assert.rejects(generateApp({ ...options, modules: [{ target: '@fixture/modules/absent' }], targetDir: '../refused' }), /No module/)
   `
   await run(host, 'node', '--input-type=module', '-e', generate)
   assert.ok(!existsSync(path.join(root, 'refused')))
-  await run(blank, 'bun', 'run', 'protobase', 'module', 'add', 'fixture/entries', '--options', '{"table":"entries"}')
-  await run(blank, 'bun', 'run', 'protobase', 'module', 'add', 'fixture/extra', '--options', '{"enabled":false}')
+  await run(blank, 'bun', 'run', 'protobase', 'module', 'add', '@fixture/modules/entries', '--options', '{"table":"entries"}')
+  await run(blank, 'bun', 'run', 'protobase', 'module', 'add', '@fixture/modules/extra', '--options', '{"enabled":false}')
   assert.equal(config(selected), config(blank))
   assert.ok(!config(selected).includes("resources: 'none'"))
+  env.BUN_INSTALL_CACHE_DIR = path.join(root, 'selected-cache')
   await check(selected, true)
 } finally {
   registry.stop(true)

@@ -12,20 +12,20 @@ export const checkModuleErrors = async (cwd, env) => {
     assert.ok(error.length)
     return details
   }
-  const module = 'fixture/extra'
+  const module = '@fixture/modules/extra'
   const requirement = {
-    kind: 'module', module, path: 'fixture/entries', dependency: 'fixture/entries', range: '*', needed: '*',
+    kind: 'module', module, path: '@fixture/modules/entries', dependency: '@fixture/modules/entries', range: '*', needed: '*',
     reason: 'Uses the entries table',
     steps: [
-      'Run protobase module add fixture/entries.',
-      'Run protobase module eject fixture/extra, then edit its requirement and the source that uses it.',
+      'Run protobase module add @fixture/modules/entries.',
+      'Run protobase module eject @fixture/modules/extra, then edit its requirement and the source that uses it.',
     ],
   }
   const option = { kind: 'option', module, option: 'enabled', message: 'Expected true or false.' }
-  const target = { kind: 'target', module: 'fixture/absent', message: 'No module "absent"; choose from fixture/entries, fixture/extra' }
+  const target = { kind: 'target', module: '@fixture/modules/absent', message: 'No module "absent"; choose from @fixture/modules/entries, @fixture/modules/extra' }
 
-  assert.deepEqual(await report('fixture/entries'), {
-    code: 'module_options', issues: [{ module: 'fixture/entries', option: 'table', message: 'Choose "entries".' }],
+  assert.deepEqual(await report('@fixture/modules/entries'), {
+    code: 'module_options', issues: [{ module: '@fixture/modules/entries', option: 'table', message: 'Choose "entries".' }],
   })
   assert.deepEqual(await report(module, '--options', '{"enabled":true}'), { code: 'module_requirements', issues: [requirement] })
   assert.deepEqual(await report(module), { code: 'module_addition', issues: [option, requirement] })
