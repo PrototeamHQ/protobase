@@ -90,14 +90,15 @@ const prepareChat = async (organizations: boolean) => {
       role: id === 'other' ? 'admin' : 'participant',
       ...(organizations && { organization: workspace.id }),
     })
-    const request = (route: string, body?: unknown) => app.request(`${origin}/api/${route}`, {
-      method: body === undefined ? 'GET' : 'POST',
+    const request = (route: string, body?: unknown, patch?: { ifMatch: string }) => app.request(`${origin}/api/${route}`, {
+      method: patch ? 'PATCH' : body === undefined ? 'GET' : 'POST',
       headers: {
         authorization: `Bearer ${token}`,
         'content-type': typeof body === 'string' ? 'text/plain' : 'application/json',
         accept: 'application/json, text/event-stream',
         host: new URL(origin).host,
         'mcp-protocol-version': '2025-11-25',
+        ...(patch && { 'if-match': patch.ifMatch }),
       },
       ...(body !== undefined && { body: typeof body === 'string' ? body : JSON.stringify(body) }),
     })
@@ -252,6 +253,21 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     expect(channel.member_ids).toEqual(withCreator)
     const explicit = await created(await member.request('v1/channels', { ...channelBody, name: 'Review', member_ids: withCreator }))
     expect(explicit.member_ids).toEqual(withCreator)
+
+    const channelRecord = `v1/channels/${channel.id}`
+    const current = await member.request(channelRecord)
+    expect(current.status).toBe(200)
+    const patch = { ifMatch: current.headers.get('etag')! }
+    for (const member_ids of [['partner'], null]) {
+      const removal = await member.request(channelRecord, { member_ids }, patch)
+      expect(removal.status).toBe(400)
+      expect((await removal.json()).errors).toEqual([
+        { field: 'member_ids', code: 'invalid-record', message: 'Keep the channel creator in the member list' },
+      ])
+    }
+    const updated = await member.request(channelRecord, { member_ids: ['member'] }, patch)
+    expect(updated.status, await updated.clone().text()).toBe(200)
+    expect(await updated.json()).toMatchObject({ member_ids: ['member'] })
 
     for (const member_ids of [[], ['member'], ['member', 'member']]) {
       const self = await member.request('v1/direct_messages', { member_ids })
