@@ -90,6 +90,33 @@ describe('bundledConfig', () => {
     }
   })
 
+  it('checks conditional requirements against the app settings at startup', async () => {
+    const directory = defineModule(import.meta.url,
+      { package: 'fixtures', id: 'directory', export: 'directory', version: '1.0.0', protobase: '*' },
+      z.object({}),
+      () => ({ appSettings: [{
+        path: 'auth.people',
+        reason: 'People need a directory in a single workspace',
+        unless: { path: 'auth.organizations.enabled', value: true },
+      }] }),
+    )
+    const bundle = bundleModule({
+      ...module(({ env }: ConfigEnv) => ({
+        modules: [directory()],
+        auth: { organizations: { enabled: env.DIRECTORY_TEST_ORGANIZATIONS === 'true' } },
+      })),
+      appModules: { 'fixtures/directory': { files: files(), sql: [], settings: {} } },
+    }, 'bundle.js')
+    try {
+      vi.stubEnv('DIRECTORY_TEST_ORGANIZATIONS', undefined)
+      await expect(bundledConfig(bundle, 'serve', '/srv/app')).rejects.toThrow('fixtures/directory needs auth.people')
+      vi.stubEnv('DIRECTORY_TEST_ORGANIZATIONS', 'true')
+      await expect(bundledConfig(bundle, 'serve', '/srv/app')).resolves.toMatchObject({ auth: { organizations: { enabled: true } } })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('merges the extensions first, each named by its file', async () => {
     const extension = { config: {}, label: 'ext/protobase.config.ts', files: files({ theirs: { name: 'other' } }) }
     expect(Object.keys(await projectResources(await bundledConfig(bundleModule(module({}, [extension]), 'bundle.js'), 'serve', '/srv/app')))).toEqual(['ext/protobase.config.ts:theirs', 'things'])

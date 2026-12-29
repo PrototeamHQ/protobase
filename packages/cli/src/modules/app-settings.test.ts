@@ -17,6 +17,41 @@ it('requires an enabled setting when the module leaves the value open', () => {
   expect(check({ auth: {} }, module)).toEqual([])
 })
 
+it('requires a setting unless another is enabled, including when that setting is omitted', () => {
+  const module = make('directory', {
+    path: 'auth.people',
+    reason: 'People need a directory in a single workspace',
+    example: ['editor'],
+    unless: { path: 'auth.organizations.enabled' },
+  })
+  expect(check({ auth: { organizations: { enabled: true } } }, module)).toEqual([])
+  for (const auth of [{}, { organizations: { enabled: false } }]) {
+    expect(check({ auth }, module)).toMatchObject([{
+      path: 'auth.people',
+      found: 'missing',
+      steps: [
+        'Add or update auth.people in protobase.config.ts with {"auth":{"people":["editor"]}}. Keep the other settings.',
+        'Edit the requirement and the source that uses it in the local copy of fixtures/directory.',
+      ],
+    }])
+    expect(check({ auth: { ...auth, people: ['editor'] } }, module)).toEqual([])
+  }
+})
+
+it('checks conflicts only for conditions that match the app', () => {
+  const reader = make('reader', { path: 'realtime.sqlSends', value: false, reason: 'Uses in-process channels' })
+  const broadcaster = make('broadcaster', {
+    path: 'realtime.sqlSends',
+    reason: 'Broadcasts from SQL in English apps',
+    when: { path: 'locale', value: 'en' },
+  })
+  expect(check({ locale: 'nl', realtime: { sqlSends: false } }, reader, broadcaster)).toEqual([])
+  expect(check({ locale: 'en', realtime: { sqlSends: false } }, reader, broadcaster)).toMatchObject([
+    { module: 'fixtures/reader', conflicts: [{ module: 'fixtures/broadcaster' }] },
+    { module: 'fixtures/broadcaster', conflicts: [{ module: 'fixtures/reader' }] },
+  ])
+})
+
 it('matches nested keys and exact scalars without reading out credentials or changing the app config', () => {
   const members = { resource: 'reviewers', channel: 'review_id', user: 'user_id' }
   const module = make('reviews', { path: 'realtime.relay.channels.reviews', reason: 'Only reviewers can receive updates', value: { members } })
