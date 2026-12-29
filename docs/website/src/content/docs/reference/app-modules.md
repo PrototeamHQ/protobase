@@ -197,3 +197,18 @@ export const reminders = defineModule(
 Doctor reports `@example/tools/reminders needs notifications to be enabled (found missing). Reminders appear in the inbox.` It shows how to add `{ notifications: {} }` to `protobase.config.ts`, set `inbox: false`, or edit the requirement in an ejected copy.
 
 Commands and bundle startup check the resolved app config, including environment values and config defaults. Doctor lists unmet module and app setting requirements together and names the modules whose requirements conflict. With `--json`, app setting issues have the kind `app_setting` and include the module, path, reason, needed value and steps. The report describes the status of the app's setting without printing its value.
+
+#### Conditional app settings
+
+Use `when` to check a requirement only if another app setting matches. Use `unless` to skip it if another setting matches. Both take a `path` and an optional `value` with the same matching rules as the requirement. If you give both conditions, `when` must match and `unless` must fail for the requirement to apply.
+
+This requirement asks for a people directory in apps where organizations are off, including apps that leave the switch at its default.
+
+```ts
+{
+  path: 'auth.people',
+  reason: 'People need a directory in a single workspace.',
+  example: ['editor'],
+  unless: { path: 'auth.organizations.enabled', value: true },
+}
+```

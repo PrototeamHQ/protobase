@@ -13,13 +13,20 @@ export type ModuleRequirement = {
   resourceOption?: string
 }
 
-/** An app-wide setting the module needs, declared from its parsed options. */
-export type AppSettingRequirement = {
+type AppSettingMatch = {
   /** Dot-separated keys in protobase.config.ts. */
   path: keyof ConfigSettings | `${keyof ConfigSettings}.${string}`
-  reason: string
-  /** Public value the setting must contain. Omit it to require an enabled setting. */
+  /** Public value the setting must contain to match. Omit it to match an enabled setting. */
   value?: ModuleSettingValue
+}
+
+/** An app-wide setting the module needs, declared from its parsed options. */
+export type AppSettingRequirement = AppSettingMatch & {
+  reason: string
+  /** Check this requirement only while a setting in the resolved app config matches. */
+  when?: AppSettingMatch
+  /** Skip this requirement while a setting in the resolved app config matches. */
+  unless?: AppSettingMatch
   /** A public example to show when the app can choose its own value. */
   example?: ModuleSettingValue
   /** A boolean constructor option the app can set to false to remove this requirement. */

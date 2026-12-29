@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AppModule, ModuleSettingValue } from '@protobase/config'
+import type { AppModule, AppSettingRequirement, ModuleSettingValue } from '@protobase/config'
 import { moduleKey } from './manifest'
 
 type Needed = { enabled: true } | { value: ModuleSettingValue }
@@ -24,6 +24,13 @@ const contains = (actual: unknown, expected: unknown): boolean => isRecord(expec
   ? isRecord(actual) && Object.entries(expected).every(([key, value]) => Object.hasOwn(actual, key) && contains(actual[key], value))
   : isDeepStrictEqual(actual, expected)
 
+const matchesSetting = (actual: unknown, value: ModuleSettingValue | undefined) =>
+  value === undefined ? Boolean(actual) : contains(actual, value)
+
+const applies = (config: object, { when, unless }: AppSettingRequirement) =>
+  (!when || matchesSetting(atPath(config, when.path.split('.')), when.value))
+  && (!unless || !matchesSetting(atPath(config, unless.path.split('.')), unless.value))
+
 const nestedSetting = (keys: string[], value: unknown): unknown =>
   keys.reduceRight<unknown>((child, key) => ({ [key]: child }), value)
 
@@ -40,17 +47,17 @@ const compatible = (left: unknown, right: unknown): boolean => {
 export const appSettingIssues = (
   modules: readonly AppModule[], config: object, releaseOf: (module: AppModule) => string | undefined,
 ): AppSettingIssue[] => {
-  const declared = modules.flatMap((owner) => (owner.appSettings ?? []).map(({ path, value, ...details }) => {
+  const declared = modules.flatMap((owner) => (owner.appSettings ?? []).filter((entry) => applies(config, entry)).map(({ path, value, reason, option, example }) => {
     const keys = path.split('.')
     const needed: Needed = value === undefined ? { enabled: true } : { value }
     const requirement: Requirement = { module: moduleKey(owner.manifest), path, needed }
-    return { owner, requirement, keys, value, constraint: nestedSetting(keys, value), ...details }
+    return { owner, requirement, keys, value, constraint: nestedSetting(keys, value), reason, option, example }
   }))
   return declared.flatMap((entry) => {
     const { owner, requirement, keys, value, reason, option, example, constraint } = entry
     const { module, path } = requirement
     const actual = atPath(config, keys)
-    const matches = value === undefined ? Boolean(actual) : contains(actual, value)
+    const matches = matchesSetting(actual, value)
     const conflicts = declared.filter((other) => other !== entry && !compatible(constraint, other.constraint))
       .map(({ requirement }) => requirement)
     if (matches && !conflicts.length) return []
