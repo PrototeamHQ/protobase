@@ -22,7 +22,7 @@ protobase migration
 protobase migrate
 ```
 
-Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read module option and requirement errors as JSON on stderr.
+Option values such as `'Title' | 'Saved link'` are plain strings. Doctor checks all selected modules' options at once, including unknown options and values outside the allowed choices. Pass `--json` to read module option and requirement errors as JSON on stderr. A single check keeps its `module_options` or `module_requirements` code. When `module add` reports several checks together, `code` is `module_addition` and each entry in `issues` identifies its `module` and `kind` (`option`, `module`, `app_setting` or `target` for a target it could not resolve).
 
 A module can require another module and give a reason and a version range. List that dependency explicitly, or set the named binding option to an app resource backed by a compatible table when the module supports one. The enabled module remains responsible for using that resource and its table in its config and SQL. Requirements between modules from the same package install check selection alone. An ejected copy participates with its original package version, so a newer module can reject it if its declared range no longer fits.
 

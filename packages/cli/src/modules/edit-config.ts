@@ -7,7 +7,7 @@ import type { AppModule, ModuleManifest } from '@protobase/config'
 import { configFileOf } from '../config/read-config'
 import { configExports } from '@protobase/server/config-exports'
 import { projectResources } from '../config/project-parts'
-import { additionError } from './add-errors'
+import { additionError, ModuleTargetError } from './add-errors'
 import { importProjectFiles } from '../project/import-project-file'
 import { catalog, localManifest, selectModule } from './catalog'
 import { configName, importPath, initialConfig, readSelection, replaceConfig, validateConfig, withConfigEdit } from './command-config'
@@ -81,7 +81,8 @@ export const planAddition = async (
     if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options))) throw new Error('--options must be a JSON object')
     return { ...await addTarget(dir, target, packages), options }
   }))
-  const errors = resolved.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
+  const errors = resolved.flatMap((result, index) => result.status === 'rejected'
+    ? [new ModuleTargetError(requests[index]!.target, result.reason)] : [])
   const additions = resolved.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
   if (errors.length && !additions.length) throw additionError(errors)
   const keys = additions.map(({ manifest }) => moduleKey(manifest))

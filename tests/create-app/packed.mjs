@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { databaseUrl, installPostgres, startPostgres, stopPostgres } from '@protobase/cli/postgres'
 import postgres from 'postgres'
+import { checkModuleErrors } from './module-errors.mjs'
 import { postgresInstallDir } from '../../packages/cli/src/db/project-postgres'
 import { freePort } from '../../packages/cli/tests/support/database'
 import { serveOnFreePort, stopProcess } from '../../packages/cli/tests/support/serve-process'
@@ -93,6 +94,9 @@ try {
   await check(blank, false)
   await run(path.join(import.meta.dirname, 'fixture'), 'bun', 'pm', 'pack', '--destination', root)
   await run(blank, 'bun', 'add', `file:${path.join(root, 'fixture-1.0.0.tgz')}`)
+  const before = config(blank)
+  await checkModuleErrors(blank, env)
+  assert.equal(config(blank), before)
   const generate = `
     import assert from 'node:assert/strict'
     import { generateApp } from 'create-protobase'
