@@ -177,9 +177,9 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
 
   const queryOf = (url: string) => new URL(url, origin).search.slice(1)
 
-  const codeOf = (url: string) => {
+  const codeOf = (url: string, callback: string) => {
     const redirect = new URL(url)
-    expect(`${redirect.origin}${redirect.pathname}`).toBe(redirectUri)
+    expect(`${redirect.origin}${redirect.pathname}`).toBe(callback)
     return redirect.searchParams.get('code')!
   }
 
@@ -190,7 +190,8 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
   const connect = async (cookie: string, clientId: string, params: Record<string, string | undefined> = {}) => {
     const { response, verifier, location } = await authorize(cookie, clientId, params)
     expect(response.status, await response.clone().text()).toBe(302)
-    if (location.startsWith(redirectUri)) return { code: codeOf(location), verifier }
+    const callback = params.redirect_uri ?? redirectUri
+    if (location.startsWith(callback)) return { code: codeOf(location, callback), verifier }
     expect(location.startsWith('/-/connect?')).toBe(true)
     const resumed = await resume(cookie, queryOf(location))
     expect(resumed.status, await resumed.clone().text()).toBe(200)
@@ -199,7 +200,7 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
     const allowed = await answer(cookie, queryOf(url))
     expect(allowed.status, await allowed.clone().text()).toBe(200)
     const answerBody = await allowed.json() as { url: string; consent_id?: string }
-    return { code: codeOf(answerBody.url), verifier, consentId: answerBody.consent_id }
+    return { code: codeOf(answerBody.url, callback), verifier, consentId: answerBody.consent_id }
   }
 
   const token = (form: Record<string, string>, headers: Record<string, string> = {}) => request('/api/auth/oauth2/token', { form, headers, from: null })

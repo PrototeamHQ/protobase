@@ -8,8 +8,8 @@ it('bounds self-registration, metadata refresh and authorization by the source',
   const app = await issuer()
   const { cookie, store } = app
   for (const [index, input] of [
-    { scope: 'mcp openid' }, { scope: 'api' }, { grant_types: ['authorization_code', tokenExchangeGrant] },
-    { grant_types: ['authorization_code', 'client_credentials'] }, { skip_consent: true },
+    { scope: 'mcp openid' }, { scope: 'api' }, { grant_types: ['refresh_token', tokenExchangeGrant] },
+    { grant_types: ['client_credentials'] }, { skip_consent: true },
     { clientDiscoveryId: 'operator' }, { metadata: { skipConsent: true } }, { claims: { id_token: { email: null } } },
     { redirect_uris: [phoneCallback] }, { redirect_uris: ['https://site.example.app/login'] },
   ].entries()) {
@@ -48,7 +48,7 @@ it('bounds self-registration, metadata refresh and authorization by the source',
   expect((await resumed.json() as { url: string }).url.startsWith(`${phoneCallback}?code=`)).toBe(true)
   await nothing(await app.answer(cookie, signed))
   const pending = await app.connect(cookie, cimdClientId, { resource })
-  for (const metadata of [{ scope: 'openid' }, { grant_types: ['authorization_code', tokenExchangeGrant] }, { redirect_uris: [phoneCallback] }]) {
+  for (const metadata of [{ scope: 'openid' }, { grant_types: ['refresh_token', tokenExchangeGrant] }, { redirect_uris: [phoneCallback] }]) {
     const changed = await app.restart({ mcp: { ...mcp, fetchClientMetadata: async () => Response.json({ ...cimdDocument, ...metadata }) } })
     await nothing(await changed.exchange(cimdClientId, pending))
   }

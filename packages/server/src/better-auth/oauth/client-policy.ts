@@ -58,6 +58,13 @@ const registrationScopes = ['api', mcpScope, 'offline_access']
 
 const subset = (values: string[], allowed: string[]) => Array.isArray(values) && values.every((value) => allowed.includes(value))
 
+// A client can advertise grants for several servers. Keep the ones offered here, including the required code grant.
+export const registrationGrants = (requested: unknown, allowed: string[]): string[] | undefined => {
+  if (!Array.isArray(requested) || !requested.every((grant) => typeof grant === 'string' && grant.trim())) return
+  const grants = requested.filter((grant) => allowed.includes(grant))
+  if (grants.includes('authorization_code')) return grants
+}
+
 /** Resolve privileges only from a server-owned source. A missing scope list must never reach the provider's fallback. */
 export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
   const combined = Boolean(openId && mcp)
@@ -79,10 +86,20 @@ export const clientPolicies = ({ openId, mcp, api }: ProviderConfig) => {
     const self = source === dynamicSource || source === documentSource
     const ceiling = identity ? identityPermissions(client.grantTypes?.includes(tokenExchangeGrant)) : self && external
     if (!ceiling || (!identity && client.skipConsent)) return
-    if (combined && self && (client.jwksUri || client.responseTypes?.some((type) => type !== 'code'))) return
+    if (combined && self) {
+      if (client.responseTypes?.some((type) => type !== 'code')) return
+      if (client.jwksUri) {
+        // Only document discovery supplies the protected transport for a self-registered key set.
+        if (source !== documentSource || client.tokenEndpointAuthMethod !== 'private_key_jwt') return
+        const keys = URL.parse(client.jwksUri)
+        if (keys?.protocol !== 'https:' || keys.origin !== URL.parse(clientId)?.origin) return
+      }
+    }
     const registered = client.scopes?.length ? client.scopes : [identity ? 'openid' : mcpScope]
-    const grants = client.grantTypes?.length ? client.grantTypes : ['authorization_code']
-    if (!subset(registered, identity ? ceiling.scopes : registrationScopes) || !subset(grants, ceiling.grantTypes) || !grants.includes('authorization_code')) return
+    const requested = client.grantTypes?.length ? client.grantTypes : ['authorization_code']
+    if (!subset(registered, identity ? ceiling.scopes : registrationScopes)) return
+    const grants = registrationGrants(requested, ceiling.grantTypes)
+    if (!grants || (identity && grants.length !== requested.length)) return
     // A registration can outlive a resource. Narrow it to the scopes still offered, never the grant itself.
     const scopes = registered.filter((scope) => ceiling.scopes.includes(scope))
     if (!identity && !scopes.some((scope) => scope === mcpScope || scope === 'api')) return

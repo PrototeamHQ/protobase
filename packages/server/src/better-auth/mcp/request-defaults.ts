@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { registrationGrants } from '../oauth/client-policy'
 
 type Params = Record<string, unknown>
 
@@ -18,8 +19,7 @@ export const withOfflineAccess = (scope: string) => {
   return scopes.includes('offline_access') ? scope : [...scopes, 'offline_access'].join(' ')
 }
 
-// Fields a client could register that make the server call or fetch a URL of the client's choosing later: back-channel
-// logout, posted to when a session ends, and a key set fetched at the token endpoint. MCP clients use neither.
+// Dynamic registration cannot supply a back-channel logout target or a key set URL to fetch later.
 const refusedRegistrationFields = ['backchannel_logout_uri', 'backchannel_logout_session_required', 'jwks_uri']
 const reserved = ['clientDiscoveryId', 'client_discovery_id', 'skip_consent', 'skipConsent', 'client_credentials_scopes', 'claims', 'reference_id', 'user_id', 'resources']
 
@@ -52,10 +52,14 @@ export const mcpRequestDefaults = (resources: string[], grants: string[], combin
         {
           matcher: (context) => context.path === '/oauth2/register',
           handler: createAuthMiddleware(async (ctx) => {
-            const requested = ctx.body?.grant_types
-            if (Array.isArray(requested) && requested.some((grant) => !grants.includes(grant))) throw new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: 'Unsupported grant type.' })
             const field = refusedRegistrationField(ctx.body) ?? (combined && reserved.find((key) => ctx.body?.[key] !== undefined || ctx.body?.metadata?.[key] !== undefined))
             if (field) throw new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: `This server does not take ${field}.` })
+            const requested = ctx.body?.grant_types
+            if (requested === undefined) return
+            // The provider's own grant list includes OpenID grants on a combined issuer.
+            const grant_types = registrationGrants(requested, grants)
+            if (!grant_types) throw new APIError('BAD_REQUEST', { error: 'invalid_client_metadata', error_description: 'grant_types must be a list of grant names including authorization_code.' })
+            return { context: { body: { grant_types } } }
           }),
         },
       ],
