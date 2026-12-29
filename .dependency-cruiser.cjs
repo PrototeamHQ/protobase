@@ -107,8 +107,9 @@ module.exports = {
       name: 'declared-dependencies',
       comment: 'A package imports only what its package.json lists in dependencies, so it installs and works on its own. The rules above keep its @protobase imports to the ones it lists.',
       severity: 'error',
-      // The source bin runs only in this repository, which installs its devDependencies.
-      from: { path: '^packages/', pathNot: [...testCode, '^packages/cli/bin/protobase-source\\.mjs$'] },
+      // The source bin runs only in this repository, which installs its devDependencies. @protobase/types publishes only
+      // declarations, with those of its devDependencies bundled in.
+      from: { path: '^packages/', pathNot: [...testCode, '^packages/cli/bin/protobase-source\\.mjs$', '^packages/types/'] },
       to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown', 'npm-dev'] },
     },
     {

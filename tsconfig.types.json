@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "files": ["packages/cli/src/project-auth.ts"],
+  "include": ["packages/*/src/**/*"],
+  "exclude": ["packages/*/src/**/*.test.ts", "packages/*/src/**/*.test.tsx", "packages/cli", "packages/ui", "packages/create-protobase", "packages/presets", "packages/runner", "packages/modules"]
+}
