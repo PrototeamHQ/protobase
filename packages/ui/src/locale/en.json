@@ -894,6 +894,7 @@
     "circular": "These records point at each other in a circle, so none of them can be deleted before the others. Change one of them so it no longer points at the next, then delete again."
   },
   "app/dialogs": {
+    "multipleCoveringChoices": "Only one choice can cover all the others.",
     "inputRequired": "{label} is required",
     "inputRequiredUnnamed": "Required",
     "inputEmail": "Enter one email address, such as name@example.com",
@@ -2237,6 +2238,9 @@
     "newMessages": "New messages",
     "loadEarlier": "Load earlier messages",
     "working": "Writing a reply…"
+  },
+  "checklist": {
+    "coversAll": "While this is checked, all other boxes stay checked and cannot be changed."
   },
   "compact-table": {
     "table": "Table",

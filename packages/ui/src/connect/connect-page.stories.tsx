@@ -500,3 +500,56 @@ export const ChangedClientSkipsSave: StoryObj<Args> = {
     expect(args.invoke).toHaveBeenCalledWith('notebooks', readChoices)
   },
 }
+
+const notebooks = {
+  ...choices,
+  options: [...choices.options, { value: 'manage', label: 'Manage all notebooks', description: 'Includes editing and sharing.', coversAll: true }],
+}
+const mobile = {
+  parameters: { viewport: { options: { mobile390: { name: 'Mobile 390', styles: { width: '390px', height: '844px' }, type: 'mobile' } } } },
+  globals: { viewport: { value: 'mobile390' } },
+}
+
+export const IndividualChoices: StoryObj<Args> = {
+  args: { ...withSection(), invoke: fn(async (_, { method }) => method === 'GET' ? notebooks : null) },
+  render: (args) => <ConnectStory {...args} />,
+}
+export const IndividualChoicesMobile: StoryObj<Args> = { ...IndividualChoices, ...mobile }
+
+export const AllNotebooks: StoryObj<Args> = {
+  ...IndividualChoices,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('checkbox', { name: 'Manage all notebooks' }))
+  },
+}
+export const AllNotebooksMobile: StoryObj<Args> = { ...AllNotebooks, ...mobile }
+
+export const AllowAllNotebooks: StoryObj<Args> = {
+  ...IndividualChoices,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const manage = await canvas.findByRole('checkbox', { name: 'Manage all notebooks' })
+    const notes = canvas.getByRole('checkbox', { name: 'Research notes' })
+    const plans = canvas.getByRole('checkbox', { name: 'Project plans' })
+    expect(canvas.getAllByRole('checkbox')).toEqual([manage, notes, plans])
+    expect(manage).toHaveAccessibleDescription('Includes editing and sharing. While this is checked, all other boxes stay checked and cannot be changed.')
+    await userEvent.click(notes)
+    await userEvent.click(manage)
+    expect(manage).toBeChecked()
+    for (const box of [notes, plans]) {
+      expect(box).toBeChecked()
+      expect(box).toBeDisabled()
+      expect(box).toBeVisible()
+    }
+    await userEvent.click(manage)
+    expect(manage).not.toBeChecked()
+    expect(notes).toBeChecked()
+    expect(plans).not.toBeChecked()
+    for (const box of [notes, plans]) expect(box).toBeEnabled()
+    await userEvent.click(manage)
+    await userEvent.click(await allowAfterFocus(canvasElement))
+    await waitFor(() => expect(args.invoke).toHaveBeenNthCalledWith(2, 'notebooks', saveChoices(['manage', 'research', 'plans'])))
+    expect(args.assign).toHaveBeenCalledWith(approved.url)
+  },
+}
