@@ -52,7 +52,9 @@ await runtimeProgram({
     exitWhenWritten()
   },
   call: async (bundle, operation) => {
-    const answer = await callOperation(operation, process.stdin, () => loadRuntimeBundle(ofApp(bundle)))
+    const answer = await callOperation(operation, process.stdin, () => loadRuntimeBundle(bundle), (text) =>
+      new Promise<void>((resolve) => process.stderr.write(text, () => resolve())),
+    )
     out(`${JSON.stringify(answer)}\n`)
     exitWhenWritten('error' in answer ? 1 : 0)
   },

@@ -474,7 +474,7 @@ bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15
 
 ### Call a bundle operation
 
-A program can run `protobase-serve call <bundle> <operation>` [inside the running container](/guides/deploy/#add-a-user). Send one JSON object on stdin and close the stream. Read one line of JSON on stdout, including on failure. App logs go to stderr. Only registered operations run. The runtime starts no listener or jobs and writes no files.
+A program can run `protobase-serve call <bundle> <operation>` [inside the running container](/guides/deploy/#add-a-user). Send one JSON object on stdin and close the stream. Read one line of JSON on stdout, including on failure. App logs and diagnostics for `operation_failed` go to stderr. Only registered operations run. The runtime starts no listener or jobs and writes no files.
 
 `users.create` loads the bundle's sign-in settings and hooks, checks the auth migration record and creates an account as [`users create`](#users) does. It takes no organization argument. The first user becomes an administrator even if you supply another role. Later users take the app's default role unless you supply `role`.
 

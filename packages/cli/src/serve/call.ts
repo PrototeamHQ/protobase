@@ -5,6 +5,7 @@ import type { OperationError } from '../operations'
 import type { LoadUserCommandConfig } from '../users/command-auth'
 import { withLogsOnStderr } from '../users/command-output'
 import { createBundleUser, usersCreateInput } from './create-user'
+import { startFailure } from './start-failure'
 
 const invalidInput: OperationError = { code: 'invalid_input', error: 'Expected one JSON object matching the operation input' }
 
@@ -22,8 +23,13 @@ const operations = {
 type Operation = keyof typeof operations
 type Answer = Awaited<ReturnType<(typeof operations)[Operation]>> | OperationError
 
-/** Never echo malformed JSON or a thrown value that could contain a supplied password. */
-export const callOperation = async (name: string, stdin: Readable, load: LoadUserCommandConfig): Promise<Answer> => {
+/** Keep diagnostics separate from the answer. A JSON parser can quote a supplied password, so never log its error. */
+export const callOperation = async (
+  name: string,
+  stdin: Readable,
+  load: LoadUserCommandConfig,
+  diagnostic: (text: string) => void | Promise<void>,
+): Promise<Answer> => {
   if (!Object.hasOwn(operations, name)) return { code: 'unknown_operation', error: 'Unknown operation' }
   let input: unknown
   try {
@@ -33,7 +39,8 @@ export const callOperation = async (name: string, stdin: Readable, load: LoadUse
   }
   try {
     return await withLogsOnStderr(() => operations[name as Operation](load, input))
-  } catch {
+  } catch (error) {
+    await diagnostic(startFailure(error, undefined).text)
     return { code: 'operation_failed', error: 'The operation failed' }
   }
 }
