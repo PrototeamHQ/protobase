@@ -7,8 +7,10 @@ const untyped = ['@protobase/schema/internal', 'better-auth', 'aip-parsers', '@h
 
 const maxBytes = 10_000_000
 
-// A type that is `any` where the package lost a declaration takes each of these, which fails its @ts-expect-error.
+// A type that is `any` where the package lost a declaration takes each of these, which fails its @ts-expect-error. The
+// calls of Better Auth's API without one are right.
 const mistakes = `/** @jsxImportSource @protobase/layout */
+import { loadProjectAuth } from '@protobase/cli/auth'
 import { Page, Table, page } from '@protobase/layout'
 import { defineEmail, defineFunction, defineJob } from '@protobase/server'
 import type { JWTPayload } from 'jose'
@@ -18,6 +20,18 @@ import postgres from 'postgres'
 import React, { type ReactNode } from 'react'
 import { z } from 'zod'
 
+const auth = await loadProjectAuth('.')
+export const session = await auth.api.getSession({ headers: new Headers() })
+export const email: string | undefined = session?.user.email
+export const signedIn: { token: string } = await auth.api.signInEmail({ body: { email: 'a@example.com', password: 'secret' } })
+// @ts-expect-error
+export const field = session?.user.no_such_field
+// @ts-expect-error
+export const body = auth.api.signInEmail({ body: { email: 3, password: 'secret' } })
+// @ts-expect-error
+export const endpoint = auth.api.noSuchEndpoint()
+// @ts-expect-error
+export const store: number = auth.options.database
 // @ts-expect-error
 export const helpers: number[] = [defineEmail]
 // @ts-expect-error

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { copyDeclarations } from './copy-declarations'
+import { dropUnreached } from './drop-unreached'
 import { writeLicenses } from './licenses'
 
 const typescript = createRequire(import.meta.url).resolve('typescript/package.json')
@@ -28,8 +29,11 @@ const check = async (dist: string) => {
   if (outside.length > 0) throw new Error(`The declarations read files the package does not hold:\n${outside.join('\n')}`)
 }
 
-/** Completes the bundle in `dist`: the copied declarations, the licences, and the check of all of it. */
-export const finish = async (dist: string) => {
+/** Makes `dist` from the `bundle` in it: what the entries reach, the copied declarations, the licences, and the check of all of it. */
+export const finish = async (bundle: string) => {
+  const dist = path.dirname(bundle)
+  await dropUnreached(bundle, dist)
+  await rm(bundle, { recursive: true })
   await writeLicenses(dist, await copyDeclarations(dist))
   await check(dist)
 }
