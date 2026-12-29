@@ -672,7 +672,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     if (!supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
   }
   if (auth) {
-    app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote, ...(signInStatus && { signIn: signInStatus }) }))
+    app.route(authBasePath, statusRoute(auth, { recordGrants: grants.some(({ model }) => model.recordGrants!.actions.length > 0), anonymous: visitorsBrowse(options.roles), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote, ...(signInStatus && { signIn: signInStatus }) }))
     if (auth.organizations) app.route(authBasePath, organizationRoutes({ auth, audit: deps.audit, registry, db, mobile: Boolean(mobile) }))
     if (auth.mcp || auth.openIdProvider) mcpDiscovery(app, auth)
     // With organizations, each request's sign-in queries keep to the organization it works in.

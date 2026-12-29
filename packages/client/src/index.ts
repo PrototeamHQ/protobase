@@ -1,3 +1,4 @@
+export type { GrantKey, GrantResource, GrantSummary, GrantNode, GrantBranch } from './record-grants'
 export { createClient, type Client, type InvokeOptions, type UploadOptions, type UploadResult } from './client'
 export type { UploadProgress } from './upload-request'
 export type { LiveChange, LiveHandlers } from './live'
