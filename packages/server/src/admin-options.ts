@@ -13,6 +13,9 @@ import type { RuntimeOptions } from './runtime/runtime-settings'
 import type { SourceOption } from './sources/source-settings'
 import type { AuditQueue, PipelineHook, ScanGuardMode } from './types'
 
+/** The resources API path used when the app leaves it unset. */
+export const defaultApiPath = '/api/v1'
+
 export type AdminOptions = {
   /** Default `/api/v1`. */
   basePath?: string

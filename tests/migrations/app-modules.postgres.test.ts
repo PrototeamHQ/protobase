@@ -116,7 +116,10 @@ it('reports invalid options and unmet module requirements before preparing the a
   expect(doctor).toContain('fixture-modules/entries, option "count": Expected a number.')
   await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries({ notices: true })'))
   for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
-    const report = await run(command, '--json').catch(({ stderr }: { stderr: string }) => stderr)
+    const report = await run(command, '--json').then(
+      () => { throw new Error(`${command} succeeded with unmet module requirements`) },
+      ({ stderr }: { stderr: string }) => stderr,
+    )
     expect(JSON.parse(report)).toMatchObject({
       code: 'module_requirements',
       issues: [

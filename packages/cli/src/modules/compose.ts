@@ -1,4 +1,4 @@
-import type { AppModule, ConfigCommand } from '@protobase/config'
+import type { AppModule, ConfigCommand, ProtobaseConfig } from '@protobase/config'
 import { configExports } from '@protobase/server/config-exports'
 import { moduleConfigs } from '../config/called-config'
 import { withDefaults } from '../config/config-defaults'
@@ -47,6 +47,17 @@ export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => 
   }
 }
 
+const resolvedAppSettings = (sources: ConfigSource[], command: ConfigCommand): ProtobaseConfig => {
+  const app = mergeConfig(...sources)
+  const { jobs, writeHooks, auth, ...settings } = withDefaults(app, command, process.env)
+  return {
+    ...settings,
+    auth: auth ?? app.auth,
+    jobs: Object.fromEntries(Object.entries(jobs).map(([name, { declaration }]) => [name, declaration])),
+    writeHooks: writeHooks.map(({ name }) => name),
+  }
+}
+
 /** Merge modules ahead of the app, with dependency order for their contributions. */
 export const composeModules = async (
   sources: ConfigSource[], filesOf: (module: AppModule) => ConfigSource['files'], version: string, releaseOf: (module: AppModule) => string | undefined,
@@ -68,11 +79,7 @@ export const composeModules = async (
   }))).flat()
   const ordered = orderModules(modules, version, new Map(models.map(({ model, owner }) => [model.name, owner])), releaseOf, {
     allowUnmetDependencies,
-    appSettings: () => {
-      const app = mergeConfig(...sources)
-      // Check the effective settings while keeping explicit off values such as auth: false.
-      return { ...app, ...withDefaults(app, command, process.env) }
-    },
+    appSettings: () => resolvedAppSettings(sources, command),
   })
   checkUnique('The resource', models.map(({ model, label, resource }) => ({ name: model.name, value: resource, label })))
   checkUnique('The table', models.filter(({ owner }) => owner).map(({ model, label }) => ({
