@@ -140,6 +140,7 @@ export const edges = [
   // The release scripts the release tests run, and the serve runtime's Dockerfile whose labels one reads.
   { from: ['tests/release/release.test.ts'], starts: ['scripts/release.mjs'] },
   { from: ['tests/release/publish-pack.test.ts'], starts: ['scripts/publish.mjs'] },
+  { from: ['tests/release/sheets-entry.test.ts'], reads: ['packages/{schema,ui}/tsdown.config.ts', 'packages/{schema,ui}/src/**', 'scripts/library-build.ts'] },
   { from: ['scripts/publish.mjs'], starts: ['packages/create-protobase/build-lock.mjs', 'tests/create-app/packed.mjs'] },
   { from: ['tests/create-app/packed.mjs'], starts: ['packages/create-protobase/bin/create-protobase.mjs'], loads: cliModuleFiles, reads: ['tests/create-app/fixture/**'] },
   { from: ['tests/create-app/check-libraries.mjs'], starts: ['tests/create-app/library-imports.mjs', 'scripts/image-bytecode.mjs'], reads: ['packages/*/tsdown.config.ts', 'scripts/library-build.ts'] },
