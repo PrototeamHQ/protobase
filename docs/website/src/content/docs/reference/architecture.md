@@ -17,6 +17,7 @@ A Bun workspace of npm packages under the `@protobase` scope, in `packages/<name
 | `@protobase/server` | `packages/server` | `@protobase/server`, `@protobase/server/auth-store`, `@protobase/server/config-exports`, `@protobase/server/email`, `@protobase/server/mobile-release`, `@protobase/server/vapid`; `@protobase/server/internal` and `@protobase/server/internal/*` for the other packages only | server | `schema`, `layout`, `query` |
 | `@protobase/config` | `packages/config` | `@protobase/config`, `@protobase/config/schema.json` | anywhere | types of `server` only: it runs nothing besides `defineConfig` |
 | `@protobase/cli` | `packages/cli` | the `protobase` command (`bin/protobase.mjs`), `@protobase/cli/auth`, `@protobase/cli/create`, `@protobase/cli/runner`, `@protobase/cli/scaffold` | Node and Bun | `config`, `schema`, `layout`, `query`, `server`, `ui` |
+| `@protobase/types` | `packages/types` | `@protobase/types/tsconfig.json`, whose `paths` are the modules it types | nowhere: declarations only | none; its build bundles the declarations of the others |
 | `@protobase/mobile` | `packages/mobile` | none: the Capacitor packages and native plugins `protobase ios` and `protobase android` install on first use | the app's iOS and Android projects | none |
 | `create-protobase` | `packages/create-protobase` | the `create-protobase` command and `generateApp` | Node and Bun | `cli` for the config and migrations. An existing database uses `@protobase/cli/scaffold` from the installed project |
 | `@protobase/presets` | `packages/presets` | none: private, `bun run presets:write` writes a project per preset | Bun | none; each preset depends on the `@protobase` packages of the major it is written at, locked at that version |
@@ -31,7 +32,7 @@ Every package lists the packages it imports in its `package.json` (`workspace:*`
 - A package imports only the `@protobase` packages in the table above, so `@protobase/ui` never reaches `query`, `server` or `cli`, and `@protobase/layout` only `schema`: layouts are built in the config, checked on the server and rendered in the browser.
 - `@protobase/config` imports types only, so reading a config loads nothing but it and the config.
 - A package imports another by its name and entry point, never by a path into its source.
-- A package's code (not its tests and stories) imports only what its `package.json` lists in `dependencies`.
+- A package's code (not its tests and stories) imports only what its `package.json` lists in `dependencies`; `@protobase/types`, which publishes no code, bundles its `devDependencies`.
 - Examples, their tests and `test-support/` import the packages by name, never by path.
 - Only an encrypted field's reveal and the `encryption` commands decrypt its values.
 - No circular dependencies.
