@@ -21,18 +21,31 @@
   },
   "types": "./src/index.ts",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "scripts": {
-    "build": "tsdown",
-    "prepack": "tsdown"
+    "build": "tsdown --config-loader tsx",
+    "prepack": "tsdown --config-loader tsx"
   },
   "publishConfig": {
     "access": "public",
     "exports": {
-      ".": "./dist/index.js",
-      "./jsx-runtime": "./dist/jsx-runtime.js",
-      "./jsx-dev-runtime": "./dist/jsx-dev-runtime.js"
+      ".": {
+        "types": "./dist/index.d.ts",
+        "protobase-unbundled": "./dist/index.js",
+        "default": "./dist/bundle/index.js"
+      },
+      "./jsx-runtime": {
+        "types": "./dist/jsx-runtime.d.ts",
+        "protobase-unbundled": "./dist/jsx-runtime.js",
+        "default": "./dist/bundle/jsx-runtime.js"
+      },
+      "./jsx-dev-runtime": {
+        "types": "./dist/jsx-dev-runtime.d.ts",
+        "protobase-unbundled": "./dist/jsx-dev-runtime.js",
+        "default": "./dist/bundle/jsx-dev-runtime.js"
+      }
     },
     "types": "./dist/index.d.ts"
   },

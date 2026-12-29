@@ -1,6 +1,7 @@
-import { createServer, type Logger } from 'vite'
+import { createServer, defaultExternalConditions, type Logger } from 'vite'
 import { layoutCheck } from '../build/layout-check'
 import { extensionImports, type Extension } from '../project/extensions'
+import { runtimeConditions } from '../project/runtime-conditions'
 import { protobaseFolder } from '../project/protobase-folder'
 import type { ServerPackage } from './server-package'
 
@@ -22,6 +23,7 @@ export const createApiVite = (options: ApiViteOptions, resolution: ServerPackage
     // there as it runs: a change there reloads nothing. Vite adds these to its own ignored folders.
     server: { middlewareMode: true, hmr: false, ws: false, watch: { ignored: [`**/${protobaseFolder}/**`] } },
     optimizeDeps: { noDiscovery: true, include: [] },
+    ssr: { resolve: { externalConditions: runtimeConditions(defaultExternalConditions) } },
     resolve: { dedupe: resolution.dedupe },
     // JSX as @vitejs/plugin-react sets it for the dev server's page, whatever the project's tsconfig says; the plugin's
     // other parts are for the page.

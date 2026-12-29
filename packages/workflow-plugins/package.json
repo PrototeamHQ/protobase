@@ -20,17 +20,26 @@
   },
   "types": "./src/index.ts",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "scripts": {
-    "build": "tsdown",
-    "prepack": "tsdown"
+    "build": "tsdown --config-loader tsx",
+    "prepack": "tsdown --config-loader tsx"
   },
   "publishConfig": {
     "access": "public",
     "exports": {
-      ".": "./dist/index.js",
-      "./gmail": "./dist/gmail/index.js"
+      ".": {
+        "types": "./dist/index.d.ts",
+        "protobase-unbundled": "./dist/index.js",
+        "default": "./dist/bundle/index.js"
+      },
+      "./gmail": {
+        "types": "./dist/gmail/index.d.ts",
+        "protobase-unbundled": "./dist/gmail/index.js",
+        "default": "./dist/bundle/gmail/index.js"
+      }
     },
     "types": "./dist/index.d.ts"
   },
