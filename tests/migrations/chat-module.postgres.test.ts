@@ -3,11 +3,15 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { issueToken } from '@protobase/server'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import type { ProtobaseConfig } from '@protobase/config'
+import { f, resource } from '@protobase/schema'
+import { checkAi, issueToken } from '@protobase/server'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { buildProject } from '../../packages/cli/src/config/build-project'
 import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
 import { servedAdmin } from '../../packages/cli/src/project/served-admin'
+import type { CallerMeta } from '../../packages/server/src/meta'
+import { searchFields, searchFilter, toHit } from '../../packages/ui/src/app/search/search-model'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs } from '../../test-support/postgres-database'
 import { origin, rpcResult, secret } from '../auth/host-token-support'
 
@@ -47,11 +51,14 @@ const prepareChat = async (organizations: boolean) => {
     await symlink(path.join(root, 'packages', name), path.join(scope, name), 'dir')
   }
   await writeFile(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/modules': '0.1.0' } }))
-  await writeFile(path.join(dir, 'protobase.config.ts'), `
+  const configText = (assistant: ProtobaseConfig['assistant']) => `
     import { defineConfig } from '@protobase/config'
     import { chat } from '@protobase/modules'
-    export default defineConfig({ ...${JSON.stringify(config)}, modules: [chat()] })
-  `)
+    export default defineConfig({ ...${JSON.stringify({ ...config, assistant })}, modules: [chat()] })
+  `
+  await writeFile(path.join(dir, 'protobase.config.ts'), configText(false))
+  const readConfig = (assistant: ProtobaseConfig['assistant']) =>
+    loadSourceConfig(dir, { command: 'serve', readOnly: true, configText: configText(assistant) })
   const run = (...args: string[]) => promisify(execFile)(process.execPath, [cli, ...args], {
     cwd: dir, env: { ...process.env, DATABASE_URL: '' }, timeout: 30_000,
   })
@@ -94,15 +101,47 @@ const prepareChat = async (organizations: boolean) => {
     }
     return { request, tool }
   }
-  return { caller }
+  return { caller, readConfig, assistant: project.options?.assistant }
 }
 
 const created = async (response: Response) => {
   expect(response.status, await response.clone().text()).toBe(201)
-  return await response.json() as { id: number }
+  return await response.json() as { id: number; member_ids?: string[] }
 }
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgres', () => {
+  it('requires the built-in assistant off and still configures AI fields from the model key', async () => {
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    vi.stubEnv('PROTOBASE_ASSISTANT_API_KEY', 'example-test-model-key')
+    vi.stubEnv('PROTOBASE_ASSISTANT_BASE_URL', undefined)
+    const { caller, readConfig, assistant } = await prepareChat(false)
+    const admin = await caller('other')
+    const meta = await admin.request('meta')
+    expect(meta.status).toBe(200)
+    expect(await meta.json()).not.toHaveProperty('assistant')
+    expect((await admin.request('assistant/events')).status).toBe(404)
+
+    const need = '@protobase/modules/chat needs assistant to contain false'
+    await expect(readConfig(undefined)).rejects.toThrow(need)
+    await expect(readConfig({ url: '   ' })).rejects.toThrow(need)
+    await expect(readConfig({ url: 'https://assistant.example.com' })).resolves.toMatchObject({
+      assistant: { url: 'https://assistant.example.com' },
+    })
+    vi.stubEnv('PROTOBASE_ASSISTANT_API_KEY', undefined)
+    await expect(readConfig(undefined)).rejects.toThrow(need)
+
+    const model = resource('notes').table('notes').fields({
+      id: f.integer(),
+      title: f.text(),
+      summary: f.text().optional().ai({ prompt: 'Summarize {{title}}' }),
+    }).primaryKey((r) => r.id).toModel()
+    expect(assistant).toBe(false)
+    const startupCheck = () => checkAi({ models: [model], views: [], assistant, env: process.env })
+    expect(startupCheck).toThrow('AI fields and actions need a model')
+    vi.stubEnv('PROTOBASE_ASSISTANT_API_KEY', 'example-test-model-key')
+    expect(startupCheck).not.toThrow()
+  }, 90_000)
+
   it.each([false, true])('keeps private channels and messages from nonmembers when organizations are %s', async (organizations) => {
     const { caller } = await prepareChat(organizations)
     const member = await caller('member')
@@ -129,5 +168,42 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
       expect(await member.tool('list_records', { resource, filter })).toMatchObject({ items: [{ id: key }] })
       expect(await nonmember.tool('list_records', { resource, filter })).toMatchObject({ items: [] })
     }
+  }, 90_000)
+
+  it('counts the creator in the member cap and links message search to the reply thread', async () => {
+    const { caller } = await prepareChat(false)
+    const member = await caller('member')
+    const guests = Array.from({ length: 50 }, (_, index) => `guest-${index}`)
+    const channelBody = { name: 'Planning', kind: 'private' }
+    const overflow = await member.request('v1/channels', { ...channelBody, member_ids: guests })
+    expect(overflow.status).toBe(400)
+    expect((await overflow.json()).errors).toEqual([
+      { field: 'member_ids', code: 'invalid-record', message: 'Pick at most 50 members, by their user ids' },
+    ])
+    const withCreator = [...guests.slice(0, -1), 'member']
+    const channel = await created(await member.request('v1/channels', { ...channelBody, member_ids: guests.slice(0, -1) }))
+    expect(channel.member_ids).toEqual(withCreator)
+    const explicit = await created(await member.request('v1/channels', { ...channelBody, name: 'Review', member_ids: withCreator }))
+    expect(explicit.member_ids).toEqual(withCreator)
+
+    const starter = await created(await member.request('v1/messages', { channel_id: channel.id, body: 'Private discussion' }))
+    const reply = await created(await member.request('v1/messages', {
+      channel_id: channel.id, thread_id: starter.id, body: 'Private discussion reply',
+    }))
+    const meta = await (await member.request('meta')).json() as CallerMeta
+    const target = {
+      model: meta.resources.find((model) => model.name === 'messages')!,
+      view: meta.views.find((view) => view.resource === 'messages'),
+      label: 'Messages',
+    }
+    const query = new URLSearchParams({ filter: searchFilter('discussion'), fields: searchFields(target).join(',') })
+    const response = await member.request(`v1/messages?${query}`)
+    expect(response.status).toBe(200)
+    const { items } = await response.json() as { items: Record<string, unknown>[] }
+    const hits = Object.fromEntries(items.map((row) => [row.id, toHit(target, row, 'discussion').href]))
+    expect(hits).toEqual({
+      [starter.id]: `/channels/${channel.id}`,
+      [reply.id]: `/channels/${channel.id}?thread=${starter.id}`,
+    })
   }, 90_000)
 })

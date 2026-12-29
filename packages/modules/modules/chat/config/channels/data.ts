@@ -33,6 +33,13 @@ export const channels = resource('channels')
     }
     return
   })
+  .prepare((values, { operation, user }) => {
+    const members = values.member_ids
+    if (operation !== 'create' || values.kind !== 'private' || !Array.isArray(members)) return values
+    // Validate the full list the database will store, including the creator.
+    const creator = String(user.id)
+    return members.includes(creator) ? values : { ...values, member_ids: [...members, creator] }
+  })
   // Everyone, the superuser too, reads the public channels and the private ones they are a member of. Only a private
   // channel's creator changes it; the roles that update channels change public ones.
   .access({

@@ -4,7 +4,7 @@ import type { messages } from './data'
 
 /**
  * Messages are read and written on their channel's page. Search finds messages by their words within the
- * channels the reader can see and opens the result in its channel.
+ * channels the reader can see and opens the result in its channel or thread.
  */
 export const messagesView = view<typeof messages>('messages')
   .names({ singular: 'Message', plural: 'Messages' })
@@ -25,6 +25,7 @@ export const messagesView = view<typeof messages>('messages')
   .export(false)
   .recordMode('read')
   .recordOpens([
+    { kind: 'record', resource: 'channels', key: '{{channel_id}}', thread: '{{thread_id}}' },
     { kind: 'record', resource: 'channels', key: '{{channel_id}}' },
   ])
   // Its page says what was written where and when, not the fields the chat keeps for itself, such as its mentions.
