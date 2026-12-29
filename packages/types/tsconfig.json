@@ -37,7 +37,7 @@
       "kysely": ["./dist/kysely.d.ts"],
       "kysely/helpers/postgres": ["./dist/kysely-postgres.d.ts"],
       "zod": ["./dist/zod.d.ts"],
-      "pg": ["./dist/copied/pg/index.d.ts"],
+      "pg": ["./dist/copied/pg/index.d.mts"],
       "pg-protocol": ["./dist/copied/pg-protocol/dist/index.d.ts"],
       "pg-protocol/dist/messages.js": ["./dist/copied/pg-protocol/dist/messages.d.ts"],
       "pg-types": ["./dist/copied/pg-types/index.d.ts"],
