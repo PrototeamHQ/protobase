@@ -1,6 +1,6 @@
 import type { ConfigSettings } from './config'
 import { describeModuleOptions, strictOptionSchema, type ModuleOptionIssue } from './module-options'
-import { keptOptionDefaults, recordedOptionIssue, type ModuleSettingDefaults, type ModuleSettings } from './module-settings'
+import { keptOptionDefaults, recordedOptionIssue, type ModuleSettingDefaults, type ModuleSettings, type ModuleSettingValue } from './module-settings'
 
 /** A dependency and the reason it is needed. A binding can satisfy it with a resource declared in the app. */
 export type ModuleRequirement = {
@@ -11,6 +11,19 @@ export type ModuleRequirement = {
   package: string
   /** An option whose value can be the name of a resource backed by an existing table, instead of this dependency. */
   resourceOption?: string
+}
+
+/** An app-wide setting the module needs, declared from its parsed options. */
+export type AppSettingRequirement = {
+  /** Dot-separated keys in protobase.config.ts. */
+  path: keyof ConfigSettings | `${keyof ConfigSettings}.${string}`
+  reason: string
+  /** Public value the setting must contain. Omit it to require an enabled setting. */
+  value?: ModuleSettingValue
+  /** A public example to show when the app can choose its own value. */
+  example?: ModuleSettingValue
+  /** A boolean constructor option the app can set to false to remove this requirement. */
+  option?: string
 }
 
 /** The data a module publishes alongside its source. */
@@ -32,6 +45,8 @@ export type ModuleManifest = {
 /** The optional settings and option-dependent code a module contributes. */
 export type ModuleSetup<Resources extends Record<string, unknown> = Record<string, unknown>> = {
   config?: ConfigSettings
+  /** App-wide settings this installation needs the app to supply. */
+  appSettings?: readonly AppSettingRequirement[]
   /** Additional exports for the module's config folder, such as a resource built from an option. */
   resources?: () => Resources | Promise<Resources>
   /** Render a source SQL step with this installation's options. A step's rendered SQL is immutable once recorded. */

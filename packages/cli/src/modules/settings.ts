@@ -21,17 +21,13 @@ export const readModuleSettings = async (projectDir: string): Promise<InstalledM
   return Object.fromEntries(Object.entries(snapshot?.decisions.appModules ?? {}).map(([key, { settings }]) => [key, settings]))
 }
 
-export const resolveModuleSettings = (module: AppModule, installed: ModuleSettings | undefined, { checkOptions = true } = {}): ModuleSettingsResolution => {
+export const resolveModuleSettings = (module: AppModule, installed: ModuleSettings | undefined): ModuleSettingsResolution => {
   const key = moduleKey(module.manifest)
   const defaults = module.manifest.keptOptions ?? {}
   const explicit = new Map(Object.entries(module.configuredOptions ?? {}).filter(([, value]) => value !== undefined))
   const next = new Map(Object.entries(installed ?? {}))
   const changes: SettingChange[] = []
   const settingIssues = new Map<string, string>()
-  const reject = (option: string, message: string) => {
-    if (checkOptions) throw new Error(message)
-    settingIssues.set(option, message)
-  }
   for (const [option, value] of next) {
     if (!Object.hasOwn(defaults, option)) {
       next.delete(option)
@@ -48,13 +44,13 @@ export const resolveModuleSettings = (module: AppModule, installed: ModuleSettin
       changes.push({ kind: 'replaced', option, value: chosen })
       continue
     }
-    reject(option, `Module ${key} has recorded ${option} = ${JSON.stringify(value)}, which this version cannot use. ${problem} Set "${option}" in the module's constructor options in protobase.config.ts, then run protobase migration. To keep the old behavior, eject the module before upgrading.`)
+    settingIssues.set(option, `Module ${key} has recorded ${option} = ${JSON.stringify(value)}, which this version cannot use. ${problem} Set "${option}" in the module's constructor options in protobase.config.ts, then run protobase migration. To keep the old behavior, eject the module before upgrading.`)
   }
   for (const [option, values] of Object.entries(defaults)) {
     if (next.has(option)) continue
     const value = installed === undefined ? values.default : values.existingDefault
     if (value === undefined) {
-      reject(option, existingDefaultError(key, option))
+      settingIssues.set(option, existingDefaultError(key, option))
       continue
     }
     next.set(option, value)

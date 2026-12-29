@@ -1,6 +1,7 @@
-import type { AppModule } from '@protobase/config'
+import type { AppModule, ConfigCommand } from '@protobase/config'
 import { configExports } from '@protobase/server/config-exports'
 import { moduleConfigs } from '../config/called-config'
+import { withDefaults } from '../config/config-defaults'
 import { checkUnique, mergeConfig, type ConfigSource } from '../config/merge-config'
 import { projectResources, projectRoles } from '../config/project-parts'
 import { moduleKey, moduleLabel } from './manifest'
@@ -49,7 +50,9 @@ export const moduleFiles = (module: AppModule, files: ConfigSource['files']) => 
 /** Merge modules ahead of the app, with dependency order for their contributions. */
 export const composeModules = async (
   sources: ConfigSource[], filesOf: (module: AppModule) => ConfigSource['files'], version: string, releaseOf: (module: AppModule) => string | undefined,
-  { allowUnmetDependencies = false, selections = selectModules(sources) }: { allowUnmetDependencies?: boolean; selections?: Selection[] } = {},
+  { command = 'tool', allowUnmetDependencies = false, selections = selectModules(sources) }: {
+    command?: ConfigCommand; allowUnmetDependencies?: boolean; selections?: Selection[]
+  } = {},
 ) => {
   const modules = selections.map(({ module }) => module)
   if (modules.length === 0) return mergeConfig(...sources)
@@ -63,7 +66,14 @@ export const composeModules = async (
     const owner = source.module ? moduleKey(source.module.manifest) : ''
     return exports ? [...new Set(configExports(exports).resources)].map((resource) => ({ resource, model: resource.toModel(), label: source.label, owner })) : []
   }))).flat()
-  const ordered = orderModules(modules, version, new Map(models.map(({ model, owner }) => [model.name, owner])), releaseOf, { allowUnmetDependencies })
+  const ordered = orderModules(modules, version, new Map(models.map(({ model, owner }) => [model.name, owner])), releaseOf, {
+    allowUnmetDependencies,
+    appSettings: () => {
+      const app = mergeConfig(...sources)
+      // Check the effective settings while keeping explicit off values such as auth: false.
+      return { ...app, ...withDefaults(app, command, process.env) }
+    },
+  })
   checkUnique('The resource', models.map(({ model, label, resource }) => ({ name: model.name, value: resource, label })))
   checkUnique('The table', models.filter(({ owner }) => owner).map(({ model, label }) => ({
     name: `${model.table.schema ?? 'public'}.${model.table.name}`, value: model, label,

@@ -51,7 +51,10 @@ const fixture = async (dir: string) => {
     await write(pkg, `${source}/module.ts`, `import { defineModule } from '@protobase/config'
 import { z } from 'zod'
 export const ${id} = /* @__PURE__ */ defineModule(import.meta.url, ${JSON.stringify(manifest)}, z.strictObject({ mode: z.enum(['classic', 'compact']).optional(), count: z.number().optional() }),
-  ({ count }) => ({ migration: (_file, sql) => count === undefined ? sql : sql + '\\n-- count ' + count + '\\n' }),
+  ({ count, mode }) => ({
+    migration: (_file, sql) => count === undefined ? sql : sql + '\\n-- count ' + count + '\\n',
+    appSettings: mode === 'compact' ? [{ path: 'notifications', reason: 'Compact mode sends notices', example: {} }] : [],
+  }),
 )
 `)
     if (id !== 'collection_entries') await write(pkg, `${source}/config/index.ts`, `import { f, resource } from '@protobase/schema'
@@ -103,6 +106,31 @@ const readResource = async (dir: string, database: PostgresDatabase, name: strin
 
 const groupConfig = appConfig('catalog', 'catalog({ collections: true, entries: true })')
 
+it('reports invalid options and unmet module requirements before preparing the app', () => withModuleProject(async (dir, run) => {
+  await write(dir, 'protobase.config.ts', appConfig('collections, entries', `collections({ mode: 'wide', misspelled: true }), entries({ count: 'several' })`))
+  const doctor = await run('doctor', '--without-database').catch((error: { stderr: string }) => error.stderr)
+  expect(doctor).toContain('fixture-modules/collections, option "mode": Choose "classic" or "compact".')
+  expect(doctor).toContain('fixture-modules/collections, option "misspelled": Unknown option.')
+  expect(doctor).toContain('fixture-modules/entries, option "count": Expected a number.')
+  await write(dir, 'protobase.config.ts', appConfig('collection_entries', "collection_entries({ mode: 'compact' })"))
+  for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
+    const report = await run(command, '--json').catch(({ stderr }: { stderr: string }) => stderr)
+    expect(JSON.parse(report)).toMatchObject({
+      code: 'module_requirements',
+      issues: [
+        { kind: 'module', path: `${packageName}/collections` },
+        { kind: 'module', path: `${packageName}/entries` },
+        {
+          kind: 'app_setting', module: `${packageName}/collection_entries`, path: 'notifications',
+          reason: 'Compact mode sends notices', needed: { enabled: true }, found: 'missing',
+          steps: expect.arrayContaining(['Add or update notifications in protobase.config.ts with {"notifications":{}}. Keep the other settings.']),
+        },
+      ],
+    })
+  }
+  expect((await readdir(dir)).sort()).toEqual(['node_modules', 'package.json', 'protobase.config.ts'])
+}), 60_000)
+
 describe.skipIf(!(await postgresTemplateReady('empty')))('app module lifecycle', { timeout: 60_000 }, () => {
   it('keeps installed defaults while recording and applying the next module release', () => withModuleProject(async (dir, run) => {
     const database = await openPostgresDatabase('empty')
@@ -143,7 +171,7 @@ export const collections = defineModule(import.meta.url, ${JSON.stringify({ ...m
     const retired = `Module ${key} has recorded layout = "list", which this version cannot use. Choose "grid" or "stack". Set "layout" in the module's constructor options in protobase.config.ts, then run protobase migration. To keep the old behavior, eject the module before upgrading.`
     const readers = [['migrate'], ['build'], ['doctor', '--without-database']]
     for (const command of [['migration'], ...readers]) {
-      await expect(run(...command)).rejects.toMatchObject({ stderr: `error: ${retired}\n` })
+      await expect(run(...command)).rejects.toMatchObject({ stderr: `error: Module options are invalid:\n  ${key}, option "layout": ${retired}\n` })
     }
     expect(JSON.parse(await run('module', 'list', '--json'))).toEqual(expect.arrayContaining([
       expect.objectContaining({ module: key, invalidOptions: [{ option: 'layout', message: retired }] }),
@@ -201,21 +229,6 @@ export const collections = defineModule(import.meta.url, ${JSON.stringify({ ...m
     expect((await sql`select to_regclass('public.imported_records')::text as name`.execute(database.db)).rows).toEqual([{ name: 'imported_records' }])
     expect(JSON.parse(await snapshot()).decisions.appModules[key].settings).toEqual(settings)
   }), 120_000)
-
-  it('reports invalid options and missing dependencies before preparing the app', () => withModuleProject(async (dir, run) => {
-    await write(dir, 'protobase.config.ts', appConfig('collections, entries', `collections({ mode: 'wide', misspelled: true }), entries({ count: 'several' })`))
-    const doctor = await run('doctor', '--without-database').catch((error: { stderr: string }) => error.stderr)
-    expect(doctor).toContain('fixture-modules/collections, option "mode": Choose "classic" or "compact".')
-    expect(doctor).toContain('fixture-modules/collections, option "misspelled": Unknown option.')
-    expect(doctor).toContain('fixture-modules/entries, option "count": Expected a number.')
-    await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))
-    for (const command of ['types', 'build', 'dev', 'migrate', 'migration', 'doctor']) {
-      await expect(run(command, '--json')).rejects.toMatchObject({
-        stderr: expect.stringContaining('"code":"module_requirements"'),
-      })
-    }
-    expect((await readdir(dir)).sort()).toEqual(['node_modules', 'package.json', 'protobase.config.ts'])
-  }))
 
   it('ejects source with missing dependencies and enables modules together', () => withModuleProject(async (dir, run) => {
     await write(dir, 'protobase.config.ts', appConfig('collection_entries', 'collection_entries()'))

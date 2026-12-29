@@ -4,7 +4,20 @@ import { z } from 'zod'
 import { ModuleOptionsError, selectModules } from './selection'
 
 const metadata = { id: 'notes', package: 'module-fixtures', export: 'notes', version: '1.0.0', protobase: '*' }
-const config = (module: AppModule) => [{ config: { modules: [module] }, label: 'app' }]
+const config = (...modules: AppModule[]) => [{ config: { modules }, label: 'app' }]
+
+it('reports a retired saved setting together with invalid options in another module', () => {
+  const notes = defineModule(import.meta.url, metadata, z.object({ layout: z.enum(['list', 'grid']).default('grid') }),
+    undefined, { layout: {} })
+  const labels = defineModule(import.meta.url, { ...metadata, id: 'labels' }, z.object({ count: z.number() }))
+  const invalid = labels({ count: 'several' as unknown as number })
+  expect(() => selectModules(config(notes(), invalid), { installed: { 'module-fixtures/notes': { layout: 'retired' } } })).toThrow(
+    expect.objectContaining({ issues: [
+      { module: 'module-fixtures/notes', option: 'layout', message: expect.stringContaining('has recorded layout = "retired"') },
+      { module: 'module-fixtures/labels', option: 'count', message: 'Expected a number.' },
+    ] }),
+  )
+})
 
 it('refuses unknown keys inside tuples, nullable objects, unions and records', () => {
   const shape = z.object({ label: z.string().optional() })

@@ -1,26 +1,34 @@
 import type { AppModule } from '@protobase/config'
 import semver from 'semver'
+import { appSettingIssues, appSettingIssueText, type AppSettingIssue } from './app-settings'
 import { moduleKey, readManifest } from './manifest'
 
 export type ModuleIssue = {
+  kind: 'module'
   module: string
   dependency: string
   range: string
+  path: string
+  needed: string
   found?: string
   reason: string
   steps: string[]
 }
 
 export class ModuleRequirementsError extends Error {
-  constructor(readonly issues: ModuleIssue[]) {
-    super(`Module requirements are not met:\n${issues.map(({ module, dependency, range, found, reason, steps }) =>
-      `  ${module} needs ${dependency} ${range} (${found ? `found ${found}` : 'missing'}): ${reason}\n${steps.map((step) => `    ${step}`).join('\n')}`).join('\n')}`)
+  constructor(readonly issues: Array<ModuleIssue | AppSettingIssue>) {
+    super(`Module requirements are not met:\n${issues.map((issue) => {
+      const { module, found, reason, steps } = issue
+      const message = issue.kind === 'app_setting' ? appSettingIssueText(issue)
+        : `${module} needs ${issue.dependency} ${issue.range} (${found ? `found ${found}` : 'missing'}): ${reason}`
+      return `  ${message}\n${steps.map((step) => `    ${step}`).join('\n')}`
+    }).join('\n')}`)
   }
 }
 
 export const orderModules = (
   modules: readonly AppModule[], version: string, resources: ReadonlyMap<string, string>, releaseOf: (module: AppModule) => string | undefined,
-  { allowUnmetDependencies = false } = {},
+  { allowUnmetDependencies = false, appSettings }: { allowUnmetDependencies?: boolean; appSettings?: () => object } = {},
 ) => {
   const byId = new Map<string, AppModule>()
   for (const module of modules) {
@@ -30,7 +38,9 @@ export const orderModules = (
     if (first) throw new Error(`Module "${key}" is selected twice: ${first.entry} and ${module.entry}; select it once`)
     byId.set(key, module)
   }
-  const issues: ModuleIssue[] = []
+  const issues: Array<ModuleIssue | AppSettingIssue> = []
+  const report = (issue: Omit<ModuleIssue, 'kind' | 'path' | 'needed'>) =>
+    issues.push({ kind: 'module', path: issue.dependency, needed: issue.range, ...issue })
   const dependencies = new Map<string, string[]>()
   const satisfies = (found: string, range: string) => semver.satisfies(found, range, { includePrerelease: true })
   for (const { manifest, options } of modules) {
@@ -38,7 +48,7 @@ export const orderModules = (
     const id = moduleKey(manifest)
     const needed: string[] = []
     dependencies.set(id, needed)
-    if (!satisfies(version, protobase)) issues.push({
+    if (!satisfies(version, protobase)) report({
       module: id, dependency: 'Protobase', range: protobase, found: version, reason: 'Version supported by the module',
       steps: [`Use a Protobase version in ${protobase} or select a compatible version of ${id}.`],
     })
@@ -61,7 +71,7 @@ export const orderModules = (
         continue
       }
       if (allowUnmetDependencies) continue
-      issues.push({
+      report({
         module: id, dependency: key, range, ...(found && { found: `${found}${releaseOf(dependency!) ? '' : ' (local copy)'}` }),
         reason: binding === undefined ? reason : `${reason}. The binding ${JSON.stringify(binding)} must name a resource outside ${id}.`,
         steps: [
@@ -74,6 +84,9 @@ export const orderModules = (
         ],
       })
     }
+  }
+  if (!allowUnmetDependencies && modules.some(({ appSettings }) => appSettings?.length)) {
+    issues.push(...appSettingIssues(modules, appSettings?.() ?? {}, releaseOf))
   }
   if (issues.length) throw new ModuleRequirementsError(issues)
 

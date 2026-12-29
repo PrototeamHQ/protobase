@@ -23,7 +23,7 @@ export type SourceConfigOptions = {
   importModules?: ImportModules
   /** Read an edited config for validation before replacing the file. */
   configText?: string
-  /** Ejection can copy code and let the app author resolve missing or incompatible module dependencies. */
+  /** Ejection can copy code and let the app author resolve unmet module requirements. */
   allowUnmetDependencies?: boolean
   /** Check the config without writing the generated types. */
   readOnly?: boolean
@@ -58,7 +58,7 @@ export const loadSourceConfig = async (dir: string, { command, extensions = [], 
   const version = hasModules ? bundleProtobaseVersion(dir) : ''
   const installed = hasModules ? await readModuleSettings(dir) : {}
   const selections = selectModules(sources, { installed })
-  const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { allowUnmetDependencies, selections })
+  const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { command, allowUnmetDependencies, selections })
   if (merged.appModules?.length) {
     const { checkModuleSqlTables } = await import('../modules/migrations')
     await checkModuleSqlTables(merged.appModules)

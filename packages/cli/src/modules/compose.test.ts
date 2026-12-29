@@ -70,6 +70,16 @@ it('combines named settings from modules with the app settings', async () => {
   expect(composed.files).toEqual({ types: { 'application/vnd.example.note+json': ['note.json'] }, trustedHosts: ['images.example.com'] })
 })
 
+it('matches a requirement for an explicitly disabled setting', async () => {
+  const first: AppModule = {
+    ...module('first'),
+    appSettings: [{ path: 'auth', value: false, reason: 'Requires the app to turn off built-in sign-in' }],
+  }
+  const config = { modules: [first], auth: false as const }
+  await expect(composeModules([{ config, files: files(), label: 'app' }], () => files(), '1.0.0', () => undefined))
+    .resolves.toHaveProperty('appModules', [first])
+})
+
 it('rejects a module auth folder before loading its files', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-module-auth-'))
   try {
