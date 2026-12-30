@@ -176,7 +176,7 @@ import { currentSecret } from './better-auth/current-secret'
 import { withoutAppPlugins } from './better-auth/store/store-db'
 import { mayBeId } from './better-auth/store/store-reads'
 import { createFormsRuntime } from './forms/runtime'
-import { loadSharp } from './files/load-sharp'
+import { loadSharp, sharpLookup } from './files/load-sharp'
 import { createFilesRuntime } from './files/runtime'
 import { fieldDecrypter } from './encryption/decrypt-field'
 import { createEncryptionRuntime } from './encryption/runtime'
@@ -275,6 +275,8 @@ export type CreateAdminInput = {
   secret?: string
   /** Where file fields keep their bytes (see `FilesOptions`). */
   files?: FilesOptions
+  /** The app's folder, where sharp is looked up before the working directory, such as its bundle's. */
+  root?: string
   /** Where the changes that resources' events are raised from are captured (see `EventsOptions`). */
   events?: EventsOptions
   /** How long the history of resources with `.history()` is kept (see `HistoryOptions`). */
@@ -369,7 +371,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, root, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? defaultApiPath
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -519,7 +521,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const servesKeys = Boolean(supabaseApi && (apiKeys.publishable || apiKeys.secret))
   const encryption = createEncryptionRuntime({ models: registry.entries.map((entry) => entry.model), env: globalThis.process?.env ?? {} })
   const fileModels = registry.entries.map((entry) => entry.model)
-  const sharp = loadSharp(fileModels)
+  const sharp = loadSharp(fileModels, sharpLookup(root))
   const files = createFilesRuntime({ ...(filesOptions && { options: filesOptions }), ...(secret && { secret }), env: globalThis.process?.env ?? {}, models: fileModels, systemPath, storage: servesKeys, ...(sharp && { sharp }) })
   const table = webhooksOptions && webhookTable(webhooksOptions, auth)
   const engine = workflowsOptions && workflowEngine(workflowsOptions, () => deps, auth, locale, templates)

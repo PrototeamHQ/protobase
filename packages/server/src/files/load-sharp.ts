@@ -20,12 +20,14 @@ const sharpFrom = (from: string) => {
   }
 }
 
+/** Where sharp is looked up, first found first: the app's folder `root`, the working directory, then the server's own. */
+export const sharpLookup = (root?: string) => [...(root === undefined ? [] : [path.resolve(root, 'package.json')]), path.join(process.cwd(), 'package.json'), import.meta.url]
+
 /**
- * sharp, when a resource has an image field that needs it: the one installed for the app, looked up from the working
- * directory, or else the one beside the server. It is a native package an app without such fields does without, so
+ * sharp, when a resource has an image field that needs it: the first one a module of `lookup` finds. It is a native package an app without such fields does without, so
  * @protobase/server does not install it, and one with them does not start when it is missing.
  */
-export const loadSharp = (models: ResourceModel[], lookup = [path.join(process.cwd(), 'package.json'), import.meta.url]): Sharp | undefined => {
+export const loadSharp = (models: ResourceModel[], lookup = sharpLookup()): Sharp | undefined => {
   const fields = imageFields(models)
   if (fields.length === 0) return
   const file = lookup.map(sharpFrom).find((found) => found !== undefined)

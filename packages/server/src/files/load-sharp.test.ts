@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { f, resource } from '@protobase/schema'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { loadSharp } from './load-sharp'
+import { loadSharp, sharpLookup } from './load-sharp'
 
 const photos = (field: 'variants' | 'placeholder' | 'plain') => {
   const photo = f.file().accept(['image/*'])
@@ -39,6 +39,11 @@ describe('loadSharp', () => {
     const lookup = [await moduleBeside('app', "module.exports = 'app'"), await moduleBeside('server', "module.exports = 'server'")]
     expect(loadSharp([photos('variants')], lookup)).toBe('app')
     expect(loadSharp([photos('variants')], [await moduleBeside('empty'), lookup[1]!])).toBe('server')
+  })
+
+  it("looks in the app's folder first, wherever the server was started", async () => {
+    const root = path.dirname(await moduleBeside('bundle', "module.exports = 'bundle'"))
+    expect(loadSharp([photos('variants')], sharpLookup(root))).toBe('bundle')
   })
 
   it('looks for none without such a field', () => {

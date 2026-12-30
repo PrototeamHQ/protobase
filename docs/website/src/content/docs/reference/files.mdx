@@ -260,7 +260,7 @@ photo_placeholder: f.text().readOnly().optional(),
 
 Variants and placeholders turn the image upright first, following its EXIF orientation, and carry no metadata. JPEG, PNG, WebP, AVIF, GIF and TIFF images are processed; any other file, HEIC and SVG included, is stored as it is, without variants, and its placeholder is `null`. <gap>Files uploaded before a field declared variants keep none, as variants are not made for existing files.</gap>
 
-A field that declares them is all it takes: the server loads sharp itself. Both [Protobase images](/guides/deploy/#images) have it. Elsewhere install it in the app with `bun add sharp`, or where the server runs, such as `bun add --global sharp` beside a global `@protobase/cli`: the server looks in the `node_modules` of its working directory and the folders above it, then in its own. A server with such a field and no sharp does not start, and says so.
+A field that declares them is all it takes: the server loads sharp itself. Both [Protobase images](/guides/deploy/#images) have it. Elsewhere install it in the app with `bun add sharp`, or where the server runs, such as `bun add --global sharp` beside a global `@protobase/cli`: the server looks in the `node_modules` of the bundle's folder and the folders above it, then the same from its working directory, the project's in `protobase dev`, then beside itself. A server with such a field and no sharp does not start, and says so.
 
 In code, `fileUrl(file, 'card')` from `@protobase/client` links a variant by name, or the file itself when it has none.
 
