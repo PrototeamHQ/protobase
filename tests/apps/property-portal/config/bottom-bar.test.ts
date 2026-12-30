@@ -1,15 +1,17 @@
 import sharp from 'sharp'
-import { configExports, createAdmin } from '@protobase/server'
+import { createAdmin } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import { describe, expect, it } from 'vitest'
 import * as config from './index'
 import { roles } from './roles'
 import removeFavorite from '../functions/remove-favorite'
 
-describe('the portal mobile bottom bars', () => {
-  const { resources, views, pages, bottomBars } = configExports(config)
-  // The API functions the views' flows call, as the server loads them from functions/
-  const functions = { 'remove-favorite': removeFavorite }
+const { resources, views, pages, bottomBars } = configExports(config)
+// The API functions the views' flows call, as the server loads them from functions/
+const functions = { 'remove-favorite': removeFavorite }
+const app = await createAdmin({ resources, views, functions, pages, bottomBars, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new Error('No requests in this test') }, options: { roles } })
 
+describe('the portal mobile bottom bars', () => {
   it('gives members, admins and visitors home, listings, favorites and searches', () => {
     expect(bottomBars.map((bar) => bar.toBottomBarModel())).toEqual([
       expect.objectContaining({ label: 'Portal', roles: ['member', 'admin'], items: [
@@ -28,6 +30,6 @@ describe('the portal mobile bottom bars', () => {
   })
 
   it('fits the resources, pages and roles', () => {
-    expect(() => createAdmin({ resources, views, functions, pages, bottomBars, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new Error('No requests in this test') }, options: { roles } })).not.toThrow()
+    expect(app).toHaveProperty('fetch', expect.any(Function))
   })
 })

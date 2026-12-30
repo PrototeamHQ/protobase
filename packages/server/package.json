@@ -30,7 +30,11 @@
     "./internal/*": "./src/internal/*.ts"
   },
   "types": "./src/index.ts",
+  "imports": {
+    "#schedule-parser": "./schedule-parser.js"
+  },
   "files": [
+    "schedule-parser.js",
     "dist",
     "!dist/**/*.map"
   ],

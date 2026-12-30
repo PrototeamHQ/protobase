@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createAdmin, defineFunction, type AdminOptions, type MobileConfig } from '@protobase/server'
 import { allResources, as, createFixtureDb, testAuthenticator } from '../../../test-support/server'
+import '../../../test-support/load-server'
 
 let fixture: Awaited<ReturnType<typeof createFixtureDb>>
 beforeAll(async () => {

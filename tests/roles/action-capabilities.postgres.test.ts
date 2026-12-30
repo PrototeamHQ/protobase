@@ -4,6 +4,7 @@ import { defineRoles, f, resource, view } from '@protobase/schema'
 import { createAdmin, defineFunction } from '@protobase/server'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs } from '../../test-support/postgres-database'
 import { as, testAuthenticator } from '../../test-support/server'
+import '../../test-support/load-server'
 
 const workspaces = resource('workspaces').table('workspaces')
   .fields({ id: f.integer(), deployments: f.integer() }).primaryKey((r) => r.id)

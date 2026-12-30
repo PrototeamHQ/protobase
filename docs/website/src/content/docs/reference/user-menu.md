@@ -35,5 +35,5 @@ Every caller gets the menu through `/meta`, without the resources and pages they
 
 ```ts
 const { resources, views, userMenu } = configExports(config)
-const admin = createAdmin({ resources, views, userMenu, db, authenticate })
+const admin = await createAdmin({ resources, views, userMenu, db, authenticate })
 ```

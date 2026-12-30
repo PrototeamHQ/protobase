@@ -1,9 +1,9 @@
-import { imageSize as measure } from 'image-size'
 import type { FileProcessor, FileProcessorInput } from '@protobase/schema'
 
 // The size an image is shown at, from its header: EXIF orientations 5 to 8 turn it a quarter, so width and height swap.
 // An image whose header the first bytes do not hold, or a format image-size does not read, has none.
-const shownSize = (head: Uint8Array) => {
+const shownSize = async (head: Uint8Array) => {
+  const { imageSize: measure } = await import('image-size')
   let size: ReturnType<typeof measure>
   try {
     size = measure(head)
@@ -19,14 +19,14 @@ export const processor = (definition: FileProcessor): FileProcessor => definitio
 
 /** An image's width or height in pixels, as shown (EXIF rotation applied), for an integer field. Null for other files. */
 export const imageSize = (dimension: 'width' | 'height') =>
-  processor({ accepts: ['image/*'], run: (file: FileProcessorInput) => shownSize(file.head)?.[dimension] ?? null })
+  processor({ accepts: ['image/*'], run: async (file: FileProcessorInput) => (await shownSize(file.head))?.[dimension] ?? null })
 
 /** An image's width divided by its height, as decimal text with `decimals` places (default 4), for a decimal field. */
 export const aspectRatio = ({ decimals = 4 }: { decimals?: number } = {}) =>
   processor({
     accepts: ['image/*'],
-    run: (file: FileProcessorInput) => {
-      const size = shownSize(file.head)
+    run: async (file: FileProcessorInput) => {
+      const size = await shownSize(file.head)
       return size && size.height > 0 ? (size.width / size.height).toFixed(decimals) : null
     },
   })

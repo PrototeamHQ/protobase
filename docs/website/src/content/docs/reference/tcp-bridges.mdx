@@ -15,7 +15,7 @@ A bridge only carries bytes. A console, a terminal or a database tool that speak
 
 ## The access rule
 
-A bridge is an [API function](/guides/api-functions/) whose handler is `tcpBridge({ target })`. `target(name, context)` is the app's access rule: given the name a page asks for, such as a server's record key, it answers where the caller may connect, `{ host, port, expiresInSeconds? }`, or `undefined` when they may not. `context` is the function's [context](/guides/api-functions/#the-context), with the caller's `session` and `records`, so the rule can read a record as the caller. The function's own `roles` or `capability` decide who may call it at all.
+A bridge is an [API function](/guides/api-functions/) whose handler is `tcpBridge({ target })` from `@protobase/server/tcp-bridge`. `target(name, context)` is the app's access rule: given the name a page asks for, such as a server's record key, it answers where the caller may connect, `{ host, port, expiresInSeconds? }`, or `undefined` when they may not. `context` is the function's [context](/guides/api-functions/#the-context), with the caller's `session` and `records`, so the rule can read a record as the caller. The function's own `roles` or `capability` decide who may call it at all.
 
 <Code code={workshopConsole} lang="ts" title="docs-examples/bridges/workshop-console.ts" />
 

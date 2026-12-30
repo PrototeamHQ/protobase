@@ -6,6 +6,7 @@ import { createAdmin } from '@protobase/server'
 import { neededModules } from '@protobase/server/internal/migrations'
 import { moduleDifference, retiredDifference, schemaModules, type ModuleModel } from '@protobase/server/internal'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
+import '../../test-support/load-server'
 
 const orders = (total: AnyField = f.decimal({ precision: 12, scale: 2 }).rollup({ from: 'lines', via: 'order_id', fn: 'sum', field: 'amount' })) =>
   resource('orders')

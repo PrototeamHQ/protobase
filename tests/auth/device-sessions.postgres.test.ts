@@ -5,6 +5,7 @@ import { betterAuthAuthenticator, createAuth } from '@protobase/server/internal'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 import { expectNoneOf, expectNoSessionToken } from '../../packages/server/tests/support/session-token'
 import { email, origin, secret } from './host-token-support'
+import '../../test-support/load-server'
 
 // The client requests the current session and the device list concurrently.
 describe.skipIf(!(await postgresTemplateReady('auth')))('the signed-in account’s devices', () => {

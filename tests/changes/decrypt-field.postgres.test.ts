@@ -7,6 +7,7 @@ import { createAdmin, defineFunction, defineJob, startJobs, type AuditEvent, typ
 import { jobsSchemaSql } from '@protobase/server/internal/migrations'
 import { connectServer, databaseUrl, serverReachable } from '../../scripts/test-db/templates'
 import { statementTimeoutMs } from '../../test-support/postgres-database'
+import '../../test-support/load-server'
 
 // Workers poll on real timers, which a busy machine stretches.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })

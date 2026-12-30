@@ -25,7 +25,7 @@ const purgeOf = () => vi.fn(async (_request: Request, { db }: { db: typeof fixtu
 describe('functions at /api/sb/functions/v1, as createAdmin serves them in an app with roles and keys', () => {
   it('keep a function without supabase: true off the address, and serve a converted one to the publishable key', async () => {
     const purge = purgeOf()
-    const app = serve({ purge: defineFunction(purge as never), bare: purge as never, hello: defineFunction({ supabase: true }, { fetch: () => new Response('hi') }) })
+    const app = await serve({ purge: defineFunction(purge as never), bare: purge as never, hello: defineFunction({ supabase: true }, { fetch: () => new Response('hi') }) })
     for (const name of ['purge', 'bare']) {
       const response = await app.request(`/api/sb/functions/v1/${name}`, { method: 'POST', headers: { apikey: publishable } })
       expect([response.status, (await response.json()).detail]).toEqual([404, `The function "${name}" answers at /api/functions/${name} only: give it supabase: true to answer here too`])
@@ -38,7 +38,7 @@ describe('functions at /api/sb/functions/v1, as createAdmin serves them in an ap
   it('change nothing at /api/functions for a function with supabase: true', async () => {
     const handler = vi.fn(() => new Response('ran'))
     const whoami = async (_request: Request, context: { caller: () => Promise<unknown> }) => Response.json(await context.caller())
-    const app = serve({
+    const app = await serve({
       plain: defineFunction(handler),
       opted: defineFunction({ supabase: true }, handler),
       open: defineFunction({ public: true }, whoami as never),
@@ -59,9 +59,9 @@ describe('functions at /api/sb/functions/v1, as createAdmin serves them in an ap
     expect(handler).not.toHaveBeenCalled()
   })
 
-  it('refuse to start with a function that has supabase: true and roles or a capability', () => {
+  it('refuse to start with a function that has supabase: true and roles or a capability', async () => {
     const handler = () => new Response('never')
-    expect(() => serve({ admin: defineFunction({ roles: ['admin'], supabase: true }, handler) })).toThrow('The function "admin" has supabase: true and roles')
-    expect(() => serve({ vms: defineFunction({ capability: 'companies.update', supabase: true }, handler) })).toThrow('The function "vms" has supabase: true and a capability')
+    await expect(serve({ admin: defineFunction({ roles: ['admin'], supabase: true }, handler) })).rejects.toThrow('The function "admin" has supabase: true and roles')
+    await expect(serve({ vms: defineFunction({ capability: 'companies.update', supabase: true }, handler) })).rejects.toThrow('The function "vms" has supabase: true and a capability')
   })
 })

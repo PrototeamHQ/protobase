@@ -10,6 +10,7 @@ import { mergeConfig } from '../config/merge-config'
 import { projectFunctions, projectResources } from '../config/project-parts'
 import type { ProjectFiles } from '../config/project-files'
 import { composeModules } from './compose'
+import '../../../../test-support/load-server'
 
 const manifest = { package: 'fixtures', id: 'notes', export: 'notes', version: '1.0.0', protobase: '*', options: {} }
 const notes: AppModule = { manifest, entry: 'file:///fixtures/notes/module.ts', options: {} }

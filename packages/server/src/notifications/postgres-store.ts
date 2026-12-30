@@ -3,7 +3,7 @@ import type { Db } from '@protobase/query'
 import { isDatabaseError } from '../error-handler'
 import type { Device } from './device'
 import { required, type DeviceStore } from './device-store'
-import { deviceColumns, notificationsNames, type DeviceColumn, type NotificationsOptions } from './options'
+import { deviceColumns, notificationsNames, type DeviceColumn, type NotificationsOptions, type NotificationsNames } from './options'
 
 /**
  * A database error of the device store, holding its SQLSTATE alone: the driver's own carries the failing row in its
@@ -35,8 +35,9 @@ const deviceOf = (row: DeviceRow): Device => ({
 })
 
 /** The default device store: the devices table `protobase migration` writes, under the names the options give. */
-export const postgresDeviceStore = (db: Db, options: NotificationsOptions = {}): DeviceStore => {
-  const { schema, table, columns } = notificationsNames(options)
+export const postgresDeviceStore = (db: Db, options: NotificationsOptions = {}): DeviceStore => deviceStoreFor(db, notificationsNames(options))
+
+export const deviceStoreFor = (db: Db, { schema, table, columns }: NotificationsNames): DeviceStore => {
   const devices = sql.id(schema, table)
   const column = (name: DeviceColumn) => sql.id(columns[name])
   // Each column under the name Protobase gives it.
