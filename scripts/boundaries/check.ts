@@ -1,5 +1,5 @@
 // Holds the repository to its dependency rules (.dependency-cruiser.cjs) and keeps static imports free of cycles
-// (.dependency-cruiser-cycles.cjs). It also fails a cruise that read far fewer modules than the repository has, or that
+// (.dependency-cruiser-cycles.cjs), and the import aliases of each package to its dependencies. It also fails a cruise that read far fewer modules than the repository has, or that
 // dependency-cruiser warns about its environment for, such as finding no TypeScript compiler it supports: without one
 // it misses the TypeScript sources and passes having checked almost nothing.
 //
@@ -7,6 +7,7 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { format, type ICruiseResult } from 'dependency-cruiser'
+import { undeclaredAliases } from './undeclared-aliases'
 
 const roots = ['packages', 'test-support', 'tests', 'docs-examples', '.storybook']
 const configs = ['.dependency-cruiser.cjs', '.dependency-cruiser-cycles.cjs']
@@ -14,7 +15,10 @@ const configs = ['.dependency-cruiser.cjs', '.dependency-cruiser-cycles.cjs']
 const minimumModules = 5000
 const depcruise = path.join(import.meta.dirname, '../node_modules/.bin/depcruise')
 
-let failed = false
+const undeclared = undeclaredAliases(path.join(import.meta.dirname, '../../packages'))
+for (const alias of undeclared) console.error(alias)
+
+let failed = undeclared.length > 0
 for (const config of configs) {
   const cruise = spawnSync(depcruise, [...roots, '--config', config, '--output-type', 'json'], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: Infinity })
   if (cruise.status !== 0) throw new Error(`depcruise --config ${config} exited with ${cruise.status}`)

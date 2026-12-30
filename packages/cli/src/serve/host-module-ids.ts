@@ -5,7 +5,9 @@
 // renderer, which `defineEmail` renders an email's component with: one copy for the component and the renderer. Of them, the lazy ones load when a bundle first imports them, not when the runtime starts.
 // `@protobase/schema/internal` is for a @protobase package loaded from disk, such as @protobase/documents: the bundle
 // carries no copy of a package the runtime supplies, so each entry point such a package imports has to be here.
-export const lazyHostModuleIds = ['@protobase/server/email', '@protobase/server/function-app', '@protobase/server/tcp-bridge', '@protobase/server/template', '@protobase/server/notifications', '@protobase/server/tools'] as const
+const lazyServerEntries = ['@protobase/server/email', '@protobase/server/function-app', '@protobase/server/tcp-bridge', '@protobase/server/template', '@protobase/server/notifications', '@protobase/server/tools'] as const
+
+export const lazyHostModuleIds = [...lazyServerEntries, '@modelcontextprotocol/server', '@react-email/render'] as const
 
 export const hostModuleIds = [
   '@protobase/config',
@@ -16,7 +18,7 @@ export const hostModuleIds = [
   '@protobase/query',
   '@protobase/server',
   '@protobase/workflows/plugin',
-  ...lazyHostModuleIds,
+  ...lazyServerEntries,
   'kysely',
   'kysely/helpers/postgres',
   'pg',
