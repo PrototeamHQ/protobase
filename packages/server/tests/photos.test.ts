@@ -2,7 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Kysely } from 'kysely'
-import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { createAdmin } from '../src/create-admin'
@@ -64,7 +63,7 @@ let db: Kysely<any>
 let app: ReturnType<typeof createAdmin>
 let dir: string
 const createApp = (scanGuard?: { mode: 'warn' }) => {
-  const files = { providers: { public: localFiles({ dir, public: true }) }, secret: 'photos-test-secret', sharp }
+  const files = { providers: { public: localFiles({ dir, public: true }) }, secret: 'photos-test-secret' }
   return createAdmin({ resources: [listings, listingPhotos], db, authenticate: testAuthenticator, files, options: { roles, ...(scanGuard && { scanGuard }) } })
 }
 beforeAll(async () => {

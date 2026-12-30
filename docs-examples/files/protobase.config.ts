@@ -8,7 +8,5 @@ export default defineConfig({
       archive: { kind: 'local', dir: '/mnt/archive', retention: '30 days' },
     },
     retention: '1 day',
-    // Makes the image variants and placeholders
-    images: 'sharp',
   },
 })

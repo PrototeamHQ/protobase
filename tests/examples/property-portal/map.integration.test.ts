@@ -1,4 +1,3 @@
-import sharp from 'sharp'
 import { afterAll, describe, expect, it } from 'vitest'
 import { jwtAuthenticator, createAdmin } from '@protobase/server'
 import { configExports } from '@protobase/server/config-exports'
@@ -14,7 +13,7 @@ afterAll(async () => { await db.destroy() })
 
 const secret = new TextEncoder().encode('property-portal-map-test-secret-12345')
 const { resources, views, pages } = configExports(config)
-const app = await createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
+const app = await createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test' }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
 
 // A visitor, who sends no token, sees the published listings only.
 const get = async (path: string) => {

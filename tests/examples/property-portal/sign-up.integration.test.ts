@@ -1,4 +1,3 @@
-import sharp from 'sharp'
 import { decodeJwt } from 'jose'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -35,7 +34,7 @@ beforeAll(async () => {
   const mailer = { send: async (message: MailMessage) => { sent.push(message); return {} } }
   const { auth, authenticate, close } = await exampleAuth('property-portal', databaseUrl, { url: origin, secret: 'property-portal-sign-up-test-secret-1234', mailer })
   closeAuth = close
-  app = await createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate, auth, options: { roles } })
+  app = await createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test' }, authenticate, auth, options: { roles } })
 })
 
 let client = 0

@@ -2,7 +2,6 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Kysely, type Dialect } from 'kysely'
-import sharp from 'sharp'
 import { f, resource, type FileProcessor, type ImageVariant } from '@protobase/schema'
 import { createAdmin, type FileProvider, type FilesOptions } from '@protobase/server'
 import { createFileCleanup, localFiles } from '@protobase/server/internal'
@@ -80,7 +79,6 @@ export const createFilesFixture = async (
   const files: FilesOptions = {
     providers: options.providers ?? { private: localFiles({ dir: path.join(dir, 'private') }), public: localFiles({ dir: path.join(dir, 'public'), public: true }) },
     secret: 'files-test-secret',
-    sharp,
     ...(options.trustedHosts && { trustedHosts: options.trustedHosts }),
     ...(options.types && { types: options.types }),
   }

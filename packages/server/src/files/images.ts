@@ -12,7 +12,7 @@ type SharpImage = {
   toBuffer(options: { resolveWithObject: true }): Promise<{ data: Uint8Array; info: { width: number; height: number } }>
 }
 
-/** sharp's default export, as `import sharp from 'sharp'` gives it: what `files.sharp` takes. */
+/** sharp's default export, as `import sharp from 'sharp'` gives it. */
 export type Sharp = (input: Uint8Array, options: { autoOrient: boolean }) => SharpImage
 
 /** The types sharp reads, as uploads are decided: an image of another type, such as HEIC or SVG, is kept as it is. */

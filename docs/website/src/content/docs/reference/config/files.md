@@ -1,6 +1,6 @@
 ---
 title: Files options
-description: The config key files, where file fields keep their bytes, with each provider kind, retention, signing, trusted hosts, the app's own media types, the Storage API and the image library, their types, defaults and environment variables.
+description: The config key files, where file fields keep their bytes, with each provider kind, retention, signing, trusted hosts, the app's own media types and the Storage API, their types, defaults and environment variables.
 ---
 
 The `files` key of [`protobase.config.ts`](/reference/config/): where [file fields](/reference/files/) keep their bytes, and how. Every key is optional; without `files`, the providers a field names default to folders under `data/files`.
@@ -13,7 +13,6 @@ export default defineConfig({
       public: { kind: 's3', bucket: 'shop-media', endpoint: 'https://<account>.eu.r2.cloudflarestorage.com', region: 'auto', public: true, publicUrl: 'https://media.shop.com' },
     },
     retention: '7 days',
-    images: 'sharp',
   },
 })
 ```
@@ -95,15 +94,4 @@ Where `supabase.storage` keeps the bytes of its objects, which the app serves at
 
 ```ts
 export default defineConfig({ files: { storage: { provider: 'uploads', maxFileSize: '10 MB' } } })
-```
-
-## files.images
-
-- **Type:** `'sharp'`
-- **Default:** none
-
-The image library that makes the variants and placeholders of image fields, by its package name, loaded from the project's dependencies when the app serves. Fields with `.variants()` or `.placeholder()` need it. See [Image variants and placeholders](/reference/files/#image-variants-and-placeholders).
-
-```ts
-export default defineConfig({ files: { images: 'sharp' } })
 ```
