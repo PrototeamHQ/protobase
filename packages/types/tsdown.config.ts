@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { defineConfig } from 'tsdown'
+import { bundledFrom } from '../../scripts/bundled-licenses'
 import { entries } from './build/entries'
 import { finish } from './build/finish'
-import { bundledFrom } from './build/licenses'
 import { moduleTypes } from './build/module-types'
 
 // The packages whose types are bundled. Any other stays an import, on which the build fails unless the package types it
