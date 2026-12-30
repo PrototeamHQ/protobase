@@ -5,10 +5,8 @@ import { moduleStepSources } from '../modules/migrations'
 import { moduleFolder } from '../modules/source'
 import { loadSourceConfig } from '../config/source-config'
 import { requireRecordedSettings } from '../modules/settings'
-import { cliPackages } from '../dev/server-package'
-import { cliProtobaseIds, provideCliModules } from '../project/cli-modules'
 import { writeProjectTypes } from '../project/project-types'
-import { importProjectFiles } from '../project/import-project-file'
+import { importWithCliPackages } from '../project/import-with-cli-packages'
 import { hostModuleIds } from '../serve/host-module-ids'
 import { extensionImports, type Extension } from '../project/extensions'
 import { bundleRealtime, type ConfigFolder } from './bundle-relay'
@@ -85,16 +83,12 @@ export type ConfigBundleInput = {
 
 // The project's config and the extensions' configs, with the code their conventions find, as one module (see
 // `bundleEntryCode`). Each config is read first, so one that breaks the rules stops the build, with the CLI's own
-// @protobase packages, as the serve runtime supplies them to the bundle, so a project locked to another version loads no
-// second copy: under Bun as Bun's virtual modules, under Node through Vite's module runner, which resolves them from the
-// CLI with the other packages the runtime supplies. Returns the packages with native add-ons it imports, which the bundle has to carry (see
-// copyPackages), the merged config's mobile section, unchecked, whether it has `notifications()`, and with `realtime.relay`
-// the app's part of its Realtime entry from the config folder the view check loads (see `bundleRealtime`).
+// @protobase packages (see `importWithCliPackages`). Returns the packages with native add-ons it imports, which the bundle
+// has to carry (see copyPackages), the merged config's mobile section, unchecked, whether it has `notifications()`, and
+// with `realtime.relay` the app's part of its Realtime entry from the config folder the view check loads (see
+// `bundleRealtime`).
 export const buildSourceConfig = async (projectDir: string, extensions: Extension[] = []) => {
-  if (process.versions.bun !== undefined) provideCliModules()
-  const cli = cliPackages()
-  const packages = { ...cli, dedupe: [...new Set([...cli.dedupe, ...cliProtobaseIds().map((id) => packageName(id)!)])] }
-  const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: (files) => importProjectFiles(files, projectDir, packages, { readOnly: true }) })
+  const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: importWithCliPackages(projectDir) })
   requireRecordedSettings(config.moduleSelections)
   return config
 }
