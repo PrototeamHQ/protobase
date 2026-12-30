@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { frameConflicts, framesIn } from '@protobase/layout'
-import { bundleFrame } from './bundle-frame'
 import { findAllFrames } from './find-frames'
 import { framePage } from './frame-page'
 import { framesFolder } from './frames-folder'
@@ -27,6 +26,7 @@ export const buildFrames = async ({ projectDir, publicDir, used, ignore = [], ex
   const declared = await findAllFrames(projectDir, extensions, ignore)
   const missing = names.filter((name) => !declared.has(name))
   if (missing.length > 0) throw new Error(`The config draws ${missing.map((name) => `frame "${name}"`).join(', ')}, which no source file of the project declares with frame('Name', { bundle: './entry.tsx' })`)
+  const { bundleFrame } = await import('./bundle-frame')
   await mkdir(path.join(publicDir, framesFolder), { recursive: true })
   const built: Record<string, BuiltFrameFile> = {}
   for (const name of names) {

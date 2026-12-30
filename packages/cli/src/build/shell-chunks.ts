@@ -1,6 +1,5 @@
-import { createRequire } from 'node:module'
-import path from 'node:path'
-import { uiEntry } from '../project/admin-app'
+import { uiPackageDir } from '../project/admin-app'
+import { findPackageDirSync } from './packages/package-dir'
 
 // The shell's chunks. What the start loads, index.html's script with all it
 // import statically, is a few large chunks rather than many small ones, which a WebView loads one module at a time:
@@ -39,8 +38,9 @@ export const isLibModule = (id: string) => {
 const preloadHelper = '\0vite/preload-helper.js'
 
 // The folder of @protobase/workflows as @protobase/ui resolves it, symlinks resolved: packages/workflows in this
-// repository, where the shell is built from.
-const workflowsDir = path.resolve(path.dirname(createRequire(uiEntry).resolve('@protobase/workflows')), '..')
+// repository, where the shell is built from. Looked up on disk, as Bun resolves the name to itself once a build has
+// registered the CLI's packages as virtual modules.
+const workflowsDir = findPackageDirSync('@protobase/workflows', uiPackageDir)!
 
 // A path with forward slashes, as Vite gives module ids on every platform.
 const slashed = (file: string) => file.replaceAll('\\', '/')

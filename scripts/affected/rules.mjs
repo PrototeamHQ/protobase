@@ -142,7 +142,7 @@ export const edges = [
   { from: ['tests/release/publish-pack.test.ts'], starts: ['scripts/publish.mjs'] },
   { from: ['tests/release/sheets-entry.test.ts'], reads: ['packages/{schema,ui}/tsdown.config.ts', 'packages/{schema,ui}/src/**', 'scripts/library-build.ts'] },
   { from: ['scripts/publish.mjs'], starts: ['packages/create-protobase/build-lock.mjs', 'tests/create-app/packed.mjs'] },
-  { from: ['tests/create-app/packed.mjs'], starts: ['packages/create-protobase/bin/create-protobase.mjs'], loads: cliModuleFiles, reads: ['tests/create-app/fixture/**'] },
+  { from: ['tests/create-app/packed.mjs'], starts: ['packages/create-protobase/bin/create-protobase.mjs', 'tests/create-app/loaded-files.mjs'], loads: cliModuleFiles, reads: ['tests/create-app/fixture/**'] },
   { from: ['tests/create-app/check-libraries.mjs'], starts: ['tests/create-app/library-imports.mjs', 'packages/cli/bin/protobase.mjs'], reads: ['packages/*/tsdown.config.ts', 'scripts/library-build.ts'] },
   { from: ['tests/release/image-labels.test.ts'], reads: ['docker/protobase/Dockerfile'] },
   // The deploy guide's template and every docs page's published ports, which the self-hosted template test reads.
