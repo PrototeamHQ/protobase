@@ -35,8 +35,8 @@ describe('typesOnlyManifest', () => {
     expect(kept).toEqual(['@types/react', 'better-auth', 'react'])
   })
 
-  it('keeps the modules package, drops a field it empties, and moves the types package to devDependencies at the range', () => {
-    const { manifest } = typesOnlyManifest({ dependencies: { '@protobase/modules': '1.2.3', '@protobase/types': '^0.13.0' }, peerDependencies: { '@protobase/config': '*' } }, '^0.14.2', none)
-    expect(manifest).toEqual({ dependencies: { '@protobase/modules': '1.2.3' }, devDependencies: { '@protobase/types': '^0.14.2' } })
+  it('removes the modules package, drops a field it empties, and moves the types package to devDependencies at the range', () => {
+    const { manifest } = typesOnlyManifest({ dependencies: { '@protobase/modules': '1.2.3', '@protobase/types': '^0.13.0', stripe: '^22.6.2' }, optionalDependencies: { '@protobase/documents': '*' }, peerDependencies: { '@protobase/config': '*' } }, '^0.14.2', none)
+    expect(manifest).toEqual({ dependencies: { stripe: '^22.6.2' }, devDependencies: { '@protobase/types': '^0.14.2' } })
   })
 })

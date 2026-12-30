@@ -2,11 +2,10 @@ import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { runChild } from '../mobile/child-process'
-import { isFrameworkPackage } from '../version/project-packages'
 import { protobaseVersion } from '../version/version'
 import { typesOnlyManifest } from './package-json'
 import { typesTsconfig } from './tsconfig'
-import { typesPackage, typesPreset } from './types-package'
+import { isProtobase, typesPackage, typesPreset } from './types-package'
 import { untypedImports } from './untyped-imports'
 
 const readIfThere = async (file: string) => (existsSync(file) ? readFile(file, 'utf8') : undefined)
@@ -44,7 +43,7 @@ export const setUpTypes = async (projectDir: string, out: (text: string) => void
     }
   }
   for (const [name, ids] of untyped) {
-    if (isFrameworkPackage(name)) out(`${typesPackage} has no types for ${ids.join(', ')}, which the project imports\n`)
+    if (isProtobase(name)) out(`${typesPackage} has no types for ${ids.join(', ')}, which the project imports\n`)
   }
 
   if (!usesBun(projectDir)) {

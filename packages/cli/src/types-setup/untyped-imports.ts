@@ -2,8 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ts } from 'ts-morph'
 import { packageName } from '../build/packages/package-dir'
-import { isFrameworkPackage } from '../version/project-packages'
-import { isSupplied, isTyped } from './types-package'
+import { isReplaced, isTyped } from './types-package'
 
 const skipped = new Set(['node_modules', 'dist'])
 
@@ -18,7 +17,7 @@ const sourceFiles = async (dir: string): Promise<string[]> => {
 }
 
 /**
- * What the project's code imports from a framework package, or one the serve runtime supplies, that @protobase/types
+ * What the project's code imports from an @protobase package, or one the serve runtime supplies, that @protobase/types
  * has no types for, such as `better-auth/crypto`: each import by its package.
  */
 export const untypedImports = async (projectDir: string) => {
@@ -26,7 +25,7 @@ export const untypedImports = async (projectDir: string) => {
   for (const file of await sourceFiles(projectDir)) {
     for (const { fileName: id } of ts.preProcessFile(await readFile(file, 'utf8'), true, true).importedFiles) {
       const name = packageName(id)
-      if (!name || isTyped(id) || !(isFrameworkPackage(name) || isSupplied(name))) continue
+      if (!name || isTyped(id) || !isReplaced(name)) continue
       found.set(name, (found.get(name) ?? new Set()).add(id))
     }
   }

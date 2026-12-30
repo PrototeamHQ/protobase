@@ -35,6 +35,12 @@ describe("the hand-over to a locked project's CLI", () => {
     expect(JSON.parse(await readFile(path.join(projectDir, 'package.json'), 'utf8'))).toEqual({ name: 'app', devDependencies: { '@protobase/types': `^${protobaseVersion}` } })
   })
 
+  it('moves a project whose config imports the modules package it removes', async () => {
+    await writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ dependencies: { '@protobase/modules': '0.9.0' } }))
+    await writeFile(path.join(projectDir, 'protobase.config.ts'), "import { chat } from '@protobase/modules'\nexport default { modules: [chat({})] }\n")
+    expect(start('types', '--setup')).toMatchObject({ status: 0, stdout: expect.stringContaining('package.json: removed @protobase/modules\n'), stderr: '' })
+  })
+
   it('runs a bundled project itself, whatever CLI it installed', async () => {
     await manifest('devDependencies')
     expect(start('--version')).toMatchObject({ status: 0, stdout: `${protobaseVersion}\n`, stderr: '' })

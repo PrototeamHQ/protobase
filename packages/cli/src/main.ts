@@ -184,9 +184,14 @@ program
   .command('types')
   .option('--json', 'report command errors as JSON')
   .description("Write .protobase/tsconfig.json, which the project's tsconfig.json extends: the types of the @protobase packages the project builds with")
-  .option('--setup', 'first move the project onto @protobase/types: take the packages it replaces out of package.json, extend its tsconfig.json and update bun.lock', false)
+  .option('--setup', 'instead move the project onto @protobase/types: take the packages it replaces out of package.json, extend its tsconfig.json and update bun.lock', false)
   .action(async (opts) => {
-    if (opts.setup) await (await import('./types-setup/set-up-types')).setUpTypes(process.cwd(), out)
+    if (opts.setup) {
+      // The config stays unread: it may import a package this removes and only the place that builds the app has.
+      const { setUpTypes } = await import('./types-setup/set-up-types')
+      await setUpTypes(process.cwd(), out)
+      return
+    }
     const { typesFile, writeProjectTypes } = await import('./project/project-types')
     const { loadModulesForCommand } = await import('./modules/preflight')
     const config = await loadModulesForCommand(process.cwd(), 'tool')

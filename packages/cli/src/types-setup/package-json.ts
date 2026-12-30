@@ -1,9 +1,9 @@
-import { dependencyFields, isFrameworkPackage, type Manifest } from '../version/project-packages'
-import { isSupplied, typesPackage } from './types-package'
+import { dependencyFields, type Manifest } from '../version/project-packages'
+import { isProtobase, isReplaced, typesPackage } from './types-package'
 
 /**
- * The package.json of an app typed by @protobase/types alone, in `range`: without the framework packages, those the
- * serve runtime supplies and their types, but for the packages in `untyped`, which the app's code imports without types
+ * The package.json of an app typed by @protobase/types alone, in `range`: without the other @protobase packages, those
+ * the serve runtime supplies and their types, but for the packages in `untyped`, which the app's code imports without types
  * in @protobase/types, so it installs them itself.
  */
 export const typesOnlyManifest = <T extends Manifest>(manifest: T, range: string, untyped: ReadonlySet<string>) => {
@@ -15,8 +15,8 @@ export const typesOnlyManifest = <T extends Manifest>(manifest: T, range: string
     const listed = Object.entries(manifest[field] ?? {})
     const left = listed.filter(([name]) => {
       if (name === typesPackage) return field === 'devDependencies'
-      if (!isFrameworkPackage(name) && !isSupplied(name)) return true
-      if (!isFrameworkPackage(name) && isNeeded(name)) {
+      if (!isReplaced(name)) return true
+      if (!isProtobase(name) && isNeeded(name)) {
         kept.add(name)
         return true
       }
