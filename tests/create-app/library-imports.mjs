@@ -33,7 +33,7 @@ if (process.versions.bun) {
     for (const file of loaded) {
       const relative = file.split(root).at(-1)
       const folder = relative.split('/')[0]
-      const actual = ['bundle', 'bytecode'].includes(folder) ? folder : 'unbundled'
+      const actual = folder === 'bundle' ? folder : 'unbundled'
       assert.equal(actual, mode, file)
     }
   }
