@@ -63,6 +63,8 @@ export type BuiltProject = {
   secret?: string
   functions?: Record<string, FunctionSource>
   files?: FilesOptions
+  /** The bundle's folder (`MergedConfig.root`). */
+  root?: string
   events?: EventsOptions
   history?: HistoryOptions
   webhooks?: WebhooksOptions
@@ -121,6 +123,7 @@ export const buildProject = async (config: MergedConfig, database: AppDatabase):
     ...(auth && { auth }),
     ...(functions && { functions }),
     ...(files && { files }),
+    ...(config.root !== undefined && { root: config.root }),
     ...(config.events && { events: config.events }),
     ...(config.history && { history: config.history }),
     ...(webhooks && { webhooks }),

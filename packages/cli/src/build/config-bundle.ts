@@ -49,15 +49,12 @@ const servedImports = (native: Map<string, NativeImport>): Plugin => {
     async resolveId(id, importer) {
       const name = packageName(id)
       if (name === undefined || importer === undefined) return undefined
-      const from = importerDir(importer)
+      if (isHostModule(id)) return { id, external: true }
       if (hostPackages.has(name)) {
-        if (!isHostModule(id)) {
-          unavailable.add(id)
-          return { id, external: true }
-        }
+        unavailable.add(id)
         return { id, external: true }
       }
-      const dir = await findPackageDir(name, from)
+      const dir = await findPackageDir(name, importerDir(importer))
       if (dir === undefined || !(await isNative(dir))) return undefined
       const other = native.get(name)
       if (other && other.dir !== dir) this.error(`The config imports two installs of ${name}, a native package: ${other.dir} and ${dir}`)
@@ -104,7 +101,7 @@ export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions =
   const native = new Map<string, NativeImport>()
   // The packages the config names, which the serve runtime loads by name: a server plugin given by its path is loaded from there
   const serverPluginPackages = (config.serverPlugins ?? []).map((entry) => entry.package.trim()).filter((name) => !name.startsWith('/'))
-  const named = [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? []), ...serverPluginPackages]
+  const named = [...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? []), ...serverPluginPackages]
   const settings = new Map(config.moduleSelections?.map(({ module, settings }) => [moduleKey(module.manifest), settings]))
   const plugins = [layoutCheck(), extensionImports(projectDir, [...extensions, ...(config.appModules ?? []).map((module) => ({ dir: moduleFolder(module) }))]), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, named, config.appModules, sql, settings))]
   await viteBundle({ root: projectDir, entry: file, outFile, bun, plugins })

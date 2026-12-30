@@ -19,6 +19,8 @@ export type MergedConfig = Omit<ProtobaseConfig, 'jobs' | 'writeHooks'> & {
   sources: Found[]
   appModules?: AppModule[]
   moduleSelections?: Selection[]
+  /** The folder of the bundle the config is from; none for a project, which runs in its own. */
+  root?: string
   /** The folder of the last config that sets `auth`, else the app's own, for auth/hooks.ts and auth/mailer.ts. */
   authFiles?: ProjectFiles
   jobs: Record<string, Found & { declaration: JobDeclaration }>

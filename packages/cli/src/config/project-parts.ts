@@ -1,7 +1,7 @@
 import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import { AppError } from '@protobase/server/internal/config'
 import { defineRoles, type RoleEntry } from '@protobase/schema'
-import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, McpTool, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
+import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, McpTool, NotificationsOptions, PipelineHook, PushSender, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, mcpToolProviders, type McpToolsFor } from '@protobase/server/internal/project'
 import { composeResourceExtensions } from '../modules/resource-extensions'
 import { checkUnique, type MergedConfig } from './merge-config'
@@ -181,12 +181,12 @@ const customProvider = async (config: MergedConfig, name: string) => {
   return provider
 }
 
-/** Where file fields keep their bytes: the providers made from their settings or found in files/<name>.ts, and the image library by its name. */
+/** Where file fields keep their bytes: the providers made from their settings or found in files/<name>.ts. */
 export const projectFiles = async (config: MergedConfig): Promise<FilesOptions | undefined> => {
   if (!config.files) return undefined
-  const { providers, images, ...files } = config.files
+  const { providers, ...files } = config.files
   const made = providers && Object.fromEntries(await Promise.all(Object.entries(providers).map(async ([name, settings]) => [name, settings.kind === 'custom' ? await customProvider(config, name) : fileProviderOf(name, settings)] as const)))
-  return { ...files, ...(made && { providers: made }), ...(images && { sharp: (await config.sources.at(-1)!.files.package(images)).default as Sharp }) }
+  return { ...files, ...(made && { providers: made }) }
 }
 
 /** The webhooks options, with the owner roles of webhooks/owner-roles.ts when a config's folder has it. */

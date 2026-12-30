@@ -52,7 +52,7 @@ describe('storeFile', () => {
   })
 
   it('takes the providers as the config writes them, so a seed passes its files as they are', async () => {
-    const files = { providers: { archive: { kind: 'local' as const, dir: folder.dir }, uploads: { kind: 'custom' as const } }, images: 'sharp' }
+    const files = { providers: { archive: { kind: 'local' as const, dir: folder.dir }, uploads: { kind: 'custom' as const } }, retention: '1 day' }
     await storeFile({ provider: 'archive', path: 'a.txt', body: bytes, files, env: {} })
     expect(await readFile(path.join(folder.dir, 'a.txt'), 'utf8')).toBe('a photo')
     await storeFile({ provider: 'public', path: 'b.txt', body: bytes, files: { providers: { public: { kind: 's3', bucket: 'acme-files', prefix: 'public', accessKeyId: 'id', secretAccessKey: 'secret' } } }, env: {} })

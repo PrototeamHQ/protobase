@@ -1,9 +1,10 @@
 # protobase: the serve runtime, compiled with its bytecode into one executable, which serves the API of the
 # bundle mounted at /app (`protobase build`'s dist/), or given the folder `/app` its app too, and also runs
 # `migrate /app` and `create-admin /app <email>`; the shell of the same release at /opt/protobase/shell, the admin
-# app a host serves for the bundle's shell paths instead of its copy; Bun itself for the healthcheck; and the C++
-# runtime that native add-ons in a bundle's node_modules link (libstdc++, libgcc_s). Context: dist/images/protobase
-# (bun run images:context), from the release's @protobase packages on npm.
+# app a host serves for the bundle's shell paths instead of its copy; sharp in /node_modules, where a bundle's lookup of
+# it ends, as one executable cannot hold it; Bun itself for the healthcheck; and the C++ runtime that sharp and the native
+# add-ons in a bundle's node_modules link (libstdc++, libgcc_s). Context: dist/images/protobase (bun run
+# images:context), from the release's @protobase packages on npm.
 ARG BUN_VERSION=1.4.4
 
 # Built by the Bun the image runs, so its bytecode always matches. It never reads .env or bunfig.toml from its working
@@ -14,6 +15,10 @@ COPY protobase-serve.js /build/protobase-serve.js
 RUN bun build --compile --bytecode --format=esm --target=bun \
   --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-autoload-package-json \
   --outfile /build/protobase-serve /build/protobase-serve.js
+
+# Bun installs the add-on for musl beside the one for glibc, which the image has.
+COPY sharp/package.json /sharp/package.json
+RUN bun install --cwd /sharp --ignore-scripts --silent && rm -rf /sharp/node_modules/@img/*musl*
 
 # Debian 13, as the distroless image: the libraries `protobase build` allows add-ons to link.
 FROM debian:trixie-slim AS libs
@@ -28,6 +33,7 @@ LABEL org.opencontainers.image.licenses=Apache-2.0
 LABEL net.protobase.serve.relay-switch=tolerant
 COPY --from=libs /out/ /
 COPY --from=build --chmod=0755 /build/protobase-serve /opt/protobase/protobase-serve
+COPY --from=build /sharp/node_modules /node_modules
 COPY shell /opt/protobase/shell
 ENV NODE_ENV=production PORT=8787
 WORKDIR /app

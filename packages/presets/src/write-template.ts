@@ -2,7 +2,7 @@ import { readFileSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { caretRange } from './preset-package'
 import { presets } from './presets'
-import { writePresetFiles } from './write-preset'
+import { writeStandalonePreset } from './write-preset'
 
 // `bun ../presets/src/write-template.ts`, the build of packages/create-protobase run in its folder: writes its
 // dist/templates/<name>/, the example presets with the @protobase packages in the caret range of that package's version, and
@@ -14,7 +14,7 @@ if (name !== 'create-protobase') throw new Error(`write-template.ts runs in pack
 for (const preset of presets) {
   if (preset.name === 'scratch') continue
   const outDir = path.join(packageDir, 'dist', 'templates', preset.name)
-  writePresetFiles(preset, caretRange(version), outDir)
+  writeStandalonePreset(preset, caretRange(version), outDir)
   // Packing leaves these out of a tarball (npm the .gitignore, Bun the bunfig.toml), so the template carries each with
   // a leading _, which create-protobase drops when it writes the project.
   for (const file of ['.gitignore', 'bunfig.toml']) renameSync(path.join(outDir, file), path.join(outDir, `_${file}`))

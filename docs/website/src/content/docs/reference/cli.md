@@ -361,7 +361,7 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
 
 ### The config module
 
-`protobase.config.js` is one ES module: the project's config as written, `protobase.config.ts` or `protobase.config.json`, the extensions' configs, and the code their paths find (`config/`, `functions/`, `jobs/`, `hooks/`, `auth/` and the other files of [Where the code is](/reference/config/#where-the-code-is)), each imported only when the app first needs it. A package the config names, such as `files.images: 'sharp'`, is imported the same way.
+`protobase.config.js` is one ES module: the project's config as written, `protobase.config.ts` or `protobase.config.json`, the extensions' configs, and the code their paths find (`config/`, `functions/`, `jobs/`, `hooks/`, `auth/` and the other files of [Where the code is](/reference/config/#where-the-code-is)), each imported only when the app first needs it. A package the config names, such as a workflow plugin's, is imported the same way.
 
 - Vite bundles the config into plain ES modules in UTF-8, which Node and Bun both load as they are.
 - With `--bun`, Vite writes to a scratch folder and `bun build --target bun` writes the final module. Bun's output starts with `// @bun`, which tells Bun the file is already plain JavaScript: Bun neither transpiles it nor writes its transpiler cache. Bun reads such a file as Latin-1, so only Bun's own output can carry that line: its bundler writes non-ASCII text as escapes (`€` as `\u20AC`). Raw UTF-8 with that line would load as `â¬`.
@@ -375,7 +375,8 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
   | `better-auth`, `hono`, `jose`, `zod`, `aip-parsers`, `@hono/node-server`, `@scalar/hono-api-reference` | the main entry of each other dependency the `@protobase` packages run on the server |
   | `hono/cors`, `hono/http-exception`, `hono/validator` | Hono middleware for [API functions](/guides/api-functions/) |
   | `@modelcontextprotocol/server` | the MCP server SDK shared with [the app's own tools](/reference/mcp/#the-apps-own-tools) |
-  | `react`, `react/jsx-runtime`, `@react-email/render` | what [email templates](/reference/email/#in-a-bundle) render with, so a template's component and the renderer share one React |
+  | `react`, `react/jsx-runtime`, `react-email`, `@react-email/render` | what [email templates](/reference/email/#in-a-bundle) are built from and render with, so a template, its components and the renderer share one React; `react-email` loads when the bundle first imports it |
+  | `sharp` | image processing, [installed where the bundle is served](#sharp) rather than part of the runtime's file |
   | `@protobase/server/function-app` | `functionApp` |
   | `@protobase/server/tcp-bridge` | `tcpBridge` |
   | `@protobase/server/template` | `defineTemplate` |
@@ -384,9 +385,7 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
   | `@protobase/server/storage` | `storageProvider` |
   | `@protobase/server/email` | the [look of Protobase's own mail](/reference/email/#the-look-of-protobases-own-mail), loaded when the bundle first imports it rather than when the runtime starts |
 
-  `react-email` is a dependency of `@protobase/server` that the runtime does not supply: the server loads it only to send its own mail, or for `@protobase/server/email`, so a config that imports it inlines its own copy, like any other package.
-
-  Importing any other `@protobase` package the runtime is built from or dependency of one (`@protobase/ui`, `react-dom`, `better-auth/plugins`, `zod/v4`, ...) fails the build with this list, also from inside an inlined package, when the finished bundle still imports it: an inlined package may re-export a module that imports one, as `react-email` does with `tailwindcss`, as long as the project leaves that export unused. The runtime supplies them at its own versions, whichever the project installed. The list is `packages/cli/src/serve/host-module-ids.ts`, and each release of `@protobase/cli` publishes it as `@protobase/cli/host-modules.json`, a JSON array of the module names, so a host reads the list of the version that serves a bundle without running it; the set of packages comes from the `package.json` of `@protobase/cli` and of every `@protobase` package it depends on.
+  Importing any other `@protobase` package the runtime is built from or dependency of one (`@protobase/ui`, `react-dom`, `better-auth/plugins`, `zod/v4`, ...) fails the build with this list, also from inside an inlined package, when the finished bundle still imports it: an inlined package may re-export a module that imports one, as long as the project leaves that export unused. The runtime supplies them at its own versions, whichever the project installed. The list is `packages/cli/src/serve/host-module-ids.ts`, and each release of `@protobase/cli` publishes it as `@protobase/cli/host-modules.json`, a JSON array of the module names, so a host reads the list of the version that serves a bundle without running it; the set of packages comes from the `package.json` of `@protobase/cli` and of every `@protobase` package it depends on.
 - Packages with a native add-on stay imports too, and the bundle carries them in `node_modules/` (see [Native packages](#native-packages)), as it carries a package that asks to be loaded from disk (see [Packages loaded from disk](#packages-loaded-from-disk)). Node's built-in modules stay imports.
 - Everything else (the project's files and its other packages) is inlined. Nothing is minified.
 - Layout files (`@jsxImportSource @protobase/layout`) compile to calls of `@protobase/layout/jsx-runtime`, for production whatever `NODE_ENV` says. The build refuses one with a function, class, `new` value or hook in its JSX, naming the file, line and column ([what a layout may hold](/reference/layouts/#what-a-layout-may-hold)).
@@ -396,18 +395,18 @@ The serve runtime reads the environment when it imports the module, on the host.
 
 ### Native packages
 
-A package with a native add-on cannot be inlined: it loads a compiled `.node` file from its own folder at runtime. The build recognises one by a `.node` file or a `binding.gyp` in it, or by optional dependencies that carry the add-on per platform and name a linux one (`@node-rs/argon2-linux-x64-gnu`, sharp's `@img/sharp-linux-x64`). For each such package the config module imports, directly or through an inlined package:
+A package with a native add-on cannot be inlined: it loads a compiled `.node` file from its own folder at runtime. The build recognises one by a `.node` file or a `binding.gyp` in it, or by optional dependencies that carry the add-on per platform and name a linux one (`@node-rs/argon2-linux-x64-gnu`). For each such package the config module imports, directly or through an inlined package:
 
 - The import stays an import, which resolves at runtime to `node_modules/<package>` beside the config module.
 - The package and everything it needs at runtime (its dependencies and the optional ones that are installed, recursively) are copied to `node_modules/` as one tree: each package at the top, a second version of one under the package that needs it. Files of a package are copied as they are, except native binaries.
 - Every native binary in them (ELF, Mach-O or PE, told by its headers, not its name) is copied only when it is for linux x64 or linux arm64 with glibc: the run image is Bun's distroless image (Debian) for amd64 and arm64, and a bundle may run on either. Binaries for macOS, Windows, musl or other architectures stay behind, as do platform packages for them (by their `os`, `cpu` and `libc` fields).
 - Every add-on needs a `.node` binary for both, in its package or in its platform packages. Otherwise the build fails and names each package, the platforms it misses and the ones it has. It never ships a binary built for the wrong platform.
-- Every binary it copies may link only glibc's libraries, the C++ runtime (`libstdc++.so.6`, `libgcc_s.so.1`) and libraries the bundle carries itself (sharp's libvips); otherwise the build fails and names the binary and the library. Every add-on in common use links `libgcc_s` and, when written in C++, `libstdc++`. Bun's distroless image has glibc only, so the run image adds those two (Debian's `libgcc-s1` and `libstdc++6`); without them an add-on fails to load (`libstdc++.so.6: cannot open shared object file`).
+- Every binary it copies may link only glibc's libraries, the C++ runtime (`libstdc++.so.6`, `libgcc_s.so.1`) and libraries the bundle carries itself; otherwise the build fails and names the binary and the library. Every add-on in common use links `libgcc_s` and, when written in C++, `libstdc++`. Bun's distroless image has glibc only, so the run image adds those two (Debian's `libgcc-s1` and `libstdc++6`); without them an add-on fails to load (`libstdc++.so.6: cannot open shared object file`).
 
 What that means for a package:
 
 - **Prebuilt binaries for every platform inside the npm package** (prebuildify and node-gyp-build: `argon2`, `bcrypt` 6, `bufferutil`): builds anywhere, macOS included.
-- **Per-platform optional packages** (napi-rs, such as `@node-rs/argon2`, and sharp): a package manager installs only the build machine's, so the build fails until the linux ones are installed as well. With Bun, `bun install --os='*' --cpu='*'` installs every platform's. With pnpm, in `pnpm-workspace.yaml`:
+- **Per-platform optional packages** (napi-rs, such as `@node-rs/argon2`): a package manager installs only the build machine's, so the build fails until the linux ones are installed as well. With Bun, `bun install --os='*' --cpu='*'` installs every platform's. With pnpm, in `pnpm-workspace.yaml`:
 
   ```yaml
   supportedArchitectures:
@@ -423,8 +422,13 @@ The bundle then runs on linux only: `protobase serve` of it on macOS cannot load
 ```dockerfile
 FROM debian:trixie-slim AS libs
 RUN d=/usr/lib/$(uname -m)-linux-gnu && mkdir -p /out$d && cp -a $d/libstdc++.so.6* $d/libgcc_s.so.1 /out$d/
+# Only for an app with image variants or placeholders, or that imports sharp
+FROM oven/bun:1.4.4 AS sharp
+WORKDIR /sharp
+RUN bun add sharp
 FROM oven/bun:1.4.4-distroless
 COPY --from=libs /out/ /
+COPY --from=sharp /sharp/node_modules /node_modules
 ```
 
 ```sh
@@ -432,6 +436,10 @@ docker run --rm -p 127.0.0.1:8787:8787 -e DATABASE_URL -e PROTOBASE_URL -e PROTO
   -v "$PWD/dist:/app:ro" -v "$PWD/protobase-serve.js:/opt/protobase/protobase-serve.js:ro" \
   protobase-run --no-install /opt/protobase/protobase-serve.js /app/protobase.config.js
 ```
+
+### sharp
+
+[sharp](https://sharp.pixelplumbing.com) is the one native package a bundle does not carry: its import stays, and it loads from where the bundle is served. Both [Protobase images](/guides/deploy/#images) have it in `/node_modules`, where the lookup from every folder ends, so an app that imports it gets the image's copy and lists no sharp of its own. On any other host, install it beside the bundle or in a folder above it (`bun add sharp`).
 
 ### Packages loaded from disk
 
@@ -465,13 +473,13 @@ One command moves an app onto it, whichever Protobase version the app lists:
 bunx @protobase/cli@latest types --setup
 ```
 
-- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types`, the packages the serve runtime supplies (`react`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
+- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types`, the packages the serve runtime supplies (`react`, `react-email`, `sharp`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. It removes `sharp` too, which only the [Protobase images](/guides/deploy/#images) install, and says so: to run an app that uses it elsewhere, install sharp in a folder above it or put it back with `bun add sharp`. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
 - **`tsconfig.json`:** it becomes the line above. One that sets anything the package's does not keeps all of its options, and only its `extends` changes.
 - **`bun.lock`:** it runs `bun install`. Without a `bun.lock`, install with the app's own package manager.
 
 It prints each change and what it kept, and does not read the config. Run again, it changes nothing. The app's scripts that call `protobase` then need the CLI installed elsewhere, such as with `bun add --global @protobase/cli`, and a script that imports a removed package runs through [`protobase run`](#run). The CLI carries neither `@protobase/modules` nor `@protobase/documents`, so an app that uses one builds where it is installed in a folder above the app, as the [`protobase-dev` image](/guides/deploy/#images) has them in `/workspace`.
 
-It holds the declarations of what a config imports from the `@protobase` packages, the official modules included, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. An app keeps working with a newer CLI than its `@protobase/types`; updating the package adds the newer types. An app still installs any other package it imports, such as `react-email`, `vitest`, or `better-auth` for `better-auth/crypto`.
+It holds the declarations of what a config imports from the `@protobase` packages, the official modules included, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `react-email`, `sharp`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. An app keeps working with a newer CLI than its `@protobase/types`; updating the package adds the newer types. An app still installs any other package it imports, such as `vitest`, or `better-auth` for `better-auth/crypto`.
 
 The compiler options can be overridden, but `paths` of the project's own replace the package's, and its types with them, so name the project's folders in the [`imports`](https://nodejs.org/api/packages.html#subpath-imports) of `package.json` instead. An `include` or `exclude` of the project's own replaces the package's, so an `include` lists `.protobase/register.d.ts` too.
 

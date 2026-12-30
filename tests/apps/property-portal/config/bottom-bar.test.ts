@@ -1,4 +1,3 @@
-import sharp from 'sharp'
 import { createAdmin } from '@protobase/server'
 import { configExports } from '@protobase/server/config-exports'
 import { describe, expect, it } from 'vitest'
@@ -9,7 +8,7 @@ import removeFavorite from '../functions/remove-favorite'
 const { resources, views, pages, bottomBars } = configExports(config)
 // The API functions the views' flows call, as the server loads them from functions/
 const functions = { 'remove-favorite': removeFavorite }
-const app = await createAdmin({ resources, views, functions, pages, bottomBars, db: {} as never, files: { secret: 'config-test-secret', sharp }, authenticate: () => { throw new Error('No requests in this test') }, options: { roles } })
+const app = await createAdmin({ resources, views, functions, pages, bottomBars, db: {} as never, files: { secret: 'config-test-secret' }, authenticate: () => { throw new Error('No requests in this test') }, options: { roles } })
 
 describe('the portal mobile bottom bars', () => {
   it('gives members, admins and visitors home, listings, favorites and searches', () => {

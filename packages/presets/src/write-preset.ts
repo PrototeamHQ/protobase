@@ -43,6 +43,20 @@ export const writePresetFiles = (preset: Preset, range: string, outDir: string) 
 }
 
 /**
+ * Writes one preset's files as an app made outside the Protobase images has them: with sharp, in the range
+ * @protobase/server takes, in the dependencies of one that uses it. In the images it is in /node_modules.
+ */
+export const writeStandalonePreset = (preset: Preset, range: string, outDir: string) => {
+  writePresetFiles(preset, range, outDir)
+  if (!('usesSharp' in preset)) return
+  const { peerDependencies } = JSON.parse(readFileSync(path.join(root, 'packages/server/package.json'), 'utf8'))
+  const file = path.join(outDir, 'package.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  const dependencies = Object.fromEntries(Object.entries({ ...manifest.dependencies, sharp: peerDependencies.sharp }).sort(([a], [b]) => a.localeCompare(b)))
+  writeFileSync(file, `${JSON.stringify({ ...manifest, dependencies }, null, 2)}\n`)
+}
+
+/**
  * Writes one preset to `outDir`: its files in `version`'s caret range (see caretRange), so the app takes the updates
  * semver calls compatible, and its own bun.lock, which bun resolves from the registry at exactly `version`, so those packages must be
  * published at that version.

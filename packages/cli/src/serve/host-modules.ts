@@ -22,9 +22,9 @@ import * as schemaInternal from '@protobase/schema/internal'
 import * as server from '@protobase/server'
 import * as workflowPlugin from '@protobase/workflows/plugin'
 import hostLibraries from './host-libraries/index.cjs'
-import type { HostModuleId, LazyHostModuleId } from './host-module-ids'
+import type { HostModuleId, InstalledHostModuleId, LazyHostModuleId } from './host-module-ids'
 
-const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId | keyof typeof hostLibraries>, Record<string, unknown>> = {
+const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId | InstalledHostModuleId | keyof typeof hostLibraries>, Record<string, unknown>> = {
   '@protobase/config': protobaseConfig,
   '@protobase/schema': schema,
   '@protobase/schema/internal': schemaInternal,

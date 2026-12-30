@@ -4,11 +4,11 @@ import { typesOnlyManifest } from './package-json'
 const none = new Set<string>()
 
 describe('typesOnlyManifest', () => {
-  // What the presets list.
+  // What the presets list, and a package of the app's own.
   const app = {
     name: 'app',
     scripts: { typecheck: 'protobase types && tsc --noEmit' },
-    dependencies: { 'better-auth': '^1.7.12', jose: '^6.2.12', kysely: '^0.29.6', pg: '^8.23.1', postgres: '^3.4.9', react: '^19.3.0', 'react-email': '^6.11.1', zod: '^4.6.5' },
+    dependencies: { 'better-auth': '^1.7.12', jose: '^6.2.12', kysely: '^0.29.6', pg: '^8.23.1', postgres: '^3.4.9', react: '^19.3.0', 'react-email': '^6.11.1', sharp: '^0.35.5', stripe: '^22.6.2', zod: '^4.6.5' },
     devDependencies: { '@protobase/cli': '^0.14.0', '@protobase/ui': '^0.14.0', '@types/node': '^22.20.5', '@types/pg': '^8.23.1', '@types/react': '^19.3.0', '@types/ws': '^8.18.2', typescript: '^7.0.2', vitest: '^5.0.3' },
   }
 
@@ -18,10 +18,10 @@ describe('typesOnlyManifest', () => {
       manifest: {
         name: 'app',
         scripts: app.scripts,
-        dependencies: { 'react-email': '^6.11.1' },
+        dependencies: { stripe: '^22.6.2' },
         devDependencies: { '@protobase/types': '^0.14.2', '@types/ws': '^8.18.2', typescript: '^7.0.2', vitest: '^5.0.3' },
       },
-      removed: ['@protobase/cli', '@protobase/ui', '@types/node', '@types/pg', '@types/react', 'better-auth', 'jose', 'kysely', 'pg', 'postgres', 'react', 'zod'],
+      removed: ['@protobase/cli', '@protobase/ui', '@types/node', '@types/pg', '@types/react', 'better-auth', 'jose', 'kysely', 'pg', 'postgres', 'react', 'react-email', 'sharp', 'zod'],
       kept: [],
       added: true,
     })
@@ -30,7 +30,7 @@ describe('typesOnlyManifest', () => {
 
   it("keeps a package the app's code imports without types in @protobase/types, with its own types, but no framework package", () => {
     const { manifest, kept } = typesOnlyManifest(app, '^0.14.2', new Set(['better-auth', 'react', '@protobase/ui']))
-    expect(manifest.dependencies).toEqual({ 'better-auth': '^1.7.12', react: '^19.3.0', 'react-email': '^6.11.1' })
+    expect(manifest.dependencies).toEqual({ 'better-auth': '^1.7.12', react: '^19.3.0', stripe: '^22.6.2' })
     expect(Object.keys(manifest.devDependencies)).toEqual(['@protobase/types', '@types/react', '@types/ws', 'typescript', 'vitest'])
     expect(kept).toEqual(['@types/react', 'better-auth', 'react'])
   })

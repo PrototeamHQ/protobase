@@ -35,10 +35,10 @@ describe('protobase run', () => {
 
   it('lets a script require() the libraries that load on first use, the copies the server imports', async () => {
     await manifest('devDependencies')
-    const code = [['@modelcontextprotocol/server', '#mcp-sdk', 'McpServer'], ['@react-email/render', '#react-email-render', 'render']]
+    const code = [['@modelcontextprotocol/server', '#mcp-sdk', 'McpServer'], ['@react-email/render', '#react-email-render', 'render'], ['react-email', '#react-email', 'Tailwind']]
       .map(([id, alias, name]) => `import(Bun.resolveSync('${alias}', ${JSON.stringify(cliDir)})).then((own) => console.log(typeof own.${name}, require('${id}').${name} === own.${name}))`)
     await writeFile(path.join(projectDir, 'script.cjs'), `${code.join('\n')}\n`)
-    expect(run('script.cjs')).toMatchObject({ status: 0, stdout: 'function true\nfunction true\n' })
+    expect(run('script.cjs')).toMatchObject({ status: 0, stdout: 'function true\nfunction true\nfunction true\n' })
   })
 
   it("passes the script's exit code on", async () => {

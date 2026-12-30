@@ -26,6 +26,8 @@ import { Kysely } from 'kysely'
 import pg from 'pg'
 import postgres from 'postgres'
 import React, { type ReactNode } from 'react'
+import { Button } from 'react-email'
+import sharp from 'sharp'
 import { z } from 'zod'
 
 const auth = await loadProjectAuth('.')
@@ -73,6 +75,10 @@ export const sql = postgres('', { max: 'three' })
 export const node: ReactNode = () => {}
 // @ts-expect-error
 export const react: number = React.version
+// @ts-expect-error
+export const button = Button({ href: 3 })
+// @ts-expect-error
+export const image = sharp('photo.jpg').resize('wide')
 // @ts-expect-error
 export const text: number = z.string().parse('')
 // @ts-expect-error

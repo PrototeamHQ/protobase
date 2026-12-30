@@ -89,7 +89,7 @@ export const bundledConfig = async (bundle: BundleModule, command: ConfigCommand
   if (basePath !== undefined && basePath !== bundleBasePath) {
     throw new AppError(`apiPath is ${JSON.stringify(basePath)}; a bundle's UI and manifest expect the API at ${bundleBasePath}, so remove it (see https://docs.protobase.net/reference/cli/#the-manifest)`)
   }
-  return config
+  return { ...config, root }
 }
 
 /** The config of the bundle's config module `file`, read again for `command` with the environment of this process. */

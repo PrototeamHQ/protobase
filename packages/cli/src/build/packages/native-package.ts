@@ -6,9 +6,9 @@ export type InstalledPackage = { name: string; dir: string; json: PackageJson }
 // A compiled add-on, or the binding.gyp that compiles one on install.
 export const hasAddonFile = (files: readonly string[]) => files.some((file) => file.endsWith('.node') || file === 'binding.gyp')
 
-// The installed optional dependencies that carry a package's add-on per platform (`@node-rs/argon2-darwin-arm64`,
-// sharp's `@img/sharp-linux-x64`), when it names a linux one among them. An optional extra for one other platform,
-// as fsevents is for chokidar, is not: the package runs on linux without it.
+// The installed optional dependencies that carry a package's add-on per platform (`@node-rs/argon2-linux-x64-gnu`),
+// when it names a linux one among them. An optional extra for one other platform, as fsevents is for chokidar, is not:
+// the package runs on linux without it.
 export const platformPackages = async (dir: string, json: PackageJson): Promise<InstalledPackage[]> => {
   const names = Object.keys(json.optionalDependencies ?? {})
   if (!names.some((name) => name.includes('linux'))) return []

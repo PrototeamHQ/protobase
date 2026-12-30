@@ -7283,17 +7283,6 @@
               }
             ]
           }
-        },
-        "images": {
-          "description": "The image library of image fields' variants and placeholders, by its package name, loaded when the app serves.",
-          "anyOf": [
-            {
-              "const": "sharp"
-            },
-            {
-              "$ref": "#/definitions/EnvValue"
-            }
-          ]
         }
       },
       "additionalProperties": false

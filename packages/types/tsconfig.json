@@ -43,6 +43,8 @@
       "jose": ["./dist/jose.d.ts"],
       "kysely": ["./dist/kysely.d.ts"],
       "kysely/helpers/postgres": ["./dist/kysely-postgres.d.ts"],
+      "react-email": ["./dist/react-email.d.ts"],
+      "sharp": ["./dist/sharp.d.ts"],
       "zod": ["./dist/zod.d.ts"],
       "pg": ["./dist/copied/pg/index.d.mts"],
       "pg-protocol": ["./dist/copied/pg-protocol/dist/index.d.ts"],
@@ -52,6 +54,7 @@
       "react": ["./dist/copied/react/index.d.ts"],
       "react/jsx-runtime": ["./dist/copied/react/jsx-runtime.d.ts"],
       "react/jsx-dev-runtime": ["./dist/copied/react/jsx-dev-runtime.d.ts"],
+      "prismjs": ["./dist/copied/prismjs/index.d.ts"],
       "csstype": ["./dist/copied/csstype/index.d.ts"],
       "undici-types": ["./dist/copied/undici-types/index.d.ts"]
     }

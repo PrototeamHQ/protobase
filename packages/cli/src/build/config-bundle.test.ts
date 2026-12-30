@@ -187,7 +187,7 @@ export const thingsView = view('things').names({ singular: 'Thing 😀', plural:
       ...probe(`import { DataGrid } from '@protobase/ui'\nexport { DataGrid }\n`),
     })
     await expect(buildConfigBundle({ projectDir, outFile: path.join(projectDir, 'dist/out.js') })).rejects.toThrow(
-      '@protobase/ui is not available to a served config; of the @protobase packages and their dependencies it may import @protobase/config, @protobase/schema, @protobase/schema/internal, @protobase/layout, @protobase/layout/jsx-runtime, @protobase/query, @protobase/server, @protobase/workflows/plugin, @protobase/server/email, @protobase/server/function-app, @protobase/server/tcp-bridge, @protobase/server/template, @protobase/server/notifications, @protobase/server/tools, @protobase/server/storage, kysely,',
+      '@protobase/ui is not available to a served config; of the @protobase packages and their dependencies it may import @protobase/config, @protobase/schema, @protobase/schema/internal, @protobase/layout, @protobase/layout/jsx-runtime, @protobase/query, @protobase/server, @protobase/workflows/plugin, @protobase/server/email, @protobase/server/function-app, @protobase/server/tcp-bridge, @protobase/server/template, @protobase/server/notifications, @protobase/server/tools, @protobase/server/storage, react-email, sharp, kysely,',
     )
   })
 
@@ -274,7 +274,7 @@ console.log(McpServer === RuntimeServer)`
       `export const welcome = defineEmail({ name: 'welcome', subject: 'Welcome', component: ({ url }: { url: string }) => ${body} })`,
     ].join('\n')
 
-  it("leaves React to the serve runtime, so an email's component renders with the runtime's React Email renderer", async () => {
+  it("leaves React Email to the serve runtime, so an email's components and its renderer share the runtime's React", async () => {
     projectDir = await createProject({
       ...probe(`export { welcome } from './welcome'\n`),
       'welcome.tsx': welcomeEmail('Button, Html, Text', '<Html><Text>Hi</Text><Button href={url}>Open</Button></Html>'),
@@ -282,8 +282,7 @@ console.log(McpServer === RuntimeServer)`
     const outFile = path.join(projectDir, 'dist/protobase.config.js')
     await buildConfigBundle({ projectDir, outFile })
     const code = await readFile(outFile, 'utf8')
-    for (const id of ['react', 'react/jsx-runtime']) expect(code).toContain(`from "${id}"`)
-    expect(code).not.toContain('tailwindcss')
+    for (const id of ['react-email', 'react/jsx-runtime']) expect(code).toContain(`from "${id}"`)
     const { welcome } = (await bundledResources(outFile)) as { welcome: { render: (data: { url: string }) => Promise<{ html: string; text: string }> } }
     const email = await welcome.render({ url: 'https://app.example.com' })
     expect(email.html).toContain('href="https://app.example.com"')
@@ -307,12 +306,32 @@ console.log(McpServer === RuntimeServer)`
     expect(pdfText(await receipt.render({ number: 'R-7' }))).toBe('Receipt R-7')
   })
 
-  it("refuses React Email's Tailwind component, whose tailwindcss the runtime does not supply", async () => {
+  it("renders with the runtime's own React Email under Bun, its Tailwind component included, whatever the project installed", async () => {
     projectDir = await createProject({
-      ...probe(`export { welcome } from './welcome'\n`),
+      'config/index.ts': things,
+      'jobs/mail.ts': "export { welcome as default } from '../welcome'\n",
       'welcome.tsx': welcomeEmail('Html, Tailwind, Text', '<Tailwind><Html><Text className="p-4">{url}</Text></Html></Tailwind>'),
     })
-    await expect(buildConfigBundle({ projectDir, outFile: path.join(projectDir, 'dist/out.js') })).rejects.toThrow('tailwindcss is not available to a served config')
+    await writePackage(projectDir, { name: 'react-email', type: 'module' }, { 'index.js': 'export const Html = null, Tailwind = null, Text = null' })
+    const outFile = path.join(projectDir, 'dist/protobase.config.js')
+    await buildConfigBundle({ projectDir, outFile })
+    const script = `import { provideHostModules } from './src/serve/host-modules'
+provideHostModules()
+const { own } = await import(${JSON.stringify(pathToFileURL(outFile).href)})
+const { default: welcome } = await own.files.modules['jobs/mail.ts']()
+console.log((await welcome.render({ url: 'https://app.example.com' })).html)`
+    const loaded = spawnSync('bun', ['-e', script], { cwd: path.resolve(__dirname, '../..'), encoding: 'utf8' })
+    expect(loaded.status, loaded.stderr).toBe(0)
+    expect(loaded.stdout).toMatch(/<p[^>]* style="[^"]*padding[^"]*"[^>]*>https:\/\/app\.example\.com<\/p>/)
+  })
+
+  it('leaves sharp to where the bundle is served, and carries no copy of the one the project installed', async () => {
+    projectDir = await createProject(probe("import sharp from 'sharp'\nexport const found = typeof sharp\n"))
+    const outFile = path.join(projectDir, 'dist/protobase.config.js')
+    const { native } = await buildConfigBundle({ projectDir, outFile })
+    expect(native).toEqual([])
+    expect(await readFile(outFile, 'utf8')).toContain('from "sharp"')
+    expect((await bundledResources(outFile)).found).toBe('function')
   })
 
   it('refuses dependencies of the @protobase packages that the runtime does not supply', async () => {
