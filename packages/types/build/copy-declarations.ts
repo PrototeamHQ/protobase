@@ -16,6 +16,7 @@ const copies = [
   { to: 'copied/pg-types', from: 'pg-types', by: '@types/pg', files: /^index\.d\.ts$/ },
   { to: 'copied/pg-protocol', from: 'pg-protocol', by: '@types/pg', files: /^dist\/(?!.*\.test\.).*\.d\.ts$/ },
   { to: 'copied/postgres', from: 'postgres', files: /^types\/index\.d\.ts$/ },
+  { to: 'copied/prismjs', from: '@types/prismjs', files: /^index\.d\.ts$/ },
 ]
 
 const require = createRequire(import.meta.url)

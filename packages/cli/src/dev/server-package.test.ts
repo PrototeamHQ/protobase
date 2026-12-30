@@ -20,7 +20,9 @@ describe('serverPackage', () => {
   it("takes the CLI's packages, those the serve runtime supplies, for a project without a package.json", () => {
     const resolution = serverPackage(projectDir, cliDir)
     expect(resolution).toMatchObject({ from: 'cli', root: cliDir })
-    expect(resolution.dedupe).toEqual(expect.arrayContaining(['@protobase/server', '@protobase/schema', '@protobase/layout', 'kysely', 'pg', 'react']))
+    expect(resolution.dedupe).toEqual(expect.arrayContaining(['@protobase/server', '@protobase/schema', '@protobase/layout', 'kysely', 'pg', 'react', 'react-email']))
+    // Which the CLI does not install, so the project's own lookup finds it.
+    expect(resolution.dedupe).not.toContain('sharp')
   })
 
   it("takes the CLI's for a bundled project: one that lists no @protobase package, or lists them in devDependencies", async () => {

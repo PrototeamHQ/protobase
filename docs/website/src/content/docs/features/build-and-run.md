@@ -31,7 +31,7 @@ description: Develop, build and run an app, on servers, in containers and on pho
 - [Release steps](/reference/cli/#release-steps): `protobase-serve migrate-release` brings a database up to a release's own built-in schema steps straight from a built bundle, with a dry-run plan, without writing files into the project.
 - [Single-file runtime](/reference/cli/#build-serve): The runtime as one file, so a host needs only Bun and that file.
 - [Separate worker](/reference/cli/#worker): Jobs and event delivery in their own process.
-- [Container images](/guides/deploy/#images): A runtime image for each release, for amd64 and arm64.
+- [Container images](/guides/deploy/#images): A runtime image for each release, for amd64 and arm64, with React Email and sharp for the apps that use them.
 - [Self-hosted image](/guides/deploy/#a-self-hosted-image): One image with the app inside that serves, migrates and creates the first admin.
 - [Protobase Cloud deploys](/guides/deploy/#protobase-cloud): A push to the app's GitHub branch builds it, migrates and checks its database in one transaction, and switches to the new version once it answers its health check.
 - [Deploy checks in CI](/guides/deploy/#check-a-change-before-it-merges): One step in an app's GitHub workflow runs the checks a Protobase Cloud deploy runs, the server's startup checks included, on a fresh Postgres of its own, so a change that would not deploy or start fails before it merges.

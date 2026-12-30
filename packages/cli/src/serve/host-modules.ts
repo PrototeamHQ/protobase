@@ -23,9 +23,9 @@ import * as schema from '@protobase/schema'
 import * as schemaInternal from '@protobase/schema/internal'
 import * as server from '@protobase/server'
 import * as workflowPlugin from '@protobase/workflows/plugin'
-import type { HostModuleId, LazyHostModuleId } from './host-module-ids'
+import type { HostModuleId, InstalledHostModuleId, LazyHostModuleId } from './host-module-ids'
 
-const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId>, Record<string, unknown>> = {
+const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId | InstalledHostModuleId>, Record<string, unknown>> = {
   '@protobase/config': protobaseConfig,
   '@protobase/schema': schema,
   '@protobase/schema/internal': schemaInternal,
@@ -54,7 +54,7 @@ const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId>, Record<string
   '@react-email/render': reactEmailRender,
 }
 
-// The email layout loads React Email's components, a fifth of a second, so only for a bundle that imports it. A dynamic
+// React Email's components, which the email layout loads too, take a fifth of a second, so only for a bundle that imports them. A dynamic
 // import, so the runtime's single-file bundle carries it too. It goes through the CLI's own alias for the module (the
 // `imports` of its package.json): under Bun its own id is the virtual module below, which would load itself again.
 const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unknown>>> = {
@@ -64,6 +64,7 @@ const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unk
   '@protobase/server/notifications': () => import('#server-notifications'),
   '@protobase/server/tools': () => import('#server-tools'),
   '@protobase/server/email': () => import('#server-email'),
+  'react-email': () => import('#react-email'),
 }
 
 type ModuleLoader = () => { exports: Record<string, unknown>; loader: 'object' } | Promise<{ exports: Record<string, unknown>; loader: 'object' }>

@@ -113,7 +113,9 @@ module.exports = {
       // The source bin runs only in this repository, which installs its devDependencies. @protobase/types publishes only
       // declarations, with those of its devDependencies bundled in.
       from: { path: '^packages/', pathNot: [...testCode, '^packages/cli/bin/protobase-source\\.mjs$', '^packages/types/'] },
-      to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown', 'npm-dev'] },
+      // An alias of a package.json's `imports` counts as unlisted here whatever it names: scripts/boundaries/check.ts holds
+      // each to the dependencies.
+      to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown', 'npm-dev'], dependencyTypesNot: ['aliased-subpath-import'] },
     },
     {
       name: 'examples-use-entry-points',
