@@ -51,7 +51,7 @@ beforeAll(async () => {
 
 const issues = async () => (await Promise.all(models.map(async (model) => indexIssues(model, await tableIndexes(db, model), shapes)))).flat()
 const admin = () => createAdmin({ resources: [places, agencies], db, authenticate: testAuthenticator })
-const status = async (path: string) => (await admin().request(`/api/v1/${path}`, { headers: as(undefined) })).status
+const status = async (path: string) => (await (await admin()).request(`/api/v1/${path}`, { headers: as(undefined) })).status
 
 describe('doctor on the places and agencies of property-finder', () => {
   it('fails each index their list pages need, naming the reads and the index to add', async () => {

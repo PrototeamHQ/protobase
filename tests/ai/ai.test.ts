@@ -41,7 +41,7 @@ const fakeFetch = (async (_: RequestInfo | URL, init?: RequestInit) => {
 let db: Kysely<any>
 let close: () => Promise<void>
 let runtime: JobsRuntime
-let admin: ReturnType<typeof createAdmin>
+let admin: Awaited<ReturnType<typeof createAdmin>>
 const reported: unknown[] = []
 
 beforeAll(async () => {
@@ -49,7 +49,7 @@ beforeAll(async () => {
   db = new Kysely<any>({ dialect: pg.dialect })
   close = () => db.destroy()
   await pg.exec('create table tickets (id integer generated always as identity primary key, title text not null, description text, summary text, priority text)')
-  admin = createAdmin({
+  admin = await createAdmin({
     resources: [tickets],
     views: [ticketsView, clerksView],
     db,

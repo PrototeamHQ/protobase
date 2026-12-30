@@ -20,7 +20,7 @@ export const openRoundTripApi = async (server: string, resources: Parameters<typ
   opened.push(proxy.close)
   const db = new Kysely<any>({ dialect: appDialect(appPool(pg, proxy.url, 1)) })
   opened.push(() => db.destroy())
-  const app = createAdmin({ resources, db, authenticate: testAuthenticator })
+  const app = await createAdmin({ resources, db, authenticate: testAuthenticator })
   await sql`select 1`.execute(db)
   const call = (path: string, init: { method: string; headers?: Record<string, string>; body?: unknown }) =>
     app.request(`/api/v1/${path}`, {

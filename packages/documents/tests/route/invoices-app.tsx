@@ -58,6 +58,6 @@ export const createInvoicesApp = async (documents = [invoicePdf], renderers: Doc
   await pg.exec(ddl)
   const db = new Kysely<any>({ dialect: pg.dialect })
   const files = { providers: { private: localFiles({ dir }) }, secret: 'documents-test-secret' }
-  const app = createAdmin({ resources: [invoices, invoiceLines], db, authenticate: testAuthenticator, files, documents, documentRenderers: renderers })
+  const app = await createAdmin({ resources: [invoices, invoiceLines], db, authenticate: testAuthenticator, files, documents, documentRenderers: renderers })
   return { app, db, close: async () => { await db.destroy(); await rm(dir, { recursive: true, force: true }) } }
 }

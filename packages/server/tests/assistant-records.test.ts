@@ -29,7 +29,7 @@ const recordsFor = async (org: number, roles: string, hooks: Array<(event: Write
   } })
   const replies = [callGrab, answer]
   const fetch = (async () => replies.shift()!()) as typeof globalThis.fetch
-  const app = createTestApp(fixture, { assistant: { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'test', checkEveryMs: 3_600_000, fetch, tools: [grab] } }, hooks)
+  const app = await createTestApp(fixture, { assistant: { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'test', checkEveryMs: 3_600_000, fetch, tools: [grab] } }, hooks)
   // The turn's save ends with replying false: waited for, so it stays in the test that started it.
   const events = await app.request('/api/assistant/events', { headers: as(org, roles) })
   const controller = new AbortController()
@@ -86,7 +86,7 @@ describe('ToolContext.records', () => {
 
 // The fixture soft-deleted every hundredth company: 100 to 3000 are Acme's (1), 3100 to 3500 Globex's (2).
 describe('ToolContext.records with show_deleted', () => {
-  const rest = (path: string, org: number) => createTestApp(fixture).request(`/api/v1/${path}`, { headers: as(org) })
+  const rest = async (path: string, org: number) => (await createTestApp(fixture)).request(`/api/v1/${path}`, { headers: as(org) })
 
   it('reads a soft-deleted record as the REST API does, and one of another tenant as a missing one', async () => {
     const acme = await recordsFor(1, 'admin')
@@ -145,7 +145,7 @@ describe('count_records', () => {
   const count = async (records: ToolRecords, args: Record<string, unknown>) =>
     JSON.parse(await countRecordsTool().run({ resource: 'companies', filter, ...args }, { records } as unknown as ToolContext)) as unknown
   const aggregate = async (roles: string) =>
-    (await createTestApp(fixture).request(`/api/v1/companies:aggregate?group_by=status&filter=${encodeURIComponent(filter)}`, { headers: as(1, roles) })).json()
+    (await (await createTestApp(fixture)).request(`/api/v1/companies:aggregate?group_by=status&filter=${encodeURIComponent(filter)}`, { headers: as(1, roles) })).json()
 
   it('counts by status what the filter finds of the records the caller may read, as the REST aggregate does', async () => {
     // A sales person reads open companies only.

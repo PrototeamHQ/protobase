@@ -200,7 +200,7 @@ const checkComposedServer = async (config: ReturnType<typeof mergeConfig>, serve
   try {
     const exported = configExports(await projectResources(config))
     const functions = await projectFunctions(config)
-    const admin = createAdmin({ ...exported, db, functions, serverPlugins, authenticate: () => ({ user: { id: 'tester', roles: [] } }) })
+    const admin = await createAdmin({ ...exported, db, functions, serverPlugins, authenticate: () => ({ user: { id: 'tester', roles: [] } }) })
     await admin.stopHolding()
   } finally {
     await db.destroy()

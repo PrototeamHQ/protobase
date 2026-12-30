@@ -35,7 +35,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('session cookies planted
     auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: app, secret, mailer: { send: async () => ({}) } })
     await createUser(auth, visitor)
     await createUser(auth, attacker)
-    const admin = createAdmin({ resources: [], db: store.db, authenticate: betterAuthAuthenticator({ auth }), auth })
+    const admin = await createAdmin({ resources: [], db: store.db, authenticate: betterAuthAuthenticator({ auth }), auth })
 
     // The attacker's own session on the app, as they would take it from their browser.
     const signedIn = await admin.fetch(

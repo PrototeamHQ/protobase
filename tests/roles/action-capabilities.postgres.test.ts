@@ -24,7 +24,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('resource actions on Po
       create table workspaces (id integer primary key, deployments integer not null);
       insert into workspaces values (1, 0);
     `)
-    const app = createAdmin({
+    const app = await createAdmin({
       db: database.db,
       authenticate: testAuthenticator,
       resources: [workspaces],

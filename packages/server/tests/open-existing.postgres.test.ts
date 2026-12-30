@@ -25,7 +25,7 @@ const directMessages = resource('direct_messages')
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('opening an existing record on Postgres', () => {
   let database: PostgresDatabase
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   let blocker: pg.Client
 
   beforeAll(async () => {
@@ -37,7 +37,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('opening an existing re
         member_key text generated always as (member_key(member_ids)) stored, unique (tenant_id, member_key));`)
     // The create waits on the other transaction for as long as the test takes to see it waiting, which a busy machine
     // stretches past the API's default second.
-    app = createAdmin({ resources: [directMessages], db: database.db, authenticate: testAuthenticator, options: { statementTimeoutMs: 30_000 } })
+    app = await createAdmin({ resources: [directMessages], db: database.db, authenticate: testAuthenticator, options: { statementTimeoutMs: 30_000 } })
   })
   afterAll(async () => { await database?.close() })
 

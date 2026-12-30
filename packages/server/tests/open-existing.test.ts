@@ -55,7 +55,7 @@ const topics = resource('topics')
 
 let pg: SnapshotDb
 let db: Kysely<any>
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 const unhandled: unknown[] = []
 beforeAll(async () => {
   pg = await openSnapshotDb('empty')
@@ -73,7 +73,7 @@ beforeAll(async () => {
     create index on topics (channel_id);
   `)
   db = new Kysely({ dialect: pg.dialect })
-  app = createAdmin({
+  app = await createAdmin({
     resources: [directMessages, plainDirectMessages, misnamed, handles, channels, topics],
     db,
     authenticate: testAuthenticator,

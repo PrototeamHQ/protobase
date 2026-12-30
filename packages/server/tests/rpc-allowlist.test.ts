@@ -38,7 +38,7 @@ $f$;
 describe("rpc() of an app's functions", () => {
   const module = schemaModules.function_privileges
   let pg: SnapshotDb
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   let read: { before: unknown; after: unknown }
 
   beforeAll(async () => {
@@ -49,7 +49,7 @@ describe("rpc() of an app's functions", () => {
     await pg.exec(module.steps.map((step) => step.sql(noInput.names)).join('\n'))
     read = { before: unapplied, after: await module.read(pg.db, noInput) }
     await pg.exec(after)
-    app = createAdmin({
+    app = await createAdmin({
       resources: [],
       db: pg.db,
       authenticate: () => ({ user: { id: 'admin', roles: ['admin'] } }),

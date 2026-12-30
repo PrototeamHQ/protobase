@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import { sql } from 'kysely'
 import { describe, expect, it } from 'vitest'
-import { createAdmin, configExports } from '@protobase/server'
+import { createAdmin } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import { projectResources } from '../../packages/cli/src/config/project-parts'
 import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
 import { buildConfigBundle } from '../../packages/cli/src/build/config-bundle'
@@ -102,7 +103,7 @@ const readResource = async (dir: string, database: PostgresDatabase, name: strin
   if (bundled) await buildConfigBundle({ projectDir: dir, outFile: file })
   const config = await (bundled ? loadBundle(file) : currentSource(dir))
   const exported = configExports(await projectResources(config))
-  const app = createAdmin({ ...exported, db: database.db, authenticate: testAuthenticator })
+  const app = await createAdmin({ ...exported, db: database.db, authenticate: testAuthenticator })
   return app.request(`/api/v1/${name}/1`, { headers: as(undefined) })
 }
 
