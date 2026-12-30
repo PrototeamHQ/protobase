@@ -1,15 +1,13 @@
 // Holds the repository to its dependency rules (.dependency-cruiser.cjs) and keeps static imports free of cycles
-// (.dependency-cruiser-cycles.cjs). It also fails a cruise that read far fewer modules than the repository has, or that
+// (.dependency-cruiser-cycles.cjs), and the import aliases of each package to its dependencies. It also fails a cruise that read far fewer modules than the repository has, or that
 // dependency-cruiser warns about its environment for, such as finding no TypeScript compiler it supports: without one
-// it misses the TypeScript sources and passes having checked almost nothing. It holds the aliases of each package's
-// `imports` to its dependencies itself, as dependency-cruiser cannot (import-aliases.ts).
+// it misses the TypeScript sources and passes having checked almost nothing.
 //
 //   bun scripts/boundaries/check.ts
 import { spawnSync } from 'node:child_process'
-import { globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { format, type ICruiseResult } from 'dependency-cruiser'
-import { undeclaredAliases } from './import-aliases'
+import { undeclaredAliases } from './undeclared-aliases'
 
 const roots = ['packages', 'test-support', 'tests', 'docs-examples', '.storybook']
 const configs = ['.dependency-cruiser.cjs', '.dependency-cruiser-cycles.cjs']
@@ -17,13 +15,10 @@ const configs = ['.dependency-cruiser.cjs', '.dependency-cruiser-cycles.cjs']
 const minimumModules = 5000
 const depcruise = path.join(import.meta.dirname, '../node_modules/.bin/depcruise')
 
-let failed = false
-for (const file of globSync('packages/*/package.json')) {
-  const aliases = undeclaredAliases(JSON.parse(readFileSync(file, 'utf8')))
-  if (aliases.length === 0) continue
-  console.error(`${file}: imports name packages its dependencies do not list: ${aliases.join(', ')}`)
-  failed = true
-}
+const undeclared = undeclaredAliases(path.join(import.meta.dirname, '../../packages'))
+for (const alias of undeclared) console.error(alias)
+
+let failed = undeclared.length > 0
 for (const config of configs) {
   const cruise = spawnSync(depcruise, [...roots, '--config', config, '--output-type', 'json'], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: Infinity })
   if (cruise.status !== 0) throw new Error(`depcruise --config ${config} exited with ${cruise.status}`)

@@ -10,6 +10,7 @@ import { databaseUrl, installPostgres, startPostgres, stopPostgres } from '@prot
 import postgres from 'postgres'
 import { generateApp } from '../../packages/create-protobase/src/generate'
 import { checkModuleErrors } from './module-errors.mjs'
+import { addPasskeyAndSignIn } from './passkey.mjs'
 import { checkLibraries } from './check-libraries.mjs'
 import { checkLayoutBuild } from './layout-build.mjs'
 import { checkTypesOnly } from './types-only.mjs'
@@ -53,6 +54,11 @@ const run = async (cwd, ...cmd) => {
   assert.equal(await child.exited, 0, cmd.join(' '))
 }
 
+const createUser = async (cwd, { email, password }) => {
+  const child = Bun.spawn(['bun', 'run', 'protobase', 'users', 'create', email, '--password-stdin'], { cwd, env, stdin: new Blob([password]), stdout: 'inherit', stderr: 'inherit' })
+  assert.equal(await child.exited, 0, 'users create')
+}
+
 const useRegistry = (cwd) => writeFileSync(path.join(cwd, '.npmrc'), `@protobase:registry=${registry.url}\n@fixture:registry=${registry.url}\n`)
 
 const install = async (cwd) => {
@@ -92,17 +98,26 @@ const check = async (cwd, withModules) => {
     }
     await run(cwd, 'bun', 'run', 'build')
     const loadedFiles = path.join(cwd, 'loaded-files.txt')
+    const person = { email: 'root@example.com', password: randomBytes(16).toString('hex') }
+    if (withModules) await createUser(cwd, person)
     const served = await serveOnFreePort((port) => spawn('bun', ['--preload', path.join(import.meta.dirname, 'loaded-files.mjs'), 'node_modules/@protobase/cli/bin/protobase.mjs', 'serve', 'dist'], {
       cwd, env: { ...env, PORT: String(port), PROTOBASE_URL: `http://localhost:${port}`, LOADED_FILES: loadedFiles },
     }), 60_000)
     try {
       assert.equal((await fetch(`${served.base}/api/auth/jwks`)).status, 200)
+      if (withModules) assert.match((await fetch(`${served.base}/api/mcp`, { method: 'POST' })).headers.get('www-authenticate'), /resource_metadata=/)
+      if (withModules) await addPasskeyAndSignIn(served.base, person)
     } finally {
       await stopProcess(served.child, 'SIGTERM')
     }
     const loaded = readFileSync(loadedFiles, 'utf8').split('\n')
     assert.ok(loaded.some((file) => file.endsWith('/@protobase/cli/dist/serve/serve-dir.js')))
     assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:vite|rolldown|@rolldown|lightningcss|ts-morph|@tailwindcss|@vitejs|@sentry)\//.test(file)), [], 'serve loads no build tool')
+    assert.equal(loaded.some((file) => file.includes('/node_modules/@modelcontextprotocol/server/')), withModules, 'serve loads the MCP SDK with the first MCP request')
+    assert.ok(!loaded.some((file) => file.includes('/node_modules/@react-email/render/')), 'serve loads no email renderer')
+    // The bundle carries Better Auth's passkey plugin, with the library it checks passkeys with loaded on first use.
+    assert.equal(loaded.some((file) => file.includes('/node_modules/@simplewebauthn/server/')), withModules, 'serve loads the passkey library with the first passkey')
+    assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:file-type|strtok3)\//.test(file)), [], 'serve loads no file type detection')
   } finally {
     stopPostgres(pg)
   }

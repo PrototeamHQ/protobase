@@ -1,10 +1,17 @@
-import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/server'
 import { protectedResourcePath } from '../origins'
 import { checkMcpAddress } from './reserved-paths'
 
 // The edge may terminate TLS. Match the authority (including port) and path it preserved, then use
 // only the configured public URL for metadata, challenges, token verification and DPoP.
 const key = (url: URL) => url.host + url.pathname
+
+/** Where a resource's own metadata is (RFC 9728): the well-known path before its own, as the MCP SDK computes it. */
+export const resourceMetadataUrl = (resource: URL) => {
+  const url = new URL(resource)
+  url.pathname = protectedResourcePath + resource.pathname.replace(/\/$/, '')
+  url.hash = ''
+  return url
+}
 
 const additionalUrl = (value: unknown, index: number) => {
   const name = `auth.mcp.additionalUrls[${index}]`
@@ -27,7 +34,7 @@ export const mcpAddresses = (primary: string, additional: string[], issuer: stri
   const roots = new Map<string, string | null>()
   for (const resource of resources) {
     const url = new URL(resource)
-    const metadata = new URL(getOAuthProtectedResourceMetadataUrl(url))
+    const metadata = resourceMetadataUrl(url)
     if (endpoints.has(key(url)) || documents.has(key(metadata))) throw new Error(`auth.mcp repeats the address or discovery path for ${resource}. List each address once.`)
     const originSetting = url.host === base.host ? 'url' : otherHosts.has(url.host) ? 'auth.origins' : undefined
     checkMcpAddress(url, resource === primary, originSetting, connectPage)

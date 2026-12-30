@@ -35,7 +35,9 @@
     "#server-tools": "@protobase/server/tools",
     "#server-storage": "@protobase/server/storage",
     "#server-email": "@protobase/server/email",
-    "#react-email": "react-email"
+    "#react-email": "react-email",
+    "#mcp-sdk": "@modelcontextprotocol/server",
+    "#react-email-render": "@react-email/render"
   },
   "bin": {
     "protobase": "./bin/protobase-source.mjs"

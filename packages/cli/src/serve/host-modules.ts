@@ -1,6 +1,4 @@
 import * as nodeServer from '@hono/node-server'
-import * as mcp from '@modelcontextprotocol/server'
-import * as reactEmailRender from '@react-email/render'
 import * as apiReference from '@scalar/hono-api-reference'
 import * as aipParsers from 'aip-parsers'
 import * as betterAuth from 'better-auth'
@@ -47,16 +45,15 @@ const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId | InstalledHost
   zod,
   'aip-parsers': aipParsers,
   '@hono/node-server': nodeServer,
-  '@modelcontextprotocol/server': mcp,
   '@scalar/hono-api-reference': apiReference,
   react,
   'react/jsx-runtime': reactJsxRuntime,
-  '@react-email/render': reactEmailRender,
 }
 
-// React Email's components, which the email layout loads too, take a fifth of a second, so only for a bundle that imports them. A dynamic
-// import, so the runtime's single-file bundle carries it too. It goes through the CLI's own alias for the module (the
-// `imports` of its package.json): under Bun its own id is the virtual module below, which would load itself again.
+// Loaded when a bundle imports them or the server first needs them: the email layout alone, which brings React Email's
+// components, takes a fifth of a second. A dynamic import, so the runtime's single-file bundle carries each too. It goes
+// through the CLI's own alias for the module (the `imports` of its package.json): under Bun its own id is the virtual
+// module below, which would load itself again.
 const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unknown>>> = {
   '@protobase/server/function-app': () => import('#server-function-app'),
   '@protobase/server/tcp-bridge': () => import('#server-tcp-bridge'),
@@ -65,6 +62,8 @@ const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unk
   '@protobase/server/tools': () => import('#server-tools'),
   '@protobase/server/storage': () => import('#server-storage'),
   '@protobase/server/email': () => import('#server-email'),
+  '@modelcontextprotocol/server': () => import('#mcp-sdk'),
+  '@react-email/render': () => import('#react-email-render'),
   'react-email': () => import('#react-email'),
 }
 
