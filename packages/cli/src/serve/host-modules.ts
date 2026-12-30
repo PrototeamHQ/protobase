@@ -21,9 +21,10 @@ import * as schema from '@protobase/schema'
 import * as schemaInternal from '@protobase/schema/internal'
 import * as server from '@protobase/server'
 import * as workflowPlugin from '@protobase/workflows/plugin'
+import hostLibraries from './host-libraries/index.cjs'
 import type { HostModuleId, InstalledHostModuleId, LazyHostModuleId } from './host-module-ids'
 
-const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId | InstalledHostModuleId>, Record<string, unknown>> = {
+const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId | InstalledHostModuleId | keyof typeof hostLibraries>, Record<string, unknown>> = {
   '@protobase/config': protobaseConfig,
   '@protobase/schema': schema,
   '@protobase/schema/internal': schemaInternal,
@@ -62,9 +63,6 @@ const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unk
   '@protobase/server/tools': () => import('#server-tools'),
   '@protobase/server/storage': () => import('#server-storage'),
   '@protobase/server/email': () => import('#server-email'),
-  '@modelcontextprotocol/server': () => import('#mcp-sdk'),
-  '@react-email/render': () => import('#react-email-render'),
-  'react-email': () => import('#react-email'),
 }
 
 type ModuleLoader = () => { exports: Record<string, unknown>; loader: 'object' } | Promise<{ exports: Record<string, unknown>; loader: 'object' }>
@@ -80,6 +78,7 @@ export const provideHostModules = () => {
     name: 'protobase-host-modules',
     setup: (build) => {
       for (const [id, exports] of Object.entries(hostModules)) build.module(id, () => ({ exports, loader: 'object' }))
+      for (const [id, load] of Object.entries(hostLibraries)) build.module(id, () => ({ exports: load(), loader: 'object' }))
       for (const [id, load] of Object.entries(lazyHostModules)) build.module(id, async () => ({ exports: await load(), loader: 'object' }))
     },
   })
