@@ -97,6 +97,14 @@ Where `supabase.storage` keeps the bytes of its objects, which the app serves at
 export default defineConfig({ files: { storage: { provider: 'uploads', maxFileSize: '10 MB' } } })
 ```
 
+A function, job or script reads and writes the same files with `storageProvider(files, env)` from `@protobase/server/storage`: `files` is this config, `{}` for the defaults, and `env` the environment that configures the providers. It returns the provider's `name` and the `provider`, whose `store` holds the files.
+
+```ts
+import { storageProvider } from '@protobase/server/storage'
+
+const { store } = storageProvider({}, process.env).provider
+```
+
 ## files.images
 
 - **Type:** `'sharp'`

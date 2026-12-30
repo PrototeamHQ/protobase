@@ -3,7 +3,7 @@ import { defineConfig } from 'tsdown'
 import { bundledFrom, writeLicenses } from '../../scripts/bundled-licenses'
 import { libraryBuild } from '../../scripts/library-build'
 
-const entries = ['src/index.ts', 'src/auth-store.ts', 'src/config-exports.ts', 'src/email.ts', 'src/function-app.ts', 'src/tcp-bridge.ts', 'src/template.ts', 'src/tools.ts', 'src/notifications.ts', 'src/internal.ts', 'src/internal/*.ts', 'src/mobile-release.ts', 'src/vapid.ts']
+const entries = ['src/index.ts', 'src/auth-store.ts', 'src/config-exports.ts', 'src/email.ts', 'src/function-app.ts', 'src/storage.ts', 'src/tcp-bridge.ts', 'src/template.ts', 'src/tools.ts', 'src/notifications.ts', 'src/internal.ts', 'src/internal/*.ts', 'src/mobile-release.ts', 'src/vapid.ts']
 
 // Better Auth's passkey plugin imports the WebAuthn library when it loads. The bundle carries the plugin with our module
 // in the library's place, which loads it on first use.
