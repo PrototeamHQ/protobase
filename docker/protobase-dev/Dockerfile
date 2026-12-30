@@ -10,6 +10,7 @@ ARG PROTOBASE_VERSION
 LABEL org.opencontainers.image.source=https://github.com/PrototeamHQ/protobase
 LABEL org.opencontainers.image.description="Bun and the Protobase presets, with their dependencies installed"
 LABEL org.opencontainers.image.licenses=Apache-2.0
+COPY image-bytecode.mjs /opt/protobase/image-bytecode.mjs
 COPY presets /opt/protobase/presets
 RUN chmod -R a+rX /opt/protobase
 
@@ -22,6 +23,7 @@ RUN test -n "$PROTOBASE_VERSION" \
   && cp /opt/protobase/presets/erp/package.json /opt/protobase/presets/erp/bun.lock . \
   && bun install --frozen-lockfile --ignore-scripts --silent \
   && bun add --global --silent "@protobase/cli@$PROTOBASE_VERSION" \
+  && bun /opt/protobase/image-bytecode.mjs /opt/protobase/cli/node_modules/@protobase /workspace/node_modules/@protobase \
   && rm -rf /opt/bun-cache/.tmp \
   && chown -R bun:bun /opt/bun-cache /workspace
 USER bun

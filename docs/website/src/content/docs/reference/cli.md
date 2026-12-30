@@ -18,7 +18,9 @@ Any package manager installs it, and the command runs on Node or on Bun: `npm in
 
 ## How it runs
 
-The published `@protobase` packages are JavaScript: each is built with [tsdown](https://tsdown.dev) to ES modules and type declarations in `dist`, one file per source module, and packing them points their `exports`, `types` and `bin` at it (`publishConfig`). The installed `protobase` command (`bin/protobase.mjs`) runs `dist` on Node 22.12 or later, or on Bun. The commands that read the project's own TypeScript, such as `users` and `doctor`, import it directly on Bun and through Vite's module runner on Node, which cannot resolve its extensionless imports; `dev` serves it with Vite and `build` bundles it.
+The published `@protobase` packages are built with [tsdown](https://tsdown.dev) to ES modules and type declarations in `dist`. The server, schema, query, layout, workflows and workflow plugins load shared bundles by default. A loader that needs one file per source module can enable the `protobase-unbundled` export condition for the whole process, for example with `node --conditions=protobase-unbundled`. Use the same conditions for the app and its dependencies so they share classes and registries. The development image also builds Bun bytecode for its installed bundles. The JavaScript stays alongside it for Bun to run if the cache is incompatible.
+
+The installed `protobase` command (`bin/protobase.mjs`) runs `dist` on Node 22.12 or later, or on Bun. The commands that read the project's own TypeScript, such as `users` and `doctor`, import it directly on Bun and through Vite's module runner on Node, which cannot resolve its extensionless imports; `dev` serves it with Vite and `build` bundles it.
 
 In this repository nothing needs a build: the packages' `exports` point at `src`, and the workspace's `protobase` is `bin/protobase-source.mjs`, which imports `src/index.ts`: Bun loads it itself, Node through [tsx](https://tsx.is). `bun run build` builds every package to `dist`.
 

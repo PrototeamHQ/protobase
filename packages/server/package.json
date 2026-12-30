@@ -26,23 +26,56 @@
   },
   "types": "./src/index.ts",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "scripts": {
-    "build": "tsdown",
-    "prepack": "tsdown"
+    "build": "tsdown --config-loader tsx",
+    "prepack": "tsdown --config-loader tsx"
   },
   "publishConfig": {
     "access": "public",
     "exports": {
-      ".": "./dist/index.js",
-      "./auth-store": "./dist/auth-store.js",
-      "./config-exports": "./dist/config-exports.js",
-      "./email": "./dist/email.js",
-      "./mobile-release": "./dist/mobile-release.js",
-      "./vapid": "./dist/vapid.js",
-      "./internal": "./dist/internal.js",
-      "./internal/*": "./dist/internal/*.js"
+      ".": {
+        "types": "./dist/index.d.ts",
+        "protobase-unbundled": "./dist/index.js",
+        "default": "./dist/bundle/index.js"
+      },
+      "./auth-store": {
+        "types": "./dist/auth-store.d.ts",
+        "protobase-unbundled": "./dist/auth-store.js",
+        "default": "./dist/bundle/auth-store.js"
+      },
+      "./config-exports": {
+        "types": "./dist/config-exports.d.ts",
+        "protobase-unbundled": "./dist/config-exports.js",
+        "default": "./dist/bundle/config-exports.js"
+      },
+      "./email": {
+        "types": "./dist/email.d.ts",
+        "protobase-unbundled": "./dist/email.js",
+        "default": "./dist/bundle/email.js"
+      },
+      "./mobile-release": {
+        "types": "./dist/mobile-release.d.ts",
+        "protobase-unbundled": "./dist/mobile-release.js",
+        "default": "./dist/bundle/mobile-release.js"
+      },
+      "./vapid": {
+        "types": "./dist/vapid.d.ts",
+        "protobase-unbundled": "./dist/vapid.js",
+        "default": "./dist/bundle/vapid.js"
+      },
+      "./internal": {
+        "types": "./dist/internal.d.ts",
+        "protobase-unbundled": "./dist/internal.js",
+        "default": "./dist/bundle/internal.js"
+      },
+      "./internal/*": {
+        "types": "./dist/internal/*.d.ts",
+        "protobase-unbundled": "./dist/internal/*.js",
+        "default": "./dist/bundle/internal/*.js"
+      }
     },
     "types": "./dist/index.d.ts"
   },

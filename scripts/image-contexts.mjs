@@ -35,7 +35,10 @@ const writeProtobase = (out) => {
 
 const writers = {
   protobase: () => writeProtobase(path.resolve('dist/images/protobase')),
-  'protobase-dev': () => run('bun', ['run', 'presets:write', version, 'dist/images/protobase-dev/presets']),
+  'protobase-dev': () => {
+    run('bun', ['run', 'presets:write', version, 'dist/images/protobase-dev/presets'])
+    cpSync('scripts/image-bytecode.mjs', 'dist/images/protobase-dev/image-bytecode.mjs')
+  },
 }
 const images = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(writers)
 const unknown = images.filter((image) => !writers[image])
