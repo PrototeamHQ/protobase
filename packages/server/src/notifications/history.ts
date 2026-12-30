@@ -1,4 +1,7 @@
+import { historyLimits } from './history-limits'
 import { isJsonObject, jsonProblem, type JsonObject } from './json-value'
+
+export { historyLimits } from './history-limits'
 
 /**
  * A notification as the history keeps it for its user's inbox: what a panel shows of it. `title` and `body` are plain
@@ -13,9 +16,6 @@ export type StoredNotification = NewNotification & { id: string; userId: string;
 export type HistoryPosition = { createdAt: Date; id: string }
 
 export { historyIdPattern } from '@protobase/schema/internal'
-
-/** The longest title, body and url, as a push message takes them, and the most bytes of `data` as JSON. */
-export const historyLimits = { title: 256, body: 2048, url: 2048, dataBytes: 4096 } as const
 
 const noControls = /^[^\u0000-\u001f\u007f]*$/
 // Newlines and tabs are text in a body; other control characters are not.

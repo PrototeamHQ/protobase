@@ -11,8 +11,6 @@ import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
-import { onTarget, type FunctionAccess } from './on-target'
-import { badRequest } from '../problem'
 import { readJson } from './read-json'
 import { readQuery } from './read-query'
 import type { FunctionRecords } from './records'
@@ -219,7 +217,7 @@ export function defineFunction(first: FunctionOptions | FunctionHandler | Functi
 }
 
 // Parse the query, then the body, leaving the request's own body unread.
-const readInput = async (request: Request, { query, body }: GivenSchemas) => ({
+export const readInput = async (request: Request, { query, body }: GivenSchemas) => ({
   ...(query && { query: await validateAsync(query, readQuery(request), 'invalid-query') }),
   ...(body && { body: await readJson(request.clone(), body) }),
 })
@@ -227,7 +225,7 @@ const readInput = async (request: Request, { query, body }: GivenSchemas) => ({
 const withInput = (schemas: GivenSchemas, handler: FunctionHandler): FunctionHandler =>
   async (request, context) => handler(request, { ...context, ...await readInput(request, schemas) })
 
-const isApp = (value: unknown): value is FunctionApp => typeof value === 'object' && value !== null && typeof (value as FunctionApp).fetch === 'function'
+export const isApp = (value: unknown): value is FunctionApp => typeof value === 'object' && value !== null && typeof (value as FunctionApp).fetch === 'function'
 
 const isApiFunction = (value: unknown): value is ApiFunction => typeof value === 'object' && value !== null && (value as ApiFunction).kind === 'function'
 
@@ -244,29 +242,4 @@ export const toApiFunction = (name: string, source: unknown): ApiFunction => {
   }
   if (typeof source === 'function' || isApp(source)) return defineFunction(source as FunctionHandler | FunctionApp)
   throw new Error(`The function "${name}" must default-export defineFunction(...), a (request, context) handler or a Hono app`)
-}
-
-export const refuseTargetSocket = (): never => {
-  throw badRequest('invalid-socket-target', 'A targeted function cannot open a socket')
-}
-
-/** Calls a function's handler or app with its request and context; anything but a Response is an error. */
-export const invokeFunction = async (name: string, fn: ApiFunction, request: Request, context: PublicFunctionContext | FunctionContext | KeyFunctionContext, access?: FunctionAccess) => {
-  const { handler } = fn
-  if (!fn.options.public && fn.options.target) {
-    if (!('session' in context) || typeof handler !== 'function') throw new Error(`The function "${name}" needs a signed-in caller and a handler`)
-    const { target, capability } = fn.options
-    const input = await readInput(request, fn.schemas!)
-    const body = input.body
-    const key = body && typeof body === 'object' && Object.hasOwn(body, target) ? Reflect.get(body, target) : undefined
-    return onTarget(access, context.session, capability!, key, context.db, async (db, records) => {
-      const caller = async () => ({ session: context.session, documents: context.documents, records })
-      const response = await handler(request, { ...context, ...input, db, records, caller, acceptWebSocket: refuseTargetSocket })
-      if (!(response instanceof Response)) throw new Error(`The function "${name}" returned no Response`)
-      return response
-    })
-  }
-  const response: unknown = isApp(handler) ? await handler.fetch(request, context as FunctionContext) : await (handler as FunctionHandler)(request, context as FunctionContext)
-  if (!(response instanceof Response)) throw new Error(`The function "${name}" returned no Response`)
-  return response
 }

@@ -9,7 +9,8 @@ import { notFound, unauthorized } from '../problem'
 import { namingTimeouts } from '../statement-timeout'
 import { supabaseFunctionsPath } from '../supabase-paths'
 import { liveRefresh, type LiveRefresh } from '../live/refresh/live-refresh'
-import { invokeFunction, type ApiFunction, type KeyFunctionContext, type ProtectedFunctionOptions } from './define-function'
+import type { ApiFunction, KeyFunctionContext, ProtectedFunctionOptions } from './define-function'
+import { invokeFunction } from './invoke-function'
 import { relativeRequest } from './routes'
 
 export type SupabaseFunctionRoutesInput = {

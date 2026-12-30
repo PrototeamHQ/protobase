@@ -6,6 +6,7 @@ import pg from 'pg'
 import { buildProject } from '../config/build-project'
 import { loadSourceConfig } from '../config/source-config'
 import { projectAdmin } from './project-admin'
+import '../../../../test-support/load-server'
 
 // Each example's auth gets a pg pool, which connects nothing until a query.
 vi.unmock('pg')

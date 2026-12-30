@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { f, resource, view } from '@protobase/schema'
 import { createAdmin } from '@protobase/server'
 import reviewTools from './server-plugins'
+import '../../test-support/load-server'
 
 const db = new Kysely<any>({
   dialect: { createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(), createIntrospector: (kysely) => new PostgresIntrospector(kysely), createQueryCompiler: () => new PostgresQueryCompiler() },

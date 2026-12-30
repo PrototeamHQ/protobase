@@ -10,6 +10,7 @@ import { as, testAuthenticator } from '../../../../test-support/server'
 import { indexIssues } from '../../src/doctor/index-issues'
 import { readShapes } from '../../src/doctor/read-shapes'
 import { openSnapshotDb, type SnapshotDb } from '../../../../test-support/sql-snapshot'
+import '../../../../test-support/load-server'
 
 // property-finder's places and agencies as they were when the scan guard came: their list pages sort by name and count
 // regions, which only pg_trgm indexes and a (country, region) index served, so the API refused both pages.

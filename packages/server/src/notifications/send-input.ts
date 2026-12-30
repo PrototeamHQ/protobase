@@ -1,6 +1,9 @@
+import { NotificationSendError } from './errors'
 import type { Db } from '@protobase/query'
 import { notificationProblem, type NewNotification } from './history'
 import { pushMessage, PushMessageError, type PushMessage } from './message'
+
+export { NotificationSendError } from './errors'
 
 /** The most users or devices one send reaches. */
 export const maxRecipients = 1000
@@ -19,13 +22,6 @@ export type SendNotification = (db: Db, to: NotificationRecipients, message: Pus
 
 /** A send as the job takes it: each id once, and the message as `pushMessage` writes it. */
 export type CheckedSend = { to: { userIds: string[]; inbox: boolean } | { deviceIds: string[] }; message: PushMessage }
-
-/** A send that is not one `checkedSend` accepts: `field` names the part at fault, never its value. */
-export class NotificationSendError extends Error {
-  constructor(readonly field: string) {
-    super(`The notification cannot be sent: its ${field} is invalid`)
-  }
-}
 
 /** The longest id a store takes. */
 export const maxStoreIdLength = 256

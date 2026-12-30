@@ -5,6 +5,7 @@ import { createAdmin, type JobContext } from '../src/index'
 import { computedSchemaSql } from '../src/internal/migrations'
 import { as, testAuthenticator } from '../../../test-support/server'
 import { openSnapshotDb, type SnapshotDb } from '../../../test-support/sql-snapshot'
+import '../../../test-support/load-server'
 
 const readings = resource('readings')
   .table('readings')

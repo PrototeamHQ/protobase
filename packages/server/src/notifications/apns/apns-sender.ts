@@ -3,7 +3,7 @@ import { pushMessage, PushMessageError, type PushMessage } from '../message'
 import type { PushAnswer, PushSender } from '../sender'
 import { apnsResult } from './answer'
 import { apnsOrigin } from './apns-hosts'
-import type { ApnsSettings } from './apns-settings'
+import { checkAppId, type ApnsSettings } from './apns-settings'
 import { apnsHeaders, apnsPayload, maxApnsPayloadBytes } from './payload'
 import { postApns } from './post'
 import { providerToken } from './provider-token'
@@ -14,8 +14,6 @@ const concurrency = 8
 
 // An APNs device token in lowercase hex, as devices are registered with: nothing in it can change the request's path.
 const deviceToken = /^[0-9a-f]{64,200}$/
-// An iOS bundle id, as devices are registered with.
-const bundleId = /^[A-Za-z0-9._-]{1,155}$/
 
 /** `appId` is the mobile app's id, the topic of every request; the others are for tests. */
 export type ApnsOptions = { appId: string; connect?: ApnsConnect; now?: () => number; timeoutMs?: number }
@@ -28,7 +26,7 @@ export type ApnsOptions = { appId: string; connect?: ApnsConnect; now?: () => nu
  * carries its user's id as `user`. It logs nothing, and its errors and answers carry no key, provider token or device token.
  */
 export const apnsSender = (settings: ApnsSettings, options: ApnsOptions): PushSender => {
-  if (typeof options.appId !== 'string' || !bundleId.test(options.appId)) throw new Error('The APNs sender needs the mobile app id, mobile.appId, as its topic')
+  checkAppId(options.appId)
   const now = options.now ?? Date.now
   const tokens = providerToken(settings, now)
   const session = apnsSessions(options.connect)

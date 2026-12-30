@@ -3,22 +3,7 @@ import * as z from 'zod'
 import { authBasePath } from '../auth-base-path'
 import type { AdminAuth } from '../create-auth'
 import { issueDeviceToken, type DeviceTokenOptions } from './device-tokens'
-
-const problems = {
-  DEVICE_SIGNED_OUT: 'This device was signed out. Connect a new device.',
-  SIGN_IN_METHOD_FORBIDDEN: 'This app does not allow sign-in through the provider.',
-  ROLE_NOT_HELD: 'You hold no role in the app.',
-  SIGN_IN_FAILED: 'The app refused device sign-in.',
-}
-
-const isProblem = (code: unknown): code is keyof typeof problems => typeof code === 'string' && Object.hasOwn(problems, code)
-
-/** A refusal the provider can display to the person. */
-export class DeviceSignInError extends Error {
-  constructor(readonly code: keyof typeof problems) {
-    super(problems[code])
-  }
-}
+import { DeviceSignInError, isProblem } from './device-sign-in-error'
 
 const signInAnswer = z.union([z.object({ signedIn: z.literal(true) }), z.object({ url: z.url() })])
 

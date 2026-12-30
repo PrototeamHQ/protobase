@@ -4,6 +4,7 @@ import { createAdmin } from '@protobase/server'
 import { channelSendsSchemaSql, realtimeRelaySchemaSql } from '@protobase/server/internal/migrations'
 import { pruneBroadcasts } from '../src/realtime/broadcast-prune'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
+import '../../../test-support/load-server'
 
 // Supabase's `realtime.messages`, as the import writes it.
 const messagesTable = `

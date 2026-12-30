@@ -1,6 +1,6 @@
 import { currentJobs } from '../jobs/current'
 import { pushJobName } from './push-job-name'
-import { checkedSend, type SendNotification } from './send-input'
+import type { SendNotification } from './send-input'
 
 /**
  * Sends `message` to users or to devices as a background job, enqueued in `db`'s transaction when it is one, so it
@@ -10,6 +10,7 @@ import { checkedSend, type SendNotification } from './send-input'
  * caller's to decide.
  */
 export const sendNotification: SendNotification = async (db, to, message) => {
+  const { checkedSend } = await import('./send-input')
   const send = checkedSend(to, message)
   const job = currentJobs().definition(pushJobName)
   if (!job) throw new Error('Notifications are off: add notifications: {} to protobase.config.ts to send them')
