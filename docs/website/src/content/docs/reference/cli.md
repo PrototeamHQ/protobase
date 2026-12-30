@@ -468,7 +468,7 @@ One command moves an app onto it, whichever Protobase version the app lists:
 bunx @protobase/cli@latest types --setup
 ```
 
-- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types`, the packages the serve runtime supplies (`react`, `react-email`, `sharp`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
+- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types`, the packages the serve runtime supplies (`react`, `react-email`, `sharp`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. It removes `sharp` too, which only the [Protobase images](/guides/deploy/#images) install, and says so: to run the app elsewhere, install sharp in a folder above it or put it back with `bun add sharp`. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
 - **`tsconfig.json`:** it becomes the line above. One that sets anything the package's does not keeps all of its options, and only its `extends` changes.
 - **`bun.lock`:** it runs `bun install`. Without a `bun.lock`, install with the app's own package manager.
 

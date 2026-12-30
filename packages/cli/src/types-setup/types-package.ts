@@ -1,6 +1,6 @@
 import preset from '../../../types/tsconfig.json' with { type: 'json' }
 import { packageName } from '../build/packages/package-dir'
-import { hostModuleIds } from '../serve/host-module-ids'
+import { hostModuleIds, installedHostModuleIds } from '../serve/host-module-ids'
 
 /**
  * The package with every type of an app's imports, and its tsconfig.json, which an app's own extends: read from the
@@ -17,6 +17,9 @@ const isSupplied = (name: string) => {
   const typed = name.slice('@types/'.length)
   return supplied.has(typed) || typesPreset.compilerOptions.types.includes(typed)
 }
+
+/** The supplied packages that only the images install, such as sharp, so an app served elsewhere adds them there. */
+export const imagePackages: readonly string[] = installedHostModuleIds
 
 export const isProtobase = (name: string) => name.startsWith('@protobase/')
 

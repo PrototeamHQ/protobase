@@ -5,7 +5,7 @@ import { runChild } from '../mobile/child-process'
 import { protobaseVersion } from '../version/version'
 import { typesOnlyManifest } from './package-json'
 import { typesTsconfig } from './tsconfig'
-import { isProtobase, typesPackage, typesPreset } from './types-package'
+import { imagePackages, isProtobase, typesPackage, typesPreset } from './types-package'
 import { untypedImports } from './untyped-imports'
 
 const readIfThere = async (file: string) => (existsSync(file) ? readFile(file, 'utf8') : undefined)
@@ -29,6 +29,9 @@ export const setUpTypes = async (projectDir: string, out: (text: string) => void
   if (app.added || app.removed.length > 0) {
     await writeFile(packageFile, `${JSON.stringify(app.manifest, null, 2)}\n`)
     if (app.removed.length > 0) out(`package.json: removed ${app.removed.join(', ')}\n`)
+    for (const name of app.removed.filter((name) => imagePackages.includes(name))) {
+      out(`package.json: the Protobase images install ${name}; to run the app anywhere else, install it in a folder above the app or put it back with \`bun add ${name}\`\n`)
+    }
     if (app.added) out(`package.json: ${typesPackage} ${range} in devDependencies\n`)
     for (const name of app.kept) {
       const ids = untyped.get(name.replace(/^@types\//, ''))!
