@@ -1,4 +1,5 @@
-import { shownAppName, webManifestPath } from '@protobase/server'
+import { shownAppName } from '@protobase/server'
+import { webManifestPath } from '@protobase/server/internal'
 
 export type DeviceAppNameInput = {
   /** The server the app calls. */

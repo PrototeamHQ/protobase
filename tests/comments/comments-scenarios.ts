@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, l, resource, view, type AccessContext } from '@protobase/schema'
-import { commentsSchemaSql, createAdmin, startJobs, type CommentUsers, type JobsRuntime } from '@protobase/server'
+import { createAdmin, startJobs, type CommentUsers, type JobsRuntime } from '@protobase/server'
+import { commentsSchemaSql } from '@protobase/server/internal/migrations'
 import { noInput, schemaModules } from '@protobase/server/internal'
 import type { TestDatabase } from '../changes/capture-scenarios'
 
@@ -59,7 +60,7 @@ export const commentsScenarios = (connect: () => Promise<TestDatabase>) => {
   let database: TestDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   const errors: unknown[] = []
   const sent: { to: string; subject: string; text?: string; html?: string }[] = []
 
@@ -74,7 +75,7 @@ export const commentsScenarios = (connect: () => Promise<TestDatabase>) => {
     await database.exec('drop index comments.comments_record_key')
     await expect(schemaModules.comments.read(db, noInput)).rejects.toThrow('lacks indexes no step of this version of Protobase records')
     await database.exec(commentsSchemaSql())
-    admin = createAdmin({
+    admin = await createAdmin({
       resources: [tickets, notes],
       views: [ticketsView],
       db,

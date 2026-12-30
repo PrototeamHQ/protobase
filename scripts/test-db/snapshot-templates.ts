@@ -1,6 +1,6 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
-import { assistantSchemaSql, authSchemaMigration, consentSchemaSql, jobsSchemaSql, limitsSchemaSql } from '@protobase/server'
+import { assistantSchemaSql, authSchemaMigration, consentSchemaSql, jobsSchemaSql, limitsSchemaSql } from '@protobase/server/internal/migrations'
 import { buildAuth } from '@protobase/server/internal'
 import { queryDdl } from '../../test-support/fixtures/query-ddl'
 import { restDdl } from '../../test-support/fixtures/rest-ddl'

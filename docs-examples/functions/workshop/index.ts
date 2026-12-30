@@ -1,4 +1,5 @@
-import { defineFunction, functionApp } from '@protobase/server'
+import { defineFunction } from '@protobase/server'
+import { functionApp } from '@protobase/server/function-app'
 import { nextStatus } from './status'
 
 // /api/functions/workshop/*: the workshop's tablet app, a Hono app on its own origin. `c.env` is the function's

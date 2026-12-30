@@ -2,7 +2,8 @@ import { sql } from 'kysely'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { badRequest, captureSchemaSql, createAdmin, defineFunction } from '@protobase/server'
+import { badRequest, createAdmin, defineFunction } from '@protobase/server'
+import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { buildAuth } from '../../packages/server/src/better-auth/create-auth'
 import { storeNames } from '../../packages/server/src/better-auth/store/store-names'
@@ -84,7 +85,7 @@ const prepare = async (options: {
     `)
   }
   const authenticate = betterAuthAuthenticator({ auth })
-  const app = createAdmin({
+  const app = await createAdmin({
     realtime: { relay: { url: 'http://127.0.0.1:1', app: 'test', apiKey: 'a'.repeat(40), ticketKey: 't'.repeat(40), channels: {} } },
     db: database.db, auth, resources, liveAccess: 'a1',
     authenticate: options.live ? Object.assign(async (req: Request) => ({ ...await authenticate(req), accessToken: { id: 'list', expiresAt: Infinity } }), authenticate) : authenticate,
@@ -446,7 +447,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('record grants on Postgr
     expect((await sql`select "right" from record_access.audit where operation = 'DELETE'`.execute(database.db)).rows).toEqual([{ right: named }])
     await database.exec('delete from labels where code = 1; insert into labels values (1)')
     expect((await sql`select membership_id, "right" from record_access.grants`.execute(database.db)).rows).toEqual([{ membership_id: 'c', right: wildcard }])
-    const app = createAdmin({ db: database.db, auth, authenticate: betterAuthAuthenticator({ auth }), resources: [apps, branches, stock, numbered], options: { roles, statementTimeoutMs } })
+    const app = await createAdmin({ db: database.db, auth, authenticate: betterAuthAuthenticator({ auth }), resources: [apps, branches, stock, numbered], options: { roles, statementTimeoutMs } })
     onTestFinished(() => app.stopHolding())
     const list = async (email: string) => {
       const { token } = await issueToken(auth, { email, organization: 'default' })

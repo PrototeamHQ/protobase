@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { jobsSchemaSql } from '@protobase/server'
+import { jobsSchemaSql } from '@protobase/server/internal/migrations'
 import { offlineStepsMigration, settingsStoreNames } from '@protobase/server/internal'
 import { connectServer, databaseUrl, serverReachable } from '../../../scripts/test-db/templates'
 import postgres from 'postgres'

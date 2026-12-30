@@ -3,7 +3,8 @@ import type { AddressInfo } from 'node:net'
 import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource, type AccessContext } from '@protobase/schema'
-import { backgroundSettled, channelSendsSchemaSql, createAdmin, defineFunction, realtimeRelaySchemaSql } from '@protobase/server'
+import { backgroundSettled, createAdmin, defineFunction } from '@protobase/server'
+import { channelSendsSchemaSql, realtimeRelaySchemaSql } from '@protobase/server/internal/migrations'
 import { realtimeRelayModule } from '../src/realtime/relay/realtime-relay-module'
 import { noInput } from '../src/schema-modules/schema-module'
 import { npmWs } from './support/npm-ws'
@@ -39,7 +40,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('Record channels on rea
     await pg.exec(realtimeRelaySchemaSql())
     await pg.exec(channelSendsSchemaSql())
     const serve = async () => {
-      const admin = createAdmin({
+      const admin = await createAdmin({
         resources: [rooms],
         db: pg.db,
         authenticate: (request) => {

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { logger } from 'hono/logger'
-import { jobsDrainApp, redactHookKeys, webauthnPath, type Admin, type JobsRuntime } from '@protobase/server'
-import { healthPath } from '@protobase/server/internal'
+import { redactHookKeys, webauthnPath, type Admin, type JobsRuntime } from '@protobase/server'
+import { jobsDrainApp, healthPath } from '@protobase/server/internal'
 import { isApiPath } from '../bundle/manifest'
 import { serveStaticSite, type StaticSite } from './static-site'
 

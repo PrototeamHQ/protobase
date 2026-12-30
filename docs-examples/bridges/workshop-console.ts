@@ -1,4 +1,5 @@
-import { defineFunction, tcpBridge } from '@protobase/server'
+import { defineFunction } from '@protobase/server'
+import { tcpBridge } from '@protobase/server/tcp-bridge'
 
 // The workshop's machines on the private network, by the name a page asks for.
 const machines: Record<string, { host: string; port: number }> = {

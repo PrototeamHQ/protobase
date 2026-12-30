@@ -5,7 +5,9 @@ const trace = await traceFiles()
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
-import { captureSchemaSql, configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { captureSchemaSql, workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { workflowsModule } from '@protobase/server/internal'
 import example from '../../test-support/workflow-plugin-example'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -60,7 +62,7 @@ const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean, ms 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('record triggers, turned on and off while the app runs', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime
 
   beforeAll(async () => {
@@ -73,7 +75,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('record triggers, turned
     await pg.exec(workflowsSchemaSql(workflows))
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const { resources, views } = configExports({ invoices, rates, ...workflowsModule(workflows) })
-    admin = createAdmin({
+    admin = await createAdmin({
       resources,
       views,
       db,

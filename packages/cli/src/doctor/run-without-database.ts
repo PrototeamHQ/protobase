@@ -1,6 +1,6 @@
 import { moduleLinkWarnings } from '../modules/link-warnings'
 import path from 'node:path'
-import { configExports } from '@protobase/server'
+import { configExports } from '@protobase/server/internal/project'
 import { projectResources } from '../config/project-parts'
 import { userTablesOn } from '../config/user-tables-config'
 import { migrationsDir } from '../migration/migrate-project'

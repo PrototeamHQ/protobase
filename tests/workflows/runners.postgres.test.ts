@@ -1,7 +1,9 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { schemaModules, workflowsModule } from '@protobase/server/internal'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 import { definitionFields } from '../../test-support/workflow-fields'
@@ -60,7 +62,7 @@ const reading = {
 describe.skipIf(!(await postgresTemplateReady('jobs')))("custom steps' runners on the app's database", () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime | undefined
   let workflow: string
   const errors: unknown[] = []
@@ -84,7 +86,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("custom steps' runners o
     pg = await openPostgresDatabase('jobs')
     db = pg.db
     await pg.exec(workflowsSchemaSql(workflows))
-    admin = adminOf(workflows)
+    admin = await adminOf(workflows)
     runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
     expect((await as('ada', '/workflow_custom_steps', { method: 'POST', body: ocr })).status).toBe(201)
     workflow = String((await created('bob', '/workflows', { name: 'Read pages', ...definitionFields(reading) })).id)
@@ -344,7 +346,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("custom steps' runners o
 
   it('answers a claim held open with none at once as it stops holding, and each claim after it, and holds no claim open for the runner', async () => {
     // A process of its own, whose claims are held half a minute, with a runner of Eve's tenant, which queues no job here.
-    const closing = adminOf({ ...workflows, runners: { ...workflows.runners, claimSeconds: 30 } })
+    const closing = await adminOf({ ...workflows, runners: { ...workflows.runners, claimSeconds: 30 } })
     const runner = await created('eve', '/workflow_runners', { name: 'Closing' })
     const { token } = (await (await as('eve', `/api/workflows/runners/${String(runner.id)}/registration`, { method: 'POST' })).json()) as { token: string }
     const machine = testRunner((path, init) => closing.request(path, init))

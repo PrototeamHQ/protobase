@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { HttpProblem, objectKey, type FileStore } from '@protobase/server'
+import { HttpProblem, type FileStore } from '@protobase/server'
+import { objectKey } from '@protobase/server/internal'
 import type { Download } from './storage-download'
 import type { SourceObject } from './storage-objects'
 import { copyFault } from './storage-verify'

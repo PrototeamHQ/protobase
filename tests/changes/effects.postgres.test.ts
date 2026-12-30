@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { effect, f, resource, type Effect, type EffectChange } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, effects, startJobs, type JobsRuntime } from '@protobase/server'
+import { createAdmin, effects, startJobs, type JobsRuntime } from '@protobase/server'
+import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { rerunEffect } from '@protobase/server/internal'
 import { effectsInput, effectsModule } from '../../packages/server/src/effects/effects-module'
 import { effectTriggers, effectTriggersSql } from '../../packages/server/src/effects/effects-sql'
@@ -59,7 +60,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('effects on Postgres', (
   let pg: PostgresDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let zone: number
   const errors: unknown[] = []
 
@@ -70,7 +71,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('effects on Postgres', (
       create table domains (id integer generated always as identity primary key, zone_id integer not null references zones on delete cascade, name text not null,
         target text not null, note text, active boolean not null, records jsonb check (records is null or records ? 'record'))`)
     await pg.exec(captureSchemaSql(models))
-    admin = createAdmin({ resources: [zones, domains], db, authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }), options: { statementTimeoutMs } })
+    admin = await createAdmin({ resources: [zones, domains], db, authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }), options: { statementTimeoutMs } })
     runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
     zone = (await sql<{ id: number }>`insert into zones (name) values ('test') returning id`.execute(db)).rows[0]!.id
   })

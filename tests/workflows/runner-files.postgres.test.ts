@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, schemaModules, workflowsModule } from '@protobase/server/internal'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -43,7 +45,7 @@ const converting = (store: Record<string, unknown>) => ({
 describe.skipIf(!(await postgresTemplateReady('jobs')))("runners' job files, builds and prepare on the app's database", () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime | undefined
   let folder: Awaited<ReturnType<typeof tempDir>>
   let workflow: string
@@ -60,7 +62,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("runners' job files, bui
     const { resources, views } = configExports(workflowsModule(options))
     // Storage configurations' keys are encrypted fields, which need a key to start, though local ones have none.
     vi.stubEnv('PROTOBASE_ENCRYPTION_KEY', Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64'))
-    admin = createAdmin({
+    admin = await createAdmin({
       resources, views, db, workflows: options,
       files: { providers: { private: localFiles({ dir: join(folder.dir, 'private') }) }, secret: 'files-secret-for-the-runner-tests' },
       authenticate: (request) => {
@@ -258,7 +260,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("runners' job files, bui
     const options = workflows(join(folder.dir, 'storage'))
     const { resources, views } = configExports(workflowsModule(options))
     vi.stubEnv('PROTOBASE_ENCRYPTION_KEY', Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64'))
-    const backend = createAdmin({
+    const backend = await createAdmin({
       resources, views, db, workflows: options,
       files: { providers: { private: localFiles({ dir: join(folder.dir, 'private') }) }, secret: 'files-secret-for-the-runner-tests' },
       authenticate: () => ({ user: { id: 'ada', roles: ['keeper'] }, tenant: '1' }),

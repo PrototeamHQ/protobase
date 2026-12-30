@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, startWorkflow, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, startWorkflow, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, moduleDifference, schemaModules, workflowsModule } from '@protobase/server/internal'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { postgresRunStore } from '../../packages/server/src/workflows/store'
@@ -27,7 +29,7 @@ const definition = (states: Record<string, unknown>) => ({ trigger: { manual: {}
 describe.skipIf(!(await postgresTemplateReady('jobs')))('workflows on the app\'s database and jobs', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime | undefined
   let receiver: Server
   let folder: Awaited<ReturnType<typeof tempDir>>
@@ -45,7 +47,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('workflows on the app\'s
     const { resources, views } = configExports(workflowsModule(workflows))
     folder = await tempDir()
     const files = { providers: { private: localFiles({ dir: folder.dir }) }, secret: 'files-secret-for-the-engine-tests' }
-    admin = createAdmin({ resources, views, db, files, authenticate: (request) => ({ user: { id: request.headers.get('x-user')!, roles: people[request.headers.get('x-user')!]! }, tenant: '1' }), workflows, options: { statementTimeoutMs, roles } })
+    admin = await createAdmin({ resources, views, db, files, authenticate: (request) => ({ user: { id: request.headers.get('x-user')!, roles: people[request.headers.get('x-user')!]! }, tenant: '1' }), workflows, options: { statementTimeoutMs, roles } })
     receiver = createServer((request, response) => {
       received.push(request.url ?? '')
       response.end('{}')

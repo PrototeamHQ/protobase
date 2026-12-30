@@ -5,7 +5,9 @@ const trace = await traceFiles()
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { authSchemaMigration, configExports, createAdmin, createUser, deleteUser, startJobs, workflowsSchemaSql, type AdminAuth, type JobsRuntime, type Session, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, createUser, deleteUser, startJobs, type AdminAuth, type JobsRuntime, type Session, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { authSchemaMigration, workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { createAuth, workflowsModule } from '@protobase/server/internal'
 import { ConnectionError, definePlugin } from '@protobase/workflows/plugin'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -104,7 +106,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("workflows signing in th
   let runtime: JobsRuntime
   let fake: Awaited<ReturnType<typeof fakeOAuthServer>>
   let auth: AdminAuth
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   let ada: string
   let grace: string
   // The role each user holds in tenant 1 now, which the run-time check reads.
@@ -140,7 +142,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("workflows signing in th
     }
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const { resources, views } = configExports({ ...workflowsModule(workflows) })
-    app = createAdmin({ resources, views, db, files: trace.files, auth, authenticate, workflows, options: { statementTimeoutMs, roles } })
+    app = await createAdmin({ resources, views, db, files: trace.files, auth, authenticate, workflows, options: { statementTimeoutMs, roles } })
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => { throw error } })
   })
 
