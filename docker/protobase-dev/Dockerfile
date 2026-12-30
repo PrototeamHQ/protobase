@@ -18,9 +18,6 @@ RUN chmod -R a+rX /opt/protobase
 # Every preset declares the same dependencies, so one install fits them all, and the global CLI is the same packages
 # again. It runs at build time, so the cache and both installs land in one layer, hardlinked: installed in a container,
 # overlayfs would first copy the whole cache up into that container's layer.
-# The packages' files stay root's and only their folders are bun's: Linux refuses a user hardlinks to files it does not own
-# (fs.protected_hardlinks), so `bun install` in a container copies them. A hardlink would cost milliseconds a file, as
-# overlayfs first writes the file to the container's layer and syncs it to disk.
 ENV BUN_INSTALL_CACHE_DIR=/opt/bun-cache BUN_INSTALL_GLOBAL_DIR=/opt/protobase/cli
 WORKDIR /workspace
 RUN test -n "$PROTOBASE_VERSION" \
@@ -29,6 +26,9 @@ RUN test -n "$PROTOBASE_VERSION" \
   && bun add --no-save --ignore-scripts --silent "@protobase/modules@$PROTOBASE_VERSION" "@protobase/types@$PROTOBASE_VERSION" \
   && bun add --global --silent "@protobase/cli@$PROTOBASE_VERSION" \
   && rm -rf /opt/bun-cache/.tmp \
-  && find /opt/bun-cache /workspace -type d -exec chown bun:bun {} + \
-  && chown bun:bun package.json bun.lock
+  && chown -R bun:bun /opt/bun-cache /workspace
+# In a container `bun install` copies from the cache: a hardlink costs milliseconds a file, as overlayfs first writes the
+# file to the container's layer and syncs it to disk. Bun has no config key for this, only the flag, which BUN_OPTIONS adds
+# to every bun command. It is set after the install above, whose hardlinks keep the image small.
+ENV BUN_OPTIONS=--backend=copyfile
 USER bun

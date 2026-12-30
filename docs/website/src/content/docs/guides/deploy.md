@@ -107,7 +107,7 @@ Every release pushes two public images to GitHub's registry, for `linux/amd64` a
 docker run -v "$PWD/dist:/app:ro" -p 127.0.0.1:8787:8787 -e DATABASE_URL -e PROTOBASE_URL -e PROTOBASE_SECRET ghcr.io/prototeamhq/protobase:"$VERSION"   # the version of the @protobase/cli that built dist/
 ```
 
-In `protobase-dev`, copy a preset into `/workspace` and `bun install --frozen-lockfile` has nothing to do; installed anywhere else, it comes from the cache, without the network. So does an app that lists only `@protobase/types` at the image's version.
+In `protobase-dev`, copy a preset into `/workspace` and `bun install --frozen-lockfile` has nothing to do; installed anywhere else, it comes from the cache, without the network. So does an app that lists only `@protobase/types` at the image's version. The image sets `BUN_OPTIONS=--backend=copyfile`, as Bun's default of hardlinking the cache's files is slow in a container; keep that flag if you set `BUN_OPTIONS` yourself.
 
 The Dockerfiles are `docker/protobase/Dockerfile` and `docker/protobase-dev/Dockerfile`. To build them from a clone, at the version in `package.json` (whose `@protobase` packages must be on npm: the serve runtime and the shell come from `@protobase/cli` and `@protobase/ui` installed from npm, and the presets' `bun.lock` files resolve the packages there):
 
