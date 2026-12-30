@@ -12,6 +12,6 @@ export default defineConfig({
   unbundle: true,
   fixedExtension: false,
   dts: true,
-  deps: { neverBundle: ['#server-email'] },
+  deps: { neverBundle: [/^#server-/] },
   hooks: { 'build:done': ({ options }) => writeHostModulesFile(options.outDir) },
 })

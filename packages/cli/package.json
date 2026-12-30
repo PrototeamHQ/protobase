@@ -28,6 +28,11 @@
     "./scaffold": "./src/scaffold-api.ts"
   },
   "imports": {
+    "#server-function-app": "@protobase/server/function-app",
+    "#server-tcp-bridge": "@protobase/server/tcp-bridge",
+    "#server-template": "@protobase/server/template",
+    "#server-notifications": "@protobase/server/notifications",
+    "#server-tools": "@protobase/server/tools",
     "#server-email": "@protobase/server/email"
   },
   "bin": {

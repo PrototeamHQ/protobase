@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { runCommand } from '@protobase/cli/runner'
-import { AppError, HttpProblem, badRequest, configExports } from '@protobase/server'
+import { AppError, HttpProblem, badRequest, configExports, defineTemplate, functionApp, listRecordsTool, pushMessage, tcpBridge } from '@protobase/server'
 import { AppError as ConfigError } from '@protobase/server/internal/config'
 import { mcpToolProviders } from '@protobase/server/internal'
 import * as project from '@protobase/server/internal/project'
@@ -14,6 +14,11 @@ assert.ok(badRequest('invalid', 'Invalid value') instanceof HttpProblem)
 assert.equal(typeof mcpToolProviders, 'symbol')
 assert.equal(mcpToolProviders, project.mcpToolProviders)
 assert.equal(configExports, project.configExports)
+assert.equal((await import('@protobase/server/function-app')).functionApp, functionApp)
+assert.equal((await import('@protobase/server/tcp-bridge')).tcpBridge, tcpBridge)
+assert.equal((await import('@protobase/server/template')).defineTemplate, defineTemplate)
+assert.equal((await import('@protobase/server/notifications')).pushMessage, pushMessage)
+assert.equal((await import('@protobase/server/tools')).listRecordsTool, listRecordsTool)
 
 const mode = process.argv[2]
 const prefix = mode === 'unbundled' ? '' : mode + '/'

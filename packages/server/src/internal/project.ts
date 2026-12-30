@@ -20,7 +20,10 @@ export { recordBlocksOf } from '../view-blocks'
 // The bundle manifest and its relay channels.
 export { oauthWellKnownPaths } from '../better-auth/origins'
 export { pngIcons, type AppIcons, type PngIcon } from '../web-app/app-icons'
-export { appRelayChannels } from '../relay/realtime-channels'
+export { appRelayChannels, defaultRelayChannels } from '../relay/realtime-channels'
 export { relayPresencePath } from '../relay/presence-model'
 export { relayClientEvents, typingResources } from '../relay/client-events'
 export { supabaseChannelPrefixes } from '../relay/supabase-channels'
+
+export { hasBuckets } from '../computed/buckets-targets'
+export { relaySettings } from '../relay/relay-options'

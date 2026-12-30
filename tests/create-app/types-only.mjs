@@ -15,6 +15,11 @@ import { defineConfig } from '@protobase/config'
 import { Page, Table, page } from '@protobase/layout'
 import { chat } from '@protobase/modules'
 import { defineEmail, defineFunction, defineJob } from '@protobase/server'
+import { functionApp } from '@protobase/server/function-app'
+import { pushMessage } from '@protobase/server/notifications'
+import { tcpBridge } from '@protobase/server/tcp-bridge'
+import { defineTemplate } from '@protobase/server/template'
+import { listRecordsTool } from '@protobase/server/tools'
 import type { JWTPayload } from 'jose'
 import { Kysely } from 'kysely'
 import pg from 'pg'
@@ -43,6 +48,16 @@ export const helpers: number[] = [defineEmail]
 export const functions: number[] = [defineFunction]
 // @ts-expect-error
 export const jobs: number[] = [defineJob]
+// @ts-expect-error
+export const app: number[] = [functionApp]
+// @ts-expect-error
+export const push: number[] = [pushMessage]
+// @ts-expect-error
+export const bridge: number[] = [tcpBridge]
+// @ts-expect-error
+export const template: number[] = [defineTemplate]
+// @ts-expect-error
+export const tool: number[] = [listRecordsTool]
 // @ts-expect-error
 export const token: JWTPayload = { exp: 'soon' }
 // @ts-expect-error
