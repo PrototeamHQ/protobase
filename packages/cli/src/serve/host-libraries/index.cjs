@@ -3,9 +3,8 @@
 // Bun refuses that for a module that loads asynchronously. This file is CommonJS, since only there a `require` stays
 // one that the bundler of the runtime's single file follows. Each library is required through an ES module that imports
 // it, as a `require` of the library itself loads its CommonJS build, a second copy beside the one the server imports.
-const hostLibraries = {
-  '@modelcontextprotocol/server': (): Record<string, unknown> => require('./mcp-sdk.js').library,
-  '@react-email/render': (): Record<string, unknown> => require('./react-email-render.js').library,
+// This folder is JavaScript, as the build copies it to dist as it is.
+module.exports = {
+  '@modelcontextprotocol/server': () => require('./mcp-sdk.js').library,
+  '@react-email/render': () => require('./react-email-render.js').library,
 }
-
-export = hostLibraries
