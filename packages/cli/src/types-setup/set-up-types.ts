@@ -30,7 +30,7 @@ export const setUpTypes = async (projectDir: string, out: (text: string) => void
     await writeFile(packageFile, `${JSON.stringify(app.manifest, null, 2)}\n`)
     if (app.removed.length > 0) out(`package.json: removed ${app.removed.join(', ')}\n`)
     for (const name of app.removed.filter((name) => imagePackages.includes(name))) {
-      out(`package.json: the Protobase images install ${name}; to run the app anywhere else, install it in a folder above the app or put it back with \`bun add ${name}\`\n`)
+      out(`package.json: the Protobase images install ${name}; an app with image variants or placeholders, or that imports ${name}, needs its own to run anywhere else: install it in a folder above the app or put it back with \`bun add ${name}\`\n`)
     }
     if (app.added) out(`package.json: ${typesPackage} ${range} in devDependencies\n`)
     for (const name of app.kept) {

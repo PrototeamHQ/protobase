@@ -37,7 +37,7 @@ describe("the hand-over to a locked project's CLI", () => {
 
   it('says that only the images install the sharp it removes', async () => {
     await writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ dependencies: { sharp: '^0.35.5' } }))
-    expect(start('types', '--setup')).toMatchObject({ status: 0, stdout: expect.stringContaining('package.json: removed sharp\npackage.json: the Protobase images install sharp; to run the app anywhere else, install it in a folder above the app or put it back with `bun add sharp`\n'), stderr: '' })
+    expect(start('types', '--setup')).toMatchObject({ status: 0, stdout: expect.stringContaining('package.json: removed sharp\npackage.json: the Protobase images install sharp; an app with image variants or placeholders, or that imports sharp, needs its own to run anywhere else: install it in a folder above the app or put it back with `bun add sharp`\n'), stderr: '' })
   })
 
   it('moves a project whose config imports the modules package it removes', async () => {
