@@ -7,13 +7,14 @@ import { buildWorkbook } from '../../packages/ui/src/app/testing/xlsx-fixture'
 
 const root = path.resolve(__dirname, '../..')
 
-// A package's modules built by its own tsdown config into a folder of the test's, the types and stylesheets left out
+// A package's modules built by its own tsdown config into a folder of the test's, the types and stylesheets left out. Bun runs it
+// whatever runs the tests: it loads a config's extensionless imports, which Node does not.
 const builder = `
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 const [packageDir, outDir] = process.argv.slice(2)
 const { build } = await import(pathToFileURL(createRequire(packageDir + '/package.json').resolve('tsdown')).href)
-await build({ cwd: packageDir, outDir, dts: false, copy: [], logLevel: 'warn', configLoader: 'tsx' })
+await build({ cwd: packageDir, outDir, dts: false, copy: [], logLevel: 'warn' })
 `
 
 const reader = `
@@ -52,7 +53,7 @@ describe('the built @protobase/ui/internal/sheets', () => {
       await mkdir(installed, { recursive: true })
       const { publishConfig, ...manifest } = JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8'))
       await writeFile(path.join(installed, 'package.json'), JSON.stringify({ ...manifest, ...publishConfig }))
-      const built = spawnSync(process.execPath, [path.join(dir, 'build.mjs'), source, path.join(installed, 'dist')], { encoding: 'utf8' })
+      const built = spawnSync('bun', [path.join(dir, 'build.mjs'), source, path.join(installed, 'dist')], { encoding: 'utf8' })
       if (built.status !== 0) throw new Error(built.stderr)
     }
     for (const [name, from] of [['fflate', 'ui'], ['intl-messageformat', 'ui'], ['papaparse', 'ui'], ['aip-parsers', 'schema'], ['eventsource-parser', 'schema'], ['kysely', 'schema'], ['semver', 'schema'], ['zod', 'schema']] as const) {
