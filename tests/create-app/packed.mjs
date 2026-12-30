@@ -90,14 +90,18 @@ const check = async (cwd, withModules) => {
       await sql.end()
     }
     await run(cwd, 'bun', 'run', 'build')
-    const served = await serveOnFreePort((port) => spawn('bun', ['node_modules/@protobase/cli/bin/protobase.mjs', 'serve', 'dist'], {
-      cwd, env: { ...env, PORT: String(port), PROTOBASE_URL: `http://localhost:${port}` },
+    const loadedFiles = path.join(cwd, 'loaded-files.txt')
+    const served = await serveOnFreePort((port) => spawn('bun', ['--preload', path.join(import.meta.dirname, 'loaded-files.mjs'), 'node_modules/@protobase/cli/bin/protobase.mjs', 'serve', 'dist'], {
+      cwd, env: { ...env, PORT: String(port), PROTOBASE_URL: `http://localhost:${port}`, LOADED_FILES: loadedFiles },
     }), 60_000)
     try {
       assert.equal((await fetch(`${served.base}/api/auth/jwks`)).status, 200)
     } finally {
-      await stopProcess(served.child)
+      await stopProcess(served.child, 'SIGTERM')
     }
+    const loaded = readFileSync(loadedFiles, 'utf8').split('\n')
+    assert.ok(loaded.some((file) => file.endsWith('/@protobase/cli/dist/serve/serve-dir.js')))
+    assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:vite|rolldown|@rolldown|lightningcss|ts-morph|@tailwindcss|@vitejs|@sentry)\//.test(file)), [], 'serve loads no build tool')
   } finally {
     stopPostgres(pg)
   }
@@ -128,13 +132,14 @@ try {
   assert.equal(source.get('bun.lock'), readFileSync(path.join(blank, 'bun.lock'), 'utf8'))
   assert.equal(source.get('protobase.config.ts'), config(blank))
   await check(blank, false)
-  // The blank starter has neither layout JSX nor frames. Its build needs no TypeScript parser.
+  // The blank starter has neither layout JSX nor frames, and gets the prebuilt shell. Its build needs no TypeScript
+  // parser and none of the tools that build a shell or a frame.
   await run(blank, 'bun', '-e', `
     import assert from 'node:assert/strict'
     import { runCommand } from '@protobase/cli/runner'
     const result = await runCommand(['build'])
     assert.equal(result.exitCode, 0, result.stderr + result.stdout)
-    assert.deepEqual(Object.keys(require.cache).filter(file => file.includes('/ts-morph/') || file.includes('/@ts-morph/')), [])
+    assert.deepEqual(Object.keys(require.cache).filter(file => /\\/node_modules\\/(?:ts-morph|@ts-morph|@tailwindcss|@vitejs|@sentry)\\//.test(file)), [])
   `)
   const erp = path.join(root, 'erp')
   await run(host, 'node', 'node_modules/create-protobase/bin/create-protobase.mjs', erp, '--preset', 'erp')

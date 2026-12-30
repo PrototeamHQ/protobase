@@ -2,7 +2,8 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { buildShell, readShell } from '../../src/build/shell'
+import { readShell } from '../../src/build/installed-shell'
+import { buildShell } from '../../src/build/shell'
 import { pinnedNative } from '../../src/mobile/pinned-packages'
 
 type Chunk = { file: string; imports: string[] }
