@@ -31,6 +31,7 @@
       "@protobase/server/email": ["./dist/server-email.d.ts"],
       "@protobase/server/function-app": ["./dist/server-function-app.d.ts"],
       "@protobase/server/notifications": ["./dist/server-notifications.d.ts"],
+      "@protobase/server/storage": ["./dist/server-storage.d.ts"],
       "@protobase/server/tcp-bridge": ["./dist/server-tcp-bridge.d.ts"],
       "@protobase/server/template": ["./dist/server-template.d.ts"],
       "@protobase/server/tools": ["./dist/server-tools.d.ts"],

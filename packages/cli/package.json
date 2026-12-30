@@ -33,6 +33,7 @@
     "#server-template": "@protobase/server/template",
     "#server-notifications": "@protobase/server/notifications",
     "#server-tools": "@protobase/server/tools",
+    "#server-storage": "@protobase/server/storage",
     "#server-email": "@protobase/server/email",
     "#mcp-sdk": "@modelcontextprotocol/server",
     "#react-email-render": "@react-email/render"

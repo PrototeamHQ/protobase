@@ -60,6 +60,7 @@ const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unk
   '@protobase/server/template': () => import('#server-template'),
   '@protobase/server/notifications': () => import('#server-notifications'),
   '@protobase/server/tools': () => import('#server-tools'),
+  '@protobase/server/storage': () => import('#server-storage'),
   '@protobase/server/email': () => import('#server-email'),
   '@modelcontextprotocol/server': () => import('#mcp-sdk'),
   '@react-email/render': () => import('#react-email-render'),
