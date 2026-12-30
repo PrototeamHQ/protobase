@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { manifestFile } from '../bundle/manifest'
-import { declaredFrames, type FrameDeclaration } from './frame-declarations'
+import type { FrameDeclaration } from './frame-declarations'
 
 const sourceFile = /\.[cm]?[jt]sx?$/
 
@@ -31,7 +31,10 @@ const sourceFiles = async (dir: string, ignore: ReadonlySet<string>, modulesDir:
 export const findFrames = async (projectDir: string, ignore: string[] = []): Promise<Map<string, FrameDeclaration>> => {
   const frames = new Map<string, FrameDeclaration>()
   for (const file of await sourceFiles(projectDir, new Set(ignore.map((dir) => path.resolve(dir))), path.join(projectDir, 'modules'))) {
-    for (const declared of declaredFrames(await readFile(file, 'utf8'), file)) {
+    const code = await readFile(file, 'utf8')
+    if (!code.includes('@protobase/layout')) continue
+    const { declaredFrames } = await import('./frame-declarations')
+    for (const declared of declaredFrames(code, file)) {
       const seen = frames.get(declared.name)
       if (seen && seen.bundle !== declared.bundle) throw new Error(`frame "${declared.name}" is declared in ${seen.file} and ${declared.file} with different bundles; give each frame a name of its own`)
       frames.set(declared.name, declared)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isLayoutSource, layoutProblems } from './layout-check'
+import { isLayoutSource } from './layout-check'
+import { layoutProblems } from './layout-problems'
 
 const layout = (body: string) => `/** @jsxImportSource @protobase/layout */\nimport { Card, Table, page } from '@protobase/layout'\n${body}\n`
 

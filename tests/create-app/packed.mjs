@@ -128,6 +128,14 @@ try {
   assert.equal(source.get('bun.lock'), readFileSync(path.join(blank, 'bun.lock'), 'utf8'))
   assert.equal(source.get('protobase.config.ts'), config(blank))
   await check(blank, false)
+  // The blank starter has neither layout JSX nor frames. Its build needs no TypeScript parser.
+  await run(blank, 'bun', '-e', `
+    import assert from 'node:assert/strict'
+    import { runCommand } from '@protobase/cli/runner'
+    const result = await runCommand(['build'])
+    assert.equal(result.exitCode, 0, result.stderr + result.stdout)
+    assert.deepEqual(Object.keys(require.cache).filter(file => file.includes('/ts-morph/') || file.includes('/@ts-morph/')), [])
+  `)
   const erp = path.join(root, 'erp')
   await run(host, 'node', 'node_modules/create-protobase/bin/create-protobase.mjs', erp, '--preset', 'erp')
   await checkTypesOnly({ app: erp, tarball: path.join(archives, types.tarball), tools: blank, run })
