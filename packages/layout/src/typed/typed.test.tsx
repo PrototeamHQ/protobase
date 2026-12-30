@@ -6,7 +6,7 @@ import { parseCondition, evaluateCondition } from '../condition'
 import { RecordRepeater, LinkedRecord, RelatedList } from '../list-blocks'
 import { layout, recordLayout } from './layout'
 import { fieldRecorder, not, now } from './record'
-import type { RecordIn, ResourceNameIn } from './types'
+import type { FieldNameIn, RecordIn, ResourceNameIn } from './types'
 
 describe('a typed layout', () => {
   it('builds the same static tree as the JSX written by hand', () => {
@@ -95,6 +95,11 @@ describe('the types of a config module', () => {
     expectTypeOf<ResourceNameIn<App>>().toEqualTypeOf<'tasks' | 'notes'>()
     expectTypeOf<keyof RecordIn<App, 'tasks'>>().toEqualTypeOf<'id' | 'title' | 'done'>()
     expectTypeOf<ResourceNameIn<{ other: string }>>().toEqualTypeOf<string>()
+  })
+
+  it('takes a field of any resource where a block names none', () => {
+    expectTypeOf<FieldNameIn<App, 'tasks'>>().toEqualTypeOf<'id' | 'title' | 'done'>()
+    expectTypeOf<FieldNameIn<App, ResourceNameIn<App>>>().toEqualTypeOf<'id' | 'title' | 'done' | 'text'>()
   })
 })
 

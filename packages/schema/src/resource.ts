@@ -90,8 +90,8 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * The columns, by field name, each built with `f`. `name: null` ignores a column on purpose. The column is the
    * snake_case of the name unless `.column()` says otherwise. Required, and called before the methods that pick fields.
    */
-  fields<const N extends FieldsInput>(fields: N) {
-    return new ResourceBuilder<N, never, typeof this.$name, A>({ ...this.state, fields })
+  fields<const Next extends FieldsInput>(fields: Next) {
+    return new ResourceBuilder<Next, never, N, A>({ ...this.state, fields })
   }
 
   /** @internal Keeps the original checks, access policy and prepare hooks when composing extra fields. */

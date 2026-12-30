@@ -443,6 +443,26 @@ With a `config/index.ts` or a `locales/` folder, it also writes `.protobase/regi
 
 A new app type-checks with TypeScript 7, whose `tsc` its `typecheck` script runs; the generated file works with TypeScript 6 too, so an app made earlier can keep it. TypeScript 7 ships no `tsserver.js`, so an editor told to use the workspace's TypeScript version needs its TypeScript 7 language support.
 
+### Types from one package
+
+An app built by a CLI installed elsewhere, such as globally or in an image, needs no `@protobase` package but `@protobase/types`, and its `tsconfig.json` extends that package's in place of `.protobase/tsconfig.json`:
+
+```sh
+bun add -d @protobase/types
+```
+
+```json
+{ "extends": "@protobase/types/tsconfig.json" }
+```
+
+It holds the declarations of what a config imports from the `@protobase` packages, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. Keep it at the version of the CLI. An app still installs any other package it imports, such as `react-email`, `vitest`, or `better-auth` for `better-auth/crypto`.
+
+The compiler options can be overridden; an `include` or `exclude` of the project's own replaces the package's, so an `include` lists `.protobase/register.d.ts` too.
+
+<gap>An app cannot import `@protobase/client`, `@protobase/ui` or `@protobase/ui/frame` with this package alone because their types in it are not implemented.</gap>
+
+<gap>Tests that load the config cannot run with this package alone because a test command that uses the CLI's packages is not implemented.</gap>
+
 ## `run`
 
 ```sh
