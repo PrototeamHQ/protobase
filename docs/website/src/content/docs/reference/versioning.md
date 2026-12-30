@@ -57,7 +57,7 @@ Running the workflow by hand with a tag (`gh workflow run release.yml -f tag=v0.
 
 ## Bundled and locked projects
 
-Where a project's `package.json` lists the Protobase framework packages decides whose copies dev, the build and its scripts use. `@protobase/modules` is released with them at the same version, but it is not one of them here: a project can list it in either field and at any version without changing its mode.
+Where a project's `package.json` lists the Protobase framework packages decides whose copies dev, the build and its scripts use. `@protobase/modules` is released with them at the same version, but it is not one of them here: a project can list it in either field and at any version without changing its mode. Neither is `@protobase/types`, which holds [types and no code](/reference/cli/#types-from-one-package): an app that lists it alone is bundled, and any CLI runs it.
 
 | `package.json` | Mode | Copies used by `dev`, `build` and `protobase run` | The bundle's `protobase` |
 | --- | --- | --- | --- |

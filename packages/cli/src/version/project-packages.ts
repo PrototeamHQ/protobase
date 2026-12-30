@@ -14,20 +14,27 @@ export type ProjectPackages = {
   specifier?: string
 }
 
-const fields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const
+/** The fields of a package.json that list packages. */
+export const dependencyFields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const
 
-type Manifest = Partial<Record<(typeof fields)[number], Record<string, string>>>
+export type Manifest = Partial<Record<(typeof dependencyFields)[number], Record<string, string>>>
 
-type Listed = { field: (typeof fields)[number]; name: string; specifier: string }
+type Listed = { field: (typeof dependencyFields)[number]; name: string; specifier: string }
+
+/**
+ * Whether `name` is a package of the framework, all of which a project lists at one version. The modules package is
+ * bundled as the app's own code and the types package holds no code, so listing either at any version neither locks the
+ * framework nor has to match it.
+ */
+export const isFrameworkPackage = (name: string) => name.startsWith('@protobase/') && name !== '@protobase/modules' && name !== '@protobase/types'
 
 /** The framework packages listed in the project's package.json, with their fields and specifiers. */
 export const listedPackages = (projectDir: string): Listed[] => {
   const file = path.join(projectDir, 'package.json')
   if (!existsSync(file)) return []
   const manifest = JSON.parse(readFileSync(file, 'utf8')) as Manifest
-  // The modules package is bundled as the app's own code, so listing it neither locks the framework nor has to match it.
-  return fields.flatMap((field) => Object.entries(manifest[field] ?? {})
-    .filter(([name]) => name.startsWith('@protobase/') && name !== '@protobase/modules')
+  return dependencyFields.flatMap((field) => Object.entries(manifest[field] ?? {})
+    .filter(([name]) => isFrameworkPackage(name))
     .map(([name, specifier]) => ({ field, name, specifier })))
 }
 

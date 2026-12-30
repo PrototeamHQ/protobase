@@ -12,6 +12,7 @@ import { generateApp } from '../../packages/create-protobase/src/generate'
 import { checkModuleErrors } from './module-errors.mjs'
 import { checkLibraries } from './check-libraries.mjs'
 import { checkTypesOnly } from './types-only.mjs'
+import { checkTypesSetup } from './types-setup.mjs'
 import { postgresInstallDir } from '../../packages/cli/src/db/project-postgres'
 import { freePort } from '../../packages/cli/tests/support/database'
 import { serveOnFreePort, stopProcess } from '../../packages/cli/tests/support/serve-process'
@@ -21,18 +22,24 @@ const packed = JSON.parse(readFileSync(path.join(archives, 'packages.json'), 'ut
 const root = mkdtempSync(path.join(tmpdir(), 'protobase-packed-'))
 const fixture = await Bun.file(path.join(import.meta.dirname, 'fixture/package.json')).json()
 const archive = 'fixture-modules-1.0.0.tgz'
+const types = packed.find(({ name }) => name === '@protobase/types')
+const packument = (manifest, file, url) => {
+  const integrity = `sha512-${createHash('sha512').update(readFileSync(file)).digest('base64')}`
+  return Response.json({
+    name: manifest.name, 'dist-tags': { latest: manifest.version },
+    versions: { [manifest.version]: { ...manifest, dist: { tarball: url, integrity } } },
+  })
+}
 const registry = Bun.serve({
   hostname: '127.0.0.1', port: 0,
   fetch(request) {
     const pathname = decodeURIComponent(new URL(request.url).pathname)
     const tarball = path.join(root, archive)
-    if (pathname === `/${fixture.name}`) {
-      const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`
-      const dist = { tarball: new URL(archive, registry.url).href, integrity }
-      return Response.json({
-        name: fixture.name, 'dist-tags': { latest: fixture.version },
-        versions: { [fixture.version]: { ...fixture, dist } },
-      })
+    if (pathname === `/${fixture.name}`) return packument(fixture, tarball, new URL(archive, registry.url).href)
+    // The one package an app adds after its lock was made; it has no dependencies.
+    if (pathname === `/${types.name}`) {
+      const { name, version, tarball: file } = types
+      return packument({ name, version }, path.join(archives, file), new URL(`${name}/-/${file.replace('protobase-', '')}`, registry.url).href)
     }
     if (pathname === `/${archive}`) return new Response(Bun.file(tarball))
     const file = `protobase-${path.basename(pathname)}`
@@ -45,8 +52,10 @@ const run = async (cwd, ...cmd) => {
   assert.equal(await child.exited, 0, cmd.join(' '))
 }
 
+const useRegistry = (cwd) => writeFileSync(path.join(cwd, '.npmrc'), `@protobase:registry=${registry.url}\n@fixture:registry=${registry.url}\n`)
+
 const install = async (cwd) => {
-  writeFileSync(path.join(cwd, '.npmrc'), `@protobase:registry=${registry.url}\n@fixture:registry=${registry.url}\n`)
+  useRegistry(cwd)
   await run(cwd, 'bun', 'install', '--frozen-lockfile')
 }
 
@@ -121,7 +130,11 @@ try {
   await check(blank, false)
   const erp = path.join(root, 'erp')
   await run(host, 'node', 'node_modules/create-protobase/bin/create-protobase.mjs', erp, '--preset', 'erp')
-  await checkTypesOnly({ app: erp, tarball: path.join(archives, packed.find(({ name }) => name === '@protobase/types').tarball), tools: blank, run })
+  await checkTypesOnly({ app: erp, tarball: path.join(archives, types.tarball), tools: blank, run })
+  const starter = path.join(root, 'starter')
+  await generateApp({ name: 'starter', modules: [], targetDir: starter })
+  useRegistry(starter)
+  await checkTypesSetup({ app: starter, tools: blank, version: types.version, run })
   await run(path.join(import.meta.dirname, 'fixture'), 'bun', 'pm', 'pack', '--destination', root)
   const file = path.join(blank, 'package.json')
   const app = JSON.parse(readFileSync(file, 'utf8'))
