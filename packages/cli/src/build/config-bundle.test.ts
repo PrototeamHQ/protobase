@@ -187,7 +187,7 @@ export const thingsView = view('things').names({ singular: 'Thing 😀', plural:
       ...probe(`import { DataGrid } from '@protobase/ui'\nexport { DataGrid }\n`),
     })
     await expect(buildConfigBundle({ projectDir, outFile: path.join(projectDir, 'dist/out.js') })).rejects.toThrow(
-      '@protobase/ui is not available to a served config; of the @protobase packages and their dependencies it may import @protobase/config, @protobase/schema, @protobase/schema/internal, @protobase/layout, @protobase/layout/jsx-runtime, @protobase/query, @protobase/server, @protobase/workflows/plugin, @protobase/server/email, @protobase/server/function-app, @protobase/server/tcp-bridge, @protobase/server/template, @protobase/server/notifications, @protobase/server/tools, react-email, sharp, kysely,',
+      '@protobase/ui is not available to a served config; of the @protobase packages and their dependencies it may import @protobase/config, @protobase/schema, @protobase/schema/internal, @protobase/layout, @protobase/layout/jsx-runtime, @protobase/query, @protobase/server, @protobase/workflows/plugin, @protobase/server/email, @protobase/server/function-app, @protobase/server/tcp-bridge, @protobase/server/template, @protobase/server/notifications, @protobase/server/tools, @protobase/server/storage, react-email, sharp, kysely,',
     )
   })
 
@@ -245,6 +245,16 @@ console.log(McpServer === RuntimeServer)`
     const loaded = spawnSync('bun', ['-e', script], { cwd: path.resolve(__dirname, '../..'), encoding: 'utf8' })
     expect(loaded.status, loaded.stderr).toBe(0)
     expect(loaded.stdout.trim()).toBe('true')
+  })
+
+  it("takes a function's reads of the app's file provider from the serve runtime", async () => {
+    projectDir = await createProject({
+      ...probe(`import { storageProvider } from '@protobase/server/storage'\nexport const found = [storageProvider({}, { PROTOBASE_FILES_PRIVATE: 'file:///tmp/files' }).name]\n`),
+    })
+    const outFile = path.join(projectDir, 'dist/protobase.config.js')
+    await buildConfigBundle({ projectDir, outFile })
+    expect(await readFile(outFile, 'utf8')).toContain('from "@protobase/server/storage"')
+    expect((await bundledResources(outFile)).found).toEqual(['private'])
   })
 
   it('leaves the Hono middleware an API function may use to the serve runtime', async () => {

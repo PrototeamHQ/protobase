@@ -382,6 +382,7 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
   | `@protobase/server/template` | `defineTemplate` |
   | `@protobase/server/notifications` | `pushMessage` |
   | `@protobase/server/tools` | the built-in assistant tools |
+  | `@protobase/server/storage` | `storageProvider` |
   | `@protobase/server/email` | the [look of Protobase's own mail](/reference/email/#the-look-of-protobases-own-mail), loaded when the bundle first imports it rather than when the runtime starts |
 
   Importing any other `@protobase` package the runtime is built from or dependency of one (`@protobase/ui`, `react-dom`, `better-auth/plugins`, `zod/v4`, ...) fails the build with this list, also from inside an inlined package, when the finished bundle still imports it: an inlined package may re-export a module that imports one, as long as the project leaves that export unused. The runtime supplies them at its own versions, whichever the project installed. The list is `packages/cli/src/serve/host-module-ids.ts`, and each release of `@protobase/cli` publishes it as `@protobase/cli/host-modules.json`, a JSON array of the module names, so a host reads the list of the version that serves a bundle without running it; the set of packages comes from the `package.json` of `@protobase/cli` and of every `@protobase` package it depends on.

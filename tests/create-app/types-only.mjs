@@ -17,6 +17,7 @@ import { chat } from '@protobase/modules'
 import { defineEmail, defineFunction, defineJob } from '@protobase/server'
 import { functionApp } from '@protobase/server/function-app'
 import { pushMessage } from '@protobase/server/notifications'
+import { storageProvider } from '@protobase/server/storage'
 import { tcpBridge } from '@protobase/server/tcp-bridge'
 import { defineTemplate } from '@protobase/server/template'
 import { listRecordsTool } from '@protobase/server/tools'
@@ -54,6 +55,8 @@ export const jobs: number[] = [defineJob]
 export const app: number[] = [functionApp]
 // @ts-expect-error
 export const push: number[] = [pushMessage]
+// @ts-expect-error
+export const storage: number[] = [storageProvider]
 // @ts-expect-error
 export const bridge: number[] = [tcpBridge]
 // @ts-expect-error

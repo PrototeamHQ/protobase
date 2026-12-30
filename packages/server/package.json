@@ -21,6 +21,7 @@
     "./email": "./src/email.ts",
     "./notifications": "./src/notifications.ts",
     "./template": "./src/template.ts",
+    "./storage": "./src/storage.ts",
     "./tools": "./src/tools.ts",
     "./tcp-bridge": "./src/tcp-bridge.ts",
     "./function-app": "./src/function-app.ts",
@@ -74,6 +75,11 @@
         "types": "./dist/template.d.ts",
         "protobase-unbundled": "./dist/template.js",
         "default": "./dist/bundle/template.js"
+      },
+      "./storage": {
+        "types": "./dist/storage.d.ts",
+        "protobase-unbundled": "./dist/storage.js",
+        "default": "./dist/bundle/storage.js"
       },
       "./tools": {
         "types": "./dist/tools.d.ts",
