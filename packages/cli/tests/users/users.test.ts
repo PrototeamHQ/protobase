@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { authSchemaMigration, issueToken, type AdminAuth } from '@protobase/server'
+import { issueToken, type AdminAuth } from '@protobase/server'
+import { authSchemaMigration } from '@protobase/server/internal/migrations'
 import { buildAuth, createAuth, modelHash, runtimeModel, storeNamesList } from '@protobase/server/internal'
 import { recordBlock } from '../../src/migration/record/record-block'
 import { createUserCommand, listRolesCommand, listUsersCommand, type UsersApi } from '../../src/users/commands'

@@ -6,7 +6,9 @@ const trace = await traceFiles()
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { workflowsModule } from '@protobase/server/internal'
 import { definePlugin, webhookInputProperties } from '@protobase/workflows/plugin'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
@@ -81,7 +83,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the webhook trigger and
   let pg: PostgresDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let folder: Awaited<ReturnType<typeof tempDir>>
   const reported: { error: unknown; request: Request | undefined }[] = []
   const logged: string[] = []
@@ -94,7 +96,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the webhook trigger and
     vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(' ')))
     vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(' ')))
     const { resources, views } = configExports({ ...workflowsModule(workflows) })
-    admin = createAdmin({
+    admin = await createAdmin({
       resources,
       views,
       db,
@@ -393,7 +395,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the webhook trigger and
     const hook = await hooked()
     const module = workflowsModule(workflows)
     const { resources, views } = configExports({ ...module, workflows: module.workflows.live() })
-    const live = createAdmin({ resources, views, db, files: trace.files, authenticate: () => { throw Object.assign(new Error('no user'), { status: 401 }) }, workflows, options: { statementTimeoutMs, roles } })
+    const live = await createAdmin({ resources, views, db, files: trace.files, authenticate: () => { throw Object.assign(new Error('no user'), { status: 401 }) }, workflows, options: { statementTimeoutMs, roles } })
     const body = '{"event":"paid"}'
     const id = 'msg_live'
     const at = now()

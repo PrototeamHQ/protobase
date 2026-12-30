@@ -3,7 +3,9 @@ import { Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, createEncryptionTools, jobsSchemaSql, startJobs } from '@protobase/server'
+import { createAdmin, startJobs } from '@protobase/server'
+import { createEncryptionTools } from '@protobase/server/internal'
+import { captureSchemaSql, jobsSchemaSql } from '@protobase/server/internal/migrations'
 import { connectServer, databaseUrl, serverReachable } from '../../scripts/test-db/templates'
 import { statementTimeoutMs } from '../../test-support/postgres-database'
 
@@ -41,7 +43,7 @@ describe.skipIf(!reachable)('encrypting a column that history and the outbox cap
   let pool: pg.Pool
   let db: Kysely<any>
   const authenticate = () => ({ user: { id: 'u1', roles: ['admin'] } })
-  const call = (admin: ReturnType<typeof createAdmin>, path: string, method: string, body?: unknown) =>
+  const call = (admin: Awaited<ReturnType<typeof createAdmin>>, path: string, method: string, body?: unknown) =>
     admin.request(`/api/v1${path}`, { method, headers: { 'content-type': 'application/json', 'if-match': '*' }, ...(body !== undefined && { body: JSON.stringify(body) }) })
   const count = async (query: ReturnType<typeof sql<{ count: string }>>) => Number((await query.execute(db)).rows[0]!.count)
   const holding = (table: 'history' | 'outbox', text: string) => count(sql`select count(*)::text as count from ${sql.table(`changes.${table}`)} where ${sql.raw(table === 'history' ? `concat(before::text, after::text)` : `concat(old::text, new::text)`)} like ${`%${text}%`}`)
@@ -60,7 +62,7 @@ describe.skipIf(!reachable)('encrypting a column that history and the outbox cap
 
   it('removes the old plaintext from history and the outbox, captures nothing of its own, and leaves capture on', async () => {
     // Before: a plain note reaches history through the worker; a token written while it is stopped stays in the outbox.
-    const plain = createAdmin({ resources: [notesWith(false), drafts], db, authenticate, history: { days: 30 }, options: { statementTimeoutMs } })
+    const plain = await createAdmin({ resources: [notesWith(false), drafts], db, authenticate, history: { days: 30 }, options: { statementTimeoutMs } })
     const errors: unknown[] = []
     const runtime = await startJobs({ db, jobs: plain.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
     expect((await call(plain, '/notes', 'POST', { title: 'a', note: noteCanary })).status).toBe(201)
@@ -104,7 +106,7 @@ describe.skipIf(!reachable)('encrypting a column that history and the outbox cap
     expect(after.fields.every((field) => field.plaintext === 0 && field.history === 0 && field.outbox === 0 && field.unreadable.length === 0)).toBe(true)
 
     vi.stubEnv('PROTOBASE_ENCRYPTION_KEY', key)
-    const encrypted = createAdmin({ resources: [notesWith(true), drafts, children], db, authenticate, history: { days: 30 }, options: { statementTimeoutMs } })
+    const encrypted = await createAdmin({ resources: [notesWith(true), drafts, children], db, authenticate, history: { days: 30 }, options: { statementTimeoutMs } })
     vi.unstubAllEnvs()
     expect(await (await call(encrypted, '/notes/1:reveal', 'POST', { field: 'note' })).json()).toEqual({ field: 'note', value: noteCanary })
     expect(await (await call(encrypted, '/notes/1:reveal', 'POST', { field: 'token' })).json()).toEqual({ field: 'token', value: tokenCanary })

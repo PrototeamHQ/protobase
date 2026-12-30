@@ -1,7 +1,7 @@
 import { Kysely } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { userTablesSchemaSql } from '@protobase/server'
+import { userTablesSchemaSql } from '@protobase/server/internal/migrations'
 import { userTableModels } from '../../src/doctor/user-table-models'
 import { openSnapshotDb } from '../../../../test-support/sql-snapshot'
 

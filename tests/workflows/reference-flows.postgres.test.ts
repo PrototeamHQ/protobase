@@ -3,7 +3,9 @@ import type { AddressInfo } from 'node:net'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type MailMessage, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type MailMessage, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, workflowsModule } from '@protobase/server/internal'
 import a from '../../packages/workflows/src/reference/a.json'
 import c from '../../packages/workflows/src/reference/c.json'
@@ -32,7 +34,7 @@ const workflows: WorkflowsOptions = { allowPrivateAddresses: true, savedByRoles:
 describe.skipIf(!(await postgresTemplateReady('jobs')))("the report's reference flows on the app's database and jobs", () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime
   let receiver: Server
   let base: string
@@ -54,7 +56,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("the report's reference 
       insert into orders (customer_email, total) values ('c@example.com', 99.50), ('d@example.com', 12.00)`)
     const { resources, views } = configExports({ ...workflowsModule(workflows), ...Object.fromEntries(app.map((source) => [source.toModel().name, source])) })
     const files = { providers: { private: localFiles({ dir: folder.dir }) }, secret: 'files-secret-for-the-reference-flows' }
-    admin = createAdmin({ resources, views, db, files, authenticate: () => ({ user: { id: 'ada', roles: ['builder'] }, tenant: '1' }), workflows, options: { statementTimeoutMs, roles } })
+    admin = await createAdmin({ resources, views, db, files, authenticate: () => ({ user: { id: 'ada', roles: ['builder'] }, tenant: '1' }), workflows, options: { statementTimeoutMs, roles } })
     receiver = createServer((request, response) => {
       const chunks: Buffer[] = []
       request.on('data', (chunk: Buffer) => chunks.push(chunk))

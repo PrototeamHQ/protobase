@@ -2,7 +2,9 @@ import { join } from 'node:path'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, moduleDifference, schemaModules, workflowsModule } from '@protobase/server/internal'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -37,7 +39,7 @@ const render = (resource: string, args: Record<string, unknown> = { number: '{% 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('custom steps on the app\'s database', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime | undefined
   let folder: Awaited<ReturnType<typeof tempDir>>
   const errors: unknown[] = []
@@ -51,7 +53,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('custom steps on the app
     await pg.exec(workflowsSchemaSql({ ...workflows, customSteps: false }))
     const { resources, views } = configExports(workflowsModule(workflows))
     const files = { providers: { private: localFiles({ dir: join(folder.dir, 'private') }) }, secret: 'files-secret-for-the-custom-step-tests' }
-    admin = createAdmin({
+    admin = await createAdmin({
       resources, views, db, files, workflows,
       authenticate: (request) => {
         const person = people[request.headers.get('x-user')!]!

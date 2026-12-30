@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { objectKey, storageProvider, storeUsage } from '@protobase/server'
+import { objectKey, storageProvider, storeUsage } from '@protobase/server/internal'
 import { connect } from '../db/connect'
 import { importState } from './import-state'
 import { inParallel } from './in-parallel'

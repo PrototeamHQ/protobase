@@ -38,7 +38,8 @@ export const checkServerBuild = async (config: MergedConfig) => {
   const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) })
   const build = async () => {
     const project = await buildProject(startupConfig(config), { db })
-    await projectAdmin(project, db).admin.stopHolding()
+    const { admin } = await projectAdmin(project, db)
+    await admin.stopHolding()
   }
   await build().finally(() => db.destroy())
 }

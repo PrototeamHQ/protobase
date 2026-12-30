@@ -3,7 +3,7 @@ import { Kysely, PostgresDialect } from 'kysely'
 import pg from 'pg'
 import postgres from 'postgres'
 import { afterAll, beforeAll } from 'vitest'
-import { jobsSchemaSql } from '@protobase/server'
+import { jobsSchemaSql } from '@protobase/server/internal/migrations'
 import { connectServer, databaseUrl } from '../../scripts/test-db/templates'
 
 /**

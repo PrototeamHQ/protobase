@@ -4,8 +4,8 @@ import path from 'node:path'
 import { Kysely, type Dialect } from 'kysely'
 import sharp from 'sharp'
 import { f, resource, type FileProcessor, type ImageVariant } from '@protobase/schema'
-import { createAdmin, createFileCleanup, type FileProvider, type FilesOptions } from '@protobase/server'
-import { localFiles } from '@protobase/server/internal'
+import { createAdmin, type FileProvider, type FilesOptions } from '@protobase/server'
+import { createFileCleanup, localFiles } from '@protobase/server/internal'
 import { testAuthenticator } from '../../../../test-support/server'
 import { openSnapshotDb } from '../../../../test-support/sql-snapshot'
 
@@ -85,7 +85,7 @@ export const createFilesFixture = async (
     ...(options.types && { types: options.types }),
   }
   const resources = [products(options), avatars]
-  const app = createAdmin({ resources, db, authenticate: testAuthenticator, files })
+  const app = await createAdmin({ resources, db, authenticate: testAuthenticator, files })
   const cleanup = createFileCleanup({ resources, db, files })!
   // Every object a provider holds, scheduled deletes left out
   const stored = async (provider: 'private' | 'public') => {

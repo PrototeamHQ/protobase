@@ -1,7 +1,7 @@
 import { Kysely } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, neededModules } from '@protobase/server'
+import { captureSchemaSql, neededModules } from '@protobase/server/internal/migrations'
 import { captureFileIssues } from '../../src/doctor/capture-files'
 import { normalisedSql } from '../../src/doctor/migration-sql'
 import { checkServerStartup } from '../../src/doctor/startup'

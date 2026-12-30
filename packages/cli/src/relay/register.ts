@@ -7,7 +7,7 @@ export const registerRelay = (program: Command) => {
     .description("Print the app's entry for the relay's apps file, from realtime.relay or the conversation pages' members, PROTOBASE_REALTIME_*, url and the views")
     .action(async () => {
       const [{ appRelayChannels, configExports, relaySettings }, { loadSourceConfig }, { projectResources }, { loadNearestEnvFile }, { relayAppEntry }] = await Promise.all([
-        import('@protobase/server'),
+        import('@protobase/server/internal/project'),
         import('../config/source-config'),
         import('../config/project-parts'),
         import('../dev/env'),

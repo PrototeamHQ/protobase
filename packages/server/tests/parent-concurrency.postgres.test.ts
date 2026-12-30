@@ -2,7 +2,8 @@ import { sql } from 'kysely'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
-import { computedSchemaSql, createAdmin, type PipelineHook } from '../src/index'
+import { createAdmin, type PipelineHook } from '../src/index'
+import { computedSchemaSql } from '../src/internal/migrations'
 import { signTestToken, testAuthenticator } from '../../../test-support/server'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
@@ -64,9 +65,9 @@ const renameOnEvent: PipelineHook = async (event, trx) => {
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one parent at the same moment, on Postgres', () => {
   let database: PostgresDatabase
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   // Without a write hook, which keeps every write in a transaction of its own, a write checks its parents in its batch
-  let batchApp: ReturnType<typeof createAdmin>
+  let batchApp: Awaited<ReturnType<typeof createAdmin>>
   let other: pg.Client
 
   beforeAll(async () => {
@@ -89,13 +90,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one paren
     await database.exec(computedSchemaSql([vms.toModel(), operations.toModel(), vmRatings.toModel()]))
     // The writes here wait on locks for as long as the test takes to see them waiting, which a busy machine stretches
     // past the API's default second.
-    app = createAdmin({
+    app = await createAdmin({
       resources: [vms, operations, vmEvents, vmNotes, transfers, folders, vmComments, vmRatings],
       db: database.db,
       authenticate: testAuthenticator,
       options: { roles, statementTimeoutMs: 30_000, writeHooks: [renameOnEvent] },
     })
-    batchApp = createAdmin({ resources: [vms, vmComments, vmRatings], db: database.db, authenticate: testAuthenticator, options: { roles, statementTimeoutMs: 30_000 } })
+    batchApp = await createAdmin({ resources: [vms, vmComments, vmRatings], db: database.db, authenticate: testAuthenticator, options: { roles, statementTimeoutMs: 30_000 } })
   })
   afterAll(async () => { await database?.close() })
 
