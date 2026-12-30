@@ -381,6 +381,7 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
   | `@protobase/server/template` | `defineTemplate` |
   | `@protobase/server/notifications` | `pushMessage` |
   | `@protobase/server/tools` | the built-in assistant tools |
+  | `@protobase/server/storage` | `storageProvider` |
   | `@protobase/server/email` | the [look of Protobase's own mail](/reference/email/#the-look-of-protobases-own-mail), loaded when the bundle first imports it rather than when the runtime starts |
 
   `react-email` is a dependency of `@protobase/server` that the runtime does not supply: the server loads it only to send its own mail, or for `@protobase/server/email`, so a config that imports it inlines its own copy, like any other package.
