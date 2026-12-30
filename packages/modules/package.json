@@ -1,12 +1,42 @@
 {
   "name": "@protobase/modules",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.14.2",
   "description": "Official app modules for Protobase",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PrototeamHQ/protobase.git",
+    "directory": "packages/modules"
+  },
+  "homepage": "https://docs.protobase.net",
   "type": "module",
-  "exports": "./index.ts",
-  "files": ["index.ts", "modules"],
+  "sideEffects": false,
+  "exports": {
+    ".": "./index.ts"
+  },
+  "types": "./index.ts",
+  "files": [
+    "index.ts",
+    "modules"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "protobaseModule": [
+    {
+      "package": "@protobase/modules",
+      "id": "chat",
+      "export": "chat",
+      "version": "0.14.2",
+      "protobase": "*",
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ],
   "peerDependencies": {
     "@protobase/config": "workspace:*",
     "@protobase/schema": "workspace:*"

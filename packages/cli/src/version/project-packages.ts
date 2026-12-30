@@ -25,7 +25,7 @@ export const listedPackages = (projectDir: string): Listed[] => {
   const file = path.join(projectDir, 'package.json')
   if (!existsSync(file)) return []
   const manifest = JSON.parse(readFileSync(file, 'utf8')) as Manifest
-  // The modules package is installed by the app and has its own release version.
+  // The modules package is bundled as the app's own code, so listing it neither locks the framework nor has to match it.
   return fields.flatMap((field) => Object.entries(manifest[field] ?? {})
     .filter(([name]) => name.startsWith('@protobase/') && name !== '@protobase/modules')
     .map(([name, specifier]) => ({ field, name, specifier })))

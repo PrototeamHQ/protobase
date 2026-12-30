@@ -243,7 +243,7 @@
     },
     "packages/modules": {
       "name": "@protobase/modules",
-      "version": "0.1.0",
+      "version": "0.14.2",
       "dependencies": {
         "zod": "^4.6.5",
       },
@@ -374,6 +374,7 @@
         "@protobase/documents": "workspace:*",
         "@protobase/frame": "workspace:*",
         "@protobase/layout": "workspace:*",
+        "@protobase/modules": "workspace:*",
         "@protobase/query": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
