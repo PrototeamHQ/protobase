@@ -64,6 +64,12 @@ describe('project versions', () => {
       .toThrow('lists @protobase/cli at ^0.14.0 and @protobase/config at ^0.14.1')
   })
 
+  it('runs a project typed by @protobase/types alone, at any version of it', async () => {
+    await manifest({ devDependencies: { '@protobase/types': '^0.13.0' } })
+    expect(projectPackages(dir)).toEqual({ mode: 'bundled' })
+    expect(() => checkProjectVersion(dir, '0.14.2')).not.toThrow()
+  })
+
   it('runs a prerelease CLI, such as a build from main, as just before its own release', async () => {
     await manifest({ dependencies: { '@protobase/server': '^0.94.0' } })
     await writePackage(dir, { name: '@protobase/server', version: '0.94.3' })
