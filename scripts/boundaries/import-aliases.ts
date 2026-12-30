@@ -8,4 +8,4 @@ const packageOf = (target: string) => target.split('/').slice(0, target.startsWi
  * an alias up by its own name (`#react-email`), so it cannot tell whether the package behind one is listed.
  */
 export const undeclaredAliases = ({ imports = {}, dependencies = {} }: Manifest) =>
-  Object.entries(imports).filter(([, target]) => !target.startsWith('./') && !(packageOf(target) in dependencies)).map(([alias, target]) => `${alias} → ${target}`)
+  Object.entries(imports).filter(([, target]) => !target.startsWith('./') && !Object.hasOwn(dependencies, packageOf(target))).map(([alias, target]) => `${alias} → ${target}`)
