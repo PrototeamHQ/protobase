@@ -21,6 +21,8 @@ export const checkLibraries = async (cwd, run) => {
 
   await run(cwd, 'bun', path.resolve(import.meta.dirname, '../../scripts/image-bytecode.mjs'), packages)
   await run(cwd, 'bun', script, 'bytecode')
+  // In a process of its own, where the config is the first to import the server.
+  await run(cwd, 'bun', 'node_modules/@protobase/cli/bin/protobase.mjs', 'build')
   // An incompatible bytecode header must leave the JS entry runnable.
   const cache = path.join(dist, 'bytecode/index.js.jsc')
   const bytes = readFileSync(cache)
