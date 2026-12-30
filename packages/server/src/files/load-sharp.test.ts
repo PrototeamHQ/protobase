@@ -41,6 +41,12 @@ describe('loadSharp', () => {
     expect(loadSharp([photos('variants')], [await moduleBeside('empty'), lookup[1]!])).toBe('server')
   })
 
+  it('looks no further than the first one it finds', async () => {
+    const refused = 'not/an/absolute/path'
+    expect(() => loadSharp([photos('variants')], [refused])).toThrow()
+    expect(loadSharp([photos('variants')], [await moduleBeside('first', "module.exports = 'first'"), refused])).toBe('first')
+  })
+
   it("looks in the app's folder first, wherever the server was started", async () => {
     const root = path.dirname(await moduleBeside('bundle', "module.exports = 'bundle'"))
     expect(loadSharp([photos('variants')], sharpLookup(root))).toBe('bundle')

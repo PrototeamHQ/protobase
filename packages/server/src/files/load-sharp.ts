@@ -10,14 +10,16 @@ const imageFields = (models: ResourceModel[]) =>
     Object.values(model.fields).flatMap(({ name, file }) => (file && (file.variants || file.original || file.placeholder !== undefined) ? [`${model.name}.${name}`] : [])),
   )
 
-// The file sharp loads from as a module at `from` finds it, or `undefined` when it is not installed there.
-const sharpFrom = (from: string) => {
-  try {
-    return createRequire(from).resolve('sharp')
-  } catch (error) {
-    if ((error as { code?: unknown }).code !== 'MODULE_NOT_FOUND') throw error
-    return
+// The file sharp loads from, as the first module of `lookup` that finds it does; the ones after it are not looked at.
+const findSharp = (lookup: string[]) => {
+  for (const from of lookup) {
+    try {
+      return createRequire(from).resolve('sharp')
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 'MODULE_NOT_FOUND') throw error
+    }
   }
+  return
 }
 
 /** Where sharp is looked up, first found first: the app's folder `root`, the working directory, then the server's own. */
@@ -30,7 +32,7 @@ export const sharpLookup = (root?: string) => [...(root === undefined ? [] : [pa
 export const loadSharp = (models: ResourceModel[], lookup = sharpLookup()): Sharp | undefined => {
   const fields = imageFields(models)
   if (fields.length === 0) return
-  const file = lookup.map(sharpFrom).find((found) => found !== undefined)
+  const file = findSharp(lookup)
   if (!file) throw new AppError(`${fields.join(', ')} make image variants or placeholders, which need sharp, and it is not installed: run \`bun add sharp\` in the app, or install it where the server runs`)
   return createRequire(file)(file) as Sharp
 }
