@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { InlineConfig, Plugin } from 'vite'
 import { serverPackage, type ServerPackage } from '../dev/server-package'
 import { packageName } from '../build/packages/package-dir'
+import { runtimeConditions } from './runtime-conditions'
 import { typesFile, writeProjectTypes } from './project-types'
 
 // Imports project files through Vite's module runner, which transforms the project's files and imports its packages
@@ -18,7 +19,8 @@ const runnerImport = async (file: string, projectDir: string, resolution: Server
   const packages: InlineConfig = resolution.from === 'cli' ? { root: resolution.root, resolve: { dedupe: resolution.dedupe } } : {}
   // The transform accepts an explicit tsconfig override. A missing generated tsconfig must not force a write.
   const oxc = readOnly && !existsSync(path.join(projectDir, typesFile)) ? { tsconfig: false } as InlineConfig['oxc'] : undefined
-  const { module } = await vite.runnerImport<Record<string, unknown>>(file, { configFile: false, logLevel: 'error', plugins, ...packages, ...(oxc && { oxc }) })
+  const environments = { inline: { resolve: { externalConditions: runtimeConditions(vite.defaultExternalConditions) } } }
+  const { module } = await vite.runnerImport<Record<string, unknown>>(file, { configFile: false, logLevel: 'error', plugins, environments, ...packages, ...(oxc && { oxc }) })
   return module
 }
 

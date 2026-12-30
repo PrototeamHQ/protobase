@@ -10,6 +10,7 @@ import { databaseUrl, installPostgres, startPostgres, stopPostgres } from '@prot
 import postgres from 'postgres'
 import { generateApp } from '../../packages/create-protobase/src/generate'
 import { checkModuleErrors } from './module-errors.mjs'
+import { checkLibraries } from './check-libraries.mjs'
 import { checkTypesOnly } from './types-only.mjs'
 import { checkTypesSetup } from './types-setup.mjs'
 import { postgresInstallDir } from '../../packages/cli/src/db/project-postgres'
@@ -165,6 +166,7 @@ try {
   assert.ok(!config(selected).includes("resources: 'none'"))
   env.BUN_INSTALL_CACHE_DIR = path.join(root, 'selected-cache')
   await check(selected, true)
+  await checkLibraries(selected, run)
 } finally {
   registry.stop(true)
   rmSync(root, { recursive: true, force: true })

@@ -52,7 +52,7 @@ describe('project versions', () => {
     }
   })
 
-  it('lets an app pin the separately released modules package alongside framework ranges', async () => {
+  it('lets an app pin the modules package alongside framework ranges', async () => {
     const dependencies = { '@protobase/modules': '1.2.3' }
     const devDependencies = { '@protobase/cli': '^0.14.0', '@protobase/config': '^0.14.0' }
     await manifest({ dependencies, devDependencies })

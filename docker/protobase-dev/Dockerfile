@@ -2,7 +2,9 @@
 # /opt/protobase/presets/<name>, with one node_modules that fits every preset installed in /workspace. Copy a preset
 # there and `bun install --frozen-lockfile` has nothing to do; installed anywhere else, a preset comes from Bun's cache in
 # /opt/bun-cache, without the network. The global CLI builds a bundled project with nothing installed and hands a
-# locked one over to its own. There is no Node: the presets' scripts and the protobase CLI run on Bun.
+# locked one over to its own. @protobase/modules is installed in /workspace beside the framework, so an app in or below
+# it uses the release's modules without listing the package. There is no Node: the presets' scripts and the protobase CLI
+# run on Bun.
 # Context: dist/images/protobase-dev (bun run images:context); PROTOBASE_VERSION is the release's version.
 ARG BUN_VERSION=1.4.4
 FROM oven/bun:${BUN_VERSION}
@@ -10,6 +12,7 @@ ARG PROTOBASE_VERSION
 LABEL org.opencontainers.image.source=https://github.com/PrototeamHQ/protobase
 LABEL org.opencontainers.image.description="Bun and the Protobase presets, with their dependencies installed"
 LABEL org.opencontainers.image.licenses=Apache-2.0
+COPY image-bytecode.mjs /opt/protobase/image-bytecode.mjs
 COPY presets /opt/protobase/presets
 RUN chmod -R a+rX /opt/protobase
 
@@ -21,7 +24,9 @@ WORKDIR /workspace
 RUN test -n "$PROTOBASE_VERSION" \
   && cp /opt/protobase/presets/erp/package.json /opt/protobase/presets/erp/bun.lock . \
   && bun install --frozen-lockfile --ignore-scripts --silent \
+  && bun add --no-save --ignore-scripts --silent "@protobase/modules@$PROTOBASE_VERSION" \
   && bun add --global --silent "@protobase/cli@$PROTOBASE_VERSION" \
+  && bun /opt/protobase/image-bytecode.mjs /opt/protobase/cli/node_modules/@protobase /workspace/node_modules/@protobase \
   && rm -rf /opt/bun-cache/.tmp \
   && chown -R bun:bun /opt/bun-cache /workspace
 USER bun

@@ -22,8 +22,9 @@ export type Manifest = Partial<Record<(typeof dependencyFields)[number], Record<
 type Listed = { field: (typeof dependencyFields)[number]; name: string; specifier: string }
 
 /**
- * Whether `name` is a package of the framework, all of which are released and used at one version. The modules package
- * has its own release version, and the types package holds no code, so any version of it goes with any CLI.
+ * Whether `name` is a package of the framework, all of which a project lists at one version. The modules package is
+ * bundled as the app's own code and the types package holds no code, so listing either at any version neither locks the
+ * framework nor has to match it.
  */
 export const isFrameworkPackage = (name: string) => name.startsWith('@protobase/') && name !== '@protobase/modules' && name !== '@protobase/types'
 

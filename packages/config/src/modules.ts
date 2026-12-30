@@ -108,7 +108,7 @@ export const defineModule = <Input extends object, Output extends object, Resour
   const keptOptions = keep && keptOptionDefaults(key, schema.shape, keep)
   const options = strictOptionSchema(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12', libraryOptions: { unrepresentable: 'any' } }), key)
   const { keptOptions: _supplied, ...manifestMetadata } = metadata
-  const manifest = { ...manifestMetadata, options, ...(keptOptions && { keptOptions }) }
+  const manifest: ModuleManifest = { ...manifestMetadata, options, ...(keptOptions && { keptOptions }) }
   const configure = (input: unknown, configuredOptions: object): AppModule<Resources> => {
     const parsed = schema.safeParse(input)
     const issues = parsed.success ? [] : parsed.error.issues
