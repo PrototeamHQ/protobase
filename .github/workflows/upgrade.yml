@@ -31,8 +31,9 @@ jobs:
 
   upgrade:
     needs: serve-executable
-    # Also when serve-executable was skipped, as the ci workflow built it.
-    if: ${{ !cancelled() && needs.serve-executable.result != 'failure' }}
+    # Also when serve-executable was skipped, as the ci workflow built it. A newer run cancels it alone, not this run, and
+    # that run then upgrades.
+    if: ${{ !cancelled() && (needs.serve-executable.result == 'success' || needs.serve-executable.result == 'skipped') }}
     concurrency:
       group: upgrade-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
