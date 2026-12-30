@@ -11,6 +11,7 @@ import postgres from 'postgres'
 import { generateApp } from '../../packages/create-protobase/src/generate'
 import { checkModuleErrors } from './module-errors.mjs'
 import { checkLibraries } from './check-libraries.mjs'
+import { checkLayoutBuild } from './layout-build.mjs'
 import { checkTypesOnly } from './types-only.mjs'
 import { checkTypesSetup } from './types-setup.mjs'
 import { postgresInstallDir } from '../../packages/cli/src/db/project-postgres'
@@ -144,6 +145,8 @@ try {
     assert.equal(result.exitCode, 0, result.stderr + result.stdout)
     assert.deepEqual(Object.keys(require.cache).filter(file => /\\/node_modules\\/(?:ts-morph|@ts-morph|@tailwindcss|@vitejs|@sentry)\\//.test(file)), [])
   `)
+  // Neither does one with both: a page of layout JSX that draws a frame.
+  await checkLayoutBuild(blank, run)
   const erp = path.join(root, 'erp')
   await run(host, 'node', 'node_modules/create-protobase/bin/create-protobase.mjs', erp, '--preset', 'erp')
   await checkTypesOnly({ app: erp, tarball: path.join(archives, types.tarball), tools: blank, run })
