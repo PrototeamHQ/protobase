@@ -24,6 +24,7 @@
       "@protobase/frame": ["./dist/frame.d.ts"],
       "@protobase/layout": ["./dist/layout.d.ts"],
       "@protobase/layout/jsx-runtime": ["./dist/layout-jsx-runtime.d.ts"],
+      "@protobase/modules": ["./dist/modules.d.ts"],
       "@protobase/query": ["./dist/query.d.ts"],
       "@protobase/schema": ["./dist/schema.d.ts"],
       "@protobase/server": ["./dist/server.d.ts"],

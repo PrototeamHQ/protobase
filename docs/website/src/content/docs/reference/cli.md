@@ -457,7 +457,7 @@ bun add -d @protobase/types
 { "extends": "@protobase/types/tsconfig.json" }
 ```
 
-It holds the declarations of what a config imports from the `@protobase` packages, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. Keep it at the version of the CLI. An app still installs any other package it imports, such as `react-email`, `vitest`, or `better-auth` for `better-auth/crypto`.
+It holds the declarations of what a config imports from the `@protobase` packages, the official modules included, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. Keep it at the version of the CLI. An app still installs any other package it imports, such as `react-email`, `vitest`, or `better-auth` for `better-auth/crypto`.
 
 The compiler options can be overridden; an `include` or `exclude` of the project's own replaces the package's, so an `include` lists `.protobase/register.d.ts` too.
 

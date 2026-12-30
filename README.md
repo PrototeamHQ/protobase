@@ -41,7 +41,7 @@ npm create protobase 'postgres://user:password@localhost:5432/shop'
 
 Every release also pushes two images to GitHub's registry: `ghcr.io/prototeamhq/protobase:<version>`, the serve
 runtime, and `ghcr.io/prototeamhq/protobase-dev:<version>`, Bun and the presets with their dependencies
-installed. See [Deploy](https://docs.protobase.net/guides/deploy/#images).
+and `@protobase/modules` installed. See [Deploy](https://docs.protobase.net/guides/deploy/#images).
 
 Licensed under the [Apache License 2.0](LICENSE).
 

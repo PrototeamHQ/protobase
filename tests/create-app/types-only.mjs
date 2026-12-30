@@ -8,10 +8,12 @@ const untyped = ['@protobase/schema/internal', 'better-auth', 'aip-parsers', '@h
 const maxBytes = 10_000_000
 
 // A type that is `any` where the package lost a declaration takes each of these, which fails its @ts-expect-error. The
-// calls of Better Auth's API without one are right.
+// calls of Better Auth's API and of the chat module without one are right.
 const mistakes = `/** @jsxImportSource @protobase/layout */
 import { loadProjectAuth } from '@protobase/cli/auth'
+import { defineConfig } from '@protobase/config'
 import { Page, Table, page } from '@protobase/layout'
+import { chat } from '@protobase/modules'
 import { defineEmail, defineFunction, defineJob } from '@protobase/server'
 import type { JWTPayload } from 'jose'
 import { Kysely } from 'kysely'
@@ -24,6 +26,9 @@ const auth = await loadProjectAuth('.')
 export const session = await auth.api.getSession({ headers: new Headers() })
 export const email: string | undefined = session?.user.email
 export const signedIn: { token: string } = await auth.api.signInEmail({ body: { email: 'a@example.com', password: 'secret' } })
+export const withModule = defineConfig({ modules: [chat()] })
+// @ts-expect-error
+export const moduleOptions = chat({ no_such_option: true })
 // @ts-expect-error
 export const field = session?.user.no_such_field
 // @ts-expect-error
