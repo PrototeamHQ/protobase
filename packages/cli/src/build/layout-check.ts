@@ -1,4 +1,5 @@
 import type { Plugin } from 'vite'
+import { layoutProblems } from './layout-problems'
 
 // Layout files are data: their JSX becomes JSON for the browser. The JSX runtime refuses a function prop when the
 // config loads; this check refuses what is visibly not static at build time already, with the file and line, before
@@ -14,9 +15,8 @@ export const isLayoutSource = (code: string) => pragma.test(code)
 export const layoutCheck = (): Plugin => ({
   name: 'protobase-layout-check',
   enforce: 'pre',
-  async transform(code, id) {
+  transform(code, id) {
     if (!/\.[jt]sx$/.test(id) || id.includes('/node_modules/') || !isLayoutSource(code)) return undefined
-    const { layoutProblems } = await import('./layout-problems')
     const problems = layoutProblems(code, id)
     if (problems.length > 0) this.error(`Layout ${id} is not static:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
     return undefined
