@@ -422,8 +422,13 @@ The bundle then runs on linux only: `protobase serve` of it on macOS cannot load
 ```dockerfile
 FROM debian:trixie-slim AS libs
 RUN d=/usr/lib/$(uname -m)-linux-gnu && mkdir -p /out$d && cp -a $d/libstdc++.so.6* $d/libgcc_s.so.1 /out$d/
+# Only for an app with image variants or placeholders, or that imports sharp
+FROM oven/bun:1.4.4 AS sharp
+WORKDIR /sharp
+RUN bun add sharp
 FROM oven/bun:1.4.4-distroless
 COPY --from=libs /out/ /
+COPY --from=sharp /sharp/node_modules /node_modules
 ```
 
 ```sh
@@ -468,7 +473,7 @@ One command moves an app onto it, whichever Protobase version the app lists:
 bunx @protobase/cli@latest types --setup
 ```
 
-- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types`, the packages the serve runtime supplies (`react`, `react-email`, `sharp`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. It removes `sharp` too, which only the [Protobase images](/guides/deploy/#images) install, and says so: to run the app elsewhere, install sharp in a folder above it or put it back with `bun add sharp`. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
+- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types`, the packages the serve runtime supplies (`react`, `react-email`, `sharp`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. It removes `sharp` too, which only the [Protobase images](/guides/deploy/#images) install, and says so: to run an app that uses it elsewhere, install sharp in a folder above it or put it back with `bun add sharp`. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
 - **`tsconfig.json`:** it becomes the line above. One that sets anything the package's does not keeps all of its options, and only its `extends` changes.
 - **`bun.lock`:** it runs `bun install`. Without a `bun.lock`, install with the app's own package manager.
 
