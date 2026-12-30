@@ -3,9 +3,9 @@ import { rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { writeLicenses } from '../../../scripts/bundled-licenses'
 import { copyDeclarations } from './copy-declarations'
 import { dropUnreached } from './drop-unreached'
-import { writeLicenses } from './licenses'
 
 const typescript = createRequire(import.meta.url).resolve('typescript/package.json')
 // TypeScript 7 keeps its library beside the compiler, in the package of the platform.
@@ -34,6 +34,6 @@ export const finish = async (bundle: string) => {
   const dist = path.dirname(bundle)
   await dropUnreached(bundle, dist)
   await rm(bundle, { recursive: true })
-  await writeLicenses(dist, await copyDeclarations(dist))
+  await writeLicenses(dist, 'The declarations in this folder include those of the packages below.', await copyDeclarations(dist))
   await check(dist)
 }

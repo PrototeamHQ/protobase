@@ -1,8 +1,9 @@
 import { PASSKEY_ERROR_CODES } from '@better-auth/passkey'
-import { generateAuthenticationOptions, verifyAuthenticationResponse, type AuthenticationResponseJSON } from '@simplewebauthn/server'
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import { APIError } from 'better-auth/api'
 import { generateRandomString } from 'better-auth/crypto'
 import type { AuthContext } from './organizations/store'
+import { generateAuthenticationOptions, verifyAuthenticationResponse } from './webauthn'
 
 export type PasskeyPluginOptions = {
   /** The RP ID of new passkeys (see `resolvePasskeyDomain`). */
