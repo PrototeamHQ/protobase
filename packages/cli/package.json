@@ -21,6 +21,7 @@
   },
   "exports": {
     "./auth": "./src/project-auth.ts",
+    "./operations": "./src/operations.ts",
     "./create": "./src/create.ts",
     "./postgres": "./src/postgres/index.ts",
     "./runner": "./src/runner.ts",
@@ -48,6 +49,7 @@
     },
     "exports": {
       "./auth": "./dist/project-auth.js",
+      "./operations": "./dist/operations.js",
       "./create": "./dist/create.js",
       "./postgres": "./dist/postgres/index.js",
       "./runner": "./dist/runner.js",

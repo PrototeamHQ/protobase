@@ -11,6 +11,7 @@ import postgres from 'postgres'
 import { generateApp } from '../../packages/create-protobase/src/generate'
 import { checkModuleErrors } from './module-errors.mjs'
 import { checkLibraries } from './check-libraries.mjs'
+import { checkTypesOnly } from './types-only.mjs'
 import { postgresInstallDir } from '../../packages/cli/src/db/project-postgres'
 import { freePort } from '../../packages/cli/tests/support/database'
 import { serveOnFreePort, stopProcess } from '../../packages/cli/tests/support/serve-process'
@@ -118,6 +119,9 @@ try {
   assert.equal(source.get('bun.lock'), readFileSync(path.join(blank, 'bun.lock'), 'utf8'))
   assert.equal(source.get('protobase.config.ts'), config(blank))
   await check(blank, false)
+  const erp = path.join(root, 'erp')
+  await run(host, 'node', 'node_modules/create-protobase/bin/create-protobase.mjs', erp, '--preset', 'erp')
+  await checkTypesOnly({ app: erp, tarball: path.join(archives, packed.find(({ name }) => name === '@protobase/types').tarball), tools: blank, run })
   await run(path.join(import.meta.dirname, 'fixture'), 'bun', 'pm', 'pack', '--destination', root)
   const file = path.join(blank, 'package.json')
   const app = JSON.parse(readFileSync(file, 'utf8'))

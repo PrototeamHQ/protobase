@@ -62,6 +62,25 @@ describe('createUserCommand', () => {
     expect(out.join('')).toBe('Created admin me@example.com, shown in the app as Superuser\n')
   })
 
+  it('returns the stored key and role without echoing a supplied password or reading role labels', async () => {
+    const users = api(true)
+    const roles = vi.spyOn(users, 'roles')
+    const email = 'new@example.com'
+    const password = 'a-long-password'
+    const result = await createUserCommand(users, { ...base, email }, { supplied: password })
+    expect(users.createUser).toHaveBeenCalledWith({ email, password })
+    expect(result).toEqual({ id: '1', email, role: 'auditor', first: false })
+    expect(roles).not.toHaveBeenCalled()
+  })
+
+  it('returns only a generated password when creating the first user without a terminal', async () => {
+    const users = api(false)
+    const email = 'first@example.com'
+    const result = await createUserCommand(users, { ...base, email, role: 'auditor', generatePassword: true }, { supplied: undefined })
+    expect(result).toEqual({ id: '1', email, role: 'admin', first: true, generatedPassword: expect.stringMatching(/^[a-zA-Z0-9_-]{24}$/) })
+    expect(users.createUser).toHaveBeenCalledWith({ email, role: 'admin', password: result.generatedPassword })
+  })
+
   it('links the user to a GitHub user id', async () => {
     const users = api(true)
     const out: string[] = []

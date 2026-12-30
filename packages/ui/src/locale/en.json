@@ -894,6 +894,7 @@
     "circular": "These records point at each other in a circle, so none of them can be deleted before the others. Change one of them so it no longer points at the next, then delete again."
   },
   "app/dialogs": {
+    "multipleCoveringChoices": "Only one choice can cover all the others.",
     "inputRequired": "{label} is required",
     "inputRequiredUnnamed": "Required",
     "inputEmail": "Enter one email address, such as name@example.com",
@@ -2238,6 +2239,9 @@
     "loadEarlier": "Load earlier messages",
     "working": "Writing a reply…"
   },
+  "checklist": {
+    "coversAll": "While this is checked, all other boxes stay checked and cannot be changed."
+  },
   "compact-table": {
     "table": "Table",
     "noRows": "No rows.",
@@ -2436,6 +2440,27 @@
     "pushOffNotStored": "Notifications are off, but this device could not remember that: they may turn on again the next time the app opens."
   },
   "organizations": {
+    "grantDescription": "Open a person’s record access to change rights on individual records. Their role can give them additional rights.",
+    "separateGrants": "Each change saves immediately. You can only give or take away rights you hold yourself. Other choices are grey.",
+    "fullAccess": "All records and actions",
+    "fromAll": "Already included in “All <lower>{plural}</lower>” · {actions}",
+    "recordCount": "{count, plural, =0 {No rights on individual records} one {Record access · # record} other {Record access · # records}}",
+    "wildcardCount": "Record access · {count, plural, =0 {All records} one {# record, plus all records} other {# records, plus all records}} in {places, plural, one {# place} other {# places}}, including new ones",
+    "grantsFailed": "Could not load record access.",
+    "grantFailed": "Could not change this right. Check your permissions and try again.",
+    "cannotChangeGrant": "You cannot give or take away this right",
+    "delegable": " (can pass on)",
+    "below": "{labels} ({count, number})",
+    "moreGrants": "Show more",
+    "chooseRecords": "Choose <lower>{plural}</lower>",
+    "searchRecords": "Search <lower>{plural}</lower>",
+    "selectedRecords": "Selected <lower>{plural}</lower>",
+    "allRecords": "All <lower>{plural}</lower>, including new ones",
+    "allActions": "All actions, including new ones",
+    "hiddenRecord": "Unavailable record",
+    "noRecords": "No matching records",
+    "read": "Read",
+    "update": "Edit",
     "organizations": "{words}",
     "manageOrganizations": "Manage <lower>{words}</lower>",
     "organization": "{word}",

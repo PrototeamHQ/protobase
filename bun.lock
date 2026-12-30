@@ -364,6 +364,33 @@
         "@protobase/cli": "workspace:*",
       },
     },
+    "packages/types": {
+      "name": "@protobase/types",
+      "version": "0.14.2",
+      "devDependencies": {
+        "@protobase/cli": "workspace:*",
+        "@protobase/client": "workspace:*",
+        "@protobase/config": "workspace:*",
+        "@protobase/documents": "workspace:*",
+        "@protobase/frame": "workspace:*",
+        "@protobase/layout": "workspace:*",
+        "@protobase/query": "workspace:*",
+        "@protobase/schema": "workspace:*",
+        "@protobase/server": "workspace:*",
+        "@protobase/workflows": "workspace:*",
+        "@types/node": "^22.20.5",
+        "@types/pg": "^8.23.1",
+        "@types/react": "^19.3.0",
+        "hono": "^4.13.13",
+        "jose": "^6.2.12",
+        "kysely": "^0.29.6",
+        "postgres": "^3.4.9",
+        "tsdown": "^0.23.0",
+        "tsx": "^4.23.15",
+        "typescript": "^7.0.2",
+        "zod": "^4.6.5",
+      },
+    },
     "packages/ui": {
       "name": "@protobase/ui",
       "version": "0.14.2",
@@ -1220,6 +1247,8 @@
     "@protobase/server": ["@protobase/server@workspace:packages/server"],
 
     "@protobase/try": ["@protobase/try@workspace:packages/try"],
+
+    "@protobase/types": ["@protobase/types@workspace:packages/types"],
 
     "@protobase/ui": ["@protobase/ui@workspace:packages/ui"],
 

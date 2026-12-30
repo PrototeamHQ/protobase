@@ -445,6 +445,26 @@ With a `config/index.ts` or a `locales/` folder, it also writes `.protobase/regi
 
 A new app type-checks with TypeScript 7, whose `tsc` its `typecheck` script runs; the generated file works with TypeScript 6 too, so an app made earlier can keep it. TypeScript 7 ships no `tsserver.js`, so an editor told to use the workspace's TypeScript version needs its TypeScript 7 language support.
 
+### Types from one package
+
+An app built by a CLI installed elsewhere, such as globally or in an image, needs no `@protobase` package but `@protobase/types`, and its `tsconfig.json` extends that package's in place of `.protobase/tsconfig.json`:
+
+```sh
+bun add -d @protobase/types
+```
+
+```json
+{ "extends": "@protobase/types/tsconfig.json" }
+```
+
+It holds the declarations of what a config imports from the `@protobase` packages, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. Keep it at the version of the CLI. An app still installs any other package it imports, such as `react-email`, `vitest`, or `better-auth` for `better-auth/crypto`.
+
+The compiler options can be overridden; an `include` or `exclude` of the project's own replaces the package's, so an `include` lists `.protobase/register.d.ts` too.
+
+<gap>An app cannot import `@protobase/client`, `@protobase/ui` or `@protobase/ui/frame` with this package alone because their types in it are not implemented.</gap>
+
+<gap>Tests that load the config cannot run with this package alone because a test command that uses the CLI's packages is not implemented.</gap>
+
 ## `run`
 
 ```sh
@@ -465,6 +485,7 @@ Bundles the serve runtime (`@protobase/cli`'s `src/serve/main.ts`) and all its d
 bun --no-install protobase-serve.js [serve] <bundle>                 # the folder: the app and the API; the config module: the API
 bun --no-install protobase-serve.js migrate <bundle>                 # apply the bundle's migrations and the framework's steps its snapshot records to DATABASE_URL
 bun --no-install protobase-serve.js migrate-release <bundle>         # [--plan] apply this release's own schema steps to DATABASE_URL
+bun --no-install protobase-serve.js call <bundle> users.create       # JSON on stdin and stdout
 bun --no-install protobase-serve.js create-admin <bundle> <email>    # [--name <name>] [--generate-password | --password-stdin]
 bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
@@ -472,6 +493,29 @@ bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15
 `migrate` loads the bundle's config for the names of the framework's steps, which imports the resources' modules and `auth/hooks.ts`, and needs `DATABASE_URL`, whatever those modules need as they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant; `create-admin` loads the app with its settings and refuses an auth schema that is behind; without `--generate-password` or `--password-stdin` it asks for the password at a hidden prompt. Given the folder, the runtime serves the bundle's own copy of the app. See [`token`](#token) for issuing a bearer token from the bundle and [Deploy](/guides/deploy/#a-self-hosted-image) for running these commands in a self-hosted image.
 
 `migrate` validates the config before applying SQL or rotating live access, even when the bundle has no SQL migrations. A config error aborts the deploy, so the running app continues under its existing rules and its tokens stay valid until they expire or a successful migration rotates access.
+
+### Call a bundle operation
+
+A program can run `protobase-serve call <bundle> <operation>` [inside the running container](/guides/deploy/#add-a-user). Send one JSON object on stdin and close the stream. Read one line of JSON on stdout, including on failure. App logs and diagnostics for `operation_failed` go to stderr. Only registered operations run. The runtime starts no listener or jobs and writes no files.
+
+`users.create` loads the bundle's sign-in settings and hooks, checks the auth migration record and creates an account as [`users create`](#users) does. It takes no organization argument. The first user becomes an administrator even if you supply another role. Later users take the app's default role unless you supply `role`.
+
+```sh
+printf '%s\n' '{"email":"reader@example.com","name":"Reader","role":"reader"}' |
+  bun --no-install protobase-serve.js call dist users.create
+```
+
+Only `email` is required. Omit `password` and `generatePassword` for a passwordless account. To set a password, send `password` (12 to 128 characters) through stdin from your program, or set `generatePassword` to `true` to receive one in the answer. Keep that answer out of logs.
+
+- A new account returns `{"created":true,"id":"42","role":"reader"}` with its stored key and role, plus `password` only when generated.
+- An existing address returns `{"created":false}` and leaves the account unchanged. Both outcomes exit with status 0.
+- Errors exit with status 1 and return `error` and `code`. Branch on `code`. Both `role_required` and `unknown_role` include a `roles` array of choices. The other codes are `unknown_operation`, `invalid_input` and `operation_failed`.
+
+TypeScript callers can import the types without loading the server.
+
+```ts
+import type { UsersCreateInput, UsersCreateAnswer } from '@protobase/cli/operations'
+```
 
 ### Release steps
 

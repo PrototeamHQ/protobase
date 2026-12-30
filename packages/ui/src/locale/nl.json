@@ -894,6 +894,7 @@
     "circular": "Deze records verwijzen in een kring naar elkaar, dus geen ervan kan vóór de andere verwijderd worden. Wijzig er één zodat die niet meer naar de volgende verwijst, en verwijder dan opnieuw."
   },
   "app/dialogs": {
+    "multipleCoveringChoices": "Slechts één keuze mag alle andere keuzes omvatten.",
     "inputRequired": "{label} is verplicht",
     "inputRequiredUnnamed": "Verplicht",
     "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
@@ -2238,6 +2239,9 @@
     "loadEarlier": "Eerdere berichten laden",
     "working": "Schrijft een antwoord…"
   },
+  "checklist": {
+    "coversAll": "Zolang dit vakje is aangevinkt, blijven alle andere vakjes aangevinkt en kun je ze niet wijzigen."
+  },
   "compact-table": {
     "table": "Tabel",
     "noRows": "Geen rijen.",
@@ -2436,6 +2440,27 @@
     "pushOffNotStored": "Meldingen staan uit, maar dit apparaat kon dat niet onthouden: ze gaan mogelijk weer aan als de app opnieuw opent."
   },
   "organizations": {
+    "grantDescription": "Open de recordtoegang van een lid om rechten op afzonderlijke records te wijzigen. De rol van het lid kan extra rechten geven.",
+    "separateGrants": "Elke wijziging wordt direct opgeslagen. Je kunt alleen rechten geven of intrekken die je zelf hebt. Andere keuzes zijn grijs.",
+    "fullAccess": "Alle records en acties",
+    "fromAll": "Al inbegrepen bij ‘Alle <lower>{plural}</lower>’ · {actions}",
+    "recordCount": "{count, plural, =0 {Geen rechten op afzonderlijke records} one {Recordtoegang · # record} other {Recordtoegang · # records}}",
+    "wildcardCount": "Recordtoegang · {count, plural, =0 {Alle records} one {# record en alle records} other {# records en alle records}} op {places, plural, one {# plek} other {# plekken}}, ook nieuwe",
+    "grantsFailed": "Kon de recordtoegang niet laden.",
+    "grantFailed": "Kon dit recht niet wijzigen. Controleer je rechten en probeer het opnieuw.",
+    "cannotChangeGrant": "Je kunt dit recht niet toekennen of intrekken",
+    "delegable": " (mag doorgeven)",
+    "below": "{labels} ({count, number})",
+    "moreGrants": "Meer tonen",
+    "chooseRecords": "<lower>{plural}</lower> kiezen",
+    "searchRecords": "Zoeken in <lower>{plural}</lower>",
+    "selectedRecords": "Geselecteerde <lower>{plural}</lower>",
+    "allRecords": "Alle <lower>{plural}</lower>, ook nieuwe",
+    "allActions": "Alle acties, ook nieuwe",
+    "hiddenRecord": "Niet-beschikbaar record",
+    "noRecords": "Geen overeenkomende records",
+    "read": "Lezen",
+    "update": "Bewerken",
     "organizations": "{words}",
     "manageOrganizations": "{words} beheren",
     "organization": "{word}",
