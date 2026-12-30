@@ -105,6 +105,7 @@ const check = async (cwd, withModules) => {
     }), 60_000)
     try {
       assert.equal((await fetch(`${served.base}/api/auth/jwks`)).status, 200)
+      if (withModules) assert.match((await fetch(`${served.base}/api/mcp`, { method: 'POST' })).headers.get('www-authenticate'), /resource_metadata=/)
       if (withModules) await addPasskeyAndSignIn(served.base, person)
     } finally {
       await stopProcess(served.child, 'SIGTERM')
@@ -112,6 +113,8 @@ const check = async (cwd, withModules) => {
     const loaded = readFileSync(loadedFiles, 'utf8').split('\n')
     assert.ok(loaded.some((file) => file.endsWith('/@protobase/cli/dist/serve/serve-dir.js')))
     assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:vite|rolldown|@rolldown|lightningcss|ts-morph|@tailwindcss|@vitejs|@sentry)\//.test(file)), [], 'serve loads no build tool')
+    assert.equal(loaded.some((file) => file.includes('/node_modules/@modelcontextprotocol/server/')), withModules, 'serve loads the MCP SDK with the first MCP request')
+    assert.ok(!loaded.some((file) => file.includes('/node_modules/@react-email/render/')), 'serve loads no email renderer')
     // The bundle carries Better Auth's passkey plugin, with the library it checks passkeys with loaded on first use.
     assert.equal(loaded.some((file) => file.includes('/node_modules/@simplewebauthn/server/')), withModules, 'serve loads the passkey library with the first passkey')
     assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:file-type|strtok3)\//.test(file)), [], 'serve loads no file type detection')
