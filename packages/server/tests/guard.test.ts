@@ -9,11 +9,11 @@ let fixture: Awaited<ReturnType<typeof createFixtureDb>>
 beforeAll(async () => { fixture = await createFixtureDb() })
 afterAll(async () => { await fixture.db.destroy() })
 
-const list = (app: ReturnType<typeof createTestApp>, query: string) => app.request(`/api/v1/events?${query}`, { headers: as(undefined) })
+const list = (app: Awaited<ReturnType<typeof createTestApp>>, query: string) => app.request(`/api/v1/events?${query}`, { headers: as(undefined) })
 
 describe('scan guard', () => {
   it('rejects a filter on a column no index serves, naming the column and the index to add', async () => {
-    const app = createTestApp(fixture)
+    const app = await createTestApp(fixture)
     const response = await list(app, 'filter=kind%20%3D%20%22k1%22')
     const problem = await response.json()
     expect(response.status).toBe(400)
@@ -23,44 +23,44 @@ describe('scan guard', () => {
   })
 
   it('reads the indexes of a table once', async () => {
-    const app = createTestApp(fixture)
+    const app = await createTestApp(fixture)
     expect((await list(app, 'filter=kind%20%3D%20%22k1%22')).status).toBe(400)
     await fixture.pg.exec('create index events_kind_idx on events (kind)')
     expect((await list(app, 'filter=kind%20%3D%20%22k2%22')).status).toBe(400)
-    expect((await list(createTestApp(fixture), 'filter=kind%20%3D%20%22k2%22')).status).toBe(200)
+    expect((await list(await createTestApp(fixture), 'filter=kind%20%3D%20%22k2%22')).status).toBe(200)
     await fixture.pg.exec('drop index events_kind_idx')
   })
 
   it('rejects an unindexed sort the same way', async () => {
-    const response = await list(createTestApp(fixture), 'order_by=at%20desc&page_size=5')
+    const response = await list(await createTestApp(fixture), 'order_by=at%20desc&page_size=5')
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ suggestion: 'create index on "events" ("at")', detail: expect.stringMatching(/^Sorting by "at"/) })
   })
 
   it('passes an indexed shape', async () => {
-    const response = await list(createTestApp(fixture), 'filter=id%20%3E%2029000&page_size=5')
+    const response = await list(await createTestApp(fixture), 'filter=id%20%3E%2029000&page_size=5')
     expect(response.status).toBe(200)
   })
 
   it('only warns in warn mode', async () => {
-    const response = await list(createTestApp(fixture, { scanGuard: { mode: 'warn' } }), 'filter=kind%20%3D%20%22k1%22&page_size=2')
+    const response = await list(await createTestApp(fixture, { scanGuard: { mode: 'warn' } }), 'filter=kind%20%3D%20%22k1%22&page_size=2')
     expect(response.status).toBe(200)
     expect(response.headers.get('x-protobase-warning')).toContain('create index')
   })
 
   it('does nothing when off', async () => {
-    expect((await list(createTestApp(fixture, { scanGuard: { mode: 'off' } }), 'filter=kind%20%3D%20%22k1%22&page_size=2')).status).toBe(200)
+    expect((await list(await createTestApp(fixture, { scanGuard: { mode: 'off' } }), 'filter=kind%20%3D%20%22k1%22&page_size=2')).status).toBe(200)
   })
 
   it('judges a facet count by its field and the rest of the filter', async () => {
-    const facets = (query: string) => createTestApp(fixture).request(`/api/v1/events:facets?${query}`, { headers: as(undefined) })
+    const facets = async (query: string) => (await createTestApp(fixture)).request(`/api/v1/events:facets?${query}`, { headers: as(undefined) })
     expect(await (await facets('field=kind')).json()).toMatchObject({ status: 400, detail: expect.stringMatching(/^Counting the values of "kind"/) })
     expect((await facets('field=id&filter=kind%20%3D%20%22k1%22')).status).toBe(400)
     expect((await facets('field=id&filter=id%20%3E%2029990')).status).toBe(200)
   })
 
   it('judges a grouped total by its grouped field, a date bucket too', async () => {
-    const aggregate = (query: string) => createTestApp(fixture).request(`/api/v1/events:aggregate?${query}`, { headers: as(undefined) })
+    const aggregate = async (query: string) => (await createTestApp(fixture)).request(`/api/v1/events:aggregate?${query}`, { headers: as(undefined) })
     expect(await (await aggregate('group_by=kind')).json()).toMatchObject({ status: 400, detail: expect.stringMatching(/^Counting the values of "kind"/) })
     expect((await aggregate('group_by=at&granularity=month')).status).toBe(400)
     expect((await aggregate('group_by=id&filter=id%20%3E%2029990')).status).toBe(200)

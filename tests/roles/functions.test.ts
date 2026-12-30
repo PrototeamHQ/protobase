@@ -19,7 +19,7 @@ const setState = (state: string) => async (_request: Request, { records }: Funct
 // A VM manager's functions: one nobody granted to anyone, one for whoever may update VMs, one needing all of vms.*.
 describe('API functions in an app with roles', () => {
   let db: Kysely<any>
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     const pg = await openSnapshotDb('empty')
@@ -28,7 +28,7 @@ describe('API functions in an app with roles', () => {
       insert into vms (state) values ('stopped');
     `)
     db = new Kysely({ dialect: pg.dialect })
-    app = createAdmin({
+    app = await createAdmin({
       resources: [vms],
       db,
       authenticate: testAuthenticator,

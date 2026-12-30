@@ -80,7 +80,7 @@ const member = as(1, 'member')
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a list under a record', () => {
   let database: PostgresDatabase
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     database = await openPostgresDatabase('empty')
@@ -121,7 +121,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a list under a record'
       insert into owned_notes values (1, 1), (2, 2);
       insert into soft_notes values (1, 40, 1, '2026-01-01', now());
       insert into crossing values (1, 40, 1, '2026-01-02'), (2, 50, 2, '2025-01-01'), (3, 41, 1, '2025-06-01');`)
-    app = createAdmin({ resources: [objectives, tasks, links, claims, dependencies, owned, ownedNotes, softNotes, crossing], db: database.db, authenticate, options: { roles } })
+    app = await createAdmin({ resources: [objectives, tasks, links, claims, dependencies, owned, ownedNotes, softNotes, crossing], db: database.db, authenticate, options: { roles } })
   })
   afterAll(async () => { await database?.close() })
 

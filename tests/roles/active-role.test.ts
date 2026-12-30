@@ -12,14 +12,14 @@ const password = 'correct horse battery'
 // The fixture's companies: only an admin deletes them, and sales lists the open ones only. Each role has a bottom bar.
 describe('switching the active role', () => {
   let fixture: Awaited<ReturnType<typeof createFixtureDb>>
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     fixture = await createFixtureDb()
     const store = await openSnapshotDb('auth')
     const auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret: 'test-secret-test-secret-test-secret-1234', roles: ['sales'], mailer: false, signInPerMinute: 100 })
     const bars = [bottomBar({ label: 'Desk', roles: ['admin'] }, (m) => [m.resource('labels', { label: 'Labels' })]), bottomBar({ label: 'Field', roles: ['sales'] }, (m) => [m.resource('companies', { label: 'Companies' })])]
-    app = createAdmin({ resources: allResources, bottomBars: bars, db: fixture.db, authenticate: betterAuthAuthenticator({ auth, tenant: 1 }), auth })
+    app = await createAdmin({ resources: allResources, bottomBars: bars, db: fixture.db, authenticate: betterAuthAuthenticator({ auth, tenant: 1 }), auth })
     await createUser(auth, { email: 'root@example.com', password })
     await createUser(auth, { email: 'pat@example.com', password, role: 'sales' })
     await setUserRole(auth, { email: 'pat@example.com', role: 'admin,sales' })

@@ -21,12 +21,12 @@ const store = defineFunction(async (_request: Request, { records }: FunctionCont
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a JSON field nested past the depth limit', () => {
   let pg: PostgresDatabase
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('empty')
     await pg.exec('create table documents (id integer generated always as identity primary key, payload jsonb not null, extra jsonb)')
-    app = createAdmin({ resources: [documents], db: pg.db, authenticate: testAuthenticator, options: { statementTimeoutMs, roles }, functions: { store } })
+    app = await createAdmin({ resources: [documents], db: pg.db, authenticate: testAuthenticator, options: { statementTimeoutMs, roles }, functions: { store } })
   })
   afterAll(async () => {
     await pg?.close()

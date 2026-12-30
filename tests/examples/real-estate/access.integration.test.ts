@@ -1,7 +1,8 @@
 import { sql } from 'kysely'
 import { SignJWT } from 'jose'
 import { afterAll, describe, expect, it } from 'vitest'
-import { configExports, createAdmin, jwtAuthenticator } from '@protobase/server'
+import { jwtAuthenticator, createAdmin } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import * as config from '../../apps/real-estate/config'
 import { roles } from '../../apps/real-estate/config/roles'
 import { createDb } from '../../apps/real-estate/db/kysely'
@@ -13,7 +14,7 @@ afterAll(async () => { await db.destroy() })
 
 const secret = new TextEncoder().encode('real-estate-access-test-secret-12345678')
 const { resources, views } = configExports(config)
-const app = createAdmin({ resources, views, db, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
+const app = await createAdmin({ resources, views, db, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
 
 // Seeded users (seed/data/reference.ts).
 const people = {

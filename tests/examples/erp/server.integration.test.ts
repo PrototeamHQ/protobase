@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { SignJWT } from 'jose'
-import { createAdmin, jwtAuthenticator } from '@protobase/server'
+import { jwtAuthenticator, createAdmin } from '@protobase/server'
 import { stockMoves } from '../../apps/erp/config'
 import { createDb } from '../../apps/erp/db/kysely'
 import { databaseReachable } from './reachable'
@@ -25,7 +25,7 @@ const secret = new TextEncoder().encode('integration-test-secret-integration-tes
 
 /** The API verifying real signed tokens; the returned `request` sends a token for `tenant`. */
 const adminFor = async (tenant: number) => {
-  const app = createAdmin({
+  const app = await createAdmin({
     resources: [stockMoves, stockMoveReferences],
     db,
     authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }),

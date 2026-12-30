@@ -6,7 +6,7 @@ let fixture: Awaited<ReturnType<typeof createFixtureDb>>
 let app: TestApp
 beforeAll(async () => {
   fixture = await createFixtureDb()
-  app = createTestApp(fixture)
+  app = await createTestApp(fixture)
 })
 afterAll(async () => { await fixture.db.destroy() })
 

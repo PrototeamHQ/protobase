@@ -35,7 +35,7 @@ const conversations = resource('conversations')
 
 let pg: SnapshotDb
 let db: Kysely<any>
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
@@ -51,7 +51,7 @@ beforeAll(async () => {
     view<typeof tasks>('tasks').titleFrom((r) => r.title).nav({ recent: { marks: { strong: 'is_favorite' } } }),
     view<typeof conversations>('conversations').titleFrom('members', (r) => [r.member_ids]),
   ]
-  app = createAdmin({ resources: [tasks, conversations], views, db, authenticate: testAuthenticator })
+  app = await createAdmin({ resources: [tasks, conversations], views, db, authenticate: testAuthenticator })
 })
 afterAll(async () => { await db.destroy() })
 beforeEach(() => { favoriteReads = 0 })

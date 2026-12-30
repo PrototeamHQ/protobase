@@ -2,7 +2,8 @@ import sharp from 'sharp'
 import { sql } from 'kysely'
 import { SignJWT } from 'jose'
 import { afterAll, describe, expect, it } from 'vitest'
-import { configExports, createAdmin, jwtAuthenticator } from '@protobase/server'
+import { jwtAuthenticator, createAdmin } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import * as config from '../../apps/property-portal/config'
 import { roles } from '../../apps/property-portal/config/roles'
 import { createDb } from '../../apps/property-portal/db/kysely'
@@ -15,7 +16,7 @@ afterAll(async () => { await db.destroy() })
 
 const secret = new TextEncoder().encode('property-portal-access-test-secret-1234')
 const { resources, views, pages } = configExports(config)
-const app = createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
+const app = await createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
 
 // The seeded demo members (seed/builders/member.ts), and a visitor, who sends no token.
 const members = { anna: 'seed-anna', bram: 'seed-bram' } as const

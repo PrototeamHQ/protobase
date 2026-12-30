@@ -20,7 +20,7 @@ const tasks = resource('tasks')
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a move and a write of the order at the same moment, on Postgres', () => {
   let database: PostgresDatabase
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   let other: pg.Client
 
   beforeAll(async () => {
@@ -32,7 +32,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a move and a write of 
       create trigger pass_gate before update on tasks for each row execute function pass_gate();`)
     // The writes here wait on locks for as long as the test takes to see them waiting, which a busy machine stretches
     // past the API's default second.
-    app = createAdmin({ resources: [tasks], db: database.db, authenticate: testAuthenticator, options: { statementTimeoutMs: 30_000 } })
+    app = await createAdmin({ resources: [tasks], db: database.db, authenticate: testAuthenticator, options: { statementTimeoutMs: 30_000 } })
   })
   afterAll(async () => { await database?.close() })
 

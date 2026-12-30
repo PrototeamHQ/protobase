@@ -57,7 +57,7 @@ const collect = () => {
 // sensitive fields decide what the file holds, whatever the page asks for.
 describe('exporting a list through the API', () => {
   let db: Kysely<any>
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     const pg = await openSnapshotDb('empty')
@@ -74,7 +74,7 @@ describe('exporting a list through the API', () => {
       create index on invoices (region);
     `)
     db = new Kysely({ dialect: pg.dialect })
-    app = createAdmin({ resources: [customers, invoices], views: [invoicesView, customersView], db, authenticate: testAuthenticator, options: { roles } })
+    app = await createAdmin({ resources: [customers, invoices], views: [invoicesView, customersView], db, authenticate: testAuthenticator, options: { roles } })
   })
   afterAll(async () => {
     await db.destroy()

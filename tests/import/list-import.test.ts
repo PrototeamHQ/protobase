@@ -13,7 +13,7 @@ describe('importing rows through the API', () => {
 
   beforeAll(async () => {
     fixture = await createFixtureDb()
-    const app = createTestApp(fixture)
+    const app = await createTestApp(fixture)
     const headers = as(1)
     client = createClient({ baseUrl: 'http://localhost/api/v1', fetch: async (input, init) => app.request(String(input), { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), ...headers } }) })
   })

@@ -57,7 +57,7 @@ const openApi = async (server: string) => {
   opened.push(proxy.close)
   const db = new Kysely<any>({ dialect: appDialect(appPool(pg, proxy.url, 1)) })
   opened.push(() => db.destroy())
-  const app = createAdmin({ resources: [tasks], db, authenticate: testAuthenticator })
+  const app = await createAdmin({ resources: [tasks], db, authenticate: testAuthenticator })
   const get = (path: string) => app.request(`/api/v1/${path}`, { headers: { authorization: `Bearer ${signTestToken({ roles: ['admin'] })}` } })
   await get('tasks')
   await get('tasks/1')

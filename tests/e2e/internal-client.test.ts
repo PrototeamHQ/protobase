@@ -63,7 +63,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))("the hosting platform's 
     await store.exec(`create table notes (id integer generated always as identity primary key, title text not null); insert into notes (title) values ('Groceries')`)
     const auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret: 'internal-client-secret-internal-client-1', mailer: false })
     await createUser(auth, { email, password })
-    const app = createAdmin({ resources: [notes], views: [notesView], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
+    const app = await createAdmin({ resources: [notes], views: [notesView], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
     server.use((request) => (new URL(request.url).pathname.startsWith('/api/') ? app.fetch(request) : (platformAnswer(request, page) ?? serveStaticSite(site, request))))
     browser = await chromium.launch()
   }, 240_000)

@@ -109,7 +109,7 @@ const hook: PipelineHook = forResources(['vms', 'operations', 'op_logs', 'vm_not
 
 let pg: SnapshotDb
 let db: Kysely<any>
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
@@ -143,7 +143,7 @@ beforeAll(async () => {
     insert into quick_memos select * from stamped_memos;
   `)
   db = new Kysely({ dialect: pg.dialect })
-  app = createAdmin({ resources: [vms, operations, opLogs, vmNotes, transfers, folders, vmFiles, vmDrives, memos, stampedMemos, quickMemos], db, authenticate: testAuthenticator, options: { roles, writeHooks: [hook] } })
+  app = await createAdmin({ resources: [vms, operations, opLogs, vmNotes, transfers, folders, vmFiles, vmDrives, memos, stampedMemos, quickMemos], db, authenticate: testAuthenticator, options: { roles, writeHooks: [hook] } })
 })
 afterAll(async () => { await db.destroy() })
 beforeEach(() => { written.length = 0 })
