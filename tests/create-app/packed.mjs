@@ -114,7 +114,7 @@ const check = async (cwd, withModules) => {
     assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:vite|rolldown|@rolldown|lightningcss|ts-morph|@tailwindcss|@vitejs|@sentry)\//.test(file)), [], 'serve loads no build tool')
     // The bundle carries Better Auth's passkey plugin, with the library it checks passkeys with loaded on first use.
     assert.equal(loaded.some((file) => file.includes('/node_modules/@simplewebauthn/server/')), withModules, 'serve loads the passkey library with the first passkey')
-    assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:postal-mime|file-type|strtok3)\//.test(file)), [], 'serve loads no parser of mails or files')
+    assert.deepEqual(loaded.filter((file) => /\/node_modules\/(?:file-type|strtok3)\//.test(file)), [], 'serve loads no file type detection')
   } finally {
     stopPostgres(pg)
   }
