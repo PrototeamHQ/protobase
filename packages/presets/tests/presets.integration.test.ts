@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import postgres from 'postgres'
@@ -10,7 +10,8 @@ import { presets } from '../src/presets'
 import { writePreset } from '../src/write-preset'
 
 // Each preset as an app gets it: written out at this repository's version (so bun installs the @protobase packages from
-// npm, which must have that version), in a folder outside this repository, on a database of its own whose role is
+// npm, which must have that version), in a folder outside this repository below one that holds sharp, as the
+// protobase-dev image's /node_modules does, on a database of its own whose role is
 // what the platform provisions: no superuser, CREATE on its own database only.
 const { version } = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8'))
 
@@ -44,7 +45,8 @@ const drop = async (name: string) => {
 const startsEmpty = (name: string) => name === 'scratch' || name === 'automations'
 
 describe.skipIf(!(await serverReachable())).each(presets)('the $name preset', (preset) => {
-  const dir = mkdtempSync(path.join(tmpdir(), `protobase-preset-${preset.name}-`))
+  const parent = mkdtempSync(path.join(tmpdir(), `protobase-preset-${preset.name}-`))
+  const dir = path.join(parent, 'app')
   const database = `preset_${preset.name.replace('-', '_')}_${randomBytes(4).toString('hex')}`
   let env: NodeJS.ProcessEnv = {}
   const run = (command: string, ...args: string[]) => {
@@ -54,6 +56,8 @@ describe.skipIf(!(await serverReachable())).each(presets)('the $name preset', (p
 
   beforeAll(async () => {
     writePreset(preset, version, dir)
+    mkdirSync(path.join(parent, 'node_modules'))
+    symlinkSync(realpathSync(path.join(import.meta.dirname, '../../../node_modules/sharp')), path.join(parent, 'node_modules/sharp'))
     const url = await provision(database, randomBytes(16).toString('hex'))
     // Only what a job passes: nothing of this repository's environment.
     env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, DATABASE_URL: url, PROTOBASE_SECRET: randomBytes(32).toString('base64') }
@@ -61,7 +65,7 @@ describe.skipIf(!(await serverReachable())).each(presets)('the $name preset', (p
 
   afterAll(async () => {
     await drop(database)
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(parent, { recursive: true, force: true })
   })
 
   it('installs from its bun.lock unchanged', () => {
