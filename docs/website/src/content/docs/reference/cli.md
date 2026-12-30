@@ -376,6 +376,11 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
   | `hono/cors`, `hono/http-exception`, `hono/validator` | Hono middleware for [API functions](/guides/api-functions/) |
   | `@modelcontextprotocol/server` | the MCP server SDK shared with [the app's own tools](/reference/mcp/#the-apps-own-tools) |
   | `react`, `react/jsx-runtime`, `@react-email/render` | what [email templates](/reference/email/#in-a-bundle) render with, so a template's component and the renderer share one React |
+  | `@protobase/server/function-app` | `functionApp` |
+  | `@protobase/server/tcp-bridge` | `tcpBridge` |
+  | `@protobase/server/template` | `defineTemplate` |
+  | `@protobase/server/notifications` | `pushMessage` |
+  | `@protobase/server/tools` | the built-in assistant tools |
   | `@protobase/server/email` | the [look of Protobase's own mail](/reference/email/#the-look-of-protobases-own-mail), loaded when the bundle first imports it rather than when the runtime starts |
 
   `react-email` is a dependency of `@protobase/server` that the runtime does not supply: the server loads it only to send its own mail, or for `@protobase/server/email`, so a config that imports it inlines its own copy, like any other package.

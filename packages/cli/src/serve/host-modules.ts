@@ -58,6 +58,11 @@ const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId>, Record<string
 // import, so the runtime's single-file bundle carries it too. It goes through the CLI's own alias for the module (the
 // `imports` of its package.json): under Bun its own id is the virtual module below, which would load itself again.
 const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unknown>>> = {
+  '@protobase/server/function-app': () => import('#server-function-app'),
+  '@protobase/server/tcp-bridge': () => import('#server-tcp-bridge'),
+  '@protobase/server/template': () => import('#server-template'),
+  '@protobase/server/notifications': () => import('#server-notifications'),
+  '@protobase/server/tools': () => import('#server-tools'),
   '@protobase/server/email': () => import('#server-email'),
 }
 
