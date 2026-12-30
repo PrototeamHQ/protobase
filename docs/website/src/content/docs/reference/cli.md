@@ -447,17 +447,25 @@ A new app type-checks with TypeScript 7, whose `tsc` its `typecheck` script runs
 
 An app built by a CLI installed elsewhere, such as globally or in an image, needs no `@protobase` package but `@protobase/types`, and its `tsconfig.json` extends that package's in place of `.protobase/tsconfig.json`:
 
-```sh
-bun add -d @protobase/types
-```
-
 ```json
 { "extends": "@protobase/types/tsconfig.json" }
 ```
 
-It holds the declarations of what a config imports from the `@protobase` packages, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. Keep it at the version of the CLI. An app still installs any other package it imports, such as `react-email`, `vitest`, or `better-auth` for `better-auth/crypto`.
+One command moves an app onto it, whichever Protobase version the app lists:
 
-The compiler options can be overridden; an `include` or `exclude` of the project's own replaces the package's, so an `include` lists `.protobase/register.d.ts` too.
+```sh
+bunx @protobase/cli@latest types --setup
+```
+
+- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types` and `@protobase/modules`, the packages the serve runtime supplies (`react`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
+- **`tsconfig.json`:** it becomes the line above. One that sets anything the package's does not keeps all of its options, and only its `extends` changes.
+- **`bun.lock`:** it runs `bun install`. Without a `bun.lock`, install with the app's own package manager.
+
+It prints each change and what it kept, then writes the app's own types as `protobase types` does. Run again, it changes nothing. The app's scripts that call `protobase` then need the CLI installed elsewhere, such as with `bun add --global @protobase/cli`, and a script that imports a removed package runs through [`protobase run`](#run).
+
+It holds the declarations of what a config imports from the `@protobase` packages, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. An app keeps working with a newer CLI than its `@protobase/types`; updating the package adds the newer types. An app still installs any other package it imports, such as `react-email`, `vitest`, or `better-auth` for `better-auth/crypto`.
+
+The compiler options can be overridden, but `paths` of the project's own replace the package's, and its types with them, so name the project's folders in the [`imports`](https://nodejs.org/api/packages.html#subpath-imports) of `package.json` instead. An `include` or `exclude` of the project's own replaces the package's, so an `include` lists `.protobase/register.d.ts` too.
 
 <gap>An app cannot import `@protobase/client`, `@protobase/ui` or `@protobase/ui/frame` with this package alone because their types in it are not implemented.</gap>
 

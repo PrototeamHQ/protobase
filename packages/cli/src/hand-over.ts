@@ -16,6 +16,12 @@ export const projectCliDir = (projectDir: string, ownDir: string): string | unde
   return dir
 }
 
+// `protobase types --setup` ends the lock, so the CLI that is started runs it: the one installed may not know it yet.
+const endsLock = (argv: string[]) => {
+  const args = argv.slice(2)
+  return args.find((arg) => !arg.startsWith('-')) === 'types' && args.includes('--setup')
+}
+
 type Run = (argv: string[]) => Promise<void>
 
 /**
@@ -24,7 +30,7 @@ type Run = (argv: string[]) => Promise<void>
  * line on stderr naming that CLI. Otherwise it runs `own`, the started CLI.
  */
 export const runHandingOver = async (ownDir: string, own: () => Promise<Run>, argv: string[]) => {
-  const projectDir = projectCliDir(process.cwd(), ownDir)
+  const projectDir = endsLock(argv) ? undefined : projectCliDir(process.cwd(), ownDir)
   if (!projectDir) return (await own())(argv)
   const { version } = (await import(pathToFileURL(path.join(projectDir, 'package.json')).href, { with: { type: 'json' } })).default as { version: string }
   process.stderr.write(`protobase: this project is locked; running its own @protobase/cli ${version}\n`)

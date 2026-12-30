@@ -53,7 +53,8 @@ export const program = new Command('protobase')
 let jsonOutput = false
 program.hook('preAction', (_program, command) => {
   jsonOutput = Boolean(command.optsWithGlobals().json)
-  checkProjectVersion(process.cwd())
+  // `types --setup` takes the framework packages, and so the version they ask for, out of the project.
+  if (!(command.name() === 'types' && command.opts().setup)) checkProjectVersion(process.cwd())
 })
 
 // The command's top-level name, such as users for `users create`.
@@ -183,7 +184,9 @@ program
   .command('types')
   .option('--json', 'report command errors as JSON')
   .description("Write .protobase/tsconfig.json, which the project's tsconfig.json extends: the types of the @protobase packages the project builds with")
-  .action(async () => {
+  .option('--setup', 'first move the project onto @protobase/types: take the packages it replaces out of package.json, extend its tsconfig.json and update bun.lock', false)
+  .action(async (opts) => {
+    if (opts.setup) await (await import('./types-setup/set-up-types')).setUpTypes(process.cwd(), out)
     const { typesFile, writeProjectTypes } = await import('./project/project-types')
     const { loadModulesForCommand } = await import('./modules/preflight')
     const config = await loadModulesForCommand(process.cwd(), 'tool')

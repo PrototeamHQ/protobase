@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -27,6 +27,12 @@ describe("the hand-over to a locked project's CLI", () => {
       stdout: 'project CLI build --out dist\n',
       stderr: 'protobase: this project is locked; running its own @protobase/cli 0.9.0\n',
     })
+  })
+
+  it("moves a locked project onto @protobase/types itself, whichever version it is locked to", async () => {
+    await manifest('dependencies')
+    expect(start('types', '--setup')).toMatchObject({ status: 0, stdout: expect.stringContaining('package.json: removed @protobase/cli, @protobase/server\n'), stderr: '' })
+    expect(JSON.parse(await readFile(path.join(projectDir, 'package.json'), 'utf8'))).toEqual({ name: 'app', devDependencies: { '@protobase/types': `^${protobaseVersion}` } })
   })
 
   it('runs a bundled project itself, whatever CLI it installed', async () => {
