@@ -13,7 +13,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 const [packageDir, outDir] = process.argv.slice(2)
 const { build } = await import(pathToFileURL(createRequire(packageDir + '/package.json').resolve('tsdown')).href)
-await build({ cwd: packageDir, outDir, dts: false, copy: [], logLevel: 'warn' })
+await build({ cwd: packageDir, outDir, dts: false, copy: [], logLevel: 'warn', configLoader: 'tsx' })
 `
 
 const reader = `
