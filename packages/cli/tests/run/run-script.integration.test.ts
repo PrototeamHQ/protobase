@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-const cli = path.resolve(__dirname, '../../bin/protobase-source.mjs')
+const cliDir = path.resolve(__dirname, '../..')
+const cli = path.join(cliDir, 'bin/protobase-source.mjs')
 
 const script = [
   "import { resource } from '@protobase/schema'",
@@ -30,6 +31,14 @@ describe('protobase run', () => {
   it("gives a bundled project's script the CLI's packages, with its own arguments, options too", async () => {
     await manifest('devDependencies')
     expect(run('script.ts', '--seed', '42', 'extra')).toMatchObject({ status: 0, stdout: 'function,function,function,function --seed 42 extra\n' })
+  })
+
+  it('lets a script require() the libraries that load on first use, the copies the server imports', async () => {
+    await manifest('devDependencies')
+    const code = [['@modelcontextprotocol/server', '#mcp-sdk', 'McpServer'], ['@react-email/render', '#react-email-render', 'render']]
+      .map(([id, alias, name]) => `import(Bun.resolveSync('${alias}', ${JSON.stringify(cliDir)})).then((own) => console.log(typeof own.${name}, require('${id}').${name} === own.${name}))`)
+    await writeFile(path.join(projectDir, 'script.cjs'), `${code.join('\n')}\n`)
+    expect(run('script.cjs')).toMatchObject({ status: 0, stdout: 'function true\nfunction true\n' })
   })
 
   it("passes the script's exit code on", async () => {
