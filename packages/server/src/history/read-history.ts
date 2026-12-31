@@ -39,6 +39,8 @@ type HistoryRow = { id: string; at: string; operation: HistoryItem['operation'];
 const params = z.object({
   page_size: z.coerce.number().int().min(0).max(100).optional(),
   page_token: z.string().regex(/^\d+$/, 'Use the next_page_token of the previous page').optional(),
+  // The change one transaction made of the record, as a link to it names it.
+  transaction: z.string().regex(/^\d{1,18}$/, 'Use the transaction of a change').optional(),
 })
 
 const defaultPageSize = 20
@@ -82,7 +84,7 @@ const shown = (row: HistoryRow, readable: ResourceModel, names: Record<string, s
 export const readHistory = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], query: Record<string, string>) => {
   const { schema } = deps.history ?? {}
   if (!schema || !entry.model.history) throw notFound(`${entry.name} keeps no history`)
-  const { page_size, page_token } = parseParams(params, query)
+  const { page_size, page_token, transaction } = parseParams(params, query)
   const size = page_size || defaultPageSize
   const access = await requestAccess(deps, entry, session)
   requireOperation(access, 'read')
@@ -95,6 +97,7 @@ export const readHistory = async (deps: Deps, entry: Entry, session: Session, ke
     const { rows } = await sql<HistoryRow>`select "id"::text as id, to_char("at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, "operation", "changed", "before", "after", "actor_id", "via", "database_role"
       from ${table} as h where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}
         ${tenant === undefined ? sql`` : sql`and "tenant_id" = ${String(tenant)}`}
+        ${transaction === undefined ? sql`` : sql`and "transaction" = ${transaction}::bigint`}
         ${page_token === undefined ? sql`` : sql`and "id" < ${page_token}::bigint`}
       order by h."id" desc limit ${size + 1}`.execute(trx)
     return rows

@@ -1,4 +1,5 @@
 import { sql } from 'kysely'
+import type { Db } from '@protobase/query'
 import type { SyncRow } from '@protobase/schema'
 import { claim, dueRecords, type Claimed, type Due } from './claim'
 import { confirm } from './confirm'
@@ -11,11 +12,21 @@ import { rowsIn, takingOf, type Reading } from './reads'
 import { sourceValues } from './relations'
 import { merged, sourceBody } from './source-body'
 import { SourceError } from './source-error'
+import { stampOf } from './stamp'
 import { databaseNow, lockSynced, type Synced } from './synced'
 import { takeChanged } from './take-rows'
 
 /** How long one job sends on, which a worker that shuts down waits for. */
 const pushForMs = 20_000
+
+// Settles changes in one transaction, which tells whoever made those that wait for a person from now on.
+const settling = <T>({ db, tellAuthors }: Reading, synced: Synced, work: (trx: Db) => Promise<T>) =>
+  db.transaction().execute(async (trx) => {
+    await lockSynced(trx, synced)
+    const settled = await work(trx)
+    await tellAuthors(trx, synced)
+    return settled
+  })
 
 // Asks the source first who our users are there, and what others changed of the records to send, so that it is a conflict
 // here rather than lost there.
@@ -31,14 +42,11 @@ const prepare = async (reading: Reading, synced: Synced, due: readonly Due[]): P
   }
   const { people, rows, taking } = await ask().catch(async (error: unknown) => {
     // Counted as a try of each, or a source that never answers this would hold them for good without a word.
-    if (error instanceof SourceError && error.kind !== 'wait') await tryAgain(db, synced, sql`p."state" = 'waiting' and p."key" = any(${due.map((one) => one.key)})`, error.message, { counts: 1 })
+    if (error instanceof SourceError && error.kind !== 'wait') await settling(reading, synced, (trx) => tryAgain(trx, synced, sql`p."state" = 'waiting' and p."key" = any(${due.map((one) => one.key)})`, error.message, { counts: 1 }))
     throw error
   })
   if (rows.length === 0) return people
-  await db.transaction().execute(async (trx) => {
-    await lockSynced(trx, synced)
-    await takeChanged(trx, synced, taking, rows, requestedAt)
-  })
+  await settling(reading, synced, (trx) => takeChanged(trx, synced, taking, rows, requestedAt))
   return people
 }
 
@@ -51,15 +59,16 @@ const createdId = ({ sync }: Synced, body: unknown) => {
 }
 
 // Sends one record's changes; what its relations point to and the source has not got yet waits for that.
-const sendOne = async ({ db, registry, changes, client, signal }: Reading, synced: Synced, { key, remote_key }: Due, claimed: Claimed, { personOf }: People) => {
+const sendOne = async (reading: Reading, synced: Synced, { key, remote_key }: Due, claimed: Claimed, { personOf }: People) => {
+  const { db, registry, changes, client, signal, origin } = reading
   const { update, create } = synced.sync.push!
   const { known: sent, unknown } = await sourceValues(db, synced, registry, claimed.changes)
-  if (unknown.length > 0) await tryAgain(db, synced, onTheWay(key, unknown), 'The record it points to is not there yet', { apart: true })
+  if (unknown.length > 0) await settling(reading, synced, (trx) => tryAgain(trx, synced, onTheWay(key, unknown), 'The record it points to is not there yet', { apart: true }))
   if (Object.keys(sent).length === 0) return
   const user = claimed.actor === null ? undefined : personOf.get(claimed.actor)
   const by = user && { user }
   const send = async () => {
-    const body = sourceBody(synced, sent)
+    const body = merged(sourceBody(synced, sent), stampOf(synced, origin, key, claimed.transaction))
     if (!claimed.create) return void (await client.send(update({ key: remote_key!, body, ...by }), signal, user))
     const { known: rest } = await sourceValues(db, synced, registry, claimed.create.else)
     const record = { id: claimed.create.id, body: merged(sourceBody(synced, rest), body), ...by }
@@ -74,7 +83,7 @@ const sendOne = async ({ db, registry, changes, client, signal }: Reading, synce
     if (!kept) throw new SourceError('refused', 'It has this record already, and that one is here too')
   } catch (error) {
     if (!(error instanceof SourceError)) throw error
-    await putBack(db, synced, key, sent, error)
+    await settling(reading, synced, (trx) => putBack(trx, synced, key, sent, error))
     // Not about this change, so nothing else is sent now either.
     if (error.kind !== 'refused') throw error
   }

@@ -28,7 +28,7 @@ export const syncLog = (lists: SyncLists) =>
     })
     .primaryKey((r) => r.id)
     .reader('system', { field: f.text(), reads: (r) => [r.source], compute: (rows) => rows.map(({ source }) => lists.labels[String(source)] ?? String(source)) })
-    .reader('record_url', { field: f.text().optional(), reads: (r) => [r.resource, r.record_key], compute: (rows) => recordUrls(rows, lists) })
+    .reader('record_url', { field: f.text().optional(), reads: (r) => [r.resource, r.record_key, r.transaction], compute: (rows) => recordUrls(rows, lists) })
     .reader('actor_name', { field: f.text().optional(), reads: (r) => [r.actor], compute: (rows) => whoAre(rows.map((one) => one.actor), lists) })
     .access({ list: admins, read: admins, create: () => false, update: () => false, delete: () => false })
 

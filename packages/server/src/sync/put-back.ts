@@ -37,14 +37,12 @@ const refuse = async (trx: Db, synced: Synced, key: string, refused: Readonly<Re
  * Puts back the changes of a record that were `sent` and not taken: to be tried again, or, those the source refused, for
  * their author. A refusal that names fields is about those alone, and the others go out again without them.
  */
-export const putBack = async (db: Db, synced: Synced, key: string, sent: Readonly<Record<string, unknown>>, error: SourceError) => {
+export const putBack = async (trx: Db, synced: Synced, key: string, sent: Readonly<Record<string, unknown>>, error: SourceError) => {
   // Another person's change came first, which the next try reads.
   const overtaken = error.status === 409 || error.status === 412
   const refused = error.kind === 'refused' && !overtaken ? refusedFields(synced, sent, error) : {}
   const names = Object.keys(refused)
-  await db.transaction().execute(async (trx) => {
-    if (names.length > 0) await refuse(trx, synced, key, refused, refusalOf(error))
-    // One that asks to wait, or that refused another field, has not tried these.
-    await tryAgain(trx, synced, onTheWay(key, Object.keys(sent)), error.message, { counts: error.kind === 'wait' || names.length > 0 ? -1 : 0, apart: overtaken })
-  })
+  if (names.length > 0) await refuse(trx, synced, key, refused, refusalOf(error))
+  // One that asks to wait, or that refused another field, has not tried these.
+  await tryAgain(trx, synced, onTheWay(key, Object.keys(sent)), error.message, { counts: error.kind === 'wait' || names.length > 0 ? -1 : 0, apart: overtaken })
 }

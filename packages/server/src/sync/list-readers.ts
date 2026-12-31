@@ -22,8 +22,9 @@ export const whoAre = async (ids: readonly unknown[], { labels, names }: SyncLis
   })
 }
 
-type About = { resource?: unknown; record_key?: unknown }
+type About = { resource?: unknown; record_key?: unknown; transaction?: unknown }
 
-/** Where each entry's record opens; none for an entry about no record. */
+/** Where each entry's record opens, at the change it is about when it names one; none for an entry about no record. */
 export const recordUrls = (entries: readonly About[], { origin = '' }: SyncLists) =>
-  entries.map(({ resource, record_key: key }) => (typeof key === 'string' ? `${origin}${appPath({ kind: 'record', resource: String(resource), key })}` : undefined))
+  entries.map(({ resource, record_key: key, transaction }) =>
+    typeof key === 'string' ? `${origin}${appPath({ kind: 'record', resource: String(resource), key, ...(transaction !== null && transaction !== undefined && { change: String(transaction) }) })}` : undefined)

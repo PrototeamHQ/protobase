@@ -100,7 +100,9 @@
     "stopped": "The connection with {source} stopped working",
     "stoppedBody": "{cause, select, credentials {{source} no longer accepts this app's sign-in.} rights {{source} no longer lets this app read its records.} silent {{source} does not answer.} error {{source} answers with an error.} other {This app could not read the answer of {source}.}}{sends, select, yes { Changes made in {source} do not show here until it works again, and those made here are kept and sent then.} other { Changes made in {source} do not show here until it works again.}}",
     "fewer": "{source} suddenly lists far fewer records",
-    "fewerBody": "None was deleted here. Check whether this app may still see all of them."
+    "fewerBody": "None was deleted here. Check whether this app may still see all of them.",
+    "unsent": "{kind, select, conflict {{fields}: also changed in {source}} invalid {{source} rejected your change of {fields}} forbidden {{source} does not let you change {fields}} gone {{source} no longer has a record you changed} failing {{source} could not save your change of {fields}} other {Not all your changes are in {source}}}",
+    "unsentBody": "{kind, select, conflict {{count, plural, one {This was} other {These were}} changed in {source} too. Open the record to choose which value stays.} invalid {{reasons} Open the record to correct it.} forbidden {{reasons} {source} still has the earlier value.} gone {Your change of {fields} is not saved there.} failing {It gave an error each time. Open the record to send it again.} other {Open the record to see why, for {fields}.}}"
   },
   "calls": {
     "joinDenied": "Your account cannot join a call."

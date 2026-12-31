@@ -100,7 +100,9 @@
     "stopped": "De verbinding met {source} werkt niet meer",
     "stoppedBody": "{cause, select, credentials {{source} accepteert de aanmelding van deze app niet meer.} rights {{source} laat deze app de records niet meer lezen.} silent {{source} antwoordt niet.} error {{source} antwoordt met een fout.} other {Deze app kon het antwoord van {source} niet lezen.}}{sends, select, yes { Wijzigingen in {source} verschijnen hier pas weer als het werkt, en die van hier worden bewaard en dan verstuurd.} other { Wijzigingen in {source} verschijnen hier pas weer als het werkt.}}",
     "fewer": "{source} geeft ineens veel minder records",
-    "fewerBody": "Hier is niets verwijderd. Controleer of deze app ze nog allemaal mag zien."
+    "fewerBody": "Hier is niets verwijderd. Controleer of deze app ze nog allemaal mag zien.",
+    "unsent": "{kind, select, conflict {{fields}: ook gewijzigd in {source}} invalid {{source} weigerde je wijziging van {fields}} forbidden {{source} laat je {fields} niet wijzigen} gone {{source} heeft een record dat je wijzigde niet meer} failing {{source} kon je wijziging van {fields} niet bewaren} other {Niet al je wijzigingen staan in {source}}}",
+    "unsentBody": "{kind, select, conflict {{count, plural, one {Dit is} other {Deze zijn}} ook in {source} gewijzigd. Open het record om te kiezen welke waarde blijft.} invalid {{reasons} Open het record om het te verbeteren.} forbidden {{reasons} {source} heeft de vorige waarde nog.} gone {Je wijziging van {fields} is daar niet bewaard.} failing {Het gaf elke keer een fout. Open het record om het opnieuw te versturen.} other {Open het record om te zien waarom, voor {fields}.}}"
   },
   "calls": {
     "joinDenied": "Je account kan niet deelnemen aan een gesprek."

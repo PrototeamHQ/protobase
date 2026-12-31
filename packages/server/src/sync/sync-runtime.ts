@@ -1,3 +1,4 @@
+import type { ViewModel } from '@protobase/schema'
 import type { Deps } from '../deps'
 import { defineJob } from '../jobs/define-job'
 import type { JobContext, JobDefinition } from '../jobs/job-types'
@@ -11,8 +12,10 @@ import { readPage, type PageTaken, type Reading } from './reads'
 import { sourceClient, type SourceClient } from './source-client'
 import { SourceError } from './source-error'
 import { block, blockedUntil } from './source-state'
+import { checkStamp } from './stamp'
 import { noteStopped } from './stopped'
 import { syncedOf, type Synced } from './synced'
+import { tellAuthors } from './tell-authors'
 import { tellStopped } from './tell-stopped'
 import { pushJobName } from './track-sql'
 
@@ -30,14 +33,17 @@ const bySource = (all: readonly Synced[], match: MatchUsers | undefined) =>
  * The resources' syncs: `sync.poll.<source>`, a recurring job per source that reads what changed and was deleted,
  * `sync.everything`, a job per page of everything, which a poll starts and goes on with after a process that died, and
  * `sync.push`, which sends the changes made here, started by each and by a poll. A source that does not answer fails
- * none: it counts as stopped until a poll works, which `admins` are told of. `match` finds the app's users by address.
+ * none: it counts as stopped until a poll works, which `admins` are told of. `match` finds the app's users by address, and
+ * `views` have the labels of the fields.
  */
-export const createSync = ({ deps, changes, origin, admins, match }: { deps: Deps; changes: string; origin?: string; admins?: () => Promise<readonly string[]>; match?: MatchUsers }) => {
+export const createSync = ({ deps, changes, views, origin, admins, match }: { deps: Deps; changes: string; views: readonly ViewModel[]; origin?: string; admins?: () => Promise<readonly string[]>; match?: MatchUsers }) => {
   const all = syncedOf(deps.registry)
   if (all.length === 0) return undefined
+  for (const synced of all) checkStamp(synced, origin)
+  const telling = (send: JobContext['sendNotification']) => ({ ...(send && { send }), ...(origin !== undefined && { origin }), ...(deps.locale && { locale: deps.locale }) })
   const readingOf = ({ db, signal, sendNotification: send }: Pick<JobContext, 'db' | 'signal' | 'sendNotification'>, client: SourceClient): Reading => ({
-    db: db.unscoped('a sync keeps every record'), registry: deps.registry, changes, client, signal, ...(match && { match }),
-    tell: tellStopped({ ...(send && { send }), ...(admins && { admins }), ...(origin !== undefined && { origin }), ...(deps.locale && { locale: deps.locale }) }),
+    db: db.unscoped('a sync keeps every record'), registry: deps.registry, changes, client, signal, ...(match && { match }), ...(origin !== undefined && { origin }),
+    tell: tellStopped({ ...telling(send), ...(admins && { admins }) }), tellAuthors: tellAuthors({ ...telling(send), views }),
   })
   const sources = bySource(all, match)
 

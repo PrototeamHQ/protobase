@@ -14,7 +14,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the sync log', () => {
     await app.poll()
     const log = await app.log()
     expect(story(log)).toEqual([['sent', 'phone', 'user-ada'], ['accepted', 'phone', 'user-ada']])
-    expect(log[1]).toMatchObject({ system: 'CRM', resource: 'contacts', record_key: String(id), attempt: 1, old_value: '1', new_value: '2', actor_name: 'user-ada', record_url: `/contacts/${id}` })
+    expect(log[1]).toMatchObject({ system: 'CRM', resource: 'contacts', record_key: String(id), attempt: 1, old_value: '1', new_value: '2', actor_name: 'user-ada', record_url: expect.stringMatching(new RegExp(`^/contacts/${id}\\?change=\\d+$`)) })
   })
 
   it('has why the source refused one, and what became of the correction', async () => {
