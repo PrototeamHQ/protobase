@@ -504,13 +504,38 @@
           "sortable": false,
           "aliases": [],
           "enumValues": [
-            "stopped",
-            "not_taken"
+            "conflict",
+            "invalid",
+            "forbidden",
+            "gone",
+            "failing",
+            "not_taken",
+            "stopped"
           ]
         },
         "remote_key": {
           "name": "remote_key",
           "column": "remote_key",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "record_key": {
+          "name": "record_key",
+          "column": "record_key",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "field": {
+          "name": "field",
+          "column": "field",
           "type": "text",
           "nullable": true,
           "readOnly": true,
@@ -528,6 +553,76 @@
           "sortable": false,
           "aliases": []
         },
+        "old_value": {
+          "name": "old_value",
+          "column": "old_value",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "new_value": {
+          "name": "new_value",
+          "column": "new_value",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "source_value": {
+          "name": "source_value",
+          "column": "source_value",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "changed_by": {
+          "name": "changed_by",
+          "column": "changed_by",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "column": "changed_at",
+          "type": "timestamp",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "source_by": {
+          "name": "source_by",
+          "column": "source_by",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "source_at": {
+          "name": "source_at",
+          "column": "source_at",
+          "type": "timestamp",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
         "opened_at": {
           "name": "opened_at",
           "column": "opened_at",
@@ -537,6 +632,37 @@
           "filterable": false,
           "sortable": true,
           "aliases": []
+        },
+        "record_url": {
+          "name": "record_url",
+          "column": "record_url",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "reader": {
+            "reads": [
+              "resource",
+              "record_key"
+            ]
+          }
+        },
+        "changed_by_name": {
+          "name": "changed_by_name",
+          "column": "changed_by_name",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "reader": {
+            "reads": [
+              "changed_by"
+            ]
+          }
         }
       },
       "primaryKey": [
@@ -590,14 +716,46 @@
           "sortable": false,
           "aliases": [],
           "enumValues": [
+            "sent",
+            "accepted",
+            "refused",
+            "held",
+            "conflict",
+            "kept_ours",
+            "kept_theirs",
+            "same",
+            "over",
+            "lost",
+            "withdrawn",
+            "ignored",
+            "not_taken",
             "stopped",
-            "recovered",
-            "not_taken"
+            "recovered"
           ]
         },
         "resource": {
           "name": "resource",
           "column": "resource",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": true,
+          "sortable": false,
+          "aliases": []
+        },
+        "record_key": {
+          "name": "record_key",
+          "column": "record_key",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": true,
+          "sortable": false,
+          "aliases": []
+        },
+        "field": {
+          "name": "field",
+          "column": "field",
           "type": "text",
           "nullable": true,
           "readOnly": true,
@@ -614,6 +772,82 @@
           "filterable": false,
           "sortable": false,
           "aliases": []
+        },
+        "old_value": {
+          "name": "old_value",
+          "column": "old_value",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "new_value": {
+          "name": "new_value",
+          "column": "new_value",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "source_value": {
+          "name": "source_value",
+          "column": "source_value",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "actor": {
+          "name": "actor",
+          "column": "actor",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "attempt": {
+          "name": "attempt",
+          "column": "attempt",
+          "type": "integer",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "transaction": {
+          "name": "transaction",
+          "column": "transaction",
+          "type": "bigint",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "refusal": {
+          "name": "refusal",
+          "column": "refusal",
+          "type": "enum",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "enumValues": [
+            "invalid",
+            "forbidden",
+            "gone",
+            "failing"
+          ]
         },
         "reason": {
           "name": "reason",
@@ -637,6 +871,37 @@
           "reader": {
             "reads": [
               "source"
+            ]
+          }
+        },
+        "record_url": {
+          "name": "record_url",
+          "column": "record_url",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "reader": {
+            "reads": [
+              "resource",
+              "record_key"
+            ]
+          }
+        },
+        "actor_name": {
+          "name": "actor_name",
+          "column": "actor_name",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "reader": {
+            "reads": [
+              "actor"
             ]
           }
         }
@@ -1545,19 +1810,64 @@
         "kind": {
           "label": "What",
           "valueLabels": {
-            "stopped": "Sync stopped",
-            "not_taken": "Row not taken"
+            "conflict": "Changed on both sides",
+            "invalid": "Value rejected",
+            "forbidden": "Not allowed",
+            "gone": "Record is gone",
+            "failing": "Fails each time",
+            "not_taken": "Row not taken",
+            "stopped": "Sync stopped"
           },
           "valueColors": {
-            "stopped": "red",
-            "not_taken": "amber"
+            "conflict": "amber",
+            "invalid": "red",
+            "forbidden": "red",
+            "gone": "red",
+            "failing": "red",
+            "not_taken": "amber",
+            "stopped": "red"
           }
+        },
+        "record_key": {
+          "label": "Record key"
+        },
+        "record_url": {
+          "label": "Record",
+          "format": "url",
+          "linkText": "{{resource}} {{record_key}}"
+        },
+        "field": {
+          "label": "Field"
         },
         "remote_key": {
           "label": "Id there"
         },
         "reason": {
           "label": "Reason"
+        },
+        "old_value": {
+          "label": "Before"
+        },
+        "new_value": {
+          "label": "Value here"
+        },
+        "source_value": {
+          "label": "Value there"
+        },
+        "changed_by": {
+          "label": "User id"
+        },
+        "changed_by_name": {
+          "label": "Changed by"
+        },
+        "changed_at": {
+          "label": "Changed"
+        },
+        "source_by": {
+          "label": "Changed there by"
+        },
+        "source_at": {
+          "label": "Changed there"
         },
         "opened_at": {
           "label": "Since"
@@ -1570,14 +1880,31 @@
           "title": "What happened",
           "fields": [
             "kind",
-            "reason"
+            "reason",
+            "record_url"
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Values",
+          "fields": [
+            "field",
+            "old_value",
+            "new_value",
+            "source_value"
           ]
         },
         {
           "kind": "sidebar",
           "fields": [
             "resource",
+            "record_key",
             "remote_key",
+            "changed_by_name",
+            "changed_by",
+            "changed_at",
+            "source_by",
+            "source_at",
             "opened_at"
           ]
         }
@@ -1589,7 +1916,7 @@
       },
       "icon": "refresh-cw-off",
       "title": "resource",
-      "help": "Syncs with another system that stopped, and rows of it that could not be taken, oldest first. An entry goes by itself once it is over.",
+      "help": "Changes made here that the other system changed too or did not take, rows of it that could not be taken, and syncs that stopped, oldest first. Open the record to choose which value stays. An entry goes by itself once it is over.",
       "list": {
         "sort": [
           [
@@ -1600,8 +1927,13 @@
         "columns": [
           "kind",
           "resource",
-          "remote_key",
+          "record_url",
+          "field",
+          "new_value",
+          "source_value",
+          "changed_by_name",
           "reason",
+          "remote_key",
           "opened_at"
         ]
       },
@@ -1705,21 +2037,86 @@
         "event": {
           "label": "What",
           "valueLabels": {
+            "sent": "Sent",
+            "accepted": "Accepted",
+            "refused": "Refused",
+            "held": "Waits",
+            "conflict": "Changed on both sides",
+            "kept_ours": "Kept the value here",
+            "kept_theirs": "Took the value there",
+            "same": "Already the same",
+            "over": "Conflict gone",
+            "lost": "Record deleted there",
+            "withdrawn": "Withdrawn",
+            "ignored": "Ignored",
+            "not_taken": "Row not taken",
             "stopped": "Sync stopped",
-            "recovered": "Sync works again",
-            "not_taken": "Row not taken"
+            "recovered": "Sync works again"
           },
           "valueColors": {
+            "sent": "neutral",
+            "accepted": "green",
+            "refused": "red",
+            "held": "amber",
+            "conflict": "amber",
+            "kept_ours": "neutral",
+            "kept_theirs": "neutral",
+            "same": "neutral",
+            "over": "neutral",
+            "lost": "red",
+            "withdrawn": "neutral",
+            "ignored": "neutral",
+            "not_taken": "amber",
             "stopped": "red",
-            "recovered": "green",
-            "not_taken": "amber"
+            "recovered": "green"
           }
         },
         "resource": {
           "label": "Resource"
         },
+        "record_key": {
+          "label": "Record key"
+        },
+        "record_url": {
+          "label": "Record",
+          "format": "url",
+          "linkText": "{{resource}} {{record_key}}"
+        },
+        "field": {
+          "label": "Field"
+        },
         "remote_key": {
           "label": "Id there"
+        },
+        "old_value": {
+          "label": "Before"
+        },
+        "new_value": {
+          "label": "Value here"
+        },
+        "source_value": {
+          "label": "Value there"
+        },
+        "actor": {
+          "label": "User id"
+        },
+        "actor_name": {
+          "label": "Who"
+        },
+        "attempt": {
+          "label": "Attempt"
+        },
+        "transaction": {
+          "label": "Transaction"
+        },
+        "refusal": {
+          "label": "Why refused",
+          "valueLabels": {
+            "invalid": "Value rejected",
+            "forbidden": "Not allowed",
+            "gone": "Record is gone",
+            "failing": "Fails each time"
+          }
         },
         "reason": {
           "label": "Reason"
@@ -1732,17 +2129,34 @@
           "title": "What happened",
           "fields": [
             "event",
-            "reason"
+            "refusal",
+            "reason",
+            "record_url"
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Values",
+          "fields": [
+            "field",
+            "old_value",
+            "new_value",
+            "source_value"
           ]
         },
         {
           "kind": "sidebar",
           "fields": [
             "at",
+            "actor_name",
+            "actor",
             "system",
             "source",
             "resource",
-            "remote_key"
+            "record_key",
+            "remote_key",
+            "attempt",
+            "transaction"
           ]
         }
       ],
@@ -1753,7 +2167,7 @@
       },
       "icon": "list-checks",
       "title": "event",
-      "help": "When a sync with another system stopped and worked again, and the rows of it that could not be taken, newest first. What came from the other system is in the history of the record.",
+      "help": "What became of each change made here on its way to the other system, who settled a conflict, the rows of it that could not be taken, and when a sync stopped and worked again, newest first. What came from the other system is in the history of the record.",
       "list": {
         "sort": [
           [
@@ -1766,8 +2180,13 @@
           "event",
           "system",
           "resource",
-          "remote_key",
-          "reason"
+          "record_url",
+          "field",
+          "new_value",
+          "source_value",
+          "actor_name",
+          "reason",
+          "remote_key"
         ]
       },
       "listPage": {

@@ -70,16 +70,28 @@ describe('translatedView of the lists Protobase adds', () => {
     setAppLocale('nl')
     const issues = translated('sync_issues')
     expect(issues.names).toEqual({ singular: 'Synchronisatieprobleem', plural: 'Synchronisatieproblemen' })
-    expect(issues.help).toMatch(/^Synchronisaties met een ander systeem die zijn gestopt/)
-    expect(labels(issues)).toEqual({ resource: 'Onderdeel', kind: 'Wat', remote_key: 'Id daar', reason: 'Reden', opened_at: 'Sinds' })
-    expect(issues.fields.kind!.valueLabels).toEqual({ stopped: 'Synchronisatie gestopt', not_taken: 'Rij niet overgenomen' })
-    expect(titles(issues)).toEqual(['Wat er is gebeurd', undefined])
+    expect(issues.help).toMatch(/^Wijzigingen van hier die het andere systeem ook wijzigde/)
+    expect(labels(issues)).toEqual({
+      resource: 'Onderdeel', kind: 'Wat', record_key: 'Recordsleutel', record_url: 'Record', field: 'Veld', remote_key: 'Id daar', reason: 'Reden', old_value: 'Ervoor', new_value: 'Waarde hier', source_value: 'Waarde daar',
+      changed_by: 'Gebruikers-id', changed_by_name: 'Gewijzigd door', changed_at: 'Gewijzigd', source_by: 'Daar gewijzigd door', source_at: 'Daar gewijzigd', opened_at: 'Sinds',
+    })
+    expect(issues.fields.kind!.valueLabels).toEqual({
+      conflict: 'Aan beide kanten gewijzigd', invalid: 'Waarde geweigerd', forbidden: 'Niet toegestaan', gone: 'Record bestaat niet meer', failing: 'Mislukt steeds', not_taken: 'Rij niet overgenomen', stopped: 'Synchronisatie gestopt',
+    })
+    expect(titles(issues)).toEqual(['Wat er is gebeurd', 'Waarden', undefined])
     const log = translated('sync_log')
     expect(log.names).toEqual({ singular: 'Synchronisatiegebeurtenis', plural: 'Synchronisatielogboek' })
-    expect(log.help).toMatch(/^Wanneer een synchronisatie/)
-    expect(labels(log)).toEqual({ at: 'Wanneer', system: 'Systeem', source: 'Bron', event: 'Wat', resource: 'Onderdeel', remote_key: 'Id daar', reason: 'Reden' })
-    expect(log.fields.event!.valueLabels).toEqual({ stopped: 'Synchronisatie gestopt', recovered: 'Synchronisatie werkt weer', not_taken: 'Rij niet overgenomen' })
-    expect(titles(log)).toEqual(['Wat er is gebeurd', undefined])
+    expect(log.help).toMatch(/^Wat er gebeurde met elke wijziging van hier/)
+    expect(labels(log)).toEqual({
+      at: 'Wanneer', system: 'Systeem', source: 'Bron', event: 'Wat', resource: 'Onderdeel', record_key: 'Recordsleutel', record_url: 'Record', field: 'Veld', remote_key: 'Id daar', old_value: 'Ervoor', new_value: 'Waarde hier', source_value: 'Waarde daar',
+      actor: 'Gebruikers-id', actor_name: 'Wie', attempt: 'Poging', transaction: 'Transactie', refusal: 'Waarom geweigerd', reason: 'Reden',
+    })
+    expect(log.fields.event!.valueLabels).toEqual({
+      sent: 'Verstuurd', accepted: 'Geaccepteerd', refused: 'Geweigerd', held: 'Wacht', conflict: 'Aan beide kanten gewijzigd', kept_ours: 'Waarde hier behouden', kept_theirs: 'Waarde daar overgenomen', same: 'Al gelijk', over: 'Conflict voorbij',
+      lost: 'Record daar verwijderd', withdrawn: 'Ingetrokken', ignored: 'Genegeerd', not_taken: 'Rij niet overgenomen', stopped: 'Synchronisatie gestopt', recovered: 'Synchronisatie werkt weer',
+    })
+    expect(log.fields.refusal!.valueLabels).toEqual({ invalid: 'Waarde geweigerd', forbidden: 'Niet toegestaan', gone: 'Record bestaat niet meer', failing: 'Mislukt steeds' })
+    expect(titles(log)).toEqual(['Wat er is gebeurd', 'Waarden', undefined])
   })
 
   it('puts Unsubscribes in Dutch', () => {

@@ -7,25 +7,39 @@ import { field, type Synced } from './synced'
 /** A row that could not be taken, and why. */
 export type Problem = { remote_key: string; problem: string }
 
-const columnsOf = ({ entry, sync }: Synced) => Object.keys(sync.map).map((name) => sql.id(field(entry, name).column))
+const columnsOf = ({ entry, sync }: Synced) => Object.keys(sync.map).map((name) => field(entry, name).column)
 
 const recordset = (synced: Synced, rows: readonly MappedRow[]) =>
   sql`jsonb_populate_recordset(null::${synced.table}, ${JSON.stringify(rows.map((row) => ({ ...row.values, [synced.remote]: row.key })))}::jsonb) as v`
 
-/** Writes what differs of the records that are here, so an unchanged row is no write and no history. */
-export const updateRows = async (trx: Db, synced: Synced, rows: readonly MappedRow[]) => {
-  const columns = columnsOf(synced)
+const updateColumns = async (trx: Db, synced: Synced, names: readonly string[], rows: readonly MappedRow[]) => {
+  if (names.length === 0) return
+  const columns = names.map((name) => sql.id(name))
   const remote = sql.id(synced.remote)
   await sql`update ${synced.table} as t set ${sql.join(columns.map((column) => sql`${column} = v.${column}`))} from ${recordset(synced, rows)}
     where t.${remote} = v.${remote} and (${sql.join(columns.map((column) => sql`t.${column} is distinct from v.${column}`), sql` or `)})`.execute(trx)
 }
 
-/** Adds the records that are not here. An insert that finds one would use up a key of the table each time, so they are left out first. */
+/**
+ * Writes what differs of the records that are here, so an unchanged row is no write and no history: a statement for all
+ * rows that keep nothing of ours, which are nearly all, and one for each set of columns that others keep.
+ */
+export const updateRows = async (trx: Db, synced: Synced, rows: readonly MappedRow[]) => {
+  const alike = new Map<string, MappedRow[]>()
+  for (const row of rows) {
+    const kept = JSON.stringify([...(row.keeps ?? [])].sort())
+    alike.set(kept, [...(alike.get(kept) ?? []), row])
+  }
+  for (const some of alike.values()) await updateColumns(trx, synced, columnsOf(synced).filter((column) => !some[0]!.keeps?.includes(column)), some)
+}
+
+/** Adds the records that are not here. An insert that finds one would use up a key of the table each time, so they are left out first. What comes in while a record made here is on its way may be that one, so it is noted there. */
 export const insertRows = async (trx: Db, synced: Synced, rows: readonly MappedRow[]) => {
-  const columns = [sql.id(synced.remote), ...columnsOf(synced)]
+  const columns = [synced.remote, ...columnsOf(synced)].map((name) => sql.id(name))
   const remote = sql.id(synced.remote)
-  await sql`insert into ${synced.table} (${sql.join(columns)}) select ${sql.join(columns.map((column) => sql`v.${column}`))} from ${recordset(synced, rows)}
-    where not exists (select 1 from ${synced.table} t where t.${remote} = v.${remote})`.execute(trx)
+  await sql`with made as (insert into ${synced.table} (${sql.join(columns)}) select ${sql.join(columns.map((column) => sql`v.${column}`))} from ${recordset(synced, rows)}
+    where not exists (select 1 from ${synced.table} t where t.${remote} = v.${remote}) returning ${remote}::text as key)
+    update "sync"."creations" set "brought" = "brought" || (select array_agg(key) from made) where "resource" = ${synced.name} and exists (select 1 from made)`.execute(trx)
 }
 
 // A value the database refuses (class 22) or that breaks a constraint (class 23).

@@ -22,7 +22,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
     const listed = await app.issues()
     expect(listed.map((one) => [one.kind, one.resource]).sort()).toEqual([['stopped', 'companies'], ['stopped', 'contacts']])
     expect(listed.find((one) => one.resource === 'contacts').reason).toContain(reason)
-    expect(await app.notifications()).toEqual([{ user_id: 'user-admin', title: 'The connection with CRM stopped working', body: `${why} Changes made in CRM do not show here until it works again.` }])
+    expect(await app.notifications()).toEqual([{ user_id: 'user-admin', title: 'The connection with CRM stopped working', body: `${why} Changes made in CRM do not show here until it works again, and those made here are kept and sent then.` }])
     for (const name of Object.keys(behaviour)) app.crm.behaviour[name as 'silent'] = false
     app.crm.create('contacts', {})
     await app.poll()

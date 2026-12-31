@@ -14,6 +14,7 @@ import { requestAccess, requireOperation } from '../request-access'
 import { tenantScope } from '../tenant'
 import { sourceOfVia } from '../sync/sync-via'
 import type { Row, Session } from '../types'
+import { namesOf } from './names-of'
 
 /** One change of a record as its reader may see it. */
 export type HistoryItem = {
@@ -79,7 +80,7 @@ const shown = (row: HistoryRow, readable: ResourceModel, names: Record<string, s
  * record-level rule as a get, a soft-deleted record included. Each change carries only the fields the caller may read.
  */
 export const readHistory = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], query: Record<string, string>) => {
-  const { schema, actorNames } = deps.history ?? {}
+  const { schema } = deps.history ?? {}
   if (!schema || !entry.model.history) throw notFound(`${entry.name} keeps no history`)
   const { page_size, page_token } = parseParams(params, query)
   const size = page_size || defaultPageSize
@@ -100,8 +101,7 @@ export const readHistory = async (deps: Deps, entry: Entry, session: Session, ke
   })
   if (!rows) throw notFound(`No ${entry.name} with this key`)
   const page = rows.slice(0, size)
-  const ids = [...new Set(page.flatMap((row) => (row.actor_id === null || row.actor_id === anonymousUserId ? [] : [row.actor_id])))]
-  const names = ids.length > 0 && actorNames ? await actorNames(ids) : {}
+  const names = await namesOf(deps, page.map((row) => row.actor_id))
   return {
     items: page.flatMap((row) => shown(row, access.readable, names)),
     next_page_token: rows.length > size ? page.at(-1)!.id : '',

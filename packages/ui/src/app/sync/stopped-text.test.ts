@@ -5,7 +5,7 @@ import type { MetaData } from '../../data/meta-data'
 import { setAppLocale } from '../../locale/active-locale'
 import { markStopped, stoppedText } from './stopped-text'
 
-const resources = { contacts: { name: 'contacts', sync: { source: 'crm', label: 'CRM', key: 'external_id', fields: [] } } } as unknown as MetaData['resources']
+const resources = { contacts: { name: 'contacts', sync: { source: 'crm', label: 'CRM', key: 'external_id', fields: ['phone'], pushed: [] } }, orders: { name: 'orders', sync: { source: 'crm', label: 'CRM', key: 'external_id', fields: ['total'], pushed: ['total'] } } } as unknown as MetaData['resources']
 const stopped = (cause: StoppedSync['cause']): StoppedSync => ({ resource: 'contacts', source: 'crm', since: '2026-12-31T12:00:00Z', cause })
 
 afterEach(() => setAppLocale(undefined))
@@ -20,6 +20,10 @@ describe('stoppedText', () => {
   ] as const)('says why the connection stopped working (%s)', (cause, why) => {
     expect(stoppedText(stopped(cause), resources)).toMatch(/^The connection with CRM stopped working on .*2026/)
     expect(stoppedText(stopped(cause), resources)).toContain(`${why} Changes made in CRM do not show here until it works again.`)
+  })
+
+  it('says that changes made here are kept, of a resource that sends them', () => {
+    expect(stoppedText({ ...stopped('silent'), resource: 'orders' }, resources)).toContain('do not show here until it works again, and those made here are kept and sent then.')
   })
 
   it('says that nothing was deleted when far fewer records are listed, and not that the connection is gone', () => {

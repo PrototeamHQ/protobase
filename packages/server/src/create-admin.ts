@@ -80,6 +80,7 @@ import { setRunningEffects } from './effects/current-effects'
 import { createEffects } from './effects/effects-runtime'
 import { adminIds } from './sync/admin-ids'
 import { syncStatusRoutes } from './sync/status-routes'
+import { usersByEmail } from './sync/users-by-email'
 import { hasSync } from './sync/sync-module'
 import { createSync } from './sync/sync-runtime'
 import type { DerivedCompute } from './derived/run-derived'
@@ -383,7 +384,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const withHistory = appModels.some((model) => model.history)
   const changes = changesSchema(events)
   const days = historyDays(historyOptions)
-  const builtIn = builtInResources({ models: appModels, jobs: jobs.length > 0, notifications: notifications !== undefined, unsubscribe: unsubscribe !== undefined, mailFeedback, ...(events && { events }) })
+  const servedAt = auth?.origins[0]
+  const builtIn = builtInResources({ models: appModels, jobs: jobs.length > 0, notifications: notifications !== undefined, unsubscribe: unsubscribe !== undefined, mailFeedback, ...(events && { events }), ...(auth && { names: betterAuthActorNames(auth) }), ...(servedAt !== undefined && { origin: servedAt }) })
   const served = adminUserTables(userTables, [...appModels, ...builtIn.resources.map((resource) => resource.toModel())].map((model) => model.name), options.roles !== undefined, userTables?.organizations ?? Boolean(auth?.organizations))
   for (const warning of served.warnings) console.warn(warning)
   const resources = [...appResources, ...builtIn.resources, ...served.resources]
@@ -830,7 +832,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The outbox's dispatch is the effects' source of changes.
   const effects = createEffects({ deps, schema: changes })
   if (effects) setRunningEffects(effects)
-  const sync = createSync({ deps, changes, ...(auth && { admins: adminIds(auth) }), ...(auth?.origins[0] && { origin: auth.origins[0] }) })
+  const sync = createSync({ deps, changes, ...(auth && { admins: adminIds(auth), match: usersByEmail(auth) }), ...(servedAt !== undefined && { origin: servedAt }) })
   const onChanges = [engine?.onChanges, derived?.onChanges, effects?.intake, relay?.onChanges].filter((hook) => hook !== undefined)
   const webhooks = createWebhooks({ deps, subscriptions, functions: apiFunctions, channels, live: refresh, schema: changes, log: (line) => console.log(line), ...(table && { table }), ...(onChanges.length > 0 && { onChanges: async (trx: Db, batch: readonly ResourceChange[]) => { for (const hook of onChanges) await hook(trx, batch) } }) })
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })

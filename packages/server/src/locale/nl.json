@@ -98,7 +98,7 @@
   },
   "sync": {
     "stopped": "De verbinding met {source} werkt niet meer",
-    "stoppedBody": "{cause, select, credentials {{source} accepteert de aanmelding van deze app niet meer.} rights {{source} laat deze app de records niet meer lezen.} silent {{source} antwoordt niet.} error {{source} antwoordt met een fout.} other {Deze app kon het antwoord van {source} niet lezen.}} Wijzigingen in {source} verschijnen hier pas weer als het werkt.",
+    "stoppedBody": "{cause, select, credentials {{source} accepteert de aanmelding van deze app niet meer.} rights {{source} laat deze app de records niet meer lezen.} silent {{source} antwoordt niet.} error {{source} antwoordt met een fout.} other {Deze app kon het antwoord van {source} niet lezen.}}{sends, select, yes { Wijzigingen in {source} verschijnen hier pas weer als het werkt, en die van hier worden bewaard en dan verstuurd.} other { Wijzigingen in {source} verschijnen hier pas weer als het werkt.}}",
     "fewer": "{source} geeft ineens veel minder records",
     "fewerBody": "Hier is niets verwijderd. Controleer of deze app ze nog allemaal mag zien."
   },

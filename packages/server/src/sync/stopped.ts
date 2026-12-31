@@ -25,6 +25,6 @@ export const noteStopped = async ({ db, tell }: Reading, source: SyncSource, res
     // Another job was first.
     if (rows.length === 0) return
     await logEvents(trx, source.name, first ? 'stopped' : 'recovered', [first ? { resource: first.resource, reason: first.error } : {}])
-    if (first && userIds.length > 0) await tell.send(trx, userIds, source, first.cause)
+    if (first && userIds.length > 0) await tell.send(trx, userIds, source, { cause: first.cause, sends: resources.some(({ pushed }) => pushed.length > 0) })
   })
 }

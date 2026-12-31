@@ -75,6 +75,7 @@ const pinned: Record<string, string> = {
   'effects 1': 'dd51958469eedb45',
   'sync 1': '7f27d83eb52e0504',
   'sync 2': 'e7c3928c81902446',
+  'sync 3': '2eaee25d94f92edc',
   'user_tables 1': '11c037437f43c712',
   'unsubscribes 1': 'e4eaab53ba7582c7',
   'query 1': '2d150fd084bd7092',

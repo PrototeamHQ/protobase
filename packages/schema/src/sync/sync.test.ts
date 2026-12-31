@@ -1,19 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { f, resource, syncSource, type SyncRule } from '../index'
+import { f, resource, syncSource, type SyncPush, type SyncRule } from '../index'
 
 const crm = syncSource({ name: 'crm', label: 'CRM', url: 'https://crm.test', every: '1 minute' })
 
-const contacts = (map: Record<string, SyncRule>, into = 'external_id') =>
+const contacts = (map: Record<string, SyncRule>, into = 'external_id', push?: SyncPush) =>
   resource('contacts').table('contacts')
     .fields({ id: f.integer().readOnly(), external_id: f.text().optional().readOnly(), email: f.text().optional().readOnly(), note: f.text().optional(), secret: f.text().optional().readOnly().sensitive() })
     .primaryKey((r) => r.id)
-    .sync(crm, { path: 'contacts', rows: 'rows', key: { from: 'id', into }, everything: () => ({}), changed: () => ({}), map })
+    .sync(crm, { path: 'contacts', rows: 'rows', key: { from: 'id', into }, everything: () => ({}), changed: () => ({}), map, ...(push && { push }) })
 
 describe('a resource with a sync', () => {
   it('has the source and the filled fields in its model, and keeps history', () => {
     const model = contacts({ email: 'mail' }).toModel()
-    expect(model.sync).toEqual({ source: 'crm', label: 'CRM', key: 'external_id', fields: ['email'] })
+    expect(model.sync).toEqual({ source: 'crm', label: 'CRM', key: 'external_id', fields: ['email'], pushed: [], creates: false })
     expect(model.history).toBeTruthy()
+  })
+
+  const update: SyncPush['update'] = ({ key, body }) => ({ method: 'PATCH', path: `contacts/${key}`, body })
+
+  it('sends back the fields people may change whose value has a place in the source', () => {
+    const synced = (map: Record<string, SyncRule>, push: SyncPush = { update }) => contacts(map, 'external_id', push).toModel().sync!
+    expect(synced({ note: 'note', email: 'mail' }).pushed).toEqual(['note'])
+    expect(synced({ note: { from: (row) => row.note, to: (note) => ({ note }) } }).pushed).toEqual(['note'])
+    expect(synced({ note: 'note' }).creates).toBe(false)
+    expect(synced({ note: 'note' }, { update, create: { request: ({ id, body }) => ({ method: 'POST', path: 'contacts', body: { id, ...body } }), key: 'id' } }).creates).toBe(true)
+  })
+
+  it('is refused for a field people may change that a function fills, without how it goes back', () => {
+    expect(() => contacts({ note: (row) => row.note }, 'external_id', { update }).toModel()).toThrow('fills "note", which must be readOnly(), as a change made here would not reach the source')
   })
 
   it.each([

@@ -8,8 +8,11 @@ import { syncIssuesName } from './issues-resource'
 
 const text = messages('sync')
 
+/** Why a source stopped, and whether any of its resources `sends` changes, which wait then. */
+type Stopped = { cause: SyncStopCause; sends: boolean }
+
 /** Whom to tell that a source stopped, and telling them, in the transaction that keeps that it did. */
-export type TellStopped = { whom: (source: SyncSource) => Promise<readonly string[]>; send: (trx: Db, userIds: readonly string[], source: SyncSource, cause: SyncStopCause) => Promise<void> }
+export type TellStopped = { whom: (source: SyncSource) => Promise<readonly string[]>; send: (trx: Db, userIds: readonly string[], source: SyncSource, stopped: Stopped) => Promise<void> }
 
 type Telling = {
   /** Undefined in an app without notifications, which tells nobody: it is in the admins' list either way. */
@@ -24,8 +27,8 @@ type Telling = {
 /** Tells the users the source names, or the app's admins. */
 export const tellStopped = ({ send, admins, origin, locale = 'en' }: Telling): TellStopped => ({
   whom: async (source) => (send ? ((await (source.tell ?? admins)?.()) ?? []) : []),
-  send: async (trx, userIds, { name, label }, cause) => {
-    const words = { source: label!, cause }
+  send: async (trx, userIds, { name, label }, { cause, sends }) => {
+    const words = { source: label!, cause, sends: sends ? 'yes' : 'no' }
     const [title, body] = cause === 'fewer' ? (['fewer', 'fewerBody'] as const) : (['stopped', 'stoppedBody'] as const)
     await send!(trx, { userIds, inbox: true }, {
       title: text(locale)(title, words),
