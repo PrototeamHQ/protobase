@@ -48,7 +48,7 @@ const takeSends = async (db: Db, statementTimeoutMs: number) => {
         select id from ${sql.id(sendsSchema, 'sends')} order by id limit ${batchSize} for update skip locked
       ) returning id, resource, key, event, payload
     )
-    select id::text as id, resource, key, event, payload from taken order by id`])
+    select id::text as id, resource, key, event, payload from taken order by taken.id`])
   return taken!.rows as SendRow[]
 }
 

@@ -4,6 +4,7 @@ import { f, resource } from '@protobase/schema'
 import type { ResourceModel } from '@protobase/schema'
 import { coalesce, createAdmin } from '@protobase/server'
 import { eventMatcher, jobsSchemaSql, neededModules, readOutbox, resourceChange } from '@protobase/server/internal/migrations'
+import { readOutboxBatch } from '../../packages/server/src/changes/outbox'
 import { moduleDifference, retiredDifference, schemaModules, type ModuleModel } from '@protobase/server/internal'
 
 /** A fresh database with the jobs schema: Kysely over it, a way to run several statements as a migration does, and its end. */
@@ -157,6 +158,16 @@ export const captureScenarios = (connect: () => Promise<TestDatabase>) => {
       })
       expect((await raised(db)).map((change) => [change.events, change.after?.total])).toEqual([[['orders.created'], '7.00']])
       expect(await dispatchJobs(db)).toBe(1)
+    })
+
+    it('is read in the order of its ids once they get a digit more', async () => {
+      await clear()
+      await sql`alter table changes.outbox alter column "id" restart with 98`.execute(db)
+      for (const total of [2, 3, 4]) await sql`update sales.orders set total = ${total} where id = 1`.execute(db)
+      expect((await outbox(db)).map((row) => row.id)).toEqual(['98', '99', '100'])
+      const batch = (limit: number) => readOutboxBatch(db, 'changes', [model], limit, 1_000_000)
+      expect((await batch(1000)).rows.map((row) => row.id)).toEqual(['98', '99', '100'])
+      expect((await batch(1)).rows.map((row) => row.id)).toEqual(['98'])
     })
 
     it('records a delete, and nothing for an insert deleted in the same transaction', async () => {
