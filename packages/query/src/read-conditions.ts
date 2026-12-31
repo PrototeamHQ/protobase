@@ -20,9 +20,13 @@ const keysAcross = ({ reads }: RelatedAcross) =>
   sql.join(reads.map(({ read }, place) => sql`select s.k, ${sql.lit(place)} from (${keysOf(read.parent!, read.related)}) as s(k)`), sql` union all `)
 
 // The listed row's tenant as its place among the reads: its column compares with each value as `tenantCondition` has it
-// do, so one value written two ways, such as a uuid in capitals, is one tenant in both
-const placeOf = ({ tenant, reads }: RelatedAcross) =>
-  sql`case ${columnRef(tenant)} ${sql.join(reads.map(({ value }, place) => sql`when ${value} then ${sql.lit(place)}`), sql` `)} end`
+// do, so one value written two ways, such as a uuid in capitals, is one tenant in both. The read without a tenant takes
+// the rows of any other tenant and of none
+const placeOf = ({ tenant, reads }: RelatedAcross) => {
+  const named = reads.flatMap(({ value }, place) => (value === undefined ? [] : [sql`when ${value} then ${sql.lit(place)}`]))
+  const rest = reads.findIndex(({ value }) => value === undefined)
+  return sql`case ${columnRef(tenant)} ${sql.join(named, sql` `)}${rest < 0 ? sql`` : sql` else ${sql.lit(rest)}`} end`
+}
 
 /**
  * A `related()` term the planner reads as a join, so its keys' index serves it: `not in` would read every key first,
@@ -53,16 +57,29 @@ export const parentCondition = (read: ParentRead): Expression<SqlBool> => {
   return read.field.nullable && !related ? sql<SqlBool>`(${column} is null or ${within})` : within
 }
 
+const all = (conditions: Expression<SqlBool>[]) => (conditions.length === 0 ? sql<SqlBool>`true` : sql<SqlBool>`(${sql.join(conditions, sql` and `)})`)
+
+// The tenant, the row filter and the parents of one scope.
+const withinScope = (model: ResourceModel, scope?: Scope): Expression<SqlBool>[] => {
+  const tenant = tenantCondition(model, scope)
+  return [
+    ...(tenant ? [tenant] : []),
+    ...(scope?.rowFilter ? [compileFilter(fullModelOf(model, scope), scope.rowFilter)] : []),
+    ...(scope?.parents ?? []).map(parentCondition),
+  ]
+}
+
+/** The rows within any of these scopes of the table aliased as `t`. */
+export const anyOfCondition = (model: ResourceModel, scopes: readonly Scope[]) =>
+  sql<SqlBool>`(${sql.join(scopes.map((scope) => all(withinScope(model, scope))), sql` or `)})`
+
 /** What the scope hides of the table aliased as `t`: soft-deleted rows, other tenants, the row filter and unread parents. */
 export const readConditions = (model: ResourceModel, scope?: Scope): Expression<SqlBool>[] => {
   const full = fullModelOf(model, scope)
   const softDelete = full.softDelete ?? model.softDelete
-  const tenant = tenantCondition(model, scope)
   return [
     ...(softDelete ? [sql<SqlBool>`${softDeleteColumn(full, softDelete)} is null`] : []),
-    ...(tenant ? [tenant] : []),
-    ...(scope?.rowFilter ? [compileFilter(full, scope.rowFilter)] : []),
-    ...(scope?.parents ?? []).map(parentCondition),
+    ...(scope?.anyOf ? [anyOfCondition(model, scope.anyOf), ...(scope.parents ?? []).map(parentCondition)] : withinScope(model, scope)),
     ...(scope?.within ? [compileFilter(full, scope.within)] : []),
   ]
 }

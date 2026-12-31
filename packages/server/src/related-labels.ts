@@ -2,8 +2,8 @@ import { checkFilter, createWhere, type ResourceModel } from '@protobase/schema'
 import { listQuery, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { badRequest } from './problem'
-import { readScope } from './read-scope'
-import { requestAccess, type RequestAccess } from './request-access'
+import { readingAccess, readScope } from './read-scope'
+import type { RequestAccess } from './request-access'
 import { exposeRow } from './rows'
 import type { Row, Session } from './types'
 
@@ -42,7 +42,7 @@ export const labelRequests = async (deps: Deps, session: Session, model: Resourc
     if (returned && !returned.includes(relation)) throw invalid(entry, `"${relation}" is not among the returned fields`)
     if (seen.has(relation)) throw invalid(entry, `"${relation}" is named twice`)
     seen.add(relation)
-    const access = await requestAccess(deps, target, session)
+    const access = await readingAccess(deps, target, session)
     const named = Object.hasOwn(access.model.fields, field) ? access.model.fields[field]! : undefined
     if (!access.resolved.operations.list || !named) return { relation, field }
     if (unnameable.has(named.type)) throw invalid(entry, `"${field}" is a ${named.type} field, which cannot name a record`)
@@ -58,7 +58,7 @@ const namesOf = async (trx: Db, { field, access }: Required<LabelRequest>, keys:
   const model = { ...access.model, fields: { ...access.model.fields, [key]: { ...access.model.fields[key]!, filterable: true } } }
   const filter = checkFilter(model, where.in(key, keys))
   if (!filter.ok) throw new Error(`Keys of "${access.entry.name}" do not make a filter: ${filter.errors[0]!.message}`)
-  const page = await listQuery(trx, model, { filter: filter.filter, columns: [key, field], limit: keys.length }, await readScope(access))
+  const page = await listQuery(trx, model, { filter: filter.filter, columns: [key, field], limit: keys.length }, readScope(access))
   const named = page.rows.map((row) => exposeRow(model, row)).filter((row) => row[field] !== null && row[field] !== undefined)
   return Object.fromEntries(named.map((row) => [String(row[key]), String(row[field])]))
 }

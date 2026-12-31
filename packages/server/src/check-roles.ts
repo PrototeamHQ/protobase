@@ -1,5 +1,5 @@
-import { anonymousRole, checkFilter, type FilterExpr, type RoleLimit } from '@protobase/schema'
-import { mapRelated, relatedTerms } from '@protobase/schema/internal'
+import { anonymousRole, checkFilter, type FilterExpr, type RoleEntry, type RoleLimit } from '@protobase/schema'
+import { allOrganizations, heldCapabilities, mapRelated, parseCapability, relatedTerms } from '@protobase/schema/internal'
 import type { Entry, Registry } from './registry'
 import { relatedFields } from './role-related'
 import { trusted } from './trusted-model'
@@ -38,5 +38,25 @@ export const checkRoleLimits = (registry: Registry, limits: readonly RoleLimit[]
     if (problem) throw new Error(`Role "${role}" limits "${capability}" to a filter that does not fit ${name}: ${problem}`)
     const tenantTerm = role === anonymousRole && relatedTerms(filter).find(({ resource }) => registry.find(resource)?.model.tenant)
     if (tenantTerm) throw new Error(`The anonymous role limits "${capability}" with related() on ${tenantTerm.resource}, which is tenant-scoped, but an anonymous caller works in no organization`)
+  }
+}
+
+/**
+ * Stops startup on a role granted reading every organization of what belongs to none: a name that is no resource with a
+ * tenant, or a field list without the tenant field, which tells which organization a record is in. Nor may its filter
+ * follow `related()` to a resource with a tenant, which is read in the one organization a request works in.
+ */
+export const checkAllOrganizations = (registry: Registry, definitions: Record<string, unknown>) => {
+  for (const [role, entries] of Object.entries(definitions)) {
+    if (!Array.isArray(entries)) continue
+    for (const { capability, fields, filter } of heldCapabilities(role, entries as readonly RoleEntry[])) {
+      const { name, scope } = parseCapability(capability)
+      if (scope !== allOrganizations) continue
+      const tenant = registry.find(name)?.model.tenant
+      if (!tenant) throw new Error(`Role "${role}" grants "${capability}" but "${name}" is not a resource whose records belong to organizations: declare its \`.tenant()\`, or grant "${name}.read"`)
+      if (fields && !fields.includes(tenant)) throw new Error(`Role "${role}" lists fields for "${capability}" without "${tenant}", which tells which organization a record is in: add it`)
+      const tenantTerm = filter && relatedTerms(filter).find(({ resource }) => registry.find(resource)?.model.tenant)
+      if (tenantTerm) throw new Error(`Role "${role}" limits "${capability}" with related() on ${tenantTerm.resource}, which is tenant-scoped, but a read of every organization works in none`)
+    }
   }
 }

@@ -33,6 +33,12 @@ export type Session = {
    * it, such lists read `tenant` alone. It must never answer a tenant the person is not a member of.
    */
   memberships?: () => Promise<Membership[]>
+  /**
+   * The roles the person holds in every organization, not as a member of one, read when one of `user.roles` is granted
+   * `<resource>.read.all_organizations`, which only counts through such a role. An authenticator sets it only when it
+   * knows them; without it, no request of the session reads every organization.
+   */
+  globalRoles?: () => Promise<string[]>
   anonymous?: true
   /**
    * The client acting as the user, including a personal access token, with its id and scopes at this endpoint.
@@ -56,6 +62,12 @@ export type Session = {
    */
   accessToken?: { id: string; expiresAt: number }
 }
+
+/**
+ * A session as the server reads with it: `everyOrganization` marks one that reads every organization's records and
+ * those of none instead of working in one, and writes nothing (see `everyOrganizationSession`).
+ */
+export type ReadSession = Session & { everyOrganization?: true }
 
 /**
  * Resolves the caller of a request, or throws a 401 problem (see `unauthorized`). `userIdType` declares the type of

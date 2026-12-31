@@ -1,7 +1,7 @@
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { facetCounts, histogram, series, withoutField, type Db, type FacetCount, batchEachQuery } from '@protobase/query'
-import { parentCondition, tenantCondition, type Granularity, type Scope } from '@protobase/query'
+import { anyOfCondition, parentCondition, tenantCondition, type Granularity, type Scope } from '@protobase/query'
 import type { Deps } from './deps'
 import type { FilterExpr, ResourceModel } from '@protobase/schema'
 import { badRequest } from './problem'
@@ -10,7 +10,8 @@ import { labelRequests, relatedLabels, type LabelRequest } from './related-label
 import type { Entry } from './registry'
 import { rangeEnd, rangeStart } from './range-ends'
 import { readFilter } from './related-filter'
-import { requestAccess, requireOperation, type RequestAccess } from './request-access'
+import { readingAccess } from './read-scope'
+import { requireOperation, type RequestAccess } from './request-access'
 import { columnId, filterCondition, scopeConditions, tableId, whereClause } from './sql-parts'
 import type { Session } from './types'
 
@@ -35,7 +36,7 @@ const rangeMs = { '1h': hourMs, '24h': 24 * hourMs, '7d': 7 * 24 * hourMs, '30d'
 // Aggregates are reads: the caller's filter is checked against the model as the caller sees it (a hidden field is an
 // unknown field), and the tenant and the access row filter are applied by the query layer's scope.
 export const scoped = async (deps: Deps, entry: Entry, session: Session, source?: string, within?: FilterExpr) => {
-  const access = await requestAccess(deps, entry, session)
+  const access = await readingAccess(deps, entry, session)
   requireOperation(access, 'list')
   return { access, model: access.model, ...(await readFilter(access, access.model, access.full, source, undefined, within)) }
 }
@@ -72,7 +73,7 @@ export const namedFacets = async (db: Db, labels: LabelRequest[], field: string,
 const earliest = async (deps: Deps, access: RequestAccess, fieldName: string, scope: Scope) => {
   const target = access.model.fields[fieldName]!
   // A list across tenants names them all, as the query layer reads them
-  const across = scope.tenantValues ? [tenantCondition(access.full, scope)!] : []
+  const across = scope.tenantValues ? [tenantCondition(access.full, scope)!] : scope.anyOf ? [anyOfCondition(access.full, scope.anyOf)] : []
   const conditions = [...scopeConditions(access.full, scope.tenantValue), ...across, ...filterCondition(access.full, scope.rowFilter, false), ...(scope.parents ?? []).map(parentCondition), ...filterCondition(access.full, scope.within)]
   const result = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
     sql<{ lowest: string | null }>`select min(${columnId(target)})::text as lowest from ${tableId(access.full)} as t${whereClause(conditions)}`.execute(trx))

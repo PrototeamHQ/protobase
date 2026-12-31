@@ -7,6 +7,7 @@ import { relatedAcross, termsOf } from './related-across'
 import { readerOf } from './reader-values'
 import { keyItemType, termPage } from './related-term-page'
 import { ownScope, requestAccess, trusted, type RequestAccess } from './request-access'
+import { outsideTenant } from './tenant'
 
 const usage = 'Use related(field, resource.field, (filter)), with relations to one resource on both sides, or a JSON list of its keys as the second'
 
@@ -28,7 +29,7 @@ const checkedField = (model: ResourceModel, field: FieldPath, span: RelatedFilte
  */
 export const listAccess = async (access: RequestAccess, resource: string) => {
   const entry = access.deps.registry.find(resource)
-  if (!entry || (entry.model.tenant && access.session.tenant === undefined)) return undefined
+  if (!entry || outsideTenant(entry, access.session)) return undefined
   const via = await requestAccess(access.deps, entry, access.session).catch((error: unknown) => {
     if (error instanceof HttpProblem && error.slug === 'owner-id-mismatch') return undefined
     throw error

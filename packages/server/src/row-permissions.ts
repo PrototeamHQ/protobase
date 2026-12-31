@@ -36,6 +36,7 @@ export const recordActions = ({ model }: RequestAccess['entry']) =>
 // List callers can switch off update and delete hints without losing the action buttons.
 export const actionPermissions = async (trx: Db, access: RequestAccess, rows: Row[], actions: string[]) => {
   const { entry, session } = access
+  if (session.everyOrganization) return rows.map(() => ({ actions: [] }))
   const keys = rows.map((row) => entry.model.primaryKey.map((name) => row[name] as string | number))
   const { registry, accessOptions, grantNames } = access.deps
   const found = await actionRows(trx, { ...accessOptions, grantNames, findResource: registry.find }, session, entry, keys, actions)
@@ -44,13 +45,14 @@ export const actionPermissions = async (trx: Db, access: RequestAccess, rows: Ro
 }
 
 /**
- * What the caller may do with each of these (exposed) rows: the row must be of the caller's tenant, the operation must
+ * What the caller may do with each of these (exposed) rows, nothing for one who reads every organization rather than works in one: the row must be of the caller's tenant, the operation must
  * be allowed, the row must match the operation's row filter (checked in the database), a record-level rule must pass
  * for the stored record, and its parents (`.parent()`) must allow writing it. This only informs the UI; every write is
  * checked again by the write pipeline.
  */
 export const rowPermissions = async (trx: Db, access: RequestAccess, rows: Row[]): Promise<RowPermissions[]> => {
   const { resolved, entry, session } = access
+  if (session.everyOrganization) return rows.map(() => ({ update: false, delete: false, ...(recordActions(entry)?.length && { actions: [] }) }))
   const result = rows.map((row): RowPermissions => (elsewhere(access, row) ? { update: false, delete: false } : { update: true, delete: true }))
   if (rows.length === 0) return result
   for (const operation of ['update', 'delete'] as const) {

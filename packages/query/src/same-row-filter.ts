@@ -76,6 +76,7 @@ const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean =
     return 'field' in node && lookupNeedsGrant(node.field)
   }
   return hasQuery(filter) || hasQuery(scope?.rowFilter) || hasQuery(scope?.within)
+    || !!scope?.anyOf?.some((one) => needsGrant(one))
     || !!scope?.parents?.flatMap(readsOf).some(({ parent, related }) => {
       const page = related?.page
       return needsGrant(parent?.scope, related?.filter) || (page?.limit !== undefined && page.keys.some(({ field }) => lookupNeedsGrant(field)))
@@ -85,9 +86,11 @@ const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean =
 /**
  * The read's filter with every condition that reads another row (a parent the caller must read, a `related()` term, a
  * lookup field) resolved to the values it holds now, so the rest only reads the row itself: what a subscriber of the
- * read checks each changed row against. Undefined for a search over a lookup field or a read that depends on a grant.
+ * read checks each changed row against. Undefined for a search over a lookup field, a read that depends on a grant or
+ * one of every tenant.
  */
 export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filter: CheckedFilter | undefined, fields?: readonly string[]) => {
+  if (scope?.everyTenant || scope?.anyOf) return
   if (needsGrant(scope, filter) || fields?.some((name) => model.fields[name]?.lookup && lookupNeedsGrant(model.fields[name]!))) return
   const full = fullModelOf(model, scope)
   const subqueries: RawBuilder<unknown>[] = []

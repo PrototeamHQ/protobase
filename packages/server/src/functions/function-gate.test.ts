@@ -53,6 +53,7 @@ describe('functionGate', () => {
   it('refuses at startup a capability it cannot check', () => {
     expect(() => functionGate('start', { capability: 'vms.update' }, {})).toThrow('needs the capability "vms.update", but the app defines no roles')
     expect(() => functionGate('start', { roles: ['admin'], capability: 'vms.update' }, { roles })).toThrow('both roles and a capability')
+    expect(() => functionGate('start', { capability: 'vms.read.all_organizations' }, { roles })).toThrow('only the resources API reads by')
     expect(() => functionGate('start', { capability: 'vms.start' as never }, { roles })).toThrow('Invalid capability "vms.start"')
     expect(() => functionGate('start', {}, { roles: { can: roles.can } })).toThrow('have no holds(user, capability)')
   })

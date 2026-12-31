@@ -224,6 +224,7 @@ export type {
   CapabilityLimit,
   Rule,
   ActionCapability,
+  AllOrganizationsCapability,
   Capability,
   CapabilityAction,
   CapabilityScope,

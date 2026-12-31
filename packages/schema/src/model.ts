@@ -159,9 +159,11 @@ export type ResourceModel = {
   tenant?: string
   /**
    * `memberships`: lists also read the other tenants the caller is a member of, each as the caller's role there allows
-   * (`.tenant(pick, { across })`); a record's own reads and every write stay in the caller's tenant.
+   * (`.tenant(pick, { across })`); a record's own reads and every write stay in the caller's tenant. `all`, in the model
+   * of a caller whose role is granted `<resource>.read.all_organizations`: lists read every tenant's records and those
+   * of none, which are also read one by one.
    */
-  tenantAcross?: 'memberships'
+  tenantAcross?: 'memberships' | 'all'
   /** Field names that the bare-text `search` filter matches against. */
   search?: string[]
   /** How a search field matches when not by containing the word; see `SearchMatch`. */

@@ -3,6 +3,7 @@ import { anonymousUserId } from '../anonymous'
 import type { Deps } from '../deps'
 import { forbidden, notFound } from '../problem'
 import { fetchReadable } from '../fetch-readable'
+import { recordAccesses } from '../record-access'
 import type { Entry } from '../registry'
 import { requestAccess, requireOperation, type RequestAccess } from '../request-access'
 import type { DeletedRows } from '../sql-parts'
@@ -16,16 +17,28 @@ export const commentAccess = async (deps: Deps, entry: Entry, session: Session) 
   return access
 }
 
+/** The accesses a record's comments are read with (`recordAccesses`), for a caller who must be allowed to read the resource. */
+export const commentAccesses = async (deps: Deps, entry: Entry, session: Session) => {
+  if (!entry.model.comments) throw notFound(`${entry.name} takes no comments`)
+  const accesses = await recordAccesses(deps, entry, session)
+  requireOperation(accesses[0], 'read')
+  return accesses
+}
+
 /** Writing a comment, or looking for someone to mention, takes a signed-in user: a visitor is no author. */
 export const requireSignedIn = (session: Session) => {
   if (session.anonymous || session.user.id === anonymousUserId) throw forbidden('comment-needs-user', 'Sign in to comment')
 }
 
-/** The record with this key when `access` may read it (tenant, row filter and record-level rule), with `fields` besides its key. */
-export const readableRecord = (trx: Db, access: RequestAccess, key: (string | number)[], deleted: DeletedRows, fields: readonly string[] = []) => {
+/** What a comment reads of its record: its key, with `fields` besides. */
+export const recordKeyShape = (access: RequestAccess, fields: readonly string[] = []) => {
   const names = [...new Set([...access.full.primaryKey, ...fields])]
-  return fetchReadable(trx, access, key, deleted, { fields: names.map((name) => access.full.fields[name]!) })
+  return { fields: names.map((name) => access.full.fields[name]!) }
 }
+
+/** The record with this key when `access` may read it (tenant, row filter and record-level rule), with `fields` besides its key. */
+export const readableRecord = (trx: Db, access: RequestAccess, key: (string | number)[], deleted: DeletedRows, fields: readonly string[] = []) =>
+  fetchReadable(trx, access, key, deleted, recordKeyShape(access, fields))
 
 /**
  * The sessions these users act with now, in the caller's tenant, built as a subscription's is (see `subscriberSession`);

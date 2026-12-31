@@ -34,13 +34,17 @@ const columnNamed = (model: ResourceModel, name: string) => {
 
 export type DeletedRows = 'hide' | 'show' | 'only'
 
-/** Rows of the caller's tenant, live ones unless `deleted` says otherwise: the conditions every statement on a resource starts with. */
-export const scopeConditions = (model: ResourceModel, tenant?: TenantValue, deleted: DeletedRows = 'hide') => {
+/**
+ * Rows of the caller's tenant (of no tenant for `null`), live ones unless `deleted` says otherwise: the conditions every
+ * statement on a resource starts with.
+ */
+export const scopeConditions = (model: ResourceModel, tenant?: TenantValue | null, deleted: DeletedRows = 'hide') => {
   const conditions: Expression<SqlBool>[] = []
   if (model.softDelete && deleted !== 'show') {
     conditions.push(sql<SqlBool>`${columnNamed(model, model.softDelete)} is ${sql.raw(deleted === 'only' ? 'not null' : 'null')}`)
   }
-  if (model.tenant && tenant !== undefined) conditions.push(sql<SqlBool>`${columnNamed(model, model.tenant)} = ${tenant}`)
+  if (model.tenant && tenant === null) conditions.push(sql<SqlBool>`${columnNamed(model, model.tenant)} is null`)
+  else if (model.tenant && tenant !== undefined) conditions.push(sql<SqlBool>`${columnNamed(model, model.tenant)} = ${tenant}`)
   return conditions
 }
 

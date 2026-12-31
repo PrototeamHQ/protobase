@@ -1,13 +1,15 @@
-import type { Scope } from '@protobase/query'
+import { scopeOfAny, type Scope } from '@protobase/query'
 import { checkFilter, where, type CheckedFilter, type ResourceModel } from '@protobase/schema'
+import type { Deps } from './deps'
+import type { Entry } from './registry'
 import { andFilters, ownScope, requestAccess, trusted, type RequestAccess } from './request-access'
-import type { Membership, Session, TenantValue } from './types'
+import type { Membership, ReadSession, Session, TenantValue } from './types'
 
 /** A tenant a list reads, with the read row filter of the caller's access there. */
 type TenantRead = { tenant: TenantValue; rowFilter?: CheckedFilter }
 
-/** Another tenant a list reads, with the caller's access there. */
-export type OtherTenant = TenantRead & { access: RequestAccess }
+/** What else a list reads beside the caller's own tenant, with their access there: another tenant, or without one every tenant. */
+export type OtherTenant = { tenant?: TenantValue; access: RequestAccess }
 
 const sameTenant = (a: TenantValue, b: TenantValue) => String(a) === String(b)
 
@@ -19,24 +21,65 @@ const memberSession = (session: Session, membership: Membership): Session => ({
   ...(session.organization && { organization: { id: membership.tenant } }),
 })
 
-// A tenant joins the list only when the person's access there lists the resource and reads every field their own
-// access lists, so the list shows no field their role there hides.
-const listsAsMuch = (own: RequestAccess, other: RequestAccess) =>
-  other.resolved.operations.list && Object.keys(own.model.fields).every((name) => Object.hasOwn(other.model.fields, name))
+// Another tenant joins the list only when the person's access there lists the resource and reads every field their own
+// access lists, so the list shows no field their role there hides. A lookup field is left empty there instead, and so is
+// what a reader field reads of one.
+const listsAsMuch = (own: RequestAccess, other: RequestAccess) => {
+  if (!other.resolved.operations.list) return false
+  const allowed = new Set([...other.resolved.readableFields, ...other.entry.addedReaders])
+  const reads = (name: string): boolean => {
+    if (Object.hasOwn(other.model.fields, name)) return true
+    const field = own.model.fields[name]!
+    return field.lookup !== undefined || (field.reader !== undefined && allowed.has(name) && field.reader.reads.every(reads))
+  }
+  return Object.keys(own.model.fields).every(reads)
+}
 
-// The other tenants a list of an `across` resource reads: those the person is a member of, each read as their access
-// there allows. None when the caller cannot see the tenant field, which `restrictModel` then drops with `tenantAcross`,
-// nor for a resource whose records keep to the parents the caller reads, which are resolved in the own tenant only.
-export const otherTenants = async (access: RequestAccess): Promise<OtherTenant[]> => {
+/**
+ * The other tenants a list of an `across` resource reads: those the person is a member of, each read as their access
+ * there allows. None when the caller cannot see the tenant field, nor for a resource whose records keep to the parents
+ * the caller reads, which are resolved in the own tenant only.
+ */
+export const memberTenants = async (access: RequestAccess): Promise<OtherTenant[]> => {
   const { deps, entry, session } = access
   const own = session.tenant
-  if (!access.model.tenantAcross || own === undefined || !session.memberships || access.parents.length > 0) return []
+  if (!access.full.tenantAcross || !access.model.tenant || own === undefined || !session.memberships || access.parents.length > 0) return []
   const memberships = new Map((await session.memberships()).filter((membership) => !sameTenant(membership.tenant, own)).map((membership) => [String(membership.tenant), membership]))
   const reads = await Promise.all([...memberships.values()].map(async (membership) => {
     const other = await requestAccess(deps, entry, memberSession(session, membership))
-    return listsAsMuch(access, other) ? [{ tenant: membership.tenant, rowFilter: other.resolved.rowFilter.read, access: other }] : []
+    return listsAsMuch(access, other) ? [{ tenant: membership.tenant, access: other }] : []
   }))
   return reads.flat()
+}
+
+/** The caller's access in every organization at once, for a role granted it by name; undefined without one, or when it hides the tenant field. */
+export const everyOrganizationAccess = async ({ deps, entry, everyOrganization }: RequestAccess): Promise<RequestAccess | undefined> => {
+  if (!everyOrganization) return
+  const every = await requestAccess(deps, entry, everyOrganization)
+  return every.model.tenant === undefined ? undefined : every
+}
+
+/** The access `/meta` describes: the caller's in their own tenant, or without one that of a role that reads every tenant, which writes nothing. */
+export const shownAccess = async (deps: Deps, entry: Entry, session: Session): Promise<RequestAccess> => {
+  const own = await requestAccess(deps, entry, session)
+  return entry.model.tenant && session.tenant === undefined ? (await everyOrganizationAccess(own)) ?? own : own
+}
+
+/**
+ * The caller's access for a list-style read (a list, its counts, facets, charts and map, and the labels and photos it
+ * brings), with the `others` it reads beside their own tenant: every tenant for a role granted that by name, and for a
+ * resource whose lists read across them (`tenantAcross`) each tenant the person is a member of. Its lookup fields read
+ * the linked records any of those accesses may. Without a tenant of their own, a role granted every one reads them all.
+ */
+export const readingAccess = async (deps: Deps, entry: Entry, session: ReadSession): Promise<RequestAccess> => {
+  const own = await requestAccess(deps, entry, session)
+  if (session.everyOrganization) return own
+  const every = await everyOrganizationAccess(own)
+  if (entry.model.tenant && session.tenant === undefined) return every ?? own
+  const others = [...(await memberTenants(own)), ...(every && listsAsMuch(own, every) ? [{ access: every }] : [])]
+  if (others.length === 0) return own
+  const elsewhere = others.map((other) => other.access.session)
+  return { ...(entry.model.lookups ? await requestAccess(deps, entry, session, undefined, [], { elsewhere }) : own), others }
 }
 
 // Ties each tenant to its own row filter, `(tenant = a AND filter of a) OR tenant = b OR ...`; none when no tenant has one.
@@ -50,19 +93,15 @@ const acrossFilter = (full: ResourceModel, reads: TenantRead[]): CheckedFilter |
   return { kind: 'or', args: reads.map((read) => andFilters([tenantIs(read.tenant), read.rowFilter])!), span: { start: 0, end: 0 } }
 }
 
-/** The query-layer scope of a list that reads these other tenants beside the caller's own, each with the row filter of their access there. */
-export const scopeAcross = (access: RequestAccess, fullModel: ResourceModel, others: readonly TenantRead[]): Scope => {
+/** The query-layer scope of a list that reads these others beside the caller's own tenant, each with the row filter of their access there. */
+export const scopeAcross = (access: RequestAccess, fullModel: ResourceModel, others: readonly OtherTenant[]): Scope => {
   const own = ownScope(access, fullModel)
   if (others.length === 0) return own
-  const reads = [{ tenant: own.tenantValue!, rowFilter: own.rowFilter }, ...others]
+  if (others.some((other) => other.tenant === undefined)) return scopeOfAny([own, ...others.map((other) => ownScope(other.access, fullModel))])
+  const reads = [{ tenant: own.tenantValue!, rowFilter: own.rowFilter }, ...others.map(({ tenant, access: there }) => ({ tenant: tenant!, rowFilter: there.resolved.rowFilter.read }))]
   const rowFilter = acrossFilter(fullModel, reads)
   return { tenantValues: reads.map((read) => read.tenant), ...(rowFilter && { rowFilter }), fullModel }
 }
 
-/**
- * The query-layer scope of a list-style read (a list, its counts, facets, charts and map, and the labels and photos it
- * brings): the caller's own tenant, or for a resource whose lists read across tenants (`tenantAcross`) also every other
- * tenant the person is a member of, each with the row filter of their access there.
- */
-export const readScope = async (access: RequestAccess, fullModel: ResourceModel = access.full): Promise<Scope> =>
-  scopeAcross(access, fullModel, await otherTenants(access))
+/** The query-layer scope of a list-style read under an access `readingAccess` resolved: the caller's own tenant and its `others`. */
+export const readScope = (access: RequestAccess, fullModel: ResourceModel = access.full): Scope => scopeAcross(access, fullModel, access.others ?? [])
