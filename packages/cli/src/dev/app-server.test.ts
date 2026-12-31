@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ViteDevServer } from 'vite'
+import { uiPackageDir } from '../project/admin-app'
 import { apiForward } from './api-forward'
 import { createAppServer } from './app-server'
 import { devHost } from './loopback'
@@ -68,6 +69,14 @@ describe('the dev server', () => {
     expect(page.status).toBe(200)
     expect(await page.text()).toContain('badge')
     expect((await fetch(`${url}/frames/Nowhere.html`)).status).toBe(404)
+  })
+
+  // Vite answers a JSON import with JavaScript, which browsers refuse for an import that asks for JSON.
+  it("serves the admin app's texts as the JavaScript their imports ask for", async () => {
+    const texts = await (await fetch(`${url}/@fs${path.join(uiPackageDir, 'src/locale/texts.ts')}`)).text()
+    const [catalogue] = /[^"]*\/en\.json[^"]*/.exec(texts)!
+    expect((await fetch(`${url}${catalogue}`)).headers.get('content-type')).toBe('text/javascript')
+    expect(texts).not.toMatch(/type: "json"/)
   })
 
   it("serves the project's files but not its PostgreSQL's password, nor what Vite keeps back", async () => {
