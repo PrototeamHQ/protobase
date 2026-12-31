@@ -32,6 +32,7 @@ Each resource says how a row fills its fields:
 | `overlap` | How far each poll reads back over the one before, for changes the source shows late. Default `2 minutes`. |
 | `tell()` | The ids of the users to [notify](#who-is-told) when it stops working. It may return a promise. Default the app's admins. |
 | `users` | [How it lists its people](#people-on-both-sides), so that someone with an account on both sides is one person. |
+| `stamp({ url })` | [What each change sent adds](#a-link-back-to-the-change) to the source's record, such as a link to the change here. |
 | `conflict` | [What happens when both sides changed a field](#when-both-sides-changed-a-field). Default `ask`. |
 
 `headers({ user })` gets the person whose change it sends, for a source that only shows who changed a record by who signed in.
@@ -118,7 +119,25 @@ A source that shows its changes late can make two edits right after each other l
 
 A field waits for a person when both sides changed it and the rule is `ask`, or when the source did not take the value. It is then in [Sync issues](#sync-issues-and-sync-log). Saving another value sends that one in place of a refused one. A conflict stays until someone chooses, or until both sides have the same value.
 
-<gap>The record page cannot show a conflict or a refused value because that part of the page is not implemented.</gap> An app of your own can, with the API:
+#### On the record page
+
+A field whose change the source does not have yet has a sign beside its label. While the change is on its way, the sign says so, and also when it waits because the source does not answer.
+
+A change that waits for a person is still in the form of whoever made it, as if it was not saved yet. A notice above the form counts them. The sign opens a menu that says what happened, such as "Ben changed this in CRM after you saved yours." or "CRM rejected the value saved earlier: Score must be between 0 and 100.", and offers:
+
+| | |
+| --- | --- |
+| **Mine** or the source, such as **CRM** | Which value the field shows. Nothing is saved yet, so both stay at hand. Typing goes back to Mine. |
+| **Save** | Keeps what each field shows: their own value is sent again, and that of the source is taken here. It is the form's own button. |
+| **Revert value** | Takes the value of the source right away. |
+| **Ignore** | Hides the sign. The value stays in the form as unsaved, and in Sync issues. The sign comes back when the source refuses it again or its value changes. |
+| **What happened** | Shows both changes, with who made them and when. |
+
+Anyone else who opens the record sees the sign too, and it opens a dialog. Those who may change the field can choose between both values of a conflict there, or replace a refused value with the one the source has. Others only read what happened. For a record the source does not have, there is no value of the source to show or go back to.
+
+#### In an app of your own
+
+The API gives the same:
 
 - `GET /api/v1/{resource}/{key}:sync`, or `client.recordSync(resource, key)`, gives what the source does not have yet: `{ source, held, in_source, items }`. Each item is a field with its `state` (`waiting`, `sending`, `conflict` or `failed`), its `old_value`, `new_value` and `source_value`, who changed it here and there and when, and for a failed one its `refusal` (`invalid`, `forbidden`, `gone` or `failing`) and the `reason`. `held` says that the changes wait until the source works again, and `in_source` whether it has the record. It needs what a get needs, and has only the fields the caller may read.
 - `POST /api/v1/{resource}/{key}:settle` with `{ "keep": { "phone": "ours" } }`, or `client.settle(resource, key, { keep })`, chooses the value of a field: `ours` is sent again over what the source has, and `theirs` takes that value here. `ignore: ["phone"]` only hides it from whoever made the change. It needs the right to change those fields.
@@ -137,6 +156,14 @@ A field waits for a person when both sides changed it and the rule is `ask`, or 
 People are matched by address, by default with the users of the app's own [sign-in](/reference/auth/) whose address is confirmed. A change someone made in the source is then theirs in the history here. A change someone makes here reaches `update`, `create` and `headers` with their `user`: `{ id, email, name, userId }`, where `id` is the one the source knows. Changes of two people to one record go in two requests.
 
 The list is read again each day, and within ten minutes when someone is not known yet, such as a new colleague.
+
+### A link back to the change
+
+Many systems cannot take a change on behalf of someone else, so they show every change as made by the app. Make a field there, such as "Modified in Protobase", and fill it with `stamp`. It opens the change in the record's history here, where whoever may read the record sees who made it.
+
+Send no more than the link. A name or an address in that field would copy personal data of your users to another system, which the GDPR asks you to have a reason for. The link names nobody.
+
+The app needs its [`url`](/reference/config/app/#url) for this. The map may not read the field, or the link would come back as a change.
 
 ## How it reads
 
@@ -160,14 +187,16 @@ An app of your own reads the same from `client.syncStatus()`, or `GET /api/sync-
 
 ### Who is told
 
-In an app with [notifications](/reference/notifications/), the admins get one notification when a source stops, however many of its resources and polls meet it, and no other until it has worked again. The admins are the users with the role `admin` in the app's own [sign-in](/reference/auth/). Set `tell` on the source to notify others, or when people sign in elsewhere.
+In an app with [notifications](/reference/notifications/), whoever made a change gets one when it comes to wait for them, such as "CRM rejected your change of Score", with the reason and a link to the record. Several fields of a record that come to wait together are one notification. A change made without a user, such as by a job, tells nobody; it is in Sync issues.
+
+The admins get one notification when a source stops, however many of its resources and polls meet it, and no other until it has worked again. The admins are the users with the role `admin` in the app's own [sign-in](/reference/auth/). Set `tell` on the source to notify others, or when people sign in elsewhere.
 
 ## Sync issues and Sync log
 
 An app with a sync has two more pages, for admins only:
 
 - **Sync issues** lists what waits for a person, oldest first: each resource whose sync stopped, with what the source answered, each row that could not be taken, with its id in the source and the reason, and each change made here that is a conflict or was refused, with both values, who made it and a link to the record. An entry goes by itself once it is over. It reads the `sync.issues` view.
-- **Sync log** keeps what became of each change made here, such as sent, accepted, refused or settled and by whom, when a source stopped and worked again, and each row that could not be taken, newest first. A row is logged once, and again only when the reason is another. It reads the `sync.log` table, and is kept as long as the [history](/reference/history/).
+- **Sync log** keeps what became of each change made here, such as sent, accepted, refused or settled and by whom, when a source stopped and worked again, and each row that could not be taken, newest first. An entry about a change links to [that change](/reference/history/#linking-to-one-change) in the record's history. A row is logged once, and again only when the reason is another. It reads the `sync.log` table, and is kept as long as the [history](/reference/history/).
 
 ## History
 
