@@ -433,6 +433,8 @@ Each row is the call itself, so its filters, actions, links and record page work
 
 A second resource, such as `my_calls` or one of a row per participant, whose records open the call with [`.recordOpens(...)`](#a-record-page-that-opens-another) loses all of that, so `protobase doctor`, `protobase build` and the server's startup, in `dev` too, refuse it. They recognise it when every record address leads to one other resource and the records have that resource's key, are titled by the record they open (the relation, or a [lookup](/reference/data-config/#lookups) through it), or are listed in the sidebar with `nav.recent`. Records of their own kind that are read on another's page, such as a message in its channel, are fine.
 
+Two resources on the same `.table()` are usually this too, such as `billing_details` for an organization's default profile beside `billing_profiles`. [`protobase doctor`](/reference/cli/#doctor) warns about them, naming the resources and the table: keep one and show the subset as a filtered view of it. The warning stops nothing.
+
 <gap>A view's opening filter and `nav.recent` cannot filter through another resource's rows, such as the calls the reader is a participant of, because `related()` in a stored filter is not implemented.</gap> The API's lists take it: [`related(id, call_participants.call_id, (user_id = @user.id))`](/reference/api/#filtering-through-related-records).
 
 ## Filters and the chart

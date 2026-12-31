@@ -24,7 +24,7 @@ description: The list page of each resource, with its columns, filters, charts, 
 - [Filters beside the list](/reference/client/#the-admin-app): A list opened with `?layout=panel` shows its filters in a panel beside the table instead of a bar above it.
 - [Default filter](/reference/ui-config/#a-filter-the-list-opens-with): A list can open with a filter applied, shown as chips users can clear or change.
 - [More than one list](/reference/ui-config/#more-than-one-list): One resource can have several lists, each with its own sidebar entry, columns, filters and chart.
-- [Subsets as filtered views](/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view): A list such as "My calls" is the calls filtered to the reader, with every filter and action of a call, and Protobase refuses a separate resource that stands in for them.
+- [Subsets as filtered views](/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view): A list such as "My calls" is the calls filtered to the reader, with every filter and action of a call, and Protobase refuses a separate resource that stands in for them and warns of two resources on one table.
 - [List charts](/reference/ui-config/#filters-and-the-chart): A chart above a list shows records per day or week, or per value, and follows the list's filters. Clicking a value filters the list to it.
 - [Shareable list addresses](/reference/client/#the-admin-app): Filters, sort, display and saved search are kept in the address, so a list can be bookmarked and shared.
 - [Empty states](/reference/ui-config/#filters-and-the-chart): An empty list says why it is empty and offers Clear search, Clear filters or New.
