@@ -62,7 +62,7 @@ export const pollSource = async (reading: Reading, source: SyncSource, resources
       // Goes on with everything after a process that died, and starts it again when it is time to.
       if (await everythingDue(db, synced)) await next.everything(synced)
     }
-    return undefined
+    return
   }
 
   for (const synced of resources) {

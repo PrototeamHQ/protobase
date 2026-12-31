@@ -18,5 +18,5 @@ export const asking = async ({ db }: Reading, synced: Synced, read: ReadName, wo
     await fails(db, [synced], read, { message: error.message, cause: causeOf(error) })
     return { failed: error }
   }
-  return undefined
+  return
 }

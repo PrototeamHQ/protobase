@@ -38,7 +38,7 @@ const bySource = (all: readonly Synced[], match: MatchUsers | undefined) =>
  */
 export const createSync = ({ deps, changes, views, origin, admins, match }: { deps: Deps; changes: string; views: readonly ViewModel[]; origin?: string; admins?: () => Promise<readonly string[]>; match?: MatchUsers }) => {
   const all = syncedOf(deps.registry)
-  if (all.length === 0) return undefined
+  if (all.length === 0) return
   for (const synced of all) checkStamp(synced, origin)
   const telling = (send: JobContext['sendNotification']) => ({ ...(send && { send }), ...(origin !== undefined && { origin }), ...(deps.locale && { locale: deps.locale }) })
   const readingOf = ({ db, signal, sendNotification: send }: Pick<JobContext, 'db' | 'signal' | 'sendNotification'>, client: SourceClient): Reading => ({

@@ -44,7 +44,7 @@ const timeField = fieldModel('at', f.timestamp().optional())
 
 // One that is no time is left out: it is only shown beside a conflict.
 const timeAt = (row: SyncRow, path: string | undefined) => {
-  if (path === undefined) return undefined
+  if (path === undefined) return
   const time = convertCell(timeField, undefined, jsonCell(valueAt(row, path)), options)
   return time.ok && time.value !== null ? String(time.value) : undefined
 }

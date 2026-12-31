@@ -16,7 +16,7 @@ export const whoAre = async (ids: readonly unknown[], { labels, names }: SyncLis
   const people = [...new Set(ids.filter((id) => typeof id === 'string').filter((id) => sourceOfVia(id) === undefined))]
   const known = people.length > 0 ? ((await names?.(people)) ?? {}) : {}
   return ids.map((id) => {
-    if (typeof id !== 'string') return undefined
+    if (typeof id !== 'string') return
     const source = sourceOfVia(id)
     return source === undefined ? (known[id] ?? id) : (labels[source] ?? source)
   })

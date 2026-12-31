@@ -21,7 +21,7 @@ const keyProblem = (model: ResourceModel, name: string) => {
   if (!field) return `keeps the source's id in "${name}", which is not a field`
   if (!field.readOnly) return `keeps the source's id in "${name}", which must be readOnly(), as Protobase writes it`
   if (model.primaryKey.includes(name)) return `keeps the source's id in "${name}", which is the key`
-  return undefined
+  return
 }
 
 const fieldProblem = (name: string, field: FieldModel | undefined, rule: SyncRule, pushed: readonly string[]) => {
@@ -29,7 +29,7 @@ const fieldProblem = (name: string, field: FieldModel | undefined, rule: SyncRul
   if (field.sensitive || field.formula !== undefined || field.rollup) return `fills "${name}", which is sensitive or computed`
   if (!field.readOnly && !pushed.includes(name)) return `fills "${name}", which must be readOnly(), as a change made here would not reach the source`
   if (typeof rule === 'object' && rule.matchBy !== undefined && !field.relation) return `finds "${name}" by "${rule.matchBy}", but it is no relation`
-  return undefined
+  return
 }
 
 export const syncProblems = (model: ResourceModel, sync: SyncDefinition | undefined) => {

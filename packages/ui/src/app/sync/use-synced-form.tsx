@@ -41,7 +41,7 @@ export const useSyncedForm = ({ model, recordKey, enabled, editor, inForm, mayEd
 
   const mark = (name: string): ReactNode => {
     const item = items.get(name)
-    if (!item || (isMine(name) && item.ignored)) return undefined
+    if (!item || (isMine(name) && item.ignored)) return
     // Back at the author's value once it is settled or hidden: a side is only chosen while the sign is there.
     const settled = () => choose(name, 'mine')
     const choice: SyncChoice = {

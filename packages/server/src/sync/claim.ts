@@ -48,7 +48,7 @@ export const claim = (db: Db, synced: Synced, { key, remote_key, actor }: Due) =
         where p."resource" = ${synced.name} and p."key" = ${key} and ${waiting(synced)} ${one ? sql`and p."actor" is not distinct from ${actor}` : sql``}
           and not exists (select 1 from "sync"."pending" s where s."resource" = p."resource" and s."key" = p."key" and s."state" = 'sending') returning p.*),
       logged as (${logging(synced, 'sent', sql`p`)}) select "field", "new_value"::text as value, "transaction"::text as transaction from p order by "changed_at", "id"`.execute(trx)
-    if (rows.length === 0) return undefined
+    if (rows.length === 0) return
     const claimed = { changes: byField(rows), actor, transaction: rows.at(-1)!.transaction }
     if (remote_key !== null) return claimed
     const { rows: [creation] } = await sql<{ id: string }>`insert into "sync"."creations" as c ("resource", "key") values (${synced.name}, ${key}) on conflict ("resource", "key") do update set "key" = excluded."key" returning "id"`.execute(trx)
