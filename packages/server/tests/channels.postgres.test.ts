@@ -212,6 +212,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('Record channels on rea
   it('broadcasts what SQL sends once its transaction commits, in order, as the server, on every process', async () => {
     const alice = await enter(a, 'alice')
     const bob = await enter(b, 'bob')
+    // Ids that get a digit more between the two, which are still in order: the rolled back one takes 98.
+    await pg.exec('alter table channels.sends alter column id restart with 98; alter table realtime_relay.frames alter column id restart with 99')
     await pg.exec(`begin; select channels.send('rooms', '1', 'announcement', '{"text":"rolled back"}'); rollback;`)
     await pg.exec(`begin; select channels.send('rooms', '1', 'announcement', '{"text":"x"}'); select channels.send('rooms', '01', 'announcement', '{"text":"y"}');
       select channels.send('rooms', '1', 'e', '"${'x'.repeat(256 * 1024)}"'); select channels.send('nothing', '1', 'e', '{}'); commit;`)

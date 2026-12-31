@@ -218,4 +218,12 @@ export const commentsScenarios = (connect: () => Promise<TestDatabase>) => {
       expect(await stored()).toBe(count - 1)
     })
   })
+
+  it('reads back and pages by number once the ids get a digit more', async () => {
+    await sql`alter table comments.comments alter column "id" restart with 98`.execute(db)
+    for (const body of ['one', 'two', 'three']) expect((await post('2', { body })).status).toBe(201)
+    const first = await read('2', '?page_size=2')
+    const rest = await read('2', `?page_size=2&page_token=${first.body.next_page_token}`)
+    expect([first, rest].map(({ body }) => body.items.map((item) => item.body))).toEqual([['three', 'two'], ['one']])
+  })
 }

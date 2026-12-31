@@ -145,4 +145,16 @@ export const historyScenarios = (connect: () => Promise<TestDatabase>, { roles =
     await prune.options.run(undefined as never, { db, signal: new AbortController().signal } as never)
     expect(await kept()).toBe(5)
   })
+
+  it('reads back and pages by number once the ids get a digit more', async () => {
+    await sql`alter table changes.history alter column "id" restart with 98`.execute(db)
+    await sql`insert into orders (total) values (1)`.execute(db)
+    const { rows } = await sql<{ id: number }>`select max(id) as id from orders`.execute(db)
+    const { id } = rows[0]!
+    for (const total of [2, 3, 4]) await sql`update orders set total = ${total} where id = ${id}`.execute(db)
+    await until(async () => expect(await kept()).toBe(9))
+    const first = await history(String(id), '?page_size=2')
+    const rest = await history(String(id), `?page_size=2&page_token=${first.body.next_page_token}`)
+    expect([first, rest].map(({ body }) => body.items.map((item) => (item.after as { total: string }).total))).toEqual([['4.00', '3.00'], ['2.00', '1.00']])
+  })
 }

@@ -347,7 +347,7 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by \"id\" desc limit $3","params":["tickets","1","2"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
+      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" as c where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by c.\"id\" desc limit $3","params":["tickets","1","2"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
         ["2","{{now:2:T:-:Z}}","No new dependencies.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"],
         ["1","{{now:1:T:-:Z}}","Keep the fix small.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"]
       ]}},
@@ -358,7 +358,7 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by \"id\" desc limit $3","params":["tickets","1","21"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
+      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" as c where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by c.\"id\" desc limit $3","params":["tickets","1","21"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
         ["2","{{now:2:T:-:Z}}","No new dependencies.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"],
         ["1","{{now:1:T:-:Z}}","Keep the fix small.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"]
       ]}},
@@ -369,7 +369,7 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" where \"resource\" = $1 and \"record_key\" = $2\n        \n        and \"id\" < $3::bigint\n      order by \"id\" desc limit $4","params":["tickets","1","2","21"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[["1","{{now:1:T:-:Z}}","Keep the fix small.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"]]}},
+      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" as c where \"resource\" = $1 and \"record_key\" = $2\n        \n        and \"id\" < $3::bigint\n      order by c.\"id\" desc limit $4","params":["tickets","1","2","21"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[["1","{{now:1:T:-:Z}}","Keep the fix small.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ],
     "record comments over MCP > adds a comment for a role without approval and reads it back as the REST API gives it#0": [
@@ -488,7 +488,7 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by \"id\" desc limit $3","params":["tickets","1","21"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
+      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" as c where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by c.\"id\" desc limit $3","params":["tickets","1","21"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
         ["2","{{now:2:T:-:Z}}","No new dependencies.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"],
         ["1","{{now:1:T:-:Z}}","Keep the fix small.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"]
       ]}},
@@ -503,7 +503,7 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by \"id\" desc limit $3","params":["tickets","1","21"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
+      {"sql":"select \"id\"::text as id, to_char(\"created_at\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') as created_at, \"body\", \"author_id\", \"mentions\"\n      from \"comments\".\"comments\" as c where \"resource\" = $1 and \"record_key\" = $2\n        \n        \n      order by c.\"id\" desc limit $3","params":["tickets","1","21"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25],["created_at",25],["body",25],["author_id",25],["mentions",3802]],"rows":[
         ["2","{{now:2:T:-:Z}}","No new dependencies.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"],
         ["1","{{now:1:T:-:Z}}","Keep the fix small.","pDPH21uUi6XgVuaGyhmfQ7L9CBaQZ3oP","[]"]
       ]}},
