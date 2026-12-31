@@ -1,3 +1,5 @@
+import type { SyncConflict, SyncPush } from './push-types'
+
 /** A row as the source sends it. */
 export type SyncRow = Record<string, any>
 
@@ -54,6 +56,8 @@ export type SyncSourceOptions = {
   overlap?: string
   /** The ids of the users who get a notification when it stops working, in an app with notifications. Default the app's admins. */
   tell?: () => readonly string[] | Promise<readonly string[]>
+  /** What happens to a conflict of a resource that does not say. Default `ask`. */
+  conflict?: SyncConflict
 }
 
 /** An outside system that resources are kept in step with. */
@@ -76,6 +80,10 @@ export type SyncRule =
       from: string | ((row: SyncRow) => unknown)
       /** The field of the related resource that holds the value. */
       matchBy?: string
+      /** What a value changed here is in the source's row, for one a function makes or a relation holds. Without it such a field is not sent back. */
+      to?: (value: any) => SyncRow
+      /** What happens to a conflict of this field. Default the resource's. */
+      conflict?: SyncConflict
     }
 
 /** How a source lists the records of one resource, and how a row fills its fields. */
@@ -111,6 +119,12 @@ export type SyncSpec = {
   recheck?: string
   /** The fields to fill; what it leaves out of the row is dropped. */
   map: Record<string, SyncRule>
+  /** Asks for the records of these ids, read just before their changes are sent, so what others changed is seen first. */
+  byKeys?: (keys: readonly string[]) => SyncAsk
+  /** Where a row has when it was last changed, for whoever looks at a conflict. */
+  changedAt?: string
+  /** How changes made here are sent back. Without it every field of the map is `readOnly()`. */
+  push?: SyncPush
 }
 
 /** A resource's sync with its code: its source and how that lists its records. */
@@ -129,4 +143,8 @@ export type SyncModel = {
   key: string
   /** The fields it fills. */
   fields: string[]
+  /** Those of them whose changes made here are sent back. */
+  pushed: string[]
+  /** Whether records made here are made in the source too. */
+  creates: boolean
 }

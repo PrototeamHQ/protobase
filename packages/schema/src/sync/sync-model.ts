@@ -1,7 +1,20 @@
 import type { FieldModel, ResourceModel } from '../model'
 import type { SyncDefinition, SyncModel, SyncRule } from './sync-types'
 
-export const syncModel = ({ source, key, map }: SyncDefinition): SyncModel => ({ source: source.name, label: source.label, key: key.into, fields: Object.keys(map) })
+// A path is written where it is read; what a function made or a relation holds goes back only as the rule says.
+const goesBack = (rule: SyncRule) => {
+  if (typeof rule !== 'object') return typeof rule === 'string'
+  return rule.to !== undefined || (typeof rule.from === 'string' && rule.matchBy === undefined)
+}
+
+export const syncModel = ({ source, key, map, push }: SyncDefinition, fields: ResourceModel['fields']): SyncModel => ({
+  source: source.name,
+  label: source.label,
+  key: key.into,
+  fields: Object.keys(map),
+  pushed: push ? Object.entries(map).flatMap(([name, rule]) => (goesBack(rule) && !fields[name]?.readOnly ? [name] : [])) : [],
+  creates: push?.create !== undefined,
+})
 
 const keyProblem = (model: ResourceModel, name: string) => {
   const field = model.fields[name]
@@ -11,10 +24,10 @@ const keyProblem = (model: ResourceModel, name: string) => {
   return undefined
 }
 
-const fieldProblem = (name: string, field: FieldModel | undefined, rule: SyncRule) => {
+const fieldProblem = (name: string, field: FieldModel | undefined, rule: SyncRule, pushed: readonly string[]) => {
   if (!field) return `fills "${name}", which is not a field`
   if (field.sensitive || field.formula !== undefined || field.rollup) return `fills "${name}", which is sensitive or computed`
-  if (!field.readOnly) return `fills "${name}", which must be readOnly(), as a change made here would not reach the source`
+  if (!field.readOnly && !pushed.includes(name)) return `fills "${name}", which must be readOnly(), as a change made here would not reach the source`
   if (typeof rule === 'object' && rule.matchBy !== undefined && !field.relation) return `finds "${name}" by "${rule.matchBy}", but it is no relation`
   return undefined
 }
@@ -24,7 +37,7 @@ export const syncProblems = (model: ResourceModel, sync: SyncDefinition | undefi
   const problems = [
     keyProblem(model, sync.key.into),
     model.primaryKey.length === 1 ? undefined : 'needs a key of one field',
-    ...Object.entries(sync.map).map(([name, rule]) => fieldProblem(name, model.fields[name], rule)),
+    ...Object.entries(sync.map).map(([name, rule]) => fieldProblem(name, model.fields[name], rule, model.sync!.pushed)),
   ]
   return problems.flatMap((problem) => (problem === undefined ? [] : [`sync with "${sync.source.name}" ${problem}`]))
 }
