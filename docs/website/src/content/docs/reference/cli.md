@@ -129,6 +129,7 @@ Imports `config/index.ts` and the views of `config/*/ui.ts`, as the config modul
               GET /seller?order_by=name asc (the seller list's order)
             fix: mark "name" .sortable() in data.ts, or sort the list by a sortable field
   ```
+- error: a view whose records [stand in for another resource's](/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view), such as a "My calls" resource whose rows open the call: list that resource with a filter instead
 - warning: a file field whose column no index looks files up in, so each [file cleanup](/reference/files/#deleting-files) reads every row of the table before it deletes a file. The fix is an index on the file without its query part, which a partial index cannot be, as soft-deleted rows still hold their files:
 
   ```
