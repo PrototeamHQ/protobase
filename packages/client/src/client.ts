@@ -18,7 +18,7 @@ import type { SocketLike } from './channel-connection'
 import { devicesClient } from './devices'
 import { consentClient } from './consent'
 import { statusClient } from './status'
-import { syncStatusClient } from './sync-status'
+import { syncStatusClient, type RecordSync } from './sync-status'
 import { socketTicket as socketTicketOf } from './socket-ticket'
 import { strongSignInAt as strongSignInAtOf } from './strong-sign-in'
 import { workflowRunTraceClient } from './workflow-trace'
@@ -213,12 +213,20 @@ export const createClient = (options: ClientOptions = {}) => {
   const createFrom = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], action: string, inputs: Record<string, unknown> = {}): Promise<Stored<Record<string, unknown>>> =>
     storedOf(await send({ method: 'POST', path: `${keyPath(resource, key)}:create`, body: { action, inputs } }), origin)
 
-  /** A page of a record's changes, newest first, for a resource with `.history()`; `pageToken` is the previous page's `nextPageToken`. */
-  const history = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], { pageSize, pageToken }: { pageSize?: number; pageToken?: string } = {}): Promise<HistoryPage> => {
-    const query = queryString({ page_size: pageSize, page_token: pageToken || undefined })
+  /** A page of a record's changes, newest first, for a resource with `.history()`; `pageToken` is the previous page's `nextPageToken`. `transaction` gives only the change that transaction made. */
+  const history = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], { pageSize, pageToken, transaction }: { pageSize?: number; pageToken?: string; transaction?: string } = {}): Promise<HistoryPage> => {
+    const query = queryString({ page_size: pageSize, page_token: pageToken || undefined, transaction })
     const body = (await (await send({ method: 'GET', path: `${keyPath(resource, key)}:history`, query })).json()) as { items: Array<Omit<HistoryChange, 'databaseRole'> & { database_role: string | null }>; next_page_token: string }
     return { items: body.items.map(({ database_role, ...change }) => ({ ...change, databaseRole: database_role })), nextPageToken: body.next_page_token }
   }
+
+  /** A record's changes made here that the system it is synced with does not have yet, for a resource with `.sync()`. */
+  const recordSync = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[]): Promise<RecordSync> =>
+    (await send({ method: 'GET', path: `${keyPath(resource, key)}:sync` })).json() as Promise<RecordSync>
+
+  /** Chooses, by field, whose value of a change that waits for a person stays: `ours` is sent again, `theirs` replaces it here. `ignore` hides those fields' changes from whoever made them. */
+  const settle = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], { keep = {}, ignore = [] }: { keep?: Record<string, 'ours' | 'theirs'>; ignore?: readonly string[] }): Promise<RecordSync> =>
+    (await send({ method: 'POST', path: `${keyPath(resource, key)}:settle`, body: { keep, ignore } })).json() as Promise<RecordSync>
 
   /** A page of a record's comments, newest first, for a resource with `.comments()`; `pageToken` is the previous page's `nextPageToken`. */
   const comments = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], { pageSize, pageToken }: { pageSize?: number; pageToken?: string } = {}): Promise<CommentPage> => {
@@ -525,7 +533,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
     (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
 
-  return { recordGrants: recordGrantsClient(send), list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, syncStatus: syncStatusClient(send), batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, socketTicket, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
+  return { recordGrants: recordGrantsClient(send), list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, recordSync, settle, syncStatus: syncStatusClient(send), batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, socketTicket, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>

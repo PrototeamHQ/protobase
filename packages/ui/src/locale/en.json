@@ -1998,7 +1998,7 @@
     "filters": "Filters"
   },
   "app/sync": {
-    "stopped": "The connection with {source} stopped working on {since}, because {cause, select, credentials {{source} no longer accepts this app's sign-in} rights {{source} no longer lets this app read its records} silent {{source} does not answer} error {{source} answers with an error} other {this app could not read its answer}}. Changes made in {source} do not show here until it works again.",
+    "stopped": "The connection with {source} stopped working on {since}, because {cause, select, credentials {{source} no longer accepts this app's sign-in} rights {{source} no longer lets this app read its records} silent {{source} does not answer} error {{source} answers with an error} other {this app could not read its answer}}.{sends, select, yes { Changes made in {source} do not show here until it works again, and those made here are kept and sent then.} other { Changes made in {source} do not show here until it works again.}}",
     "stoppedFewer": "On {since}, {source} suddenly listed far fewer records than there are here, so none was deleted here. Check whether this app may still see all of them.",
     "details": "Details"
   },

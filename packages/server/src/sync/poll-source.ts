@@ -2,20 +2,25 @@ import type { SyncSource } from '@protobase/schema'
 import { asking } from './asking'
 import { fails } from './failing'
 import { matchLate, readPage, type Reading } from './reads'
+import { release } from './holding'
+import { dropUnsent, forgetConfirmed, hasWaiting } from './pending'
 import { blockedUntil } from './source-state'
 import { everythingDue, keepReads, prepareReads } from './start-reads'
 import { causeOf } from './stop-cause'
 import { noteStopped } from './stopped'
-import type { ReadName, Synced } from './synced'
+import { databaseNow, type ReadName, type Synced } from './synced'
+
+/** Starts a job of a resource. */
+type NextJob = (synced: Synced) => Promise<unknown>
 
 /** How long one poll reads on, which a worker that shuts down waits for. */
 const pollForMs = 20_000
 
 /**
- * Reads what changed and was deleted of each resource of a source, and calls `readEverything` for those it is time to.
- * Gives when to go on where it stopped, when there was more than one poll takes or the source asks to wait.
+ * Reads what changed and was deleted of each resource of a source, and has everything read of those it is time to, and
+ * the changes sent of those that have any waiting, once what changed there is known. Gives when to go on where it stopped, when there was more than one poll takes or the source asks to wait.
  */
-export const pollSource = async (reading: Reading, source: SyncSource, resources: readonly Synced[], readEverything: (synced: Synced) => Promise<unknown>): Promise<Date | undefined> => {
+export const pollSource = async (reading: Reading, source: SyncSource, resources: readonly Synced[], next: { everything: NextJob; push: NextJob }): Promise<Date | undefined> => {
   const { db } = reading
   const until = Date.now() + pollForMs
 
@@ -35,20 +40,35 @@ export const pollSource = async (reading: Reading, source: SyncSource, resources
     return { stop: true }
   }
 
+  // Every list of the resource was read, so what the source has is known here.
+  const inStep = async (synced: Synced, since: Date) => {
+    if (synced.pushed.length === 0) return
+    await release(db, synced, since)
+    await forgetConfirmed(db, synced, since)
+    if (await hasWaiting(db, synced)) await next.push(synced)
+  }
+
   const poll = async (): Promise<Date | undefined> => {
     for (const synced of resources) {
+      const since = await databaseNow(db)
+      let failed = false
       for (const read of ['changed', ...(synced.sync.deleted ? ['deleted'] : [])] as ReadName[]) {
         const went = await readList(synced, read)
         if (typeof went === 'object') return went.goOnAt
-        if (went === 'failed') break
+        failed = went === 'failed'
+        if (failed) break
       }
+      if (!failed) await inStep(synced, since)
       // Goes on with everything after a process that died, and starts it again when it is time to.
-      if (await everythingDue(db, synced)) await readEverything(synced)
+      if (await everythingDue(db, synced)) await next.everything(synced)
     }
     return undefined
   }
 
-  for (const synced of resources) await keepReads(db, synced)
+  for (const synced of resources) {
+    await keepReads(db, synced)
+    await dropUnsent(db, synced)
+  }
   const goOnAt = (await blockedUntil(db, source.name)) ?? (await poll())
   for (const synced of resources) await matchLate(reading, synced)
   await noteStopped(reading, source, resources)

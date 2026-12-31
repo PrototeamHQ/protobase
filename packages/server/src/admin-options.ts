@@ -20,6 +20,8 @@ export const defaultApiPath = '/api/v1'
 export type AdminOptions = {
   /** Default `/api/v1`. */
   basePath?: string
+  /** Where the app is served, such as `https://admin.example.com`, for the links in what leaves it, in an app without `auth`, whose own address is used otherwise. */
+  origin?: string
   /**
    * The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and
    * the Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves them (see `ApiKeysOptions`); default

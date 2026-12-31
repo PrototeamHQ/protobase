@@ -3,6 +3,7 @@ import { batchSchemas, errorResponses, parameters, problemSchema, searchBody } f
 import { functionPaths, functionsTag } from './function-paths'
 import { resourcePaths } from './resource-paths'
 import { resourceSchemas } from './schemas'
+import { syncPaths } from './sync-paths'
 
 // The document is served at `{systemPath}/openapi.json`, so its servers are relative to that: `v1` for the resources
 // (`systemPath` is the parent of `basePath`) and `.` for the system endpoints. The same document is then right on every
@@ -51,7 +52,7 @@ export const openApiDocument = (accesses: RequestAccess[], basePath: string, app
         },
       },
     },
-    ...Object.assign({}, ...accesses.map(resourcePaths)),
+    ...Object.assign({}, ...accesses.map(resourcePaths), ...accesses.map(syncPaths)),
     ...nested,
     ...functions.paths,
   },

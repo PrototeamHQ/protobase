@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { f, resource, view } from '@protobase/schema'
+import { f, readAppPath, resource, view } from '@protobase/schema'
 import { changedList, currentAddress, listDefaults, listedResource, type ListDefaults } from './current-address'
 
 const defaults: ListDefaults = { display: 'table', orderBy: 'bookedOn desc', filterLayout: 'bar', filter: '' }
@@ -27,6 +27,10 @@ describe('currentAddress', () => {
 
   it("keeps a record's form as edit", () => {
     expect(currentAddress({ kind: 'record', resource: 'listings', key: 42, edit: true }, () => defaults)).toEqual({ kind: 'record', resource: 'listings', key: '42', edit: true })
+  })
+
+  it('keeps the change of a record that a link opens', () => {
+    expect(currentAddress(readAppPath('/repairs/7?change=23050', new Set()), () => defaults)).toEqual({ kind: 'record', resource: 'repairs', key: '7', change: '23050' })
   })
 
   it('leaves other addresses as they are', () => {

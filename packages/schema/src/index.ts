@@ -148,6 +148,7 @@ export { effect, type EffectOptions, type EffectRecord, type EffectResource, typ
 export type { Effect, EffectChange, EffectContext, EffectResult } from './effects/effect-types'
 export type { EffectModel } from './effects/effect-model'
 export { syncSource } from './sync/sync-source'
+export type { SyncPeople, SyncUser } from './sync/people-types'
 export type { SyncChange, SyncConflict, SyncCreation, SyncPush, SyncRefusal } from './sync/push-types'
 export type { SyncAsk, SyncDefinition, SyncModel, SyncPosition, SyncQuery, SyncRequest, SyncRow, SyncRule, SyncSource, SyncSourceOptions, SyncSpec } from './sync/sync-types'
 export type { ReaderCaller, ReaderCompute, ReaderContext, ReaderDefinition, ReaderSpec } from './reader/reader-types'

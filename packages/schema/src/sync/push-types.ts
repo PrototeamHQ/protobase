@@ -1,3 +1,4 @@
+import type { SyncUser } from './people-types'
 import type { SyncRequest, SyncRow } from './sync-types'
 
 /**
@@ -6,12 +7,14 @@ import type { SyncRequest, SyncRow } from './sync-types'
  */
 export type SyncConflict = 'theirs' | 'ours' | 'ask'
 
-/** A change of one record to send: only what changed, as the source's row has it. */
+/** A change of one record to send: only what changed, as the source's row has it. Where the source has `users`, one person's. */
 export type SyncChange = {
   /** The source's id of the record. */
   key: string
   /** The changed values, at the paths the map reads them from. */
   body: SyncRow
+  /** Whose change it is, when they are known in the source. */
+  user?: SyncUser
 }
 
 /** A record made here to send. */
@@ -20,6 +23,8 @@ export type SyncCreation = {
   id: string
   /** Its values, at the paths the map reads them from. */
   body: SyncRow
+  /** Who made it, when they are known in the source. */
+  user?: SyncUser
 }
 
 /** Why the source refused a change. */

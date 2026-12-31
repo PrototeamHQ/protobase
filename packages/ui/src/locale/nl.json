@@ -1998,7 +1998,7 @@
     "filters": "Filters"
   },
   "app/sync": {
-    "stopped": "De verbinding met {source} werkt niet meer sinds {since}, omdat {cause, select, credentials {{source} de aanmelding van deze app niet meer accepteert} rights {{source} deze app de records niet meer laat lezen} silent {{source} niet antwoordt} error {{source} met een fout antwoordt} other {deze app het antwoord niet kon lezen}}. Wijzigingen in {source} verschijnen hier pas weer als het werkt.",
+    "stopped": "De verbinding met {source} werkt niet meer sinds {since}, omdat {cause, select, credentials {{source} de aanmelding van deze app niet meer accepteert} rights {{source} deze app de records niet meer laat lezen} silent {{source} niet antwoordt} error {{source} met een fout antwoordt} other {deze app het antwoord niet kon lezen}}.{sends, select, yes { Wijzigingen in {source} verschijnen hier pas weer als het werkt, en die van hier worden bewaard en dan verstuurd.} other { Wijzigingen in {source} verschijnen hier pas weer als het werkt.}}",
     "stoppedFewer": "Op {since} gaf {source} ineens veel minder records dan er hier zijn, dus hier is niets verwijderd. Controleer of deze app ze nog allemaal mag zien.",
     "details": "Details"
   },

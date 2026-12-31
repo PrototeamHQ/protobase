@@ -1,5 +1,5 @@
-import type { SyncRow, SyncRule } from '@protobase/schema'
-import { convertCell, jsonCell, type ConvertOptions, type ConvertProblem } from '@protobase/schema/internal'
+import { f, type SyncDefinition, type SyncRow, type SyncRule } from '@protobase/schema'
+import { convertCell, fieldModel, jsonCell, type ConvertOptions, type ConvertProblem } from '@protobase/schema/internal'
 import type { Registry } from '../registry'
 import { field, type Synced } from './synced'
 
@@ -13,8 +13,11 @@ export const valueAt = (row: unknown, path: string): unknown =>
 /** A relation to look up: the record whose `matchBy` field holds `value`. */
 export type Lookup = { field: string; matchBy: string; value: unknown }
 
-/** A row as the resource takes it, by column: `lookups` are the relations to find first. */
-export type MappedRow = { key: string; values: Record<string, unknown>; lookups: Lookup[] }
+/**
+ * A row as the resource takes it, by column: `lookups` are the relations to find first, `at` when it was last changed
+ * there and `person` who did, and `keeps` the columns that stay as they are here, as they hold a change of ours.
+ */
+export type MappedRow = { key: string; values: Record<string, unknown>; lookups: Lookup[]; at?: string; person?: string; keeps?: readonly string[] }
 
 export type Mapped = { row: MappedRow } | { key: string; problem: string }
 
@@ -37,6 +40,21 @@ const worded = (name: string, { id, values }: ConvertProblem) => [name, values.c
 
 const parts = (rule: SyncRule) => (typeof rule === 'object' ? rule : { from: rule, matchBy: undefined })
 
+const timeField = fieldModel('at', f.timestamp().optional())
+
+// One that is no time is left out: it is only shown beside a conflict.
+const timeAt = (row: SyncRow, path: string | undefined) => {
+  if (path === undefined) return undefined
+  const time = convertCell(timeField, undefined, jsonCell(valueAt(row, path)), options)
+  return time.ok && time.value !== null ? String(time.value) : undefined
+}
+
+/** The source's id of whoever changed the row last, where it says. */
+export const personIn = ({ changedBy = [] }: SyncDefinition, row: SyncRow) => {
+  const id = changedBy.map((path) => valueAt(row, path)).find((one) => typeof one === 'number' || (typeof one === 'string' && one !== ''))
+  return id === undefined ? undefined : String(id)
+}
+
 /** Fills the resource's fields from a row, dropping what the map leaves out; a value that does not fit its field sets the row aside. */
 export const mapRow = ({ entry, sync }: Synced, registry: Registry, row: SyncRow): Mapped => {
   const id = valueAt(row, sync.key.from)
@@ -55,5 +73,7 @@ export const mapRow = ({ entry, sync }: Synced, registry: Registry, row: SyncRow
     if (matchBy !== undefined && converted.value !== null) lookups.push({ field: name, matchBy, value: converted.value })
     else values[own.column] = converted.value
   }
-  return { row: { key, values, lookups } }
+  const at = timeAt(row, sync.changedAt)
+  const person = personIn(sync, row)
+  return { row: { key, values, lookups, ...(at !== undefined && { at }), ...(person !== undefined && { person }) } }
 }

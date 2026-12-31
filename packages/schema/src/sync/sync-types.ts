@@ -1,3 +1,4 @@
+import type { SyncPeople, SyncUser } from './people-types'
 import type { SyncConflict, SyncPush } from './push-types'
 
 /** A row as the source sends it. */
@@ -46,8 +47,11 @@ export type SyncSourceOptions = {
   label?: string
   /** Where its API is, which every path is under. */
   url: string
-  /** The headers of each request, such as its credentials: called for each one, so a token that changes is picked up. */
-  headers?: () => Record<string, string> | Promise<Record<string, string>>
+  /**
+   * The headers of each request, such as its credentials: called for each one, so a token that changes is picked up.
+   * `user` is whose change it sends, for a source that shows who changed a record only by who signed in.
+   */
+  headers?: (request: { user?: SyncUser }) => Record<string, string> | Promise<Record<string, string>>
   /** How often changes are asked for, such as `1 minute`: a whole part of a minute, an hour or a day. */
   every: string
   /** How long a request may take before the source counts as not working. Default `30 seconds`. */
@@ -58,6 +62,13 @@ export type SyncSourceOptions = {
   tell?: () => readonly string[] | Promise<readonly string[]>
   /** What happens to a conflict of a resource that does not say. Default `ask`. */
   conflict?: SyncConflict
+  /** How it lists its people. Without it every change is the app's there, and the source's here. */
+  users?: SyncPeople
+  /**
+   * What each change sent adds to the source's record: `url` opens the change in the record's history here, for whoever
+   * may read that. It names nobody, so who changed what stays here. The map may not read these fields.
+   */
+  stamp?: (change: { url: string }) => SyncRow
 }
 
 /** An outside system that resources are kept in step with. */
@@ -123,6 +134,8 @@ export type SyncSpec = {
   byKeys?: (keys: readonly string[]) => SyncAsk
   /** Where a row has when it was last changed, for whoever looks at a conflict. */
   changedAt?: string
+  /** Where a row has the id of who changed it last (`users`): the first of these that has one. */
+  changedBy?: readonly string[]
   /** How changes made here are sent back. Without it every field of the map is `readOnly()`. */
   push?: SyncPush
 }

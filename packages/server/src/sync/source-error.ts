@@ -1,17 +1,20 @@
-type Details = { status?: number; waitMs?: number; unreachable?: boolean }
+type Details = { status?: number; body?: unknown; waitMs?: number; unreachable?: boolean }
 
 /** Why a source did not answer: it asks to `wait`, it `refused` the request as it is, or it `failed`, whatever was asked. */
 export class SourceError extends Error {
   override name = 'SourceError'
   readonly status?: number
+  /** What it answered: its JSON, or its text when that is none. */
+  readonly body?: unknown
   /** How long it asks to wait, when it says. */
   readonly waitMs?: number
   /** Whether it gave no answer at all. */
   readonly unreachable: boolean
 
-  constructor(readonly kind: 'wait' | 'refused' | 'failed', message: string, { status, waitMs, unreachable = false }: Details = {}) {
+  constructor(readonly kind: 'wait' | 'refused' | 'failed', message: string, { status, body, waitMs, unreachable = false }: Details = {}) {
     super(message)
     this.status = status
+    this.body = body
     this.waitMs = waitMs
     this.unreachable = unreachable
   }

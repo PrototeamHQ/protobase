@@ -1,5 +1,5 @@
 import { Kysely, sql } from 'kysely'
-import { f, resource, syncSource, type SyncPosition, type SyncRule } from '@protobase/schema'
+import { f, resource, syncSource, type SyncConflict, type SyncPosition, type SyncPush, type SyncRule } from '@protobase/schema'
 import { createAdmin, startJobs } from '@protobase/server'
 import { captureSchemaSql, notificationsSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, statementTimeoutMs } from '../../test-support/postgres-database'
@@ -22,11 +22,28 @@ export type AppOptions = {
   notifications?: boolean
   /** Whether the companies are synced too. */
   companies?: boolean
-  /** Whether changes of a contact's email, phone and score made here are sent back. */
+  /** Whether changes of a contact made here are sent back, and contacts made here are made there. Default true. */
   push?: boolean
+  /** Whether the records to send are read first. Default true. */
+  readFirst?: boolean
+  /** Whether the app reads why a write was refused. Default true. */
+  readsRefusals?: boolean
+  /** Whether the source's people are matched with the app's users, Ada and Ben. */
+  users?: boolean
+  /** Whether each change sent leaves a link in the source's `internal` field. */
+  stamp?: boolean
+  conflict?: SyncConflict
+  resourceConflict?: SyncConflict
+  scoreConflict?: SyncConflict
   /** How many days the history and the log are kept. */
   days?: number
 }
+
+/** The app's own users, whose addresses two of the mock's people have. */
+const accounts: Record<string, string> = { 'ada@crm.test': 'user-ada', 'ben@crm.test': 'user-ben' }
+
+/** Where the app with a stamp is served. */
+export const appAt = 'https://app.test'
 
 /** A statement as text. */
 export const sqlOf = (text: string) => sql<any>`${sql.raw(text)}`
@@ -56,25 +73,48 @@ const searches = (path: string, { bySearch, pageSize = 10, timeAs = (at) => at.t
   }
 }
 
+const pushes = ({ resourceConflict, readsRefusals = true }: AppOptions): SyncPush => ({
+  update: ({ key, body, user }) => ({ method: 'PATCH', path: `contacts/${key}`, body, ...(user && { headers: { 'x-person': user.id } }) }),
+  create: { key: 'record.id', request: ({ id, body, user }) => ({ method: 'POST', path: 'contacts', body: { id, ...body }, ...(user && { headers: { 'x-person': user.id } }) }) },
+  ...(resourceConflict && { conflict: resourceConflict }),
+  ...(readsRefusals && { refusal: ({ body: { error, field } }) => ({ reason: error, ...(field && { fields: { [field]: error } }) }) }),
+})
+
+const mapOf = ({ map, push = true, scoreConflict }: AppOptions): Record<string, SyncRule> =>
+  map ?? {
+    name: { from: (row) => `${row.first} ${row.last}` }, email: 'email', phone: 'phone', score: scoreConflict ? { from: 'score', conflict: scoreConflict } : 'score',
+    company_id: { from: 'company.id', matchBy: 'external_id', ...(push && { to: (id: unknown) => ({ company: id === null ? null : { id } }) }) },
+  }
+
 const resources = (url: string, options: AppOptions) => {
-  const crm = syncSource({ name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', headers: () => ({ authorization: 'Bearer mock' }), tell: () => ['user-admin'] })
+  const { push = true, readFirst = true, conflict, users = false, stamp = false } = options
+  const crm = syncSource({
+    name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', tell: () => ['user-admin'],
+    // Signed in as the person whose change it is, beside the token of the app.
+    headers: ({ user }) => ({ authorization: 'Bearer mock', ...(user && { 'x-signed-in': user.email }) }),
+    ...(conflict && { conflict }),
+    ...(stamp && { stamp: ({ url: link }: { url: string }) => ({ internal: link }) }),
+    ...(users && { users: { path: 'people', rows: 'people', id: 'id', email: 'mail', name: 'name', cursor: 'next', ask: ({ cursor }) => ({ after: cursor }), match: async (emails) => Object.fromEntries(emails.flatMap((email) => (accounts[email] ? [[email, accounts[email]!]] : []))) } }),
+  })
   const bare = resource('companies').table('companies')
     .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly() })
     .primaryKey((r) => r.id)
     .access({ list: ({ user }) => user?.roles?.includes('admin') ?? false })
   const companies = options.companies === false ? bare : bare.sync(crm, { path: 'companies', ...lists(options), ...searches('companies', options), map: { name: 'name' } })
-  const [text, whole] = options.push ? [f.text(), f.integer()] : [f.text().readOnly(), f.integer().readOnly()]
+  const mine = (field: any) => (push ? field : field.readOnly())
   const contacts = resource('contacts').table('contacts')
     .fields({
-      id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), email: text.optional(), phone: text.optional(), score: whole, company_id: f.relation('companies').optional().readOnly(),
+      id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), email: mine(f.text().optional()), phone: mine(f.text().optional()), score: mine(f.integer()), company_id: mine(f.relation('companies').optional()),
       // Ours alone, which the map does not name.
       note: f.text().optional(), local_status: f.text().dbDefault(),
     })
     .primaryKey((r) => r.id)
     .sync(crm, {
       path: 'contacts', ...lists(options), ...searches('contacts', options),
-      ...(options.push && { push: { update: ({ key, body }) => ({ method: 'PATCH', path: `contacts/${key}`, body }) } }),
-      map: options.map ?? { name: { from: (row) => `${row.first} ${row.last}` }, email: 'email', phone: 'phone', score: 'score', company_id: { from: 'company.id', matchBy: 'external_id' } },
+      changedAt: 'modified', changedBy: ['author'],
+      ...(readFirst && { byKeys: (keys: readonly string[]) => ({ ids: keys.join(',') }) }),
+      ...(push && { push: pushes(options) }),
+      map: mapOf(options),
     })
   // Contacts first, so their companies are not here yet when they arrive.
   return [contacts, companies]
@@ -88,7 +128,8 @@ const tables = `create table companies (id integer generated always as identity 
 export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptions = {}) => {
   const crm = await startMockCrm(behaviour)
   const pg = await openPostgresDatabase('jobs')
-  const db = new Kysely<any>({ dialect: pg.dialect })
+  const statements: string[] = []
+  const db = new Kysely<any>({ dialect: pg.dialect, log: (event) => void statements.push(event.query.sql) })
   const errors: unknown[] = []
   const built = resources(crm.url, options)
   await pg.exec(tables)
@@ -96,7 +137,7 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
   if (options.notifications) await pg.exec(notificationsSchemaSql())
 
   const start = async (given = built) => {
-    const admin = await createAdmin({ resources: given, db, authenticate: (request) => ({ user: { id: 'user-ada', roles: request.headers.get('x-role') === 'visitor' ? [] : ['admin'] } }), ...(options.notifications && { notifications: {} }), ...(options.days && { history: { days: options.days } }), options: { statementTimeoutMs } })
+    const admin = await createAdmin({ resources: given, db, authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'user-ada', roles: request.headers.get('x-role') === 'visitor' ? [] : ['admin'] } }), ...(options.notifications && { notifications: {} }), ...(options.days && { history: { days: options.days } }), options: { statementTimeoutMs, ...(options.stamp && { origin: appAt }) } })
     const runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 2, onError: (error) => errors.push(error) })
     return { admin, runtime }
   }
@@ -106,14 +147,14 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
     const { drained } = await running.runtime.drain(20)
     if (!drained) throw new Error('The jobs did not end')
   }
-  const ask = async (method: string, path: string, body?: unknown) => {
-    const response = await running.admin.request(`/api/v1/${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body) }), headers: { 'content-type': 'application/json', 'if-match': '*' } })
+  const ask = async (method: string, path: string, body?: unknown, as = 'user-ada') => {
+    const response = await running.admin.request(`/api/v1/${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body) }), headers: { 'content-type': 'application/json', 'if-match': '*', 'x-user': as } })
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
     return response.json() as Promise<any>
   }
 
   const app = {
-    crm, db, errors, all, ask, settled,
+    crm, db, errors, statements, all, ask, settled,
     /** Starts a poll and does not wait for it. */
     startPoll: () => running.admin.jobs.find((one) => one.name === 'sync.poll.crm')!.enqueue(db),
     poll: async () => {
@@ -122,10 +163,19 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
     },
     contact: async (externalId: string) => (await all(sql<any>`select * from contacts where external_id = ${externalId}`))[0],
     /** Changes a contact as a person does, by its key here. */
-    save: (id: number, values: Record<string, unknown>) => ask('PATCH', `contacts/${id}`, values),
+    save: (id: number, values: Record<string, unknown>, as?: string) => ask('PATCH', `contacts/${id}`, values, as),
+    add: async (values: Record<string, unknown>, as?: string) => ((await ask('POST', 'contacts', values, as)) as { id: number }).id,
+    /** Chooses whose value stays of what waits for a person. */
+    settle: (id: number, keep: Record<string, 'ours' | 'theirs'>, as?: string) => ask('POST', `contacts/${id}:settle`, { keep }, as),
+    /** Hides what waits for a person from whoever made the change. */
+    ignore: (id: number, fields: string[], as?: string) => ask('POST', `contacts/${id}:settle`, { ignore: fields }, as),
+    /** A record's changes the source does not have, as its page reads them. */
+    recordSync: (id: number) => ask('GET', `contacts/${id}:sync`),
+    /** A record's history as its page reads it, newest first. */
+    history: async (id: number, query = '') => ((await ask('GET', `contacts/${id}:history${query}`)) as { items: any[] }).items,
     remove: (id: number) => running.admin.request(`/api/v1/contacts/${id}`, { method: 'DELETE', headers: { 'if-match': '*' } }),
     /** The changes the source does not have yet, by field. */
-    pending: () => all(sql<any>`select "key", "field", "old_value", "new_value", "state", "actor" from sync.pending order by "key", "field"`),
+    pending: () => all(sql<any>`select "key", "field", "old_value", "new_value", "source_value", "state", "actor", "error" from sync.pending order by "key", "field"`),
     /** What the admins' list of what waits for a person says. */
     issues: async () => ((await ask('GET', 'sync_issues?page_size=100')) as { items: any[] }).items,
     /** The admins' log, oldest first. */

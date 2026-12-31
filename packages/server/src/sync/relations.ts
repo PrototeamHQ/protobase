@@ -1,5 +1,6 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
+import { parseExactJson } from '@protobase/schema/internal'
 import { tableSql } from '../changes/capture-sql'
 import type { Registry } from '../registry'
 import type { MappedRow } from './map-row'
@@ -34,6 +35,28 @@ export const matchRelations = async (db: Db, synced: Synced, registry: Registry,
     }
   }
   return unmatched
+}
+
+/**
+ * These values of a record as the source knows them: a relation is what its `matchBy` field holds. `unknown` are the
+ * relations whose record the source has not got yet, such as one made here a moment ago.
+ */
+export const sourceValues = async (db: Db, synced: Synced, registry: Registry, values: Readonly<Record<string, unknown>>) => {
+  const known: Record<string, unknown> = {}
+  const unknown: string[] = []
+  for (const [name, value] of Object.entries(values)) {
+    const rule = synced.sync.map[name]
+    if (typeof rule !== 'object' || rule.matchBy === undefined || value === null) {
+      known[name] = value
+      continue
+    }
+    const target = registry.find(field(synced.entry, name).relation!.resource)!
+    const [table, key, matchBy] = [sql.raw(tableSql(target.model)), field(target, target.model.primaryKey[0]!).column, field(target, rule.matchBy).column]
+    const { rows: [found] } = await sql<{ value: string | null }>`select nullif(to_jsonb(t) -> ${matchBy}::text, 'null')::text as value from ${table} t, jsonb_populate_record(null::${table}, ${JSON.stringify({ [key]: value })}::jsonb) v where t.${sql.id(key)} = v.${sql.id(key)}`.execute(db)
+    if (found?.value) known[name] = parseExactJson(found.value)
+    else unknown.push(name)
+  }
+  return { known, unknown }
 }
 
 /** Fills the relations that waited for a record that has come since: one statement for each relation. */

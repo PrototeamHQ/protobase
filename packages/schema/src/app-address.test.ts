@@ -128,6 +128,13 @@ describe('readAppPath', () => {
     expect(readAppPath('/conversations/7?call=start', pages)).toEqual({ kind: 'record', resource: 'conversations', key: '7' })
   })
 
+  it('writes the change a link opens as change=<transaction>, and reads only a transaction number as one', () => {
+    const address: AppAddress = { kind: 'record', resource: 'repairs', key: '7', change: '23050' }
+    expect(appPath(address)).toBe('/repairs/7?change=23050')
+    expect(readAppPath(appPath(address), pages)).toEqual(address)
+    for (const change of ['0', '-1', '1.5', 'last', '']) expect(readAppPath(`/repairs/7?change=${change}`, pages)).toEqual({ kind: 'record', resource: 'repairs', key: '7' })
+  })
+
   it("writes a workflow's version and run as version=<number> and run=<key>, and reads only a version from 1 as one", () => {
     const address: AppAddress = { kind: 'record', resource: 'workflows', key: 'w-1', version: 3, run: 'r 7' }
     expect(appPath(address)).toBe('/workflows/w-1?version=3&run=r+7')

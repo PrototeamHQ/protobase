@@ -2,8 +2,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 
 /** A contact of the mock CRM. Its list knows two times and one id, and nothing of any product's API. */
-export type Contact = { id: string; first: string; last: string; email: string; phone: string; score: number; internal: string; company: { id: string; name: string } | null; created: string; modified: string }
-export type Company = { id: string; name: string; created: string; modified: string }
+export type Contact = { id: string; first: string; last: string; email: string; phone: string; score: number; internal: string; company: { id: string; name?: string } | null; created: string; modified: string; author: string }
+export type Company = { id: string; name: string; created: string; modified: string; author: string }
+
+/** People of the mock CRM. Its list gives them two at a time. */
+const crmPeople = [{ id: 'p1', mail: 'Ada@crm.test', name: 'Ada' }, { id: 'p2', mail: 'ben@crm.test', name: 'Ben' }, { id: 'p9', mail: 'stranger@crm.test', name: 'Stranger' }, { id: 'robot', name: 'Robot' }]
 
 /** What a real CRM was seen to do, each off until a test turns it on. */
 export type Behaviour = {
@@ -31,11 +34,34 @@ export type Behaviour = {
   ignoresPlace?: boolean
   /** Lists nothing, as for a token that lost its rights, with 200. */
   listsNothing?: boolean
+  /** Refuses a write with 422, naming a field when `field` is given. */
+  refuses?: (body: Body) => Refused | undefined
+  /** Refuses a write with 403, as what its author may not do. */
+  forbids?: (author: string, body: Body) => Refused | undefined
+  /** Answers writes with 500: all of them, or those this names. */
+  failsWrites?: boolean | ((body: Body) => boolean)
+  /** Answers the next write with 409, as one made from an older version. */
+  overtakes?: boolean
+  /** Takes the write, then answers it with 500. */
+  takesThenFails?: boolean
+  /** Gives a new record an id of its own, whatever id it is sent with. */
+  givesIds?: boolean
+  /** Answers a new record that has this address with the one that has it already. */
+  mergesByEmail?: boolean
+  /** Writes phone numbers its own way. */
+  tidiesPhones?: boolean
+  /** Does not know the read by ids. */
+  refusesIds?: boolean
+  /** Has thrown this person's sign-in out. */
+  signsOut?: string
 }
+
+type Body = Record<string, any>
+type Refused = { field?: string; why: string }
 
 type Kinds = { contacts: Contact; companies: Company }
 type Kind = keyof Kinds
-type Deleted = { id: string; deleted: string }
+type Deleted = { id: string; deleted: string; author: string }
 type Asked = Record<string, string | undefined>
 
 const byTimeThenId = (time: string) => (a: any, b: any) => (a[time] === b[time] ? (a.id < b.id ? -1 : 1) : a[time] < b[time] ? -1 : 1)
@@ -43,7 +69,7 @@ const byTimeThenId = (time: string) => (a: any, b: any) => (a[time] === b[time] 
 export const startMockCrm = async (behaviour: Behaviour = {}) => {
   const records: { [K in Kind]: Map<string, Kinds[K]> } = { contacts: new Map(), companies: new Map() }
   const deleted: Record<Kind, Deleted[]> = { contacts: [], companies: [] }
-  const requests: Array<{ method: string; path: string }> = []
+  const requests: Array<{ method: string; path: string; author: string; body?: any }> = []
   let taken = 0
   let limitedUntil = 0
   let made = 0
@@ -58,18 +84,21 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     return behaviour.zonelessTimes ? text.slice(0, 19).replace('T', ' ') : text
   }
 
-  const create = <K extends Kind>(kind: K, values: Partial<Kinds[K]>): Kinds[K] => {
+  const create = <K extends Kind>(kind: K, values: Partial<Kinds[K]>, author = 'p9'): Kinds[K] => {
     const at = now()
     const base = kind === 'contacts' ? { first: 'F', last: 'L', email: '', phone: '', score: 1, internal: 'secret', company: null } : { name: 'Company' }
     // Ids in no order, so only a list's own order says which is newer.
     const id = values.id ?? `${((made * 7919) % 100003).toString(36).padStart(4, '0')}-${made++}`
-    const record = { ...base, ...values, id, created: at, modified: at } as unknown as Kinds[K]
+    const record = { ...base, author, ...values, id, created: at, modified: at } as unknown as Kinds[K]
     records[kind].set(id, record)
     return record
   }
-  const update = <K extends Kind>(kind: K, id: string, values: Partial<Kinds[K]>) => Object.assign(records[kind].get(id)!, values, { modified: now() })
-  const remove = (kind: Kind, id: string) => {
-    if (records[kind].delete(id)) deleted[kind].push({ id, deleted: now() })
+  const update = <K extends Kind>(kind: K, id: string, values: Partial<Kinds[K]>, author = 'p9') => {
+    const tidied = behaviour.tidiesPhones && 'phone' in values ? { phone: String(values.phone).replace(/[\s-]/g, '') } : {}
+    return Object.assign(records[kind].get(id)!, values, tidied, { modified: now(), author })
+  }
+  const remove = (kind: Kind, id: string, author = 'p9') => {
+    if (records[kind].delete(id)) deleted[kind].push({ id, deleted: now(), author })
   }
 
   const page = (kind: Kind, asked: Asked) => {
@@ -100,6 +129,27 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     return { rows, ...(rows.length === Number(asked.size) && { next: { after: next } }) }
   }
 
+  const make = (kind: Kind, { id, ...values }: Body, author: string) => {
+    const known = [...records[kind].values()].find((one) => one.id === id || (behaviour.mergesByEmail && 'email' in one && one.email === values.email))
+    return known ?? create(kind, { ...values, ...(!behaviour.givesIds && { id }) }, author)
+  }
+
+  // A write as its status and what it answers.
+  const write = (method: string, kind: Kind, id: string | undefined, author: string, body: Body): [number, unknown] => {
+    if (behaviour.failsWrites === true || (behaviour.failsWrites && behaviour.failsWrites(body))) return [500, { error: 'oops' }]
+    if (behaviour.overtakes) {
+      behaviour.overtakes = false
+      return [409, { error: 'changed meanwhile' }]
+    }
+    const forbidden = behaviour.forbids?.(author, body)
+    if (forbidden) return [403, { error: forbidden.why, field: forbidden.field }]
+    const refused = behaviour.refuses?.(body)
+    if (refused) return [422, { error: refused.why, field: refused.field }]
+    if (method !== 'POST' && !records[kind].has(id!)) return [404, { error: 'gone' }]
+    const record = method === 'POST' ? make(kind, body, author) : update(kind, id!, body, author)
+    return behaviour.takesThenFails ? [500, { error: 'oops' }] : [200, { record }]
+  }
+
   const limited = () => {
     if (Date.now() < limitedUntil) return true
     if (behaviour.limitAfter === undefined || ++taken <= behaviour.limitAfter) return false
@@ -112,7 +162,9 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     const url = new URL(request.url!, 'http://mock')
     let text = ''
     for await (const chunk of request) text += chunk
-    requests.push({ method: request.method!, path: url.pathname + url.search })
+    const body = text === '' ? undefined : JSON.parse(text)
+    const author = String(request.headers['x-person'] ?? 'robot')
+    requests.push({ method: request.method!, path: url.pathname + url.search, author, ...(body !== undefined && { body }) })
     const send = (status: number, value: string, headers: Record<string, string> = {}) => response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(value)
     if (behaviour.silent) return
     if (behaviour.tokenRevoked || request.headers.authorization !== 'Bearer mock') return send(401, '{"error":"no token"}')
@@ -121,14 +173,27 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     if (failure === 'drop') return void request.socket.destroy()
     if (failure !== undefined) return send(failure === 500 ? 500 : 200, '<html>')
     const [, kind, action] = url.pathname.split('/') as [string, Kind, string | undefined]
-    const written = JSON.stringify(action === 'search' ? search(kind, JSON.parse(text)) : { rows: page(kind, Object.fromEntries(url.searchParams)) })
+    const respond = (): [number, unknown] => {
+      if (behaviour.signsOut === author) return [401, { error: 'sign in again' }]
+      if (kind === ('people' as Kind)) {
+        const from = Number(url.searchParams.get('after') ?? 0)
+        return [200, { people: crmPeople.slice(from, from + 2), ...(from + 2 < crmPeople.length && { next: String(from + 2) }) }]
+      }
+      if (action === 'search') return [200, search(kind, body)]
+      if (request.method !== 'GET') return write(request.method!, kind, action, author, body)
+      const { ids, ...asked } = Object.fromEntries(url.searchParams)
+      if (ids === undefined) return [200, { rows: page(kind, asked) }]
+      return behaviour.refusesIds ? [400, { error: 'unknown query' }] : [200, { rows: ids.split(',').flatMap((id) => records[kind].get(id) ?? []) }]
+    }
+    const [status, value] = respond()
+    const written = JSON.stringify(value)
     if (held?.when(`${request.method} ${url.pathname}${url.search}`)) {
       const { reached, go } = held
       held = undefined
       reached()
       await go
     }
-    send(200, written)
+    send(status, written)
   }
 
   const server = createServer((request, response) => void answer(request, response))
@@ -137,6 +202,7 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     behaviour, records, requests, create, update, remove,
+    writes: () => requests.filter((one) => one.method !== 'GET' && !one.path.endsWith('/search')),
     /** Holds the next answer `when` names, already read from the records, until `release`. */
     hold: (when: (request: string) => boolean) => {
       let release = () => {}

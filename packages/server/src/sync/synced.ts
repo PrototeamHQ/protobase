@@ -19,6 +19,8 @@ export type Synced = {
   key: string
   remote: string
   via: string
+  /** The fields whose changes made here go to the source. */
+  pushed: readonly string[]
 }
 
 export const field = (entry: Entry, name: string): FieldModel => entry.model.fields[name]!
@@ -38,10 +40,21 @@ export const syncedOf = (registry: Registry): Synced[] =>
     if (!model.sync) return []
     const sync = entry.source.syncDefinition?.()
     if (!sync) throw new Error(`Resource "${model.name}": its sync has no code: build the resource with resource(), which keeps it`)
-    const synced: Synced = { name: model.name, entry, sync, table: sql.raw(tableSql(model)), key: field(entry, model.primaryKey[0]!).column, remote: field(entry, model.sync.key).column, via: syncVia(sync.source.name) }
+    const synced: Synced = { name: model.name, entry, sync, table: sql.raw(tableSql(model)), key: field(entry, model.primaryKey[0]!).column, remote: field(entry, model.sync.key).column, via: syncVia(sync.source.name), pushed: model.sync.pushed }
     checkRelations(registry, synced)
     return [synced]
   })
 
 /** Holds the resource until the transaction ends, so what two jobs take of it is written one after the other. */
 export const lockSynced = (trx: Db, { name }: Synced) => sql`select 1 from "sync"."resources" where "resource" = ${name} for update`.execute(trx)
+
+/** These ids of the source as the column that keeps them holds them, so its index serves. */
+export const keysOf = ({ remote, table }: Synced, keys: readonly string[]) =>
+  sql`(select v.${sql.id(remote)} from jsonb_populate_recordset(null::${table}, ${JSON.stringify(keys.map((key) => ({ [remote]: key })))}::jsonb) v)`
+
+/** The key of a record, given as text, as its column holds it, so its index serves. */
+export const keyValue = ({ key: column, table }: Synced, key: ReturnType<typeof sql>) =>
+  sql`(select v.${sql.id(column)} from jsonb_populate_record(null::${table}, jsonb_build_object(${column}::text, ${key})) v)`
+
+/** The database's clock, which orders what this app did: a read it asked for and a change the source took. */
+export const databaseNow = async (db: Db) => (await sql<{ now: Date }>`select clock_timestamp() as now`.execute(db)).rows[0]!.now
