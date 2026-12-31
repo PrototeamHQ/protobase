@@ -147,6 +147,8 @@ export const edges = [
   { from: ['tests/release/image-labels.test.ts'], reads: ['docker/protobase/Dockerfile'] },
   // The deploy guide's template and every docs page's published ports, which the self-hosted template test reads.
   { from: ['tests/docs/self-hosted-template.test.ts'], reads: ['docs/website/src/content/docs/**'] },
+  // The modules page lists every module the packages publish.
+  { from: ['scripts/docs-agent-files/modules.test.ts'], reads: ['packages/*/package.json'] },
   // The API reference check, TypeDoc on the schema's entry point with the website's options and link plugin.
   { from: ['tests/docs/api-check.test.ts'], loads: ['packages/schema/src/index.ts', 'docs/website/typedoc-doc-pages.mjs'], reads: ['docs/website/typedoc*.json'] },
 ]
@@ -157,7 +159,7 @@ export const edges = [
 export const site = {
   // The stories CI plays that the published Storybook leaves out, in a folder of their own
   loads: ['packages/*/src/**/*.stories.tsx', 'packages/ui/internal-stories/*.stories.tsx', '.storybook/*', 'packages/schema/src/index.ts'],
-  reads: ['packages/**/*.css', 'docs/website/**', 'docs-examples/**', 'tests/apps/erp/config/**', 'scripts/dom-snapshots/**', 'scripts/a11y-tree/**', 'scripts/lib/**', 'scripts/{play-tests,dom-snapshots,a11y-tree,check-docs,static-server}.mjs', 'scripts/docs-agent-files.ts', 'scripts/docs-agent-files/**', 'scripts/{protobase-skill,skill-links}.ts', 'packages/cli/skills/protobase/**'],
+  reads: ['packages/**/*.css', 'docs/website/**', 'docs-examples/**', 'packages/modules/package.json', 'tests/apps/erp/config/**', 'scripts/dom-snapshots/**', 'scripts/a11y-tree/**', 'scripts/lib/**', 'scripts/{play-tests,dom-snapshots,a11y-tree,check-docs,static-server}.mjs', 'scripts/docs-agent-files.ts', 'scripts/docs-agent-files/**', 'scripts/{protobase-skill,skill-links}.ts', 'packages/cli/skills/protobase/**'],
 }
 
 // The upgrade check (tests/upgrade/upgrade.sh, scripts/affected-upgrade.mjs): the CLI it runs from source, through what

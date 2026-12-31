@@ -10,6 +10,7 @@ export const packageSpecifier = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-
 const manifestSchema = z.object({
   id: z.string().regex(moduleId),
   package: z.string().regex(packageSpecifier),
+  description: z.string().trim().min(1).optional(),
   export: z.string().regex(/^[A-Za-z_$][\w$]*$/),
   version: z.string().refine((value) => semver.valid(value) !== null, 'Expected a semantic version'),
   protobase: z.string().refine((value) => value.trim() !== '' && semver.validRange(value) !== null, 'Expected a semantic version range'),
