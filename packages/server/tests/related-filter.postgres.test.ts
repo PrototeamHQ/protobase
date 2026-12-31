@@ -298,19 +298,36 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
     expect(await ids('tickets', 'related(project_id, projects.id, (name = "open one"))', as(2, 'member'))).toEqual([])
   })
 
-  it('7: a list across organizations reads the session\'s own alone', async () => {
+  it('7: a list across organizations reads each under the caller\'s access there', async () => {
     const both = as(1, 'member', [{ tenant: 2, roles: ['member'] }])
     expect(await ids('builds', 'state = "done"', both)).toEqual([1, 3])
-    expect(await ids('builds', 'related(project_id, projects.id, (state = "open"))', both)).toEqual([1])
-    const other = as(2, 'member', [{ tenant: 1, roles: ['member'] }])
-    expect(await ids('builds', 'related(project_id, projects.id, (state = "open"))', other)).toEqual([3])
+    expect(await ids('builds', 'related(project_id, projects.id, (state = "open"))', both)).toEqual([1, 3])
+    expect(await ids('builds', 'NOT related(project_id, projects.id, (state = "open"))', both)).toEqual([])
+    expect(await ids('builds', 'related(project_id, projects.id, (name = "other open"))', both)).toEqual([3])
+    expect(await ids('builds', 'NOT related(project_id, projects.id, (name = "other open"))', both)).toEqual([1])
+    // A page is one of the session's own list
+    expect(await ids('builds', 'related(project_id, projects.id, (state = "open"), "id", 5)', both)).toEqual([1])
+    // An admin there reads more: the secret build, and a code the member's own filter may not name
+    const above = as(1, 'member', [{ tenant: 2, roles: ['admin'] }])
+    expect(await ids('builds', 'related(project_id, projects.id, (state = "open"))', above)).toEqual([1, 3, 4])
+    expect((await list('builds', 'related(project_id, projects.id, (code = "delta"))', above)).status).toBe(400)
+    // A member there may not read the code, so none of its records are listed, under NOT either
+    const below = as(1, 'admin', [{ tenant: 2, roles: ['member'] }])
+    expect(await ids('builds', 'NOT related(project_id, projects.id, (code = "delta"))', below)).toEqual([1, 2])
   })
 
-  it('8: inside NOT or OR it is refused the same, whatever it names', async () => {
+  it('8: NOT keeps the records that hold no such key, a null one too, and tells nothing of a hidden resource', async () => {
+    expect(await ids('tickets', 'NOT related(project_id, projects.id, (id = 10))', member)).toEqual([2, 3, 4, 7])
+    expect(await ids('tickets', 'NOT related(project_id, projects.id) AND related(project_id, memberships.project_id, (person = "ann"))', member)).toEqual([2, 3])
+    expect(await ids('tickets', 'related(project_id, projects.id, (NOT related(id, memberships.project_id, (person = "bob"))))', admin)).toEqual([1, 2])
+    await sameRefusal(['NOT related(project_id, vault.project_id, (id = 1))', 'NOT related(project_id, nothing.id)'])
+  })
+
+  it('8: in a group under NOT or OR it is refused the same, whatever it names', async () => {
     const filters = [
-      'NOT related(project_id, projects.id, (id = 10))',
-      'NOT related(project_id, vault.project_id, (id = 1))',
-      'NOT related(project_id, nothing.id)',
+      'NOT (title = "x" AND related(project_id, projects.id, (id = 10)))',
+      'NOT (NOT related(project_id, vault.project_id, (id = 1)))',
+      'title = "x" OR NOT related(project_id, nothing.id)',
       'title = "x" OR related(project_id, projects.id, (id = 10))',
       'title = "x" OR related(project_id, vault.project_id)',
       'related(project_id, projects.id, (name = "x" OR related(id, memberships.project_id)))',
@@ -324,14 +341,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
     }
   })
 
-  it('9: an access rule, a role or a view cannot hold it', async () => {
+  it('9: an access rule or a role cannot hold it, and a view only one the resources can answer', async () => {
     const ruled = resource('labels').table('labels').fields({ id: f.integer().readOnly().filterable() }).primaryKey((r) => r.id).access({ read: () => 'related(id, tickets.id)' })
     const refused: unknown[] = []
     const served = await createAdmin({ resources: [ruled], db: database.db, authenticate, options: { onUnhandledError: (error) => refused.push(error) } })
     expect((await served.request('/api/v1/labels', { headers: admin })).status).toBe(500)
     expect(String(refused[0])).toContain('related()')
     const inView = view<typeof tickets>('tickets').list((r) => ({ columns: [r.title], filter: 'related(project_id, projects.id)' }))
-    expect(() => checkViewQueries([tickets.toModel()], [inView.toModel()])).toThrow('related()')
+    expect(() => checkViewQueries([tickets.toModel(), projects.toModel()], [inView.toModel()])).not.toThrow()
+    expect(() => checkViewQueries([tickets.toModel()], [inView.toModel()])).toThrow('unknown resource "projects"')
     const inRole = defineRoles<'tickets'>({ member: [{ 'tickets.read': { filter: 'related(project_id, projects.id)' } }] })
     await expect(createAdmin({ resources: everything, db: database.db, authenticate, options: { roles: inRole } })).rejects.toThrow('related()')
   })
@@ -447,6 +465,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
     const token = encodeURIComponent(first.next_page_token)
     expect((await list('tickets', 'related(project_id, memberships.project_id, (person = "ann"))', member, `&page_size=1&page_token=${token}`)).status).toBe(200)
     expect((await list('tickets', 'related(project_id, memberships.project_id, (person = "bob"))', member, `&page_size=1&page_token=${token}`)).status).toBe(400)
+    expect((await list('tickets', 'NOT related(project_id, memberships.project_id, (person = "ann"))', member, `&page_size=1&page_token=${token}`)).status).toBe(400)
     expect((await list('tickets', '', member, `&page_size=1&page_token=${token}`)).status).toBe(400)
   })
 

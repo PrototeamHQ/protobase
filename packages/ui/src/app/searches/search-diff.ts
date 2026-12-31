@@ -64,7 +64,7 @@ const holdsRelated = (expr: FilterExpr): boolean => {
   return expr.kind === 'related'
 }
 
-/** Whether the records two filters differ by can be found: the API takes no `NOT related()`, so a filter holding one cannot. */
+/** Whether the records two filters differ by can be found: the API takes `NOT related()` only at the top of a filter, not in the groups a difference is made of, so a filter holding one cannot. */
 export const canDiff = (before: string, after: string) => ![read(before), read(after)].some((expr) => expr && holdsRelated(expr))
 
 /**

@@ -45,7 +45,7 @@ export const watchStatements = (store: PostgresDatabase) => {
   }
   const plansOf = async (table: string) => {
     const plans: string[] = []
-    for (const statement of sent.filter((kept) => reads(kept, table) && !/^\s*(create|alter|drop)\b/i.test(kept.text))) plans.push(await planOf(statement))
+    for (const statement of sent.filter((kept) => reads(kept, table) && !/^\s*(create|alter|drop|explain)\b/i.test(kept.text))) plans.push(await planOf(statement))
     return plans
   }
   return { dialect: new PostgresDialect({ pool }), sent, plansOf, forget: () => void sent.splice(0) }

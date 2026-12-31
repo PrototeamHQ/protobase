@@ -22,7 +22,7 @@ description: The list page of each resource, with its columns, filters, charts, 
 - [Editing in the list](/reference/ui-config/#editing-in-the-list): Chosen columns are edited in their cells, as in a spreadsheet, with keyboard navigation. Each change saves at once and is refused if someone else changed the record first.
 - [Filters](/reference/ui-config/#filters-and-the-chart): Value menus with counts, date presets, range sliders with histograms, toggles and flags. Less used filters wait under More filters.
 - [Filters beside the list](/reference/client/#the-admin-app): A list opened with `?layout=panel` shows its filters in a panel beside the table instead of a bar above it.
-- [Default filter](/reference/ui-config/#a-filter-the-list-opens-with): A list can open with a filter applied, shown as chips users can clear or change.
+- [Default filter](/reference/ui-config/#a-filter-the-list-opens-with): A list can open with a filter applied, shown as chips users can clear or change. It can reach through related records, so "My calls" lists the calls the reader takes part in.
 - [More than one list](/reference/ui-config/#more-than-one-list): One resource can have several lists, each with its own sidebar entry, columns, filters and chart.
 - [List charts](/reference/ui-config/#filters-and-the-chart): A chart above a list shows records per day or week, or per value, and follows the list's filters. Clicking a value filters the list to it.
 - [Shareable list addresses](/reference/client/#the-admin-app): Filters, sort, display and saved search are kept in the address, so a list can be bookmarked and shared.

@@ -67,6 +67,20 @@ describe('readShapes', () => {
     expect(sorted[1]!.query).toMatchObject({ filter: { kind: 'compare', field: { name: 'list_id' } }, sort: [['position', 'asc']] })
   })
 
+  it("reads the related() terms of a list's and the sidebar's filter, each as a list of the resource it names", () => {
+    const calls = resource('calls').table('calls').fields({ id: f.integer().filterable().sortable() }).primaryKey((r) => r.id)
+    const people = resource('people').table('people').fields({ call_id: f.relation('calls').filterable(), user_id: f.text().filterable() }).primaryKey((r) => [r.call_id, r.user_id])
+    const callsView = view<typeof calls>('calls')
+      .nav({ recent: { filter: 'NOT related(id, people.call_id)', orderBy: 'id desc' } })
+      .list((r) => ({ columns: [r.id], filter: 'related(id, people.call_id, (user_id = @user.id))' }))
+    const found = readShapes({ models: [calls.toModel(), people.toModel()], views: [callsView.toModel()], pages: [] })
+    const terms = found.filter((shape) => shape.from.endsWith('related people.call_id'))
+    expect(terms.map((shape) => shape.request)).toEqual(expect.arrayContaining(['GET /people', 'GET /people?filter=user_id = @user.id']))
+    expect(terms.every((shape) => shape.query.selects?.name === 'call_id')).toBe(true)
+    const recent = found.find((shape) => shape.from === 'the recent records in the sidebar')
+    expect(recent!.query.filter).toMatchObject({ kind: 'not', arg: { kind: 'in', field: { name: 'id' } } })
+  })
+
   it('reads the filter of a related section matching a field of the record, and no hand order', () => {
     const lists = resource('lists').table('lists').fields({ id: f.integer().filterable().sortable() }).primaryKey((r) => r.id)
     const entries = resource('entries')

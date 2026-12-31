@@ -1,16 +1,16 @@
 import { printFilter, type FilterExpr, type RelatedFilter, type ResourceModel } from '@protobase/schema'
-import { splitRelated } from '@protobase/schema/internal'
+import { splitRelated, type RelatedTerm } from '@protobase/schema/internal'
 import type { ReadShape } from './read-shape'
-import { all, anyOf, configFilter, configSort, sortText } from './shape-filters'
+import { all, anyOf, noneOf, configFilter, configSort, sortText } from './shape-filters'
 import { fitSlots } from './slot-samples'
 
 // A list read's `related()` terms, which the API answers with a read of its own of the records each ties to.
 
-/** A filter's terms ANDed at the top, `related()` ones apart: the rest as the index rule reads it, the related field as `in()`. */
+/** A filter's terms ANDed at the top, `related()` ones apart: the rest as the index rule reads it, the related field as `in()`, or its NOT. */
 export const judged = (model: ResourceModel, ast: FilterExpr | undefined) => {
-  if (!ast) return { terms: [] as RelatedFilter[] }
+  if (!ast) return { terms: [] as RelatedTerm[] }
   const { terms, rest } = splitRelated(ast)
-  const fields = terms.flatMap((term) => (model.fields[term.field.path[0]!] ? [anyOf(model.fields[term.field.path[0]!]!)] : []))
+  const fields = terms.flatMap((term) => (model.fields[term.field.path[0]!] ? [(term.negated ? noneOf : anyOf)(model.fields[term.field.path[0]!]!)] : []))
   return { terms, filter: all([rest && configFilter(model, printFilter(fitSlots(rest, model))), ...fields]) }
 }
 

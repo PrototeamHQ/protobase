@@ -1,4 +1,4 @@
-import { lookupQueries, lookupReadOf, tableIndexes, uncoveredLookupMatch, uncoveredColumns, type CoverageQuery, type Db, type Scope, type TableIndexes, type UncoveredColumn } from '@protobase/query'
+import { lookupQueries, lookupReadOf, readsOf, tableIndexes, uncoveredLookupMatch, uncoveredColumns, type CoverageQuery, type Db, type Scope, type TableIndexes, type UncoveredColumn } from '@protobase/query'
 import type { ResourceModel } from '@protobase/schema'
 import { HttpProblem } from './problem'
 import type { Entry } from './registry'
@@ -55,7 +55,7 @@ export const createScanGuard = (db: Db, options: { mode?: ScanGuardMode } = {}) 
   // it selects. A JSON list of keys needs no index: it is only read from the rows the indexed subfilter and sort chose,
   // never filtered or sorted on, and a btree index on a whole list caps its size (json has no btree class at all).
   const parentColumns = async (scope: Scope): Promise<UncoveredColumn[]> => {
-    const columns = await Promise.all((scope.parents ?? []).map(async ({ parent, related }) => {
+    const columns = await Promise.all((scope.parents ?? []).flatMap(readsOf).map(async ({ parent, related }) => {
       if (!parent) return []
       const { model, key, scope: own } = parent
       const sort = related?.page?.sort

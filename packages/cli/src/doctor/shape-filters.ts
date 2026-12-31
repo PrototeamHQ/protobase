@@ -14,6 +14,8 @@ export const isTrue = (field: FieldModel): CheckedFilter => ({ kind: 'compare', 
 
 export const anyOf = (field: FieldModel): CheckedFilter => ({ kind: 'in', field, values: [number], span })
 
+export const noneOf = (field: FieldModel): CheckedFilter => ({ kind: 'not', arg: anyOf(field), span })
+
 /** A JSON field is filtered by a key's value (`tags:urgent`), a GIN index's read. */
 export const holds = (field: FieldModel): CheckedFilter => ({ kind: 'has', field, value: { kind: 'string', value: '', span }, span })
 

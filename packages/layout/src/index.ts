@@ -186,7 +186,7 @@ export { checkPages, pageFindings, treeFindings, type Findings, type PageCheckIn
 export { fillComponentReads, fillProps, scopeLookup, scopeValue, type ValueFrame, type ValueScope } from './scope-values'
 export { bareFieldProblem, conditionProblems, conditionReadable, rootedConditionProblems, isFormPath, isParamPath } from './check-condition'
 export { sampledFilterErrors } from './sampled-filter'
-export { sampledReadFilterErrors } from './sampled-read-filter'
+export { readFilterErrors } from './sampled-read-filter'
 export { prunePage, pruneTree, type CallerAccess } from './prune-page'
 export { readerOnlyHolds } from './reader-show'
 export { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'

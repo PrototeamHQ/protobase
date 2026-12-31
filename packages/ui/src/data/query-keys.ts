@@ -114,16 +114,16 @@ const batchReadsOf = (part: unknown): readonly string[] => (typeof part === 'obj
 
 const relatedReads = (ast: FilterExpr): string[] => splitRelated(ast).terms.flatMap((term) => [term.resource, ...(term.filter ? relatedReads(term.filter) : [])])
 
-// The resources a list's filter reads through its `related()` terms
-const filterReads = (key: readonly unknown[]) => {
-  const filter = key[0] === 'list' ? key[2] : undefined
-  if (typeof filter !== 'string' || !filter.includes('related(')) return []
-  const parsed = parseFilter(filter)
-  return parsed.ok && parsed.ast ? relatedReads(parsed.ast) : []
-}
+// The resources the filter of a list, its count or its facets reads through its `related()` terms, wherever the key holds it
+const filterReads = (key: readonly unknown[]) =>
+  key.flatMap((part) => {
+    if (typeof part !== 'string' || !part.includes('related(')) return []
+    const parsed = parseFilter(part)
+    return parsed.ok && parsed.ast ? relatedReads(parsed.ast) : []
+  })
 
 /**
- * Whether a query reads one of `resources`: one keyed by it, a list or a planned read that reads it through a
+ * Whether a query reads one of `resources`: one keyed by it, one whose filter or planned read reads it through a
  * `related()` term, or a page of records whose batches read it.
  */
 export const readsResource = (key: readonly unknown[], resources: ReadonlySet<string>) =>

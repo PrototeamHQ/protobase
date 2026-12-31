@@ -1,4 +1,4 @@
-import { sampledReadFilterErrors } from '@protobase/layout'
+import { readFilterErrors } from '@protobase/layout'
 import { bottomBarErrors, type BottomBarModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
 import { navEntries, navRecentErrors, navStartErrors } from '@protobase/schema/internal'
 import type { Registry } from './registry'
@@ -14,7 +14,7 @@ export const checkShell = (registry: Registry, views: ViewModel[], userMenu: Use
     for (const { list, entry: { nav } } of navEntries(view)) {
       if (!nav?.recent) continue
       const own = navRecentErrors(nav.recent, readers)
-      const errors = own.length > 0 ? own : sampledReadFilterErrors(models, entry.model, nav.recent.filter ?? '').map((error) => `filter: ${error}`)
+      const errors = own.length > 0 ? own : readFilterErrors(models, entry.model, nav.recent.filter ?? '').map((error) => `filter: ${error}`)
       if (errors.length > 0) throw new Error(`View "${view.resource}"${list === undefined ? '' : ` list "${list}"`}: nav.recent ${errors.join('; ')}`)
     }
     const startErrors = view.nav?.start ? navStartErrors(view.nav.start, entry.model) : []

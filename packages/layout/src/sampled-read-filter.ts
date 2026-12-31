@@ -48,16 +48,26 @@ const astErrors = (models: Models, model: ResourceModel, ast: FilterExpr | undef
   return [...own, ...terms.flatMap((term) => termErrors(models, model, term, atSlot))]
 }
 
+const readErrors = (models: Models, model: ResourceModel, text: string, atSlot: ReadonlySet<number>): string[] => {
+  const parsed = parseFilter(text)
+  if (!parsed.ok) return parsed.errors.map((error) => error.message)
+  if (!parsed.ast) return []
+  const shape = relatedErrors(parsed.ast)
+  if (shape.length > 0) return shape.map((error) => error.message)
+  return astErrors(models, model, parsed.ast, atSlot)
+}
+
+/**
+ * The messages of what is wrong with a view's own list filter on `model`, which the API reads as it is written: its
+ * `related()` terms read `models`' records, and `@user.<name>` stands in for a value.
+ */
+export const readFilterErrors = (models: Models, model: ResourceModel, source: string): string[] => readErrors(models, model, source, new Set())
+
 /**
  * The messages of what is wrong with a list-style read's filter on `model`, its `{{path}}` slots and `@user.<name>`
  * standing in for values: as `sampledFilterErrors`, but a `related()` term ANDed with the rest reads `models`' records.
  */
 export const sampledReadFilterErrors = (models: Models, model: ResourceModel, source: string): string[] => {
   const { text, slots } = sampleSlots(source)
-  const parsed = parseFilter(text)
-  if (!parsed.ok) return parsed.errors.map((error) => error.message)
-  if (!parsed.ast) return []
-  const shape = relatedErrors(parsed.ast)
-  if (shape.length > 0) return shape.map((error) => error.message)
-  return astErrors(models, model, parsed.ast, new Set(slots.map((slot) => slot.start)))
+  return readErrors(models, model, text, new Set(slots.map((slot) => slot.start)))
 }

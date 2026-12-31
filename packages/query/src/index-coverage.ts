@@ -181,7 +181,7 @@ const unique = (columns: UncoveredColumn[]) =>
  * filter's and the access row filter's columns each need an index of the kind their operator uses, the sort's first
  * field, a grouped field and each relation to a parent the caller must read a btree index; the parent's own reads are
  * judged against its table by a call of their own. Tenant, soft delete and `=` terms pin columns, so a later key of a
- * btree index serves under them. A `related()` term is judged as a parent is and pins its relation as `in()` does, and
+ * btree index serves under them. A `related()` term is judged as a parent is and pins its relation as `in()` does, unless negated, and
  * the read of its resource also needs a btree index on the key it selects. A read that keeps the first rows per value
  * of a field needs a btree index on that field with the sort's first field under it, which serves the sort too.
  * A lookup field read in any of these ways needs a btree index on its link instead; what it reads of the linked
@@ -198,7 +198,7 @@ export const uncoveredColumns = (model: ResourceModel, table: TableIndexes, quer
     ...pinnedColumns(scope?.rowFilter),
     ...pinnedColumns(query.filter),
     ...pinnedColumns(scope?.within),
-    ...(scope?.parents ?? []).flatMap((read) => (read.related ? [read.field.column] : [])),
+    ...(scope?.parents ?? []).flatMap((read) => (read.related && !read.related.negated ? [read.field.column] : [])),
   ])
   const ctx = (use: ColumnUse, of = model): Context => ({ model: of, indexes: table.indexes, use })
   const own = (name: string | undefined) => (name !== undefined && model.fields[name] ? linkOf(model.fields[name]) : undefined)

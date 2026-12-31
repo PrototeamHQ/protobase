@@ -7,7 +7,7 @@ const relatedTerms = (scope?: Scope): unknown[] =>
   (scope?.parents ?? []).flatMap(({ field, parent, related }) => {
     if (!related) return []
     const page = related.page && { keys: related.page.keys, limit: related.page.limit, after: related.page.after }
-    return [{ column: field.column, resource: parent?.model.name, key: parent?.key.column, subfilter: related.filter, ...(page && { page }), terms: relatedTerms(parent?.scope) }]
+    return [{ column: field.column, resource: parent?.model.name, key: parent?.key.column, subfilter: related.filter, ...(related.negated && { negated: true }), ...(page && { page }), terms: relatedTerms(parent?.scope) }]
   })
 
 /** The filter's structure without source spans, each field named by its column, so equal filters match however they were written. */

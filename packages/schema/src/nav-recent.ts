@@ -20,7 +20,7 @@ export const filterErrors = (model: ResourceModel, source: string) => {
 
 /**
  * What is wrong with a list's own filter, as `filterErrors` has it, but one that may hold `related()` terms, as a list
- * read's does. What those name is for the server to check, which knows the other resources (`sampledReadFilterErrors`).
+ * read's does. What those name is for the server to check, which knows the other resources (`readFilterErrors`).
  */
 export const listFilterErrors = (model: ResourceModel, source: string) => {
   const parsed = parseFilter(source)

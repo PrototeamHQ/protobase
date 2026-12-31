@@ -297,6 +297,15 @@ describe('pruneView', () => {
     expect(pruneView(byCost, hidden.repairs!, hidden).nav).toEqual({})
   })
 
+  it('keeps a sidebar group filtered through related records unless the caller cannot read those', () => {
+    const joined = view<typeof repairs>('repairs').nav({ recent: { filter: 'NOT related(customerId, customer_repairs.customerId)', orderBy: 'number asc' } }).toModel()
+    expect(pruneView(joined, all.repairs, all).nav).toEqual(joined.nav)
+    const gone = without({}, ['customer_repairs'])
+    expect(pruneView(joined, gone.repairs!, gone).nav).toEqual({})
+    const hidden = without({ customer_repairs: ['customerId'] })
+    expect(pruneView(joined, hidden.repairs!, hidden).nav).toEqual({})
+  })
+
   it('keeps a sidebar group whose status field is hidden, its records without dots', () => {
     const dotted = view<typeof repairs>('repairs').nav({ recent: { status: 'costPrice', tones: { 0: 'danger' }, pulse: ['0'], orderBy: 'number asc', limit: 5 } }).toModel()
     const hidden = without({ repairs: ['costPrice'] })

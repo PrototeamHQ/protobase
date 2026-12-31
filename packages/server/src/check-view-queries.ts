@@ -1,4 +1,4 @@
-import { sampledReadFilterErrors } from '@protobase/layout'
+import { readFilterErrors } from '@protobase/layout'
 import type { FilterWidgetModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { isGroupChart, viewOfList } from '@protobase/schema/internal'
 
@@ -21,7 +21,7 @@ const listSortErrors = (model: ResourceModel, view: ViewModel) =>
 
 // The list's opening filter must parse and name filterable fields and valid values, as the API will check it.
 const listFilterErrors = (model: ResourceModel, view: ViewModel, models: Readonly<Record<string, ResourceModel>>) =>
-  view.list?.filter === undefined ? [] : sampledReadFilterErrors(models, model, view.list.filter).map((error) => `the list's filter: ${error}`)
+  view.list?.filter === undefined ? [] : readFilterErrors(models, model, view.list.filter).map((error) => `the list's filter: ${error}`)
 
 // The list's search box searches the resource's search fields, whatever the view names.
 const searchErrors = (model: ResourceModel, view: ViewModel) =>

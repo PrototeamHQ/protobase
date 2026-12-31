@@ -2,7 +2,7 @@ export { findField } from './filter/check-field'
 // Helpers the @protobase packages share with each other, which an app has no use for: they check, prune and match the
 // models the server sends, and are not part of the documented API.
 export { checkEventFilter } from './events/event-models'
-export { maxRelatedDepth, maxRelatedTerms, relatedErrors, relatedTarget, splitRelated } from './filter/related'
+export { maxRelatedDepth, maxRelatedTerms, relatedErrors, relatedTarget, splitRelated, type RelatedTerm } from './filter/related'
 export { webhookResources } from './webhooks/webhook-resources'
 export { workflowResources } from './workflows/workflow-resources'
 export { keyTypes, recordJsonSchema, type KeyType, type RecordUse } from './workflows/record-schema'

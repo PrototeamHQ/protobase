@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import type { CheckedFilter } from '@protobase/schema'
-import type { Scope } from './scope'
+import { readsOf, type Scope } from './scope'
 import type { Db } from './db'
 import { QueryError } from './errors'
 
@@ -13,7 +13,7 @@ const usesSimilar = (node: CheckedFilter): boolean => {
 // The row filter, and the subfilters of `related()` terms with the scope each reads in.
 const scopeUsesSimilar = (scope?: Scope): boolean =>
   Boolean(scope?.rowFilter && usesSimilar(scope.rowFilter)) ||
-  (scope?.parents ?? []).some(({ parent, related }) => related !== undefined && (Boolean(related.filter && usesSimilar(related.filter)) || scopeUsesSimilar(parent?.scope)))
+  (scope?.parents ?? []).flatMap(readsOf).some(({ parent, related }) => related !== undefined && (Boolean(related.filter && usesSimilar(related.filter)) || scopeUsesSimilar(parent?.scope)))
 
 /** Fails with a clear error, before any query runs, when the filter needs an extension the database lacks. */
 export const assertFilterRequirements = async (db: Db, filter?: CheckedFilter, scope?: Scope) => {
