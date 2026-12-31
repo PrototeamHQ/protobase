@@ -12,6 +12,8 @@ export type ConvertOptions = {
   dateOrder: 'dmy' | 'mdy'
   /** A true or false cell fills a text field as the file shows it (TRUE or FALSE), as in a table made from the file. */
   booleanText?: boolean
+  /** The zone of a time that names none; without it the zone of whoever runs the conversion, as a person's browser. */
+  zone?: 'UTC'
 }
 
 /** Why a cell is no value of its field: the id of a text and the values it names, which whoever shows it words in its language. */
@@ -104,13 +106,14 @@ const dateValue = (cell: SheetCell, options: ConvertOptions): Converted => {
   return ok(at.date)
 }
 
-// A time without a zone is the browser's local time, as the person reading the sheet sees it
+// A time without a zone is in the options' zone, else local time, as the person reading the sheet sees it
 const timestampValue = (cell: SheetCell, options: ConvertOptions): Converted => {
   const at = wallTimeOf(cell, options)
   if (!at) return notDate(cell, options)
   if (at.zone) return ok(new Date(`${at.date}T${at.time}${at.zone === 'Z' ? 'Z' : at.zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`).toISOString())
   const [year, month, day] = at.date.split('-').map(Number)
   const [hours, minutes, seconds] = (at.time ?? '00:00:00').split(':').map(Number)
+  if (options.zone === 'UTC') return ok(new Date(Date.UTC(year!, month! - 1, day!, hours, minutes, seconds)).toISOString())
   return ok(new Date(year!, month! - 1, day!, hours, minutes, seconds).toISOString())
 }
 

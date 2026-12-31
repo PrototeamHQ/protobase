@@ -1,0 +1,30 @@
+import type { SyncRow, SyncSpec } from '@protobase/schema'
+import { valueAt } from './map-row'
+import { SourceError } from './source-error'
+
+/** Where a read is in its list: what the page before ended with, and how many rows came before. */
+export type Place = { cursor: string | null; last: SyncRow | null; skip: number }
+
+/** The least rows a read by number goes back when its pages moved. */
+const stepBack = 100
+
+type Lists = Pick<SyncSpec, 'path' | 'key' | 'cursor' | 'more' | 'bySkip'>
+
+/** Where a list goes on after a page: `more` whether anything follows, and the place its next page starts at. */
+export const nextPlace = ({ path, key, cursor: cursorAt, more: moreAt, bySkip = false }: Lists, at: Place, body: unknown, rows: readonly SyncRow[]): { more: boolean; place: Place } => {
+  const idOf = (row: SyncRow) => String(valueAt(row, key.from))
+  // Pages by number moved when this one lacks the row it was to start at: some rows were passed over, so it goes back.
+  if (bySkip && at.last !== null && at.skip > 0 && !rows.some((row) => idOf(row) === idOf(at.last!))) {
+    return { more: true, place: { cursor: null, last: at.last, skip: Math.max(0, at.skip - Math.max(rows.length, stepBack)) } }
+  }
+  const cursor = cursorAt === undefined ? null : ((valueAt(body, cursorAt) as string | null | undefined) ?? null)
+  const place = { cursor, last: rows.at(-1) ?? null, skip: bySkip ? Math.max(0, at.skip + rows.length - 1) : 0 }
+  // Only an empty page ends a list that does not say so, as a source may give fewer rows than it was asked for. A page
+  // by number starts at the row the one before ended with, so there one row alone is the end.
+  const any = rows.length > (bySkip ? 1 : 0)
+  const says = moreAt === undefined ? cursorAt === undefined || cursor !== null : valueAt(body, moreAt) === true
+  const more = any && says
+  const firstBySkip = bySkip && at.skip === 0
+  if (more && !firstBySkip && at.last !== null && idOf(at.last) === idOf(place.last!) && at.cursor === cursor) throw new SourceError('refused', `${path} gave the same page twice: its query does not go on from the page before`)
+  return { more, place }
+}

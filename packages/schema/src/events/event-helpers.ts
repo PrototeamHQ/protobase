@@ -7,6 +7,8 @@ export type EventActor = {
   id: string | number
   /** The user's roles. */
   roles: string[]
+  /** What wrote for the user, such as `sync:crm` for a change a sync brought; none for their own writes. */
+  via?: string
 }
 
 /**

@@ -495,6 +495,7 @@
     "changes.history.fields.before.label": "Ervoor",
     "changes.history.fields.after.label": "Erna",
     "changes.history.fields.actor_id.label": "Door",
+    "changes.history.fields.via.label": "Via",
     "changes.history.fields.actor_roles.label": "Handelend als",
     "changes.history.fields.database_role.label": "Databaserol",
     "changes.history.fields.changed.label": "Gewijzigde velden",
