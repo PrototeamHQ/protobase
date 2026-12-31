@@ -1,42 +1,45 @@
 import type { ChatAuthor } from '../../chat'
 import { chatDayLabel, sameChatDay } from '../../chat/chat-day'
-import { authorOf } from '../conversation/thread-items'
+import { authorOf, type MessageRow } from '../conversation/thread-items'
+import type { ToolCall } from '../conversation/tool-calls'
 
 type Row = Record<string, unknown>
 
 /** How long after a message the same author's next one still joins it, so a quick run of messages reads as one. */
 export const groupWindowMs = 5 * 60_000
 
-export type MessageFields = { key: (row: Row) => string; sender: string; time: string }
+export type MessageFields = { key: (row: Row) => string; sender: string }
 
 /**
- * One line of a conversation: a day's divider, the "New messages" line, or a message under its author, `continued`
- * when it follows the same author's message of a moment ago, so it leaves out their avatar, name and time.
+ * One line of a conversation: a day's divider, the "New messages" line, a tool call, or a message under its author,
+ * `continued` when it follows the same author's message of a moment ago, so it leaves out their avatar, name and time.
  */
 export type ConversationRow =
   | { kind: 'day'; key: string; label: string }
   | { kind: 'new'; key: string }
   | { kind: 'message'; key: string; row: Row; author: ChatAuthor; time: string | undefined; continued: boolean }
-
-const timeOf = (row: Row, time: string) => (typeof row[time] === 'string' ? (row[time] as string) : undefined)
+  | ToolCall
 
 /**
- * The messages, oldest first, as the conversation's lines: a day divider above each day's first message, the "New
+ * The messages and tool calls, oldest first, as the conversation's lines: a day divider above each day's first, the "New
  * messages" line above the message keyed `newLineAbove`, and each message grouped with the one before it when the same
  * author sent both within `groupWindowMs` on the same day, with no line between.
  */
-export const conversationRows = (oldestFirst: Row[], { key, sender, time }: MessageFields, newLineAbove?: string, now = Date.now()): ConversationRow[] =>
-  oldestFirst.flatMap((row, index): ConversationRow[] => {
+export const conversationRows = (oldestFirst: readonly (MessageRow | ToolCall)[], { key, sender }: MessageFields, newLineAbove?: string, now = Date.now()): ConversationRow[] =>
+  oldestFirst.flatMap((entry, index): ConversationRow[] => {
     const previous = oldestFirst[index - 1]
-    const sent = timeOf(row, time)
-    const before = previous && timeOf(previous, time)
+    const sent = entry.time
+    const before = previous?.time
     const newDay = sent !== undefined && (before === undefined || !sameChatDay(before, sent))
+    const day = newDay ? [{ kind: 'day' as const, key: `day:${entry.kind === 'call' ? entry.key : key(entry.row)}`, label: chatDayLabel(sent, now) }] : []
+    if (entry.kind === 'call') return [...day, entry]
+    const { row } = entry
     const isNew = key(row) === newLineAbove
     const soon = sent !== undefined && before !== undefined && Date.parse(sent) - Date.parse(before) < groupWindowMs
     const author = authorOf(row[sender])
-    const continued = !newDay && !isNew && soon && authorOf(previous![sender]).id === author.id
+    const continued = !newDay && !isNew && soon && previous?.kind === 'message' && authorOf(previous.row[sender]).id === author.id
     return [
-      ...(newDay ? [{ kind: 'day' as const, key: `day:${key(row)}`, label: chatDayLabel(sent, now) }] : []),
+      ...day,
       ...(isNew ? [{ kind: 'new' as const, key: `new:${key(row)}` }] : []),
       { kind: 'message', key: key(row), row, author, time: sent, continued },
     ]
@@ -50,7 +53,7 @@ const keysOf = (rows: Row[], key: (row: Row) => string) => rows.map((row) => Num
  * lowest loaded key is past `lastRead`, the first unread one may be among those, so there is no line rather than one in
  * the wrong place.
  */
-export const firstUnreadKey = (oldestFirst: Row[], { key, sender }: Omit<MessageFields, 'time'>, lastRead: number, me: string, hasEarlier: boolean) => {
+export const firstUnreadKey = (oldestFirst: Row[], { key, sender }: MessageFields, lastRead: number, me: string, hasEarlier: boolean) => {
   if (hasEarlier && Math.min(...keysOf(oldestFirst, key)) > lastRead) return
   const found = oldestFirst.find((row) => Number(key(row)) > lastRead && authorOf(row[sender]).id !== me)
   return found && key(found)
