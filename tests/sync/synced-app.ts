@@ -22,6 +22,8 @@ export type AppOptions = {
   notifications?: boolean
   /** Whether the companies are synced too. */
   companies?: boolean
+  /** Whether changes of a contact's email, phone and score made here are sent back. */
+  push?: boolean
   /** How many days the history and the log are kept. */
   days?: number
 }
@@ -61,15 +63,17 @@ const resources = (url: string, options: AppOptions) => {
     .primaryKey((r) => r.id)
     .access({ list: ({ user }) => user?.roles?.includes('admin') ?? false })
   const companies = options.companies === false ? bare : bare.sync(crm, { path: 'companies', ...lists(options), ...searches('companies', options), map: { name: 'name' } })
+  const [text, whole] = options.push ? [f.text(), f.integer()] : [f.text().readOnly(), f.integer().readOnly()]
   const contacts = resource('contacts').table('contacts')
     .fields({
-      id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), email: f.text().optional().readOnly(), phone: f.text().optional().readOnly(), score: f.integer().readOnly(), company_id: f.relation('companies').optional().readOnly(),
+      id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), email: text.optional(), phone: text.optional(), score: whole, company_id: f.relation('companies').optional().readOnly(),
       // Ours alone, which the map does not name.
       note: f.text().optional(), local_status: f.text().dbDefault(),
     })
     .primaryKey((r) => r.id)
     .sync(crm, {
       path: 'contacts', ...lists(options), ...searches('contacts', options),
+      ...(options.push && { push: { update: ({ key, body }) => ({ method: 'PATCH', path: `contacts/${key}`, body }) } }),
       map: options.map ?? { name: { from: (row) => `${row.first} ${row.last}` }, email: 'email', phone: 'phone', score: 'score', company_id: { from: 'company.id', matchBy: 'external_id' } },
     })
   // Contacts first, so their companies are not here yet when they arrive.
@@ -117,6 +121,11 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
       await settled()
     },
     contact: async (externalId: string) => (await all(sql<any>`select * from contacts where external_id = ${externalId}`))[0],
+    /** Changes a contact as a person does, by its key here. */
+    save: (id: number, values: Record<string, unknown>) => ask('PATCH', `contacts/${id}`, values),
+    remove: (id: number) => running.admin.request(`/api/v1/contacts/${id}`, { method: 'DELETE', headers: { 'if-match': '*' } }),
+    /** The changes the source does not have yet, by field. */
+    pending: () => all(sql<any>`select "key", "field", "old_value", "new_value", "state", "actor" from sync.pending order by "key", "field"`),
     /** What the admins' list of what waits for a person says. */
     issues: async () => ((await ask('GET', 'sync_issues?page_size=100')) as { items: any[] }).items,
     /** The admins' log, oldest first. */
