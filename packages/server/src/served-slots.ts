@@ -1,5 +1,6 @@
 import type { DialogModel, LayoutNode, PageModel } from '@protobase/layout'
-import type { BlockElementModel, LayoutItemModel, ViewModel } from '@protobase/schema'
+import type { BlockElementModel, LayoutItemModel, NavModel, ViewModel } from '@protobase/schema'
+import { withNavs } from '@protobase/schema/internal'
 import { withoutHiddenSlots, type SlotModels } from './hidden-slots'
 
 // Every tree `/meta` serves goes out with each `{{slot}}` of a field its caller may not read emptied (`withoutHiddenSlots`),
@@ -30,14 +31,13 @@ const layoutWithout = (layout: readonly LayoutItemModel[], resource: string, mod
 
 /**
  * A view's trees in its record but those `withRecordPage`, `withListPage` and `withCardTrees` empty already: its record
- * page's blocks, its recent records' row and its focus tree.
+ * page's blocks, the recent records' rows of its sidebar entries and its focus tree.
  */
 export const viewWithoutHiddenSlots = (view: ViewModel, models: SlotModels): ViewModel => {
-  const row = view.nav?.recent?.row
+  const nav = (nav: NavModel) => (nav.recent?.row ? { ...nav, recent: { ...nav.recent, row: emptied(nav.recent.row, view.resource, models) } } : nav)
   return {
-    ...view,
+    ...withNavs(view, nav),
     layout: layoutWithout(view.layout, view.resource, models),
-    ...(row && view.nav?.recent && { nav: { ...view.nav, recent: { ...view.nav.recent, row: emptied(row, view.resource, models) } } }),
     ...(view.record && 'tree' in view.record && { record: { ...view.record, tree: emptied(view.record.tree, view.resource, models) } }),
   }
 }

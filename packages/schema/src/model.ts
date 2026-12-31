@@ -2249,7 +2249,7 @@ export type NamedListModel = {
     /** The records' name, as its sidebar entry and title. */
     plural: string
   }
-  /** Where it sits in the sidebar; without `recent`. */
+  /** Where it sits in the sidebar, and the `recent` records under it. */
   nav?: NavModel
   /** A line under its title. */
   help?: string

@@ -1,4 +1,5 @@
 import { checkFilter, checkOrderBy, parseFilter, parseOrderBy } from './filter'
+import { relatedErrors, splitRelated } from './filter/related'
 import type { NavMarksModel, NavRecentModel, ResourceModel, StatusTone } from './model'
 
 export const statusTones = ['neutral', 'info', 'success', 'warning', 'danger'] as const satisfies readonly StatusTone[]
@@ -15,6 +16,21 @@ export const filterErrors = (model: ResourceModel, source: string) => {
   if (!parsed.ast) return []
   const checked = checkFilter(model, parsed.ast, { reader: 'sample' })
   return checked.ok ? [] : checked.errors
+}
+
+/**
+ * What is wrong with a list's own filter, as `filterErrors` has it, but one that may hold `related()` terms, as a list
+ * read's does. What those name is for the server to check, which knows the other resources (`sampledReadFilterErrors`).
+ */
+export const listFilterErrors = (model: ResourceModel, source: string) => {
+  const parsed = parseFilter(source)
+  if (!parsed.ok) return parsed.errors
+  if (!parsed.ast) return []
+  const misplaced = relatedErrors(parsed.ast)
+  if (misplaced.length > 0) return misplaced
+  const { rest } = splitRelated(parsed.ast)
+  const checked = rest && checkFilter(model, rest, { reader: 'sample' })
+  return checked && !checked.ok ? checked.errors : []
 }
 
 export const orderByErrors = (model: ResourceModel, source: string) => {
@@ -57,7 +73,7 @@ export const navRecentErrors = (recent: NavRecentModel, model: ResourceModel): s
     .filter(([, tone]) => !(statusTones as readonly string[]).includes(tone))
     .map(([value, tone]) => `tone "${tone}" for "${value}" is not one of ${statusTones.join(', ')}`),
   ...(recent.limit === undefined || (Number.isInteger(recent.limit) && recent.limit >= 1 && recent.limit <= maxLimit) ? [] : [`limit must be a whole number from 1 to ${maxLimit}`]),
-  ...(recent.filter === undefined ? [] : filterErrors(model, recent.filter).map((error) => `filter: ${error.message}`)),
+  ...(recent.filter === undefined ? [] : listFilterErrors(model, recent.filter).map((error) => `filter: ${error.message}`)),
   ...(recent.orderBy === undefined ? [] : orderByErrors(model, recent.orderBy).map((error) => `orderBy: ${error.message}`)),
   ...marksErrors(recent.marks, model),
   ...(['typing', 'unread'] as const).flatMap((name) => (recent[name] === undefined || recent[name] === true ? [] : [`${name} is true or left out`])),

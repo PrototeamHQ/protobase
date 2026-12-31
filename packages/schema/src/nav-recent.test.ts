@@ -24,6 +24,13 @@ describe('navRecentErrors', () => {
     expect(navRecentErrors(recent({ pulse: ['deploying'], filter: 'status != "stopped" OR updatedAt > now() - 7d', orderBy: 'updatedAt desc', limit: 5 }), model)).toEqual([])
   })
 
+  it('accepts related() ANDed at the top of the filter, and refuses it anywhere else', () => {
+    const mine = 'related(id, service_owners.service_id, (user_id = @user.id))'
+    expect(navRecentErrors(recent({ filter: `${mine} AND status = "running"` }), model)).toEqual([])
+    expect(navRecentErrors(recent({ filter: `${mine} OR status = "running"` }), model)).toEqual(["filter: related() only works in a list's filter, ANDed with the rest"])
+    expect(navRecentErrors(recent({ filter: `${mine} AND state = "running"` }), model)).toHaveLength(1)
+  })
+
   it('names an unknown status field', () => {
     expect(navRecentErrors(recent({ status: 'state' }), model)).toEqual(['status field "state" does not exist'])
   })

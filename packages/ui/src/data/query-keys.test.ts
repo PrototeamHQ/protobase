@@ -25,5 +25,10 @@ describe('a page whose batches read another resource', () => {
     expect(readsResource(key, new Set(['claims']))).toBe(true)
     expect(readsResource(key, new Set(['notes']))).toBe(false)
   })
+
+  it('counts the resources a list reads through related() terms of its filter, nested ones too', () => {
+    const key = keys.navRecent('calls', 'related(id, participants.call_id, (user_id = @user.id AND related(team_id, teams.id, (open = true)))) AND state != "done"', '', 10, [])
+    expect(['calls', 'participants', 'teams', 'notes'].map((resource) => readsResource(key, new Set([resource])))).toEqual([true, true, true, false])
+  })
 })
 

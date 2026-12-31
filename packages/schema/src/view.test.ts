@@ -802,8 +802,9 @@ describe('view builder', () => {
       expect(() => base().namedList('updates', (v) => v)).toThrow('needs .names')
     })
 
-    it('throws on recent records', () => {
-      expect(() => base().namedList('updates', (v) => updates(v).nav({ recent: { status: 'status', tones: {} } }))).toThrow('recent records')
+    it('keeps recent records of its own, checked as the view\'s are', () => {
+      const listed = (orderBy: string) => base().namedList('updates', (v) => updates(v).nav({ recent: { orderBy } }))
+      expect(listed('id desc').toModel().lists![0]!.nav).toEqual({ recent: { orderBy: 'id desc' } })
     })
 
     it('throws on a part that is not a list part', () => {

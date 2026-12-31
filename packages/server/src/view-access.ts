@@ -1,4 +1,4 @@
-import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, type LayoutNode } from '@protobase/layout'
+import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, sampledReadFilterErrors, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
 import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, FlowStep, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
 import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, templatePlaceholders, textPlaceholders, type RefShape } from '@protobase/schema/internal'
@@ -352,14 +352,14 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
   )
 
 // A sidebar group whose status field the caller cannot read lists its records without dots; one whose filter or order
-// reads a hidden field goes.
+// reads a hidden field or resource goes.
 // None for an empty list, which the view then leaves out
 const nonEmpty = <T>(list: T[]) => (list.length > 0 ? list : undefined)
 
-const recentFor = (recent: NavRecentModel, model: ResourceModel) => {
+const recentFor = (recent: NavRecentModel, model: ResourceModel, models: Record<string, ResourceModel>) => {
   const { status, tones, pulse, ...rest } = recent
   const shown = status === undefined || Object.hasOwn(model.fields, status) ? recent : rest
-  return navRecentErrors(shown, model).length === 0 ? shown : undefined
+  return navRecentErrors(shown, model).length === 0 && sampledReadFilterErrors(models, model, shown.filter ?? '').length === 0 ? shown : undefined
 }
 
 // A start record whose filter or order reads a field the caller cannot read goes, and the app opens the first entry.
@@ -376,7 +376,7 @@ const viewShape = (
   writeOnly: ReadonlySet<string>,
   creatable: Readonly<Record<string, readonly string[]>>,
 ) => {
-  const nav = s.object<NavModel>({ hidden: s.data, creatorsOnly: s.data, group: s.data, order: s.data, tenant: s.data, create: s.data, recent: s.map<NavRecentModel>((recent) => recentFor(recent, model)), start: s.map<NavStartModel>((start) => startFor(start, model)) })
+  const nav = s.object<NavModel>({ hidden: s.data, creatorsOnly: s.data, group: s.data, order: s.data, tenant: s.data, create: s.data, recent: s.map<NavRecentModel>((recent) => recentFor(recent, model, models)), start: s.map<NavStartModel>((start) => startFor(start, model)) })
   // A chart goes when the caller cannot read a field it groups, counts over or adds up
   const chart = s.map<ChartModel>((chart) => (chartFields(chart).every((name) => Object.hasOwn(model.fields, name)) ? chart : undefined))
   return s.object<ViewModel>({

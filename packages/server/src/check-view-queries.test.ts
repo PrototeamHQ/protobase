@@ -18,7 +18,20 @@ const listings = resource('listings')
 
 const models = [listings.toModel()]
 
+const viewings = resource('viewings')
+  .table('viewings')
+  .fields({ id: f.integer(), listing_id: f.relation('listings').filterable(), user_id: f.text().filterable() })
+  .primaryKey((r) => r.id)
+
 describe('checkViewQueries', () => {
+  it("takes a named list's filter through related records, and refuses one that names what they do not have", () => {
+    const mine = (filter: string) => view<typeof listings>('listings').namedList('mine', (v) => v.names({ singular: 'Listing', plural: 'Mine' }).list((r) => ({ columns: [r.address], filter }))).toModel()
+    const all = [...models, viewings.toModel()]
+    expect(() => checkViewQueries(all, [mine('related(id, viewings.listing_id, (user_id = @user.id))')])).not.toThrow()
+    expect(() => checkViewQueries(all, [mine('related(id, viewings.listing_id, (viewer = @user.id))')])).toThrow('View "listings" list "mine": the list\'s filter: related(id, viewings.listing_id): ')
+    expect(() => checkViewQueries(all, [mine('related(id, visits.listing_id)')])).toThrow('unknown resource "visits"')
+  })
+
   it('takes a view whose filters, sort and search use fields the resource allows them on', () => {
     const fits = view<typeof listings>('listings')
       .list((r) => ({ columns: [r.address], sort: [[r.address, 'asc']], search: [r.address] }))

@@ -6,7 +6,7 @@ import { sampleSlots } from './filter-slots'
 // the top, of the filter or of a term's subfilter, reads another resource the models hold, and the rest checks as any
 // filter does. A slot's stand-in that does not fit its field's type is no error: the page fills the real value.
 
-type Models = Record<string, ResourceModel>
+type Models = Readonly<Record<string, ResourceModel>>
 
 const presentField = (model: ResourceModel, field: FieldPath) => {
   const checked = checkFilter(model, { kind: 'present', field, span: field.span })

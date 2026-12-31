@@ -91,7 +91,7 @@ export const directMessagesView = view<typeof directMessages>('direct_messages')
 - It shows only where the list offers New: to a caller `/meta` lets create the resource, or, for a view with a create page, a caller who gets that page.
 - It stays in view when the entry's recent records are hidden, after them when they show.
 - Only text sidebars (`text-large`, `text-small`, and the phone drawer) show it, as with recent records; icon sidebars keep a plain entry.
-- A [named list](/reference/ui-config/#more-than-one-list) takes `create` in its own `nav`, reading "New <singular>" after its own `names`.
+- A [named list](/reference/ui-config/#more-than-one-list) takes `create`, and `recent`, in its own `nav`, reading "New <singular>" after its own `names`.
 
 `createAdmin` refuses an empty `label`.
 
@@ -124,7 +124,7 @@ export const channelsView = view<typeof channels>('channels').nav({ recent: { or
 | `status` | The field whose value picks each record's dot. Typed against the resource's fields. Optional: without it, records have no dot, as a chat's channels. |
 | `tones` | Dot per status value, each with a colour and a shape of its own, so a status does not rest on colour alone: `neutral` a gray ring, `info` a diamond in the primary colour, `success` a green dot, `warning` an orange triangle, `danger` a red square. Values not listed are `neutral`. Optional. |
 | `pulse` | Status values whose dot pulses, for states in progress (a deploy running, an order being picked). Needs `status`. |
-| `filter` | Which records qualify, as AIP-160 text, exactly as `?filter=` on the list API. Use it to leave out finished or inactive records, or to keep them while they are recent: `status != "stopped" OR updated_at > now() - 7d`. |
+| `filter` | Which records qualify, as AIP-160 text, exactly as `?filter=` on the list API. Use it to leave out finished or inactive records, or to keep them while they are recent: `status != "stopped" OR updated_at > now() - 7d`. It may read other resources with [`related()`](/reference/api/#filtering-through-related-records), such as the calls the reader takes part in: `related(id, participants.call_id, (user_id = @user.id))`. A caller who cannot read those resources gets no group, and a change to one of their records refreshes it. |
 | `orderBy` | AIP-132 order, as `?order_by=`; the list's `sort` when omitted. |
 | `limit` | How many records, 1 to 20; 3 when omitted. |
 | `marks` | Marks each record for the person reading, such as an unread conversation in bold with a count: `{ strong, count, label, person }`, the fields of the record each part reads, such as reader fields. See [Marks per reader](#marks-per-reader). Optional. |

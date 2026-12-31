@@ -1,4 +1,4 @@
-import type { ViewModel } from './model'
+import type { NavModel, ViewModel } from './model'
 
 /**
  * The view a list page shows: `view` itself, or, with `list`, the view with that named list's names, nav, help, list,
@@ -12,3 +12,16 @@ export const viewOfList = (view: ViewModel | undefined, list: string | undefined
   const { name: _name, ...parts } = named
   return { ...rest, ...parts }
 }
+
+/** The view's sidebar entries: its own and its named lists', each as the view of the list it opens, with that list's name. */
+export const navEntries = (view: ViewModel): Array<{ list?: string; entry: ViewModel }> => [
+  { entry: view },
+  ...(view.lists ?? []).map(({ name }) => ({ list: name, entry: viewOfList(view, name)! })),
+]
+
+/** The view with the `nav` of each of its sidebar entries, its own and its named lists', as `change` gives it. */
+export const withNavs = (view: ViewModel, change: (nav: NavModel) => NavModel): ViewModel => ({
+  ...view,
+  ...(view.nav && { nav: change(view.nav) }),
+  ...(view.lists && { lists: view.lists.map((named) => (named.nav ? { ...named, nav: change(named.nav) } : named)) }),
+})
