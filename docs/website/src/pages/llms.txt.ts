@@ -1,7 +1,7 @@
 // llms.txt at the site's root, for chat assistants: see ../markdown/llms-txt.ts.
 import type { APIRoute } from 'astro'
 import { getCollection } from 'astro:content'
-import { architecture, features, featuresPage, gettingStarted, guides, reference } from '../../sidebar.mjs'
+import { architecture, features, featuresPage, gettingStarted, guides, modulesPage, reference } from '../../sidebar.mjs'
 import { description } from '../../site.mjs'
 import { llmsTxt } from '../markdown/llms-txt'
 
@@ -16,7 +16,7 @@ export const GET: APIRoute = async () => {
   const text = llmsTxt({
     description,
     sections: [
-      { title: 'Getting started', pages: pages([gettingStarted]) },
+      { title: 'Getting started', pages: pages([gettingStarted, modulesPage]) },
       { title: 'Features', pages: pages([featuresPage, ...features]) },
       { title: 'Guides', pages: pages(guides) },
       { title: 'Reference', pages: pages(reference) },

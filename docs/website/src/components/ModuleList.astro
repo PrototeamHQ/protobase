@@ -1,0 +1,14 @@
+---
+// The ready-made modules with their descriptions: see ../markdown/modules.ts.
+import { modules } from '../markdown/modules'
+---
+
+<ul>
+  {
+    modules.map((module) => (
+      <li>
+        <code>{module.constructor}</code> from <code>{module.package}</code>: {module.description}
+      </li>
+    ))
+  }
+</ul>

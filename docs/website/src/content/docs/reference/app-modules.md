@@ -5,7 +5,7 @@ description: Add a typed module from a package or from source in your app, recor
 
 ## Select and configure
 
-Install the package with your package manager and call its constructor in `protobase.config.ts`.
+[Ready-made modules](/modules/) lists the modules Protobase publishes, with what each gives an app. Install the package with your package manager and call its constructor in `protobase.config.ts`.
 
 ```ts
 import { defineConfig } from '@protobase/config'
@@ -198,7 +198,7 @@ create table bookmarks (
 
 Export the constructor from the package's main entry. Keep each module's folder self-contained so local imports work after ejection. Publish the readable folders the module uses, including `config/`, `functions/`, `jobs/` and `migrations/`. Set the constructor's version to the package's release version. Before 1.0, a caret range stays within one minor, so authors of separate module packages can widen the supported range or release again for each Protobase minor. A local app can import the constructor directly from its folder.
 
-To make the module discoverable by the CLI, put `bookmarks.manifest` in the `protobaseModule` array of `package.json` before publishing. `protobase module manifest ./modules/bookmarks` prints the entry.
+To make the module discoverable by the CLI, put `bookmarks.manifest` in the `protobaseModule` array of `package.json` before publishing. `protobase module manifest ./modules/bookmarks` prints the entry. An optional `description` in the constructor's metadata says what the module gives an app and when it fits, in one or two sentences.
 
 `protobase migration` copies each enabled module's SQL into the app's numbered migrations with its origin and records module versions and kept settings in `protobase.snapshot.json`. Commit both. Use phase numbers in the source files, such as `001_create.sql` and `002_links.sql`, so tables can be created before foreign keys. Kept options are for appearance and behavior. Give every installation the same schema steps. A module can render a step with its configured options, for example to bind it to a table the app declares. The recorded SQL must stay the same. A bundle refuses to serve if its options render different SQL from the options used to build it. Put changes in a new module step or app migration. Apply the app's migrations with `protobase migrate` before serving the update.
 

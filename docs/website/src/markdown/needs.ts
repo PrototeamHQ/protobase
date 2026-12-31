@@ -10,6 +10,7 @@ const data = 'reference/data-config'
 const ui = 'reference/ui-config'
 
 export const needs: Need[] = [
+  { need: 'A whole feature ready-made, such as team chat, before building resources for it', features: [{ name: 'modules', page: 'modules' }] },
   { need: 'Totals, counts and averages of related records', features: [{ name: '.rollup()', page: `${data}#rollups-and-formulas` }] },
   { need: "Amounts computed from a record's own numbers", features: [{ name: '.formula()', page: `${data}#rollups-and-formulas` }] },
   { need: "A linked record's field, such as an order's customer name", features: [{ name: '.lookup()', page: `${data}#lookups` }] },

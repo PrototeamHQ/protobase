@@ -37,6 +37,8 @@ export type AppSettingRequirement = AppSettingMatch & {
 export type ModuleManifest = {
   id: string
   package: string
+  /** What the module gives an app and when it fits, in one or two plain sentences. */
+  description?: string
   /** The constructor's export from the package, or from the local module entry. */
   export: string
   version: string
