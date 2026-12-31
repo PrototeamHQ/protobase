@@ -8,6 +8,7 @@ import type { ViteDevServer } from 'vite'
 import { uiPackageDir } from '../project/admin-app'
 import { apiForward } from './api-forward'
 import { createAppServer } from './app-server'
+import { devModuleUrl } from './dev-module-url'
 import { devHost } from './loopback'
 
 // Stands in for the API process, answering preflights as `protobase serve` does for an app with a mobile section.
@@ -73,14 +74,14 @@ describe('the dev server', () => {
 
   // Vite answers a JSON import with JavaScript, which browsers refuse for an import that asks for JSON.
   it("serves the admin app's texts as the JavaScript their imports ask for", async () => {
-    const texts = await (await fetch(`${url}/@fs${path.join(uiPackageDir, 'src/locale/texts.ts')}`)).text()
+    const texts = await (await fetch(`${url}${devModuleUrl(path.join(uiPackageDir, 'src/locale/texts.ts'))}`)).text()
     const [catalogue] = /[^"]*\/en\.json[^"]*/.exec(texts)!
     expect((await fetch(`${url}${catalogue}`)).headers.get('content-type')).toBe('text/javascript')
     expect(texts).not.toMatch(/type: "json"/)
   })
 
   it("serves the project's files but not its PostgreSQL's password, nor what Vite keeps back", async () => {
-    const served = (file: string) => fetch(`${url}/@fs${path.join(dir, file).split(path.sep).join('/').replace(/^(?!\/)/, '/')}`).then((response) => response.status)
+    const served = (file: string) => fetch(`${url}${devModuleUrl(path.join(dir, file))}`).then((response) => response.status)
     expect(await served('notes.txt')).toBe(200)
     expect(await served('.protobase/postgres/password')).toBe(403)
     expect(await served('.env')).toBe(403)

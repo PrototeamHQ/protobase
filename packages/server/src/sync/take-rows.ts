@@ -104,5 +104,5 @@ export const takeUnseen = async (trx: Db, synced: Synced): Promise<string | unde
   if (gone.length > deletedAlways && gone.length > count!.ours * deletedShare) return `The source no longer lists ${gone.length} of ${count!.ours} records, so none was deleted`
   await takeDeleted(trx, synced, gone.map((one) => one.key))
   await sql`delete from "sync"."seen" where "resource" = ${synced.name}`.execute(trx)
-  return undefined
+  return
 }
