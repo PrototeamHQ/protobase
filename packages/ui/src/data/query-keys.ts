@@ -36,6 +36,8 @@ export const keys = {
   recordPreview: (resource: string, key: string) => ['record-preview', resource, key] as const,
   /** A record's changes; starts with `record`, so refreshing the record refreshes them too. */
   history: (resource: string, key: string, pageSize: number) => ['record', resource, key, 'history', pageSize] as const,
+  /** The resources whose sync stopped. */
+  syncStatus: () => ['sync-status'] as const,
   /** A record's comments; starts with `record`, so refreshing the record refreshes them too. */
   comments: (resource: string, key: string) => ['record', resource, key, 'comments'] as const,
   /** The people a comment on a record may mention whose name contains `query`. */

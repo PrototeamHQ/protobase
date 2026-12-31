@@ -7,6 +7,7 @@ import type { AuthContext } from '../../packages/server/src/better-auth/organiza
 import { createUser } from '../../packages/server/src/better-auth/users'
 import { betterAuthCommentUsers } from '../../packages/server/src/comments/comment-users'
 import { betterAuthActorNames } from '../../packages/server/src/history/actor-names'
+import { adminIds } from '../../packages/server/src/sync/admin-ids'
 import type { TokenAuth } from '../../packages/server/src/personal-mail/linked-accounts'
 import { betterAuthOwnerRoles } from '../../packages/server/src/webhooks/table/owner-roles'
 import { betterAuthConnectionAccounts } from '../../packages/server/src/workflows/connections/connection-accounts'
@@ -169,6 +170,17 @@ describe.skipIf(!ready)('the auth reads', () => {
     expect(names.u150).toBe('User 150')
     const plans = await plansOf('user')
     expect([plans.length, seqScansOf(plans, 'user')]).toEqual([1, []])
+  })
+
+  it('find the admins who may sign in, among 100,002 users, by their index', async () => {
+    const { auth, fill, plansOf } = await serve()
+    await fill(`${largeTable('"user"', ['id'])}; ${users(100_002)};
+      update "user" set role = 'admin' where id in ('u1', 'u2');
+      update "user" set role = 'sales,admin' where id = 'u3';
+      update "user" set role = 'superadmin' where id = 'u4';
+      update "user" set banned = true where id = 'u2'`)
+    expect(await adminIds(auth)()).toEqual(['u1', 'u3'])
+    expect(seqScansOf(await plansOf('user'), 'user')).toEqual([])
   })
 
   it("give each of 1,000 owners the role they act with now, in one read of the users and one of the memberships", async () => {

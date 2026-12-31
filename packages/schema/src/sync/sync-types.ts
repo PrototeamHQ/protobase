@@ -52,6 +52,8 @@ export type SyncSourceOptions = {
   timeout?: string
   /** How far each poll reads back over the one before, for changes the source shows late. Default `2 minutes`. */
   overlap?: string
+  /** The ids of the users who get a notification when it stops working, in an app with notifications. Default the app's admins. */
+  tell?: () => readonly string[] | Promise<readonly string[]>
 }
 
 /** An outside system that resources are kept in step with. */

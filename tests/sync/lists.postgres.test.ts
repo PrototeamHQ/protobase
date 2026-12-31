@@ -31,9 +31,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     for (let n = 0; n < 12; n++) app.crm.create('contacts', {})
     await app.poll()
     const why = 'contacts gave the same page twice: its query does not go on from the page before'
-    expect(await app.failing()).toEqual(['changed', 'everything'].map((read) => ({ resource: 'contacts', read, error: why })))
-    const failed = `Resource "contacts" is out of step with "crm": ${why}`
-    expect(await failures()).toEqual([failed, failed])
+    expect(await app.failing()).toEqual(['changed', 'everything'].map((read) => ({ resource: 'contacts', read, error: why, cause: 'other' })))
+    expect(await app.issues()).toMatchObject([{ kind: 'stopped', resource: 'contacts', reason: why }])
   })
 
   it('finds a delete no list shows when everything is read again', async () => {
@@ -57,8 +56,12 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     await app.poll()
     expect((await app.differences()).count).toBe(40)
     const why = 'The source no longer lists 40 of 40 records, so none was deleted'
-    expect(await app.failing()).toEqual([{ resource: 'contacts', read: 'everything', error: why }])
-    expect(await failures()).toEqual([`Resource "contacts" is out of step with "crm": ${why}`])
+    expect(await app.issues()).toMatchObject([{ kind: 'stopped', resource: 'contacts', reason: why }])
+    expect(await app.stopped()).toMatchObject([{ resource: 'contacts', cause: 'fewer' }])
+    crm.behaviour.listsNothing = false
+    await wait(1100)
+    await app.poll()
+    expect(await app.stopped()).toEqual([])
   })
 
   it('lets a slow page of everything neither undo a newer change nor bring a deleted record back', async () => {

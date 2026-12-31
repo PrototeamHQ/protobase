@@ -3,6 +3,7 @@ import type { Db } from '@protobase/query'
 import type { SyncRow } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { mapRow, type MappedRow } from './map-row'
+import { keepProblems } from './problems'
 import { matchRelations, type Unmatched } from './relations'
 import { field, type Synced } from './synced'
 import { insertRows, updateRows, writeEach, type Problem } from './write-rows'
@@ -23,13 +24,13 @@ const mapped = (synced: Synced, registry: Registry, rows: readonly SyncRow[]) =>
 }
 
 // Keeps which relations and rows of these ids wait, in place of what was kept of them before.
-const keepNotes = async (trx: Db, { name }: Synced, keys: readonly string[], unmatched: readonly Unmatched[], problems: readonly Problem[]) => {
-  await sql`with matched as (delete from "sync"."unmatched" where "resource" = ${name} and "remote_key" = any(${keys}))
-    delete from "sync"."problems" where "resource" = ${name} and "remote_key" = any(${keys})`.execute(trx)
+const keepNotes = async (trx: Db, synced: Synced, keys: readonly string[], unmatched: readonly Unmatched[], problems: readonly Problem[]) => {
+  const { name } = synced
+  await sql`delete from "sync"."unmatched" where "resource" = ${name} and "remote_key" = any(${keys})`.execute(trx)
   const refused = new Set(problems.map((one) => one.remote_key))
   const kept = unmatched.filter((one) => !refused.has(one.remote_key))
   if (kept.length > 0) await sql`insert into "sync"."unmatched" select ${name}, v.* from jsonb_to_recordset(${JSON.stringify(kept)}::jsonb) as v("remote_key" text, "field" text, "value" text, "several" boolean)`.execute(trx)
-  if (problems.length > 0) await sql`insert into "sync"."problems" ("resource", "remote_key", "problem") select ${name}, v.* from jsonb_to_recordset(${JSON.stringify(problems)}::jsonb) as v("remote_key" text, "problem" text) on conflict do nothing`.execute(trx)
+  await keepProblems(trx, synced, keys, problems)
 }
 
 // Marks the ids the source has while everything is read, which the end of that read compares with ours.

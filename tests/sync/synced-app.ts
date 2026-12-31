@@ -1,7 +1,7 @@
 import { Kysely, sql } from 'kysely'
 import { f, resource, syncSource, type SyncPosition, type SyncRule } from '@protobase/schema'
 import { createAdmin, startJobs } from '@protobase/server'
-import { captureSchemaSql } from '@protobase/server/internal/migrations'
+import { captureSchemaSql, notificationsSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, statementTimeoutMs } from '../../test-support/postgres-database'
 import { startMockCrm, type Behaviour } from './mock-crm'
 
@@ -18,6 +18,12 @@ export type AppOptions = {
   map?: Record<string, SyncRule>
   /** How the source reads a time, when not as ISO. */
   timeAs?: (at: Date) => string
+  /** Whether the app sends notifications: of a source that stopped to `user-admin`. */
+  notifications?: boolean
+  /** Whether the companies are synced too. */
+  companies?: boolean
+  /** How many days the history and the log are kept. */
+  days?: number
 }
 
 /** A statement as text. */
@@ -49,11 +55,12 @@ const searches = (path: string, { bySearch, pageSize = 10, timeAs = (at) => at.t
 }
 
 const resources = (url: string, options: AppOptions) => {
-  const crm = syncSource({ name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', headers: () => ({ authorization: 'Bearer mock' }) })
-  const companies = resource('companies').table('companies')
+  const crm = syncSource({ name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', headers: () => ({ authorization: 'Bearer mock' }), tell: () => ['user-admin'] })
+  const bare = resource('companies').table('companies')
     .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly() })
     .primaryKey((r) => r.id)
-    .sync(crm, { path: 'companies', ...lists(options), ...searches('companies', options), map: { name: 'name' } })
+    .access({ list: ({ user }) => user?.roles?.includes('admin') ?? false })
+  const companies = options.companies === false ? bare : bare.sync(crm, { path: 'companies', ...lists(options), ...searches('companies', options), map: { name: 'name' } })
   const contacts = resource('contacts').table('contacts')
     .fields({
       id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), email: f.text().optional().readOnly(), phone: f.text().optional().readOnly(), score: f.integer().readOnly(), company_id: f.relation('companies').optional().readOnly(),
@@ -82,9 +89,10 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
   const built = resources(crm.url, options)
   await pg.exec(tables)
   await pg.exec(captureSchemaSql(built.map((one) => one.toModel())))
+  if (options.notifications) await pg.exec(notificationsSchemaSql())
 
   const start = async (given = built) => {
-    const admin = await createAdmin({ resources: given, db, authenticate: () => ({ user: { id: 'user-ada', roles: ['admin'] } }), options: { statementTimeoutMs } })
+    const admin = await createAdmin({ resources: given, db, authenticate: (request) => ({ user: { id: 'user-ada', roles: request.headers.get('x-role') === 'visitor' ? [] : ['admin'] } }), ...(options.notifications && { notifications: {} }), ...(options.days && { history: { days: options.days } }), options: { statementTimeoutMs } })
     const runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 2, onError: (error) => errors.push(error) })
     return { admin, runtime }
   }
@@ -109,10 +117,22 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
       await settled()
     },
     contact: async (externalId: string) => (await all(sql<any>`select * from contacts where external_id = ${externalId}`))[0],
+    /** What the admins' list of what waits for a person says. */
+    issues: async () => ((await ask('GET', 'sync_issues?page_size=100')) as { items: any[] }).items,
+    /** The admins' log, oldest first. */
+    log: async () => ((await ask('GET', 'sync_log?page_size=100&order_by=id')) as { items: any[] }).items,
+    /** The resources whose sync stopped, as the admin app asks for them. */
+    stopped: async (role = 'admin') => ((await (await running.admin.request('/api/sync-status', { headers: { 'x-role': role } })).json()) as { stopped: any[] }).stopped,
+    notifications: () => all(sql<{ user_id: string; title: string; body: string }>`select "user_id", "title", "body" from notifications.history order by "created_at"`),
+    /** Runs the job of this name now. */
+    run: async (name: string) => {
+      await running.admin.jobs.find((one) => one.name === name)!.enqueue(db)
+      await settled()
+    },
     /** The errors of the jobs in the admins' list of failed jobs, oldest first. */
     failedJobs: async () => ((await ask('GET', 'failed_jobs?page_size=100&order_by=failed_at')) as { items: { error: string }[] }).items.map((one) => one.error),
     /** Why each read fails, by resource and read. */
-    failing: () => all(sql<{ resource: string; read: string; error: string }>`select "resource", "read", "error" from sync.reads where "failed_at" is not null order by 1, 2`),
+    failing: () => all(sql<{ resource: string; read: string; error: string; cause: string }>`select "resource", "read", "error", "cause" from sync.reads where "failed_at" is not null order by 1, 2`),
     /** The rows that could not be taken, and why. */
     problems: () => all(sql<{ resource: string; remote_key: string; problem: string }>`select "resource", "remote_key", "problem" from sync.problems`),
     /** Ours and theirs side by side, as the map makes them. */

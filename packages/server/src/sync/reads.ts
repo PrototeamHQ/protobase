@@ -11,16 +11,17 @@ import { matchWaiting } from './relations'
 import type { SourceClient } from './source-client'
 import { SourceError } from './source-error'
 import { answered } from './source-state'
+import type { TellStopped } from './tell-stopped'
 import { lockSynced, type ReadName, type Synced } from './synced'
 import { takeChanged, takeDeleted, takeNew, takeUnseen } from './take-rows'
 
 /** What a read needs of the app and of its job. `changes` is the schema of the change capture. */
-export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal }
+export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped }
 
 type Read = Place & { since: Date | null; started_at: Date | null; done_at: Date | null }
 
-/** How a page went: `more` follows, the read is `done`, or another process took this page meanwhile. `problem` is a new one of what was read. */
-export type PageTaken = { state: 'more' | 'done' | 'overtaken'; problem?: string }
+/** How a page went: `more` follows, the read is `done`, or another process took this page meanwhile. */
+export type PageTaken = 'more' | 'done' | 'overtaken'
 
 const readOf = async (db: Db, { name }: Synced, read: ReadName) =>
   (await sql<Read>`select "since", "cursor", "last", "skip", "started_at", "done_at" from "sync"."reads" where "resource" = ${name} and "read" = ${read}`.execute(db)).rows[0]
@@ -64,21 +65,20 @@ export const readPage = async ({ db, registry, changes, client, signal }: Readin
   const here = sql`"resource" = ${name} and "read" = ${read}`
   return db.transaction().execute(async (trx) => {
     await lockSynced(trx, synced)
-    if (!sameRead(await readOf(trx, synced, read), at)) return { state: 'overtaken' }
+    if (!sameRead(await readOf(trx, synced, read), at)) return 'overtaken'
     await actAs(trx, synced, changes)
     await take(trx, synced, registry, read, rows)
     await answered(trx, sync.source.name)
     await works(trx, synced, read)
     if (more) {
       await sql`update "sync"."reads" set "cursor" = ${place.cursor}, "last" = ${JSON.stringify(place.last)}::jsonb, "skip" = ${place.skip}, "started_at" = ${started} where ${here}`.execute(trx)
-      return { state: 'more' }
+      return 'more'
     }
     // The next poll starts at the source's clock as this one began, not at its newest row, or a quiet source would be read over and over.
     await sql`update "sync"."reads" set "since" = ${started}, "cursor" = null, "last" = null, "skip" = 0, "started_at" = null, "done_at" = now() where ${here}`.execute(trx)
     const problem = read === 'everything' ? await takeUnseen(trx, synced) : undefined
-    if (problem === undefined) return { state: 'done' }
-    await fails(trx, synced, read, problem)
-    return { state: 'done', problem }
+    if (problem !== undefined) await fails(trx, [synced], read, { message: problem, cause: 'fewer' })
+    return 'done'
   })
 }
 
