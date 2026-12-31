@@ -330,6 +330,51 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
+  "records of no organization opened by a rule, beside a role that reads every one > offers a picker none of them, with one open or without": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"organization_id\" as \"organization_id\", \"t\".\"kind\" as \"kind\", case when (false) then \"t\".\"app_id\" end as \"app_id\", case when (false) then \"t\".\"topic_id\" end as \"topic_id\", case when (false) then \"t\".\"board_id\" end as \"board_id\", \"t\".\"id\"::text as \"__pb_key0\" from \"cases\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":4,"columns":[["id",23],["organization_id",23],["kind",25],["app_id",23],["topic_id",23],["board_id",23],["__pb_key0",25]],"rows":[
+        ["1","1","request",null,null,null,"1"],
+        ["2","2","request",null,null,null,"2"],
+        ["3",null,"notice",null,null,null,"3"],
+        ["4",null,"request",null,null,null,"4"]
+      ]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"cases\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"cases\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 20.20,\n      \"Plan Rows\": 1020,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"organization_id\" as \"organization_id\", \"t\".\"kind\" as \"kind\", case when (false) then \"t\".\"app_id\" end as \"app_id\", case when (false) then \"t\".\"topic_id\" end as \"topic_id\", case when (false) then \"t\".\"board_id\" end as \"board_id\", \"t\".\"id\"::text as \"__pb_key0\" from \"cases\" as \"t\" where \"t\".\"organization_id\" is not null order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["organization_id",23],["kind",25],["app_id",23],["topic_id",23],["board_id",23],["__pb_key0",25]],"rows":[
+        ["1","1","request",null,null,null,"1"],
+        ["2","2","request",null,null,null,"2"]
+      ]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"cases\" as \"t\" where \"t\".\"organization_id\" is not null","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"cases\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 20.20,\n      \"Plan Rows\": 1015,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Filter\": \"(t.organization_id IS NOT NULL)\"\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"organization_id\" as \"organization_id\", \"t\".\"kind\" as \"kind\", case when (\"t\".\"organization_id\" = $1 or false) is true then \"t\".\"app_id\" end as \"app_id\", case when (\"t\".\"organization_id\" = $2 or false) is true then \"t\".\"topic_id\" end as \"topic_id\", case when (\"t\".\"organization_id\" = $3 or false) is true then \"t\".\"board_id\" end as \"board_id\", \"t\".\"id\"::text as \"__pb_key0\" from \"cases\" as \"t\" order by \"t\".\"id\" asc limit $4","params":["1","1","1","51"],"result":{"command":"SELECT","rowCount":4,"columns":[["id",23],["organization_id",23],["kind",25],["app_id",23],["topic_id",23],["board_id",23],["__pb_key0",25]],"rows":[
+        ["1","1","request","10","1","1","1"],
+        ["2","2","request",null,null,null,"2"],
+        ["3",null,"notice",null,null,null,"3"],
+        ["4",null,"request",null,null,null,"4"]
+      ]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"cases\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"cases\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 20.20,\n      \"Plan Rows\": 1020,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"organization_id\" as \"organization_id\", \"t\".\"kind\" as \"kind\", case when (\"t\".\"organization_id\" = $1 or false) is true then \"t\".\"app_id\" end as \"app_id\", case when (\"t\".\"organization_id\" = $2 or false) is true then \"t\".\"topic_id\" end as \"topic_id\", case when (\"t\".\"organization_id\" = $3 or false) is true then \"t\".\"board_id\" end as \"board_id\", \"t\".\"id\"::text as \"__pb_key0\" from \"cases\" as \"t\" where ((\"t\".\"organization_id\" = $4) or (\"t\".\"organization_id\" is not null)) order by \"t\".\"id\" asc limit $5","params":["1","1","1","1","51"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["organization_id",23],["kind",25],["app_id",23],["topic_id",23],["board_id",23],["__pb_key0",25]],"rows":[
+        ["1","1","request","10","1","1","1"],
+        ["2","2","request",null,null,null,"2"]
+      ]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"cases\" as \"t\" where ((\"t\".\"organization_id\" = $1) or (\"t\".\"organization_id\" is not null))","params":["1"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"cases\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 22.75,\n      \"Plan Rows\": 1015,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Filter\": \"((t.organization_id = 1) OR (t.organization_id IS NOT NULL))\"\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"organization_id\" as \"organization_id\", \"t\".\"kind\" as \"kind\", \"t\".\"app_id\" as \"app_id\", \"t\".\"topic_id\" as \"topic_id\", \"t\".\"board_id\" as \"board_id\", (select l.v from (select \"t\".\"id\" as k, \"t\".\"name\" as v from \"apps\" as \"t\" where \"t\".\"organization_id\" = $1) as l where l.k = \"t\".\"app_id\") as \"app_name\", \"t\".\"id\"::text as \"__pb_key0\" from \"cases\" as \"t\" where \"t\".\"organization_id\" = $2 and \"t\".\"id\" is null order by \"t\".\"id\" asc limit $3","params":["1","1","51"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",23],["organization_id",23],["kind",25],["app_id",23],["topic_id",23],["board_id",23],["app_name",25],["__pb_key0",25]],"rows":[]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"cases\" as \"t\" where \"t\".\"organization_id\" = $1 and \"t\".\"id\" is null","params":["1"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Result\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 0.00,\n      \"Plan Rows\": 0,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"One-Time Filter\": \"false\"\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
   "records of no organization opened by a rule, beside a role that reads every one > widens nothing for a member": {
     "(hooks)#0": [
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},

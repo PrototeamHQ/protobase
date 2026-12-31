@@ -1,5 +1,6 @@
 import { scopeOfAny, type Scope } from '@protobase/query'
 import { checkFilter, where, type CheckedFilter, type ResourceModel } from '@protobase/schema'
+import { actable } from './actable'
 import type { Deps } from './deps'
 import type { Entry } from './registry'
 import { andFilters, ownScope, requestAccess, trusted, type OtherTenant, type RequestAccess } from './request-access'
@@ -88,9 +89,18 @@ export const shownAccess = async (deps: Deps, entry: Entry, session: Session): P
  * resource whose lists read across them (`tenantAcross`) each tenant the person is a member of. Its lookup fields read
  * the linked records any of those accesses may, and with every tenant so do its relations' keys. The records of none
  * that the resource's `readWithoutOrganization` rule opens are of their own access (`ownScope`). Without a tenant of
- * their own, a role granted every one reads them all, and what that rule opens beside its grant's filter.
+ * their own, a role granted every one reads them all, and what that rule opens beside its grant's filter. With
+ * `can`, each keeps to the records the caller may do that on, by the role it reads them with (`actable`).
  */
-export const readingAccess = async (deps: Deps, entry: Entry, session: ReadSession): Promise<RequestAccess> => {
+export const readingAccess = async (deps: Deps, entry: Entry, session: ReadSession, can?: string): Promise<RequestAccess> => {
+  const access = await everyAccess(deps, entry, session)
+  if (can === undefined) return access
+  const others = await Promise.all((access.others ?? []).map(async (other) => ({ ...other, access: await actable(other.access, can) })))
+  // What a rule opens of no organization is in none a role could act in, so an access on that alone is left with nothing
+  return { ...(await actable(access, can)), others: others.filter((other) => !outsideTenant(entry, other.access.session, other.access.resolved)) }
+}
+
+const everyAccess = async (deps: Deps, entry: Entry, session: ReadSession): Promise<RequestAccess> => {
   const own = await requestAccess(deps, entry, session)
   if (session.everyOrganization) return own
   const every = await everyListed(own)

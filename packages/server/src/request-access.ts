@@ -53,7 +53,7 @@ export { trusted }
 
 // What an access rule reads beside the person: the organization a request works in, with organizations on, and the records
 // a role's filter or a record grant follows.
-const ruleContext = (session: Session, entry: Entry, deps: Deps) => ({
+export const ruleContext = (session: Session, entry: Entry, deps: Deps) => ({
   relatedRecords: relatedRecords(entry, deps.registry.find, session),
   ...(session.organization && { organization: session.organization }),
   ...(entry.model.recordGrants && deps.grantNames && session.organization && !session.anonymous && {
@@ -231,7 +231,7 @@ export const ownScope = (access: RequestAccess, fullModel: ResourceModel = acces
 const linkedScope = (access: RequestAccess): Scope =>
   outsideTenant(access.entry, access.session, access.resolved) ? { tenantValues: [], fullModel: access.full } : ownScope(access)
 
-const asFilter = (access: RequestAccess, expr: string | FilterExpr, operation: string): CheckedFilter => {
+export const asFilter = (access: RequestAccess, expr: string | FilterExpr, operation: string): CheckedFilter => {
   if (typeof expr === 'string') return checkedFilter(trusted(access.full), expr)!
   const result = checkFilter(trusted(access.full), expr)
   if (!result.ok) throw new Error(`The ${operation} access rule of "${access.entry.name}" returned an invalid filter: ${result.errors[0]!.message}`)

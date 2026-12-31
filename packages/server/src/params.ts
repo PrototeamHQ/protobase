@@ -27,6 +27,8 @@ export const listParams = z.object({
   photos: z.string().optional(),
   photos_order_by: z.string().optional(),
   limit_per: z.string().optional(),
+  /** Keeps to the records the caller may do this on: `update`, `delete` or an action the resource declares. */
+  can: z.string().optional(),
   show_deleted: booleanParam,
   /** `false` leaves each item's `etag` out, so a selection of fields reads only those columns. */
   etag: booleanParam,
