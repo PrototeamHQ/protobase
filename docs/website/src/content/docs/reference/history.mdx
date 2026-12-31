@@ -64,6 +64,7 @@ Once a resource has history, admins get **Activity** (the built-in resource `rec
 | `tenant_id` | The record's tenant, as text. |
 | `operation`, `before`, `after`, `changed` | As above, by field name. |
 | `actor_id`, `actor_roles` | The API's caller; `null` for a write from elsewhere. |
+| `via` | What wrote for the caller, such as `sync:crm` for a change a [sync](/reference/sync/) brought; `null` for their own writes. |
 | `database_role` | The role that wrote. |
 | `transaction`, `at` | The writing transaction's id and when it started. |
 

@@ -37,7 +37,7 @@ describe('translatedView of the lists Protobase adds', () => {
     expect(view.names).toEqual({ singular: 'Wijziging', plural: 'Activiteit' })
     expect(view.help).toMatch(/^Elke wijziging/)
     expect(labels(view)).toEqual({
-      resource: 'Onderdeel', record_key: 'Record', operation: 'Bewerking', before: 'Ervoor', after: 'Erna', actor_id: 'Door', actor_roles: 'Handelend als',
+      resource: 'Onderdeel', record_key: 'Record', operation: 'Bewerking', before: 'Ervoor', after: 'Erna', actor_id: 'Door', via: 'Via', actor_roles: 'Handelend als',
       database_role: 'Databaserol', changed: 'Gewijzigde velden', transaction: 'Transactie', at: 'Wanneer',
     })
     expect(view.fields.operation?.valueLabels).toEqual({ create: 'Aangemaakt', update: 'Gewijzigd', delete: 'Verwijderd', undelete: 'Teruggezet' })

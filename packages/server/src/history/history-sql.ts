@@ -6,6 +6,9 @@ import { quoteIdent } from '../changes/capture-sql'
  * ones included. `actor_id` and `actor_roles` are the API's caller, `null` for a write from elsewhere; `database_role`
  * is the role that wrote, `null` for a change captured before Protobase kept it.
  */
+/** What wrote for the person, such as the sync that brought a change (`sync:crm`); `null` for their own writes. */
+export const historyViaSql = (schema: string) => `alter table ${quoteIdent(schema)}."history" add column if not exists "via" text`
+
 /** An index for each read the record pages and the Activity list take, by name, so a migration can add the ones a table lacks. */
 export const historyIndexes = [
   ['history_record', '"resource", "record_key", "id"'],

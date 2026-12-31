@@ -34,7 +34,9 @@ describe('the change capture module', () => {
     const upgrade = 'alter table "changes"."outbox" add column if not exists "database_role" text'
     // A live table logs its old rows whole since, which the change capture did not write before.
     const replica = 'alter table "sales"."orders" replica identity full'
-    expect(statements(now)).toEqual(new Set([...[...statements(before)].filter((statement) => statement !== upgrade), replica]))
+    // The history's step 2, which it had not then.
+    const via = 'alter table "changes"."history" add column if not exists "via" text'
+    expect(statements(now)).toEqual(new Set([...[...statements(before)].filter((statement) => statement !== upgrade), replica, via]))
   })
 
   it("names its schema from events, and holds each captured resource's triggers at a digest of their statements", () => {

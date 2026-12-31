@@ -10,6 +10,7 @@ import { bucketsState } from './buckets/buckets-of'
 import type { CheckModel, ParentAccess, PositionAfterModel, ResourceModel, SearchMatch } from './model'
 import type { DerivedModel, DerivedTarget } from './derived/derived-model'
 import type { Effect } from './effects/effect-types'
+import type { SyncDefinition, SyncSource, SyncSpec } from './sync/sync-types'
 import type { AnyField, Field } from './field'
 import type { ReaderCompute, ReaderDefinition, ReaderSpec } from './reader/reader-types'
 import { buildResourceModel, effectsOf, ignoredColumns, type ResourceState } from './resource-model'
@@ -367,6 +368,25 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    */
   effects(effects: readonly Effect[]) {
     return this.next({ effects: [...(this.state.effects ?? []), ...effects] })
+  }
+
+  /**
+   * Keeps its records in step with those of an outside system: how that lists them, and how a row fills the fields. It
+   * keeps their [history](docs/website/src/content/docs/reference/history.mdx) too. See
+   * [Sync](docs/website/src/content/docs/reference/sync.mdx).
+   *
+   * @example
+   * ```ts
+   * .sync(crm, { path: 'people', rows: 'data', key: { from: 'id', into: 'external_id' }, everything, changed, map: { email: 'emails.primary' } })
+   * ```
+   */
+  sync(source: SyncSource, spec: SyncSpec) {
+    return this.next({ sync: { ...spec, source }, history: true })
+  }
+
+  /** Its sync, with its code. */
+  syncDefinition(): SyncDefinition | undefined {
+    return this.state.sync
   }
 
   /**

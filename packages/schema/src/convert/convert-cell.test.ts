@@ -26,6 +26,12 @@ describe('converting a JSON value to a field', () => {
     expect(convert('bigint', id)).toEqual({ ok: true, value: '12345678901234567890' })
   })
 
+  it('reads a time that names no zone in the zone it is given', () => {
+    const at = (value: string) => convertCell(field('timestamp'), undefined, value, { decimal: '.', dateOrder: 'dmy', zone: 'UTC' })
+    expect(at('2026-04-03 10:30:00')).toEqual({ ok: true, value: '2026-04-03T10:30:00.000Z' })
+    expect(at('2026-04-03T10:30:00+02:00')).toEqual({ ok: true, value: '2026-04-03T08:30:00.000Z' })
+  })
+
   it('names the text of a problem and its values, in no language', () => {
     expect(convert('integer', '1.5')).toEqual({ ok: false, problem: { id: 'notWholeNumber', values: { cell: '“1.5”' } } })
     expect(convert('enum', 'lost', { enumValues: ['open', 'in_progress'] })).toEqual({ ok: false, problem: { id: 'notOneOf', values: { cell: '“lost”', values: 'open, in_progress' } } })
