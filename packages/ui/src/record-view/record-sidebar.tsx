@@ -3,15 +3,18 @@ import type { ReactNode } from 'react'
 
 export type RelatedRecord = { kind: string; label: string; meta?: string; href?: string }
 
-/** A label/value row; `title` is the whole value, shown on hover when the value is cut off. */
-export type MetadataRow = { label: string; value: ReactNode; title?: string }
+/** A label/value row; `title` is the whole value, shown on hover when the value is cut off, and `mark` a sign beside the label. */
+export type MetadataRow = { label: string; value: ReactNode; title?: string; mark?: ReactNode }
 
 // Each value stays on one line and ends in an ellipsis when it does not fit, so a long value never changes the layout
 export const MetadataList = ({ rows }: { rows: MetadataRow[] }) => (
   <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
     {rows.map((row) => (
       <div key={row.label} className="contents">
-        <dt className="text-muted-foreground">{row.label}</dt>
+        <dt className="text-muted-foreground">
+          {row.label}
+          {row.mark && <span className="ml-1.5 inline-flex align-middle">{row.mark}</span>}
+        </dt>
         <dd title={row.title} className="truncate text-right tabular-nums text-foreground">
           {row.value}
         </dd>

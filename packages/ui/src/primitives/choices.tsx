@@ -3,7 +3,7 @@ import { cn } from '../lib/cn'
 import { useDensity } from './density'
 
 /** `pictures` draw under the label and description, such as screenshots of what the option makes. */
-export type ChoiceOption<T extends string> = { value: T; label: string; description?: ReactNode; details?: string[]; pictures?: ReactNode; disabled?: boolean }
+export type ChoiceOption<T extends string> = { value: T; label: ReactNode; description?: ReactNode; details?: string[]; pictures?: ReactNode; disabled?: boolean }
 
 /**
  * `name` groups the radio buttons, so that the arrow keys move between them; `label` names the group for screen

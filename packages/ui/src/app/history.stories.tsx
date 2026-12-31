@@ -41,11 +41,11 @@ const history: Record<string, HistoryChange[]> = {
 const rows = { tickets: [{ id: 1, title: 'Flat tyre', status: 'in_progress', iban: 'NL91ABNA0417164300' }] }
 const permissions: Record<string, ResourcePermissions> = { tickets: { read: true, create: true, update: true, delete: false, conditional: [] } }
 
-const Tickets = ({ laidOut = false }: { laidOut?: boolean }) => {
+const Tickets = ({ laidOut = false, at = '/tickets/1' }: { laidOut?: boolean; at?: string }) => {
   const [api] = useState(() => fakeApi({ resources: [tickets.toModel()], views: [(laidOut ? laidOutView : plainView).toModel()], rows, permissions, history }))
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/tickets/1" />
+      <App client={api.client} auth={session} initialUrl={at} />
     </div>
   )
 }
@@ -84,5 +84,20 @@ export const ASaveShowsUp: StoryObj = {
     await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(changes.getAllByRole('listitem')[0]!.textContent).toContain('Story User changed'), { timeout: 5000 })
     expect(changes.getAllByRole('listitem')[0]!.textContent).toContain('TitleFlat tyre → Flat tyre, front wheel')
+  },
+}
+
+/** A link to one change opens the record with that change marked, also when it is further back than the first page. */
+export const AtOneChange: StoryObj = {
+  tags: ['play'],
+  render: () => <Tickets laidOut at="/tickets/1?change=1" />,
+  play: async ({ canvasElement }) => {
+    const changes = await section(canvasElement, 'Changes')
+    const linked = await waitFor(() => changes.getAllByRole('listitem').find((item) => item.getAttribute('aria-current') === 'true')!)
+    expect(linked).toHaveTextContent('Ada Lovelace created this')
+    expect(linked).toBeVisible()
+    await userEvent.click(changes.getByRole('button', { name: 'Show more' }))
+    await waitFor(() => expect(changes.getAllByRole('listitem')).toHaveLength(3))
+    expect(changes.getAllByRole('listitem').filter((item) => item.getAttribute('aria-current') === 'true')).toHaveLength(1)
   },
 }

@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { menuMaxWidth, menuRightEdge, viewportGap as gap } from './menu-edge'
 
 /**
- * Below the button, or above it when the viewport has no room underneath; across, by `menuRightEdge`. `width` is where
+ * Below the button, or above it when the viewport has no room underneath, and the other way round with `above`; across, by `menuRightEdge`. `width` is where
  * a fixed element's `right` counts from.
  */
-const placeMenu = (button: DOMRect, menu: { width: number; height: number }, width: number) => {
-  const below = button.bottom + gap
-  const top = below + menu.height > window.innerHeight - gap ? Math.max(gap, button.top - gap - menu.height) : below
+const placeMenu = (button: DOMRect, menu: { width: number; height: number }, width: number, above: boolean) => {
+  const under = button.bottom + gap
+  const over = button.top - gap - menu.height
+  const goesOver = above ? over >= gap : under + menu.height > window.innerHeight - gap
+  const top = goesOver ? Math.max(gap, over) : under
   return { top, right: width - menuRightEdge(button.right, menu.width, width) }
 }
 
@@ -16,9 +18,9 @@ const placeMenu = (button: DOMRect, menu: { width: number; height: number }, wid
  * outside, Escape, and a scroll or resize, which would move the button away from it; a scroll inside the menu keeps it.
  * `place` is undefined until the menu is measured, so it is drawn hidden for that first frame. The menu is a `ul` unless
  * `T` names another element, such as a panel's `div`. A change of `content` measures it again, for a menu whose items
- * are drawn into it after it opens.
+ * are drawn into it after it opens. `above` keeps what is under the button in sight, such as the field a menu changes.
  */
-export const usePopoverMenu = <T extends HTMLElement = HTMLUListElement>(content?: unknown) => {
+export const usePopoverMenu = <T extends HTMLElement = HTMLUListElement>(content?: unknown, above = false) => {
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState<{ top: number; right: number; maxWidth: number }>()
   const button = useRef<HTMLButtonElement>(null)
@@ -37,8 +39,8 @@ export const usePopoverMenu = <T extends HTMLElement = HTMLUListElement>(content
     menu.current.style.maxWidth = `${maxWidth}px`
     // The box's exact size: offsetWidth rounds, which can put a fractional-width menu's left edge inside the gap
     const box = menu.current.getBoundingClientRect()
-    setPlace({ ...placeMenu(button.current.getBoundingClientRect(), box, box.right), maxWidth })
-  }, [open, content])
+    setPlace({ ...placeMenu(button.current.getBoundingClientRect(), box, box.right, above), maxWidth })
+  }, [open, content, above])
 
   useEffect(() => {
     if (!open) return

@@ -79,6 +79,7 @@ import { jsonSummary } from '../live/json-summary'
 import { contactFormat } from '../live/contact-links'
 import { text as appText } from './messages'
 import { text } from './record-messages'
+import { useSyncedForm } from './sync/use-synced-form'
 import { layoutFor } from './record-layout'
 import { useRecordPageReads } from './record-reads/use-record-page-reads'
 import { mainReads } from './record-page-blocks/main-reads'
@@ -218,6 +219,17 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     onReview: () => void queryClient.invalidateQueries({ queryKey: keys.record(model.name, recordKey) }),
   })
   const related = useRelatedRecords(model, meta.resources, meta.views, stored.record)
+  const hint = (name: string) => view?.fields[name]
+  const synced = useSyncedForm({
+    model,
+    recordKey,
+    enabled: !preview && !pastVersion,
+    editor,
+    inForm: shown === 'form',
+    mayEdit: (name) => canUpdate && isEditable(model.fields[name]!, hint(name)) && fieldAccess(stored.permissions, name) !== 'read',
+    label: (name) => hint(name)?.label ?? humanize(name),
+    show: (name, value) => displayValue(model.fields[name]!, value, hint(name)),
+  })
   // A relation to a record of one key column is chosen on the form; the record's own key and its tenant are not
   const pickTarget = (name: string) => {
     const field = model.fields[name]
@@ -227,14 +239,14 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   }
   const picked = Object.values(model.fields).filter((field) => pickTarget(field.name))
   // The form names and links the record each relation points at now, chosen or stored
-  const drafted = { ...stored.record, ...Object.fromEntries(picked.map((field) => [field.name, fromDraft(field, editor.value(field.name))])) }
+  const drafted = { ...stored.record, ...Object.fromEntries(picked.map((field) => [field.name, fromDraft(field, synced.value(field.name))])) }
   const chosen = useRelatedRecords(model, meta.resources, meta.views, drafted)
   const pick = (name: string, next: unknown) => {
     const target = pickTarget(name)
-    if (!target || !isChosen(next)) return editor.change(name, next)
+    if (!target || !isChosen(next)) return synced.change(name, next)
     // The picker knows the chosen record's name, so the form shows it without asking the server
     queryClient.setQueryData(keys.relatedLabel(target.name, next.key), { label: next.label })
-    editor.change(name, keyValue(target, next.key))
+    synced.change(name, keyValue(target, next.key))
   }
   const fieldTypes = builtInFields
   // The items and fields meant only for the form, or only for reading the record, show only there
@@ -248,6 +260,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   // over the first tab, in the words of the tabs the view declares
   const gone = goneTab(splitTabs(declared).tabs, tabs, addressedTab)
   const needsAttention = (name: string) => editing && (editor.errors[name] !== undefined || editor.conflicts[name] !== undefined)
+  const showsInGroup = (name: string) => needsAttention(name) || synced.waits(name)
   // A turned-down save moves to the first tab that holds a field to put right, where the form then focuses it
   useEffect(() => {
     if (editor.rejections === 0) return
@@ -256,7 +269,6 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   }, [editor.rejections])
   const sidebarFields = layout.flatMap((item) => (item.kind === 'sidebar' ? item.fields : []))
   const updatedAt = auditField(model, 'updated')
-  const hint = (name: string) => view?.fields[name]
   // A write-only field has no value to show, so it is on the form only
   const visible = (name: string) => fieldAccess(stored.permissions, name) !== 'hidden' && whenShown(hint(name)?.when, editing) && (shown === 'form' || !model.fields[name]?.writeOnly)
   const known = (name: string) => !preview || Object.hasOwn(stored.record, name)
@@ -286,23 +298,24 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
         required={shown === 'form' && access !== 'read' && isRequiredOnEdit(field)}
         help={own.help ?? fieldHelp(hint(name), view, editing)}
         error={problem && fieldMessage(field, label, problem)}
+        mark={synced.mark(name)}
         wide={isWideField(fieldTypes, field, hint(name))}
         readOnly={showsValue(field, hint(name), locked, Boolean(target))}
         conflict={
           conflict === undefined
             ? undefined
-            : { user: { name: text('someoneElse'), initials: '?', hue: 40 }, ago: text('justNow'), theirValue: conflict || '—', onKeepMine: () => editor.keepMine(name), onUseTheirs: () => editor.useTheirs(name) }
+            : { user: { name: text('someoneElse') }, ago: text('justNow'), theirValue: conflict || '—', onKeepMine: () => editor.keepMine(name), onUseTheirs: () => editor.useTheirs(name) }
         }
       >
         {known(name) ? (
           <FieldEditor
             field={field}
             hints={hint(name)}
-            value={editor.value(name)}
+            value={synced.value(name)}
             stored={stored.record[name]}
             relationLabel={chosen.labels[name]}
             relationTo={chosen.addresses[name]}
-            relationPicker={target && { target, view: meta.views[target.name], form: editor.value }}
+            relationPicker={target && { target, view: meta.views[target.name], form: synced.value }}
             locked={locked}
             invalid={Boolean(editor.errors[name])}
             reveal={field.sensitive && !field.writeOnly ? () => client.reveal(model.name, recordKey, name) : undefined}
@@ -329,7 +342,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     ) : (
       <FieldValue model={model} field={field} value={stored.record[name]} relationLabel={related.labels[name]} record={stored.record} relationLabels={related.labels} />
     )
-    return { label: hint(name)?.label ?? humanize(name), help: fieldHelp(hint(name), view, editing), wide: isWideField(fieldTypes, field, hint(name)), value }
+    return { label: hint(name)?.label ?? humanize(name), mark: synced.mark(name), help: fieldHelp(hint(name), view, editing), wide: isWideField(fieldTypes, field, hint(name)), value }
   }
 
   // The sidebar's fields are one Summary card, where the first sidebar stands among the sidebar's block trees and maps
@@ -350,14 +363,12 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
         const contact = field.type === 'text' && typeof value === 'string' && value !== '' ? contactFormat(hint(name)) : undefined
         const builtIn = field.type === 'enum' ? <ValueBadge value={value} hints={hint(name)}>{text}</ValueBadge> : contact ? <ContactLink format={contact} value={text} label={linkTextOf(model, view, name, stored.record, related.labels)} /> : <span title={valueTitle(field, value, undefined, hint(name))}>{text}</span>
         const shown = shownWidget(fieldTypes, field, hint(name))
-        return [{ label: hint(name)?.label ?? humanize(name), title: text, value: shown ? <WidgetPart shown={shown} part="display" field={field} value={stored.record[name]} fallback={builtIn} /> : builtIn }]
+        return [{ label: hint(name)?.label ?? humanize(name), mark: synced.mark(name), title: text, value: shown ? <WidgetPart shown={shown} part="display" field={field} value={stored.record[name]} fallback={builtIn} /> : builtIn }]
       })}
     />
   )
 
-  const save = async () => {
-    if ((await editor.save()) && leavesForm) go(readAddress, { replace: true })
-  }
+  const save = () => synced.save(() => leavesForm && go(readAddress, { replace: true }))
 
   // The record's form, which a `FieldInput` in the page's blocks draws a field of: its value, and its editor while the
   // record is edited. A connected site's answer is `@data.<name>` for the blocks; a file's and a site's answers fill
@@ -367,7 +378,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   }
   const recordForm: RecordForm = {
     // The record with what is typed into it: the relations chosen, and each field the form edits as the value it stands for
-    values: { ...drafted, ...Object.fromEntries(Object.values(model.fields).flatMap((field) => (isEditable(field, hint(field.name)) ? [[field.name, fromDraft(field, editor.value(field.name))]] : []))) },
+    values: { ...drafted, ...Object.fromEntries(Object.values(model.fields).flatMap((field) => (isEditable(field, hint(field.name)) ? [[field.name, fromDraft(field, synced.value(field.name))]] : []))) },
     data: answers,
     refused: new Set(Object.keys(editor.errors)),
     input: fieldView,
@@ -380,8 +391,8 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     filled: true,
     answered: editable.every((field) => isAnswer(recordForm.values[field.name])),
     valid: Object.keys(editor.errors).length === 0,
-    dirty: editor.dirty,
-    sending: editor.saving,
+    dirty: synced.dirty,
+    sending: synced.saving,
     failed: Object.keys(editor.errors).length > 0,
     sent: editor.phase === 'saved',
     errors: Object.fromEntries(Object.entries(editor.errors).map(([name, error]) => [name, typeof error === 'string' ? error : String((error as { message?: unknown }).message ?? '')])),
@@ -392,7 +403,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   const startDelete = canDelete ? () => void remove.start({ key: recordKey, title, etag: stored.etag, snapshot: stored.record }) : undefined
   const formControls = shown === 'form' && (
     <>
-      <Button variant="primary" className="max-md:min-h-11 max-md:flex-1 md:w-full" loading={editor.saving} disabled={!editor.dirty && editor.phase !== 'saved'} onClick={() => void save()}>
+      <Button variant="primary" className="max-md:min-h-11 max-md:flex-1 md:w-full" loading={synced.saving} disabled={!synced.dirty && editor.phase !== 'saved'} onClick={() => void save()}>
         {editor.phase === 'saved' && <Check className="size-4" />}
         {editor.phase === 'saved' ? text('saved') : text('save')}
       </Button>
@@ -402,7 +413,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
           {text('cancel')}
         </AppLink>
       )}
-      {editor.dirty && <span className="text-xs text-muted-foreground max-md:order-first">{text('unsavedChanges')}</span>}
+      {synced.dirty && <span className="text-xs text-muted-foreground max-md:order-first">{text('unsavedChanges')}</span>}
     </>
   )
 
@@ -413,7 +424,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     if (item.kind === 'group') {
       const children = mainItemsOf(`${place}.`, item.items)
       if (children.length === 0) return []
-      const open = groupOpen(item, openGroups, needsAttention)
+      const open = groupOpen(item, openGroups, showsInGroup)
       const toggle = item.collapsed ? recordAt(toggledOpen(openGroups, item.title), atEdit, addressedTab) : undefined
       // The count covers the related tables the page draws, closed or open
       const counted = item.items.flatMap((inner) => (inner.kind === 'related' && (inner.from === undefined || known(inner.from)) ? [{ item: inner, value: relatedValue(inner, stored.record, recordKey) }] : []))
@@ -435,7 +446,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     if (preview && (item.kind === 'map' || item.kind === 'gallery' || item.kind === 'blocks')) return []
     if (item.kind === 'map') return item.sidebar ? [] : [<MapSection key={`map:${index}`} item={item} record={stored.record} />]
     if (item.kind === 'gallery') return [<GallerySection key={`gallery:${index}`} item={item} record={stored.record} recordKey={recordKey} />]
-    if (item.kind === 'history') return [<HistorySection key={`history:${index}`} item={item} model={model} view={view} recordKey={recordKey} etag={stored.etag} />]
+    if (item.kind === 'history') return [<HistorySection key={`history:${index}`} item={item} model={model} view={view} recordKey={recordKey} etag={stored.etag} {...(address?.kind === 'record' && address.change && { change: address.change })} />]
     if (item.kind === 'thread') return [<ThreadSection key={`thread:${index}`} item={item} scope={scope} />]
     if (item.kind === 'blocks') return [<StashSectionProvider key={`blocks:${index}`} value={place}><RecordBlocks item={item} scope={scope} /></StashSectionProvider>]
     // Writing waits for the record, so a message never goes out from the preview
@@ -451,7 +462,12 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
       <Section key={item.title} title={item.title} help={helpShown(item.helpWhen, view, editing) ? item.help : undefined}>
         {facts ? (
           // A boolean the view shows as an icon draws that icon in its value, so not again above it
-          <KeyFacts facts={fields.map((name) => ({ label: readRow(name).label, value: readRow(name).value, icon: hint(name)?.format === 'icon' ? undefined : namedIcon(hint(name)?.icon) }))} />
+          <KeyFacts
+            facts={fields.map((name) => {
+              const { label, value, mark } = readRow(name)
+              return { label, value, mark, icon: hint(name)?.format === 'icon' ? undefined : namedIcon(hint(name)?.icon) }
+            })}
+          />
         ) : shown === 'read' ? (
           <SpecTable rows={fields.map(readRow)} />
         ) : (
@@ -486,6 +502,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     notices: (
       <>
         {editor.message && <div className="mt-4"><ErrorBanner title={text('notSaved')} error={new Error(editor.message)} /></div>}
+        {synced.notices}
         {editor.linesConflict && (
           <div className="mt-4">
             <ErrorBanner title={text('linesChanged')} error={new Error(text('linesReloaded'))} />

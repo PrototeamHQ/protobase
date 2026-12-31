@@ -34,6 +34,10 @@ export const keys = {
   image: (name: string, query: Record<string, string>) => ['image', name, query] as const,
   /** What a list row knows of a record, which its page shows until the record has loaded. */
   recordPreview: (resource: string, key: string) => ['record-preview', resource, key] as const,
+  /** A record's changes on their way to the system it is synced with; starts with `record`, so refreshing the record refreshes them too. */
+  recordSync: (resource: string, key: string) => ['record', resource, key, 'sync'] as const,
+  /** The change one transaction made of a record. */
+  historyChange: (resource: string, key: string, transaction: string) => ['record', resource, key, 'history', 'change', transaction] as const,
   /** A record's changes; starts with `record`, so refreshing the record refreshes them too. */
   history: (resource: string, key: string, pageSize: number) => ['record', resource, key, 'history', pageSize] as const,
   /** The resources whose sync stopped. */
