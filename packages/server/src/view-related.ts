@@ -139,9 +139,9 @@ export const relatedErrors = (item: RelatedModel, resource: string, models: Reco
 /** What is wrong with a related section, beyond what it shares with a related column: see `relatedErrors`. */
 export const relatedSectionErrors = (item: RelatedModel, resource: string, models: Record<string, ResourceModel>) => [...relatedErrors(item, resource, models), ...sectionThroughErrors(item, models)]
 
-/** The `actions` of a related section, or of a conversation's cards, that are no named action of its resource's view, among `views`. */
+/** The `actions` of a related section, or of a conversation's cards, that are no named action of any of its resource's views, such as one role's own, among `views`. */
 export const relatedActionErrors = (item: Pick<RelatedModel, 'resource' | 'actions'>, views: readonly ViewModel[]) => {
-  const named = new Set(views.find((view) => view.resource === item.resource)?.actions.map((action) => action.name))
+  const named = new Set(views.filter((view) => view.resource === item.resource).flatMap((view) => view.actions.map((action) => action.name)))
   return (item.actions ?? []).flatMap((name) => (named.has(name) ? [] : [`actions: "${name}" is no named action of the ${item.resource} view`]))
 }
 
