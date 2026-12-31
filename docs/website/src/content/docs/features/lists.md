@@ -1,6 +1,6 @@
 ---
 title: Lists
-description: The list page of each resource, with its columns, filters, charts, search, exports and imports.
+description: The list page of each resource, with its columns, filters, charts, search, editing in the table, saved searches, and Excel and CSV exports and imports.
 ---
 
 - [List page tree](/reference/ui-config/#the-list-page): The list page is a tree of list blocks, such as the header, the filters and the display, served with the app's config so every client draws it the same way.

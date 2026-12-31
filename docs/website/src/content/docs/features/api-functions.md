@@ -1,6 +1,6 @@
 ---
 title: API functions
-description: Endpoints of your own beside the REST API.
+description: Endpoints of your own beside the REST API, for work in one transaction, incoming webhooks and calls to other services.
 ---
 
 - [API functions](/guides/api-functions/#a-first-function): Each file in `functions/` becomes an endpoint for signed-in callers, reloaded while you work.
