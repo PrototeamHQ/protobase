@@ -6,7 +6,7 @@ const messages = resource('messages').table('messages').fields({ id: f.integer()
 
 const suggestions = resource('suggestions')
   .table('suggestions')
-  .fields({ id: f.integer().readOnly(), message_id: f.relation('messages').filterable(), detail: f.text(), state: f.enum(['open', 'confirmed']), secret: f.text().sensitive() })
+  .fields({ id: f.integer().readOnly(), message_id: f.relation('messages').filterable(), detail: f.text(), state: f.enum(['open', 'confirmed']), secret: f.text().sensitive(), link: f.relation('messages').sensitive() })
   .primaryKey((r) => r.id)
   .toModel()
 
@@ -28,6 +28,7 @@ describe('cardsErrors', () => {
       'fields: "secret" is sensitive, so a card cannot show it',
       'tone: "detail" on suggestions is not an enum',
     ])
+    expect(cardsErrors({ ...cards, fields: ['link.body'] }, 'messages', models)).toEqual(['fields: "link.body" is sensitive, so a card cannot show it'])
     expect(cardsErrors({ ...cards, fields: ['gone'] }, 'messages', models)).toEqual([expect.stringMatching(/^fields: .*gone/)])
   })
 })
