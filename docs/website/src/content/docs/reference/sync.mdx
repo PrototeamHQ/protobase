@@ -32,6 +32,7 @@ Each resource says how a row fills its fields:
 | `every` | How often it is asked what changed: a whole part of a minute, an hour or a day, such as `15 seconds`, `5 minutes` or `1 day`. |
 | `timeout` | How long a request may take. Default `30 seconds`. |
 | `overlap` | How far each poll reads back over the one before, for changes the source shows late. Default `2 minutes`. |
+| `tell()` | The ids of the users to [notify](#who-is-told) when it stops working. It may return a promise. Default the app's admins. |
 
 ## The lists
 
@@ -70,7 +71,7 @@ What the map does not name is dropped. A field gets its value from:
 - **A function of the row**, for a value the row has in parts.
 - **A related record**: `{ from: 'company.id', matchBy: 'external_id' }` finds the company whose `external_id` is that value. A record that is not here yet is filled in once it comes. A value that several records hold is left empty.
 
-Values are converted to the type of the field as in an [import](/reference/ui-config/#importing-records), a time without a zone being UTC. A row with a value that does not fit is left out and the others go in. The table `sync.problems` says which rows and why, until a later read brings one that fits. <gap>The admin app cannot show the rows that were left out because a list of them is not implemented.</gap>
+Values are converted to the type of the field as in an [import](/reference/ui-config/#importing-records), a time without a zone being UTC. A row with a value that does not fit is left out and the others go in. [Sync issues](#sync-issues-and-sync-log) lists which rows and why, until a later read brings one that fits.
 
 A field the map does not name, such as `note` above, is yours: no read changes or clears it. It has to be optional or have a database default, or new records cannot come in.
 
@@ -88,7 +89,24 @@ When the map changes, the next poll reads everything again and rewrites the reco
 
 A source that asks to wait (429) is left alone for as long as it says, or for 10 seconds, and twice as long each next time, up to 5 minutes. That is no failure.
 
-Anything else, such as no answer, an error or a refused token, fails the job that asked. It is in [Failed jobs](/reference/jobs/#failed-jobs-page) once, not at every poll, and the next polls keep trying. The records stay as they are, and everything that changed meanwhile comes in once it works again. The table `sync.reads` says since when a read fails and why.
+Anything else, such as no answer, an error or a refused token, stops the sync. The next polls keep trying. The records stay as they are, and everything that changed meanwhile comes in once it works again. So does the sync of a source that suddenly lists far fewer records.
+
+### What people see
+
+While the sync of a resource is stopped, its entry in the sidebar has a warning sign, and a notice above its list says since when and why, in a sentence such as "CRM no longer accepts this app's sign-in". Everyone who may list the resource sees both. What the source answered is only in the admins' lists, as it can hold anything.
+
+An app of your own reads the same from `client.syncStatus()`, or `GET /api/sync-status`: `{ stopped: [{ resource, source, since, cause }] }`, with only the resources the caller may list. `cause` is `credentials`, `rights`, `silent`, `error`, `fewer` or `other`.
+
+### Who is told
+
+In an app with [notifications](/reference/notifications/), the admins get one notification when a source stops, however many of its resources and polls meet it, and no other until it has worked again. The admins are the users with the role `admin` in the app's own [sign-in](/reference/auth/). Set `tell` on the source to notify others, or when people sign in elsewhere.
+
+## Sync issues and Sync log
+
+An app with a sync has two more pages, for admins only:
+
+- **Sync issues** lists what waits for a person, oldest first: each resource whose sync stopped, with what the source answered, and each row that could not be taken, with its id in the source and the reason. An entry goes by itself once it is over. It reads the `sync.issues` view.
+- **Sync log** keeps when a source stopped and worked again, and each row that could not be taken, newest first. A row is logged once, and again only when the reason is another. It reads the `sync.log` table, and is kept as long as the [history](/reference/history/).
 
 ## History
 
@@ -98,4 +116,4 @@ A resource with a sync always keeps its [history](/reference/history/). A change
 
 The sync runs in the app's [workers](/reference/jobs/#where-jobs-run): `sync.poll.<name>` at the interval of the source, which goes on in a next job when there is much to read, and `sync.everything` for each page of a read of everything.
 
-[`protobase migration`](/reference/cli/#migration) adds the `sync` schema to the project, which holds where each read is, and `protobase migrate` applies it. Your own migration makes the resource's table, with a unique index on the field of the source's id.
+[`protobase migration`](/reference/cli/#migration) adds the `sync` schema to the project, which holds where each read is, what went wrong and the log, and `protobase migrate` applies it. Your own migration makes the resource's table, with a unique index on the field of the source's id.
