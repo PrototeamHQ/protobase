@@ -25,7 +25,7 @@ const bySource = (all: readonly Synced[]) =>
  */
 export const createSync = ({ deps, changes }: { deps: Deps; changes: string }) => {
   const all = syncedOf(deps.registry)
-  if (all.length === 0) return undefined
+  if (all.length === 0) return
   const readingOf = ({ db, signal }: Pick<JobContext, 'db' | 'signal'>, client: SourceClient): Reading => ({ db: db.unscoped('a sync keeps every record'), registry: deps.registry, changes, client, signal })
   const sources = bySource(all)
 

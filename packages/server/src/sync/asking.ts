@@ -19,5 +19,5 @@ export const asking = async ({ db }: Reading, synced: Synced, read: ReadName, wo
     const first = await fails(db, synced, read, error.message)
     return { failed: error, ...(first && { news: outOfStep(synced, error.message) }) }
   }
-  return undefined
+  return
 }

@@ -41,7 +41,7 @@ const refusal = async (trx: Db, write: () => Promise<void>) => {
     return error.message
   }
   await sql`release savepoint sync_write`.execute(trx)
-  return undefined
+  return
 }
 
 /** Writes the rows together, or each alone when the database refuses one, and gives the ones it refused. */
