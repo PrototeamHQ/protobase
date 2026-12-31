@@ -1,6 +1,6 @@
 ---
 title: Events, webhooks and jobs
-description: React to changes, send webhooks to other systems, run background and scheduled jobs, and keep derived values and outside objects in step with records.
+description: React to changes, send webhooks to other systems, run background and scheduled jobs, keep derived values and outside objects in step with records, and keep records in step with another system.
 ---
 
 - [Events](/reference/events/#declaring-events): A resource declares named events, such as an order that was created or a status that changed.
@@ -19,4 +19,5 @@ description: React to changes, send webhooks to other systems, run background an
 - [Worker process](/reference/jobs/#where-jobs-run): Jobs and event deliveries run beside the API, or in a worker process of their own from the same bundle.
 - [Derived values](/reference/derived/): A TypeScript function's result stays current by itself; Protobase records what it read and recomputes it when that changes or when a time rule flips.
 - [Effects](/reference/effects/): Outside objects such as DNS records stay in step with the records they belong to, in batches, retried per record, and removed once the record is gone, however it went.
+- [Sync with outside systems](/reference/sync/): Records stay in step with those of another system, such as a CRM: everything is read once, then what changed and was deleted, with relations matched and each change in the history.
 - [Jobs on hosts that sleep](/reference/jobs/#hosts-that-sleep): A host that stops idle apps can wake them when a job is due.

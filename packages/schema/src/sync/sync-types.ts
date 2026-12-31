@@ -17,7 +17,12 @@ export type SyncRequest = {
 }
 
 /** What a read asks: the query of the list at `path`, or, for a source that takes its questions another way, such as a search by POST, the whole request. */
-export type SyncAsk = SyncQuery | { request: SyncRequest }
+export type SyncAsk =
+  | SyncQuery
+  | {
+      /** The whole request, in place of a query. */
+      request: SyncRequest
+    }
 
 /** Where a read is: the moment it asks from, and what the page before it ended with. */
 export type SyncPosition = {
@@ -50,13 +55,26 @@ export type SyncSourceOptions = {
 }
 
 /** An outside system that resources are kept in step with. */
-export type SyncSource = SyncSourceOptions & { readonly kind: 'sync-source'; label: string }
+export type SyncSource = SyncSourceOptions & {
+  /** Tells a source from the config's other exports. */
+  readonly kind: 'sync-source'
+  /** Its name as people read it. */
+  label: string
+}
 
 /**
  * Where a field's value comes from: a path in the row (`emails.primary`), what a function makes of the row, or the
  * record of the related resource whose `matchBy` field holds the value.
  */
-export type SyncRule = string | ((row: SyncRow) => unknown) | { from: string | ((row: SyncRow) => unknown); matchBy?: string }
+export type SyncRule =
+  | string
+  | ((row: SyncRow) => unknown)
+  | {
+      /** The path or the function the value comes from. */
+      from: string | ((row: SyncRow) => unknown)
+      /** The field of the related resource that holds the value. */
+      matchBy?: string
+    }
 
 /** How a source lists the records of one resource, and how a row fills its fields. */
 export type SyncSpec = {
@@ -74,8 +92,13 @@ export type SyncSpec = {
    * holds two rows or more.
    */
   bySkip?: boolean
-  /** Where a row has its id, and the field it is kept in, which needs a unique index. */
-  key: { from: string; into: string }
+  /** The source's id of a record. */
+  key: {
+    /** Where a row has it. */
+    from: string
+    /** The field it is kept in, which needs a unique index. */
+    into: string
+  }
   /** Asks for every record, newest first, by something that never changes. */
   everything: (at: SyncPosition) => SyncAsk
   /** Asks for the records changed since, oldest first, by time and then id. */
@@ -89,7 +112,10 @@ export type SyncSpec = {
 }
 
 /** A resource's sync with its code: its source and how that lists its records. */
-export type SyncDefinition = SyncSpec & { source: SyncSource }
+export type SyncDefinition = SyncSpec & {
+  /** The system the records come from. */
+  source: SyncSource
+}
 
 /** The sync a resource declares, as its model has it. */
 export type SyncModel = {
