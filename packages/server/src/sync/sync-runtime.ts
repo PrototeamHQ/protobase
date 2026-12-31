@@ -34,7 +34,7 @@ const bySource = (all: readonly Synced[], match: MatchUsers | undefined) =>
  */
 export const createSync = ({ deps, changes, origin, admins, match }: { deps: Deps; changes: string; origin?: string; admins?: () => Promise<readonly string[]>; match?: MatchUsers }) => {
   const all = syncedOf(deps.registry)
-  if (all.length === 0) return undefined
+  if (all.length === 0) return
   const readingOf = ({ db, signal, sendNotification: send }: Pick<JobContext, 'db' | 'signal' | 'sendNotification'>, client: SourceClient): Reading => ({
     db: db.unscoped('a sync keeps every record'), registry: deps.registry, changes, client, signal, ...(match && { match }),
     tell: tellStopped({ ...(send && { send }), ...(admins && { admins }), ...(origin !== undefined && { origin }), ...(deps.locale && { locale: deps.locale }) }),
