@@ -124,6 +124,8 @@ await call.publish({ camera: media.getVideoTracks()[0], microphone: media.getAud
 
 `client.functionSocketUrl(name, query)` of `@protobase/client` gives the socket of your function beside the client's API, such as `wss://app.example/api/functions/meeting?meeting=7` for `('meeting', { meeting: '7' })`, to pass as `url`.
 
+`call.member` is the member themselves, as `onMembers` and the tracks name them, and `call.maySend` the sources they may send.
+
 `call.id` is the call, as the record's calls list it and `calls.remove` takes it. `onSpeakers` gets who speaks how loudly, and `onUnpublished` a source the media server stopped, such as after the member lost the right to send.
 
 A call that is left rejects the join, or ends a joined call, with its reason in `onState`: `ended`, `removed` (by `calls.remove`, or by a check that refused the member), `full`, `refused` (the function refused the caller), or `unavailable`, when the server failed to take the member in `maxRetries` times in a row.
@@ -136,7 +138,7 @@ The app draws a call for you: a [`Call` block](/reference/blocks/#call) in a rec
 
 The call view shows the record's call while the page joins it, at the record's address that joins its call, `/{resource}/{key}?call=join`. It joins through your function's socket, the `function` and `query` of the `Call` block.
 
-The view checks the microphone and camera first, with a preview of the camera, and joins after Join. In the call, everyone shows at the same size, the one speaking ringed, or a screen share large with the people beside it, or under it on a phone. Its controls turn the microphone, the camera and a screen share on and off, the share with the tab's sound where the browser offers it, and Leave goes back to the record. Each person's tile marks a muted microphone and a poor connection, and says when the browser cannot connect to them; the view says Reconnecting while its link to the server is restored, and says in plain words when the call is full, when a microphone or camera is blocked, or when the call ended. It fills its place, at a desktop's width or a phone's. Each person shows by the name the block's `names` and `others` give the member your function admits them as.
+The view checks the microphone and camera first, with a preview of the camera, and joins after Join. In the call, everyone shows at the same size, the one speaking ringed, or a screen share large with the people beside it, or under it on a phone. Its controls turn the microphone, the camera and a screen share on and off, the share with the tab's sound where the browser offers it, and Leave goes back to the record. They are those of what your function lets the member send: a call of `publish: ['microphone']` has no camera button, and someone who may send nothing reads that they can only listen. Each person's tile marks a muted microphone and a poor connection, and says when the browser cannot connect to them; the view says Reconnecting while its link to the server is restored, and says in plain words when the call is full, when a microphone or camera is blocked, or when the call ended. It fills its place, at a desktop's width or a phone's. Each person shows by the name the block's `names` and `others` give the member your function admits them as.
 
 ### A record's call
 

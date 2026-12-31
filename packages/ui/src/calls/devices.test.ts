@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openDevices } from './devices'
+import { devicesToSend, openDevices } from './devices'
 
 const track = (kind: string) => ({ kind }) as MediaStreamTrack
 const stream = (kinds: string[]) => ({ getTracks: () => kinds.map(track), getAudioTracks: () => kinds.filter((kind) => kind === 'audio').map(track), getVideoTracks: () => kinds.filter((kind) => kind === 'video').map(track) }) as unknown as MediaStream
@@ -33,5 +33,19 @@ describe('openDevices', () => {
 
   it('throws what it does not know', async () => {
     await expect(openDevices(media({ both: 'AbortError' }))).rejects.toThrow('no')
+  })
+})
+
+describe('devicesToSend', () => {
+  const [microphone, camera] = [track('audio'), track('video')]
+  const devices = { microphone, camera, blocked: { microphone: false, camera: false }, none: false }
+
+  it('keeps the microphone where the call takes no camera, whose track is left to stop', () => {
+    expect(devicesToSend(devices, ['microphone'])).toEqual({ devices: { microphone, blocked: devices.blocked, none: false }, unused: [camera] })
+  })
+
+  it('keeps both, or neither for someone who only listens', () => {
+    expect(devicesToSend(devices, ['microphone', 'camera', 'screen'])).toEqual({ devices, unused: [] })
+    expect(devicesToSend(devices, [])).toEqual({ devices: { blocked: devices.blocked, none: false }, unused: [microphone, camera] })
   })
 })

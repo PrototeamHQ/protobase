@@ -1,3 +1,5 @@
+import type { CallTrackSource } from '@protobase/client/calls'
+
 /** The member's microphone and camera as the browser gives them, and why one is missing: blocked, or none found. */
 export type Devices = { microphone?: MediaStreamTrack; camera?: MediaStreamTrack; blocked: { microphone: boolean; camera: boolean }; none: boolean }
 
@@ -37,5 +39,14 @@ export const openDevices = async (media: MediaDevices = navigator.mediaDevices):
     ...(video.track && { camera: video.track }),
     blocked: { microphone: audio.blocked, camera: video.blocked },
     none: !audio.track && !video.track && !audio.blocked && !video.blocked,
+  }
+}
+
+/** The devices the call lets the member send, and the tracks of the rest, which nobody gets: to stop, so no camera stays on for nothing. */
+export const devicesToSend = ({ microphone, camera, ...rest }: Devices, maySend: readonly CallTrackSource[]) => {
+  const [speaks, shows] = [maySend.includes('microphone'), maySend.includes('camera')]
+  return {
+    devices: { ...rest, ...(speaks && microphone && { microphone }), ...(shows && camera && { camera }) } satisfies Devices,
+    unused: [speaks ? undefined : microphone, shows ? undefined : camera].filter((track) => track !== undefined),
   }
 }

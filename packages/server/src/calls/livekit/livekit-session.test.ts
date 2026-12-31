@@ -91,7 +91,7 @@ describe('a member\'s LiveKit session through the relay', () => {
     expect(signal.keepAlive).toHaveBeenCalledWith(5, 15)
     expect(sent).toEqual([
       { type: 'members', members: [{ member: 'ann', joined_at: expect.any(String) }] },
-      { type: 'joined', call: expect.stringMatching(/^[0-9a-f-]{36}$/), mode: 'sfu', participant: 'PA_ann', iceServers: [] },
+      { type: 'joined', call: expect.stringMatching(/^[0-9a-f-]{36}$/), mode: 'sfu', member: 'ann', publish: ['microphone', 'camera', 'screen', 'screen-audio'], participant: 'PA_ann', iceServers: [] },
       { type: 'tracks', tracks: [{ sid: 'TR_cam', member: 'bob', kind: 'video', source: 'camera', muted: false }] },
     ])
     expect(requests).toEqual([expect.objectContaining({ case: 'subscription', value: expect.objectContaining({ trackSids: ['TR_cam'], subscribe: true }) })])

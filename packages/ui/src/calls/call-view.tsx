@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CallTrackSource } from '@protobase/client/calls'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { useRouter } from '../app/router'
 import type { RouteTarget } from '../primitives/route-link'
@@ -28,11 +29,15 @@ export type CallViewProps = {
   className?: string
 }
 
-const deviceNotices = (devices: ReturnType<typeof useCallSession>['devices'], refusedSending: boolean) => [
-  ...(devices?.blocked.microphone ? [text('noMicrophone')] : []),
-  ...(devices?.blocked.camera ? [text('noCamera')] : []),
-  ...(devices?.none ? [text('noDevices')] : []),
-  ...(refusedSending ? [text('refused')] : []),
+// Before the member is in the call, what it lets them send is not known: every device shows.
+const may = (maySend: readonly CallTrackSource[] | undefined, source: CallTrackSource) => maySend === undefined || maySend.includes(source)
+
+const deviceNotices = ({ devices, refusedSending, maySend }: Pick<ReturnType<typeof useCallSession>, 'devices' | 'refusedSending' | 'maySend'>) => [
+  ...(maySend?.length === 0 ? [text('listenOnly')] : []),
+  ...(devices?.blocked.microphone && may(maySend, 'microphone') ? [text('noMicrophone')] : []),
+  ...(devices?.blocked.camera && may(maySend, 'camera') ? [text('noCamera')] : []),
+  ...(devices?.none && maySend?.length !== 0 ? [text('noDevices')] : []),
+  ...(refusedSending ? [text('notSent')] : []),
 ]
 
 /**
@@ -55,7 +60,7 @@ export const CallView = ({ url, leave, nameOf = (member) => member, admission, n
   const own = { ...(devices?.microphone && { microphone: devices.microphone }), ...(devices?.camera && { camera: devices.camera }), ...(session.screen && { screen: session.screen.video }), microphoneOn: session.microphoneOn, cameraOn: session.cameraOn }
   const voices = new Map([...(devices?.microphone && session.microphoneOn ? [[self, devices.microphone] as const] : []), ...session.tracks.filter((track) => track.source === 'microphone' && track.track && !track.muted).map((track) => [track.member, track.track!] as const)])
   const speaker = useActiveSpeaker(phase.kind === 'in' ? voices : new Map())
-  const notices = deviceNotices(devices, session.refusedSending)
+  const notices = deviceNotices(session)
 
   if (phase.kind === 'left') return <CallMessage reason={phase.reason} onJoinAgain={() => void session.join()} />
   if (phase.kind === 'waiting') return <CallWaiting leave={leave} />
@@ -92,8 +97,8 @@ export const CallView = ({ url, leave, nameOf = (member) => member, admission, n
         microphoneOn: session.microphoneOn && Boolean(devices?.microphone),
         cameraOn: session.cameraOn && Boolean(devices?.camera),
         sharing: Boolean(session.screen),
-        onMicrophone: session.toggleMicrophone,
-        onCamera: session.toggleCamera,
+        ...(may(session.maySend, 'microphone') && { onMicrophone: session.toggleMicrophone }),
+        ...(may(session.maySend, 'camera') && { onCamera: session.toggleCamera }),
         ...(session.toggleScreen && { onShare: () => void session.toggleScreen!() }),
         ...(lobby && { guests: { waiting: lobby.guests.length, onOpen: () => setGuestsOpen(true) } }),
         leave,

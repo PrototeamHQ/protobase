@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Call, CallConnection, CallGuestLink, CallLeftReason, CallLobbyGuest, CallRosterMember, CallTrack } from '@protobase/client/calls'
-import { openDevices, type Devices } from './devices'
+import type { Call, CallConnection, CallGuestLink, CallLeftReason, CallLobbyGuest, CallRosterMember, CallTrack, CallTrackSource } from '@protobase/client/calls'
+import { devicesToSend, openDevices, type Devices } from './devices'
 import { NotLetIn } from './guest-admission'
 
 /** Why the member is out of the call: as the call says, or, for a guest, turned away in the lobby. */
@@ -44,6 +44,8 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
   const [connections, setConnections] = useState<CallConnection[]>([])
   const [screen, setScreen] = useState<{ video: MediaStreamTrack; audio?: MediaStreamTrack }>()
   const [refusedSending, setRefusedSending] = useState(false)
+  // What the call lets the member send, once they are in it.
+  const [maySend, setMaySend] = useState<readonly CallTrackSource[]>()
   const call = useRef<Call | undefined>(undefined)
   const gone = useRef(false)
   const own = useRef<(MediaStreamTrack | undefined)[]>([])
@@ -125,10 +127,19 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     if (!joined) return
     if (gone.current) return joined.leave()
     call.current = joined
+    setMaySend(joined.maySend)
     const opened = await opening.current
-    const sending = { ...(opened?.microphone && { microphone: opened.microphone }), ...(opened?.camera && { camera: opened.camera }) }
+    if (!opened) return
+    const { devices: allowed, unused } = devicesToSend(opened, joined.maySend)
+    stop(unused)
+    setDevices(allowed)
+    // Joining again sends what still runs.
+    opening.current = Promise.resolve(allowed)
+    const { microphone, camera } = allowed
+    const sending = { ...(microphone && { microphone }), ...(camera && { camera }) }
     await joined.publish(sending).then(
       () => {
+        setRefusedSending(false)
         if (sending.microphone) joined.mute('microphone', !microphoneOn)
         if (sending.camera) joined.mute('camera', !cameraOn)
       },
@@ -164,18 +175,18 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     if (screen) return stopSharing(screen)
     let display: MediaStream
     try {
-      display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+      display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: maySend?.includes('screen-audio') ?? false })
     } catch (error) {
       // The person closed the browser's picker without sharing.
       if (error instanceof DOMException && error.name === 'NotAllowedError') return
       throw error
     }
-    const shared = { video: display.getVideoTracks()[0]!, ...(display.getAudioTracks()[0] && { audio: display.getAudioTracks()[0] }) }
+    const shared = { video: display.getVideoTracks()[0]!, ...(maySend?.includes('screen-audio') && display.getAudioTracks()[0] && { audio: display.getAudioTracks()[0] }) }
     own.current.push(shared.video, shared.audio)
     shared.video.addEventListener('ended', () => void stopSharing(shared))
     await call.current?.publish({ screen: shared.video, ...(shared.audio && { 'screen-audio': shared.audio }) })
     setScreen(shared)
-  }, [screen, stopSharing])
+  }, [screen, stopSharing, maySend])
 
   const canShare = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
 
@@ -189,14 +200,15 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     connections,
     screen,
     refusedSending,
+    maySend,
     seen: seen.current,
-    self: call.current?.participant,
+    self: call.current?.member,
     /** The lobby, once the server tells a member who may invite of it. */
     lobby,
     guests: call.current?.guests,
     join,
     toggleMicrophone,
     toggleCamera,
-    ...(canShare && { toggleScreen }),
+    ...(canShare && maySend?.includes('screen') && { toggleScreen }),
   }
 }

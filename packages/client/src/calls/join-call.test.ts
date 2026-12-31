@@ -56,15 +56,16 @@ describe('joining a call', () => {
     const { opened, call, states } = start()
     await vi.waitFor(() => expect(opened[0]?.sent).toEqual([{ type: 'join' }]))
     expect(opened[0]!.url).toBe('wss://app.example.com/api/functions/meeting?call=1')
-    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', participant: 'PA_ann', iceServers: [] })
-    expect((await call).participant).toBe('PA_ann')
+    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: ['microphone'], participant: 'PA_ann', iceServers: [] })
+    // Who the member is in the call, apart from their id in the media server, and what they may send.
+    expect(await call).toMatchObject({ participant: 'PA_ann', member: 'ann', maySend: ['microphone'] })
     expect(states).toEqual([{ state: 'connecting' }, { state: 'joined' }])
   })
 
   it('resumes on a new socket with the browser\'s state after a lost one', async () => {
     const { opened, call, states } = start()
     await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))
-    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', participant: 'PA_ann', iceServers: [] })
+    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: ['microphone'], participant: 'PA_ann', iceServers: [] })
     await call
     opened[0]!.drop(1012)
     await vi.waitFor(() => expect(opened[1]?.sent).toEqual([{ type: 'resume', call: '7', participant: 'PA_ann', offer: 'v=0 offer', answer: 'v=0 answer', tracks: [] }]))
@@ -75,7 +76,7 @@ describe('joining a call', () => {
   it('tries a resume again when it reached no server', async () => {
     const { opened, call, reachable } = start()
     await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))
-    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', participant: 'PA_ann', iceServers: [] })
+    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: ['microphone'], participant: 'PA_ann', iceServers: [] })
     await call
     reachable(false)
     opened[0]!.drop(1012)
@@ -88,7 +89,7 @@ describe('joining a call', () => {
   it('joins anew when a resume was not taken', async () => {
     const { opened, call } = start()
     await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))
-    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', participant: 'PA_ann', iceServers: [] })
+    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: ['microphone'], participant: 'PA_ann', iceServers: [] })
     await call
     opened[0]!.drop(1012)
     await vi.waitFor(() => expect(opened[1]?.sent).toHaveLength(1))
@@ -99,7 +100,7 @@ describe('joining a call', () => {
   it('leaves the call when the app refuses the member, and rejects a join it refused', async () => {
     const joined = start()
     await vi.waitFor(() => expect(joined.opened[0]?.sent).toHaveLength(1))
-    joined.opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', participant: 'PA_ann', iceServers: [] })
+    joined.opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: ['microphone'], participant: 'PA_ann', iceServers: [] })
     await joined.call
     joined.opened[0]!.drop(1008)
     await vi.waitFor(() => expect(joined.states.at(-1)).toEqual({ state: 'left', reason: 'removed' }))
@@ -114,7 +115,7 @@ describe('joining a call', () => {
     const onMembers = vi.fn()
     const { opened, call } = start({ onMembers })
     await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))
-    opened[0]!.receive({ type: 'joined', call: '7', mode: 'peer', participant: 'ann', iceServers: [] })
+    opened[0]!.receive({ type: 'joined', call: '7', mode: 'peer', member: 'ann', publish: ['microphone'], participant: 'ann', iceServers: [] })
     const joined = await call
     const members = [{ member: 'ann', joined_at: '2026-10-29T10:00:00.000Z' }, { member: 'bob', joined_at: '2026-10-29T10:00:01.000Z' }]
     opened[0]!.receive({ type: 'members', members })
@@ -146,7 +147,7 @@ describe('joining a call', () => {
     const { opened, call } = start({ url: 'https://app.example.com/api/calls/guests/socket', guest: 'pbg_eve' })
     await vi.waitFor(() => expect(opened[0]?.sent).toEqual([{ type: 'join', guest: 'pbg_eve' }]))
     expect(opened[0]!.url).not.toContain('pbg_eve')
-    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', participant: 'PA_eve', iceServers: [] })
+    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'eve', publish: ['microphone'], participant: 'PA_eve', iceServers: [] })
     await call
     opened[0]!.drop(1012)
     await vi.waitFor(() => expect(opened[1]?.sent).toEqual([expect.objectContaining({ type: 'resume', call: '7', guest: 'pbg_eve' })]))
@@ -156,7 +157,7 @@ describe('joining a call', () => {
     const lobbies: unknown[] = []
     const { opened, call } = start({ onLobby: (lobby) => void lobbies.push(lobby) })
     await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))
-    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', participant: 'PA_ann', iceServers: [] })
+    opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: ['microphone'], participant: 'PA_ann', iceServers: [] })
     const joined = await call
     opened[0]!.receive({ type: 'lobby', guests: [{ guest: 'g1', name: 'Eve', since: 't' }], links: [] })
     await vi.waitFor(() => expect(lobbies).toEqual([{ guests: [{ guest: 'g1', name: 'Eve', since: 't' }], links: [] }]))

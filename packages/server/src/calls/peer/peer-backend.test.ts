@@ -17,7 +17,7 @@ describe('the peer plugin', () => {
   it('tells the member they joined the call, with its ICE servers', async () => {
     const { opened, sent } = session()
     await opened.receive({ type: 'join' })
-    expect(sent).toEqual([{ type: 'joined', call: '7', mode: 'peer', participant: 'ann', iceServers: [{ urls: ['stun:stun.example.com'] }] }])
+    expect(sent).toEqual([{ type: 'joined', call: '7', mode: 'peer', member: 'ann', publish: ['microphone', 'camera', 'screen', 'screen-audio'], participant: 'ann', iceServers: [{ urls: ['stun:stun.example.com'] }] }])
   })
 
   it('shares the tracks the member sends with the call, as they publish, mute and stop them', async () => {

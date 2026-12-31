@@ -40,6 +40,18 @@ describe('callPeople', () => {
     expect(callPeople(input({ connections: [{ member: 'bob', state: 'connecting' }], seen: new Map([['bob', 0]]), now: 1000 }))[1]!.connection).toBeUndefined()
   })
 
+  it('goes by the one connection to the media server, which names no member, for everyone', () => {
+    const later = { seen: new Map([['bob', 0]]), now: 60_000 }
+    const connectionsOf = (connection: PeopleInput['connections'][number]) => callPeople(input({ ...later, connections: [connection] })).map((person) => person.connection)
+    expect(connectionsOf({ state: 'connected' })).toEqual([undefined, undefined])
+    // A poor connection to the server is the member's own.
+    expect(connectionsOf({ state: 'connected', roundTripMs: 900 })).toEqual(['poor', undefined])
+    // Nobody sends anything yet, so the browser had nothing to connect for.
+    expect(connectionsOf({ state: 'new' })).toEqual([undefined, undefined])
+    expect(connectionsOf({ state: 'failed' })).toEqual([undefined, 'failed'])
+    expect(connectionsOf({ state: 'connecting' })).toEqual([undefined, 'failed'])
+  })
+
   it('names a member by the name the call gives, a guest by theirs, marked a guest, and the rest by nameOf', () => {
     const members = [{ member: 'ann', joined_at: '1', name: 'Ann Lee' }, { member: 'guest:g1', joined_at: '2', name: '<b>Eve</b>' }, { member: 'bob', joined_at: '3' }]
     expect(callPeople(input({ members })).map((person) => person.name)).toEqual(['Ann Lee', '<b>Eve</b> (guest)', 'BOB'])

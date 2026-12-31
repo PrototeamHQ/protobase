@@ -20,7 +20,7 @@ import {
 } from '@livekit/protocol'
 import type { CallClientMessage, CallLeftReason, CallResume, CallServerMessage, CallTrackRequest } from '@protobase/schema/internal'
 import type { LiveKitBackend } from '../calls-options'
-import type { SessionMember } from '../call-member'
+import { publishSources, type SessionMember } from '../call-member'
 import { resumeCloseCode, type MediaBackend, type MemberLink, type MemberSession } from '../media-backend'
 import { joinUrl, type JoinOptions } from './join-url'
 import { liveKitToken } from './livekit-token'
@@ -119,6 +119,8 @@ const liveKitSession = (backend: LiveKitBackend, member: SessionMember, link: Me
           type: 'joined',
           call: member.call,
           mode: 'sfu',
+          member: member.member,
+          publish: publishSources(member),
           participant: join.participant!.sid,
           iceServers: join.iceServers.map((server) => ({ urls: server.urls, ...(server.username && { username: server.username, credential: server.credential }) })),
         })
@@ -171,11 +173,10 @@ const liveKitSession = (backend: LiveKitBackend, member: SessionMember, link: Me
   }
 
   const connect = async (options: JoinOptions) => {
-    const canPublish = member.publish !== false && !(Array.isArray(member.publish) && member.publish.length === 0)
     const token = await liveKitToken(backend, {
       room: member.call,
       identity: member.member,
-      canPublish,
+      canPublish: publishSources(member).length > 0,
       ...(Array.isArray(member.publish) && { canPublishSources: member.publish.map((source) => grantSources[source]) }),
     })
     signal = deps.connect({
