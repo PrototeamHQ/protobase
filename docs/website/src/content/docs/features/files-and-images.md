@@ -1,6 +1,6 @@
 ---
 title: Files and images
-description: Uploaded files and images, where they are kept and how they are served.
+description: Uploaded files and images, with allowed types and sizes, storage on disk or in a bucket, resized copies, viewers and signed downloads.
 ---
 
 - [File fields](/reference/files/#what-the-column-holds): A text column holds an uploaded file, with limits on type and size.

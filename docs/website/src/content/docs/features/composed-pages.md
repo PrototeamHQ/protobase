@@ -1,6 +1,6 @@
 ---
 title: Composed pages
-description: Pages of your own, built from blocks in a JSX layout.
+description: Pages of your own, such as a dashboard, built from blocks (numbers, charts, tables, forms) in a JSX layout.
 ---
 
 - [Composed pages](/reference/layouts/#setup): Pages built with Protobase Blocks from a JSX layout, with their own address, sidebar entry and role limits, reading the API under the same access rules as the lists.

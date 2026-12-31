@@ -1,6 +1,6 @@
 ---
 title: Access
-description: Decide who may read and change which records and fields.
+description: Decide who may read and change which records and fields, by role, owner, organization or a rule on the record, and what visitors see.
 ---
 
 - [Roles and capabilities](/reference/access/#capabilities): Roles defined in code grant capabilities per resource and action. A project with roles denies anything not granted.

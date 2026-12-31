@@ -1,6 +1,6 @@
 ---
 title: Actions
-description: Buttons that change records, ask for input or run your own code, per role.
+description: Buttons that change or create records, ask for input in a dialog or run your own code, on one record or several, per role.
 ---
 
 - [Record actions](/reference/ui-config/#actions-and-views-per-role): Buttons that update fields, delete, open a link, run an AI action or call your own code.

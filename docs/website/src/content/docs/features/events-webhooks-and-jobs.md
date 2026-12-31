@@ -1,6 +1,6 @@
 ---
 title: Events, webhooks and jobs
-description: React to changes, deliver them to other systems, and run work in the background.
+description: React to changes, send webhooks to other systems, run background and scheduled jobs, and keep derived values and outside objects in step with records.
 ---
 
 - [Events](/reference/events/#declaring-events): A resource declares named events, such as an order that was created or a status that changed.

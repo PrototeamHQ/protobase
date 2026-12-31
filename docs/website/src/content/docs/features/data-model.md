@@ -1,6 +1,6 @@
 ---
 title: Data model
-description: Describe the tables of an existing Postgres database as resources, with their fields, keys and rules.
+description: Tables as resources, with field types, keys, relations, totals and counts of related records, computed amounts, fields of linked records, validation, soft delete, tenants and encrypted fields.
 ---
 
 - [Resources](/reference/data-config/#resource): Each table or view of an existing Postgres database is described as a resource in TypeScript, with its fields, key and rules. Nothing in the database changes.
