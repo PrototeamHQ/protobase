@@ -213,12 +213,12 @@ export const CardDialogChecks: StoryObj = {
   },
 }
 
-// A finger's tap on a point, through the browser's own input (scripts/play-tests/touch-input.mjs), done once the page handled its click
+// A finger's tap on a point, through the browser's own input (scripts/play-tests/touch-input.mjs), done once the page handled its click: what the click hit
 const tap = async (element: Element) => {
   const box = element.getBoundingClientRect()
-  const clicked = new Promise<void>((resolve) => window.addEventListener('click', () => setTimeout(resolve), { once: true }))
+  const clicked = new Promise<EventTarget | null>((resolve) => window.addEventListener('click', ({ target }) => setTimeout(() => resolve(target)), { once: true }))
   await (window as unknown as { pbPress: (at: { x: number; y: number; ms: number }) => Promise<void> }).pbPress({ x: box.left + 8, y: box.top + 8, ms: 60 })
-  await clicked
+  return clicked
 }
 
 export const TouchChecks: StoryObj = {
@@ -231,7 +231,10 @@ export const TouchChecks: StoryObj = {
     const card = within(await cardOf(canvasElement, 'This is John from Company X'))
     await userEvent.click(card.getByRole('button', { name: /^No/ }))
     const dialog = await screen.findByRole('dialog')
-    await tap(within(dialog).getByRole('heading'))
+    // Risen into place, so the tap lands on its title
+    await waitFor(() => expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(window.innerHeight, 0))
+    const title = within(dialog).getByRole('heading')
+    expect(await tap(title)).toBe(title)
     expect(screen.getAllByRole('dialog')).toEqual([dialog])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
