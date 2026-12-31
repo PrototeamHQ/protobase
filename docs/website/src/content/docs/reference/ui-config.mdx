@@ -1041,7 +1041,7 @@ A message of files alone has no text, so the message resource's text field is op
 
 With `calls` and `cards`, a bot takes part in a conversation beside people, next to mentions, reactions, threads and every other option. The bot is any client of the API with an account of its own: it writes its messages, tool calls and cards as records, and the page shows them.
 
-`calls` draws each tool call between the messages, in time order, with its name and status, which opens to its input, result and error, as [in a thread](/reference/blocks/#tool-calls). The latest 50 are read with the messages, and *Load earlier messages* loads earlier ones of both. They show in the conversation itself, not in a thread's panel. A reader who may not read a call's `name`, `time` or `status` gets the conversation without them.
+`calls` draws each tool call between the messages, in time order, with its name and status, which opens to its input, result and error, as [in a thread](/reference/blocks/#tool-calls). The latest 50 are read with the messages, and *Load earlier messages* loads earlier ones of both. A message always shows, also when more calls than that came after it; the earlier calls then join once loaded. They show in the conversation itself, not in a thread's panel. A reader who may not read a call's `name`, `time` or `status` gets the conversation without them.
 
 `cards` draws records under the message they point at, in the conversation and in a thread's panel, each as a card: its title, as its view gives it, linking to its page, its `fields` under their labels, and a button for each of its `actions`.
 

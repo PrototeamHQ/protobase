@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { messageRows } from '../conversation/thread-items'
 import type { ToolCall } from '../conversation/tool-calls'
-import { conversationRows, firstUnreadKey, highestKey } from './conversation-rows'
+import { conversationRows, firstUnreadKey, highestKey, withCalls } from './conversation-rows'
 
 const fields = { key: (row: Record<string, unknown>) => String(row.id), sender: 'author_id' }
 const message = (id: number, author: string, sentAt: string) => ({ id, author_id: author, sent_at: sentAt })
@@ -49,6 +49,23 @@ describe('conversationRows with tool calls', () => {
     const [first, second] = messageRows([message(1, 'bot', '2026-10-27T09:00:00Z'), message(2, 'bot', '2026-10-27T09:01:00Z')], 'sent_at')
     expect(shape(conversationRows([first!, call(7, '2026-10-27T09:00:30Z'), second!], fields, undefined, now))).toEqual(['[Today]', '1', 'find_customer', '2'])
     expect(shape(conversationRows([call(7, '2026-10-25T09:00:00Z'), first!], fields, undefined, now)).slice(1)).toEqual(['find_customer', '[Today]', '1'])
+  })
+})
+
+describe('withCalls', () => {
+  const call = (id: number, time: string): ToolCall => ({ kind: 'call', key: `call:${id}`, name: `call ${id}`, time })
+  const [older, newer] = messageRows([message(1, 'sam', '2026-10-27T09:00:00Z'), message(2, 'sam', '2026-10-27T09:10:00Z')], 'sent_at')
+  const keys = (entries: ReturnType<typeof withCalls>) => entries.map((entry) => (entry.kind === 'call' ? entry.name : String(entry.row.id)))
+
+  it('shows a message with a full page of calls after it, so it is never read unseen', () => {
+    const calls = Array.from({ length: 50 }, (_, index) => call(51 - index, new Date(Date.parse('2026-10-27T10:00:00Z') - index * 1000).toISOString()))
+    expect(keys(withCalls({ items: [older!], more: false }, calls))).toEqual([...calls.map(({ name }) => name), '1'])
+  })
+
+  it('holds back the calls older than the oldest loaded message, while earlier messages are left', () => {
+    const calls = [call(2, '2026-10-27T09:10:00Z'), call(1, '2026-10-27T09:05:00Z')]
+    expect(keys(withCalls({ items: [newer!], more: true }, calls))).toEqual(['call 2', '2'])
+    expect(keys(withCalls({ items: [newer!, older!], more: false }, calls))).toEqual(['call 2', '2', 'call 1', '1'])
   })
 })
 

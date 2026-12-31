@@ -8,7 +8,6 @@ import { ErrorBanner } from '../error-banner'
 import { useAdminMeta } from '../meta-gate'
 import { Quiet } from '../pages/blocks/card-frame'
 import { text as threadText } from '../conversation/messages'
-import { mergeByTime } from '../conversation/merge-by-time'
 import { recordMessagesFilter } from '../conversation/record-filter'
 import { messageRows } from '../conversation/thread-items'
 import { retryOf, showsErrorAbove, threadState } from '../conversation/thread-state'
@@ -16,7 +15,7 @@ import { ToolCallItem } from '../conversation/tool-call-item'
 import { useToolCalls } from '../conversation/use-tool-calls'
 import { ConversationMessage } from './conversation-message'
 import { conversationPageSize, messageFields, messagesRequest } from './conversation-reads'
-import { conversationRows, firstUnreadKey, highestKey } from './conversation-rows'
+import { conversationRows, firstUnreadKey, highestKey, withCalls } from './conversation-rows'
 import { useMessageSetup } from './use-message-setup'
 import { useNewLine } from './use-new-line'
 import { useOnceReady } from './use-once-ready'
@@ -67,8 +66,7 @@ export const ConversationMessages = ({ page, empty, model, recordKey, me, positi
   if (state === 'error') return <div className="flex-1 p-4"><ErrorBanner title={text('couldNotLoad')} error={list.error} onRetry={retryOf(list)} /></div>
   // The live region mounts with the messages it opens on, so a screen reader announces only those that arrive later
   if (!loaded) return <div className="flex-1 p-4"><Quiet>{text('loadingMessages')}</Quiet></div>
-  // A call shows after a message sent at the same time
-  const newestFirst = mergeByTime({ items: calls.calls, more: calls.hasNextPage }, { items: messageRows([...oldestFirst].reverse(), page.time), more: list.hasNextPage })
+  const newestFirst = withCalls({ items: messageRows([...oldestFirst].reverse(), page.time), more: list.hasNextPage }, calls.calls)
   const rows = conversationRows([...newestFirst].reverse(), { key, sender: page.sender }, newLineAbove)
   const readEnd = highestKey(oldestFirst, key)
   // The reader's own newest message: when one arrives, the thread goes to the end wherever they were

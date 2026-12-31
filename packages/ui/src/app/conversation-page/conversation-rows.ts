@@ -1,5 +1,6 @@
 import type { ChatAuthor } from '../../chat'
 import { chatDayLabel, sameChatDay } from '../../chat/chat-day'
+import { mergeByTime, type TimedList } from '../conversation/merge-by-time'
 import { authorOf, type MessageRow } from '../conversation/thread-items'
 import type { ToolCall } from '../conversation/tool-calls'
 
@@ -19,6 +20,13 @@ export type ConversationRow =
   | { kind: 'new'; key: string }
   | { kind: 'message'; key: string; row: Row; author: ChatAuthor; time: string | undefined; continued: boolean }
   | ToolCall
+
+/**
+ * The messages and the tool calls between them, both read newest first, as one list newest first; a call shows after a
+ * message sent at the same time. Calls older than the oldest loaded message wait for the earlier messages. A message
+ * never waits for earlier calls, however many came after it, so none is counted as read without having been shown.
+ */
+export const withCalls = (messages: TimedList<MessageRow>, calls: ToolCall[]) => mergeByTime({ items: calls, more: false }, messages)
 
 /**
  * The messages and tool calls, oldest first, as the conversation's lines: a day divider above each day's first, the "New
