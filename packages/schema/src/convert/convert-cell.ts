@@ -67,9 +67,9 @@ const calendarDate = (year: number, month: number, day: number) => {
   return `${year}-${pad(month)}-${pad(day)}`
 }
 
-type WallTime = { date: string; time?: string; zone?: string }
+type WallTime = { date: string; time?: string; fraction?: string; zone?: string }
 
-const timePattern = '(\\d{1,2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?'
+const timePattern = '(\\d{1,2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d+))?)?'
 
 // A date and time written as text: ISO (2026-04-03, 2026-04-03T14:30:00+02:00) or day and month in the file's order
 // (03/04/2026 14:30), with a four-digit year
@@ -80,10 +80,10 @@ const readWallTime = (text: string, order: ConvertOptions['dateOrder']): WallTim
   const [year, month, day] = iso ? [iso[1], iso[2], iso[3]].map(Number) : order === 'dmy' ? [local![3], local![2], local![1]].map(Number) : [local![3], local![1], local![2]].map(Number)
   const date = calendarDate(year!, month!, day!)
   if (!date) return undefined
-  const [hours, minutes, seconds = '0'] = (iso ? iso.slice(4, 7) : local!.slice(4, 7)) as [string | undefined, string | undefined, string | undefined]
+  const [hours, minutes, seconds = '0', fraction] = (iso ?? local)!.slice(4, 8) as (string | undefined)[]
   if (hours === undefined) return { date }
   if (Number(hours) > 23 || Number(minutes) > 59 || Number(seconds) > 59) return undefined
-  return { date, time: `${pad(Number(hours))}:${minutes}:${pad(Number(seconds))}`, zone: iso?.[7] }
+  return { date, time: `${pad(Number(hours))}:${minutes}:${pad(Number(seconds))}`, fraction, zone: iso?.[8] }
 }
 
 const wallTimeOf = (cell: SheetCell, options: ConvertOptions): WallTime | undefined => {
@@ -104,14 +104,17 @@ const dateValue = (cell: SheetCell, options: ConvertOptions): Converted => {
   return ok(at.date)
 }
 
+// A database keeps a time to the microsecond, and a JavaScript date only to the millisecond
+const withFraction = (at: Date, fraction = '') => at.toISOString().replace(/\.\d+Z$/, `.${fraction.slice(0, 6).padEnd(3, '0')}Z`)
+
 // A time without a zone is the browser's local time, as the person reading the sheet sees it
 const timestampValue = (cell: SheetCell, options: ConvertOptions): Converted => {
   const at = wallTimeOf(cell, options)
   if (!at) return notDate(cell, options)
-  if (at.zone) return ok(new Date(`${at.date}T${at.time}${at.zone === 'Z' ? 'Z' : at.zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`).toISOString())
+  if (at.zone) return ok(withFraction(new Date(`${at.date}T${at.time}${at.zone === 'Z' ? 'Z' : at.zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`), at.fraction))
   const [year, month, day] = at.date.split('-').map(Number)
   const [hours, minutes, seconds] = (at.time ?? '00:00:00').split(':').map(Number)
-  return ok(new Date(year!, month! - 1, day!, hours, minutes, seconds).toISOString())
+  return ok(withFraction(new Date(year!, month! - 1, day!, hours, minutes, seconds), at.fraction))
 }
 
 const normalized = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ')
