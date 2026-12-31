@@ -14,6 +14,13 @@ describe('converting a JSON value to a field', () => {
     expect(convert('text', undefined)).toEqual({ ok: true, value: null })
   })
 
+  it('keeps the parts of a second of a time, as far as a database does', () => {
+    expect(convert('timestamp', '2026-04-03T10:30:00.123Z')).toEqual({ ok: true, value: '2026-04-03T10:30:00.123Z' })
+    expect(convert('timestamp', '2026-04-03T10:30:00.5+02:00')).toEqual({ ok: true, value: '2026-04-03T08:30:00.500Z' })
+    expect(convert('timestamp', '2026-04-03T10:30:00.123456789Z')).toEqual({ ok: true, value: '2026-04-03T10:30:00.123456Z' })
+    expect(convert('timestamp', '2026-04-03T10:30:00Z')).toEqual({ ok: true, value: '2026-04-03T10:30:00.000Z' })
+  })
+
   it('keeps the digits of a number too large for JavaScript', () => {
     const { id } = parseExactJson('{"id":12345678901234567890}') as { id: unknown }
     expect(convert('bigint', id)).toEqual({ ok: true, value: '12345678901234567890' })
