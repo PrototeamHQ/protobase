@@ -5,14 +5,17 @@ import { andResults, normalize } from './combine'
 import { recordProbe } from './record-probe'
 import { anonymousRole } from './role-entry'
 import type { Rule } from './rule'
-import type { AccessAction, AccessContext, AccessFn, AccessUser, FieldAccess } from './types'
+import type { AccessAction, AccessContext, AccessFn, AccessUser, FieldAccess, WithoutOrganizationRule } from './types'
 
 /** What the resolver needs from a resource; `ResourceBuilder` satisfies it. */
 export type AccessSource = {
   /** The resource's model. */
   toModel: () => ResourceModel
   /** The resource's rules, by operation (`.access(...)`). */
-  accessRules: Partial<Record<AccessAction, AccessFn>>
+  accessRules: Partial<Record<AccessAction, AccessFn>> & {
+    /** Who also reads the records of no organization. */
+    readWithoutOrganization?: WithoutOrganizationRule
+  }
   /** The fields' own rules, by field name. */
   fieldAccess: () => Record<string, FieldAccess>
 }
@@ -33,7 +36,7 @@ export type ResolveOptions = {
     /** The roles by name, to tell whether the project has an `anonymous` role. */
     definitions?: Record<string, unknown>
     /** The rule for reading a resource in every organization, as `defineRoles` makes it; without it, none may. */
-    everyOrganization?: (resource: string) => Rule
+    readsEveryOrganization?: (resource: string) => Rule
     /** Whether the user's roles grant all of a capability, as `defineRoles` makes it; the gate of API functions. */
     holds?: (user: AccessUser, capability: any, model?: Pick<ResourceModel, 'explicitGrants'>) => boolean
   }
@@ -79,6 +82,11 @@ export type ResolvedAccess = {
   }
   /** ANDed into queries (`read` covers list and read) or checked against records (`create`). */
   rowFilter: Partial<Record<RowFilterOperation, CheckedFilter>>
+  /**
+   * Which records of no organization the caller also reads by the resource's `readWithoutOrganization` rule, within the
+   * read filter: all of them, or those a filter keeps. Absent when none.
+   */
+  withoutOrganization?: true | CheckedFilter
 }
 
 const operations: AccessAction[] = ['read', 'list', 'create', 'update', 'delete']
@@ -143,6 +151,16 @@ const verdict = async (rule: ((ctx: AccessContext) => unknown) | undefined, ctx:
   return result
 }
 
+// Without a rule nobody reads the records of no organization but a role that reads every one.
+const withoutOrganization = async (source: AccessSource, model: ResourceModel, ctx: AccessContext): Promise<Pick<ResolvedAccess, 'withoutOrganization'>> => {
+  const rule = source.accessRules.readWithoutOrganization
+  if (!rule || !model.tenant) return {}
+  const decision = await decide(rule, { ...ctx, model, operation: 'read' })
+  if (decision === 'record') throw new Error(`The readWithoutOrganization access rule of "${model.name}" reads the record, which a list cannot ask of each row: return a filter instead`)
+  if (typeof decision === 'boolean') return decision ? { withoutOrganization: true } : {}
+  return { withoutOrganization: checked(model, decision, 'readWithoutOrganization') }
+}
+
 /**
  * Resolves everything a request may do with a resource: operations, row filters, readable and
  * writable columns. Pure with respect to the database; downstream code applies the result
@@ -177,7 +195,7 @@ export const resolveAccess = async (
     const decision = typeof rule === 'boolean' ? rule : await decide(rule, context)
     // An explicit rule may allow anyone, so an anonymous caller's capability, with its row filter, is ANDed in.
     const required = beyondTenant
-      ? normalize((await options.roles?.everyOrganization?.(model.name)(context)) ?? false)
+      ? normalize((await options.roles?.readsEveryOrganization?.(model.name)(context)) ?? false)
       : anonymous && explicitRule(source, operation) ? normalize(await options.roles!.can(capabilityOf(model, operation))(context)) : true
     if (required === false) {
       allowed[operation] = false
@@ -241,7 +259,8 @@ export const resolveAccess = async (
     else if (filter === false) allowed[operation === 'read' ? 'read' : operation] = false
   }
 
-  return { operations: allowed, recordChecks, readableFields, writableFields: writable, rowFilter }
+  const reads = !beyondTenant && (allowed.read || allowed.list)
+  return { operations: allowed, recordChecks, readableFields, writableFields: writable, rowFilter, ...(reads && (await withoutOrganization(source, model, ctx))) }
 }
 
 /**

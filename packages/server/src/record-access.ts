@@ -4,19 +4,28 @@ import { fetchReadable } from './fetch-readable'
 import { everyOrganizationAccess } from './read-scope'
 import type { Shape } from './records'
 import type { Entry } from './registry'
-import { requestAccess, type RequestAccess } from './request-access'
+import { andFilters, requestAccess, type RequestAccess } from './request-access'
 import type { DeletedRows } from './sql-parts'
 import type { Session } from './types'
 
 /**
- * The accesses one record is read with, in turn: the caller's in the organization the session works in, then, for a role
- * that reads every organization, theirs on the records of none. A record of another organization is read in that one.
+ * The accesses one record is read with, in turn: the caller's in the organization the session works in, then theirs on
+ * the records of none, for a role that reads every organization or by the resource's `readWithoutOrganization` rule. A
+ * record of another organization is read in that one.
  */
 export const recordAccesses = async (deps: Deps, entry: Entry, session: Session): Promise<[RequestAccess, ...RequestAccess[]]> => {
   const own = await requestAccess(deps, entry, session)
-  const every = await everyOrganizationAccess(own)
-  if (!every) return [own]
-  return session.tenant === undefined ? [every] : [own, every]
+  const ofNone = [...[await everyOrganizationAccess(own) ?? []].flat(), ...[withoutOrganizationAccess(own) ?? []].flat()]
+  const [first, ...rest] = ofNone
+  if (!first) return [own]
+  return session.tenant === undefined ? [first, ...rest] : [own, ...ofNone]
+}
+
+const withoutOrganizationAccess = (own: RequestAccess): RequestAccess | undefined => {
+  const { withoutOrganization, rowFilter } = own.resolved
+  if (!withoutOrganization) return
+  const read = andFilters([rowFilter.read, withoutOrganization === true ? undefined : withoutOrganization])
+  return { ...own, session: { ...own.session, withoutOrganization: true }, resolved: { ...own.resolved, rowFilter: { ...rowFilter, ...(read && { read }) } } }
 }
 
 /** The record with this key as the first of these accesses that may read it does, and that access. */

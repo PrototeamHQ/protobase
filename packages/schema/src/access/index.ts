@@ -9,5 +9,5 @@ export {
   type AccessSource, type ResolveOptions, type ResolvedAccess, type RowFilterOperation,
 } from './resolve'
 export type {
-  AccessAction, AccessContext, AccessFn, AccessResult, AccessUser, FieldAccess, FieldRule,
+  AccessAction, AccessContext, AccessFn, AccessResult, AccessUser, FieldAccess, FieldRule, WithoutOrganizationRule,
 } from './types'

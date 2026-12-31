@@ -9,7 +9,7 @@ import type { ReadSession, Session } from './types'
  */
 export const everyOrganizationSession = async (deps: Deps, entry: Entry, session: ReadSession): Promise<ReadSession | undefined> => {
   if (session.everyOrganization) return session
-  const granted = deps.accessOptions.roles?.everyOrganization?.(entry.name)
+  const granted = deps.accessOptions.roles?.readsEveryOrganization?.(entry.name)
   if (!entry.model.tenant || !granted || !session.globalRoles) return
   const grants = async (roles: string[]) => (await granted({ user: { id: session.user.id, roles }, model: entry.model })) !== false
   // Asked of the roles at hand first, so only a holder's request reads which of them are global

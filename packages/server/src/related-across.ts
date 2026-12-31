@@ -39,6 +39,8 @@ export const relatedAcross = async (access: RequestAccess, full: ResourceModel, 
   if (own.length === 0) return scope
   if (joined.length === 0) return { ...scope, parents: [...(scope.parents ?? []), ...own] }
   const tenant = full.fields[full.tenant!]!
-  const inEach = (read: ParentRead, i: number) => [{ value: access.session.tenant!, read }, ...joined.map(({ tenant: value, reads }) => ({ value, read: reads[i]! }))]
+  // The records of none the caller's own access reads are read with its terms too
+  const ofNone = access.resolved.withoutOrganization !== undefined
+  const inEach = (read: ParentRead, i: number) => [...(access.session.tenant === undefined ? [] : [{ value: access.session.tenant, read }]), ...(ofNone ? [{ read }] : []), ...joined.map(({ tenant: value, reads }) => ({ value, read: reads[i]! }))]
   return { ...scope, parents: own.map((read, i) => ({ ...read, related: { ...read.related!, across: { tenant, reads: inEach(read, i) } } })) }
 }

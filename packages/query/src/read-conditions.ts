@@ -3,7 +3,9 @@ import type { ResourceModel } from '@protobase/schema'
 import { columnRef } from './columns'
 import { compileFilter } from './compile-filter'
 import { parentKeys } from './parent-keys'
-import { fullModelOf, tenantCondition, type ParentRead, type RelatedAcross, type Scope } from './scope'
+import { fullModelOf, type ParentRead, type RelatedAcross, type Scope } from './scope'
+import { asStored, shownWhereOf } from './shown-where'
+import { tenantCondition } from './tenant-condition'
 
 const softDeleteColumn = (model: ResourceModel, name: string) => {
   const field = Object.hasOwn(model.fields, name) ? model.fields[name] : undefined
@@ -37,7 +39,8 @@ const relatedExists = (read: ParentRead, parent: NonNullable<ParentRead['parent'
   const { across, negated } = related
   const rows = across ? sql`(${keysAcross(across)}) as p(k, o)` : sql`(${keysOf(parent, related)}) as p(k)`
   const tenant = across ? sql` and p.o = ${placeOf(across)}` : sql``
-  const exists = sql<SqlBool>`exists (select from ${rows} where p.k = ${columnRef(read.field)}${tenant})`
+  const shown = shownWhereOf(read.field)
+  const exists = sql<SqlBool>`exists (select from ${rows} where p.k = ${columnRef(asStored(read.field))}${tenant}${shown ? sql` and ${shown}` : sql``})`
   return negated ? sql<SqlBool>`not ${exists}` : exists
 }
 
@@ -45,14 +48,17 @@ const relatedExists = (read: ParentRead, parent: NonNullable<ParentRead['parent'
  * `fk in (select key from parent where <the caller's scope on it>)`, or `false` when the caller reads no parent; a
  * nullable `fk` also keeps the rows that name no parent, unless this is a `related()` term, which also holds its
  * subfilter and its page. The subquery aliases the parent `t` too, so its conditions read the parent's columns and only `fk` reads the
- * outer row.
+ * outer row. A row that shows the caller no `fk` matches no term.
  */
 export const parentCondition = (read: ParentRead): Expression<SqlBool> => {
   const { parent, related } = read
   if (parent && (related?.negated || related?.across)) return relatedExists(read, parent, related)
-  const column = columnRef(read.field)
+  const column = columnRef(asStored(read.field))
+  const shown = shownWhereOf(read.field)
   const within = parent
-    ? sql<SqlBool>`${column} in (${keysOf(parent, related)})`
+    ? shown
+      ? sql<SqlBool>`(${column} in (${keysOf(parent, related)}) and ${shown})`
+      : sql<SqlBool>`${column} in (${keysOf(parent, related)})`
     : sql<SqlBool>`false`
   return read.field.nullable && !related ? sql<SqlBool>`(${column} is null or ${within})` : within
 }

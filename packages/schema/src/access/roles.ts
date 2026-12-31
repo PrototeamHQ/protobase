@@ -87,7 +87,7 @@ const rolePolicy = <Name extends string = string>(
      * The server's rule for reading a resource's records in every organization and those of none: only a role that
      * names it, `<resource>.read.all_organizations`, passes, within that entry's filter.
      */
-    everyOrganization: (resource: string): Rule => {
+    readsEveryOrganization: (resource: string): Rule => {
       const capability = `${resource}.read.${allOrganizations}`
       return granted(parseCapability(capability), capability)
     },

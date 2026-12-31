@@ -1,6 +1,4 @@
-import { sql, type Expression, type SqlBool } from 'kysely'
 import type { CheckedFilter, FieldModel, ResourceModel, SortSpec } from '@protobase/schema'
-import { QueryError } from './errors'
 import type { SortKey } from './sort-key'
 
 /**
@@ -10,6 +8,7 @@ import type { SortKey } from './sort-key'
  *   each tenant to its own access. An empty list sees no rows.
  * - `everyTenant`: instead, rows of every tenant and of none, for a reader whose role is granted that by name; `rowFilter`
  *   still applies.
+ * - `withoutTenant`: also rows of no tenant, all of them or those a filter keeps; `rowFilter` applies to them too.
  * - `anyOf`: instead, rows within any of these scopes; `parents` and `within` beside it narrow them all. See `scopeOfAny`.
  * - `rowFilter`: a filter from access rules, ANDed in before the user's filter. It is checked against the FULL model,
  *   so it may use hidden or non-filterable columns the user's own (restricted) model does not expose.
@@ -20,7 +19,7 @@ import type { SortKey } from './sort-key'
  * - `fullModel`: that full model. Soft delete, tenant and `rowFilter` resolve against it; everything the user
  *   supplies (filter, sort, columns, fields) resolves against the model argument. Defaults to the model argument.
  */
-export type Scope = { tenantValue?: string | number; tenantValues?: readonly (string | number)[]; everyTenant?: true; anyOf?: readonly Scope[]; rowFilter?: CheckedFilter; parents?: readonly ParentRead[]; within?: CheckedFilter; fullModel?: ResourceModel }
+export type Scope = { tenantValue?: string | number; tenantValues?: readonly (string | number)[]; everyTenant?: true; withoutTenant?: true | CheckedFilter; anyOf?: readonly Scope[]; rowFilter?: CheckedFilter; parents?: readonly ParentRead[]; within?: CheckedFilter; fullModel?: ResourceModel }
 
 /**
  * A relation whose parent the caller must read for a row to be seen: `field` of the full model, and the parent's full
@@ -68,24 +67,3 @@ export type KeyItemType = 'integer' | 'bigint' | 'uuid' | 'text'
 export type RelatedPage = { sort?: SortSpec; keys: SortKey[]; limit?: number; after?: Array<string | null> }
 
 export const fullModelOf = (model: ResourceModel, scope?: Scope) => scope?.fullModel ?? model
-
-/**
- * `tenant = value`, or `tenant in (values)`, for tenant models, and nothing for a scope on every tenant; throws when the
- * scope is missing, so a forgotten scope never leaks rows.
- */
-export const tenantCondition = (model: ResourceModel, scope?: Scope): Expression<SqlBool> | undefined => {
-  const full = fullModelOf(model, scope)
-  const tenant = full.tenant ?? model.tenant
-  if (!tenant || scope?.everyTenant) return undefined
-  const field = Object.hasOwn(full.fields, tenant) ? full.fields[tenant] : undefined
-  // The tenant is a column of the table, never a lookup field
-  const column = sql<unknown>`${sql.id('t', field?.column ?? tenant)}`
-  if (scope?.tenantValues) {
-    if (scope.tenantValues.length === 0) return sql<SqlBool>`false`
-    return sql<SqlBool>`${column} in (${sql.join(scope.tenantValues)})`
-  }
-  if (scope?.tenantValue === undefined) {
-    throw new QueryError('missing_tenant', `Resource "${model.name}" is tenant-scoped; pass scope.tenantValue`)
-  }
-  return sql<SqlBool>`${column} = ${scope.tenantValue}`
-}

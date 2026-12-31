@@ -72,9 +72,9 @@ export const namedFacets = async (db: Db, labels: LabelRequest[], field: string,
 
 const earliest = async (deps: Deps, access: RequestAccess, fieldName: string, scope: Scope) => {
   const target = access.model.fields[fieldName]!
-  // A list across tenants names them all, as the query layer reads them
-  const across = scope.tenantValues ? [tenantCondition(access.full, scope)!] : scope.anyOf ? [anyOfCondition(access.full, scope.anyOf)] : []
-  const conditions = [...scopeConditions(access.full, scope.tenantValue), ...across, ...filterCondition(access.full, scope.rowFilter, false), ...(scope.parents ?? []).map(parentCondition), ...filterCondition(access.full, scope.within)]
+  // A list across tenants, or of rows of none too, names them all, as the query layer reads them
+  const across = scope.tenantValues || scope.withoutTenant ? [tenantCondition(access.full, scope)!] : scope.anyOf ? [anyOfCondition(access.full, scope.anyOf)] : []
+  const conditions = [...scopeConditions(access.full, scope.withoutTenant ? undefined : scope.tenantValue), ...across, ...filterCondition(access.full, scope.rowFilter, false), ...(scope.parents ?? []).map(parentCondition), ...filterCondition(access.full, scope.within)]
   const result = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
     sql<{ lowest: string | null }>`select min(${columnId(target)})::text as lowest from ${tableId(access.full)} as t${whereClause(conditions)}`.execute(trx))
   return result.rows[0]?.lowest ?? undefined

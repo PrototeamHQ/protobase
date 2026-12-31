@@ -118,7 +118,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('reading every organizat
       insert into tickets values
         (1, '${acme}', 'acme printer', 'open', 5, '2026-01-01', 10), (2, '${acme}', 'acme login', 'closed', 10, '2026-01-02', null),
         (3, '${globex}', 'globex secret', 'open', 20, '2026-01-03', 30), (4, '${initech}', 'initech secret', 'closed', 40, '2026-01-04', null),
-        (5, null, 'stray secret', 'open', 80, '2026-01-05', null);
+        (5, null, 'stray secret', 'open', 80, '2026-01-05', 30);
       insert into notes values (100, '${acme}', 1, 'acme note'), (300, '${globex}', 3, 'globex note'), (500, null, 5, 'stray note');`)
     for (const name of ['ada', 'max', 'dora', 'uma', 'vic']) tokens[name] = await signIn(name, acme)
     // A session starts in the organization the last one worked in, so the one in none comes first
@@ -187,14 +187,15 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('reading every organizat
   })
 
   it('reads every organization and the records of none for a global role that names it, with one open or without', async () => {
-    const all = { listed: everyTicket, counted: 5, searched: [3, 4, 5], sought: everyTicket, organizations: [], series: 5, most: 80, stray: [ofNone], linked: [1, 3] }
+    const all = { listed: everyTicket, counted: 5, searched: [3, 4, 5], sought: everyTicket, organizations: [], series: 5, most: 80, stray: [ofNone], linked: [1, 3, ofNone] }
     for (const who of ['sam', 'sam in acme']) {
       const told = await tells(who)
       expect({ ...told, organizations: [] }, who).toEqual(all)
       expect(told.organizations).toHaveLength(4)
-      expect((await rows(who)).map((row) => row.release)).toEqual(['1.0', null, '3.0', null, null])
+      expect((await rows(who)).map((row) => row.release)).toEqual(['1.0', null, '3.0', null, '3.0'])
       expect((await rows(who)).map((row) => row.latest_note)).toEqual(['acme note', null, 'globex note', null, 'stray note'])
-      expect(await ids(who, filter('release = "3.0"'))).toEqual([3])
+      expect(await ids(who, filter('release = "3.0"'))).toEqual([3, ofNone])
+      expect((await rows(who)).map((row) => row.build_id)).toEqual([10, null, 30, null, 30])
       expect(await ids(who, '', 'notes')).toEqual([100, 300, 500])
     }
   })
@@ -237,6 +238,26 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('reading every organizat
     expect(await ids('cleo in acme', filter('related(build_id, builds.id, (release = "3.0"))'))).toEqual([])
     expect(await ids('cleo in acme', '', 'builds')).toEqual([10])
     expect(await status('cleo', '/v1/builds')).toBe(403)
+  })
+
+  it('tells no key of a linked record the reader may not read, in what a list shows, filters, orders or counts', async () => {
+    // Cleo reads builds in Acme alone, and none at all with no organization open; Dora reads none anywhere
+    const shown = async (who: string) => Object.fromEntries((await rows(who)).map((row) => [row.id, row.build_id]))
+    expect(await shown('cleo')).toEqual({ 1: null, 2: null, 3: null, 4: null, 5: null })
+    expect(await shown('cleo in acme')).toEqual({ 1: 10, 2: null, 3: null, 4: null, 5: null })
+    expect(await shown('dora')).toEqual({ 1: 10, 2: null, 3: null, 5: null })
+    for (const who of ['cleo in acme', 'dora']) {
+      expect(await ids(who, filter('build_id = 10')), who).toEqual([1])
+      for (const probe of ['build_id = 30', 'in(build_id, 30, 31)', 'build_id != 10', 'NOT build_id = 10', 'NOT (NOT build_id = 30)']) expect(await ids(who, filter(probe)), `${who} ${probe}`).toEqual([])
+      // A row that links to a hidden record is listed as one that links to none is
+      const [unlike, empty] = [await ids(who, filter('NOT build_id = 30')), await ids(who, filter('isNull(build_id)'))]
+      expect(unlike, who).toEqual([1])
+      expect(empty, who).toEqual(who === 'dora' ? [2, 3, 5] : [2, 3, 4, 5])
+      const counted = (await read(who, '/v1/tickets:facets?field=build_id')).facets as Array<{ value: number | null }>
+      expect(counted.map((facet) => facet.value).filter((value) => value !== null), who).toEqual([10])
+    }
+    expect((await read('cleo', '/v1/tickets/5')).build_id).toBeNull()
+    expect((await read('sam', '/v1/tickets/5')).build_id).toBe(30)
   })
 
   it("keeps to the grant's fields and filter", async () => {

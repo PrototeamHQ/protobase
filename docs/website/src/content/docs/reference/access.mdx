@@ -302,7 +302,8 @@ It is the same resource with the same views, so a staff list is a view of `ticke
 
 - **Only by name.** `*`, `*.read` and `tickets.*` never include it, so no role has it until you write it, one resource at a time. The server refuses it for any action but `read`, on a resource without `.tenant()`, with a field list that leaves out the tenant field, which tells which organization a record is in, and with a filter that follows `related()` to a resource with `.tenant()`, which is read in one organization.
 - **Only through a global role.** It counts for the active role when the person holds that role [globally](/reference/auth/#organizations). The same role held as a member of an organization, which its owners and admins can give, reads that organization alone. The server asks the auth store on each request of a holder, so taking the role away ends it at once.
-- **It reads lists.** A list, `:search` and `:seek`, their counts, facets, charts, groups, map and exports read every organization, whether the session has one open or none. The labels, photos and lookup fields they bring, and their `related()` terms, do so for each resource the role is granted the same way. For any other resource they read the open organization, and are empty elsewhere.
+- **It reads lists.** A list, `:search` and `:seek`, their counts, facets, charts, groups, map and exports read every organization, whether the session has one open or none. The labels, photos and lookup fields they bring, and their `related()` terms, do so for each resource the role is granted the same way. For any other resource they read the open organization, and are empty elsewhere. A resource without `.tenant()` has no such list, so its lookup fields read the open organization alone.
+- **A relation tells no hidden key.** In these lists a relation, or a lookup field that shows one, holds the key of its record only where the role may read that record. Elsewhere it is empty, in the list, its filters, its order and its counts alike, and the [history](/reference/history/) of a record of no organization leaves the field out. Rows of the open organization show their relations as every list does. To show who a ticket is assigned to in every organization, the role needs `users.read` as well.
 - **A record is read in its own organization**, as from a [list across organizations](#lists-across-organizations): the admin app switches to it when someone opens the row, and `GET` answers `404` until then. A record of no organization has none to switch to, so `GET`, its history and its comments read it as it is.
 - **It writes nothing.** Creates, updates and deletes keep to the organization that is open, by the role's other capabilities. A row of another organization or of none has `update: false` and `delete: false` in its `permissions`, and a write to it answers as if it did not exist. Revealing a sensitive field also stays in the open organization.
 - **Rules still apply.** The resource's own `list` and `read` rules and its field rules are asked too, without an organization in `ctx`, and the grant's `fields` and `filter` hold for every record it adds.
@@ -310,6 +311,29 @@ It is the same resource with the same views, so a staff list is a view of `ticke
 - **Indexes.** These lists name no organization, so an index that starts with the tenant column does not serve them: a column they filter or sort on needs one of its own, as the [scan guard](/reference/api/#safety) says.
 
 <gap>A list that reads every organization cannot show changes live because live tokens for every organization are not implemented.</gap>
+
+### Records of no organization
+
+A record whose tenant field is empty belongs to no organization, and only a role that reads every organization sees it. When more people should, such as every customer who browses the platform's own product catalog, the resource says who with one more access rule, `readWithoutOrganization`:
+
+```ts
+export const products = resource('products')
+  .table('products')
+  .fields({ id: f.integer(), organization_id: f.text().optional(), name: f.text(), state: f.enum(['listed', 'draft']) })
+  .primaryKey((r) => r.id)
+  .tenant((r) => r.organization_id)
+  .access({ readWithoutOrganization: () => 'state = "listed"' })
+```
+
+Now someone who may read `products` reads their organization's own and the listed ones of no organization, together in every list and one by one.
+
+- **It is a rule like the others.** It returns `true`, `false` or a filter, and takes `roles.can(...)`, `roles.is(...)` or a function of `ctx`. It cannot read the record: return a filter instead. The server refuses it on a resource without `.tenant()`.
+- **It adds to `read`, and replaces nothing.** The person must be allowed to read the resource, and its `read` and `list` rules, row filters and field rules hold for these records too. No other organization's record comes with them.
+- **It writes nothing.** These rows have `update: false` and `delete: false`, and a write to one answers as if it did not exist.
+- **Other records can show them.** A lookup field, label or `related()` term that points at one reads it for the same people, so an order shows the name of its catalog product.
+- **Without an organization open**, the person reads these records alone.
+
+<gap>A list that also reads records of no organization cannot show changes live because live tokens for those records are not implemented.</gap>
 
 ## Rules that read the record
 

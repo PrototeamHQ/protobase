@@ -65,9 +65,10 @@ export type Session = {
 
 /**
  * A session as the server reads with it: `everyOrganization` marks one that reads every organization's records and
- * those of none instead of working in one, and writes nothing (see `everyOrganizationSession`).
+ * those of none instead of working in one, and writes nothing (see `everyOrganizationSession`). `withoutOrganization`
+ * marks one reading a record of none by the resource's `readWithoutOrganization` rule, which writes it nothing either.
  */
-export type ReadSession = Session & { everyOrganization?: true }
+export type ReadSession = Session & { everyOrganization?: true; withoutOrganization?: true }
 
 /**
  * Resolves the caller of a request, or throws a 401 problem (see `unauthorized`). `userIdType` declares the type of

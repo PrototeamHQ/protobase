@@ -6,6 +6,7 @@ import { compileRegex, compileSearch, compileSimilar } from './compile-text-matc
 import { columnRef, tableSource } from './columns'
 import { QueryError } from './errors'
 import { lookupReadOf, type LookupRead } from './lookup-read'
+import { asStored, shownWhereOf } from './shown-where'
 
 export type CompileOptions = {
   /** Minimum pg_trgm similarity for `similar`, from 0.3 (the `%` operator's own floor) to 1. */
@@ -47,17 +48,27 @@ const lookupTerm = (node: Term, read: LookupRead, threshold: number) => {
   return node.kind === 'isNull' ? sql<SqlBool>`not ${linked}` : linked
 }
 
-const compileNode = (model: ResourceModel, node: CheckedFilter, threshold: number, byKey = false): Expression<SqlBool> => {
+// A term on a field shown on some rows only (`withShownWhere`) reads it as empty on the rest. The column stands bare, so
+// its index serves the term; under NOT that would tell a hidden value by leaving its row out, so there it is null.
+const shownTerm = (model: ResourceModel, node: Term, shown: Expression<SqlBool>, threshold: number, negated: boolean) => {
+  const held = compileNode(model, { ...node, field: asStored(node.field) } as Term, threshold)
+  if (node.kind === 'isNull') return sql<SqlBool>`(${held} or not ${shown})`
+  return negated ? sql<SqlBool>`case when ${shown} then ${held} end` : sql<SqlBool>`(${held} and ${shown})`
+}
+
+const compileNode = (model: ResourceModel, node: CheckedFilter, threshold: number, byKey = false, negated = false): Expression<SqlBool> => {
   const keys = keyQuery(node)
   if (keys) return keys.predicate(byKey)
   const read = 'field' in node ? lookupReadOf(node.field) : undefined
   if (read) return lookupTerm(node as Term, read, threshold)
+  const shown = 'field' in node ? shownWhereOf(node.field) : undefined
+  if (shown) return shownTerm(model, node as Term, shown, threshold, negated)
   switch (node.kind) {
     case 'and':
     case 'or':
-      return combine(node.args.map(arg => compileNode(model, arg, threshold, byKey)), node.kind)
+      return combine(node.args.map(arg => compileNode(model, arg, threshold, byKey, negated)), node.kind)
     case 'not':
-      return sql<SqlBool>`not ${compileNode(model, node.arg, threshold, byKey)}`
+      return sql<SqlBool>`not ${compileNode(model, node.arg, threshold, byKey, true)}`
     case 'compare':
       return compileCompare(node)
     case 'in':

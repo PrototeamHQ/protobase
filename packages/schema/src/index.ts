@@ -241,6 +241,7 @@ export type {
   AccessUser,
   FieldAccess,
   FieldRule,
+  WithoutOrganizationRule,
 } from './access'
 export type {
   AssistantTone,

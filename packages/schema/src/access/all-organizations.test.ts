@@ -74,3 +74,28 @@ describe('resolveAccess of a read of every organization', () => {
     expect((await everywhere('support', tickets(() => 'status = "open"'))).rowFilter.read).toMatchObject({ kind: 'compare' })
   })
 })
+
+describe('readWithoutOrganization', () => {
+  const opened = (rule: (ctx: { user?: { roles?: readonly string[] } }) => boolean | string) => tickets().access({ readWithoutOrganization: rule })
+  const without = async (role: string, source: Parameters<typeof resolveAccess>[0]) => (await resolveAccess(source, as(role), { roles })).withoutOrganization
+
+  it('opens the records of no organization only by the rule, to those who read the resource', async () => {
+    expect(await without('admin', tickets())).toBeUndefined()
+    expect(await without('admin', tickets(() => true))).toBeUndefined()
+    expect(await without('admin', opened(() => true))).toBe(true)
+    expect(await without('admin', opened(() => false))).toBeUndefined()
+    expect(await without('admin', opened(() => 'status = "open"'))).toMatchObject({ kind: 'compare', field: { name: 'status' } })
+    expect(await without('nobody', opened(() => true))).toBeUndefined()
+  })
+
+  it('changes no operation, and opens no other organization', async () => {
+    const { withoutOrganization: _, ...access } = await resolveAccess(opened(() => true), as('admin'), { roles })
+    expect(access).toEqual(await resolveAccess(tickets(), as('admin'), { roles }))
+    expect((await everywhere('admin', opened(() => true))).operations.read).toBe(false)
+  })
+
+  it('refuses a rule that reads the record, which a list cannot ask of each row', async () => {
+    const reading = tickets().access({ readWithoutOrganization: ((_ctx: unknown, record: { status: string }) => record.status === 'open') as never })
+    await expect(without('admin', reading)).rejects.toThrow('return a filter instead')
+  })
+})

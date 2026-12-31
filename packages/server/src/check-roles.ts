@@ -41,6 +41,12 @@ export const checkRoleLimits = (registry: Registry, limits: readonly RoleLimit[]
   }
 }
 
+/** Stops startup on a `readWithoutOrganization` rule of a resource whose records belong to no organization at all. */
+export const checkWithoutOrganization = (registry: Registry) => {
+  const odd = registry.entries.find(({ model, source }) => source.accessRules.readWithoutOrganization && !model.tenant)
+  if (odd) throw new Error(`"${odd.name}" has a readWithoutOrganization access rule but no .tenant(): declare the field that holds a record's organization, or let its read rule decide`)
+}
+
 /**
  * Stops startup on a role granted reading every organization of what belongs to none: a name that is no resource with a
  * tenant, or a field list without the tenant field, which tells which organization a record is in. Nor may its filter

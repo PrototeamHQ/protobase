@@ -118,3 +118,18 @@ describe('readConditions of a scope beyond one tenant', () => {
     expect(parameters).toEqual([7, 7])
   })
 })
+
+describe('rows of no tenant', () => {
+  const conditions = (scope: Scope) => compiled(sql`${sql.join(readConditions({ ...channels, softDelete: undefined }, scope), sql` and `)}`).sql
+
+  it('are read beside the tenant, those a filter keeps, within the row filter of both', () => {
+    expect(conditions({ tenantValue: 7, withoutTenant: true })).toBe('("t"."tenant_id" = $1 or "t"."tenant_id" is null)')
+    const kept = conditions({ tenantValue: 7, withoutTenant: members.filter, rowFilter: members.filter })
+    expect(kept).toMatch(/^\("t"\."tenant_id" = \$1 or \("t"\."tenant_id" is null and .+\)\) and .*"member_ids"/)
+  })
+
+  it('are never read by a scope that does not say so, and alone by one that names no tenant', () => {
+    expect(conditions({ tenantValue: 7 })).toBe('"t"."tenant_id" = $1')
+    expect(conditions({ tenantValues: [], withoutTenant: true })).toBe('(false or "t"."tenant_id" is null)')
+  })
+})

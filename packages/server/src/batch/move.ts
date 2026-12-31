@@ -15,13 +15,14 @@ export type MoveInput = { field: string; key: Key; after: Key | null; before?: K
 
 /**
  * The list a move reads, as `filter` limits it for the caller, checked by the scan guard: a role that reads every
- * organization moves records in those the person works in, as it writes nowhere else. It runs before the batch's
+ * organization, or the records of none, moves those of where the person works, as it writes nowhere else. It runs before the batch's
  * transaction opens, since the guard reads the table's indexes on a connection of its own.
  */
 export const moveList = async (deps: Deps, access: RequestAccess, field: string, source: string | undefined) => {
   checkOrderField(access, field)
   const { entry, model, full } = access
-  const { filter, scope } = await readFilter({ ...access, others: await memberTenants(access) }, model, full, source)
+  const { withoutOrganization: _, ...resolved } = access.resolved
+  const { filter, scope } = await readFilter({ ...access, resolved, others: await memberTenants(access) }, model, full, source)
   await deps.guard(entry, { ...(filter && { filter }), sort: [[field, 'asc']] }, { model, scope })
   return { filter, scope }
 }

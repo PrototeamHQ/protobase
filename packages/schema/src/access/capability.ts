@@ -11,7 +11,7 @@ export const allOrganizations = 'all_organizations'
  * Reading a resource's records in every organization, and those of none. A role holds it only by this name, never
  * through `*` or another wildcard, and it grants no write.
  */
-export type AllOrganizationsCapability<Name extends string = string> = `${Name}.read.${typeof allOrganizations}`
+export type AllOrganizationsCapability<Name extends string = string> = `${Name}.read.all_organizations`
 
 declare const declaredAction: unique symbol
 

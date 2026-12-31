@@ -146,7 +146,7 @@ import { visitorsBrowse, withAnonymous } from './anonymous'
 import { checkBottomBars, checkShell } from './check-shell'
 import { checkOwnerFields } from './check-owners'
 import { checkActionCapabilities } from './check-action-capabilities'
-import { checkAllOrganizations, checkRoleLimits } from './check-roles'
+import { checkAllOrganizations, checkRoleLimits, checkWithoutOrganization } from './check-roles'
 import { checkBuckets } from './check-buckets'
 import { checkParents, parentWarnings } from './check-parents'
 import { checkLookups } from './check-lookups'
@@ -435,6 +435,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkViews(registry, viewModels, pageModels.map((entry) => entry.name))
   checkRoleLimits(registry, options.roles?.limits ?? [])
   checkAllOrganizations(registry, options.roles?.definitions ?? {})
+  checkWithoutOrganization(registry)
   checkActionCapabilities(registry, options.roles?.definitions)
   checkBuckets(registry, options.roles?.definitions)
   checkOwnerFields(registry, authenticate.userIdType, auth)
