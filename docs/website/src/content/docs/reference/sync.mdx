@@ -1,13 +1,13 @@
 ---
 title: Sync
-description: Records kept in step with an outside system, such as a CRM, by reading its lists once and then asking what changed.
+description: Records kept in step with an outside system, such as a CRM, both ways, by reading its lists once, then asking what changed and sending back what people change here.
 ---
 
 import { Code } from '@astrojs/starlight/components'
 import crm from '../../../../../../docs-examples/sync/config/crm.ts?raw'
 import contacts from '../../../../../../docs-examples/sync/config/contacts.ts?raw'
 
-A **sync** keeps the records of a resource in step with an outside system, such as the contacts of a CRM. Protobase reads everything once, then asks at an interval what changed and what was deleted. The records are ordinary rows of your own table, so lists, search, relations, access rules and the API work on them as on any other.
+A **sync** keeps the records of a resource in step with an outside system, such as the contacts of a CRM. Protobase reads everything once, then asks at an interval what changed and what was deleted, and sends back what people change here. The records are ordinary rows of your own table, so lists, search, relations, access rules and the API work on them as on any other.
 
 The outside system is declared once, and shared by the resources that come from it:
 
@@ -16,8 +16,6 @@ The outside system is declared once, and shared by the resources that come from 
 Each resource says how a row fills its fields:
 
 <Code code={contacts} lang="ts" title="config/contacts.ts" />
-
-<gap>A change made here does not go back to the source because sending changes is not implemented, so every field the sync fills has to be `readOnly()`.</gap>
 
 ## The source
 
@@ -33,6 +31,10 @@ Each resource says how a row fills its fields:
 | `timeout` | How long a request may take. Default `30 seconds`. |
 | `overlap` | How far each poll reads back over the one before, for changes the source shows late. Default `2 minutes`. |
 | `tell()` | The ids of the users to [notify](#who-is-told) when it stops working. It may return a promise. Default the app's admins. |
+| `users` | [How it lists its people](#people-on-both-sides), so that someone with an account on both sides is one person. |
+| `conflict` | [What happens when both sides changed a field](#when-both-sides-changed-a-field). Default `ask`. |
+
+`headers({ user })` gets the person whose change it sends, for a source that only shows who changed a record by who signed in.
 
 ## The lists
 
@@ -48,6 +50,9 @@ Each resource says how a row fills its fields:
 | `deleted(at)` | Asks for the records deleted since `at.since`, oldest first. Leave it out when the source has no such list, and set `recheck`. |
 | `recheck` | How often everything is read again, such as `1 day`, to find records the source no longer lists. Default never. |
 | `map` | [The fields to fill](#the-map). |
+| `push` | [How changes made here are sent](#sending-changes-back). Without it every field of the map is `readOnly()`. |
+| `byKeys(ids)` | Asks for the records of up to 50 ids. They are read just before their changes are sent, so what others changed there is seen first. |
+| `changedAt`, `changedBy` | Where a row has when it was last changed, and by whom: `changedBy` is a list of places, and the first that names someone counts. Shown beside a conflict, and `changedBy` also names the person in the [history](#history). |
 
 A query's lists and objects are written in brackets, as in `where[0][type]=after`, and a `Date` as ISO 8601. A source that is searched by POST gets the whole request instead of a query: return `{ request: { method: 'POST', path, body } }`.
 
@@ -77,6 +82,62 @@ A field the map does not name, such as `note` above, is yours: no read changes o
 
 When the map changes, the next poll reads everything again and rewrites the records.
 
+## Sending changes back
+
+With `push`, a field people may change here goes back to the source. It does not matter how it was changed: in the admin app, through the API or straight in the database. That works for a field the map reads from a path, and for one whose rule says how to write it with `to`, such as `company_id` above. Every other field of the map has to be `readOnly()`.
+
+| Key | |
+| --- | --- |
+| `update({ key, body, user })` | The request that changes a record. `key` is its id in the source, and `body` has only what changed, at the paths the map reads. |
+| `create: { request, key }` | The request that makes a record that was made here, and where the answer has its id. `request({ id, body, user })` gets an `id` that is the same on every try, so a source that takes such an id makes the record once. Without `create`, records made here stay here. |
+| `refusal({ status, body })` | Why the source refused a change, from its answer: a `reason`, and in `fields` the reasons by path in the row when it names them. Without it the text of the answer is the reason, for every field sent. |
+| `conflict` | What happens when both sides changed a field of this resource. |
+
+- **A save never waits for the source.** The value is stored here, and a job sends it right after, with one request per record.
+- **A change that comes back in a poll is no news.** It is recognised by its value, so it is not written or sent again.
+- **A relation is sent as the value of its `matchBy` field.** It waits while the source does not have that record yet.
+- **While the source does not answer, changes wait** until a poll works again. A change the source keeps failing on, though its polls work, is tried five times and then waits for a person.
+
+<gap>A delete made here does not reach the source because sending deletes is not implemented.</gap> The record comes back here once it changes there.
+
+### When both sides changed a field
+
+A change here is made from the value the source had. When the source turns out to have another value by then, both sides changed the field. Values decide this, never clocks. `conflict` says what happens:
+
+| | |
+| --- | --- |
+| `ask` | Both values are kept until a person chooses. The record keeps the value from here. |
+| `ours` | The value from here is sent over the one there. |
+| `theirs` | The value from there replaces the one here. |
+
+It can be set on a field's rule, on `push` and on the source, and the first of these that says it counts. The other changes of the record are sent meanwhile.
+
+A source that shows its changes late can make two edits right after each other look like a conflict. Set `byKeys` to a read that is always current when the source has one.
+
+### What waits for a person
+
+A field waits for a person when both sides changed it and the rule is `ask`, or when the source did not take the value. It is then in [Sync issues](#sync-issues-and-sync-log). Saving another value sends that one in place of a refused one. A conflict stays until someone chooses, or until both sides have the same value.
+
+<gap>The record page cannot show a conflict or a refused value because that part of the page is not implemented.</gap> An app of your own can, with the API:
+
+- `GET /api/v1/{resource}/{key}:sync`, or `client.recordSync(resource, key)`, gives what the source does not have yet: `{ source, held, in_source, items }`. Each item is a field with its `state` (`waiting`, `sending`, `conflict` or `failed`), its `old_value`, `new_value` and `source_value`, who changed it here and there and when, and for a failed one its `refusal` (`invalid`, `forbidden`, `gone` or `failing`) and the `reason`. `held` says that the changes wait until the source works again, and `in_source` whether it has the record. It needs what a get needs, and has only the fields the caller may read.
+- `POST /api/v1/{resource}/{key}:settle` with `{ "keep": { "phone": "ours" } }`, or `client.settle(resource, key, { keep })`, chooses the value of a field: `ours` is sent again over what the source has, and `theirs` takes that value here. `ignore: ["phone"]` only hides it from whoever made the change. It needs the right to change those fields.
+
+### People on both sides
+
+`users` says how the source lists its people:
+
+| Key | |
+| --- | --- |
+| `path`, `rows` | The list's path, and where the rows are in the answer. |
+| `id`, `email`, `name` | Where a row has the person's id, address and name. The id is the one `changedBy` finds in a record. |
+| `ask(at)`, `cursor`, `more` | For a list of several pages, [as for records](#paging). |
+| `match(emails)` | The app's user ids by address, for an app where people [sign in elsewhere](/reference/config/sign-in/#authenticate). |
+
+People are matched by address, by default with the users of the app's own [sign-in](/reference/auth/) whose address is confirmed. A change someone made in the source is then theirs in the history here. A change someone makes here reaches `update`, `create` and `headers` with their `user`: `{ id, email, name, userId }`, where `id` is the one the source knows. Changes of two people to one record go in two requests.
+
+The list is read again each day, and within ten minutes when someone is not known yet, such as a new colleague.
+
 ## How it reads
 
 - **The first read of everything only adds records.** The poll starts at the source's own clock just before it, so what changes meanwhile is the poll's, and an older page never overwrites a newer value.
@@ -89,7 +150,7 @@ When the map changes, the next poll reads everything again and rewrites the reco
 
 A source that asks to wait (429) is left alone for as long as it says, or for 10 seconds, and twice as long each next time, up to 5 minutes. That is no failure.
 
-Anything else, such as no answer, an error or a refused token, stops the sync. The next polls keep trying. The records stay as they are, and everything that changed meanwhile comes in once it works again. So does the sync of a source that suddenly lists far fewer records.
+Anything else, such as no answer, an error or a refused token, stops the sync. The next polls keep trying. The records stay as they are, and everything that changed meanwhile, on either side, comes through once it works again. So does the sync of a source that suddenly lists far fewer records.
 
 ### What people see
 
@@ -105,15 +166,15 @@ In an app with [notifications](/reference/notifications/), the admins get one no
 
 An app with a sync has two more pages, for admins only:
 
-- **Sync issues** lists what waits for a person, oldest first: each resource whose sync stopped, with what the source answered, and each row that could not be taken, with its id in the source and the reason. An entry goes by itself once it is over. It reads the `sync.issues` view.
-- **Sync log** keeps when a source stopped and worked again, and each row that could not be taken, newest first. A row is logged once, and again only when the reason is another. It reads the `sync.log` table, and is kept as long as the [history](/reference/history/).
+- **Sync issues** lists what waits for a person, oldest first: each resource whose sync stopped, with what the source answered, each row that could not be taken, with its id in the source and the reason, and each change made here that is a conflict or was refused, with both values, who made it and a link to the record. An entry goes by itself once it is over. It reads the `sync.issues` view.
+- **Sync log** keeps what became of each change made here, such as sent, accepted, refused or settled and by whom, when a source stopped and worked again, and each row that could not be taken, newest first. A row is logged once, and again only when the reason is another. It reads the `sync.log` table, and is kept as long as the [history](/reference/history/).
 
 ## History
 
-A resource with a sync always keeps its [history](/reference/history/). A change the sync brought is made by the source, by its label, and its `via` is `sync:<name>`, such as `sync:crm`. Its [events](/reference/events/) carry the same.
+A resource with a sync always keeps its [history](/reference/history/). A change the sync brought is made by the source, by its label, or by the [person who made it there](#people-on-both-sides) when they are known here. Its `via` is `sync:<name>`, such as `sync:crm`, either way. Its [events](/reference/events/) carry the same.
 
 ## Jobs and tables
 
-The sync runs in the app's [workers](/reference/jobs/#where-jobs-run): `sync.poll.<name>` at the interval of the source, which goes on in a next job when there is much to read, and `sync.everything` for each page of a read of everything.
+The sync runs in the app's [workers](/reference/jobs/#where-jobs-run): `sync.poll.<name>` at the interval of the source, which goes on in a next job when there is much to read, `sync.everything` for each page of a read of everything, and `sync.push` to send the changes of a resource.
 
-[`protobase migration`](/reference/cli/#migration) adds the `sync` schema to the project, which holds where each read is, what went wrong and the log, and `protobase migrate` applies it. Your own migration makes the resource's table, with a unique index on the field of the source's id.
+[`protobase migration`](/reference/cli/#migration) adds the `sync` schema to the project, which holds where each read is, the changes to send, what went wrong and the log, and `protobase migrate` applies it. A table whose changes are sent gets a trigger that keeps them in `sync.pending`, in the transaction that makes them. Your own migration makes the resource's table, with a unique index on the field of the source's id.

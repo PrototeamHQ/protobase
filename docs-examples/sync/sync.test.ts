@@ -5,8 +5,16 @@ import { companies, contacts } from './config/contacts'
 
 describe('the contacts of the CRM', () => {
   it('are filled by the map, and keep their history', () => {
-    expect(contacts.toModel()).toMatchObject({ history: true, sync: { source: 'crm', label: 'CRM', key: 'external_id', fields: ['name', 'email', 'company_id'] } })
-    expect(companies.toModel().sync).toEqual({ source: 'crm', label: 'CRM', key: 'external_id', fields: ['name'] })
+    expect(contacts.toModel()).toMatchObject({ history: true, sync: { source: 'crm', label: 'CRM', key: 'external_id', fields: ['name', 'email', 'language', 'company_id'] } })
+    expect(companies.toModel().sync).toEqual({ source: 'crm', label: 'CRM', key: 'external_id', fields: ['name'], pushed: [], creates: false })
+  })
+
+  it('are sent back but for what is only read, and made there too', () => {
+    expect(contacts.toModel().sync).toMatchObject({ pushed: ['name', 'email', 'company_id'], creates: true })
+    const { push, byKeys } = contacts.syncDefinition()!
+    expect(push!.update({ key: '7', body: { emails: { primary: 'ada@example.com' } } })).toEqual({ method: 'PATCH', path: 'contacts/7', body: { emails: { primary: 'ada@example.com' } } })
+    expect(push!.create!.request({ id: 'one-id', body: { name: 'Ada' } }).headers).toEqual({ 'idempotency-key': 'one-id' })
+    expect(byKeys!(['7', '8'])).toEqual({ ids: '7,8', limit: 2 })
   })
 
   it('are asked for by a time and an id, from the last row of the page before', () => {
