@@ -4,7 +4,7 @@ import { f, resource } from '@protobase/schema'
 import { createAdmin } from '@protobase/server'
 import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
-import { messageOf, walPosition, walSince, type WalMessage, type WalRecord } from '../../test-support/wal-records'
+import { messageOf, walDuring, type WalMessage, type WalRecord } from '../../test-support/wal-records'
 
 // The logical messages a reader of the WAL maps changes by. Each check follows the records of one transaction, found
 // by its message.
@@ -39,11 +39,15 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the change stream messa
     return { kinds: own.map((record) => `${record.resource_manager} ${record.record_type}`), messages: own.flatMap((record) => messageOf(record) ?? []) }
   }
 
-  it("emits the writer's protobase_actor message in the write's transaction, before its rows", async () => {
-    const start = await walPosition(db)
+  const createOrder = async () => {
     const response = await admin.request('/api/v1/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'open' }) })
     expect(response.status).toBe(201)
-    const { kinds, messages } = transactionOf(await walSince(db, start), (message) => message.prefix === 'protobase_actor' && JSON.stringify(message.content).includes(writer))
+  }
+  const byWriter = (message: WalMessage) => message.prefix === 'protobase_actor' && JSON.stringify(message.content).includes(writer)
+
+  it("emits the writer's protobase_actor message in the write's transaction, before its rows", async () => {
+    const records = await walDuring(db, createOrder)
+    const { kinds, messages } = transactionOf(records, byWriter)
     expect(messages).toEqual([expect.objectContaining({ prefix: 'protobase_actor', content: { id: writer, roles: ['admin'] } })])
     // The row's insert is `INSERT` or, on a new page, `INSERT+INIT`.
     const inserted = kinds.findIndex((kind) => kind.startsWith('Heap INSERT'))
@@ -53,16 +57,30 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the change stream messa
   })
 
   it('emits a protobase_ddl message for each command a schema change runs and a protobase_drop one for each object it drops', async () => {
-    const start = await walPosition(db)
-    await pg.exec('alter table orders add column note text')
-    await pg.exec('create table scratch (id integer primary key)')
-    await pg.exec('drop table scratch')
-    const records = await walSince(db, start)
+    const records = await walDuring(db, async () => {
+      await pg.exec('alter table orders add column note text')
+      await pg.exec('create table scratch (id integer primary key)')
+      await pg.exec('drop table scratch')
+    })
     const altered = transactionOf(records, (message) => message.prefix === 'protobase_ddl' && (message.content as { object_identity: string }).object_identity === 'public.orders')
     expect(altered.messages.map((message) => message.content)).toEqual([{ command_tag: 'ALTER TABLE', object_type: 'table', schema_name: 'public', object_identity: 'public.orders' }])
     expect(altered.kinds.at(-1)).toBe('Transaction COMMIT')
     const dropped = transactionOf(records, (message) => message.prefix === 'protobase_drop' && (message.content as { object_identity: string }).object_identity === 'public.scratch')
     expect(dropped.messages.map((message) => message.content)).toContainEqual({ object_type: 'table', schema_name: 'public', object_identity: 'public.scratch' })
     expect(dropped.messages.every((message) => message.prefix === 'protobase_drop')).toBe(true)
+  })
+
+  it('reads the WAL of a write after a checkpoint, which removes the segments nothing holds', async () => {
+    const records = await walDuring(db, async () => {
+      await createOrder()
+      await pg.exec('select pg_switch_wal()')
+      await pg.exec('checkpoint')
+    })
+    expect(transactionOf(records, byWriter).kinds.at(-1)).toBe('Transaction COMMIT')
+  })
+
+  it('fails with the error of the read itself, on which Postgres drops the slot', async () => {
+    await expect(walDuring(db, () => pg.exec('drop extension pg_walinspect'))).rejects.toThrow('function pg_get_wal_records_info(pg_lsn, pg_lsn) does not exist')
+    await pg.exec('create extension pg_walinspect')
   })
 })
