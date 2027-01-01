@@ -77,6 +77,25 @@ describe('addressErrors', () => {
   })
 })
 
+describe('a form about a record', () => {
+  const jobs = resource('jobs').table('jobs').fields({ id: f.integer(), number: f.text(), parent: f.relation('jobs').optional(), customer: f.relation('customers') }).primaryKey((r) => r.number).toModel()
+  const seats = resource('seats').table('seats').fields({ row: f.integer(), seat: f.integer() }).primaryKey((r) => [r.row, r.seat]).toModel()
+  const errors = (about: { resource: string; key: string }, source = jobs) => addressErrors({ kind: 'form', about }, { models: { ...models, jobs, seats }, source })
+
+  it('names it by its key, of its own or as another record holds it', () => {
+    for (const key of ['{{number}}', '{{parent}}', '2027-4']) expect(errors({ resource: 'jobs', key })).toEqual([])
+    expect(errors({ resource: 'customers', key: '{{customer}}' })).toEqual([])
+    expect(addressErrors({ kind: 'form', form: 'contact' }, { models })).toEqual([])
+  })
+
+  it('is refused over a field that is not its key, a key of several fields and an unknown resource', () => {
+    expect(errors({ resource: 'jobs', key: '{{id}}' })).toEqual(['about: "{{id}}" is not the key of a record of jobs, whose key is "number"'])
+    expect(errors({ resource: 'customers', key: '{{number}}' })).toEqual(['about: "{{number}}" is not the key of a record of customers, whose key is "id"'])
+    expect(errors({ resource: 'seats', key: '{{row}}' }, seats)).toEqual(['about: "{{row}}" is not the key of a record of seats, whose key is "row" and "seat"'])
+    expect(errors({ resource: 'bikes', key: '{{number}}' })).toEqual(['about: unknown resource "bikes"'])
+  })
+})
+
 describe('the app root', () => {
   it('is an address every app has, naming nothing to check', () => {
     expect(addressErrors({ kind: 'home' }, { models })).toEqual([])
