@@ -4,14 +4,14 @@ import { settingsStoreNames } from '../better-auth/store/offline/settings-names'
 import { relayInput } from '../relay/relay-targets'
 import { statusTargets } from '../status/status-targets'
 import { f, resource } from '@protobase/schema'
-import { channelSendsSchemaSql, commentsSchemaSql, derivedSchemaSql, mailFeedbackSchemaSql, notificationsSchemaSql, realtimeRelaySchemaSql, unsubscribesSchemaSql, userTablesSchemaSql, webhooksSchemaSql, workflowsSchemaSql } from './feature-schemas-sql'
+import { callsSchemaSql, channelSendsSchemaSql, commentsSchemaSql, derivedSchemaSql, mailFeedbackSchemaSql, notificationsSchemaSql, realtimeRelaySchemaSql, unsubscribesSchemaSql, userTablesSchemaSql, webhooksSchemaSql, workflowsSchemaSql } from './feature-schemas-sql'
 import { modulesSql } from './modules-sql'
 import { noInput } from './schema-module'
 import { sqlStatements } from './testing/sql-statements'
 
 // Each `written-before-steps.sql` is what the feature's migration wrote on an empty database before it was a module:
 // webhooks with the delivery log, workflows with storage and custom steps, notifications without sign-in, status and the
-// relay with auth's default tables, the relay without listed channels, calls with the notices table, several processes
+// relay with auth's default tables, the relay without listed channels, calls, several processes
 // and SQL's sends, derived values with one value declared, user tables, comments, mail feedback and unsubscribe. Its steps and
 // replaceables write the same statements, in another order; the relay's no longer deletes the members of resources not
 // listed, which an empty database has none of.
@@ -32,8 +32,7 @@ describe('the schema modules that had a migration of their own before', () => {
     ['workflows', () => workflowsSchemaSql({ storage: {}, customSteps: true })],
     ['notifications', () => notificationsSchemaSql()],
     ['status', () => modulesSql(statusTargets({}, settingsStoreNames({})))],
-    // Calls wrote the notices table too, which rings reached open pages through then.
-    ['calls', () => modulesSql({ notices: { names: { schema: 'changes' }, resources: {} }, calls: noInput })],
+    ['calls', () => callsSchemaSql()],
     ['relay', () => modulesSql({ relay: relayInput({}, [], settingsStoreNames({})) })],
     ['realtime/relay', () => realtimeRelaySchemaSql()],
     ['channels', () => channelSendsSchemaSql()],
