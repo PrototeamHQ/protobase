@@ -28,6 +28,7 @@ describe('a parent its records name by resource and key', () => {
     expect(() => checkParents(buildRegistry([vms, links({ vms: 'name' })]))).toThrow('links parentNamedBy: the key of "vms" is "id", not "name"')
     expect(() => checkParents(buildRegistry([pairs, links({ pairs: 'a' })]))).toThrow('links parentNamedBy: the key of "pairs" is "a" and "b", not "a"')
     expect(() => checkParents(buildRegistry([links({ gone: 'id' })]))).toThrow('links parentNamedBy: unknown resource "gone"')
+    expect(() => checkParents(buildRegistry([links({ links: 'id' })]))).toThrow('links parentNamedBy: a record cannot name one of "links" itself')
   })
 
   it('is named by text fields', () => {

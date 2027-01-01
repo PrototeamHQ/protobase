@@ -264,7 +264,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * The record each record belongs to, named by two text fields: its resource and its key. It may be of any resource of
    * `among`, which gives each one's primary key field. Every read keeps to the records whose parent the caller reads, as
    * `.parent(..., 'read')` does for a relation; one whose parent is gone, or of a resource that `among` leaves out, is read by
-   * nobody. Writes are not checked against it. See
+   * nobody. It cannot be of the resource itself. Writes are not checked against it. See
    * [Records that belong to another](docs/website/src/content/docs/reference/access.mdx#records-that-belong-to-another).
    *
    * @example
