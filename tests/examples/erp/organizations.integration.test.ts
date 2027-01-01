@@ -38,7 +38,7 @@ const signIn = async (email: string) => {
 }
 const tokenOf = async (cookie: string) => ((await (await request('/api/auth/token', { cookie })).json()) as { token: string }).token
 const organizationsOf = async (token: string, resource: string) => {
-  const list = (await (await request(`/api/v1/${resource}?page_size=200`, { token })).json()) as { items: { organization_id: number | string }[] }
+  const list = (await (await request(`/api/v1/${resource}?page_size=200`, { token })).json()) as { items: { organization_id: string }[] }
   expect(list.items.length).toBeGreaterThan(0)
   return new Set(list.items.map((item) => item.organization_id))
 }
@@ -61,8 +61,8 @@ describe.skipIf(!reachable)('the ERP with two organizations', () => {
     const katrin = await tokenOf(await signIn('katrin@nordlicht.example'))
     expect(await organizationsOf(sanne, 'products')).toEqual(new Set(['1']))
     expect(await organizationsOf(katrin, 'products')).toEqual(new Set(['2']))
-    expect(await organizationsOf(sanne, 'invoices')).toEqual(new Set([1]))
-    expect(await organizationsOf(katrin, 'invoices')).toEqual(new Set([2]))
+    expect(await organizationsOf(sanne, 'invoices')).toEqual(new Set(['1']))
+    expect(await organizationsOf(katrin, 'invoices')).toEqual(new Set(['2']))
 
     // Eva starts in her oldest membership, then works in the other one
     const eva = await signIn('eva@both.example')

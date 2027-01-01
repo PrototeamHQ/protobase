@@ -4,4 +4,4 @@ This package holds the official Protobase app modules. Each module includes the 
 
 The chat module adds public and private channels, direct messages, search, threads, reactions, read positions and attachments. Add `chat()` to the app's `modules` array, then follow the settings reported by `protobase doctor`. Record the module SQL with `protobase migration` and apply it with `protobase migrate` before serving the app.
 
-`contacts()` adds companies and people, and `products()` a catalog, which needs `currencies()`. [Ready-made modules](https://docs.protobase.net/modules/) shows how to combine them.
+`contacts()` adds companies and people, `products()` a catalog, and `financials({ invoices: true })` invoices with the currencies, tax rates and number series they need. [Ready-made modules](https://docs.protobase.net/modules/) shows how to combine them and let customers read their own invoices.

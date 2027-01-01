@@ -3,7 +3,8 @@ import { pick, rngAt } from '../rng'
 import type { Org } from '../world'
 import type { SeededOrder } from './order'
 
-const vatRates = { NL: 21, DE: 19, GB: 20 } as const
+/** The standard VAT rate of each country the ERP bills in. */
+export const vatRates = { NL: 21, DE: 19, GB: 20 } as const
 
 // Shipped and delivered orders are invoiced; the invoice id follows the order ordinal.
 export const invoiceFor = (org: Org, ordinal: number, order: SeededOrder) => {

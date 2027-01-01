@@ -9,7 +9,8 @@ const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')
 
 describe('the version of the official modules', () => {
   it('is the package’s, and the package publishes the metadata of every module it exports', () => {
-    expect(manifest.protobaseModule).toEqual(Object.values(modules).map((module) => module.manifest))
+    // A group, such as financials(), returns modules and has no metadata of its own.
+    expect(manifest.protobaseModule).toEqual(Object.values(modules).flatMap((module) => ('manifest' in module ? [module.manifest] : [])))
     for (const module of manifest.protobaseModule) expect(module.version).toBe(manifest.version)
   })
 

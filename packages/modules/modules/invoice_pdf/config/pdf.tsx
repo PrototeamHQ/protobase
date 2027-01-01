@@ -7,7 +7,7 @@ const styles = {
   row: { justifyContent: 'space-between', marginBottom: 4 },
 }
 
-// GET /api/v1/invoices/<id>/pdf: the invoice as a PDF, drawn by the renderer protobase.config.ts names.
+// GET /api/v1/invoices/<id>/pdf: the invoice as a PDF, drawn by the renderer the app names.
 export const invoicePdf = document(
   'pdf',
   <Document resource="invoices" title="Invoice {{number}}" filename="invoice-{{number}}.pdf" styles={styles}>
@@ -24,7 +24,7 @@ export const invoicePdf = document(
       </Row>
       <Row style="row">
         <Text>Total</Text>
-        <Text><TextField source="total" /></Text>
+        <Text><TextField source="currency_code" /> <TextField source="total" /></Text>
       </Row>
     </Page>
   </Document>,

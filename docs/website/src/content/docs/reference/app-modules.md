@@ -106,6 +106,8 @@ export const invoiceReference = extendResource('invoices', {
 })
 ```
 
+`columns: (field) => [field('purchase_reference')]` also shows it in the default view's table and in the lines edited on a parent's page, last or before the column `columnsBefore` names.
+
 Add the column in an app migration, for example `alter table invoices add column purchase_reference text;`.
 
 A linking module can add to both resources. Declare requirements on the quotes and invoices modules in its manifest, and select all three constructors in the app. A group can return those same selections.

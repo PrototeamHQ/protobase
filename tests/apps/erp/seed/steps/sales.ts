@@ -31,7 +31,7 @@ function* invoiceRows(world: World) {
       const order = orderAt(org, ordinal)
       const invoice = invoiceFor(org, ordinal, order)
       if (!invoice) continue
-      yield row(invoice.id, org.id, invoice.number, order.id, order.company.id, invoice.status, isoDate(invoice.issuedAt), isoDate(invoice.dueAt), money(invoice.vatRate * 100), money(invoice.subtotalCents), money(invoice.vatCents), money(invoice.totalCents), iso(invoice.createdAt), iso(invoice.updatedAt))
+      yield row(invoice.id, org.id, invoice.number, order.id, order.company.id, invoice.status, isoDate(invoice.issuedAt), isoDate(invoice.dueAt), 'EUR', money(invoice.vatRate * 100), money(invoice.subtotalCents), money(invoice.vatCents), money(invoice.totalCents), iso(invoice.createdAt), iso(invoice.updatedAt))
     }
   }
 }
@@ -53,6 +53,6 @@ function* invoiceLineRows(world: World) {
 export const seedSales = async (sql: Db, world: World) => {
   await copyRows(sql, 'sales.orders (id, organization_id, number, company_id, person_id, owner_id, status, currency_code, discount_percent, total, paid, notes, created_at, updated_at)', orderRows(world))
   await copyRows(sql, 'sales.order_lines (order_id, line_no, organization_id, product_id, description, quantity, unit_price, created_at, updated_at)', orderLineRows(world))
-  await copyRows(sql, 'sales.invoices (id, organization_id, number, order_id, company_id, status, issued_at, due_at, vat_rate, subtotal, vat, total, created_at, updated_at)', invoiceRows(world))
+  await copyRows(sql, 'sales.invoices (id, organization_id, number, order_id, company_id, status, issued_at, due_at, currency_code, vat_rate, subtotal, vat, total, created_at, updated_at)', invoiceRows(world))
   await copyRows(sql, 'sales.invoice_lines (id, invoice_id, organization_id, position, product_id, description, quantity, unit_price, created_at, updated_at)', invoiceLineRows(world))
 }
