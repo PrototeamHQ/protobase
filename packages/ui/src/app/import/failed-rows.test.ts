@@ -36,6 +36,14 @@ describe('failedRowsCsv', () => {
     expect(await read(text)).toEqual([['=A', 'B', 'C', 'D', 'Line (protobase apostrophes)', 'Problems (apostrophes added) (protobase apostrophes)'], [...cells, '2', '=B: taken']])
   })
 
+  it('reads back a text that looks like a number as it was, its plus and leading zeros too', async () => {
+    const cells = ['+31612345678', '+31 6 1234 5678', '0031612345678', '007', '-0612', '1e5']
+    for (const extra of ['plain', '=1']) {
+      const [, row] = await read(failedRowsCsv(['A', 'B', 'C', 'D', 'E', 'F', 'G'], [{ line: 2, cells: [...cells, extra], problems: ['B: taken'] }]))
+      expect(row).toEqual([...cells, extra, '2', 'B: taken'])
+    }
+  })
+
   it('leaves the apostrophes of any other file, even one whose last header ends the same way', async () => {
     for (const headers of [['Code', "Angle [']"], ['Code', 'Notes (protobase apostrophes)']]) {
       expect(await read(`${headers.join(',')}\r\n'=1,'-x\r\n`)).toEqual([headers, ["'=1", "'-x"]])
