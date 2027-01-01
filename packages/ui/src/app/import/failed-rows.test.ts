@@ -38,10 +38,9 @@ describe('failedRowsCsv', () => {
 
   it('reads back a text that looks like a number as it was, its plus and leading zeros too', async () => {
     const cells = ['+31612345678', '+31 6 1234 5678', '0031612345678', '007', '-0612', '1e5']
-    for (const extra of ['plain', '=1']) {
-      const [, row] = await read(failedRowsCsv(['A', 'B', 'C', 'D', 'E', 'F', 'G'], [{ line: 2, cells: [...cells, extra], problems: ['B: taken'] }]))
-      expect(row).toEqual([...cells, extra, '2', 'B: taken'])
-    }
+    const text = failedRowsCsv(['A', 'B', 'C', 'D', 'E', 'F'], [{ line: 2, cells, problems: ['B: taken'] }])
+    expect(text).toContain("'+31612345678,'+31 6 1234 5678,0031612345678,007,'-0612,1e5,")
+    expect((await read(text))[1]).toEqual([...cells, '2', 'B: taken'])
   })
 
   it('leaves the apostrophes of any other file, even one whose last header ends the same way', async () => {

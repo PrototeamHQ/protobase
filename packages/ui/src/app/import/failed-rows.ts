@@ -8,9 +8,12 @@ import { text as message } from './messages'
 // same in every language, so a file reads back in any.
 const guardMark = ' (protobase apostrophes)'
 
-// Whether the text takes an apostrophe, so no spreadsheet runs it as a formula; a number, such as -5, cannot run and stays
-// one. A text that already has apostrophes before a formula takes one more, so taking one off gives back each as it was.
-const takesApostrophe = (text: string) => runsAsFormula(text.replace(/^'+/, '')) && !Number.isFinite(Number(text))
+// A number as a spreadsheet writes it, such as -5, which cannot run as a formula and stays a number. One with a plus or a
+// leading zero, such as the phone number +31612345678, is text, which a spreadsheet would rewrite as a number.
+const negativeNumber = /^-(0|[1-9]\d*)(\.\d+)?$/
+
+// Whether the text takes an apostrophe, so no spreadsheet runs it as a formula. A text that already has apostrophes before a formula takes one more, so taking one off gives back each as it was.
+const takesApostrophe = (text: string) => runsAsFormula(text.replace(/^'+/, '')) && !negativeNumber.test(text)
 
 /**
  * The rows an import did not write as a CSV file to fix and import again: the file's own columns, then the row's line in
