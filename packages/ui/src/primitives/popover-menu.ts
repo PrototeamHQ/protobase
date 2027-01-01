@@ -2,15 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { menuMaxWidth, menuRightEdge, viewportGap as gap } from './menu-edge'
 
 /**
- * Below the button, or above it when the viewport has no room underneath, and the other way round with `above`; across, by `menuRightEdge`. `width` is where
- * a fixed element's `right` counts from.
+ * Below the button, or above it when the viewport has no room underneath, and the other way round with `above`; with room
+ * on neither side, from the top of the viewport, where the whole menu is in sight. Across, by `menuRightEdge`. The
+ * viewport's `width` is where a fixed element's `right` counts from.
  */
-const placeMenu = (button: DOMRect, menu: { width: number; height: number }, width: number, above: boolean) => {
+export const placeMenu = (button: Pick<DOMRect, 'top' | 'bottom' | 'right'>, menu: { width: number; height: number }, viewport: { width: number; height: number }, above: boolean) => {
   const under = button.bottom + gap
   const over = button.top - gap - menu.height
-  const goesOver = above ? over >= gap : under + menu.height > window.innerHeight - gap
-  const top = goesOver ? Math.max(gap, over) : under
-  return { top, right: width - menuRightEdge(button.right, menu.width, width) }
+  const fitsUnder = under + menu.height <= viewport.height - gap
+  const goesUnder = fitsUnder && !(above && over >= gap)
+  return { top: goesUnder ? under : Math.max(gap, over), right: viewport.width - menuRightEdge(button.right, menu.width, viewport.width) }
 }
 
 /**
@@ -39,7 +40,7 @@ export const usePopoverMenu = <T extends HTMLElement = HTMLUListElement>(content
     menu.current.style.maxWidth = `${maxWidth}px`
     // The box's exact size: offsetWidth rounds, which can put a fractional-width menu's left edge inside the gap
     const box = menu.current.getBoundingClientRect()
-    setPlace({ ...placeMenu(button.current.getBoundingClientRect(), box, box.right, above), maxWidth })
+    setPlace({ ...placeMenu(button.current.getBoundingClientRect(), box, { width: box.right, height: window.innerHeight }, above), maxWidth })
   }, [open, content, above])
 
   useEffect(() => {

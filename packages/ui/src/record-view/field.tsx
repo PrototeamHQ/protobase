@@ -26,7 +26,7 @@ export type FieldProps = {
   wide?: boolean
   /** Shows a value rather than a control: the label is text that names no control, read before the value. */
   readOnly?: boolean
-  /** Shows no label, nor its required mark, for a control whose own content names it, such as a list of boxes. */
+  /** Shows no label, nor its required mark, only the signs beside it, for a control whose own content names it, such as a list of boxes. */
   labelHidden?: boolean
   /** With `labelHidden`, the label still names the control to a screen reader, drawn for nobody else. */
   labelForReaders?: boolean
@@ -51,8 +51,8 @@ export const Field = ({ name, label, required, help: given, refusal, example, er
           {label}
         </label>
       )}
-      {!labelHidden && <div className="mb-1.5 flex items-center gap-2">
-        {readOnly ? (
+      {(!labelHidden || mark || conflict) && <div className="mb-1.5 flex items-center gap-2">
+        {labelHidden ? null : readOnly ? (
           <span className="font-medium text-foreground">{label}</span>
         ) : (
           <label htmlFor={id} className="font-medium text-foreground">
