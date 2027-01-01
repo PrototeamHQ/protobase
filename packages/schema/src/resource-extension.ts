@@ -10,6 +10,10 @@ export type ResourceExtensionOptions<F extends Record<string, AnyField> = Record
   fields?: F
   /** Display hints for the fields added here, built with the same helpers as `view.fields()`. */
   fieldViews?: (field: <K extends keyof FieldViews<{ readonly $fields: F }> & string>(name: K) => FieldViews<{ readonly $fields: F }>[K]) => FieldView[]
+  /** Fields added here to show as columns of the default view's table, and so of the record lines edited in place. */
+  columns?: (field: (name: string) => Ref) => Ref[]
+  /** The column of the table they go before; they go last without it. */
+  columnsBefore?: string
   /** Named buttons to append to the default view, built with the same helpers as `view.actions()`. */
   actions?: Parameters<ViewBuilder<never>['actions']>[0]
   /** Sections of additional fields and related lists to append to the standard record page, built with `l.section` and `l.related`. */
@@ -25,7 +29,7 @@ export type ResourceExtension<N extends string = string, F extends Record<string
 }
 
 /**
- * Adds fields, buttons or record page sections to a declared resource. Export the result from `config/index.ts` in
+ * Adds fields, columns, buttons or record page sections to a declared resource. Export the result from `config/index.ts` in
  * the app or module. A module declares a requirement on the module that owns the target.
  * See [Extend a resource](docs/website/src/content/docs/reference/app-modules.md#extend-a-resource).
  */

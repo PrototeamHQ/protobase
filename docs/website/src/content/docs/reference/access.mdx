@@ -32,6 +32,7 @@ defineRoles<'orders' | 'products'>({
 - **Scopes**: `.own` gives the records whose [`.owner()`](/reference/data-config/#resource) field holds the user's id, and `.team` those owned by the users that `teamOf` returns for them, a function given as `defineRoles(roles, { teamOf: (user) => ids })`. A scoped capability on a resource without `.owner()` fails the request. A resource a [`Settings`](/reference/blocks/#settings) block shows is each person's own for every role, `*` included: its records are always limited to the caller's.
 - **Fields** (`['sku', 'price']`, or `fields` in an object) are an allowlist: for `<resource>.read`, `.create` or `.update`, the role reads or writes only the fields listed, so a column added later stays hidden from it until someone lists it. Key columns are always there, because records are addressed by them. A plain capability (`'products.read'`) still means every field.
 - **Filter** is AIP-160 text, like a filter an access rule returns. It narrows the rows of the capability, together with `.own` or `.team` when the capability has one.
+  It may name the caller and follow related records: see [Records related to the person](#records-related-to-the-person).
 - A limit names one resource, never `*`, and fields go with `read`, `create` or `update` only; `defineRoles` refuses anything else. At startup the server refuses a field the resource does not have, a filter that does not fit it, and a limit on a name that is not a resource.
 
 A field is readable when the role's list allows it and the field's own [rule](#field-rules-or-field-lists) passes. Field lists take effect through the roles the server gets (the `roles` export of `config/roles.ts`, `resolveAccess(source, ctx, { roles })`), for every resource whatever its rules. A filter is the capability's row filter, so like `.own` it applies where the capability decides: an operation without a rule, or a rule built with `roles.can(...)`.
@@ -139,6 +140,27 @@ A wildcard in a role grants everything it stands for: `*.read` reads every resou
 - `roles.has(user, 'vms.update')` and `roles.can('vms.update')` ask for one capability, in any scope or limit the role holds it. They refuse a wildcard, at compile time and when called, since `vms.*` would pass for a role holding only `vms.read`: ask for each capability instead.
 - `roles.holds(user, 'vms.*')` asks for all of it, in every row and field: a role holding `*` or `vms.*` passes, one holding `vms.read`, `*.read`, `vms.update.own` or a `vms.update` limited to fields or rows does not. A scope asks for those rows at least: `orders.read.own` passes for a role holding `orders.read.own`, `orders.read` or `*.read`. API functions' `capability` is checked this way.
 
+### Records related to the person
+
+In a customer portal each customer reads their own invoices and nobody else's. Give the role a filter that names the signed-in person as `@user.id` and finds them through [`related(field, resource.key, (subfilter))`](/reference/api/#filtering-through-related-records). Here a person reads the invoices of every company that lists them as a contact, but no drafts:
+
+```ts
+defineRoles<'companies' | 'invoices' | 'invoice_lines' | 'people'>({
+  customer: [
+    { 'companies.read': { filter: 'related(id, people.company_id, (user_id = @user.id))' } },
+    { 'invoices.read': { filter: 'status != "draft" AND related(company_id, people.company_id, (user_id = @user.id))' } },
+    'invoice_lines.read',
+  ],
+})
+```
+
+- `@user.id` and `@user.organization_id` come from the session, and `in(field, @user.roles)` keeps records whose field holds one of the person's roles. A comparison with a value the session does not have holds for no record.
+- `related()` reads the other resource in the caller's organization and without soft-deleted records. The filter is the app's own, so it works for a role that may not read that resource, such as `people` above. It can stand anywhere in the filter, under `OR` and `NOT` too, and in the subfilter of another `related()`.
+- It is one indexed subquery. Index both fields it matches, and the fields of its subfilter.
+- Lines follow their invoice with [`.parent((r) => r.invoice_id, 'read')`](#records-that-belong-to-another), so `invoice_lines.read` needs no filter of its own.
+- A `create` cannot use `related()`, since it is checked against the values it writes. The server stops at startup on a term that does not fit, naming the role.
+- A list read through such a filter refreshes on a poll. <gap>A list limited by `related()` in a role cannot use live updates because rechecking the related records after a live token is issued is not implemented.</gap>
+
 ### Resources that need named grants
 
 A resource with `.explicitGrants()` is left out of wildcards over resources: only `*` itself and capabilities that name it, such as `webhook_subscriptions.read` or `webhook_subscriptions.*`, grant it, never `*.read` or `*.*`. A role written as "read everything" then reads nothing of it. The [webhook resources](/reference/webhooks/#subscriptions-in-the-admin-app) are such resources, since their URLs and secrets let whoever reads them call the receivers. Mark a resource of your own this way when its records hold secrets.
@@ -236,7 +258,7 @@ A link record the caller reads can narrow a list by a record they cannot read: w
 
 A [list under a record](/reference/api/#lists-under-a-record), `/objectives/40/tasks`, is stricter, since its address names one record: the parent is read first as the caller would read it, and a parent they cannot read answers the same `404` as one that does not exist.
 
-Only a read of the API resolves `related()`: access rules, role filters and the other places a filter is stored refuse it. <gap>An access rule cannot filter through related records because `related()` in rules is not implemented.</gap>
+The filter of a [role](#records-related-to-the-person) takes `related()` too, where it is the app's own and reads the other resource whatever the caller may read of it. Access rules and the other places a filter is stored refuse it. <gap>An access rule cannot filter through related records because `related()` in rules is not implemented.</gap>
 
 ## Lists across organizations
 
