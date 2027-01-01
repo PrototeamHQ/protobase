@@ -1,5 +1,5 @@
 -- protobase:additive
--- A form may be for records of one resource, such as the jobs an inspection is done on, and one filled in names them.
+-- A form may be for records of one resource, and one filled in names those it is about.
 alter table forms.templates add column about text;
 create index templates_about_idx on forms.templates (organization_id, about, name);
 

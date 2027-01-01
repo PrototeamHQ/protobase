@@ -19,8 +19,8 @@ export const forms = defineModule(
   },
   z.strictObject({
     about: z.array(z.strictObject({
-      resource: z.string().describe('The resource, by its name, such as jobs.'),
-      label: z.string().describe('What people call one of its records, such as Job.'),
+      resource: z.string().describe('The resource, by its name in the config.'),
+      label: z.string().describe('What people call one of its records.'),
       key: z.string().default('id').describe('Its primary key field.'),
     })).default([]).describe('The resources whose records forms can be filled in about. Each record page then lists its forms and has a button to fill one in.'),
   }),
