@@ -51,6 +51,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
   it('is published, filled in by who may, and every one of its kind is found by its answers', async () => {
     const template = await made('form_templates', { name: 'CO reading' })
     expect(template).toMatchObject({ slug: 'co-reading', access: 'signed_in' })
+    expect(template.versions).toBe(0)
+    expect((await books('form_templates', { name: 'CO  Reading!' })).body.errors).toEqual([expect.objectContaining({ field: 'slug', message: 'Another form has the address "co-reading"' })])
     expect((await publish(template)).body.detail).toContain('Add a question before you publish the form')
     const ppm = await made('form_questions', { template_id: template.id, position: 1, label: 'CO (ppm)', type: 'number', required: true })
     const result = await made('form_questions', { template_id: template.id, position: 2, label: 'Result', type: 'choice', choices: 'Pass\nFail', required: true })

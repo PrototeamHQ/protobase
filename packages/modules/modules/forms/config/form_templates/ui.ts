@@ -20,11 +20,11 @@ export const formTemplatesViewIn = (about: readonly AboutResource[]) => view<Ret
   .filters((r, w) => [w.toggle(r.archived)])
   .layout((r) => [
     l.section('Form', [r.name, r.slug, r.access, ...(about.length > 0 ? [r.about] : []), r.thanks, r.archived]),
-    l.related('Questions', { resource: 'form_questions', field: 'template_id', lines: true, help: 'People see changes once you publish the form.' }),
+    l.related('Questions', { resource: 'form_questions', field: 'template_id', lines: { details: ['choices', 'help', 'shown_if_id', 'shown_answers'] }, help: 'People see changes once you publish the form.' }),
     l.related('Filled in', { resource: 'form_submissions', field: 'template_id', columns: ['submitted_at', 'submitted_by', 'search_text'], sort: 'submitted_at desc' }),
     l.related('Published versions', { resource: 'form_versions', field: 'template_id', columns: ['number', 'published_at', 'published_by'], sort: 'number desc' }),
   ])
   .actions((a) => [
     a.create('publish', { label: 'Publish', icon: 'upload', when: 'archived = false', resource: 'form_versions', values: { template_id: '{{id}}' } }),
-    a.link('open', { label: 'Open the form', icon: 'external-link', when: 'archived = false', to: { kind: 'form', form: '{{slug}}' } }),
+    a.link('open', { label: 'Open the form', icon: 'external-link', when: 'archived = false AND versions > 0', to: { kind: 'form', form: '{{slug}}' } }),
   ])

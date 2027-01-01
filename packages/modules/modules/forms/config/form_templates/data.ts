@@ -20,6 +20,7 @@ export const formTemplatesIn = (about: readonly AboutResource[]) => resource('fo
     access: f.enum(['signed_in', 'public']).default('signed_in'),
     about: aboutField(about).optional().filterable(),
     archived: f.boolean().default(false).filterable(),
+    versions: f.integer().rollup({ from: 'form_versions', via: 'template_id', fn: 'count' }),
     created_at: f.timestamp().readOnly().dbDefault(),
     updated_at: f.timestamp().readOnly().dbDefault(),
   })
@@ -35,8 +36,10 @@ export const formTemplatesIn = (about: readonly AboutResource[]) => resource('fo
     }
     const { access, about: aboutResource } = { ...before, ...values }
     if (access === 'public' && aboutResource) throw new FieldIssue('about', 'Only people who sign in can fill in a form about a record')
-    if (operation !== 'create' || values.slug) return values
-    const slug = slugOf(values.name!)
+    const slug = operation === 'create' ? values.slug || slugOf(values.name!) : values.slug
+    if (slug === undefined) return values
     if (slug === '') throw new FieldIssue('slug', 'Give the form an address of letters and digits')
+    const { rows: [taken] } = await sql`select from forms.templates where slug = ${slug} and id is distinct from ${before?.id ?? null}`.execute(trx)
+    if (taken) throw new FieldIssue('slug', `Another form has the address "${slug}"`)
     return { ...values, slug }
   })
