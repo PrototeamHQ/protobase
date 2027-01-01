@@ -2,6 +2,7 @@ import { sql } from 'kysely'
 import { f, FieldIssue, resource } from '@protobase/schema'
 import { choicesIn } from '../../form/choices'
 import { publicProblem } from '../../form/public-problem'
+import { guidanceOf, type WrittenGuidance } from '../../form/guidance'
 import type { Question, QuestionType } from '../../form/question'
 import { shownWhen } from '../../form/shown-when'
 
@@ -11,9 +12,15 @@ const published = ({ key, label, help, type, required, choices }: QuestionRow): 
   key, label, type, required, ...(help && { help }), ...(choices && { choices: choicesIn(choices) }),
 })
 
-// The questions as they are asked, each with the answers it shows for
-const publishedAll = (rows: readonly QuestionRow[]) => {
-  const questions = rows.map(published)
+type GuidanceRow = WrittenGuidance & { question_id: string }
+
+// The questions as they are asked, each with the answers it shows for and the guidance for its own
+const publishedAll = (rows: readonly QuestionRow[], guidance: readonly GuidanceRow[]) => {
+  const questions = rows.map((row): Question => {
+    const question = published(row)
+    const own = guidance.filter(({ question_id }) => question_id === row.id)
+    return { ...question, ...(own.length > 0 && { guidance: own.map((each) => guidanceOf(question, each)) }) }
+  })
   return questions.map((question, index): Question => {
     const { shown_if_id, shown_answers } = rows[index]!
     if (shown_if_id === null) return question
@@ -46,6 +53,7 @@ export const formVersions = resource('form_versions')
     if (rows.every(({ type }) => type === 'section')) throw new FieldIssue('template_id', 'Add a question before you publish the form')
     const problem = template.access === 'public' ? publicProblem(rows) : undefined
     if (problem) throw new FieldIssue('template_id', problem)
+    const { rows: guidance } = await sql<GuidanceRow>`select question_id, above::text, below::text, answers, message, document, document_label, phone, phone_label from forms.guidance where template_id = ${values.template_id} and organization_id = ${tenant} order by id`.execute(trx)
     const { rows: [last] } = await sql<{ number: number }>`select coalesce(max(number), 0) as number from forms.versions where template_id = ${values.template_id} and organization_id = ${tenant}`.execute(trx)
-    return { ...values, number: last!.number + 1, questions: publishedAll(rows) }
+    return { ...values, number: last!.number + 1, questions: publishedAll(rows, guidance) }
   })

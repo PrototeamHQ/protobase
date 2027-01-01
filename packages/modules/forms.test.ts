@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createPageProblems, FieldInput, formPage, Section, Show } from '@protobase/layout'
+import { Banner, Box, createPageProblems, FieldInput, formPage, Link, Row, Section, Show, Text } from '@protobase/layout'
 import { FieldIssue } from '@protobase/schema'
 import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
 import { checkAnswers } from './modules/forms/form/check-answers'
 import { choicesIn, choicesProblem } from './modules/forms/form/choices'
 import { formLayout } from './modules/forms/form/form-layout'
+import { guidanceOf, type WrittenGuidance } from './modules/forms/form/guidance'
 import { questionKey, slugOf } from './modules/forms/form/names'
 import { publicProblem } from './modules/forms/form/public-problem'
 import type { Question } from './modules/forms/form/question'
@@ -141,6 +142,44 @@ describe('a question that shows only for some answers', () => {
     expect(() => when(safe, 'constructor')).toThrow('"constructor" is no answer')
     expect(() => when(reading, '9')).toThrow('"CO (ppm)" is no choice and no yes or no')
     for (const asked of [undefined, why]) expect(() => when(asked, 'Refused')).toThrow('has to stand above it')
+  })
+})
+
+describe('the guidance of a question', () => {
+  const written = (given: Partial<WrittenGuidance>): WrittenGuidance => ({ above: null, below: null, answers: null, message: 'Measure again', document: null, document_label: null, phone: null, phone_label: null, ...given })
+  const manual = 'private:main/a.pdf?name=CO+manual.PDF&size=9'
+
+  it('is published for what its question can be answered with', () => {
+    expect(guidanceOf(reading, written({ above: '9.500000', below: '-3' }))).toEqual({ above: 9.5, below: -3, message: 'Measure again' })
+    expect(guidanceOf(result, written({ answers: 'Fail' }))).toEqual({ answers: ['Fail'], message: 'Measure again' })
+    expect(guidanceOf(safe, written({ answers: 'No' }))).toEqual({ answers: [false], message: 'Measure again' })
+    expect(() => guidanceOf(result, written({ above: '0' }))).toThrow('The guidance of "Result" shows above or below a number, and the question does not take one')
+    expect(() => guidanceOf(reading, written({ answers: '9' }))).toThrow('The guidance of "CO (ppm)" shows for some answers, and "CO (ppm)" is no choice and no yes or no')
+    expect(() => guidanceOf(result, written({ answers: 'Maybe' }))).toThrow('and "Maybe" is no answer to "Result"')
+  })
+
+  it('names its buttons after the PDF and the number unless it says otherwise', () => {
+    expect(guidanceOf(reading, written({ above: '9', document: manual, phone: '+31 20 123' }))).toMatchObject({ document: { file: manual, label: 'CO manual' }, call: { phone: '+31 20 123', label: '+31 20 123' } })
+    expect(guidanceOf(reading, written({ above: '9', document: manual, document_label: 'Steps', phone: '112', phone_label: 'On call' }))).toMatchObject({ document: { label: 'Steps' }, call: { label: 'On call' } })
+  })
+
+  it('shows under its question while the answer is one it is for', () => {
+    const guided: Question = { ...reading, guidance: [{ above: 9, below: 0, message: 'Measure again', document: { file: manual, label: 'Steps' }, call: { phone: '+31 (20) 123', label: 'On call' } }] }
+    const warned: Question = { ...result, guidance: [{ answers: ['Fail'], message: 'Shut it off' }], shown_when: { question: 'safe', answers: [false] } }
+    const text = (children: string) => Text({ className: 'whitespace-pre-line', children })
+    const button = (to: { href: string; newTab?: boolean }, children: string) => Box({ children: Link({ ...to, variant: 'secondary', className: 'max-sm:min-h-11', children }) })
+    const call = button({ href: 'tel:+3120123' }, 'On call')
+    const drawn = (pdf: ReturnType<typeof Box>[]) => formPage([
+      FieldInput({ source: 'co_ppm' }),
+      Show({ when: '@form.co_ppm > 9 OR @form.co_ppm < 0', children: Banner({ tone: 'warning', children: [text('Measure again'), Row({ className: 'mt-2 flex-wrap gap-2', children: [...pdf, call] })] }) }),
+      FieldInput({ source: 'safe' }),
+      Show({ when: '@form.safe = false', children: [FieldInput({ source: 'result' }), Show({ when: '@form.result = "Fail"', children: Banner({ tone: 'warning', children: [text('Shut it off')] }) })] }),
+    ])
+    const layout = formPage(formLayout([guided, safe, warned], new Map([[manual, '/api/files/a.pdf']])))
+    expect(layout).toEqual(drawn([button({ href: '/api/files/a.pdf', newTab: true }, 'Steps')]))
+    expect(createPageProblems(layout)).toEqual([])
+    // Without a place its file is served from, it has no button for it
+    expect(formPage(formLayout([guided, safe, warned]))).toEqual(drawn([]))
   })
 })
 
