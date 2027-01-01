@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 
 // The WAL read back with pg_walinspect, which needs no logical replication: the test server runs at the default
@@ -14,15 +15,23 @@ export const messageOf = (record: WalRecord): WalMessage | undefined => {
   return { xid: record.xid, prefix: found[1]!, content: JSON.parse(new TextDecoder().decode(bytes)) }
 }
 
-/** Where the WAL is now. */
-export const walPosition = async (db: Kysely<any>) => (await sql<{ lsn: string }>`select pg_current_wal_insert_lsn()::text as lsn`.execute(db)).rows[0]!.lsn
-
 /**
- * The records from there on, in a database with the extension pg_walinspect. It reads only what is flushed, and with
- * synchronous_commit off, as in CI, a commit returns before its records are: a message flushed after them (the flush
- * argument) flushes them first.
+ * The WAL written while `act` runs, in a database with the extension pg_walinspect. A replication slot holds it from
+ * the start: a checkpoint removes the WAL nothing holds, and each database another test creates or drops makes one.
+ * The slot is temporary, so one a crashed run leaves ends with its connection.
  */
-export const walSince = async (db: Kysely<any>, start: string) => {
-  await sql`select pg_logical_emit_message(false, 'test_flush', '', true)`.execute(db)
-  return (await sql<WalRecord>`select xid::text as xid, resource_manager, record_type, description from pg_get_wal_records_info(${start}::pg_lsn, 'FFFFFFFF/FFFFFFFF'::pg_lsn) order by start_lsn`.execute(db)).rows
-}
+export const walDuring = (db: Kysely<any>, act: () => Promise<unknown>) =>
+  db.connection().execute(async (held) => {
+    const slot = `test_wal_${randomBytes(4).toString('hex')}`
+    await sql`select pg_create_physical_replication_slot(${slot}, immediately_reserve => true, temporary => true)`.execute(held)
+    try {
+      const start = (await sql<{ lsn: string }>`select pg_current_wal_insert_lsn()::text as lsn`.execute(held)).rows[0]!.lsn
+      await act()
+      // Only what is flushed can be read, and with synchronous_commit off, as in CI, a commit returns before its
+      // records are: a message flushed after them (the flush argument) flushes them first.
+      await sql`select pg_logical_emit_message(false, 'test_flush', '', true)`.execute(held)
+      return (await sql<WalRecord>`select xid::text as xid, resource_manager, record_type, description from pg_get_wal_records_info(${start}::pg_lsn, 'FFFFFFFF/FFFFFFFF'::pg_lsn) order by start_lsn`.execute(held)).rows
+    } finally {
+      await sql`select pg_drop_replication_slot(${slot})`.execute(held)
+    }
+  })
