@@ -36,6 +36,56 @@
         "properties": {},
         "additionalProperties": false
       }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "contacts",
+      "description": "Companies, the people who work there, and tags to group companies by. Fits an app that keeps customers, suppliers or leads.",
+      "export": "contacts",
+      "version": "0.14.2",
+      "protobase": "*",
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "currencies",
+      "description": "The world's currencies by ISO code, which prices and invoices are in. Other modules need it; it comes with financials().",
+      "export": "currencies",
+      "version": "0.14.2",
+      "protobase": "*",
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "products",
+      "description": "A catalog of products with prices, in a tree of categories. Fits an app that sells or bills things from a list.",
+      "export": "products",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "currencies",
+          "range": "*",
+          "reason": "A product has a price in a currency. financials() includes it"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
   ],
   "peerDependencies": {

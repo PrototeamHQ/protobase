@@ -3,6 +3,9 @@
 A Protobase app: each resource's data config in `config/<name>/data.ts` and its screens in `config/<name>/ui.ts`, all
 exported from `config/index.ts`, over a Postgres database. Reference: https://docs.protobase.net.
 
+Contacts and products come from modules in `protobase.config.ts`. Add to them with `extendResource()`, or copy one into
+the app with `protobase module eject`.
+
 ## Database changes
 
 - Every schema change is a new migration file in `db/migrations/`, numbered after the last one (`022_returns.sql`).
@@ -23,5 +26,5 @@ exported from `config/index.ts`, over a Postgres database. Reference: https://do
 ## Scripts
 
 The platform runs `db:migrate` (Protobase's own schema steps included), `typecheck` and `test`, with their settings in
-the environment: keep them working. Run `typecheck` and `test` before you finish. `db:seed:base` loads the reference data and organization 1 (in the auth schema too),
+the environment: keep them working. Run `typecheck` and `test` before you finish. `db:seed:base` loads organization 1 (in the auth schema too),
 and `db:seed` the sample data, replacing everything in the app's tables.
