@@ -125,6 +125,8 @@ export type FileFieldModel = {
   external?: true
   /** The camera a phone or tablet opens instead of its file picker: `environment` (rear) or `user` (front) (`.capture()`). */
   capture?: 'environment' | 'user'
+  /** Drawn by hand on a pad on the screen instead of chosen (`.signature()`). */
+  signature?: true
 }
 
 /** `digitsEnd`: only the end of the value's digits, spaces, `+` and dashes ignored (phone numbers). */
