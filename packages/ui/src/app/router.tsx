@@ -118,19 +118,20 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
   const losesInput = () => [...guards.current.values()].some((guard) => guard.kind === 'input-lost')
   const current = useRef(page)
   current.current = page
+  // Each entry's URL as this page last saw it: an entry replaced since another was opened from it no longer leads back there
+  const entryUrls = useRef(new Map<string, string>())
+  entryUrls.current.set(page.entry, page.url)
   const trailFromHere = useRef<TrailFromHere | undefined>(undefined)
   const nameTrail = useCallback((here: TrailFromHere | undefined) => void (trailFromHere.current = here), [])
   const keepOriginsOf = useCallback(
     (reader: string | undefined) => {
       if (reader === undefined) origins.clear()
-      else origins.keepOnly(reader)
+      // The addresses another reader's entries had are theirs too, and `back` leads to one only when it knows it
+      if (reader === undefined || origins.keepOnly(reader)) entryUrls.current = new Map([[current.current.entry, current.current.url]])
       setPage((shown) => (shown.origin && shown.origin.reader !== reader ? { ...shown, origin: undefined } : shown))
     },
     [origins],
   )
-  // Each entry's URL as this page last saw it: an entry replaced since another was opened from it no longer leads back there
-  const entryUrls = useRef(new Map<string, string>())
-  entryUrls.current.set(page.entry, page.url)
   const position = useRef(memory ? 0 : historyIndex())
   const undoing = useRef(false)
   const proceeding = useRef(false)
@@ -182,8 +183,15 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       setPage({ url: browserUrl(), entry, origin: origins.originOf(entry) })
     }
     window.addEventListener('popstate', onPop)
+    const onShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      origins.restored()
+      setPage((shown) => ({ ...shown, origin: origins.originOf(shown.entry) }))
+    }
+    window.addEventListener('pageshow', onShow)
     return () => {
       window.removeEventListener('popstate', onPop)
+      window.removeEventListener('pageshow', onShow)
       window.removeEventListener('pagehide', persist)
       document.removeEventListener('visibilitychange', hidden)
     }
@@ -193,8 +201,7 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
     (full: string, replace: boolean, keepScroll = false) => {
       const entry = replace ? current.current.entry : newEntry()
       // The stored origin, not the drawn page's: a redirect to sign in, right after signing out cleared it, would store it again
-      const origin = originOf(full, replace, { url: current.current.url, here: trailFromHere.current, origin: origins.originOf(current.current.entry) })
-      origins.save(entry, origin)
+      origins.save(entry, originOf(full, replace, { url: current.current.url, here: trailFromHere.current, origin: origins.originOf(current.current.entry) }))
       if (!memory) {
         position.current += replace ? 0 : 1
         const state = historyState()
@@ -204,7 +211,7 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       rememberScroll()
       if (keepScroll) places.save(entry, window.scrollY)
       entryUrls.current.set(entry, full)
-      setPage({ url: full, entry, origin })
+      setPage({ url: full, entry, origin: origins.originOf(entry) })
     },
     [memory, rememberScroll, places, origins],
   )
@@ -219,15 +226,17 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
   )
 
   // The entry behind this one is the page it was opened from, which each entry holds (`protobasePrevious`), at the URL
-  // that entry has now where this page saw it change
+  // that entry has now where this page saw it change. Its path alone could lead to another reader's filters, so it counts
+  // only with this entry's origin, which is this reader's.
   const backIsHistory = useCallback(
     (to: string) => {
       if (memory) return false
       const state = historyState()
-      const previous = (state.protobasePreviousEntry && entryUrls.current.get(state.protobasePreviousEntry)) ?? state.protobasePrevious
+      const seen = state.protobasePreviousEntry && entryUrls.current.get(state.protobasePreviousEntry)
+      const previous = seen ?? (origins.originOf(current.current.entry) && state.protobasePrevious)
       return previous !== undefined && pathOf(previous) === pathOf(`${basePath}${to}`)
     },
-    [memory, basePath],
+    [memory, basePath, origins],
   )
 
   const back = useCallback(

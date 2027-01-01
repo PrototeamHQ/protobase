@@ -199,6 +199,12 @@ const switchPlay: StoryObj['play'] = async ({ canvasElement }) => {
   await heading(canvasElement, 'Fix the leak')
   expect(trailLinks(canvasElement)).toEqual(['/jobs'])
   expectNothingKept()
+
+  // The entry behind is the list with the first reader's filter: the breadcrumb opens the list without it instead
+  await userEvent.click(within(within(canvasElement).getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Jobs' }))
+  await heading(canvasElement, 'Jobs')
+  expect(await main(canvasElement).findByText('Fit a boiler')).toBeVisible()
+  expect(new URLSearchParams(window.location.search).get('filter') ?? '').toBe('')
 }
 
 const renderShared = (first: AuthSession, second: AuthSession) => () => {
@@ -238,6 +244,22 @@ export const SignOutChecks: StoryObj = {
     window.history.back()
     await waitFor(() => expect(index()).toBe(left - 1))
     expect(await within(canvasElement).findByLabelText('Email')).toBeVisible()
+    expectNothingKept()
+  },
+}
+
+export const BroughtBackChecks: StoryObj = {
+  name: 'A page the browser brings back after a sign-out stores no trail again (checks)',
+  tags: ['play', '!dev'],
+  render: renderShared(session, other),
+  play: async ({ canvasElement }) => {
+    await openClient(canvasElement)
+    // Another page of this tab signed the person out, and the browser's Back brought this one back as it was left
+    window.sessionStorage.clear()
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    await waitFor(() => expect(trailLinks(canvasElement)).toEqual(['/clients']))
+    await openJob(canvasElement)
+    await waitFor(() => expect(trailLinks(canvasElement)).toEqual(['/jobs']))
     expectNothingKept()
   },
 }

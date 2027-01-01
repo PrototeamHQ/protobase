@@ -31,7 +31,8 @@ describe('createPageOrigins', () => {
     origins.keepOnly('user:sam')
     expect(origins.originOf('a')).toEqual(sams)
     origins.keepOnly('user:kim')
-    expect(storage.values.size).toBe(0)
+    expect(origins.originOf('a')).toBeUndefined()
+    expect([...storage.values.values()].join()).not.toContain('Leak')
     origins.save('a', sams)
     origins.save('b', kims)
     expect(origins.originOf('a')).toBeUndefined()
@@ -52,9 +53,53 @@ describe('createPageOrigins', () => {
     expect(origins.originOf('1')).toEqual(sams)
   })
 
-  it('starts empty from a storage that holds something else', () => {
+  it.each(['{}', 'null', 'not json', '{"reader":"user:sam","trails":[null]}', '{"reader":"user:sam","trails":[["a",[null]]]}', '{"reader":"user:sam","trails":[["a",[{"label":"Leak","href":"//"}]]]}', '{"reader":1,"trails":[]}'])('starts empty from a storage that holds %s', (raw) => {
     const storage = memoryStorage()
-    storage.setItem('protobase:page-origins', '{}')
-    expect(createPageOrigins(storage).originOf('a')).toBeUndefined()
+    storage.setItem('protobase:page-origins', raw)
+    const origins = createPageOrigins(storage)
+    expect(origins.originOf('a')).toBeUndefined()
+    origins.save('a', sams)
+    expect(createPageOrigins(storage).originOf('a')).toEqual(sams)
+  })
+})
+
+describe('a page the browser brings back', () => {
+  // Two documents of one tab: the one brought back, and the one the tab showed meanwhile
+  const documents = () => {
+    const storage = memoryStorage()
+    const old = createPageOrigins(storage)
+    old.keepOnly('user:sam')
+    return { storage, old, meanwhile: createPageOrigins(storage) }
+  }
+
+  it('stores nothing for a reader who signed out meanwhile, even one who had no trail yet', () => {
+    const { storage, old, meanwhile } = documents()
+    meanwhile.clear()
+    old.restored()
+    old.keepOnly('user:sam')
+    old.save('b', sams)
+    expect(old.originOf('b')).toBeUndefined()
+    expect(storage.values.size).toBe(0)
+  })
+
+  it("leaves the next reader's trails alone, and shows them to that reader only", () => {
+    const { old, meanwhile } = documents()
+    old.save('a', sams)
+    meanwhile.keepOnly('user:kim')
+    meanwhile.save('k', kims)
+    old.restored()
+    expect(old.originOf('a')).toBeUndefined()
+    old.save('b', sams)
+    old.keepOnly('user:sam')
+    old.keepOnly('user:kim')
+    expect(old.originOf('k')).toEqual(kims)
+    expect(old.originOf('b')).toBeUndefined()
+  })
+
+  it('takes over what the same reader did meanwhile', () => {
+    const { old, meanwhile } = documents()
+    meanwhile.save('a', sams)
+    old.restored()
+    expect(old.originOf('a')).toEqual(sams)
   })
 })
