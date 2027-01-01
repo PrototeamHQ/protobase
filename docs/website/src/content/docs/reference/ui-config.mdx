@@ -1329,7 +1329,7 @@ view<typeof invoices>('invoices').layout((r) => [
 
 The table's columns are the lines' list columns (`.list({ columns })` of their view, or their first fields), without the line's key, its tenant, the relation to the record and the position field, which is the order of the rows. Beside `resource`, `field` and `lines`, the section takes only `help` and `when`, since the table shows every line, and a view has one section of lines; both are checked when the config loads.
 
-A line with more fields than fit beside each other keeps some of them behind a **Details** button, which shows how many are filled in and opens them in a dialog, each with its label and help. Name them in `lines`; they are then no columns:
+A line with more fields than fit beside each other keeps some of them behind a **Details** button, which shows how many are filled in and opens them in a dialog, each with its label and help. Name them in `lines`, each a field that could be a column; they are then no columns:
 
 ```ts
 l.related('Lines', { resource: 'invoice_lines', field: 'invoice_id', lines: { details: ['note', 'cost_centre'] } })

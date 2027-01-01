@@ -36,7 +36,7 @@ export type FakeInvoiceClient = { client: Client; batches: BatchOp[][] }
 /**
  * A server with one invoice and three lines; `batchWrite` records what Save sends, or fails the way you say. With
  * `locked` the invoice cannot be changed, as an issued one, and with `details` a line's note and cost centre are behind
- * its Details.
+ * its Details, the note though the list has a column for it.
  */
 export const fakeInvoiceClient = ({ failBatch, locked = false, details = false }: { failBatch?: () => Error; locked?: boolean; details?: boolean } = {}): FakeInvoiceClient => {
   const batches: BatchOp[][] = []
@@ -58,7 +58,7 @@ export const fakeInvoiceClient = ({ failBatch, locked = false, details = false }
               { kind: 'related', title: 'Lines', help: 'What the document bills for. Edit a line in place, add one, or drag the handle to change the order; Save applies it all.', resource: 'invoice_lines', field: 'invoice_id', lines: details ? { details: ['note', 'cost_centre'] } : true },
             ],
           }),
-          view('invoice_lines', { names: { singular: 'Invoice line', plural: 'Invoice lines' }, nav: { hidden: true }, list: { columns: ['description', 'quantity', 'unit_price'] }, fields: { quantity: { format: 'signed' }, note: { label: 'Note', help: 'Printed under the line.' } } }),
+          view('invoice_lines', { names: { singular: 'Invoice line', plural: 'Invoice lines' }, nav: { hidden: true }, list: { columns: ['description', 'quantity', 'unit_price', ...(details ? ['note'] : [])] }, fields: { quantity: { format: 'signed' }, note: { label: 'Note', help: 'Printed under the line.' } } }),
         ],
         permissions: {},
       },

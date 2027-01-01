@@ -377,8 +377,9 @@ describe('checkViews', () => {
   it('takes one related section of lines', () => {
     const installments = resource('installments')
       .table('installments')
-      .fields({ id: f.integer(), payment_id: f.relation('payments').filterable(), position: f.integer().sortable() })
+      .fields({ id: f.integer(), organization_id: f.text(), payment_id: f.relation('payments').filterable(), position: f.integer().sortable(), note: f.text() })
       .primaryKey((r) => r.id)
+      .tenant((r) => r.organization_id)
       .position((r) => r.position, { within: (r) => r.payment_id })
     const withInstallments = { entries: [...registry.entries, { name: 'installments', model: installments.toModel() }] } as unknown as Registry
     const lines = (count: number) =>
@@ -386,8 +387,10 @@ describe('checkViews', () => {
     expect(() => checkViews(withInstallments, [lines(1)])).not.toThrow()
     expect(() => checkViews(withInstallments, [lines(2)])).toThrow('View "payments": only one related section holds the lines')
     const detailed = (details: string[]) => view<typeof payments>('payments').layout(() => [l.related('Installments', { resource: 'installments', field: 'payment_id', lines: { details } })]).toModel()
-    expect(() => checkViews(withInstallments, [detailed(['position'])])).not.toThrow()
+    expect(() => checkViews(withInstallments, [detailed(['note'])])).not.toThrow()
     expect(() => checkViews(withInstallments, [detailed(['colour'])])).toThrow('lines: details: "colour" is no field of installments')
+    expect(() => checkViews(withInstallments, [detailed(['note', 'note'])])).toThrow('lines: details: "note" is named twice')
+    for (const name of ['id', 'organization_id', 'payment_id', 'position']) expect(() => checkViews(withInstallments, [detailed([name])])).toThrow(`lines: details: "${name}" is write-only or filled in by the lines themselves`)
   })
 
   it("checks a related section's row button against the rows and the app's pages", () => {
