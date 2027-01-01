@@ -41,14 +41,12 @@ const read = (storage: Pick<Storage, 'getItem'>): Stored | undefined => {
  * The origin of each history entry of a tab, by the entry's id, for one reader at a time, kept in `storage` (the tab's
  * session storage) so they outlast a reload. They hold record titles and filters, so they are never in the browser
  * history itself, which nothing can clear: signing out clears them here, and an old entry's id then finds nothing. The
- * storage names the tab's reader even without a trail, so a page the browser brings back knows whether they left.
+ * storage names the tab's reader even without a trail, so a page the browser brings back can tell whether they left.
  */
 export const createPageOrigins = (storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) => {
   let reader: string | undefined
   // The most recent last
   let trails = new Map<string, Crumb[]>()
-  // The reader of a page brought back after they left the tab: nothing is stored for them until the page has another
-  let departed: string | undefined
 
   const take = (stored: Stored | undefined) => {
     reader = stored?.reader
@@ -70,20 +68,14 @@ export const createPageOrigins = (storage: Pick<Storage, 'getItem' | 'setItem' |
 
   /** Forgets the trails of anyone but `next`, the tab's reader from now on; whether that changed the reader. */
   const keepOnly = (next: string) => {
-    if (next === reader || next === departed) return false
-    departed = undefined
-    const stored = read(storage)
-    if (stored?.reader === next) take(stored)
-    else {
-      clear()
-      reader = next
-      write()
-    }
+    if (next === reader) return false
+    clear()
+    reader = next
+    write()
     return true
   }
 
   const save = (entry: string, origin: PageOrigin | undefined) => {
-    if (origin && origin.reader === departed) return
     if (origin) keepOnly(origin.reader)
     if (!origin && !trails.has(entry)) return
     trails.delete(entry)
@@ -92,13 +84,13 @@ export const createPageOrigins = (storage: Pick<Storage, 'getItem' | 'setItem' |
     write()
   }
 
-  /** The browser brought this page back as it was left (`pageshow`): the storage says what happened in the tab since. */
-  const restored = () => {
+  /** Takes over what the tab stored since this page was last shown; false when its reader has signed out or changed. */
+  const resume = () => {
     const stored = read(storage)
-    if (stored?.reader === reader) return take(stored)
-    departed = reader
-    take(undefined)
+    if (stored?.reader !== reader) return false
+    take(stored)
+    return true
   }
 
-  return { originOf, save, keepOnly, clear, restored }
+  return { originOf, save, keepOnly, clear, resume }
 }

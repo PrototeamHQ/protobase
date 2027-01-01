@@ -63,5 +63,14 @@ export const BackIsHistoryChecks: StoryObj = {
     await shown('/orders/1')
     expect(router!.backIsHistory('/orders')).toBe(false)
     expect(router!.backIsHistory('/customers')).toBe(true)
+    // With filters, only the same ones: a page whose filters changed since is not the one the target names
+    await traverse(-1)
+    router!.navigate('/customers?filter=new', { replace: true })
+    await waitFor(() => expect(router?.params.get('filter')).toBe('new'))
+    await traverse(1)
+    await shown('/orders/1')
+    expect(router!.backIsHistory('/customers?filter=old')).toBe(false)
+    expect(router!.backIsHistory('/customers?filter=new')).toBe(true)
+    expect(router!.backIsHistory('/customers')).toBe(true)
   },
 }

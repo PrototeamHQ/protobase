@@ -248,18 +248,53 @@ export const SignOutChecks: StoryObj = {
   },
 }
 
+// The app in a frame of its own, which a story can reload; the tab's session storage says who is signed in
+const signedInKey = 'story:signed-in'
+
+export const InAFrame: StoryObj = {
+  name: 'The app in a frame, for the checks below',
+  tags: ['!dev'],
+  render: () => {
+    const switched = window.sessionStorage.getItem(signedInKey) === 'other'
+    window.history.replaceState({ protobaseIndex: 0, ...window.history.state }, '', switched ? '/clients/1' : filtered)
+    return <Jobs auth={switched ? other : session} />
+  },
+}
+
+const frameAddress = '/iframe.html?id=record-page-back-to-the-filtered-list--in-a-frame&viewMode=story'
+
 export const BroughtBackChecks: StoryObj = {
-  name: 'A page the browser brings back after a sign-out stores no trail again (checks)',
+  name: 'A page the browser brings back to another account loads again, without a trace of the first (checks)',
   tags: ['play', '!dev'],
-  render: renderShared(session, other),
-  play: async ({ canvasElement }) => {
-    await openClient(canvasElement)
-    // Another page of this tab signed the person out, and the browser's Back brought this one back as it was left
+  render: () => {
     window.sessionStorage.clear()
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
-    await waitFor(() => expect(trailLinks(canvasElement)).toEqual(['/clients']))
-    await openJob(canvasElement)
-    await waitFor(() => expect(trailLinks(canvasElement)).toEqual(['/jobs']))
-    expectNothingKept()
+    return <iframe title="The app" src={frameAddress} className="h-screen w-full" />
+  },
+  play: async ({ canvasElement }) => {
+    const frame = canvasElement.querySelector('iframe')!
+    const page = () => frame.contentWindow!
+    const root = () => page().document.body
+    await waitFor(() => expect(root().querySelector('main')).not.toBeNull(), { timeout: 10_000 })
+    await openClient(root())
+
+    // The same person comes back: the page stays as it is
+    const first = page().document
+    const bringBack = () => page().dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    bringBack()
+    expect(trailLinks(root())).toHaveLength(2)
+    expect(page().document).toBe(first)
+
+    // Another page of this tab signed in someone else meanwhile; the frame loads this story where a server has the app
+    window.sessionStorage.clear()
+    window.sessionStorage.setItem(signedInKey, 'other')
+    page().history.replaceState(page().history.state, '', frameAddress)
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }))
+    bringBack()
+    await loaded
+    expect(page().document).not.toBe(first)
+    await waitFor(() => expect(root().querySelector('main')).not.toBeNull(), { timeout: 10_000 })
+    await heading(root(), 'Ada de Vries')
+    expect(trailLinks(root())).toEqual(['/clients'])
+    expect(decodeURIComponent(JSON.stringify([page().history.state, { ...window.sessionStorage }]))).not.toMatch(/Fix the leak|status = 'open'/)
   },
 }

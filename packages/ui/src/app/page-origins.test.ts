@@ -69,37 +69,22 @@ describe('a page the browser brings back', () => {
     const storage = memoryStorage()
     const old = createPageOrigins(storage)
     old.keepOnly('user:sam')
-    return { storage, old, meanwhile: createPageOrigins(storage) }
+    return { old, meanwhile: createPageOrigins(storage) }
   }
 
-  it('stores nothing for a reader who signed out meanwhile, even one who had no trail yet', () => {
-    const { storage, old, meanwhile } = documents()
-    meanwhile.clear()
-    old.restored()
-    old.keepOnly('user:sam')
-    old.save('b', sams)
-    expect(old.originOf('b')).toBeUndefined()
-    expect(storage.values.size).toBe(0)
-  })
-
-  it("leaves the next reader's trails alone, and shows them to that reader only", () => {
+  it('cannot resume once its reader signed out or changed, however often it is tried', () => {
     const { old, meanwhile } = documents()
-    old.save('a', sams)
+    meanwhile.clear()
+    expect(old.resume()).toBe(false)
     meanwhile.keepOnly('user:kim')
-    meanwhile.save('k', kims)
-    old.restored()
-    expect(old.originOf('a')).toBeUndefined()
-    old.save('b', sams)
-    old.keepOnly('user:sam')
-    old.keepOnly('user:kim')
-    expect(old.originOf('k')).toEqual(kims)
-    expect(old.originOf('b')).toBeUndefined()
+    expect(old.resume()).toBe(false)
+    expect(old.resume()).toBe(false)
   })
 
   it('takes over what the same reader did meanwhile', () => {
     const { old, meanwhile } = documents()
     meanwhile.save('a', sams)
-    old.restored()
+    expect(old.resume()).toBe(true)
     expect(old.originOf('a')).toEqual(sams)
   })
 })

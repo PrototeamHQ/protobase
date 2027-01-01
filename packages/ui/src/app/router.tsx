@@ -185,7 +185,11 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
     window.addEventListener('popstate', onPop)
     const onShow = (event: PageTransitionEvent) => {
       if (!event.persisted) return
-      origins.restored()
+      // Built for someone who has since signed out or switched: start afresh, without what this page holds of theirs
+      if (!origins.resume()) {
+        reloading.current = true
+        return window.location.reload()
+      }
       setPage((shown) => ({ ...shown, origin: origins.originOf(shown.entry) }))
     }
     window.addEventListener('pageshow', onShow)
@@ -227,14 +231,16 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
 
   // The entry behind this one is the page it was opened from, which each entry holds (`protobasePrevious`), at the URL
   // that entry has now where this page saw it change. Its path alone could lead to another reader's filters, so it counts
-  // only with this entry's origin, which is this reader's.
+  // only with this entry's origin, which is this reader's. A target with filters is that page only with the same ones.
   const backIsHistory = useCallback(
     (to: string) => {
       if (memory) return false
       const state = historyState()
       const seen = state.protobasePreviousEntry && entryUrls.current.get(state.protobasePreviousEntry)
       const previous = seen ?? (origins.originOf(current.current.entry) && state.protobasePrevious)
-      return previous !== undefined && pathOf(previous) === pathOf(`${basePath}${to}`)
+      const target = `${basePath}${to}`
+      if (previous === undefined || pathOf(previous) !== pathOf(target)) return false
+      return !seen || !target.includes('?') || seen === target
     },
     [memory, basePath, origins],
   )
