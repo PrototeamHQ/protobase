@@ -11,6 +11,8 @@ import { revocationsTableExists } from './session-revocations-sql'
 
 type Watch = { table: string; pairs: (from: string, except?: string) => string }
 type Input = { watches: { table: string; update: string; before: string; all: string }[]; holders: string }
+// Stands in `all` for the table a truncate names, which may be one partition of the watched table.
+const truncated = '\u0000'
 const column = (model: ResourceModel, name: string) => quoteIdent(model.fields[name]!.column)
 const active = (model: ResourceModel) => model.softDelete ? `t.${column(model, model.softDelete)} is null` : 'true'
 
@@ -50,14 +52,15 @@ export const memberRevocationsInput = (models: RelayModels, store: StoreNames) =
   const holders = [sessions, ...(tokens ? [tokens] : [])].map((table) =>
     `select ${table.columns.user_id}::text as person from ${table} where ${table.columns.expires_at} is null or ${table.columns.expires_at} > now()`).join(' union ')
   const input: Input = { holders, watches: watches.map(({ table, pairs }) => ({
-    table, update: `${pairs('removed', 'added')} except ${pairs('added', 'removed')}`, before: pairs('removed'), all: pairs(table),
+    table, update: `${pairs('removed', 'added')} except ${pairs('added', 'removed')}`, before: pairs('removed'), all: pairs(truncated).replaceAll('%', '%%').replaceAll(truncated, '%1$s'),
   })) }
   return { live_members: { sessions: { table: { ...(sessions.schema && { schema: sessions.schema }), name: sessions.name }, input } } }
 }
 
 const changed = 'relay.live_members_changed()'
 const grants = 'relay.live_member_grants'
-const drop = `drop function if exists ${changed} cascade`
+const partitions = 'relay.cover_live_member_partitions()'
+const drop = `drop function if exists ${changed} cascade;\ndrop function if exists ${partitions}`
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
 const events = {
   update: 'after update on %s referencing old table as removed new table as added',
@@ -65,8 +68,28 @@ const events = {
   truncate: 'before truncate on %s',
 }
 
+const triggerSql = (index: number, event: string, clause: string) =>
+  `create trigger relay_live_${index}_${event} ${clause} for each statement execute function relay.live_members_changed('${index}')`
+
 const triggers = ({ watches }: Input) => watches.flatMap(({ table }, index) => Object.entries(events).map(([event, clause]) =>
-  `create trigger relay_live_${index}_${event} ${clause.replace('%s', () => table)} for each statement execute function relay.live_members_changed('${index}')`))
+  triggerSql(index, event, clause.replace('%s', () => table))))
+
+// Postgres puts no statement trigger on a partition, and a write that names one fires only its own. Each partition
+// takes the triggers it lacks here: as the migration is applied, and at each later `migrate` for one attached since.
+const coverPartitions = ({ watches }: Input) => `
+declare
+  missing record;
+begin
+  for missing in
+    select tree.relid::regclass as part, w.trigger
+    from (values ${watches.flatMap(({ table }, index) => Object.entries(events).map(([event, clause]) =>
+      `(${literal(table)}, 'relay_live_${index}_${event}', ${literal(triggerSql(index, event, clause))})`)).join(',\n      ')}) w(root, name, trigger)
+    cross join lateral pg_partition_tree(w.root::regclass) tree
+    where tree.level > 0 and not exists (select from pg_trigger t where t.tgrelid = tree.relid and t.tgname = w.name)
+  loop
+    execute format(missing.trigger, missing.part);
+  end loop;
+end`
 
 const removed = ({ watches }: Input) => watches.map(({ update, before, all }, index) =>
   `when '${index}' then
@@ -75,7 +98,7 @@ const removed = ({ watches }: Input) => watches.map(({ update, before, all }, in
       elsif tg_op = 'DELETE' then
         ids := array(select person from (${before}) gone(channel, tenant, person));
       else
-        ids := array(select person from (${all}) gone(channel, tenant, person));
+        execute format(${literal(`select array(select person from (${all}) gone(channel, tenant, person))`)}, tg_relid::regclass) into ids;
       end if;`).join('\n    ')
 
 // Access is the config id, the person's live revision and their id. Raise only the live revision, independently of
@@ -104,13 +127,15 @@ begin
   return null;
 end`
   // A release also revokes the current grant of every person who can hold a live token, even when the new config
-  // removes its last members declaration. Keep the function for that last rotation.
+  // removes its last members declaration. That last rotation drops the function.
   const current = `select distinct coalesce(r.live_rev, 0) || ':' || h.person from (${input.holders}) h left join ${revisions} r on r.id = h.person`
   const commands = [
     drop,
     `create or replace function ${grants}() returns setof text language sql stable as ${literal(current)}`,
     `create function ${changed} returns trigger language plpgsql as ${literal(body)}`,
     ...triggers(input),
+    `create function ${partitions} returns void language plpgsql as ${literal(coverPartitions(input))}`,
+    `select ${partitions}`,
   ]
   return [...commands, `comment on function ${changed} is '${statementsDigest(commands.join(';'))}'`].join(';\n') + ';'
 }
@@ -127,15 +152,18 @@ export const liveMembers: ResourceReplaceable = {
 
 export const readLiveMembers = async (db: Db, input: ModuleInput) => {
   const given = input.resources.live_members?.sessions
-  const { rows } = await sql<{ comment: string; enabled: number; grants: boolean }>`select obj_description(p.oid, 'pg_proc') as comment,
+  const tables = ((given?.input as Input | undefined)?.watches ?? []).map(({ table }) => table)
+  const { rows } = await sql<{ comment: string; enabled: number; tables: number; grants: boolean }>`select obj_description(p.oid, 'pg_proc') as comment,
     (select count(*)::int from pg_trigger where tgfoid = p.oid and tgenabled in ('O', 'A')) as enabled,
-    to_regprocedure('relay.live_member_grants()') is not null as grants
+    (select count(*)::int from unnest(${tables}::text[]) watched(root)
+      left join lateral pg_partition_tree(to_regclass(watched.root)) on true) as tables,
+    to_regprocedure('relay.live_member_grants()') is not null and to_regprocedure(${partitions}) is not null as grants
     from pg_proc p where p.oid = to_regprocedure('relay.live_members_changed()')`.execute(db)
   const state = rows[0]
   if (!state) return
   if (!given) return { sessions: { table: { name: 'session' }, version: liveMembers.version, digest: '' } }
   const entry = resourceEntry(liveMembers, input.names, given)
-  const current = state.grants && state.enabled === triggers(given.input as Input).length &&
+  const current = state.grants && state.enabled === state.tables * Object.keys(events).length &&
     write(input.names, given.input as Input).endsWith(`is '${state.comment}';`)
   return { sessions: current ? entry : { ...entry, digest: '' } }
 }

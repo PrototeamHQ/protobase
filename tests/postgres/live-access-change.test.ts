@@ -332,5 +332,13 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
       expect(socket.rows('live:posts')).toHaveLength(1)
       expect(socket.rows('live:again')).toEqual([])
     }
+
+    // That was the last rotation to need the members' holders. A later release can rename their table.
+    await migrations.begin(async (tx) => {
+      await tx.unsafe('alter table personal_access_token rename to access_token')
+      await rotateLiveAccess(tx, 'c'.repeat(64), () => {})
+      await tx.unsafe('alter table access_token rename to personal_access_token')
+    })
+    for (const { socket } of readers) await until(() => expect(socket.closed('live:new')).toEqual(['revoked']))
   })
 })

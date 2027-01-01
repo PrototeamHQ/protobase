@@ -10,11 +10,15 @@ import { accessRevocation, liveAccessTable, liveTokenSeconds, revocationsTableEx
  * each token. The revocation lasts twice as long as such a token can (`liveTokenSeconds`): a server still on the old
  * config while the new one starts keeps sealing the old id, and its tokens end too as long as it stops within that
  * first hour. The revocations already past are deleted.
+ * Partitions attached to a members table since the last run take its triggers first, whatever the config. Once the
+ * config declares no members, this last rotation drops the function that names their holders.
  * Without the table, as for an app the relay does not serve, nothing is done; without a row, the first id is recorded.
  */
 export const rotateLiveAccess = async (sql: ISql, config: string | undefined, out: (text: string) => void) => {
   const [table] = await sql.unsafe<{ found: boolean }[]>(`select to_regclass('${liveAccessTable}') is not null as found`)
   if (!table!.found) return
+  const [partitions] = await sql.unsafe<{ found: boolean }[]>(`select to_regprocedure('relay.cover_live_member_partitions()') is not null as found`)
+  if (partitions!.found) await sql.unsafe('select relay.cover_live_member_partitions()')
   const [row] = await sql.unsafe<{ id: string; config: string }[]>(`select id, config from ${liveAccessTable} for update`)
   if (row && config !== undefined && row.config === config) return
   if (row) {
@@ -32,4 +36,6 @@ export const rotateLiveAccess = async (sql: ISql, config: string | undefined, ou
     }
   }
   await sql.unsafe(`insert into ${liveAccessTable} (id, config) values ($1, $2) on conflict (one) do update set id = excluded.id, config = excluded.config`, [randomUUID(), config ?? ''])
+  const [declared] = await sql.unsafe<{ found: boolean }[]>(`select to_regprocedure('relay.live_members_changed()') is not null as found`)
+  if (!declared!.found) await sql.unsafe('drop function if exists relay.live_member_grants()')
 }
