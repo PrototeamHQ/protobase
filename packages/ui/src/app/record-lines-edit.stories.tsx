@@ -95,7 +95,9 @@ export const MoreFieldsBehindDetails: StoryObj = {
     const canvas = within(canvasElement)
     const details = await canvas.findByRole('button', { name: 'Details of Line B' })
     expect(details).toHaveTextContent('Details')
-    expect(canvas.getByRole('button', { name: 'Details of Line A' })).toHaveTextContent('Details1')
+    expect(canvas.getByRole('button', { name: 'Details of Line A, 1 filled in' })).toHaveTextContent('Details1')
+    // A column of the list that is behind Details is no column here
+    expect(canvas.getByText('Quantity')).toBeVisible()
     expect(canvas.queryByText('Note')).toBeNull()
     await userEvent.click(details)
     const dialog = within(await within(document.body).findByRole('dialog', { name: 'Details of Line B' }))
@@ -103,7 +105,7 @@ export const MoreFieldsBehindDetails: StoryObj = {
     await userEvent.type(dialog.getByRole('textbox', { name: 'Note' }), 'Second visit')
     await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
     await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Details of Line B' })).toHaveTextContent('Details1'))
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Details of Line B, 1 filled in' })).toHaveTextContent('Details1'))
     await userEvent.click(canvas.getAllByRole('button', { name: 'Save' })[0]!)
     await waitFor(() => expect(detailed.batches).toEqual([[{ op: 'update', resource: 'invoice_lines', key: 'l2', data: { note: 'Second visit' }, etag: '"l2-v1"' }]]))
   },

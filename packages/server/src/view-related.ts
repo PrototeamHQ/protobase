@@ -1,6 +1,6 @@
 import { resolveFieldPath } from '@protobase/layout'
 import { checkFilter, checkOrderBy, parseFilter, parseOrderBy, type FilterExpr, type RelatedModel, type RelatedPresentation, type ResourceModel, type ViewModel } from '@protobase/schema'
-import { relatedTarget, rowButtonErrors } from '@protobase/schema/internal'
+import { isLineField, relatedTarget, rowButtonErrors } from '@protobase/schema/internal'
 import { relatedCardErrors } from './view-related-cards'
 
 /** What is wrong with a filter of `model`; `@user.<name>` passes where a reader fills it, as a list read's does, unless `readerless`. */
@@ -114,13 +114,20 @@ const presentationErrors = (item: RelatedModel) => [
 // The options of a related section that the record's lines keep; the others pick, page or present records, while the lines show them all.
 const linesOptions = new Set(['kind', 'title', 'help', 'resource', 'field', 'when', 'lines'])
 
+const detailErrors = (details: readonly string[], link: string, target: ResourceModel) =>
+  details.flatMap((name, index) => {
+    if (!Object.hasOwn(target.fields, name)) return [`lines: details: "${name}" is no field of ${target.name}`]
+    if (details.indexOf(name) !== index) return [`lines: details: "${name}" is named twice`]
+    return isLineField(target, link, name) ? [] : [`lines: details: "${name}" is write-only or filled in by the lines themselves, so nobody edits it there`]
+  })
+
 /** What is wrong with a related section that holds the record's lines: all records ordered `within` the record by `field`. */
 const linesErrors = (item: RelatedModel, target: ResourceModel) => {
   if (!item.lines) return []
   const extra = Object.keys(item).filter((key) => !linesOptions.has(key))
   return [
     ...extra.map((key) => `lines cannot be combined with "${key}"`),
-    ...(item.lines === true ? [] : item.lines.details.filter((name) => !Object.hasOwn(target.fields, name)).map((name) => `lines: details: "${name}" is no field of ${target.name}`)),
+    ...(item.lines === true ? [] : detailErrors(item.lines.details, item.field, target)),
     ...(target.position?.within === item.field ? [] : [`lines need ${target.name} ordered within "${item.field}", with .position(..., { within })`]),
   ]
 }

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
-import { layoutItems } from '@protobase/schema/internal'
+import { isLineField, layoutItems } from '@protobase/schema/internal'
 import { listColumnNames } from '../live/columns-from-model'
 import { listLabels } from '../live/relation-labels'
 import { keyValue } from './create/create-values'
@@ -22,24 +22,21 @@ export const findLinesResource = (resources: Record<string, ResourceModel>, view
   return { item, model, link, position }
 }
 
-/**
- * The lines' columns: the list columns of their view, or its first fields, without what the editor fills in itself:
- * the key, the tenant, the relation to the record and the position, which is the order of the rows.
- */
-export const lineColumnNames = (lines: ResourceModel, view: ViewModel | undefined, link: string, position: string) =>
-  listColumnNames(lines, view).filter((name) => {
-    const field = lines.fields[name]
-    return field && !field.writeOnly && name !== link && name !== position && name !== lines.tenant && !lines.primaryKey.includes(name)
-  })
+/** The lines' columns: the list columns of their view, or its first fields, that a line takes an answer for, without its `details`. */
+export const lineColumnNames = (lines: ResourceModel, view: ViewModel | undefined, link: string, details: readonly string[] = []) =>
+  listColumnNames(lines, view).filter((name) => isLineField(lines, link, name) && !details.includes(name))
+
+/** The fields behind each line's Details, as the section names them, that a line takes an answer for. */
+export const lineDetailNames = ({ item, model, link }: Pick<NonNullable<ReturnType<typeof findLinesResource>>, 'item' | 'model' | 'link'>) =>
+  typeof item.lines === 'object' ? item.lines.details.filter((name) => isLineField(model, link.name, name)) : []
 
 /** The record's lines when its view declares them: the section, the resource, its columns, the fields behind each line's Details, the lines as stored and the changes made to them. */
 export const useRecordLines = (parent: ResourceModel, parentKey: string) => {
   const { resources, views } = useAdminMeta()
   const found = useMemo(() => findLinesResource(resources, views[parent.name]), [resources, views, parent])
   const model = found?.model
-  const named = found && typeof found.item.lines === 'object' ? found.item.lines.details : []
-  const details = named.filter((name) => found?.model.fields[name])
-  const columns = found ? lineColumnNames(found.model, views[found.model.name], found.link.name, found.position).filter((name) => !details.includes(name)) : []
+  const details = found ? lineDetailNames(found) : []
+  const columns = found ? lineColumnNames(found.model, views[found.model.name], found.link.name, details) : []
   const data = useLines(model, found?.link, found?.position, parentKey, model ? listLabels(resources, views, model, [...columns, ...details]) : undefined)
   const target = useMemo(() => (found ? { model: found.model, position: found.position, link: { field: found.link.name, value: keyValue(parent, parentKey) } } : undefined), [found, parent, parentKey])
   const draft = useLinesDraft(target, data.items)
