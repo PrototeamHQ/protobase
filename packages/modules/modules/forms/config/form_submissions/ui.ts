@@ -2,9 +2,12 @@ import { l, view } from '@protobase/schema'
 import type { formSubmissions } from './data'
 
 export const formSubmissionsView = view<typeof formSubmissions>('form_submissions')
-  .title((r) => r.template_id)
+  .title((r) => r.title)
   .names({ singular: 'Filled-in form', plural: 'Filled-in forms' })
-  .icon('clipboard-check')
+  .icon('book-open')
+  // One is made by filling in its form, which the list of forms opens
+  .createOpens({ kind: 'list', resource: 'form_templates' })
+  .import(false)
   .fields((r) => ({
     template_id: r.template_id.label('Form'),
     version_id: r.version_id.label('Version'),

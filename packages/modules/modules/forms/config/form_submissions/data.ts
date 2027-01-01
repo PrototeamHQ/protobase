@@ -9,6 +9,7 @@ export const formSubmissions = resource('form_submissions')
     organization_id: f.text().readOnly(),
     template_id: f.relation('form_templates').readOnly().filterable(),
     version_id: f.relation('form_versions').filterable(),
+    title: f.text().readOnly(),
     answers: f.json(),
     search_text: f.text().readOnly().dbDefault(),
     submitted_by: f.text().readOnly().optional().filterable(),

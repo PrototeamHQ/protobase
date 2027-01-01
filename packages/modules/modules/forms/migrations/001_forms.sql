@@ -65,6 +65,8 @@ create table forms.submissions (
   organization_id text not null,
   template_id bigint not null,
   version_id bigint not null,
+  -- The form's name as it was then.
+  title text not null,
   -- What was filled in, by question key, as it was sent.
   answers jsonb not null check (jsonb_typeof(answers) = 'object'),
   search_text text not null generated always as (forms.answer_words(answers)) stored,

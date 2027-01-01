@@ -56,7 +56,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
 
     const high = `template_id = ${template.id} AND related(id, form_answers.submission_id, (template_id = ${template.id} AND question = "co_ppm" AND number_value > 30))`
     const found = await books(`form_submissions?filter=${encodeURIComponent(high)}`)
-    expect(found.body.items).toEqual([expect.objectContaining({ answers: { co_ppm: '35.5', result: 'Fail' }, submitted_by: 'books' })])
+    expect(found.body.items).toEqual([expect.objectContaining({ title: 'CO reading', answers: { co_ppm: '35.5', result: 'Fail' }, submitted_by: 'books' })])
     const answers = await books(`form_answers?filter=${encodeURIComponent(`template_id = ${template.id} AND question = "left_safe"`)}`)
     expect(answers.body.items).toEqual([expect.objectContaining({ label: 'Left safe', answer: 'Yes' })])
   })

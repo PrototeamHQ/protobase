@@ -4,7 +4,8 @@ import type { formTemplates } from './data'
 export const formTemplatesView = view<typeof formTemplates>('form_templates')
   .title((r) => r.name)
   .names({ singular: 'Form', plural: 'Forms' })
-  .icon('clipboard-list')
+  .icon('file-text')
+  .recordWidth('full')
   .fields((r) => ({
     name: r.name.help('What it is called, such as CO reading.'),
     slug: r.slug.label('Address').help('The last part of its web address. Left empty, it is made from the name.').format('code'),

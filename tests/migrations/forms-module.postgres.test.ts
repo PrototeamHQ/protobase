@@ -8,8 +8,8 @@ const seed = `
   insert into forms.templates (organization_id, slug, name, thanks) select 'main', 'form-' || g, 'Form ' || g, 'Thanks' from generate_series(1, 20) g;
   insert into forms.versions (organization_id, template_id, number, questions) select 'main', id, 1,
     '[{"key":"co_ppm","label":"CO","type":"number"},{"key":"result","label":"Result","type":"choice"},{"key":"safe","label":"Safe","type":"yes_no"},{"key":"serial","label":"Serial","type":"text"}]' from forms.templates;
-  insert into forms.submissions (organization_id, template_id, version_id, submitted_at, answers)
-    select 'main', v.template_id, v.id, timestamptz '2027-01-01' - g * interval '5 minutes',
+  insert into forms.submissions (organization_id, template_id, version_id, title, submitted_at, answers)
+    select 'main', v.template_id, v.id, 'Form', timestamptz '2027-01-01' - g * interval '5 minutes',
       jsonb_build_object('co_ppm', ((g / 20) % 100)::text, 'result', case when (g / 20) % 50 = 0 then 'fail' else 'pass' end, 'safe', (g / 20) % 50 <> 0, 'serial', md5(g::text))
     from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20 order by g;
   analyze forms.templates, forms.versions, forms.submissions, forms.answers;`

@@ -28,14 +28,14 @@ const refusal = (status: number, slug: string, detail: string, errors?: ProblemE
 // The requests the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const ContactForm = ({ form = contact, step, openForm, submitForm }: { form?: PublicForm; step?: string; openForm?: () => Promise<PublicForm>; submitForm?: () => Promise<void> }) => {
+const ContactForm = ({ form = contact, step, auth = nobody, openForm, submitForm }: { form?: PublicForm; step?: string; auth?: AuthSession; openForm?: () => Promise<PublicForm>; submitForm?: () => Promise<void> }) => {
   const [api] = useState(() => {
     saved.length = 0
     return fakeApi({ resources: [contactRequests.toModel()], views: [view], rows: { contact_requests: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) })
   })
   return (
     <div className="h-screen">
-      <App client={openForm ? { ...api.client, form: openForm } : api.client} auth={nobody} initialUrl={formPath({ name: 'contact', ...(step !== undefined && { step }) })} />
+      <App client={openForm ? { ...api.client, form: openForm } : api.client} auth={auth} initialUrl={formPath({ name: 'contact', ...(step !== undefined && { step }) })} />
     </div>
   )
 }
@@ -83,6 +83,23 @@ export const SignInFirstChecks: StoryObj = {
     expect(await canvas.findByRole('heading', { name: 'Sign in to fill in this form' })).toBeVisible()
     // Signing in comes back to the form
     expect(canvas.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/-/sign-in?next=%2F-%2Fforms%2Fcontact')
+  },
+}
+
+// The page opens every form without a token first, which a form for people who sign in turns down
+const onceSignedIn = () => {
+  let asked = 0
+  return () => (asked++ === 0 ? signInNeeded() : Promise.resolve({ ...contact, access: 'signed_in' as const }))
+}
+
+export const SignedInChecks: StoryObj = {
+  name: 'A form filled in by someone signed in (checks)',
+  tags: ['play', '!dev'],
+  render: () => <ContactForm form={{ ...contact, access: 'signed_in' }} auth={signedIn} openForm={onceSignedIn()} />,
+  play: async ({ canvasElement }) => {
+    const canvas = await fill(canvasElement)
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
+    expect(saved).toEqual([expect.objectContaining({ name: 'Ada', topic: 'repair' })])
   },
 }
 
