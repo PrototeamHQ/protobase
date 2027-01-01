@@ -134,6 +134,8 @@ export const quoteInvoices = extendResource('quotes', {
 
 The linking module supplies its own SQL step, after the steps that create both tables.
 
+A module whose options name the resources it extends cannot know their modules. It returns those names as `extends` from its setup function, in place of requirements, such as `(options) => ({ extends: options.resources, resources: () => ... })`.
+
 ```sql
 -- modules/quote_invoicing/migrations/002_quote_link.sql
 -- protobase:additive

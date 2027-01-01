@@ -9,11 +9,11 @@ type Submission = { template_id: string | number; version_id: string | number; t
 
 /** Files a submission under the template of the version it fills in, its answers checked against the questions asked. */
 export const checkSubmission = async <Row extends Partial<Submission>>(values: Row, { tenant, trx, takeFile, canRead }: PrepareContext<any>): Promise<Row> => {
-  const { rows: [version] } = await sql<{ template_id: string; name: string; questions: Question[]; archived: boolean; about: string | null }>`
-    select v.template_id, t.name, v.questions, t.archived, t.about from forms.versions v join forms.templates t on t.id = v.template_id
+  const { rows: [version] } = await sql<{ template_id: string; slug: string; name: string; questions: Question[]; archived: boolean; about: string | null }>`
+    select v.template_id, t.slug, t.name, v.questions, t.archived, t.about from forms.versions v join forms.templates t on t.id = v.template_id
     where v.id = ${values.version_id} and v.organization_id = ${tenant}`.execute(trx)
   if (!version) throw new FieldIssue('version_id', 'There is no such form')
   if (version.archived) throw new FieldIssue('version_id', 'This form is no longer filled in')
-  const answers = await takeFiles(version.questions, checkAnswers(version.questions, values.answers), takeFile)
+  const answers = await takeFiles(version.slug, version.questions, checkAnswers(version.questions, values.answers), takeFile)
   return { ...values, template_id: version.template_id, title: version.name, answers, about: await checkAbout(values.about, version.about, canRead) }
 }

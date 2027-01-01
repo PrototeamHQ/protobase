@@ -4,7 +4,8 @@ import type { Deps } from './deps'
 import { blockedDelete } from './blocked-delete'
 import { insertOrOpen } from './open-existing'
 import { isDatabaseError } from './error-handler'
-import { scheduleRemovedFiles } from './files/attach'
+import { deletesOf, scheduleRemovedFiles } from './files/attach'
+import { childFiles } from './files/child-files'
 import type { ScheduledDelete } from './files/cleanup-schedule'
 import { badRequest, HttpProblem } from './problem'
 import { bindingOf, pendingBinding } from './encryption/binding'
@@ -109,12 +110,14 @@ const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, reque
     await notify(trx, 'undelete', current.record, restored.record)
     return present(trx, access, restored)
   }
+  const children = await childFiles(trx, deps.registry, full, current.record)
   const gone = await deleteRecord(trx, entry, request.key, scope?.tenantValue, shape).catch(async (error: unknown) => {
     // Other records still point at it: say which, as far as the caller may know
     if (isDatabaseError(error) && error.code === '23503') throw await blockedDelete(deps, access, error)
     throw error
   })
   await notify(trx, 'delete', current.record, undefined)
+  removed.push(...deletesOf(deps, children))
   return present(trx, access, gone)
 }
 
@@ -143,7 +146,7 @@ export const checkBeforeWrite = async (deps: Deps, write: Parameters<WriteCheck>
  * as one batch when nothing needs its stored record (`oneBatchWrite`), as a read, then a write batch when what it
  * decides rests on that record alone (`readThenWrite`), otherwise `writeIn` in its own transaction;
  * either with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The
- * caller has already authenticated `session`; `form` is the public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
+ * caller has already authenticated `session`; `form` is the form it was filled in on, whose record the sender need not read. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
  */
 export const runWrite = async (given: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FilledForm): Promise<WriteResult> => {
   // In a transaction that is open already, whoever opened it runs the checks before it commits.

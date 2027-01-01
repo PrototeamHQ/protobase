@@ -90,13 +90,21 @@ export const removedFiles = (access: RequestAccess, operation: WriteOperation, b
   const files = access.deps.files
   if (!files || !before || operation === 'create' || operation === 'undelete') return []
   if (operation === 'delete' && access.full.softDelete) return []
-  const now = Date.now()
-  return fileFields(access).flatMap((field) => {
+  const gone = fileFields(access).flatMap((field) => {
     const old = before[field.name]
     if (typeof old !== 'string') return []
     const next = after?.[field.name]
-    if (typeof next === 'string' && baseOf(next) === baseOf(old)) return []
-    const ref = parseUri(old)
+    return typeof next === 'string' && baseOf(next) === baseOf(old) ? [] : [old]
+  })
+  return deletesOf(access.deps, gone)
+}
+
+/** The deletes of these stored files, with their variants, each due after its provider's retention. */
+export const deletesOf = ({ files }: Pick<Deps, 'files'>, values: readonly string[]): ScheduledDelete[] => {
+  if (!files) return []
+  const now = Date.now()
+  return values.flatMap((value) => {
+    const ref = parseUri(value)
     if (!ref || !files.providers[ref.provider]) return []
     const variants = Object.values(variantPaths(ref))
     return [{ provider: ref.provider, path: ref.path, due: new Date(now + files.retention(ref.provider)), ...(variants.length > 0 && { variants }) }]

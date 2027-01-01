@@ -58,6 +58,8 @@ export type ModuleSetup<Resources extends Record<string, unknown> = Record<strin
   appSettings?: readonly AppSettingRequirement[]
   /** Additional exports for the module's config folder, such as a resource built from an option. */
   resources?: () => Resources | Promise<Resources>
+  /** Resources the options name, whichever module or app declares them, which the module extends without requiring that module. */
+  extends?: readonly string[]
   /** Render a source SQL step with this installation's options. A step's rendered SQL is immutable once recorded. */
   migration?: (file: string, sql: string) => string
 }

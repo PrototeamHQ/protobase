@@ -69,6 +69,16 @@ it('composes app and module fields before validating views and preserves the ori
   expect(notesView.toModel().actions.map((action) => action.name)).toEqual(['remove'])
 })
 
+it('lets a module extend a resource of a module it does not require only where its options name it', async () => {
+  const unrelated: AppModule = { ...link, manifest: { ...link.manifest, requirements: [] } }
+  const extension = { linkFields: extendResource('notes', { fields: { link_name: f.text().optional() } }) }
+  const withModule = (module: AppModule) => effective({}, [[module, extension], [notes, { rows, notesView }]])
+  await expect(withModule(unrelated)).rejects.toThrow('add "fixtures/notes" to the module\'s requirements')
+  await expect(withModule({ ...unrelated, extends: ['tasks'] })).rejects.toThrow('add "fixtures/notes" to the module\'s requirements')
+  const { resources: [extended] } = await withModule({ ...unrelated, extends: ['notes'] })
+  expect(Object.keys(extended!.toModel().fields)).toContain('link_name')
+})
+
 it('adds columns to the list of the default view, before a column or last, and refuses what does not fit', async () => {
   const listed = view<typeof rows>('notes').list((r) => ({ columns: [r.id, r.title], sort: [[r.title, 'asc']] }))
   const columnsOf = async (options: { columns: string[]; columnsBefore?: string }, notesView: unknown = listed) => {

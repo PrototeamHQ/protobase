@@ -46,7 +46,7 @@ export const composeResourceExtensions = (config: MergedConfig, configured: Retu
       continue
     }
     const requirements = source.module?.manifest.requirements ?? []
-    if (source.module && owner && owner !== moduleKey(source.module.manifest) &&
+    if (source.module && owner && owner !== moduleKey(source.module.manifest) && !source.module.extends?.includes(resource) &&
       !requirements.some(({ package: pkg, module }) => moduleKey({ package: pkg, id: module }) === owner)) {
       problem(`add "${owner}" to the module's requirements to extend its resource`)
     }

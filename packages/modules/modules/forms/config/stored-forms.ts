@@ -28,7 +28,7 @@ export const storedForms = formSource({
   list: async (db, { tenant, about }) => {
     const { rows } = await sql<{ name: string; title: string }>`
       select slug as name, name as title from forms.templates t
-      where organization_id = ${tenant} and not archived and about is not distinct from ${about ?? null}
+      where organization_id = ${tenant} and not archived and ${about === undefined ? sql`about is null` : sql`about = ${about}`}
         and exists (select from forms.versions where template_id = t.id)
       order by name`.execute(db)
     return rows.map((row) => ({ ...row, creates: 'form_submissions' }))

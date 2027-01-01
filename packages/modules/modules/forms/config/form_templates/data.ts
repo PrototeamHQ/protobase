@@ -27,12 +27,14 @@ export const formTemplatesIn = (about: readonly AboutResource[]) => resource('fo
   .search((r) => [r.name])
   .tenant((r) => r.organization_id)
   .history()
-  .prepare(async (values, { operation, before, trx }) => {
+  .prepare(async (values, { operation, before, tenant, trx }) => {
     if (operation === 'update' && values.access === 'public') {
-      const { rows: [live] } = await sql<{ questions: Question[] }>`select questions from forms.versions where template_id = ${before!.id} order by number desc limit 1`.execute(trx)
+      const { rows: [live] } = await sql<{ questions: Question[] }>`select questions from forms.versions where template_id = ${before!.id} and organization_id = ${tenant} order by number desc limit 1`.execute(trx)
       const problem = publicProblem(live?.questions ?? [])
       if (problem) throw new FieldIssue('access', problem)
     }
+    const { access, about: aboutResource } = { ...before, ...values }
+    if (access === 'public' && aboutResource) throw new FieldIssue('about', 'Only people who sign in can fill in a form about a record')
     if (operation !== 'create' || values.slug) return values
     const slug = slugOf(values.name!)
     if (slug === '') throw new FieldIssue('slug', 'Give the form an address of letters and digits')

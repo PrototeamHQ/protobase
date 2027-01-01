@@ -23,6 +23,7 @@ export const forms = defineModule(
     })).default([]).describe('The resources whose records forms can be filled in about. Each record page then lists its forms and has a button to fill one in.'),
   }),
   ({ about }) => ({
+    extends: about.map(({ resource }) => resource),
     resources: () => ({
       formTemplates: formTemplatesIn(about),
       formTemplatesView: formTemplatesViewIn(about),

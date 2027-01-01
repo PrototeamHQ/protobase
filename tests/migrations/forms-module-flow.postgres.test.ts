@@ -1,6 +1,7 @@
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { sql } from 'kysely'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,12 +9,14 @@ import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
+type Person = 'root' | 'books' | 'kim' | 'tim'
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business defines', () => {
   let app: Served
+  let uploads: string
   let books: Awaited<ReturnType<Served['as']>>
   beforeAll(async () => {
-    const uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-files-'))
+    uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-files-'))
     vi.stubEnv('PROTOBASE_FILES_PRIVATE', `file://${uploads}`)
     app = await serve('forms()', rolesWithoutCompanies)
     books = await app.as('books')
@@ -30,13 +33,19 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     return answer.body
   }
   const publish = (template: { id: string }) => books(`form_templates/${template.id}:create`, { action: 'publish' })
-  const form = async (name: string, as?: 'books' | 'kim') => {
+  const form = async (name: string, as?: Person) => {
     const response = await app.request(`/api/forms/${name}`, { ...(as && { as }) })
-    return { status: response.status, body: await response.json() }
+    return { status: response.status, cached: response.headers.get('cache-control'), body: await response.json() }
   }
-  const send = async (name: string, body: object, as?: 'books' | 'kim') => {
+  const send = async (name: string, body: object, as?: Person) => {
     const response = await app.request(`/api/forms/${name}`, { ...(as && { as }), body })
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
+  }
+
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
+  const uploadTo = async (name: string, { question, version, as, bytes = png, type = 'image/png' }: { question: string; version?: string; as?: Person; bytes?: BodyInit; type?: string }) => {
+    const response = await app.request(`/api/forms/${name}:upload?field=${question}&name=meter.png${version ? `&version=${version}` : ''}`, { ...(as && { as }), raw: bytes, type })
+    return { status: response.status, body: await response.json() }
   }
 
   it('is published, filled in by who may, and every one of its kind is found by its answers', async () => {
@@ -55,6 +64,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await form('co-reading', 'kim')).status).toBe(404)
     const opened = await form('co-reading', 'books')
     expect(opened.body).toMatchObject({ title: 'CO reading', access: 'signed_in', fields: ['co_ppm', 'result', 'left_safe'], view: { fields: { co_ppm: { label: 'CO (ppm)' } } } })
+
+    // What a signed-in person reads is theirs alone, also for a cache between
+    expect(opened.cached).toBe('private, no-store')
 
     const { version } = opened.body
     const refused = await send('co-reading', { version, values: { co_ppm: 'high', result: 'Pass' } }, 'books')
@@ -93,13 +105,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     await made('form_questions', { template_id: template.id, position: 3, label: 'Customer', type: 'signature' })
     await publish(template)
     const { body: { version } } = await form('meter-swap', 'books')
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
-    const upload = async (question: string, as?: 'books' | 'kim', bytes: BodyInit = png, type = 'image/png') => {
-      const response = await app.request(`/api/forms/meter-swap:upload?field=${question}&name=meter.png&version=${version}`, { ...(as && { as }), raw: bytes, type })
-      return { status: response.status, body: await response.json() }
-    }
+    const upload = (question: string, as?: Person, bytes: BodyInit = png, type = 'image/png') => uploadTo('meter-swap', { question, version, bytes, type, ...(as && { as }) })
     expect((await upload('old_meter')).status).toBe(401)
-    expect((await upload('old_meter', 'kim')).status).toBe(404)
+    // Someone who may not fill it in learns nothing of what it asks
+    for (const question of ['old_meter', 'colour']) expect((await upload(question, 'kim')).status).toBe(404)
     expect((await upload('colour', 'books')).status).toBe(400)
     expect((await upload('old_meter', 'books', 'words', 'text/plain')).status).toBe(415)
     const old = await upload('old_meter', 'books')
@@ -119,6 +128,58 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
       expect.objectContaining({ label: 'Customer', file: expect.objectContaining({ url: expect.any(String) }) }),
     ])
     expect((await books(`form_templates/${template.id}`, { access: 'public' }, 'PATCH')).body.errors).toEqual([expect.objectContaining({ field: 'access', message: expect.stringContaining('"Old meter" asks for one') })])
+
+    // Its files go with it: each is set down to be deleted, beside what its upload set down
+    const setDown = async () => (await readdir(path.join(uploads, '.cleanup'))).length
+    const before = await setDown()
+    expect((await books(`form_submissions/${kept.id}`, undefined, 'DELETE')).status).toBe(204)
+    expect(await setDown()).toBe(before + 2)
+  })
+
+  it('takes a file only from who uploaded it, for the form it was uploaded to', async () => {
+    for (const name of ['Boiler', 'Radiator']) {
+      const template = await made('form_templates', { name })
+      await made('form_questions', { template_id: template.id, position: 1, label: 'Photo', type: 'photo' })
+      await publish(template)
+    }
+    const { body: { version } } = await form('boiler', 'tim')
+    const { body: { value: photo } } = await uploadTo('boiler', { question: 'photo', version, as: 'tim' })
+    const notUploaded = { status: 422, body: { errors: [{ field: 'photo', message: 'Not a file uploaded for this; upload it first' }] } }
+    expect(await send('boiler', { version, values: { photo } }, 'root')).toMatchObject(notUploaded)
+    expect(await send('radiator', { values: { photo } }, 'tim')).toMatchObject(notUploaded)
+    expect((await send('boiler', { version, values: { photo } }, 'tim')).status).toBe(204)
+  })
+
+  it('never asks a visitor for a file, also when it is published and opened to anyone at once', async () => {
+    const open = await made('form_templates', { name: 'Open', access: 'public' })
+    await made('form_questions', { template_id: open.id, position: 1, label: 'Photo', type: 'photo' })
+    expect((await publish(open)).body.detail).toContain('"Photo" asks for one')
+    await app.database.exec(`insert into forms.versions (organization_id, template_id, number, questions) values ('main', ${open.id}, 1, '[]')`)
+    expect((await uploadTo('open', { question: 'photo' })).status).toBe(403)
+
+    const closed = await made('form_templates', { name: 'Closed' })
+    const publishing = await app.database.db.startTransaction().execute()
+    await sql`select from forms.templates where id = ${closed.id} for update`.execute(publishing)
+    const opening = books(`form_templates/${closed.id}`, { access: 'public' }, 'PATCH')
+    const waiting = async () => (await sql`select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(app.database.db)).rows.length
+    await vi.waitUntil(waiting, { timeout: 5000 })
+    await sql`insert into forms.versions (organization_id, template_id, number, questions) values ('main', ${closed.id}, 1, '[{"key":"photo","label":"Photo","type":"photo","required":false}]')`.execute(publishing)
+    await publishing.commit().execute()
+    expect((await opening).body.errors).toEqual([expect.objectContaining({ field: 'access', message: expect.stringContaining('"Photo" asks for one') })])
+  })
+
+  it('is filled in by who may only send it, who is told what is wrong and reads nothing back', async () => {
+    const template = await made('form_templates', { name: 'Ladder check' })
+    await made('form_questions', { template_id: template.id, position: 1, label: 'Steps', type: 'number', required: true })
+    await publish(template)
+    const { status, body: { fields, version } } = await form('ladder-check', 'tim')
+    expect([status, fields]).toEqual([200, ['steps']])
+    const refused = await send('ladder-check', { version, values: { steps: 'many' } }, 'tim')
+    expect([refused.status, refused.body.errors]).toEqual([422, [expect.objectContaining({ field: 'steps', code: 'invalid-value' })]])
+    expect((await send('ladder-check', { version, values: { steps: '9' } }, 'tim')).status).toBe(204)
+    expect((await (await app.as('tim'))('form_submissions')).status).toBe(403)
+    const { body: { items } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
+    expect(items).toEqual([expect.objectContaining({ answers: { steps: '9' }, submitted_by: 'tim' })])
   })
 
   it('keeps its address and its questions in order while the form is edited', async () => {
@@ -127,7 +188,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect(asked.choices).toBeNull()
     await publish(template)
     const edit = (body: object) => books(`form_questions/${asked.id}`, body, 'PATCH')
+    expect((await edit({ label: 'Tyres and rims' })).body.key).toBe('tyres')
     expect((await edit({ type: 'long_text' })).body.key).toBe('tyres')
+    expect((await edit({ label: 'Tyres' })).body.key).toBe('tyres')
     expect((await edit({ type: 'choice', choices: 'Good\nWorn' })).body).toMatchObject({ key: 'tyres_2', choices: 'Good\nWorn' })
     expect((await edit({ type: 'number', choices: '' })).body).toMatchObject({ key: 'tyres_2', choices: null })
     expect((await books(`form_templates/${template.id}`, { slug: '' }, 'PATCH')).body).toMatchObject({ status: 400, errors: [{ field: 'slug' }] })
@@ -138,6 +201,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     await app.database.exec(`insert into forms.templates (id, organization_id, slug, name, thanks) values (900, 'other', 'theirs', 'Theirs', 'Thanks')`)
     await app.database.exec(`insert into forms.questions (organization_id, template_id, position, key, label, type) values ('other', 900, 1, 'name', 'Name', 'text')`)
     for (const id of [900, 901]) expect((await books('form_versions', { template_id: id })).body.detail).toContain('There is no such form')
+    await app.database.exec(`insert into forms.versions (organization_id, template_id, number, questions) values ('other', 900, 1, '[{"key":"photo","label":"Photo","type":"photo","required":false}]')`)
+    expect((await form('theirs', 'books')).status).toBe(404)
+    expect((await send('theirs', { values: {} }, 'books')).status).toBe(404)
+    expect((await uploadTo('theirs', { question: 'photo', as: 'books' })).status).toBe(404)
     expect((await app.request('/api/forms/van-check:challenge')).status).toBe(404)
   })
 
