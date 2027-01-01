@@ -318,7 +318,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('workflows on the app\'s
     const id = await create('Private', definition({ Call: { Type: 'Task', Resource: 'app:http', Arguments: { url: '{% "http://" & $states.context.Execution.Input.host & ":" & $string($states.context.Execution.Input.port) & "/inside" %}' }, End: true } }))
     const runId = await run(id, { host: 'localhost', port })
     await finished(runId)
-    expect(await runRow(runId)).toMatchObject({ status: 'failed', error: 'Http.AddressRefused', cause: expect.stringMatching(/^localhost is a private address \(.+\); requests reach public addresses only$/) })
+    expect(await runRow(runId)).toMatchObject({ status: 'failed', error: 'Http.AddressRefused', cause: 'localhost is a private address; requests reach public addresses only' })
     expect(received).toEqual([])
   })
 
