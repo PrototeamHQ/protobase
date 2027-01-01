@@ -16,16 +16,5 @@
     "organizations": { "enabled": true, "default": { "id": "1", "name": "ERP", "slug": "erp" }, "existingUsersRole": "sales" },
     "trustedOrigins": { "$env": "PROTOBASE_TRUSTED_ORIGINS", "split": "," }
   },
-  "jobs": {
-    "mark-invoice-overdue": {
-      "description": "An invoice still sent and unpaid once its due date has passed becomes overdue.",
-      "arguments": { "invoiceId": "bigint" }
-    },
-    "mark-overdue-invoices": {
-      "description": "Every night, the sent invoices that passed their due date, such as imported ones that never had a check enqueued.",
-      "schedule": "0 2 * * *"
-    }
-  },
-  "writeHooks": ["schedule-overdue-check"],
   "documents": { "renderers": ["@protobase/documents/server"] }
 }

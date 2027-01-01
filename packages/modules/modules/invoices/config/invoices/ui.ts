@@ -10,7 +10,7 @@ export const invoicesViewIn = ({ currency }: InvoiceMoney) => view<ReturnType<ty
   .fields((r) => ({
     number: r.number.help('Assigned when the invoice is created, unless you give one.').format('code'),
     company_id: r.company_id.label('Customer').help('The company that receives the invoice.'),
-    status: r.status.help('Sent invoices are emailed to the customer; overdue ones trigger reminders.').format('badge')
+    status: r.status.help('A sent invoice becomes overdue when its due date passes.').format('badge')
       .valueLabels({ draft: 'Draft', sent: 'Sent', paid: 'Paid', overdue: 'Overdue' })
       .valueColors({ sent: 'blue', paid: 'green', overdue: 'red' }),
     issued_at: r.issued_at.label('Issue date').help('The date printed on the invoice.'),
