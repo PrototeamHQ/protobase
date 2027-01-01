@@ -129,6 +129,15 @@ Behaviour comes from [named actions](#named-actions); pieces of your own made of
 
 `Stat`, `RecordCard`, `Table`, `CardRow`, `RecordRow`, `RecordCards` and `Thread` read records of a `resource`. `filter` is AIP-160, exactly as the list API's `filter`, so a filter that works in the list's URL works here, or [the builder's arrow](#the-condition-builder), `filter={(f) => f.status.eq('open')}`, which writes that text. `sort` is a list of fields, each with `asc` or `desc` if it likes, `sort={['due_at', 'total desc']}`, the list API's `order_by` one entry at a time. `Thread` takes no `sort`: it orders its messages by its `time` field, newest first. `RelatedList`, `LinkedRecords` and `LinkedRecord` read records of their `reference` that the record around them points to or is pointed at by: see [related records](#related-records).
 
+Every block's `filter`, a `Graph`'s `edgeFilter` and a `Thread`'s `calls` included, can read other resources with [`related()`](/reference/api/#filtering-through-related-records), as a view's list does, so a page counts and lists part of a resource without a resource of its own for it:
+
+```tsx
+<Stat label="Ready to start" resource="tasks" filter="NOT related(id, task_dependencies.task_id)" />
+<Table title="Ready to start" resource="tasks" filter="NOT related(id, task_dependencies.task_id)" />
+```
+
+The config refuses one that names a resource or field the app does not have, and [`protobase doctor`](/reference/cli/#doctor) reports a missing index on either side. A caller who cannot read what it names gets the page without the block.
+
 A `RecordCard` (its first match), a `LinkedRecord`, each card of a `CardRow` and each entry of a `RecordRepeater` hold a **record**. Inside one, `Field`, `Diff`, `Progress`, `Stat field`, `Show`, `Action`, `Call` and `ModalForm mode="edit"` work on that record, and a `RecordCard`'s header `actions` do too. A field name may follow relations: `company_id.city` is the city of the record's company, fetched like the record page fetches it and cached.
 
 ## Related records

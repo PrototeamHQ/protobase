@@ -2,7 +2,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { fillFilter, parseTemplatePath } from '@protobase/schema/internal'
 import { sampleSlots } from './filter-slots'
 import type { SelectInputProps } from './page-params'
-import { sampledFilterErrors } from './sampled-filter'
+import { sampledReadFilterErrors } from './sampled-read-filter'
 
 // A filter fed by page parameters is checked once for each value one of them can take, its choices and, without a
 // `defaultValue`, the empty value an address without one gives, while the others hold their first value: so a choice
@@ -22,9 +22,9 @@ export const inputValues = (input: SelectInputProps) => {
 
 /**
  * The problems of `filter` on `model`, filled with each value of each page parameter it reads whose `SelectInput`
- * gives choices; other slots stand in for values, as `sampledFilterErrors` takes them. `undefined` when it reads none.
+ * gives choices; other slots stand in for values, as `sampledReadFilterErrors` takes them. `undefined` when it reads none.
  */
-export const choiceFilterProblems = (model: ResourceModel, filter: string, inputs: ReadonlyMap<string, SelectInputProps>): string[] | undefined => {
+export const choiceFilterProblems = (models: Readonly<Record<string, ResourceModel>>, model: ResourceModel, filter: string, inputs: ReadonlyMap<string, SelectInputProps>): string[] | undefined => {
   const used = [...new Set(sampleSlots(filter).slots.flatMap((slot) => paramOf(slot.path) ?? []))].filter((source) => inputs.get(source)?.choices)
   if (used.length === 0) return
   const first = Object.fromEntries(used.map((source) => [source, inputValues(inputs.get(source)!)[0]!]))
@@ -36,7 +36,7 @@ export const choiceFilterProblems = (model: ResourceModel, filter: string, input
         const param = paramOf(path)
         return param !== undefined && Object.hasOwn(values, param) ? values[param] : `{{${path}}}`
       })
-      const errors = sampledFilterErrors(model, filled)
+      const errors = sampledReadFilterErrors(models, model, filled)
       return errors.length === 0 ? [] : [`filter with ${source} = "${value}": ${errors.join('; ')}`]
     }),
   )

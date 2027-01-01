@@ -189,7 +189,7 @@ tasks         related(id, objective_tasks.task_id, (objective_id = 40)) AND stat
 preconditions related(task_id, tasks.id, (state != "done" AND related(id, objective_tasks.task_id, (objective_id = 40))))
 ```
 
-It works in a view's opening filter and its sidebar's recent records, and in the `filter` of a list, `:search`, `:seek`, `:facets`, `:aggregate`, `:series`, `:histogram` and `:map`, in `/api/v1` and in MCP's `list_records` and `count_records`, and `where.related('task_id', 'objective_tasks', 'task_id', where.eq('objective_id', 40))` builds it in code.
+It works in a view's opening filter and its sidebar's recent records, in the `filter` of a [page's blocks](/reference/layouts/#data), and in the `filter` of a list, `:search`, `:seek`, `:facets`, `:aggregate`, `:series`, `:histogram` and `:map`, in `/api/v1` and in MCP's `list_records` and `count_records`, and `where.related('task_id', 'objective_tasks', 'task_id', where.eq('objective_id', 40))` builds it in code.
 
 - `field` is a filterable field of the resource read, and `key` one of `resource`. Both point at one resource: each is a relation to it, or its own single key, or `key` is a JSON list of its keys. A null `field` does not match.
 - `NOT related(...)` keeps the other records instead, those whose `field` is null included: `NOT related(id, task_dependencies.task_id, (type = "blocked-by"))` lists the tasks nothing blocks.
