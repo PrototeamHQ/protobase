@@ -22,6 +22,7 @@ describe('a resource with a sync', () => {
     [contacts({ secret: 'secret' }), 'fills "secret", which is sensitive or computed'],
     [contacts({ email: { from: 'mail', matchBy: 'external_id' } }), 'finds "email" by "external_id", but it is no relation'],
     [contacts({ external_id: 'id' }), 'fills "external_id", which already keeps the source\'s id'],
+    [contacts({ id: 'number' }), 'fills "id", which is the key'],
     [contacts({ photo: 'photo' }), 'fills "photo", which is a file field: a sync cannot fill one'],
     [contacts({}, 'remote'), 'keeps the source\'s id in "remote", which is not a field'],
     [contacts({}, 'note'), 'keeps the source\'s id in "note", which must be readOnly(), as Protobase writes it'],

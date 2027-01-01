@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import type { SyncRow } from '@protobase/schema'
 import type { Registry } from '../registry'
-import { mapRow, type MappedRow } from './map-row'
+import { idText, mapRow, valueAt, withoutId, type MappedRow } from './map-row'
 import { keepProblems } from './problems'
 import { matchRelations } from './relations'
 import { sourceKeys } from './source-keys'
@@ -103,6 +103,15 @@ export const takeDeleted = async (trx: Db, synced: Synced, deleted: readonly str
     await sql`update ${synced.table} t set ${at} = now() where ${chosen} and t.${at} is null`.execute(trx)
   })
   await keepNotes(trx, synced, [...keys, ...unfit.map((one) => one.remote_key)], [], [...unfit, ...problems])
+}
+
+/** Takes a page of what the source deleted. A row without an id deletes nothing and is kept among the problems. */
+export const takeDeletes = async (trx: Db, synced: Synced, given: readonly SyncRow[]) => {
+  const ids = given.map((row) => idText(valueAt(row, synced.sync.key.from)))
+  await takeDeleted(trx, synced, ids.filter((id) => id !== undefined))
+  if (!ids.includes(undefined)) return
+  const { key, problem } = withoutId(synced)
+  await keepNotes(trx, synced, [key], [], [{ remote_key: key, problem }])
 }
 
 /** The most of a resource reading everything again may delete, or one record: past it something is wrong with the answer, not the records. */

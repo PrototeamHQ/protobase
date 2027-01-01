@@ -4,6 +4,7 @@ import type { FieldModel, SyncDefinition } from '@protobase/schema'
 import { canConvert } from '@protobase/schema/internal'
 import { tableSql } from '../changes/capture-sql'
 import type { Entry, Registry } from '../registry'
+import { overlapMs, recheckMs } from './overlap'
 import { syncVia } from './sync-via'
 
 /** What is read of a resource: every record, those changed since, and those deleted since. */
@@ -34,6 +35,12 @@ const checkRelations = (registry: Registry, { name, entry, sync }: Synced) => {
   }
 }
 
+// A time that is none stops the app as it starts, not a read hours later.
+const checkTimes = (synced: Synced) => {
+  overlapMs(synced)
+  recheckMs(synced)
+}
+
 export const syncedOf = (registry: Registry): Synced[] =>
   registry.entries.flatMap((entry) => {
     const { model } = entry
@@ -42,6 +49,7 @@ export const syncedOf = (registry: Registry): Synced[] =>
     if (!sync) throw new Error(`Resource "${model.name}": its sync has no code: build the resource with resource(), which keeps it`)
     const synced: Synced = { name: model.name, entry, sync, table: sql.raw(tableSql(model)), key: field(entry, model.primaryKey[0]!).column, remote: field(entry, model.sync.key).column, via: syncVia(sync.source.name) }
     checkRelations(registry, synced)
+    checkTimes(synced)
     return [synced]
   })
 

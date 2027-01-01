@@ -1,19 +1,19 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import type { SyncAsk, SyncPosition, SyncRow } from '@protobase/schema'
-import { parseDuration } from '../files/duration'
 import type { Registry } from '../registry'
 import { actAs } from './acting'
 import { fails, works } from './failing'
 import { valueAt } from './map-row'
 import { nextPlace, type Place } from './next-place'
+import { overlapMs } from './overlap'
 import { matchWaiting } from './relations'
 import type { SourceClient } from './source-client'
 import { SourceError } from './source-error'
 import { answered } from './source-state'
 import type { TellStopped } from './tell-stopped'
 import { lockSynced, type ReadName, type Synced } from './synced'
-import { takeChanged, takeDeleted, takeNew, takeUnseen } from './take-rows'
+import { takeChanged, takeDeletes, takeNew, takeUnseen } from './take-rows'
 
 /** What a read needs of the app and of its job. `changes` is the schema of the change capture. */
 export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped }
@@ -34,10 +34,8 @@ const asked: Record<ReadName, (synced: Synced, at: SyncPosition) => SyncAsk> = {
   deleted: ({ sync }, at) => sync.deleted!(at),
 }
 
-const positionOf = ({ sync: { source } }: Synced, { since, skip, cursor, last }: Read): SyncPosition => {
-  const overlap = parseDuration(source.overlap ?? '2 minutes', `Sync source "${source.name}" overlap`)
-  return { since: new Date(Math.max(0, since!.getTime() - overlap)), skip, ...(cursor !== null && { cursor }), ...(last && { last }) }
-}
+const positionOf = (synced: Synced, { since, skip, cursor, last }: Read): SyncPosition =>
+  ({ since: new Date(Math.max(0, since!.getTime() - overlapMs(synced))), skip, ...(cursor !== null && { cursor }), ...(last && { last }) })
 
 const rowsIn = ({ sync }: Synced, body: unknown): SyncRow[] => {
   const rows = valueAt(body, sync.rows)
@@ -48,7 +46,7 @@ const rowsIn = ({ sync }: Synced, body: unknown): SyncRow[] => {
 const take = (trx: Db, synced: Synced, registry: Registry, read: ReadName, rows: readonly SyncRow[]) => {
   if (read === 'everything') return takeNew(trx, synced, registry, rows)
   if (read === 'changed') return takeChanged(trx, synced, registry, rows)
-  return takeDeleted(trx, synced, rows.map((row) => String(valueAt(row, synced.sync.key.from))))
+  return takeDeletes(trx, synced, rows)
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { SyncRow, SyncSpec } from '@protobase/schema'
-import { valueAt } from './map-row'
+import { idText, valueAt } from './map-row'
 import { SourceError } from './source-error'
 
 /** Where a read is in its list: what the page before ended with, how many rows came before, and how many pages in a row ended with that same row. */
@@ -16,6 +16,15 @@ const mostRepeats = 5
 
 type Lists = Pick<SyncSpec, 'path' | 'key' | 'cursor' | 'more' | 'bySkip'>
 
+// The cursor of the next page as text, as it is kept; null where the answer has none, which some sources say with an empty one.
+const cursorIn = (path: string, body: unknown, at: string) => {
+  const given = valueAt(body, at)
+  if (given === undefined || given === null || given === '') return null
+  const cursor = idText(given)
+  if (cursor === undefined) throw new SourceError('refused', `The answer of ${path} has a cursor at "${at}" that is neither text nor a number`)
+  return cursor
+}
+
 /** Where a list goes on after a page: `more` whether anything follows, and the place its next page starts at. */
 export const nextPlace = ({ path, key, cursor: cursorAt, more: moreAt, bySkip = false }: Lists, at: Place, body: unknown, rows: readonly SyncRow[]): { more: boolean; place: Place } => {
   const idOf = (row: SyncRow) => String(valueAt(row, key.from))
@@ -23,7 +32,7 @@ export const nextPlace = ({ path, key, cursor: cursorAt, more: moreAt, bySkip = 
   if (bySkip && at.last !== null && at.skip > 0 && !rows.some((row) => idOf(row) === idOf(at.last!))) {
     return { more: true, place: { cursor: null, last: at.last, skip: Math.max(0, at.skip - Math.max(rows.length, stepBack)), repeats: 0 } }
   }
-  const cursor = cursorAt === undefined ? null : ((valueAt(body, cursorAt) as string | null | undefined) ?? null)
+  const cursor = cursorAt === undefined ? null : cursorIn(path, body, cursorAt)
   const last = rows.at(-1) ?? null
   const repeats = at.last !== null && last !== null && idOf(at.last) === idOf(last) && at.cursor === cursor ? at.repeats + 1 : 0
   const place = { cursor, last, skip: bySkip ? Math.max(0, at.skip + rows.length - 1) : 0, repeats }
