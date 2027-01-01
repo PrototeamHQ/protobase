@@ -1,7 +1,8 @@
 /**
  * `sources`: until when a source takes no requests, and how often in a row it refused one. `resources`: what each
  * resource's map was when it was last read. `reads`: where each read of a resource is, saved with its page, and since
- * when and why it fails. `tombstones`: ids the source deleted. `seen`: ids the running read of everything listed.
+ * when and why it fails; `repeats` is how many pages in a row ended with the same row, and `rechecking` whether everything
+ * is being read again, to find what is gone. `tombstones`: ids the source deleted. `seen`: ids that read listed so far.
  * `unmatched`: relations whose record is not here yet. `problems`: rows that could not be taken, and why.
  */
 export const syncTablesSql = `create schema if not exists "sync";
@@ -17,6 +18,8 @@ create table "sync"."reads" (
   "cursor" text,
   "last" jsonb,
   "skip" integer not null default 0,
+  "repeats" integer not null default 0,
+  "rechecking" boolean not null default false,
   "started_at" timestamptz,
   "done_at" timestamptz,
   "error" text,
