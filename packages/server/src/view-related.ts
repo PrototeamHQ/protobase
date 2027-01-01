@@ -1,5 +1,5 @@
 import { resolveFieldPath } from '@protobase/layout'
-import { checkFilter, checkOrderBy, parseFilter, parseOrderBy, type RelatedModel, type RelatedPresentation, type ResourceModel, type ViewModel } from '@protobase/schema'
+import { checkFilter, checkOrderBy, parseFilter, parseOrderBy, type FilterExpr, type RelatedModel, type RelatedPresentation, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { relatedTarget, rowButtonErrors } from '@protobase/schema/internal'
 import { relatedCardErrors } from './view-related-cards'
 
@@ -31,10 +31,19 @@ export const matchErrors = (model: ResourceModel, name: string, to?: string) => 
 
 const keyText = (via: ResourceModel, name: string) => Object.hasOwn(via.fields, name) && via.fields[name]!.type === 'text'
 
+// Whether every record the filter takes has `name` in one of its fields: as the filter's one comparison, or one all must meet
+const requires = (node: FilterExpr, name: string): boolean => {
+  if (node.kind === 'and') return node.args.some((each) => requires(each, name))
+  return node.kind === 'compare' && node.op === '=' && node.value.kind === 'string' && node.value.value === name
+}
+
 // A join whose records point at any resource holds the key as text, which two resources may share
-const textErrors = (via: ResourceModel, { field, filter }: NonNullable<RelatedModel['through']>) => {
+const textErrors = (via: ResourceModel, { field, filter }: NonNullable<RelatedModel['through']>, resource: string) => {
   const errors = matchErrors(via, field)
-  return errors.length > 0 || filter ? errors : [`"${field}" on ${via.name} holds the key of any resource as text, so it needs a filter that names this one`]
+  const parsed = parseFilter(filter ?? '')
+  // One that does not parse is reported as such
+  if (errors.length > 0 || !parsed.ok || (parsed.ast && requires(parsed.ast, resource))) return errors
+  return [`"${field}" on ${via.name} holds the key of any resource as text, so it needs a filter that names this one, such as resource = "${resource}"`]
 }
 
 /** The field whose values the `through` records hand on: `key`, else their single-column primary key. */
@@ -45,7 +54,7 @@ const throughErrors = (through: NonNullable<RelatedModel['through']>, resource: 
   if (!via) return [`unknown resource "${through.resource}"`]
   const key = throughKey(via, through.key)
   return [
-    ...(keyText(via, through.field) ? textErrors(via, through) : matchErrors(via, through.field, resource)),
+    ...(keyText(via, through.field) ? textErrors(via, through, resource) : matchErrors(via, through.field, resource)),
     ...(key === undefined ? [`${via.name} has a composite key, so name the field to collect with "key"`] : Object.hasOwn(via.fields, key) ? [] : [`unknown field "${key}" on ${via.name}`]),
     ...filterErrors(via, through.filter).map((error) => `filter: ${error}`),
   ].map((error) => `through: ${error}`)

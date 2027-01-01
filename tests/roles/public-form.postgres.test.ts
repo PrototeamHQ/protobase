@@ -116,18 +116,19 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
   const stored = async () => (await sql<Record<string, unknown>>`select name, email, message, handled from contact_requests order by id`.execute(db)).rows
 
   it('takes a form that differs by the record it is about as it was opened', async () => {
-    await sql`insert into products (name) values ('Pump')`.execute(db)
+    const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Pump') returning id`.execute(db)
+    const product = `products/${pump!.id}`
     const headers = as(undefined, 'admin')
-    const opened = await app.request('/api/forms/visit?about=products/1', { headers })
+    const opened = await app.request(`/api/forms/visit?about=${product}`, { headers })
     expect([opened.status, ((await opened.json()) as { title: string }).title]).toEqual([200, 'A visit about products'])
     const send = (body: object) => app.request('/api/forms/visit', json({ values: { caller: 'Dee' }, ...body }, headers))
-    expect((await send({ about: 'products/1' })).status).toBe(204)
+    expect((await send({ about: product })).status).toBe(204)
     for (const body of [{}, { about: 'call_notes/1' }]) expect((await send(body)).status).toBe(404)
     // Found as that form too, whose question takes no file
     const upload = (query: string) => app.request(`/api/forms/visit:upload?field=caller${query}`, { method: 'POST', body: 'x', headers })
-    expect([(await upload('&about=products/1')).status, (await upload('')).status]).toEqual([400, 404])
+    expect([(await upload(`&about=${product}`)).status, (await upload('')).status]).toEqual([400, 404])
     const { rows } = await sql`delete from call_notes returning answers, about`.execute(db)
-    expect(rows).toEqual([{ answers: { caller: 'Dee' }, about: [{ resource: 'products', key: '1' }] }])
+    expect(rows).toEqual([{ answers: { caller: 'Dee' }, about: [{ resource: 'products', key: String(pump!.id) }] }])
   })
 
   it('is about no record its sender cannot read, also for a source that does not check it', async () => {
@@ -146,8 +147,20 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
   })
 
   it('lists a form only where its name opens it', async () => {
+    const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Listed pump') returning id`.execute(db)
     const listed = async (query = '') => ((await (await app.request(`/api/forms${query}`, { headers: as(undefined, 'admin') })).json()) as { forms: unknown }).forms
-    for (const query of ['', '?about=products/1']) expect(await listed(query), query).toEqual([{ name: 'visit', title: 'Listed visit' }, expect.objectContaining({ name: 'visit', draft: expect.objectContaining({ key: '1' }) })])
+    for (const query of ['', `?about=products/${pump!.id}`]) expect(await listed(query), query).toEqual([{ name: 'visit', title: 'Listed visit' }, expect.objectContaining({ name: 'visit', draft: expect.objectContaining({ key: '1' }) })])
+  })
+
+  it('tells a visitor with a key nothing of the forms for people who sign in', async () => {
+    const ask = async (address: string, init: RequestInit = {}) => app.request(`/api/forms${address}`, { ...init, headers: { apikey: 'visitors' } })
+    // They may create what these forms make, which is no right to the forms
+    const list = await ask('')
+    expect([list.status, await list.text()]).toEqual([401, expect.not.stringContaining('visit')])
+    const form = await ask('/call')
+    expect([form.status, await form.text()]).toEqual([404, expect.not.stringContaining('caller')])
+    expect((await ask('/call:upload?field=caller', { method: 'POST', body: 'x' })).status).toBe(404)
+    expect((await ask('/contact')).status).toBe(200)
   })
 
   it('describes the form with its fields alone, as /meta would give them', async () => {
