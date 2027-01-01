@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SyncConflict } from '@protobase/schema'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import type { AppOptions } from './synced-app'
+import { sqlOf } from './synced-app'
 import { withApp } from './with-app'
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('a field changed on both sides', () => {
@@ -120,6 +121,53 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a field changed on both
     await app.settled()
     expect(crm.writes()).toEqual([])
     expect(await app.pending()).toMatchObject([{ state: 'conflict', source_value: 10 }])
+  })
+
+  it('is a conflict when the source moved a relation we emptied to a record that is not here yet, which is filled in only once theirs is chosen', async () => {
+    const { app, crm, theirs, id } = await openWithContact()
+    const first = crm.create('companies', { name: 'First' })
+    await app.poll()
+    crm.update('contacts', theirs.id, { company: { id: first.id } })
+    await app.poll()
+    crm.update('contacts', theirs.id, { company: { id: 'later' } })
+    await app.save(id, { company_id: null })
+    await app.settled()
+    expect(await app.pending()).toMatchObject([{ field: 'company_id', state: 'conflict', new_value: null, source_value: null }])
+    expect(crm.writes()).toEqual([])
+    crm.create('companies', { id: 'later', name: 'Later' })
+    await app.poll()
+    await app.poll()
+    expect((await app.contact(theirs.id)).company_id).toBeNull()
+    await app.settle(id, { company_id: 'theirs' })
+    await app.poll()
+    expect(await app.all(sqlOf('select c.name from contacts t join companies c on c.id = t.company_id'))).toEqual([{ name: 'Later' }])
+    expect(await app.pending()).toEqual([])
+  })
+
+  it('is none when we fill a relation the source has to a record that is not here, and it still has that', async () => {
+    const { app, crm, theirs, id } = await openWithContact({}, {}, { company: { id: 'never here' } })
+    const here = crm.create('companies', { name: 'Here' })
+    await app.poll()
+    const [{ id: company }] = await app.all(sqlOf('select id from companies')) as [{ id: number }]
+    await app.save(id, { company_id: company })
+    await app.settled()
+    expect(crm.records.contacts.get(theirs.id)!.company).toEqual({ id: here.id })
+    await app.poll()
+    expect(await app.pending()).toEqual([])
+  })
+
+  it('waits for a person when theirs counts but cannot be taken, as another value of the row breaks a rule of the table', async () => {
+    const { app, crm, theirs, id } = await openWithContact({}, { conflict: 'theirs' })
+    crm.update('contacts', theirs.id, { phone: '3', score: 5000 })
+    await app.save(id, { phone: '2' })
+    await app.settled()
+    expect(await app.contact(theirs.id)).toMatchObject({ phone: '2', score: 1 })
+    expect(await app.pending()).toMatchObject([{ field: 'phone', state: 'conflict', new_value: '2', source_value: '3' }])
+    expect(crm.writes()).toEqual([])
+    crm.update('contacts', theirs.id, { score: 5 })
+    await app.poll()
+    expect(await app.contact(theirs.id)).toMatchObject({ phone: '3', score: 5 })
+    expect(await app.pending()).toEqual([])
   })
 
   it('takes the right to change a field to settle it', async () => {
