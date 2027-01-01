@@ -79,10 +79,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
   useDocumentTitle(title)
   const [sent, setSent] = useState(false)
   const send = async (values: Record<string, unknown>) =>
-    client.submitForm(form.name, values, {
-      ...(form.access === 'public' && { proof: await proveHuman(client, form.name) }),
-      ...(form.version !== undefined && { version: form.version }),
-    })
+    client.submitForm(form.name, values, form.access === 'public' ? await proveHuman(client, form.name) : undefined, form.version)
   return (
     <AuthLayout title={title} size="md">
       {sent ? (

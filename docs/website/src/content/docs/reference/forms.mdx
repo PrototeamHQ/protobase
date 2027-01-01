@@ -118,4 +118,4 @@ The form's page reads and sends it through three routes beside the API, which ne
 | `GET /api/forms/<name>:challenge` | A fresh bot check. |
 | `POST /api/forms/<name>` | `{ values, proof: { challenge, solution }, version? }` creates the record: `204`, or the `400` or `422` with field errors a create answers; `400` `bot-check-failed` for a missing, wrong, expired or used check; `429` `too-many-submissions`. |
 
-From code, [`@protobase/client`](/reference/client/) has `form(name)`, `formChallenge(name)` and `submitForm(name, values, { proof?, version? })`; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.
+From code, [`@protobase/client`](/reference/client/) has `form(name)`, `formChallenge(name)` and `submitForm(name, values, proof?, version?)`; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.

@@ -27,7 +27,7 @@ export const fakeForms = (forms: readonly PublicForm[], create: (resource: strin
     form: async (name: string) => find(name),
     formChallenge: async (name: string) =>
       createChallenge({ algorithm: 'SHA-256', cost: 1, deriveKey, counter: randomInt(200, 50), data: { form: find(name).name }, hmacSignatureSecret: secret }),
-    submitForm: async (name: string, values: Row, { proof }: { proof?: FormProof } = {}) => {
+    submitForm: async (name: string, values: Row, proof?: FormProof) => {
       const form = find(name)
       if (form.access === 'public') await checkProof(name, proof)
       if (submit) return submit(name, values)
