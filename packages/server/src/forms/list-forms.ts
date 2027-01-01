@@ -55,7 +55,7 @@ export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, sess
     for (const [index, source] of sources.entries()) {
       const listed = (await source.list?.(trx, asked)) ?? []
       const places = listed.map(({ name, draft }) => ({ name, ...(draft ? { submission: draft.key } : record && { about: record.resource }) }))
-      const taken = await takenOf(trx, { forms, sources }, index, places)
+      const taken = await takenOf(deps, trx, { forms, sources }, index, places)
       found.push(...listed.filter((_, at) => !taken.has(addressOf(places[at]!))))
     }
     return found
