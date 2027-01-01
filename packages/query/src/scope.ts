@@ -28,11 +28,13 @@ export type Scope = { tenantValue?: string | number; tenantValues?: readonly (st
  * against `model`, the resource as the caller sees it, narrows what is read, and `page` keeps to one page of it. A
  * `negated` one keeps the other rows instead, those with a null `field` among them. In a list across tenants, `across`
  * holds the term as the caller reads it in each, their own included, for the rows of that tenant alone, and in every
- * tenant, for the rows of the others and of none. A parent's `items` says its `key` is a JSON list of keys, read as that Postgres type.
+ * tenant, for the rows of the others and of none. With `among` the row names its parent itself: `field` holds its key as
+ * text and `of` the name of its resource, one of `reads`, the resources the caller reads. A parent's `items` says its `key` is a JSON list of keys, read as that Postgres type.
  */
 export type ParentRead = {
   field: FieldModel
   parent?: { model: ResourceModel; key: FieldModel; items?: KeyItemType; scope: Scope }
+  among?: { of: FieldModel; reads: ReadonlyArray<{ resource: string; type: KeyItemType; parent: NonNullable<ParentRead['parent']> }> }
   related?: { model: ResourceModel; filter?: CheckedFilter; page?: RelatedPage; negated?: true; across?: RelatedAcross }
 }
 
