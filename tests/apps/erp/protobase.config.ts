@@ -1,5 +1,5 @@
 import { defineConfig } from '@protobase/config'
-import { contacts, financials, products } from '@protobase/modules'
+import { contacts, financials, products, staff } from '@protobase/modules'
 
 // The whole app, as one object. Its code is found by its path: resources in config/, roles in config/roles.ts, the
 // auth hooks in auth/hooks.ts and the API functions in functions/. Its address and secret are Protobase's defaults, PROTOBASE_URL and PROTOBASE_SECRET (see
@@ -23,9 +23,9 @@ export default defineConfig({
     // one the base seed makes (seed/base-organization.ts).
     organizations: { enabled: true, default: { id: '1', name: 'ERP', slug: 'erp' }, existingUsersRole: 'sales' },
   },
-  // Contacts, products, quotes, orders and invoices come from the official modules. config/ holds what only this app has,
-  // such as its stock, and adds the owner, discount and payment to an order (config/orders/sales.ts).
-  modules: [contacts(), products(), financials({ currency: 'EUR', quotes: true, orders: true, invoices: true })],
+  // Contacts, products, stock, quotes, orders, invoices and staff come from the official modules. config/ holds what only
+  // this app has, and adds to theirs, such as the owner, discount and payment of an order (config/orders/sales.ts).
+  modules: [contacts(), products({ stock: true }), financials({ currency: 'EUR', quotes: true, orders: true, invoices: true }), staff()],
   // Draws the documents the config declares, such as the invoices module's PDF.
   documents: { renderers: ['@protobase/documents/server'] },
 })

@@ -20,15 +20,17 @@ function* locationRows(world: World) {
     for (const warehouse of org.warehouses) {
       const root = warehouse.code.toLowerCase().replace('-', '_')
       let id = warehouse.firstLocationId
-      const location = (path: string, name: string) => row(id++, org.id, warehouse.id, path, name, createdAt, createdAt)
+      const location = (path: string, code: string, name: string) => row(id++, org.id, warehouse.id, path, code, name, createdAt, createdAt)
       for (let zone = 0; zone < zones; zone++) {
-        const zoneLabel = `zone_${String.fromCharCode(97 + zone)}`
-        yield location(`${root}.${zoneLabel}`, `Zone ${String.fromCharCode(65 + zone)}`)
+        const letter = String.fromCharCode(65 + zone)
+        const zoneLabel = `zone_${letter.toLowerCase()}`
+        yield location(`${root}.${zoneLabel}`, letter, `Zone ${letter}`)
         for (let aisle = 1; aisle <= aislesPerZone; aisle++) {
           const aisleLabel = label('aisle', aisle)
-          yield location(`${root}.${zoneLabel}.${aisleLabel}`, `Zone ${String.fromCharCode(65 + zone)} / Aisle ${aisle}`)
+          const code = `${letter}-${String(aisle).padStart(2, '0')}`
+          yield location(`${root}.${zoneLabel}.${aisleLabel}`, code, `Zone ${letter} / Aisle ${aisle}`)
           for (let bin = 1; bin <= binsPerAisle; bin++) {
-            yield location(`${root}.${zoneLabel}.${aisleLabel}.bin_${bin}`, `Zone ${String.fromCharCode(65 + zone)} / Aisle ${aisle} / Bin ${bin}`)
+            yield location(`${root}.${zoneLabel}.${aisleLabel}.bin_${bin}`, `${code}-${bin}`, `Zone ${letter} / Aisle ${aisle} / Bin ${bin}`)
           }
         }
       }
@@ -38,5 +40,5 @@ function* locationRows(world: World) {
 
 export const seedWarehouses = async (sql: Db, world: World) => {
   await copyRows(sql, 'inventory.warehouses (id, organization_id, code, name, city, country_code, created_at, updated_at)', warehouseRows(world))
-  await copyRows(sql, 'inventory.locations (id, organization_id, warehouse_id, path, name, created_at, updated_at)', locationRows(world))
+  await copyRows(sql, 'inventory.locations (id, organization_id, warehouse_id, path, code, name, created_at, updated_at)', locationRows(world))
 }

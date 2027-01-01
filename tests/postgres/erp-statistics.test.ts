@@ -14,9 +14,8 @@ afterAll(async () => {
   await pg.end()
 })
 
-const scope = { tenantValue: 1 }
 // The modules' tables hold the organization's id as text.
-const ordersScope = { tenantValue: '1' }
+const scope = { tenantValue: '1' }
 const rows = async (query: string) => [...(await pg.unsafe(query))]
 
 // What only statistics on a million rows show: the planner's estimates and seeking by them, on the ERP at the medium
@@ -27,8 +26,8 @@ describe.skipIf(!reachable)('query statistics on the medium erp database', () =>
     const tableWide = await estimateCount(db, allOrders)
     expect(Math.abs(tableWide - exact)).toBeLessThan(exact * 0.05)
     const filter = check(orders, 'status = "shipped"')
-    const estimate = await estimateCount(db, orders, filter, ordersScope)
-    const filteredExact = await exactCount(db, orders, filter, ordersScope)
+    const estimate = await estimateCount(db, orders, filter, scope)
+    const filteredExact = await exactCount(db, orders, filter, scope)
     expect(estimate).toBeGreaterThan(filteredExact * 0.5)
     expect(estimate).toBeLessThan(filteredExact * 2)
   })
@@ -46,7 +45,7 @@ describe.skipIf(!reachable)('query statistics on the medium erp database', () =>
     it('stays inside the tenant for a scoped caller', async () => {
       const page = await seekToPosition(db, stockMoves, { position: 1000, orderBy: [['moved_at', 'desc']], columns: ['id', 'organization_id'], limit: 200 }, scope)
       expect(page.rows).toHaveLength(200)
-      expect(page.rows.every(row => row.organization_id === 1)).toBe(true)
+      expect(page.rows.every(row => row.organization_id === '1')).toBe(true)
     })
   })
 })

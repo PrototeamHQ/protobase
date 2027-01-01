@@ -14,7 +14,7 @@ afterAll(async () => {
   await pg.end()
 })
 
-const scope = { tenantValue: 1 }
+const scope = { tenantValue: '1' }
 
 // What only a real database shows: a statement_timeout firing and the indexes of a real catalog. Paging and AIP-160 filters are
 // @protobase/query's tests; statistics on a million rows are the Postgres suite's (tests/postgres/erp-statistics.test.ts).

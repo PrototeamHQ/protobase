@@ -72,7 +72,7 @@ const createLedger = (org: Org) => {
     for (let slot = 0; slot < stock.length; slot++) {
       if (!touched[slot]) continue
       const bin = slot % bins
-      yield row(org.productFirstId + Math.floor(slot / bins), locationOf(bin), org.id, stock[slot], iso(lastMovedAt[slot]!))
+      yield row(org.productFirstId + Math.floor(slot / bins), locationOf(bin), warehouseOf(bin), org.id, stock[slot], iso(lastMovedAt[slot]!))
     }
   }
 
@@ -82,7 +82,7 @@ const createLedger = (org: Org) => {
 export const seedLedger = async (sql: Db, world: World) => {
   for (const org of world.orgs) {
     const ledger = createLedger(org)
-    await copyRows(sql, 'inventory.stock_moves (id, organization_id, product_id, warehouse_id, location_id, kind, quantity, unit_cost, reference, moved_at, user_id)', ledger.moves())
-    await copyRows(sql, 'inventory.stock_levels (product_id, location_id, organization_id, quantity, updated_at)', ledger.levels())
+    await copyRows(sql, 'inventory.stock_moves (id, organization_id, product_id, warehouse_id, location_id, kind, quantity, unit_cost, reference, moved_at, moved_by)', ledger.moves())
+    await copyRows(sql, 'inventory.stock_levels (product_id, location_id, warehouse_id, organization_id, quantity, updated_at)', ledger.levels())
   }
 }

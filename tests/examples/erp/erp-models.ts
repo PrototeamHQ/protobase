@@ -21,7 +21,7 @@ const orderFields = [
 
 const stockMoveFields = [
   field('id', 'bigint'),
-  field('organization_id', 'integer'),
+  field('organization_id', 'text'),
   field('product_id', 'bigint'),
   field('kind', 'text'),
   field('quantity', 'integer'),

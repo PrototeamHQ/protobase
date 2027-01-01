@@ -18,6 +18,7 @@
   "files": [
     "index.ts",
     "financials.ts",
+    "products.ts",
     "modules"
   ],
   "publishConfig": {
@@ -442,6 +443,42 @@
             "pattern": "^[A-Z]{3}$"
           }
         },
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "staff",
+      "description": "The people who work for an organization, with their job, department, manager and whether they still work there. Fits an app that plans or assigns work, or keeps a staff list.",
+      "export": "staff",
+      "version": "0.14.2",
+      "protobase": "*",
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "stock",
+      "description": "How many of each product lie where: warehouses with their locations, every move in, out and between them, and the stock that leaves. Fits an app that keeps goods. Add it with products({ stock: true }).",
+      "export": "stock",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "products",
+          "range": "*",
+          "reason": "Stock counts products. Use products({ stock: true }) to add both"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
         "additionalProperties": false
       }
     },

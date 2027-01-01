@@ -3,7 +3,7 @@ import { defineRoles } from '@protobase/schema'
 /** Resources plus the area that gates hidden columns. */
 export type ErpName =
   | 'categories' | 'products' | 'countries' | 'currencies' | 'organizations' | 'users'
-  | 'companies' | 'company_tags' | 'people' | 'tags' | 'emp_master' | 'locations'
+  | 'companies' | 'company_tags' | 'people' | 'tags' | 'emp_master' | 'employees' | 'locations'
   | 'stock_levels' | 'stock_moves' | 'warehouses' | 'invoice_lines' | 'invoices'
   | 'order_lines' | 'orders' | 'quote_lines' | 'quotes' | 'notification_settings' | 'tax_rates' | 'number_series'
   | 'costs'
@@ -43,7 +43,7 @@ export const roles = defineRoles<ErpName>({
   ],
   warehouse: [
     ...ownNotificationSettings,
-    'stock_levels.*', 'stock_moves.*', 'locations.*', 'warehouses.read',
+    'stock_levels.read', 'stock_moves.*', 'locations.*', 'warehouses.read',
     'orders.read', 'orders.update', 'order_lines.read',
     'products.read', 'categories.read',
   ],

@@ -382,6 +382,14 @@
         "version": "0.14.2",
         "settings": {}
       },
+      "@protobase/modules/staff": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/stock": {
+        "version": "0.14.2",
+        "settings": {}
+      },
       "@protobase/modules/taxes": {
         "version": "0.14.2",
         "settings": {}

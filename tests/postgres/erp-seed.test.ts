@@ -25,6 +25,7 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
     expect(await count('inventory.stock_moves')).toBe(expected.moves)
     expect(await count('sales.invoices')).toBeGreaterThan(0)
     expect(await count('hr."EMP_MASTER"')).toBeGreaterThan(0)
+    expect(await count('hr.employees')).toBe(await count('hr."EMP_MASTER"'))
   })
 
   it('seeds both organizations in every business table', async () => {
@@ -61,8 +62,8 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
     expect(duplicates).toBe(0)
 
     const duplicate = sql.begin((tx) => tx`
-      insert into inventory.stock_levels (product_id, location_id, organization_id, quantity)
-      select product_id, location_id, organization_id, quantity from inventory.stock_levels limit 1
+      insert into inventory.stock_levels (product_id, location_id, warehouse_id, organization_id, quantity)
+      select product_id, location_id, warehouse_id, organization_id, quantity from inventory.stock_levels limit 1
     `)
     await expect(duplicate).rejects.toMatchObject({ code: '23505' })
   })
