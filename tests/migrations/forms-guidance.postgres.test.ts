@@ -48,7 +48,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the guidance of a form
     const refused = async (body: object) => (await books('form_guidance', { ...guidance, ...body })).body.errors.map(({ field }: { field: string }) => field)
     expect(await refused({})).toEqual(['above'])
     expect(await refused({ above: '4', below: '9' })).toEqual(['below'])
-    expect(await refused({ above: '9', phone: 'the boss' })).toEqual(['phone'])
+    for (const phone of ['the boss', '1--', '+1 (-)', '12']) expect(await refused({ above: '9', phone }), phone).toEqual(['phone'])
+    // They differ in their last digit alone
+    expect(await refused({ above: '10000000000.000001', below: '10000000000.000002' })).toEqual(['below'])
     expect((await upload('words', 'text/plain')).status).toBe(415)
 
     const pdf = await upload('%PDF-1.4 steps', 'application/pdf')

@@ -29,8 +29,9 @@ export type ShownWhen = {
 
 /** What the form says under a question for some answers to it: past a limit of a number, or one of `answers`. */
 export type Guidance = {
-  above?: number
-  below?: number
+  /** In plain digits, such as `9.5`. */
+  above?: string
+  below?: string
   /** Any of these, as they are stored. */
   answers?: Array<string | boolean>
   message: string

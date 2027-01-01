@@ -1,5 +1,11 @@
 import { f, resource } from '@protobase/schema'
 
+// Exact, where a number would round one of 20 digits
+const millionths = (limit: unknown) => {
+  const [whole, fraction = ''] = String(limit).split('.')
+  return BigInt(whole + fraction.padEnd(6, '0'))
+}
+
 const limit = () => f.decimal({ precision: 20, scale: 6 }).optional()
 
 /** forms.guidance: what a template will tell whoever fills it in, for some answers to one of its questions, once it is published again. */
@@ -16,7 +22,9 @@ export const formGuidance = resource('form_guidance')
     message: f.text().max(2000),
     document: f.file().accept(['application/pdf']).optional(),
     document_label: f.text().max(100).optional(),
-    phone: f.text().max(40).regex(/^\+?[0-9][0-9 ().-]{2,}$/, 'Give a phone number, such as +31 20 123 4567').optional(),
+    phone: f.text().max(40)
+      // Three digits at least, whatever stands between them
+      .regex(/^\+?([0-9][ ().-]*){3,}$/, 'Give a phone number, such as +31 20 123 4567').optional(),
     phone_label: f.text().max(100).optional(),
     created_at: f.timestamp().readOnly().dbDefault(),
     updated_at: f.timestamp().readOnly().dbDefault(),
@@ -28,7 +36,7 @@ export const formGuidance = resource('form_guidance')
   .validate(({ above, below, answers }) => {
     const limits = [above, below].filter((value) => value !== undefined && value !== null)
     if (limits.length === 0 && !answers?.trim()) return [{ field: 'above', message: 'Say when it shows: above or below a number, or with some answers' }]
-    if (limits.length === 2 && Number(below) > Number(above)) return [{ field: 'below', message: 'Every number is above the one or below the other, so it would always show' }]
+    if (limits.length === 2 && millionths(below) > millionths(above)) return [{ field: 'below', message: 'Every number is above the one or below the other, so it would always show' }]
   })
   // Without answers it has none, rather than an empty text
   .prepare((values) => ({ ...values, ...(values.answers?.trim() === '' && { answers: null }) }))

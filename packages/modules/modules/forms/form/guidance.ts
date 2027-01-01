@@ -16,14 +16,17 @@ export type WrittenGuidance = {
   phone_label: string | null
 }
 
+// A limit without the zeros Postgres fills its fraction with. It stays text, as a JavaScript number holds no 20 digits
+const plain = (limit: string) => (limit.includes('.') ? limit.replace(/\.?0+$/, '') : limit)
+
 /** The guidance of `question` as it is published. Throws what is wrong with it. */
 export const guidanceOf = (question: Pick<Question, 'label' | 'type' | 'choices'>, written: WrittenGuidance): Guidance => {
   const refuse = (problem: string) => new FieldIssue('template_id', `The guidance of "${question.label}" shows ${problem}`)
   const { above, below, answers, message, document, document_label, phone, phone_label } = written
   if ((above !== null || below !== null) && question.type !== 'number') throw refuse('above or below a number, and the question does not take one')
   return {
-    ...(above !== null && { above: Number(above) }),
-    ...(below !== null && { below: Number(below) }),
+    ...(above !== null && { above: plain(above) }),
+    ...(below !== null && { below: plain(below) }),
     ...(answers !== null && { answers: answersTo(question, answers, (problem) => refuse(`for some answers, ${problem}`)) }),
     message,
     ...(document !== null && { document: { file: document, label: document_label || nameOf(document).replace(/\.pdf$/i, '') } }),
@@ -34,12 +37,11 @@ export const guidanceOf = (question: Pick<Question, 'label' | 'type' | 'choices'
 // A button in a box of its own: links beside each other would else run on as one line of text, without a gap
 const button = (to: { href: string; newTab?: boolean }, label: string) => Box({ children: Link({ ...to, variant: 'secondary', className: 'max-sm:min-h-11', children: label }) })
 
-type Comparison = (path: string, value: string | boolean | number) => ReturnType<typeof where.and>
-
 const conditionOf = (key: string, { above, below, answers = [] }: Guidance) => {
   const answer = `@form.${key}`
-  const { eq, gt, lt } = where as unknown as Record<'eq' | 'gt' | 'lt', Comparison>
-  return printFilter(where.or(...(above !== undefined ? [gt(answer, above)] : []), ...(below !== undefined ? [lt(answer, below)] : []), ...answers.map((value) => eq(answer, value))))
+  const is = where.eq as (path: string, value: string | boolean) => ReturnType<typeof where.and>
+  // A limit is written as its digits, which are compared one by one, not as the number they make
+  return [...(above !== undefined ? [`${answer} > ${above}`] : []), ...(below !== undefined ? [`${answer} < ${below}`] : []), ...answers.map((value) => printFilter(is(answer, value)))].join(' OR ')
 }
 
 /** What shows under the question at `key` for the answers its guidance is for; `urls` link its PDFs, by the file they are stored as. */

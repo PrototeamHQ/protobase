@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Banner, Box, createPageProblems, FieldInput, formPage, Link, Row, Section, Show, Text } from '@protobase/layout'
+import { Banner, Box, createPageProblems, evaluateCondition, FieldInput, formPage, Link, parseCondition, Row, Section, Show, Text, type LayoutNode } from '@protobase/layout'
 import { FieldIssue } from '@protobase/schema'
 import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
 import { checkAnswers } from './modules/forms/form/check-answers'
@@ -150,12 +150,21 @@ describe('the guidance of a question', () => {
   const manual = 'private:main/a.pdf?name=CO+manual.PDF&size=9'
 
   it('is published for what its question can be answered with', () => {
-    expect(guidanceOf(reading, written({ above: '9.500000', below: '-3' }))).toEqual({ above: 9.5, below: -3, message: 'Measure again' })
+    expect(guidanceOf(reading, written({ above: '9.500000', below: '-3' }))).toEqual({ above: '9.5', below: '-3', message: 'Measure again' })
+    expect(guidanceOf(reading, written({ above: '100.000000', below: '10' }))).toEqual({ above: '100', below: '10', message: 'Measure again' })
     expect(guidanceOf(result, written({ answers: 'Fail' }))).toEqual({ answers: ['Fail'], message: 'Measure again' })
     expect(guidanceOf(safe, written({ answers: 'No' }))).toEqual({ answers: [false], message: 'Measure again' })
     expect(() => guidanceOf(result, written({ above: '0' }))).toThrow('The guidance of "Result" shows above or below a number, and the question does not take one')
     expect(() => guidanceOf(reading, written({ answers: '9' }))).toThrow('The guidance of "CO (ppm)" shows for some answers, and "CO (ppm)" is no choice and no yes or no')
     expect(() => guidanceOf(result, written({ answers: 'Maybe' }))).toThrow('and "Maybe" is no answer to "Result"')
+  })
+
+  it('tells an answer from a limit by every digit both have', () => {
+    const guided: Question = { ...reading, guidance: [guidanceOf(reading, written({ above: '10000000000.000001', below: '-0.500000' }))] }
+    const [, shown] = (formLayout([guided]) as LayoutNode).children as LayoutNode[]
+    const parsed = parseCondition(String(shown!.props.when))
+    const shows = (answer: string) => parsed.ok && evaluateCondition(parsed, { '@form.co_ppm': answer })
+    expect(['10000000000.000002', '10000000000.000001', '10000000000', '-0.5', '-0.500001', ''].map(shows)).toEqual([true, false, false, false, true, false])
   })
 
   it('names its buttons after the PDF and the number unless it says otherwise', () => {
@@ -164,7 +173,7 @@ describe('the guidance of a question', () => {
   })
 
   it('shows under its question while the answer is one it is for', () => {
-    const guided: Question = { ...reading, guidance: [{ above: 9, below: 0, message: 'Measure again', document: { file: manual, label: 'Steps' }, call: { phone: '+31 (20) 123', label: 'On call' } }] }
+    const guided: Question = { ...reading, guidance: [{ above: '9', below: '0', message: 'Measure again', document: { file: manual, label: 'Steps' }, call: { phone: '+31 (20) 123', label: 'On call' } }] }
     const warned: Question = { ...result, guidance: [{ answers: ['Fail'], message: 'Shut it off' }], shown_when: { question: 'safe', answers: [false] } }
     const text = (children: string) => Text({ className: 'whitespace-pre-line', children })
     const button = (to: { href: string; newTab?: boolean }, children: string) => Box({ children: Link({ ...to, variant: 'secondary', className: 'max-sm:min-h-11', children }) })
