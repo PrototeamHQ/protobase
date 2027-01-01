@@ -48,17 +48,6 @@ const relatedExists = (read: ParentRead, parent: NonNullable<ParentRead['parent'
   return negated ? sql<SqlBool>`not ${exists}` : exists
 }
 
-// The row names its resource and its key in text, which is read as the key's own type so that resource's index serves it
-const namedExists = (field: ParentRead['field'], { of, reads }: NonNullable<ParentRead['among']>): Expression<SqlBool> => {
-  if (reads.length === 0) return sql<SqlBool>`false`
-  const key = columnRef(field)
-  const terms = reads.map(({ resource, type, parent }) => {
-    const named = sql`${columnRef(of)} = ${resource}`
-    return sql<SqlBool>`(${named} and exists (select from (${keysOf(parent, undefined)}) as p(k) where p.k = case when ${named} and pg_input_is_valid(${key}, ${sql.lit(type)}) then ${key}::${sql.raw(type)} end))`
-  })
-  return sql<SqlBool>`(${sql.join(terms, sql` or `)})`
-}
-
 /**
  * `fk in (select key from parent where <the caller's scope on it>)`, or `false` when the caller reads no parent; a
  * nullable `fk` also keeps the rows that name no parent, unless this is a `related()` term, which also holds its
@@ -66,7 +55,6 @@ const namedExists = (field: ParentRead['field'], { of, reads }: NonNullable<Pare
  * outer row. A row that shows the caller no `fk` matches no term.
  */
 export const parentCondition = (read: ParentRead): Expression<SqlBool> => {
-  if (read.among) return namedExists(read.field, read.among)
   const { parent, related } = read
   if (parent && (related?.negated || related?.across)) return relatedExists(read, parent, related)
   const column = columnRef(asStored(read.field))

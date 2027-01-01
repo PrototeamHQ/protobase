@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
-import { FieldIssue, type PrepareContext } from '@protobase/schema'
-import { checkAbout } from '../../form/about'
+import { FieldIssue, type PrepareContext, type RecordAddress } from '@protobase/schema'
+import { checkAbout, checkReadable } from '../../form/about'
 import { checkAnswers } from '../../form/check-answers'
 import type { Question } from '../../form/question'
 import { isAboutNow, type AboutResource } from '../about-records'
@@ -22,6 +22,8 @@ export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row
   if (!version) throw new FieldIssue('version_id', 'There is no such form')
   // One begun before it was archived is still finished, and one that was sent is still corrected once its resource has no forms
   if ((version.archived && !before) || (before?.status !== 'submitted' && !isAboutNow(about, version.about))) throw new FieldIssue('version_id', 'This form is no longer filled in')
+  // One begun is gone on with only by who may still read what it is about
+  if (before) await checkReadable(before.about as RecordAddress[], canRead)
   const records = before ? undefined : await checkAbout(values.about, version.about, canRead)
   const stored = (before?.answers ?? {}) as Record<string, unknown>
   const given = values.answers ?? answersAsSent(version.questions, stored)

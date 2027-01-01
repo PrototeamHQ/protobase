@@ -1,7 +1,7 @@
 import { sql } from 'kysely'
-import { formSource, type FormTools, type RecordAddress } from '@protobase/schema'
+import { formSource, type FormAsked, type FormTools, type RecordAddress } from '@protobase/schema'
 import { formLayout } from '../form/form-layout'
-import { askedOf, type Question } from '../form/question'
+import { askedOf, isFileType, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
 import { isAboutNow, type AboutResource } from './about-records'
 
@@ -22,6 +22,7 @@ const documentUrls = async (documents: StoredFiles, fileUrl: FormTools['fileUrl'
  * about records of a resource that is no longer among `about` is not filled in.
  */
 export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
+  about: Object.fromEntries(about.map(({ resource, key }) => [resource, key])),
   find: async (db, { name, version, submission, about: resource }, { fileUrl }) => {
     if (submission !== undefined && !isKey(submission)) return
     // One already begun opens in its own version, also once its form is archived
@@ -49,7 +50,7 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       ...questionModels(name, form.questions),
       creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', status: { field: 'status', draft: 'draft', sent: 'submitted' }, ...(form.about !== null && { about: 'about' }) },
       ...(form.records && { about: form.records }),
-      ...(form.files && { files: { resource: 'form_answers', field: 'file', keys: form.files } }),
+      ...(form.questions.some(({ type }) => isFileType(type)) && { files: { resource: 'form_answers', field: 'file', keys: form.files ?? {} } }),
     }
   },
   list: async (db, { tenant, about: resource, key, user }) => {
@@ -73,12 +74,15 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
   },
   opens: async (db, asked) => {
     const keys = asked.flatMap(({ submission }) => (submission !== undefined && isKey(submission) ? [submission] : []))
-    const { rows } = await sql<{ name: string; about: string | null; submission: string | null }>`
-      select t.slug as name, t.about, null as submission from forms.templates t
-      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))}) and exists (select from forms.versions where template_id = t.id)
-      union all select t.slug, t.about, s.id::text from forms.submissions s join forms.templates t on t.id = s.template_id
+    const { rows } = await sql<{ name: string; about: string | null; submission: string | null; versions: string[] }>`
+      select t.slug as name, t.about, null as submission, array(select id::text from forms.versions where template_id = t.id) as versions from forms.templates t
+      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))})
+      union all select t.slug, t.about, s.id::text, array[s.version_id::text] from forms.submissions s join forms.templates t on t.id = s.template_id
       where s.id in (${keys.length > 0 ? sql.join(keys.map((key) => sql`${key}::bigint`)) : sql`null`})`.execute(db)
-    const open = rows.filter((row) => isAboutNow(about, row.about))
-    return asked.filter(({ name, about: resource, submission = null }) => open.some((row) => row.name === name && row.submission === submission && (submission !== null || resource === undefined || row.about === resource)))
+    const open = rows.filter((row) => row.versions.length > 0 && isAboutNow(about, row.about))
+    // One already begun opens in its own version, whatever else is asked
+    const fits = ({ version, about: resource, submission }: FormAsked, row: (typeof open)[number]) =>
+      submission !== undefined || ((version === undefined || row.versions.includes(version)) && (resource === undefined || row.about === resource))
+    return asked.filter((each) => open.some((row) => row.name === each.name && row.submission === (each.submission ?? null) && fits(each, row)))
   },
 })

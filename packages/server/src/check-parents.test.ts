@@ -19,23 +19,6 @@ describe('checkParents', () => {
   })
 })
 
-describe('a parent its records name by resource and key', () => {
-  const links = (among: Record<string, string>) =>
-    resource('links').table('links').fields({ id: f.integer(), of: f.text(), key: f.text() }).primaryKey((r) => r.id).parentNamedBy((r) => ({ resource: r.of, key: r.key }), among)
-
-  it('is given with its one key field', () => {
-    expect(() => checkParents(buildRegistry([vms, links({ vms: 'id' })]))).not.toThrow()
-    expect(() => checkParents(buildRegistry([vms, links({ vms: 'name' })]))).toThrow('links parentNamedBy: the key of "vms" is "id", not "name"')
-    expect(() => checkParents(buildRegistry([pairs, links({ pairs: 'a' })]))).toThrow('links parentNamedBy: the key of "pairs" is "a" and "b", not "a"')
-    expect(() => checkParents(buildRegistry([links({ gone: 'id' })]))).toThrow('links parentNamedBy: unknown resource "gone"')
-    expect(() => checkParents(buildRegistry([links({ links: 'id' })]))).toThrow('links parentNamedBy: a record cannot name one of "links" itself')
-  })
-
-  it('is named by text fields', () => {
-    expect(() => resource('links').table('links').fields({ id: f.integer(), of: f.text() }).primaryKey((r) => r.id).parentNamedBy((r) => ({ resource: r.of, key: r.id }), {}).toModel()).toThrow('parentNamedBy needs text fields, and "id" is none')
-  })
-})
-
 describe('parentWarnings', () => {
   const apps = (access: 'read' | 'update') =>
     resource('apps').table('apps').fields({ id: f.integer(), org_id: f.integer(), vm_id: f.relation('vms') }).primaryKey((r) => r.id)

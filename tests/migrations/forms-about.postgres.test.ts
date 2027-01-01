@@ -16,7 +16,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
   beforeAll(async () => {
     const uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-about-'))
     vi.stubEnv('PROTOBASE_FILES_PRIVATE', `file://${uploads}`)
-    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, customer: ['form_submissions.read', 'form_submissions.create', 'form_versions.read', 'form_links.read', inDelft], clerk: ['form_submissions.create'], technician: ['form_submissions.create', 'form_submissions.read', 'form_answers.read', inDelft] })
+    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, customer: ['form_submissions.read', 'form_submissions.create', 'form_versions.read', inDelft], clerk: ['form_submissions.create'], technician: ['form_submissions.create', 'form_submissions.read', 'form_answers.read', inDelft] })
     books = await app.as('books')
     return async () => {
       await app.stop()
@@ -128,6 +128,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     await move('Breda')
     expect(await drafts()).toBe(0)
     for (const [way, , go] of ways) expect(await go(), way).toBe(404)
+    // Nor through the API, past the form's page
+    const direct = await (await app.as('tim'))(`form_submissions/${begun.body.submission}`, { status: 'submitted' }, 'PATCH')
+    expect([direct.status, direct.body.errors]).toEqual([422, [expect.objectContaining({ message: 'There is no such record' })]])
     await move('Delft')
     for (const [way, done, go] of ways) expect(await go(), way).toBe(done)
   })
@@ -146,20 +149,19 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     const history = await ann(`form_submissions/${id}:history`)
     expect(history.status, JSON.stringify(history.body)).toBe(200)
     expect(JSON.stringify(history.body)).not.toContain('companies')
-    expect([await linked(books, id), await linked(ann, id)]).toEqual([[String(near.id), String(far.id)], [String(near.id)]])
-    const about = async (key: string) => (await ann(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${key}" AND resource = "companies"))`)}`)).body.items.length
-    expect([await about(near.id), await about(far.id)]).toEqual([1, 0])
-    // Nor by its key or by counting
-    const { body: { items } } = await books(`form_links?filter=${encodeURIComponent(`submission_id = ${id}`)}`)
-    const statusOf = async (key: string) => (await ann(`form_links/${items.find((link: { record_key: string }) => link.record_key === key).id}`)).status
-    expect([await statusOf(String(near.id)), await statusOf(String(far.id))]).toEqual([200, 404])
-    expect((await ann(`form_links?filter=${encodeURIComponent(`submission_id = ${id}`)}&count=exact`)).body.total_size).toBe(1)
+    expect(await linked(books, id)).toEqual([String(near.id), String(far.id)])
+    // Nor by asking for the links, or for the forms about a record
+    expect((await ann(`form_links?filter=${encodeURIComponent(`submission_id = ${id}`)}`)).status).toBe(404)
+    expect((await ann(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${far.id}" AND resource = "companies"))`)}`)).status).toBe(400)
   })
 
   it('knows which of several names open a form, in one query', async () => {
     await published('Opened', 'companies')
     await made('form_templates', { name: 'Unpublished' })
     const source = storedFormsIn([{ resource: 'companies', label: 'Company', key: 'id' }])
+    const { body: { version } } = await ask('/opened', 'books')
+    const versions = [{ name: 'opened', version }, { name: 'opened', version: '999999' }]
+    expect(await source.opens!(app.database.db, versions)).toEqual([versions[0]])
     const asked = [{ name: 'opened' }, { name: 'opened', about: 'tags' }, { name: 'unpublished' }, { name: 'van-check' }, { name: 'nope' }]
     expect(await source.opens!(app.database.db, asked)).toEqual([{ name: 'opened' }, { name: 'van-check' }])
     expect(await storedFormsIn([]).opens!(app.database.db, [{ name: 'opened' }])).toEqual([])

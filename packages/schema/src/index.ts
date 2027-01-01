@@ -37,7 +37,6 @@ export type {
   PositionAfterModel,
   ParentAccess,
   ParentModel,
-  NamedParentModel,
   RelatedColumnModel,
   ListDisplayModel,
   CardPhotosModel,

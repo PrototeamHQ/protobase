@@ -1,18 +1,21 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { sql } from 'kysely'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
-type Person = 'books' | 'kim' | 'tim'
+type Person = 'books' | 'kim' | 'tim' | 'ann' | 'root'
 
 // The technician fills in forms and reads those sent, without the right to change one; the clerk only fills them in
 const roles = {
   ...rolesWithoutCompanies,
   technician: ['form_submissions.read', 'form_submissions.create', 'form_answers.read', 'form_templates.read', 'form_versions.read', 'form_links.read'],
   clerk: ['form_submissions.create'],
+  // Reads the forms filled in, without their photos and signatures
+  customer: ['form_submissions.read', 'form_submissions.create'],
 }
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
 
@@ -110,6 +113,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect(await sent(key)).toMatchObject({ locked: true })
     expect((await ask(`/sign-off?submission=${key}`, 'books')).status).toBe(403)
     expect((await books(`form_submissions/${key}`, { answers: { notes: 'Other' } }, 'PATCH')).status).toBe(403)
+    // Nor is it deleted, also by who may do everything
+    for (const as of [books, await app.as('root')]) expect((await as(`form_submissions/${key}`, undefined, 'DELETE')).status).toBe(403)
+    expect(await sent(key)).toMatchObject({ locked: true })
 
     // Without the signature it may leave open, it is changed as any other
     expect((await ask('/sign-off', 'tim', { body: { values: { notes: 'No one home' } } })).status).toBe(204)
@@ -126,6 +132,40 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     const answer = await send(key)
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
     expect(await sent(key)).toMatchObject({ status: 'submitted', submitted_at: expect.any(String), has_files: true, answers: { co_ppm: '3', meter: { file: expect.any(String), name: 'meter.png' } } })
+  })
+
+  it('is offered only to who can read all of it back', async () => {
+    const notes = await made('form_templates', { name: 'Notes' })
+    await made('form_questions', { template_id: notes.id, position: 1, label: 'Notes', type: 'text' })
+    expect((await books(`form_templates/${notes.id}:create`, { action: 'publish' })).status).toBe(201)
+    // The forms with a photo or a signature, which she may not read, and one without
+    for (const [name, may] of [['co-reading', false], ['sign-off', false], ['notes', true]] as const) {
+      const form = await ask(`/${name}`, 'ann')
+      expect([form.status, form.body.drafts ?? false], name).toEqual([200, may])
+      expect((await ask(`/${name}`, 'ann', { body: { values: {}, draft: true } })).status, name).toBe(may ? 200 : 403)
+    }
+  })
+
+  it('is saved by one of two who opened it at once', async () => {
+    expect((await ask('/sign-off', 'tim', { body: { values: { notes: 'First' } } })).status).toBe(204)
+    const { body: { items: [{ id: key }] } } = await books('form_submissions?order_by=id desc')
+    const [one, other] = [await opened('sign-off', key, 'books'), await opened('sign-off', key, 'root')]
+    const save = (as: Person, etag: string, notes: string) => ask(`/sign-off?submission=${key}`, as, { etag, body: { values: { notes } } })
+    expect((await save('root', other.submission.etag, 'Second')).status).toBe(204)
+    expect((await save('books', one.submission.etag, 'Third')).status).toBe(412)
+    expect(await sent(key)).toMatchObject({ answers: { notes: 'Second' } })
+  })
+
+  it('tells who reads it once it is sent nothing of what was thrown away before', async () => {
+    const { body: { submission: key } } = await ask('/sign-off', 'tim', { body: { values: { notes: 'Customer was rude' }, draft: true } })
+    const { submission: { etag } } = await opened('sign-off', key, 'tim')
+    expect((await ask(`/sign-off?submission=${key}`, 'tim', { etag, body: { values: { notes: 'Done' } } })).status).toBe(204)
+    const corrected = await opened('sign-off', key, 'books')
+    expect((await ask(`/sign-off?submission=${key}`, 'books', { etag: corrected.submission.etag, body: { values: { notes: 'Done twice' } } })).status).toBe(204)
+    // What its history is made of
+    const { rows } = await sql<{ change: string }>`select to_jsonb(o)::text as change from changes.outbox o where resource = 'form_submissions' and new ->> 'id' = ${key}`.execute(app.database.db)
+    expect(rows).toHaveLength(3)
+    for (const { change } of rows) for (const words of ['rude', 'Done']) expect(change).not.toContain(words)
   })
 
   it('loses a file its question no longer holds, also when a text names it', async () => {
