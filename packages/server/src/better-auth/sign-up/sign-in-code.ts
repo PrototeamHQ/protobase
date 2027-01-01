@@ -33,5 +33,5 @@ export const isSignInCode = async (context: AuthContext, email: string, code: st
   if (!stored || new Date(stored.expiresAt) < new Date()) return false
   const separator = stored.value.lastIndexOf(':')
   if (Number(stored.value.slice(separator + 1)) >= allowedAttempts) return false
-  return sameSecret(stored.value.slice(0, separator), await hashOf(code))
+  return await sameSecret(stored.value.slice(0, separator), await hashOf(code))
 }

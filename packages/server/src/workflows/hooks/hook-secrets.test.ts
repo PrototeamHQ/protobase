@@ -32,11 +32,11 @@ describe('webhook secrets', () => {
     expect(hookKey()).not.toBe(hookKey())
   })
 
-  it('matches a bearer token by its SHA-256, refusing any other length without throwing', () => {
+  it('matches a bearer token by its SHA-256, refusing any other length without throwing', async () => {
     const hash = sha256('the right token of thirty-two characters')
-    expect(bearerMatches('the right token of thirty-two characters', hash)).toBe(true)
-    expect(bearerMatches('x', hash)).toBe(false)
-    expect(bearerMatches('x'.repeat(10_000), hash)).toBe(false)
-    expect(bearerMatches('x', 'abc')).toBe(false)
+    expect(await bearerMatches('the right token of thirty-two characters', hash)).toBe(true)
+    expect(await bearerMatches('x', hash)).toBe(false)
+    expect(await bearerMatches('x'.repeat(10_000), hash)).toBe(false)
+    expect(await bearerMatches('x', 'abc')).toBe(false)
   })
 })

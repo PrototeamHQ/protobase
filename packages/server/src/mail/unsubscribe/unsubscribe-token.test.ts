@@ -26,6 +26,14 @@ describe('unsubscribe tokens', () => {
     for (const garbage of ['', 'abc', `${token}.extra`, `.${signature}`]) expect(await readUnsubscribeToken(key, garbage)).toBeUndefined()
   })
 
+  it('still read from a link mailed before an upgrade', async () => {
+    // Made by the signer on Node's crypto that this one replaced.
+    const mailed = 'WyJ6b8OrQGV4YW1wbGUuY29tIiwibmV3c2xldHRlciJd.CGku1U75JwIpEdbL8eR6zaIUrOIofkXw2DqPwUlHykE'
+    const zoe = { recipient: 'zoë@example.com', topic: 'newsletter' }
+    expect(await readUnsubscribeToken(key, mailed)).toEqual(zoe)
+    expect(await signUnsubscribeToken(key, zoe)).toBe(mailed)
+  })
+
   it('are safe in a URL path', async () => {
     expect(await signUnsubscribeToken(key, target)).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/)
   })

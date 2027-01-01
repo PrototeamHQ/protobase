@@ -24,7 +24,7 @@ const decodeBase64 = (text: string) =>
 const verifyHmac = async (key: Uint8Array<ArrayBuffer>, hash: string, signature: Uint8Array<ArrayBuffer>, content: string) => {
   const cryptoKey = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign'])
   const expected = new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(content)))
-  return sameBytes(signature, expected)
+  return await sameBytes(signature, expected)
 }
 
 /**

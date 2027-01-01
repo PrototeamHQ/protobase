@@ -31,8 +31,8 @@ const isJwt = (token: string) => token.split('.').length === 3
 export const apiKeyCaller = (options: CallerOptions) => async (request: Request): Promise<Caller> => {
   const key = request.headers.get('apikey')?.trim()
   if (!key) throw unauthorized('Send the app\'s publishable or secret key in the apikey header')
-  const publishable = sameSecret(key, options.keys.publishable)
-  if (!publishable && !sameSecret(key, options.keys.secret)) throw unauthorized('The apikey header holds no key of this app')
+  const publishable = await sameSecret(key, options.keys.publishable)
+  if (!publishable && !(await sameSecret(key, options.keys.secret))) throw unauthorized('The apikey header holds no key of this app')
 
   const header = request.headers.get('authorization')
   const bearer = bearerToken(header)
@@ -42,6 +42,6 @@ export const apiKeyCaller = (options: CallerOptions) => async (request: Request)
     if (!claims.sub) throw unauthorized('The bearer token has no subject')
     return { role: 'authenticated', claims }
   }
-  if (bearer !== undefined && !sameSecret(bearer, key)) throw unauthorized('The bearer is neither a token nor the key in the apikey header')
+  if (bearer !== undefined && !(await sameSecret(bearer, key))) throw unauthorized('The bearer is neither a token nor the key in the apikey header')
   return publishable ? { role: 'anon', claims: { role: 'anon' } } : { role: 'app', claims: { role: 'service_role' } }
 }

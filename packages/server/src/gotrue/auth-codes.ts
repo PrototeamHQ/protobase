@@ -17,7 +17,7 @@ const identifierOf = async (code: string) => `gotrue-auth-code-${await hashOf(co
 
 /** Whether `verifier` is the one `challenge` was made from: its SHA-256 in base64url for `s256`, itself for `plain`. */
 export const matchesChallenge = async (verifier: string, { challenge, method }: CodeChallenge) =>
-  sameSecret(method === 'plain' ? verifier : toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))), challenge)
+  await sameSecret(method === 'plain' ? verifier : toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))), challenge)
 
 /** A new code that signs in `userId` for whoever holds the verifier of `challenge`. */
 export const issueAuthCode = async (context: AuthContext, userId: string, challenge: CodeChallenge) => {

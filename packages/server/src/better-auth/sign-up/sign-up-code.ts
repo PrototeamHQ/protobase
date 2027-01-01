@@ -47,7 +47,7 @@ export const consumeSignUpCode = async (context: AuthContext, email: string, cod
   const separator = consumed.value.lastIndexOf(':')
   const hash = consumed.value.slice(0, separator)
   const attempts = Number(consumed.value.slice(separator + 1)) + 1
-  if (sameSecret(hash, await hashOf(code))) return
+  if (await sameSecret(hash, await hashOf(code))) return
   if (attempts < allowedAttempts) await context.internalAdapter.createVerificationValue({ identifier, value: `${hash}:${attempts}`, expiresAt: new Date(consumed.expiresAt) })
   throw invalidCode()
 }

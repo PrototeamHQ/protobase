@@ -27,7 +27,7 @@ const verified = (check: Promise<unknown>) =>
 export const authenticated = async (signed: Request, mode: HookMode, hook: Pick<HookTarget, 'secret' | 'secret_hash' | 'input'>) => {
   if (mode === 'bearer') {
     const token = bearerToken(signed.headers.get('authorization'))
-    return token !== undefined && bearerMatches(token, hook.secret_hash)
+    return token !== undefined && (await bearerMatches(token, hook.secret_hash))
   }
   if (!usableSecret(mode, hook.secret)) return false
   if (mode === 'standard_webhooks') return verified(verifyStandardWebhook(signed, { secret: hook.secret }))

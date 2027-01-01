@@ -1,6 +1,5 @@
-import { deriveKey } from '../../secrets/derive-key'
 import { sameSecret } from '../../secrets/same-secret'
-import { signText } from '../../secrets/sign-text'
+import { signingKey, signText } from '../../secrets/sign-text'
 
 // The token of an emailed invitation link, to the app or to an organization: the invitation's id with a signature over
 // the id and its expiry, keyed by a key derived from the auth secret. Members read invitation ids (Better Auth's `list-invitations`), so the
@@ -8,7 +7,7 @@ import { signText } from '../../secrets/sign-text'
 // revoking cancels the invitation, which the endpoints check.
 
 const signature = async (secret: string, id: string, expiresAt: Date) =>
-  signText(await deriveKey(secret, 'protobase invitation'), `invitation:${id}:${new Date(expiresAt).getTime()}`)
+  signText(await signingKey(secret, 'protobase invitation'), `invitation:${id}:${new Date(expiresAt).getTime()}`)
 
 export const invitationToken = async (secret: string, invitation: { id: string; expiresAt: Date }) => `${invitation.id}.${await signature(secret, invitation.id, invitation.expiresAt)}`
 
@@ -19,7 +18,7 @@ export const invitationIdOf = (token: string) => {
 }
 
 export const verifyInvitationToken = async (secret: string, token: string, invitation: { id: string; expiresAt: Date }) =>
-  sameSecret(token, await invitationToken(secret, invitation))
+  await sameSecret(token, await invitationToken(secret, invitation))
 
 /** The link in the email: the app's invitation page with the token. */
 export const invitationLink = (pageUrl: string, token: string) => `${pageUrl}?token=${encodeURIComponent(token)}`

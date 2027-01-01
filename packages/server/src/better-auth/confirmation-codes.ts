@@ -46,7 +46,7 @@ export const checkConfirmationCode = async (internal: Internal, holder: CodeHold
   if (!found || new Date(found.expiresAt) <= now) return 'expired'
   const stored = JSON.parse(found.value) as Stored
   if (stored.userId !== holder.userId) return 'expired'
-  if (sameSecret(stored.hash, hashOf(code))) {
+  if (await sameSecret(stored.hash, hashOf(code))) {
     await internal.deleteVerificationByIdentifier(identifier)
     return 'confirmed'
   }

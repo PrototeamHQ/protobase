@@ -17,7 +17,7 @@ export const presenceRoutes = ({ key, record }: { key: string; record: (report: 
   new Hono().post(
     '/',
     async (c, next) => {
-      if (!sameSecret(bearerToken(c.req.header('authorization')), key)) throw unauthorized('Send the presence key as a bearer token')
+      if (!(await sameSecret(bearerToken(c.req.header('authorization')), key))) throw unauthorized('Send the presence key as a bearer token')
       await next()
     },
     jsonOnly,

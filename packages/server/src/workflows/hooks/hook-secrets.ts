@@ -42,4 +42,4 @@ export const usableSecret = (mode: HookMode, secret: string | null): secret is s
 export const hookKey = () => randomBytes(32).toString('base64url')
 
 /** Whether a bearer token's SHA-256 is the kept one, compared in constant time. */
-export const bearerMatches = (token: string, secretHash: string) => sameSecret(sha256(token), secretHash)
+export const bearerMatches = async (token: string, secretHash: string) => await sameSecret(sha256(token), secretHash)

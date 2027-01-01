@@ -1,8 +1,7 @@
-import { deriveKey } from '../secrets/derive-key'
 import { sameSecret } from '../secrets/same-secret'
-import { signText } from '../secrets/sign-text'
+import { signingKey, signText } from '../secrets/sign-text'
 
-const macOf = async (ticketKey: string, session: string) => signText(await deriveKey(ticketKey, 'protobase supabase join'), session)
+const macOf = async (ticketKey: string, session: string) => signText(await signingKey(ticketKey, 'protobase supabase join'), session)
 
 /**
  * A visitor's join key: their ticket's anonymous session and a MAC of it with a key derived from the ticket key, which the app's join of
@@ -15,5 +14,5 @@ export const joinKeySession = async (ticketKey: string, key: string) => {
   const dot = key.lastIndexOf('.')
   if (dot <= 0) return
   const session = key.slice(0, dot)
-  return sameSecret(key.slice(dot + 1), await macOf(ticketKey, session)) ? session : undefined
+  return (await sameSecret(key.slice(dot + 1), await macOf(ticketKey, session))) ? session : undefined
 }
