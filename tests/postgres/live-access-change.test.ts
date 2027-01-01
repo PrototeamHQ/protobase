@@ -31,6 +31,7 @@ import { liveTokenKey } from '../../packages/server/src/live/token/live-key'
 import { liveAccessSchemaSql, relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { npmWs } from '../../packages/server/tests/support/npm-ws'
 import { changesBinary } from '../../test-support/changes-binary'
+import { changesStream } from '../../test-support/changes-stream'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { realtimeBinary } from '../../test-support/realtime-binary'
 
@@ -189,8 +190,7 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
     const binary = await changesBinary()
     await promisify(execFile)(binary, ['--config', path.join(dir, 'changes.json'), '--migrate'])
     changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: 'ignore' })
-    const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = ${slot} and database = current_database()`.execute(pg.db)).rows[0]?.made
-    await vi.waitFor(async () => expect(await made()).toBe(true), { timeout: 90_000, interval: 200 })
+    await changesStream(pg.db, slot)
 
     const relayPort = await freePort()
     relayUrl = `http://127.0.0.1:${relayPort}`

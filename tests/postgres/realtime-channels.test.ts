@@ -23,6 +23,7 @@ import { broadcastChangesFunctionSql, broadcastsSchemaSql, sendFunctionSql } fro
 import { supabaseChannelPrefixes } from '../../packages/server/src/relay/supabase-channels'
 import { liveAccessSchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { changesBinary } from '../../test-support/changes-binary'
+import { changesStream } from '../../test-support/changes-stream'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { realtimeBinary } from '../../test-support/realtime-binary'
 
@@ -189,10 +190,7 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     await once(changes, 'spawn')
     keep('changes', changes)
     await vi.waitFor(async () => expect((await fetch(`http://127.0.0.1:${changesPort}/relay`).catch(() => undefined))?.status).toBe(401), { timeout: 10_000, interval: 100 })
-    // Its stream starts once its slot is made, which waits for every transaction open on the server, other tests' too,
-    // and has no confirmed position until then: until then it registers no live query.
-    const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = ${slot} and database = current_database()`.execute(pg.db)).rows[0]?.made
-    await vi.waitFor(async () => expect(await made()).toBe(true), { timeout: 90_000, interval: 200 })
+    await changesStream(pg.db, slot)
     // The database's broadcasts go to the relay's channels of their topics, as a host that runs the service sets it up.
     const destinations = await new EncryptJWT({
       destinations: [{ name: 'broadcasts', relay: { url: `http://127.0.0.1:${relayPort}/apps/chat/publish`, key: keys.apiKey, prefixes: { public: supabaseChannelPrefixes.public, private: supabaseChannelPrefixes.private } }, retry: { tries: 3, at_limit: 'dead_letter' } }],
