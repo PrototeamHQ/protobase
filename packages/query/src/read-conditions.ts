@@ -15,9 +15,14 @@ const keysOf = (parent: NonNullable<ParentRead['parent']>, related: ParentRead['
   return parentKeys(parent, related?.page, [...readConditions(parent.model, parent.scope), ...subfilter])
 }
 
-// The keys each tenant's read gives, beside that tenant as text, whose column's type the values do not tell
+// The keys each tenant's read gives, beside that tenant's place among the reads
 const keysAcross = ({ reads }: RelatedAcross) =>
-  sql.join(reads.map(({ value, read }) => sql`select s.k, ${String(value)}::text from (${keysOf(read.parent!, read.related)}) as s(k)`), sql` union all `)
+  sql.join(reads.map(({ read }, place) => sql`select s.k, ${sql.lit(place)} from (${keysOf(read.parent!, read.related)}) as s(k)`), sql` union all `)
+
+// The listed row's tenant as its place among the reads: its column compares with each value as `tenantCondition` has it
+// do, so one value written two ways, such as a uuid in capitals, is one tenant in both
+const placeOf = ({ tenant, reads }: RelatedAcross) =>
+  sql`case ${columnRef(tenant)} ${sql.join(reads.map(({ value }, place) => sql`when ${value} then ${sql.lit(place)}`), sql` `)} end`
 
 /**
  * A `related()` term the planner reads as a join, so its keys' index serves it: `not in` would read every key first,
@@ -27,7 +32,7 @@ const keysAcross = ({ reads }: RelatedAcross) =>
 const relatedExists = (read: ParentRead, parent: NonNullable<ParentRead['parent']>, related: NonNullable<ParentRead['related']>) => {
   const { across, negated } = related
   const rows = across ? sql`(${keysAcross(across)}) as p(k, o)` : sql`(${keysOf(parent, related)}) as p(k)`
-  const tenant = across ? sql` and p.o = ${columnRef(across.tenant)}::text` : sql``
+  const tenant = across ? sql` and p.o = ${placeOf(across)}` : sql``
   const exists = sql<SqlBool>`exists (select from ${rows} where p.k = ${columnRef(read.field)}${tenant})`
   return negated ? sql<SqlBool>`not ${exists}` : exists
 }

@@ -42,11 +42,25 @@ const links = resource('app_links')
 
 const overview = 'NOT related(id, app_links.app_id, (kind = "branch"))'
 
-const roles = defineRoles<'organizations' | 'calls' | 'call_participants' | 'apps' | 'app_links'>({
-  member: ['organizations.read', 'calls.read', 'call_participants.read', 'apps.read', 'app_links.read'],
+const roles = defineRoles<'organizations' | 'calls' | 'call_participants' | 'apps' | 'app_links' | 'teams' | 'boards' | 'pins'>({
+  member: ['organizations.read', 'calls.read', 'call_participants.read', 'apps.read', 'app_links.read', 'boards.read', 'pins.read'],
   guest: [{ 'apps.read': { filter: 'shared = true' } }, 'app_links.read'],
-  outsider: ['apps.read'],
+  outsider: ['apps.read', 'calls.read'],
 })
+
+// Tenants that are uuids, which a membership may write in capitals
+const teams = resource('teams').table('teams').fields({ id: f.uuid().readOnly().filterable() }).primaryKey((r) => r.id)
+const boards = resource('boards')
+  .table('boards')
+  .fields({ id: f.integer().readOnly().filterable().sortable(), team_id: f.relation('teams').filterable() })
+  .primaryKey((r) => r.id)
+  .tenant((r) => r.team_id, { across: 'memberships' })
+const pins = resource('pins')
+  .table('pins')
+  .fields({ id: f.integer().readOnly().filterable(), team_id: f.relation('teams'), board_id: f.relation('boards').filterable() })
+  .primaryKey((r) => r.id)
+  .tenant((r) => r.team_id)
+const team = (n: number) => `0000000${n}-aaaa-4bbb-8ccc-dddddddddddd`
 
 const authenticate: Authenticator = async (request) => {
   const token = request.headers.get('authorization')!.split(' ')[1]!
@@ -56,6 +70,10 @@ const authenticate: Authenticator = async (request) => {
 
 const as = (roles: string, others: Record<number, string> = {}) => ({
   authorization: `Bearer ${signTestToken({ sub: 'ann', roles: [roles], tenant: 1, memberships: [{ tenant: 1, roles: [roles] }, ...Object.entries(others).map(([tenant, role]) => ({ tenant: Number(tenant), roles: [role] }))] })}`,
+})
+
+const inTeams = (...tenants: string[]) => ({
+  authorization: `Bearer ${signTestToken({ sub: 'ann', roles: ['member'], tenant: tenants[0]!, memberships: tenants.map((tenant) => ({ tenant, roles: ['member'] })) })}`,
 })
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('views filtered through related records', () => {
@@ -83,9 +101,17 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('views filtered through
       insert into call_participants values (7, 'ann'), (900, 'ann');
       insert into apps select n, 1 + (n - 1) % 100, n % 200 > 100 from generate_series(1, 20000) n;
       insert into app_links select n, 1 + (n - 1) % 100, n + 100, n, case when n <= 19700 then 'branch' else 'copy' end from generate_series(1, 19900) n;
+      create table teams (id uuid primary key);
+      create table boards (id integer primary key, team_id uuid not null);
+      create index on boards (team_id, id);
+      create table pins (id integer primary key, team_id uuid not null, board_id integer not null);
+      create index on pins (team_id, board_id);
+      insert into teams values ('${team(1)}'), ('${team(2)}');
+      insert into boards values (1, '${team(1)}'), (2, '${team(1)}'), (3, '${team(2)}'), (4, '${team(2)}');
+      insert into pins values (1, '${team(1)}', 1), (2, '${team(2)}', 3);
       analyze;`)
     watched = watchStatements(database)
-    app = await createAdmin({ resources: [organizations, calls, participants, apps, links], views: [callsView], db: new Kysely({ dialect: watched.dialect }), authenticate, options: { roles } })
+    app = await createAdmin({ resources: [organizations, calls, participants, apps, links, teams, boards, pins], views: [callsView], db: new Kysely({ dialect: watched.dialect }), authenticate, options: { roles } })
   })
   afterAll(async () => { await database?.close() })
 
@@ -109,6 +135,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('views filtered through
     watched.forget()
     expect(await ids('calls', mine, as('member'))).toEqual([7, 900])
     for (const table of ['calls', 'call_participants']) expect(seqScansOf(await plans(table), table)).toEqual([])
+  })
+
+  it('opens the list whole, and names nothing of the filter, for a reader who may not read who takes part', async () => {
+    const headers = as('outsider')
+    const { views } = await read('/meta', headers) as { views: Array<{ resource: string }> }
+    const shown = views.find((one) => one.resource === 'calls')
+    expect(shown).toMatchObject({ list: { columns: ['id', 'subject'] } })
+    expect(JSON.stringify(shown)).not.toContain('call_participants')
   })
 
   it('leaves out the branches of apps the reader may read, in every organization they are in, in one statement', async () => {
@@ -136,5 +170,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('views filtered through
     await database.exec("insert into app_links values (50001, 2, 1, 2, 'branch')")
     expect(await ids('apps', `${overview} AND id = 1`, as('member', { 2: 'member' }))).toEqual([1])
     expect(await ids('apps', 'related(id, app_links.app_id, (kind = "branch")) AND in(id, 1, 101, 102)', as('member', { 2: 'member' }))).toEqual([101, 102])
+  })
+  it('ties each record to its organization by value, however a membership writes its uuid', async () => {
+    for (const headers of [inTeams(team(1), team(2)), inTeams(team(1).toUpperCase(), team(2).toUpperCase())]) {
+      expect(await ids('boards', 'related(id, pins.board_id)', headers)).toEqual([1, 3])
+      expect(await ids('boards', 'NOT related(id, pins.board_id)', headers)).toEqual([2, 4])
+    }
   })
 })

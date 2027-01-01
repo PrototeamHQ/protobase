@@ -52,11 +52,11 @@ describe('parentCondition of a negated or across-tenants related() term', () => 
     const across = { tenant: channels.fields.tenant_id!, reads: [inTenant(7), inTenant(8, { rowFilter: members.filter })] }
     const { sql: query, parameters } = text(parentCondition({ ...inTenant(7).read, related: { ...related, across } }))
     expect(query).toBe(
-      'exists (select from (select s.k, $1::text from (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $2) as s(k)'
-      + ' union all select s.k, $3::text from (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $4 and ("t"."member_ids"::jsonb ? $5)) as s(k)) as p(k, o)'
-      + ' where p.k = "t"."thread_id" and p.o = "t"."tenant_id"::text)',
+      'exists (select from (select s.k, 0 from (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $1) as s(k)'
+      + ' union all select s.k, 1 from (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $2 and ("t"."member_ids"::jsonb ? $3)) as s(k)) as p(k, o)'
+      + ' where p.k = "t"."thread_id" and p.o = case "t"."tenant_id" when $4 then 0 when $5 then 1 end)',
     )
-    expect(parameters).toEqual(['7', 7, '8', 8, 'alice'])
+    expect(parameters).toEqual([7, 8, 'alice', 7, 8])
   })
 })
 
