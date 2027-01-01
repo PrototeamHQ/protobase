@@ -8,7 +8,6 @@ import type { Step } from '../step'
  */
 export const senderSharingOrganization: Step = {
   step: 6,
-  version: 25,
   name: 'sender_sharing_organization',
   title: 'The organization each shared From address is shared in',
   tables: [],

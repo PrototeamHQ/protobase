@@ -8,7 +8,6 @@ import type { Step } from '../step'
  */
 export const sessionAudiences: Step = {
   step: 2,
-  version: 23,
   name: 'session_audiences',
   title: 'The origins each session of the OpenID provider got ID tokens for',
   tables: ['session_audience'],

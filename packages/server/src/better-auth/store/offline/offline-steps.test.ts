@@ -10,7 +10,7 @@ const names = settingsStoreNames({ organizations: { enabled: true }, mcp: true, 
 const latest = latestSteps(names.names.modules)
 // The default organization the organizations' steps write rows from.
 const organizations = { default: { id: 'main', name: 'Main', slug: 'main' }, existingUsersRole: 'sales' }
-const store = (lastSteps: LastSteps, stepRecord = true): SnapshotStore => ({ lastSteps, on: names.names.modules, stepRecord })
+const store = (lastSteps: LastSteps): SnapshotStore => ({ lastSteps, on: names.names.modules })
 
 describe('offlineStepsMigration', () => {
   it('writes the record of steps, then every step and its row, for a store the snapshot has none of', () => {
@@ -20,25 +20,12 @@ describe('offlineStepsMigration', () => {
     expect(migration.sql).toContain('create table if not exists "auth"."auth_steps" (')
     expect(migration.sql).toContain('-- auth 1 core:')
     expect(migration.sql).toContain(`values ('auth', 5, 'auth', now())`)
-    expect(migration.sql).toContain('-- auth 6 drop_version_record:')
+    expect(migration.sql).not.toContain('auth_migrations')
     expect(migration.checks).toEqual([])
   })
 
   it('writes nothing once the snapshot has every step and the record of steps', () => {
     expect(offlineStepsMigration(names, store(latest), organizations)).toBeUndefined()
-  })
-
-  it('refuses a snapshot whose store records versions instead of steps', () => {
-    expect(() => offlineStepsMigration(names, store({ ...latest, auth: 5 }, false), organizations)).toThrow(
-      /^The auth store records its migrations by version in auth_migrations, without auth_steps, as a Protobase before 0\.130 left it, which no step of this version of Protobase reads$/,
-    )
-  })
-
-  it('drops the former record of versions after the last step a store of Protobase 0.130 had', () => {
-    const migration = offlineStepsMigration(names, store({ ...latest, auth: 5 }), organizations)!
-    expect(migration.sql).toMatch(/^-- auth 6 drop_version_record: The drop of the former record of versions, which auth_steps replaced\.\ndo \$step\$ begin\nif not exists/)
-    expect(migration.sql).toContain('execute $statement$drop table if exists "auth"."auth_migrations"$statement$;')
-    expect(migration.sql).toContain(`values ('auth', 6, 'auth', now())`)
   })
 
   it("writes only the steps after the snapshot's, with the checks over rows the store has", () => {
@@ -74,7 +61,7 @@ end $step$;`)
   })
 
   it('writes again what a module adds to the tables of one that was off, which the guard skips where the database has it', () => {
-    const migration = offlineStepsMigration(names, { lastSteps: latest, on: names.names.modules.filter((module) => module !== 'personal_access_tokens'), stepRecord: true }, organizations)!
+    const migration = offlineStepsMigration(names, { lastSteps: latest, on: names.names.modules.filter((module) => module !== 'personal_access_tokens') }, organizations)!
     expect(migration.sql).toMatch(/^-- organizations 1 organizations, on the tables of personal_access_tokens:/)
     expect(migration.sql).not.toContain('-- personal_access_tokens 1')
   })

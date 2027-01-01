@@ -7,7 +7,6 @@ import type { Step } from '../step'
  */
 export const senderSharing: Step = {
   step: 5,
-  version: 17,
   name: 'sender_sharing',
   title: "When the owner of each From address shared it with the app's other senders",
   tables: [],

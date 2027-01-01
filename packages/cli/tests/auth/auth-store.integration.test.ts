@@ -2,14 +2,13 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { getMigrations } from 'better-auth/db/migration'
 import pg from 'pg'
 import postgres from 'postgres'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Kysely, PostgresDialect } from 'kysely'
 import { f, resource } from '@protobase/schema'
 import { createOrganization, createUser, unauthorized, type AdminAuth } from '@protobase/server'
-import { authSchemaDrift, buildAuth, createAuth, legacyVersions, noInput, organizationsInput, plainStoreDb, runtimeModel, stepsOfVersions, storeNames } from '@protobase/server/internal'
+import { authSchemaDrift, buildAuth, createAuth, noInput, offlineStepsMigration, organizationsInput, plainStoreDb, runtimeModel, storeNames } from '@protobase/server/internal'
 import { authSchemaMigration, checkMigrationRecord, checkResourcesOutsideAuthStore } from '@protobase/server/internal/migrations'
 import { runMigration } from '../../src/migration/snapshot/run-migration'
 import { readSnapshot } from '../../src/migration/snapshot/snapshot-file'
@@ -116,13 +115,11 @@ describe.skipIf(!reachable)("the auth store's steps", () => {
   // Each part of a step the store recorded, as `module step` or `module step on target`, sorted.
   const label = ({ module, step, target }: { module: string; step: number; target: string }) => `${module} ${step}${target === module ? '' : ` on ${target}`}`
   const versions = async (databaseUrl: string, table = 'auth_steps') => (await query<{ module: string; step: number; target: string }>(databaseUrl, `select module, step, target from ${table}`)).map(label).sort()
-  // Every part of every step of the modules `auth` has on, by the versions of the steps this Protobase ships.
+  // Every part of every step of the modules `auth` has on, by the heading its statements are written under.
   const everyOf = (auth: AdminAuth) => {
-    const on = storeNames(auth).names.modules
-    return stepsOfVersions(legacyVersions.map(({ version }) => version))
-      .filter(({ module, target }) => on.includes(module) && on.includes(target))
-      .map(label)
-      .sort()
+    const { names, organizations } = targetOf(auth)
+    const headings = offlineStepsMigration(names, undefined, organizations)!.sql.matchAll(/^-- (\w+) (\d+) \w+(?:, on the tables of (\w+))?:/gm)
+    return [...headings].map(([, module, step, target]) => label({ module: module!, step: Number(step), target: target ?? module! })).sort()
   }
   // Every feature that keeps something in the store: organizations, the OAuth provider for MCP, personal access tokens,
   // the From addresses of personal mail and device sign-in.
@@ -141,7 +138,7 @@ describe.skipIf(!reachable)("the auth store's steps", () => {
     await expect(checkRecord(auth)).rejects.toThrow(/^The database has no migration recorded in migrations\.history.*`protobase migrate`/)
     const text = (await authSchemaMigration(auth))!
     expect(text).toContain('create table if not exists "auth_steps"')
-    expect(text).toContain('drop table if exists "auth_migrations"')
+    expect(text).not.toContain('auth_migrations')
     expect(text).toContain('create table if not exists "user"')
     expect(text).toContain('"platform_sign_in" text not null')
     expect(text).toContain('-- mcp 1 mcp: ')
@@ -325,48 +322,18 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await expect(query(databaseUrl, `insert into mail_sender (id, user_id, connection_id, address, shared, is_default, created_at) values ('m8', 'two', 'two-a', ' TWO@acme.example', false, false, now())`)).rejects.toThrow(/mail_sender_connection_address_uidx/)
   })
 
-  // A store an earlier Protobase made by comparing its tables with Better Auth's: organizations on, MCP off, a user in it.
-  const earlierStore = async () => {
+  it('adopts no store without auth_steps: the steps start at the first, which fails on the tables there and changes nothing', async () => {
     const databaseUrl = await createDatabase()
-    const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
-    pools.push(pool)
-    const options = { database: pool, baseURL: 'http://localhost:1', secret, mailer: false as const, operator: false as const, signInProviders: [] as const, organizations: allOn.organizations }
-    await (await getMigrations(createAuth(options).options)).runMigrations()
-    await query(databaseUrl, `insert into "user" (id, name, email, email_verified) values ('u1', 'Root', 'root@example.com', true)`)
-    return { databaseUrl, auth: createAuth(options) }
-  }
-
-  it('adopts a store an earlier Protobase made, once: the steps it matches are recorded, the others applied', async () => {
-    const { databaseUrl, auth } = await earlierStore()
+    const auth = authOn(databaseUrl)
+    await migrateStore(databaseUrl, auth)
+    await query(databaseUrl, 'drop table auth_steps')
     const text = (await authSchemaMigration(auth))!
-    expect(text).toContain('adopted: 1 core, 2 two_factor, 3 passkeys, 4 sign_in_policy, 5 staff_sign_in, 6 organizations')
-    expect(text).not.toContain('create table if not exists "user"')
-    // MCP and device sign-in are off, so their tables stay out.
-    expect(text).not.toContain('-- mcp 1 mcp: ')
-    expect(text).not.toContain('-- platform_devices 1 platform_devices: ')
-
-    await applyText(databaseUrl, text)
-    expect(await versions(databaseUrl)).toEqual(everyOf(auth))
-    expect(await query(databaseUrl, 'select email from "user"')).toEqual([{ email: 'root@example.com' }])
-    expect(await authSchemaMigration(auth)).toBeUndefined()
-
-    // Made from this store, the statements stop on a database whose store lacks a table they adopt, changing nothing.
-    const other = await earlierStore()
-    await query(other.databaseUrl, 'drop table passkey')
-    await expect(applyText(other.databaseUrl, text)).rejects.toThrow(/does not match the migrations this file adopts: it lacks passkey\.aaguid, passkey\.backed_up, /)
-    expect(await query(other.databaseUrl, "select to_regclass('auth_steps') as found")).toEqual([{ found: null }])
+    expect(text).toContain('-- auth 1 core: ')
+    await expect(applyText(databaseUrl, text)).rejects.toThrow('already exists')
+    expect(await query(databaseUrl, "select to_regclass('auth_steps') as found")).toEqual([{ found: null }])
   })
 
-  it('refuses to adopt a store that matches no version, naming what differs', async () => {
-    const { databaseUrl, auth } = await earlierStore()
-    await query(databaseUrl, 'alter table passkey drop column rp_id; alter table jwks alter column alg type integer using null')
-    await expect(authSchemaMigration(auth)).rejects.toThrow(
-      /^The auth store an earlier Protobase made matches none of its migrations' versions: 1 core has jwks\.alg as int4, not text; 3 passkeys lacks passkey\.rp_id\.$/,
-    )
-    expect(await query(databaseUrl, "select nspname from pg_namespace where nspname = 'protobase_auth_adoption'")).toEqual([])
-  })
-
-  it('drops the former record of versions of a store Protobase 0.130 left, once', async () => {
+  it('leaves a table named auth_migrations alone', async () => {
     const databaseUrl = await createDatabase()
     const auth = authOn(databaseUrl)
     await migrateStore(databaseUrl, auth)
@@ -374,58 +341,11 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await query(databaseUrl, `delete from auth_steps where module = 'auth' and step = 6; ${versionRecord}`)
 
     const text = (await authSchemaMigration(auth))!
-    expect(text.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record'])
+    expect(text.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 reserved'])
     await query(databaseUrl, text)
-    expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
+    expect(await query(databaseUrl, "select to_regclass('auth_migrations') is not null as present")).toEqual([{ present: true }])
     await expect(checkRecord(auth)).resolves.toBeUndefined()
     expect(await versions(databaseUrl)).toEqual(everyOf(auth))
-  })
-
-  // The store of `auth` at versions 1 to 17, the last 0.127.5 shipped: the parts those versions made, applied, and
-  // recorded in auth_migrations alone, made as 0.127.5 made it.
-  const storeOf0127 = async (databaseUrl: string, auth: AdminAuth) => {
-    const released = legacyVersions.filter(({ version }) => version <= 17)
-    const parts = new Set(stepsOfVersions(released.map(({ version }) => version)).map(label))
-    const sections = (await authSchemaMigration(auth))!.split(/\n\n(?=-- )/)
-    // Each part's statements record it in auth_steps, so the record they start with stays until they ran.
-    const older = sections.filter((section) => {
-      const part = section.match(/^-- (\w+) (\d+) \w+(?:, on the tables of (\w+))?:/)
-      if (!part) return true
-      const [, module, step, target] = part
-      return parts.has(label({ module: module!, step: Number(step), target: target ?? module! }))
-    })
-    await applyText(
-      databaseUrl,
-      `${older.join('\n\n')}
-      drop table auth_steps;
-      create table auth_migrations (version integer primary key, name text not null, applied_at timestamptz default current_timestamp not null);
-      insert into auth_migrations (version, name) values ${released.map(({ version, name }) => `(${version}, '${name}')`).join(', ')}`,
-    )
-  }
-
-  it('brings a store Protobase 0.127.5 left, recording versions alone, straight to every step', async () => {
-    const databaseUrl = await createDatabase()
-    const auth = await authWith(databaseUrl, allOn)
-    await storeOf0127(databaseUrl, auth)
-
-    const text = (await authSchemaMigration(auth))!
-    expect(text.match(/^-- \w+ \d+ \w+/gm)).toEqual([
-      '-- auth 6 drop_version_record',
-      '-- auth 7 token_revocations',
-      '-- auth 7 token_revocations',
-      '-- auth 8 organization_revocations',
-      '-- auth 8 organization_revocations',
-      '-- auth 9 session_sign_ins',
-      '-- auth 10 revocation_transactions',
-      '-- organizations 3 default_organization',
-      '-- organizations 3 default_organization',
-      '-- mcp 2 session_audiences',
-      '-- mail_senders 6 sender_sharing_organization',
-    ])
-    await applyText(databaseUrl, text)
-    expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
-    expect(await versions(databaseUrl)).toEqual(everyOf(auth))
-    expect(await authSchemaMigration(auth)).toBeUndefined()
   })
 
   // An older bundle whose config has `organizations`, served at this release.
@@ -437,23 +357,13 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     return path.join(bundle, 'protobase.config.js')
   }
 
-  // A store as 0.127.5 left it with organizations on and one organization, brought to this release by a bundle whose
-  // config enables organizations explicitly and leaves out its default organization.
-  const upgradedWithoutDefault = async () => {
+  it('serves a bundle that explicitly enables organizations and leaves out the default organization, over a store that had them on', async () => {
     const databaseUrl = await createDatabase()
-    await storeOf0127(databaseUrl, await authWith(databaseUrl, { organizations: allOn.organizations }))
-    await query(databaseUrl, "insert into organization (id, name, slug, created_at) values ('1', 'ERP', 'erp', now())")
+    await migrateStore(databaseUrl, await authWith(databaseUrl, { organizations: allOn.organizations }))
     const bundle = await createProject()
     await bundleWith(bundle, { enabled: true })
     await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)
-    return { databaseUrl, bundle }
-  }
-
-  const mainOrganization = { id: 'main', name: 'Main', slug: 'main' }
-
-  it('brings an app of 0.127.5 that explicitly enables organizations through migrate-release and serves it', async () => {
-    const { databaseUrl, bundle } = await upgradedWithoutDefault()
-    expect(await query(databaseUrl, 'select id from organization')).toEqual([{ id: '1' }])
+    expect(await query(databaseUrl, 'select id from organization')).toEqual([{ id: 'default' }])
     const server = await startServe({ config: await loadBundle(path.join(bundle, 'protobase.config.js')), env: { port: 0, databaseUrl, requestLog: false, filesCleanupMinutes: 0, runJobs: false, startupChecks: true, trustedProxies: [] } })
     await server.close()
   })
@@ -463,31 +373,13 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     { organizations: { create: 'admins' }, problem: 'auth.organizations.enabled: Required. Expected true or false.' },
   ])('refuses obsolete organization settings before upgrading the database', async ({ organizations, problem }) => {
     const databaseUrl = await createDatabase()
-    await storeOf0127(databaseUrl, await authWith(databaseUrl, { organizations: allOn.organizations }))
-    const before = await query(databaseUrl, 'select version, name from auth_migrations order by version')
     const bundle = await createProject()
     await bundleWith(bundle, organizations)
 
     await expect(migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)).rejects.toThrow(
       `app · ${problem} For example, write { enabled: true }.`,
     )
-    expect(await query(databaseUrl, 'select version, name from auth_migrations order by version')).toEqual(before)
     expect(await query(databaseUrl, "select to_regclass('auth_steps') as steps, to_regclass('migrations.history') as history")).toEqual([{ steps: null, history: null }])
-  })
-
-  it('makes the default organization a config names after such an upgrade, once, with organizations on or off', async () => {
-    for (const enabled of [true, false]) {
-      const { databaseUrl } = await upgradedWithoutDefault()
-      // Another bundle, as a config module is imported once per path.
-      const bundle = await createProject()
-      await bundleWith(bundle, { enabled, default: mainOrganization })
-      await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)
-      expect(await query(databaseUrl, 'select id from organization order by id')).toEqual([{ id: '1' }, { id: 'main' }])
-      expect(await query(databaseUrl, "select count(*)::int as members from member where organization_id = 'main'")).toEqual([{ members: 0 }])
-      const planned: string[] = []
-      await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, (text) => planned.push(text), true)
-      expect(planned.join('')).not.toContain('The default organization, which organizations were on without')
-    }
   })
 
   it('refuses a store a newer Protobase migrated', async () => {

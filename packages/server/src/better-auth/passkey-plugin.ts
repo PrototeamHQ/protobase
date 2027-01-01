@@ -20,7 +20,7 @@ const challengeCookie = 'better-auth-passkey'
  * Adding a passkey and signing in with one both accept only an answer that names one of the app's own origins.
  */
 export const passkeyPlugin = ({ names, ...options }: PasskeyPluginOptions & { names: BetterAuthNames }) => {
-  const { domain, formerDomain, origins } = options
+  const { domain, origins } = options
   const base = passkey({ schema: names.schema('passkey'), rpID: domain, origin: origins })
   const ceremony = passkeyCeremony(options)
 
@@ -31,14 +31,13 @@ export const passkeyPlugin = ({ names, ...options }: PasskeyPluginOptions & { na
     async (ctx) => {
       const rpID = ceremony.domainFor(ctx.query?.rpId)
       const session = await getSessionFromCtx(ctx)
-      // Every passkey of the person for that RP ID, of which Better Auth's adapter would read 100. Those made before
-      // passkeys kept their RP ID are the former domain's.
+      // Every passkey of the person for that RP ID, of which Better Auth's adapter would read 100.
       const passkeysOf = async (userId: string) => {
         const store = storeSqlOf(ctx.context as unknown as AuthContext)
         const passkey = store.table('passkey')
         const { credential_id, transports, user_id, rp_id } = passkey.columns
         const { rows } = await sql<Pick<StoredPasskey, 'credentialID' | 'transports'>>`select ${credential_id} as "credentialID", ${transports} as transports from ${passkey}
-          where ${user_id} = ${userId} and (${rp_id} = ${rpID}${rpID === formerDomain ? sql` or ${rp_id} is null` : sql``})`.execute(store.db)
+          where ${user_id} = ${userId} and ${rp_id} = ${rpID}`.execute(store.db)
         return rows
       }
       const asked = await ceremony.ask(ctx.context as unknown as AuthContext, rpID, session ? { userId: session.user.id, passkeys: await passkeysOf(session.user.id) } : {})
