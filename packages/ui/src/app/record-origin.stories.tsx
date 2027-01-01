@@ -45,16 +45,20 @@ const rows = {
 
 const filtered = '/jobs?filter=status%20%3D%20%27open%27'
 
-const Jobs = () => {
+const Jobs = ({ auth = session }: { auth?: typeof session }) => {
   const [api] = useState(() => {
-    window.history.replaceState({ protobaseIndex: 0 }, '', filtered)
     return fakeApi({ resources: [clients.toModel(), jobs.toModel()], views: [clientsView.toModel(), jobsView.toModel()], rows: structuredClone(rows) })
   })
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} />
+      <App client={api.client} auth={auth} />
     </div>
   )
+}
+
+const renderJobs = () => {
+  window.history.replaceState({ protobaseIndex: 0 }, '', filtered)
+  return <Jobs />
 }
 
 const shownAt = (path: string) => waitFor(() => expect(window.location.pathname).toBe(path))
@@ -88,7 +92,7 @@ const checkBackToList = async (canvasElement: HTMLElement) => {
 export const ThereAndBackChecks: StoryObj = {
   name: 'A record reached again through a related one still leads to the list (checks)',
   tags: ['play', '!dev'],
-  render: () => <Jobs />,
+  render: renderJobs,
   play: async ({ canvasElement }) => {
     await openList(canvasElement)
     await openJob(canvasElement)
@@ -104,7 +108,7 @@ export const ThereAndBackChecks: StoryObj = {
 export const TabsAndEditChecks: StoryObj = {
   name: 'Switching tabs and editing keep the way to the list (checks)',
   tags: ['play', '!dev'],
-  render: () => <Jobs />,
+  render: renderJobs,
   play: async ({ canvasElement }) => {
     await openList(canvasElement)
     await openJob(canvasElement)
@@ -126,7 +130,7 @@ export const TabsAndEditChecks: StoryObj = {
 export const CreateChecks: StoryObj = {
   name: 'A record just created leads to the list it was added from (checks)',
   tags: ['play', '!dev'],
-  render: () => <Jobs />,
+  render: renderJobs,
   play: async ({ canvasElement }) => {
     await openList(canvasElement)
     await follow(canvasElement, 'New job')
@@ -135,5 +139,50 @@ export const CreateChecks: StoryObj = {
     await userEvent.click(main(canvasElement).getByRole('button', { name: /^Create/ }))
     await heading(canvasElement, 'Clear the drain')
     await checkBackToList(canvasElement)
+  },
+}
+
+const other = createStaticSession('other-token', { id: 'other', email: 'other@example.test', name: 'Other User', role: 'admin' })
+
+// The next person at the same browser: the app starts again in the same tab, with the history the first one left
+const SharedBrowser = () => {
+  const [second, setSecond] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setSecond(true)}>Switch account</button>
+      <Jobs key={second ? 'second' : 'first'} {...(second && { auth: other })} />
+    </>
+  )
+}
+
+export const AccountSwitchChecks: StoryObj = {
+  name: "Another account never sees the trail the one before left in the tab's history (checks)",
+  tags: ['play', '!dev'],
+  render: () => {
+    window.history.replaceState({ protobaseIndex: 0 }, '', filtered)
+    return <SharedBrowser />
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const trail = () => within(canvas.getByRole('navigation', { name: 'Breadcrumb' })).getAllByRole('link').map((link) => link.getAttribute('href'))
+    const stored = () => (window.history.state as { protobaseOrigin?: unknown }).protobaseOrigin
+    await openList(canvasElement)
+    await openJob(canvasElement)
+    await userEvent.click(await main(canvasElement).findByRole('tab', { name: 'Who' }))
+    await follow(canvasElement, 'Ada de Vries')
+    await heading(canvasElement, 'Ada de Vries')
+    expect(trail()).toHaveLength(2)
+    expect(stored()).toBeDefined()
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Switch account' }))
+    await heading(canvasElement, 'Ada de Vries')
+    await waitFor(() => expect(trail()).toEqual(['/clients']))
+    await waitFor(() => expect(stored()).toBeUndefined())
+
+    window.history.back()
+    await shownAt('/jobs/1')
+    await heading(canvasElement, 'Fix the leak')
+    expect(trail()).toEqual(['/jobs'])
+    await waitFor(() => expect(stored()).toBeUndefined())
   },
 }

@@ -7,7 +7,7 @@ import { text as appText } from './messages'
 import { useGuardedParams } from './guarded-params'
 import { leavesPage } from './leaves-page'
 import { followLink, pendingLink, type NavigateOptions, type PendingLink } from './pending-link'
-import { originOf, type PageOrigin } from './page-origin'
+import { originOf, type PageOrigin, type TrailFromHere } from './page-origin'
 import { createPagePlaces } from './page-places'
 import { restoreScroll } from './restore-scroll'
 
@@ -18,10 +18,12 @@ type RouterValue = {
   basePath: string
   /** The id of this page's entry in the tab's history: Back and Forward return to the same id, a reload keeps it. */
   entry: string
-  /** The trail to the page this entry was opened from; none on a direct visit. */
+  /** The trail to the page this entry was opened from, and whose it is; none on a direct visit. Read with `useOpenedFrom`. */
   origin: PageOrigin | undefined
   /** Names the page shown, for the origin of the entries opened from it. Used by `useTrailFromHere`. */
-  nameTrail: (trail: PageOrigin | undefined) => void
+  nameTrail: (here: TrailFromHere | undefined) => void
+  /** Erases this entry's `origin`, from the browser history too. */
+  forgetOrigin: () => void
   /**
    * Moves to a path below the base path, as `appPath` writes it. `keepScroll` starts the new entry where the page is
    * scrolled now, for a change within the page, such as a choice its address holds, instead of at the top.
@@ -108,8 +110,12 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
   const losesInput = () => [...guards.current.values()].some((guard) => guard.kind === 'input-lost')
   const current = useRef(page)
   current.current = page
-  const trailFromHere = useRef<PageOrigin | undefined>(undefined)
-  const nameTrail = useCallback((trail: PageOrigin | undefined) => void (trailFromHere.current = trail), [])
+  const trailFromHere = useRef<TrailFromHere | undefined>(undefined)
+  const nameTrail = useCallback((here: TrailFromHere | undefined) => void (trailFromHere.current = here), [])
+  const forgetOrigin = useCallback(() => {
+    if (!memory) window.history.replaceState({ ...historyState(), protobaseOrigin: undefined }, '')
+    setPage((shown) => ({ ...shown, origin: undefined }))
+  }, [memory])
   // Each entry's URL as this page last saw it: an entry replaced since another was opened from it no longer leads back there
   const entryUrls = useRef(new Map<string, string>())
   entryUrls.current.set(page.entry, page.url)
@@ -173,7 +179,7 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
   const go = useCallback(
     (full: string, replace: boolean, keepScroll = false) => {
       const entry = replace ? current.current.entry : newEntry()
-      const origin = originOf(full, replace, { ...current.current, trail: trailFromHere.current })
+      const origin = originOf(full, replace, { ...current.current, here: trailFromHere.current })
       if (!memory) {
         position.current += replace ? 0 : 1
         const state = historyState()
@@ -261,6 +267,7 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       entry: page.entry,
       origin: page.origin,
       nameTrail,
+      forgetOrigin,
       navigate,
       back,
       backIsHistory,
@@ -270,7 +277,7 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       leaveFor,
       holdsChanges,
     }
-  }, [page, basePath, nameTrail, navigate, back, backIsHistory, registerGuard, reload, reloadConfirmed, leaveFor, holdsChanges])
+  }, [page, basePath, nameTrail, forgetOrigin, navigate, back, backIsHistory, registerGuard, reload, reloadConfirmed, leaveFor, holdsChanges])
 
   return (
     <RouterContext.Provider value={value}>
@@ -313,15 +320,6 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
 export const Link = ({ to, replace, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; replace?: boolean }) => {
   const { navigate, basePath } = useRouter()
   return <RouteLink to={{ href: `${basePath}${to}`, onFollow: () => navigate(to, { replace }) }} {...rest} />
-}
-
-/** Names the page shown, so that a page opened from it leads back here; one without a trail passes on its own origin. */
-export const useTrailFromHere = (trail: PageOrigin | undefined) => {
-  const { nameTrail } = useRouter()
-  useLayoutEffect(() => {
-    nameTrail(trail)
-    return () => nameTrail(undefined)
-  })
 }
 
 /**
