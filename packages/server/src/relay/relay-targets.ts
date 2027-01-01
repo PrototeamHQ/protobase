@@ -88,5 +88,5 @@ export const relayInput = (channels: RealtimeRelaySettings['channels'], models: 
   const accessTokens = store.names.modules.includes('personal_access_tokens') && { access_tokens: { token: accessTokenInput(store) } }
   const revisions = store.names.table('token_revision')
   const names = { sessions: String(session), session_expires_at: String(session.columns.expires_at), revisions: String(revisions), revision: String(revisions.columns.rev) }
-  return { names, resources: { members, ...organization, ...accessTokens, ...people, ...memberRevocationsInput(relay, store) } }
+  return { names, resources: { members, ...organization, ...accessTokens, ...people, ...memberRevocationsInput(relay, models, store) } }
 }

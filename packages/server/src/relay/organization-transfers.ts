@@ -28,7 +28,8 @@ export const organizationTransfers = async (db: Db, models: RelayModels, store: 
     const { rows } = await sql<{ resource: string; channel: string; user: string }>`${sql.join(reads, sql` union all `)}`.execute(db)
     for (const { resource, channel, user } of rows) {
       const name = channelName(resource, channel)
-      members.set(name, [...(members.get(name) ?? []), user])
+      if (!members.has(name)) members.set(name, [])
+      members.get(name)!.push(user)
     }
   }
   const listed = moved.flatMap(({ channel, change }) => {

@@ -18,20 +18,27 @@ const active = (model: ResourceModel) => model.softDelete ? `t.${column(model, m
 
 // Each row grants (channel, tenant, person). Diff the statement's two sets, including moves and soft deletes.
 // A null list reaching a whole organization grants one pair per current member of that organization.
-export const memberRevocationsInput = (models: RelayModels, store: StoreNames) => {
+export const memberRevocationsInput = (relay: RelayModels, models: readonly ResourceModel[], store: StoreNames) => {
   const watches: Watch[] = []
   const member = store.names.tables.member
-  for (const { listed, members } of models.channels.values()) {
+  const sessions = store.names.table('session')
+  const tokens = store.names.tables.personal_access_token
+  const holders = [sessions, ...(tokens ? [tokens] : [])].map((table) =>
+    `select ${table.columns.user_id}::text as person from ${table} where ${table.columns.expires_at} is null or ${table.columns.expires_at} > now()`).join(' union ')
+  for (const [name, { listed, members }] of relay.channels) {
     if (listed) {
-      const { model, field, tenant } = listed
+      const { model, field, tenant, audience } = listed
       const key = column(model, model.primaryKey[0]!)
       const group = model.tenant ? `t.${column(model, model.tenant)}::text` : 'null::text'
       const list = column(model, field)
       // Compare just the active channel, tenant and list before expanding either side. An unrelated
       // update on an organization-wide channel must never read that organization's members.
       const records = (from: string) => `select t.${key}::text as channel, ${group} as tenant, t.${list}::jsonb as ids from ${from} t where ${active(model)}`
-      const shared = tenant && member ? `union all select m.${member.columns.user_id}::text from ${member} m
-          where c.ids is null and m.${member.columns.organization_id}::text = c.tenant` : ''
+      // Without organizations a null list reaches the app's people, each of whom reads with a token of these holders.
+      const everyone = member
+        ? `select m.${member.columns.user_id}::text from ${member} m where c.ids is null and m.${member.columns.organization_id}::text = c.tenant`
+        : `select h.person from (${holders}) h where c.ids is null`
+      const shared = tenant || audience ? `union all ${everyone}` : ''
       watches.push({ table: tableSql(model), pairs: (from, except) =>
         `select c.channel, c.tenant, u.person from (${records(from)}${except ? ' except ' + records(except) : ''}) c cross join lateral (
           select jsonb_array_elements_text(case when jsonb_typeof(c.ids) = 'array' then c.ids else '[]'::jsonb end) ${shared}
@@ -42,15 +49,20 @@ export const memberRevocationsInput = (models: RelayModels, store: StoreNames) =
       const group = model.tenant ? `t.${column(model, model.tenant)}::text` : 'null::text'
       watches.push({ table: tableSql(model), pairs: (from) =>
         `select t.${column(model, field)}::text, ${group}, t.${column(model, user)}::text from ${from} t where ${active(model)}` })
+      // The channel's own record moves to another tenant or goes while its members' rows stay. Diff the records first,
+      // so an unrelated update never reads the members.
+      const channel = models.find((one) => one.name === name)!
+      const tenant = channel.tenant ? `t.${column(channel, channel.tenant)}::text` : 'null::text'
+      const records = (from: string) => `select t.${column(channel, channel.primaryKey[0]!)} as id, ${tenant} as tenant from ${from} t where ${active(channel)}`
+      watches.push({ table: tableSql(channel), pairs: (from, except) =>
+        `select c.id::text as channel, c.tenant, u.person from (${records(from)}${except ? ' except ' + records(except) : ''}) c cross join lateral (
+          select t.${column(model, user)}::text from ${tableSql(model)} t where t.${column(model, field)} = c.id and ${active(model)}
+        ) u(person)` })
     }
   }
   if (!watches.length) return
   if (member) watches.push({ table: String(member), pairs: (from) =>
     `select m.${member.columns.organization_id}::text, null::text, m.${member.columns.user_id}::text from ${from} m` })
-  const sessions = store.names.table('session')
-  const tokens = store.names.tables.personal_access_token
-  const holders = [sessions, ...(tokens ? [tokens] : [])].map((table) =>
-    `select ${table.columns.user_id}::text as person from ${table} where ${table.columns.expires_at} is null or ${table.columns.expires_at} > now()`).join(' union ')
   const input: Input = { holders, watches: watches.map(({ table, pairs }) => ({
     table, update: `${pairs('removed', 'added')} except ${pairs('added', 'removed')}`, before: pairs('removed'), all: pairs(truncated).replaceAll('%', '%%').replaceAll(truncated, '%1$s'),
   })) }
@@ -101,6 +113,13 @@ const removed = ({ watches }: Input) => watches.map(({ update, before, all }, in
         execute format(${literal(`select array(select person from (${all}) gone(channel, tenant, person))`)}, tg_relid::regclass) into ids;
       end if;`).join('\n    ')
 
+// The trigger runs as its owner: a writer needs no rights on the auth store, `relay` or `changes`. Its names resolve as
+// they do for the migration, whose search path it keeps, with the writer's temporary tables last so none stands in.
+const keepSearchPath = `do $path$ begin
+  execute 'alter function ${changed} set search_path = ' || array_to_string(array(
+    select quote_ident(name) from unnest('pg_catalog'::name || current_schemas(false) || 'pg_temp'::name) name), ', ');
+end $path$`
+
 // Access is the config id, the person's live revision and their id. Raise only the live revision, independently of
 // the sign-in token revision. Concurrent withdrawals serialize on the same row and each revokes its predecessor.
 const write = ({ revisions, revision }: ModuleInput['names'], input: Input) => {
@@ -132,7 +151,9 @@ end`
   const commands = [
     drop,
     `create or replace function ${grants}() returns setof text language sql stable as ${literal(current)}`,
-    `create function ${changed} returns trigger language plpgsql as ${literal(body)}`,
+    `create function ${changed} returns trigger language plpgsql security definer as ${literal(body)}`,
+    `revoke execute on function ${changed} from public`,
+    keepSearchPath,
     ...triggers(input),
     `create function ${partitions} returns void language plpgsql as ${literal(coverPartitions(input))}`,
     `select ${partitions}`,

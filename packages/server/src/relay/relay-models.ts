@@ -60,7 +60,7 @@ export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'p
     if (listed && !captured(model)) throw new Error(`${at}.members: the changes of "${name}" are not captured, so the relay would not hear who joins or leaves: declare .live() on it`)
     const own = channel.members && !('field' in channel.members) ? membersModel(channel.members, name, byName, `${at}.members`) : undefined
     if (own && !captured(own.model)) throw new Error(`${at}.members: the changes of "${own.model.name}" are not captured, so the relay would not hear of them: declare .live() on it`)
-    if (own && appAudience && model.tenant && !captured(model)) throw new Error(`${at}.members: the channel's tenant changes are not captured: declare .live() on it`)
+    if (own && model.tenant && !captured(model)) throw new Error(`${at}.members: the channel's tenant changes are not captured: declare .live() on it`)
     if (own) members.set(own.model.name, [...(members.get(own.model.name) ?? []), { ...own, channel: name }])
     channels.set(name, { ...((appAudience || (model.tenant && channel.members)) && { model }), ...(own && { members: own }), ...(listed && { listed }), ...(channel.mentions !== undefined && { mentions: channel.mentions }) })
   }

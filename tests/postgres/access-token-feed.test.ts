@@ -300,9 +300,14 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     await note(5, 1)
     await until(() => expect([reader.values, reader.notices]).toEqual([['note 1', 'note 4', 'note 5'], ['1', '4', '5']]))
 
-    // Even a members table unrelated to this read ends the person's tokens. The session itself still works.
-    await sql`update roster set ended = now() where person = ${ben}`.execute(pg.db)
+    // Even a team unrelated to this read ends its people's tokens as it moves to another organization, and so does its
+    // members table. The session itself still works.
+    await sql`update teams set workspace = 'default' where id = 1`.execute(pg.db)
     await until(() => expect(reader.ends).toEqual(['revoked', 'revoked']))
+    await until(() => expect(reader.relay.joined('teams/1')).toBe(false))
+    await until(() => expect(reader.changes.slice(-2)).toEqual(['5', '']))
+    await sql`update roster set ended = now() where person = ${ben}`.execute(pg.db)
+    await until(() => expect(reader.ends).toEqual(['revoked', 'revoked', 'revoked']))
     await until(() => expect(reader.changes.at(-1)).toBe(''))
     await note(6, 1)
     await until(() => expect([reader.values.at(-1), reader.notices.at(-1), owner.notices.at(-1)]).toEqual(['note 6', '6', '6']))
@@ -313,7 +318,7 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     expect(live).toBeTruthy()
     await sql`delete from member where user_id = ${ben} and organization_id = 'shop'`.execute(pg.db)
     await note(7, 1)
-    await until(() => expect(reader.ends).toEqual(['revoked', 'revoked', 'revoked']))
+    await until(() => expect(reader.ends).toEqual(['revoked', 'revoked', 'revoked', 'revoked']))
     await until(() => expect(reader.relay.joined('rooms/2')).toBe(false))
     await until(() => expect(owner.notices.at(-1)).toBe('7'))
     // First use of a ticket from before the withdrawal. A channel can join until the recheck runs,
