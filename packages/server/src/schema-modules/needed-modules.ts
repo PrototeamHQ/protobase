@@ -56,7 +56,7 @@ export type ModuleApp = {
   assistant?: boolean
   /** Whether the app has API functions, any of which may be a TCP bridge whose tokens are kept in the limits schema. */
   functions?: boolean
-  /** Whether the app has form templates, whose submissions count in the limits schema. */
+  /** Whether the app has form templates or a form source, whose submissions count in the limits schema. */
   forms?: boolean
   /** Whether the app serves the Supabase-compatible API (`supabaseApi`), whose roles may call only the functions granted to them by name. */
   supabaseApi?: boolean

@@ -18,7 +18,7 @@ const nobody: AuthSession = { ...signedIn, session: async () => undefined }
 
 const view = contactRequestsView.toModel()
 const { title, thanks, target } = contactTemplate.model
-const formOf = (tree: LayoutNode, fields = target.fields!): PublicForm => ({ name: 'contact', title: title!, thanks, fields, resource: contactRequests.toModel(), view: { ...view, createPage: tree as never } })
+const formOf = (tree: LayoutNode, fields = target.fields!): PublicForm => ({ name: 'contact', access: 'public', title: title!, thanks, fields, resource: contactRequests.toModel(), view: { ...view, createPage: tree as never } })
 const contact = formOf(defaultFormPage(target.fields!))
 
 const refusal = (status: number, slug: string, detail: string, errors?: ProblemError[]) =>
@@ -27,14 +27,14 @@ const refusal = (status: number, slug: string, detail: string, errors?: ProblemE
 // The requests the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const ContactForm = ({ form = contact, submitForm }: { form?: PublicForm; submitForm?: () => Promise<void> }) => {
+const ContactForm = ({ form = contact, openForm, submitForm }: { form?: PublicForm; openForm?: () => Promise<PublicForm>; submitForm?: () => Promise<void> }) => {
   const [api] = useState(() => {
     saved.length = 0
     return fakeApi({ resources: [contactRequests.toModel()], views: [view], rows: { contact_requests: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) })
   })
   return (
     <div className="h-screen">
-      <App client={api.client} auth={nobody} initialUrl="/-/forms/contact" />
+      <App client={openForm ? { ...api.client, form: openForm } : api.client} auth={nobody} initialUrl="/-/forms/contact" />
     </div>
   )
 }
@@ -64,6 +64,24 @@ export const SendingChecks: StoryObj = {
     expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
     expect(canvas.queryByRole('button', { name: 'Send' })).toBeNull()
     expect(saved).toEqual([expect.objectContaining({ name: 'Ada', email: 'ada@example.com', topic: 'repair', message: 'My brakes squeak.' })])
+  },
+}
+
+const signInNeeded = async () => {
+  throw refusal(401, 'unauthorized', 'Sign in')
+}
+
+export const SignInFirst: StoryObj = { name: 'A form for people who sign in', render: () => <ContactForm form={{ ...contact, access: 'signed_in' }} openForm={signInNeeded} /> }
+
+export const SignInFirstChecks: StoryObj = {
+  ...SignInFirst,
+  name: 'A form for people who sign in (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('heading', { name: 'Sign in to fill in this form' })).toBeVisible()
+    // Signing in comes back to the form
+    expect(canvas.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/-/sign-in?next=%2F-%2Fforms%2Fcontact')
   },
 }
 

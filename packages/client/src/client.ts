@@ -446,11 +446,12 @@ export const createClient = (options: ClientOptions = {}) => {
   const formChallenge = async (name: string): Promise<FormChallenge> => (await send({ method: 'GET', path: `${formPath(name)}:challenge`, system: true })).json()
 
   /**
-   * Sends the public form `name`: creates its record from `values`, with the solved bot check. Rejects with `ApiError`
-   * as a create does, a refused check as `bot-check-failed` and too many submissions as `too-many-submissions`.
+   * Sends the form `name`: creates its record from `values`, with the solved bot check of a public form and the version
+   * the form gave, if any. Rejects with `ApiError` as a create does, a refused check as `bot-check-failed` and too many
+   * submissions as `too-many-submissions`.
    */
-  const submitForm = async (name: string, values: Record<string, unknown>, proof: FormProof): Promise<void> => {
-    await send({ method: 'POST', path: formPath(name), body: { values, proof }, system: true })
+  const submitForm = async (name: string, values: Record<string, unknown>, sent: { proof?: FormProof; version?: string } = {}): Promise<void> => {
+    await send({ method: 'POST', path: formPath(name), body: { values, ...sent }, system: true })
   }
 
   /**

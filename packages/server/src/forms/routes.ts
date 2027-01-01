@@ -2,12 +2,15 @@ import { Hono } from 'hono'
 import { anonymousSession } from '../anonymous'
 import type { Deps } from '../deps'
 import { badRequest, HttpProblem, notFound } from '../problem'
-import type { AdminEnv } from '../types'
+import { requestAccess, requireOperation } from '../request-access'
+import type { AdminEnv, Authenticator, Session } from '../types'
 import { runWrite } from '../write-pipeline'
+import type { ServedForm } from './check-forms'
 import { formResponse } from './form-response'
 import { acceptedTags } from '../locale/request-locale'
 import { clientAddress } from './rate-limit'
 import type { FormsRuntime } from './runtime'
+import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
 
 const refusedProof = {
   invalid: 'The check that you are not a bot failed; send the form again',
@@ -15,40 +18,72 @@ const refusedProof = {
   replayed: 'This check was already used; send the form again',
 }
 
+const notServed = (name: string) => notFound(`There is no form "${name}"`)
+
 /**
- * Beside the API, without sign-in: `GET <systemPath>/forms/<name>` describes a public form, `GET .../<name>:challenge`
- * hands out a bot check, and `POST .../<name>` with `{ values, proof }` creates the record as the anonymous role, limited
- * to the form's fields, after the rate limit and the check. It answers `204`: the visitor never reads the record back.
+ * Beside the API: `GET <systemPath>/forms/<name>` describes a form, `GET .../<name>:challenge` hands out a public form's
+ * bot check, and `POST .../<name>` with `{ values, proof, version }` creates the form's record. A public form asks for no
+ * sign-in: it is sent as the anonymous role, limited to the form's fields, after the rate limit and the check. A form for
+ * people who sign in is sent as the person, who must be allowed to create its record. It answers `204`: whoever fills in
+ * the form does not read the record back.
  */
-export const formRoutes = (deps: Deps, runtime: FormsRuntime) => {
+export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Authenticator) => {
   const app = new Hono<AdminEnv>()
-  const find = (target: string) => {
+  const find = async (target: string, version?: string) => {
     const colon = target.indexOf(':')
-    const form = runtime.forms.get(colon < 0 ? target : target.slice(0, colon))
-    if (!form) throw notFound(`There is no form "${colon < 0 ? target : target.slice(0, colon)}"`)
+    const name = colon < 0 ? target : target.slice(0, colon)
+    const form = runtime.forms.get(name) ?? (await findSourcedForm(deps, runtime.sources, name, version))
+    if (!form) throw notServed(name)
     return { form, action: colon < 0 ? '' : target.slice(colon + 1) }
   }
 
+  // Who sends the form: a visitor, in the organization the form is of, or the person signed in, whose own it must be
+  const senderOf = async ({ template, sourced }: ServedForm, request: Request): Promise<Session> => {
+    const tenant = sourced?.tenant
+    if (template.access === 'public') return { ...anonymousSession(), ...(tenant !== undefined && { tenant }) }
+    const session = await authenticate(request)
+    if (tenant !== undefined && String(session.tenant) !== String(tenant)) throw notServed(template.name)
+    return session
+  }
+
+  const checkSender = async (form: ServedForm, session: Session) => {
+    if (form.template.access === 'public') return
+    requireOperation(await requestAccess(deps, deps.registry.find(formWrite(form, {}).resource)!, session), 'create')
+  }
+
+  const checkVisitor = async ({ template }: ServedForm, request: Request, proof: unknown) => {
+    const wait = await deps.limiter.take(`forms|${template.name}|${clientAddress(request.headers)}`, { window: 60, max: template.perMinute })
+    if (wait > 0) throw new HttpProblem(429, 'too-many-submissions', 'Too Many Requests', 'This form was sent too often; wait a minute and send it again', {}, { 'Retry-After': String(wait) })
+    const verdict = await runtime.challenges.verify(template.name, proof)
+    if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
+  }
+
   app.get('/:target', async (c) => {
-    const { form, action } = find(c.req.param('target'))
+    const { form, action } = await find(c.req.param('target'))
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
+    await checkSender(form, await senderOf(form, c.req.raw))
     // Its texts are in the visitor's language, which a cache between must keep apart
     c.header('Vary', 'Accept-Language', { append: true })
     return c.json(formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')))
   })
 
   app.post('/:target', async (c) => {
-    const { form, action } = find(c.req.param('target'))
-    if (action !== '') throw notFound(`There is no method ":${action}"`)
-    const wait = await deps.limiter.take(`forms|${form.template.name}|${clientAddress(c.req.raw.headers)}`, { window: 60, max: form.template.perMinute })
-    if (wait > 0) throw new HttpProblem(429, 'too-many-submissions', 'Too Many Requests', 'This form was sent too often; wait a minute and send it again', {}, { 'Retry-After': String(wait) })
-    const body = await c.req.json()
+    const body: unknown = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')
-    const { values, proof } = body as { values?: unknown; proof?: unknown }
-    const verdict = await runtime.challenges.verify(form.template.name, proof)
-    if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
-    await runWrite(deps, deps.registry.find(form.model.name)!, anonymousSession(), { operation: 'create', body: values }, form)
+    const { values, proof, version } = body as { values?: unknown; proof?: unknown; version?: unknown }
+    const { form, action } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
+    if (action !== '') throw notFound(`There is no method ":${action}"`)
+    const session = await senderOf(form, c.req.raw)
+    if (form.template.access === 'public') await checkVisitor(form, c.req.raw, proof)
+    const write = formWrite(form, values)
+    const filled = form.sourced ? { fields: Object.keys(write.body as object), granted: true } : form
+    try {
+      await runWrite(deps, deps.registry.find(write.resource)!, session, { operation: 'create', body: write.body }, form.template.access === 'public' ? filled : undefined)
+    } catch (error) {
+      if (form.sourced && error instanceof HttpProblem) throw atQuestion(form.sourced, error)
+      throw error
+    }
     return c.body(null, 204)
   })
 

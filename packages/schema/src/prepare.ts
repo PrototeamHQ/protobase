@@ -35,7 +35,7 @@ export type Preparer<R> = (values: Partial<R>, context: PrepareContext<R>) => Pa
 
 const fieldIssue = Symbol.for('protobase.fieldIssue')
 
-/** Thrown by `.prepare()` to refuse a write: it answers `422` with the field named. */
+/** Thrown by `.prepare()` to refuse a write: it answers `422` with the field named, and with `path` the key inside a JSON field. */
 export class FieldIssue extends Error {
   /** Recognizes field issues even when the project and server load separate copies of the schema package. */
   static [Symbol.hasInstance](value: unknown): boolean {
@@ -48,6 +48,8 @@ export class FieldIssue extends Error {
     readonly field: string,
     /** What is wrong, for the user. */
     message: string,
+    /** Where inside the field's JSON value it is, as keys and indexes. */
+    readonly path?: readonly (string | number)[],
   ) {
     super(message)
     this.name = 'FieldIssue'

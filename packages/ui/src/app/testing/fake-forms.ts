@@ -19,14 +19,17 @@ export const fakeForms = (forms: readonly PublicForm[], create: (resource: strin
     if (!form) throw refused(404, 'not-found', `There is no form "${name}"`)
     return form
   }
+  const checkProof = async (name: string, proof: FormProof | undefined) => {
+    const result = proof && (await verifySolution({ ...proof, deriveKey, hmacSignatureSecret: secret }))
+    if (!result?.verified || proof?.challenge.parameters.data?.form !== name) throw refused(400, 'bot-check-failed', 'The check that you are not a bot failed; send the form again')
+  }
   return {
     form: async (name: string) => find(name),
     formChallenge: async (name: string) =>
       createChallenge({ algorithm: 'SHA-256', cost: 1, deriveKey, counter: randomInt(200, 50), data: { form: find(name).name }, hmacSignatureSecret: secret }),
-    submitForm: async (name: string, values: Row, proof: FormProof) => {
+    submitForm: async (name: string, values: Row, { proof }: { proof?: FormProof } = {}) => {
       const form = find(name)
-      const result = await verifySolution({ ...proof, deriveKey, hmacSignatureSecret: secret })
-      if (!result.verified || proof.challenge.parameters.data?.form !== name) throw refused(400, 'bot-check-failed', 'The check that you are not a bot failed; send the form again')
+      if (form.access === 'public') await checkProof(name, proof)
       if (submit) return submit(name, values)
       await create(form.resource.name, values)
     },

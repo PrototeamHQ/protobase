@@ -16,7 +16,7 @@ const form = {
 }
 const texts = translations({ en: { hello: 'Hello', unused: 'Unused', 'resources.requests.fields.name.label': 'Your name' }, nl: { hello: 'Hallo', unused: 'Ongebruikt', 'resources.requests.fields.name.label': 'Uw naam' } } as never)
 const ask = async (language: string, deps: Partial<Deps> = { translations: texts }) => {
-  const response = await formRoutes(deps as Deps, { forms: new Map([['contact', form]]) } as unknown as FormsRuntime).request('/contact', { headers: { 'accept-language': language } })
+  const response = await formRoutes(deps as Deps, { forms: new Map([['contact', form]]) } as unknown as FormsRuntime, () => { throw new Error('A public form asks for no sign-in') }).request('/contact', { headers: { 'accept-language': language } })
   return { vary: response.headers.get('vary'), body: (await response.json()) as { texts?: unknown; view: { fields: Record<string, unknown> } } }
 }
 

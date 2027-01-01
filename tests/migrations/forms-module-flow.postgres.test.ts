@@ -1,0 +1,98 @@
+import { solveChallenge, type Challenge } from 'altcha-lib'
+import { deriveKey } from 'altcha-lib/algorithms/web/sha'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { postgresTemplateReady } from '../../test-support/postgres-database'
+import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
+
+type Served = Awaited<ReturnType<typeof serve>>
+
+describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business defines', () => {
+  let app: Served
+  let books: Awaited<ReturnType<Served['as']>>
+  beforeAll(async () => {
+    app = await serve('forms()', rolesWithoutCompanies)
+    books = await app.as('books')
+    return () => app.stop()
+  }, setupTimeoutMs)
+
+  const made = async (route: string, body: object) => {
+    const answer = await books(route, body)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    return answer.body
+  }
+  const publish = (template: { id: string }) => books(`form_templates/${template.id}:create`, { action: 'publish' })
+  const form = async (name: string, as?: 'books' | 'kim') => {
+    const response = await app.request(`/api/forms/${name}`, { ...(as && { as }) })
+    return { status: response.status, body: await response.json() }
+  }
+  const send = async (name: string, body: object, as?: 'books' | 'kim') => {
+    const response = await app.request(`/api/forms/${name}`, { ...(as && { as }), body })
+    return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
+  }
+
+  it('is published, filled in by who may, and every one of its kind is found by its answers', async () => {
+    const template = await made('form_templates', { name: 'CO reading' })
+    expect(template).toMatchObject({ slug: 'co-reading', access: 'signed_in' })
+    expect((await publish(template)).body.detail).toContain('Add a question before you publish the form')
+    const ppm = await made('form_questions', { template_id: template.id, position: 1, label: 'CO (ppm)', type: 'number', required: true })
+    const result = await made('form_questions', { template_id: template.id, position: 2, label: 'Result', type: 'choice', choices: 'Pass\nFail', required: true })
+    await made('form_questions', { template_id: template.id, position: 3, label: 'Left safe', type: 'yes_no' })
+    expect([ppm.key, result.key]).toEqual(['co_ppm', 'result'])
+
+    expect((await form('co-reading', 'books')).status).toBe(404)
+    expect((await publish(template)).status).toBe(201)
+
+    expect((await form('co-reading')).status).toBe(401)
+    expect((await form('co-reading', 'kim')).status).toBe(404)
+    const opened = await form('co-reading', 'books')
+    expect(opened.body).toMatchObject({ title: 'CO reading', access: 'signed_in', fields: ['co_ppm', 'result', 'left_safe'], view: { fields: { co_ppm: { label: 'CO (ppm)' } } } })
+
+    const { version } = opened.body
+    const refused = await send('co-reading', { version, values: { co_ppm: 'high', result: 'Pass' } }, 'books')
+    expect([refused.status, refused.body.errors]).toEqual([422, [expect.objectContaining({ field: 'co_ppm', code: 'invalid-value' })]])
+    expect((await send('co-reading', { version, values: { co_ppm: '3', result: 'Pass' } }, 'kim')).status).toBe(404)
+    expect(await send('co-reading', { version, values: { co_ppm: '3', result: 'Pass', left_safe: true } }, 'books')).toEqual({ status: 204, body: undefined })
+    expect((await send('co-reading', { version, values: { co_ppm: '35.5', result: 'Fail' } }, 'books')).status).toBe(204)
+
+    const high = `template_id = ${template.id} AND related(id, form_answers.submission_id, (template_id = ${template.id} AND question = "co_ppm" AND number_value > 30))`
+    const found = await books(`form_submissions?filter=${encodeURIComponent(high)}`)
+    expect(found.body.items).toEqual([expect.objectContaining({ answers: { co_ppm: '35.5', result: 'Fail' }, submitted_by: 'books' })])
+    const answers = await books(`form_answers?filter=${encodeURIComponent(`template_id = ${template.id} AND question = "left_safe"`)}`)
+    expect(answers.body.items).toEqual([expect.objectContaining({ label: 'Left safe', answer: 'Yes' })])
+  })
+
+  it('keeps what was sent, by the wording it was asked in, when its questions change', async () => {
+    const { body: { items: [template] } } = await books(`form_templates?filter=${encodeURIComponent('slug = "co-reading"')}`)
+    const { body: { items: [before] } } = await books(`form_submissions?order_by=id`)
+    const { body: { version } } = await form('co-reading', 'books')
+    const { body: { items: [ppm] } } = await books(`form_questions?filter=${encodeURIComponent(`template_id = ${template.id}`)}&order_by=position`)
+    expect((await books(`form_questions/${ppm.id}`, { label: 'Carbon monoxide', type: 'text' }, 'PATCH')).body).toMatchObject({ key: 'carbon_monoxide' })
+    expect((await publish(template)).body).toMatchObject({ number: 2 })
+
+    expect((await form('co-reading', 'books')).body.fields).toEqual(['carbon_monoxide', 'result', 'left_safe'])
+    // Someone who had the page open sends what they were asked
+    expect((await send('co-reading', { version, values: { co_ppm: '4', result: 'Pass' } }, 'books')).status).toBe(204)
+    const { body: { items: labels } } = await books(`form_answers?filter=${encodeURIComponent(`submission_id = ${before.id}`)}&order_by=position`)
+    expect(labels.map(({ label }: { label: string }) => label)).toEqual(['CO (ppm)', 'Result', 'Left safe'])
+    expect((await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')).status).toBe(403)
+  })
+
+  it('takes answers from anyone when it is public, behind the bot check, and from nobody once archived', async () => {
+    const template = await made('form_templates', { name: 'How did we do?', slug: 'survey', access: 'public' })
+    await made('form_questions', { template_id: template.id, position: 1, label: 'Your experience', type: 'long_text', required: true })
+    await publish(template)
+    expect((await form('survey')).body).toMatchObject({ access: 'public', fields: ['your_experience'] })
+    expect((await send('survey', { values: { your_experience: 'Good' } })).status).toBe(400)
+    const proof = async () => {
+      const challenge = (await (await app.request('/api/forms/survey:challenge')).json()) as Challenge
+      return { challenge, solution: await solveChallenge({ challenge, deriveKey }) }
+    }
+    expect(await send('survey', { values: { your_experience: 'Good' }, proof: await proof() })).toEqual({ status: 204, body: undefined })
+    const { body: { items: results } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
+    expect(results).toEqual([expect.objectContaining({ answers: { your_experience: 'Good' }, submitted_by: null })])
+    // The form is the only way in: the resource's own API still takes nothing from a visitor
+    expect((await app.request('/api/v1/form_submissions', { body: { version_id: results[0].version_id, answers: { your_experience: 'x' } } })).status).toBe(401)
+    await books(`form_templates/${template.id}`, { archived: true }, 'PATCH')
+    expect((await form('survey')).status).toBe(404)
+  })
+})

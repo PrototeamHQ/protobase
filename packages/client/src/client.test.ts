@@ -493,17 +493,17 @@ describe('public forms', () => {
     expect(await client.form('contact')).toMatchObject({ name: 'contact', thanks: 'Thanks!' })
     expect(await client.formChallenge('contact')).toEqual(challenge)
     const proof = { challenge, solution: { counter: 7, derivedKey: 'ee' } }
-    expect(await client.submitForm('contact', { name: 'Ada' }, proof)).toBeUndefined()
+    expect(await client.submitForm('contact', { name: 'Ada' }, { proof, version: '3' })).toBeUndefined()
     expect(calls.map(({ url, init }) => [init.method, url, init.body])).toEqual([
       ['GET', '/api/forms/contact', undefined],
       ['GET', '/api/forms/contact:challenge', undefined],
-      ['POST', '/api/forms/contact', JSON.stringify({ values: { name: 'Ada' }, proof })],
+      ['POST', '/api/forms/contact', JSON.stringify({ values: { name: 'Ada' }, proof, version: '3' })],
     ])
   })
 
   it('rejects a refused submission with its field problems, as a create does', async () => {
     const { fetch } = fakeFetch(() => problem({ status: 400, title: 'Bad Request', type: 'urn:protobase:problem:invalid-record', detail: 'email', errors: [{ field: 'email', code: 'required', message: '"email" is required' }] }))
-    const refused = await createClient({ fetch }).submitForm('contact', {}, { challenge: { parameters: {} as never }, solution: { counter: 0, derivedKey: '' } }).catch((error: unknown) => error)
+    const refused = await createClient({ fetch }).submitForm('contact', {}, { proof: { challenge: { parameters: {} as never }, solution: { counter: 0, derivedKey: '' } } }).catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(ApiError)
     expect((refused as ApiError).errors).toEqual([{ field: 'email', code: 'required', message: '"email" is required' }])
   })

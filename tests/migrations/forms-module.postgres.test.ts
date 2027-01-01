@@ -5,14 +5,13 @@ import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules
 
 // 20 kinds of form with 1,000 filled in of each, so a plan that reads a whole table shows.
 const seed = `
-  insert into forms.templates (organization_id, slug, name) select 'main', 'form-' || g, 'Form ' || g from generate_series(1, 20) g;
-  insert into forms.versions (organization_id, template_id, number, status, questions, published_at) select 'main', id, 1, 'published', '[]', now() from forms.templates;
-  insert into forms.submissions (organization_id, template_id, version_id, submitted_at, search_text)
-    select 'main', v.template_id, v.id, timestamptz '2027-01-01' - g * interval '5 minutes', 'serial ' || md5(g::text) from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20 order by g;
-  insert into forms.answers (organization_id, submission_id, template_id, question, number_value) select 'main', id, template_id, 'co_ppm', (id / 20) % 100 from forms.submissions;
-  insert into forms.answers (organization_id, submission_id, template_id, question, choice_value) select 'main', id, template_id, 'result', case when (id / 20) % 50 = 0 then 'fail' else 'pass' end from forms.submissions;
-  insert into forms.answers (organization_id, submission_id, template_id, question, boolean_value) select 'main', id, template_id, 'safe', (id / 20) % 50 <> 0 from forms.submissions;
-  insert into forms.answers (organization_id, submission_id, template_id, question, text_value) select 'main', id, template_id, 'serial', md5(id::text) from forms.submissions;
+  insert into forms.templates (organization_id, slug, name, thanks) select 'main', 'form-' || g, 'Form ' || g, 'Thanks' from generate_series(1, 20) g;
+  insert into forms.versions (organization_id, template_id, number, questions) select 'main', id, 1,
+    '[{"key":"co_ppm","label":"CO","type":"number"},{"key":"result","label":"Result","type":"choice"},{"key":"safe","label":"Safe","type":"yes_no"},{"key":"serial","label":"Serial","type":"text"}]' from forms.templates;
+  insert into forms.submissions (organization_id, template_id, version_id, submitted_at, answers)
+    select 'main', v.template_id, v.id, timestamptz '2027-01-01' - g * interval '5 minutes',
+      jsonb_build_object('co_ppm', ((g / 20) % 100)::text, 'result', case when (g / 20) % 50 = 0 then 'fail' else 'pass' end, 'safe', (g / 20) % 50 <> 0, 'serial', md5(g::text))
+    from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20 order by g;
   analyze forms.templates, forms.versions, forms.submissions, forms.answers;`
 
 const answered = (question: string, value: string) => `related(id, form_answers.submission_id, (template_id = 4 AND question = "${question}" AND ${value}))`
@@ -41,5 +40,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the forms module on Po
     const plans = await app.statements.plansOf('submissions')
     expect(plans.length).toBeGreaterThan(0)
     for (const table of ['submissions', 'answers']) expect(seqScansOf(plans, table)).toEqual([])
+  })
+
+  it.each(['form_templates?order_by=name', 'form_submissions?order_by=submitted_at desc', `form_answers?filter=${encodeURIComponent('submission_id = 7')}&order_by=position`])('opens the list %s', async (list) => {
+    expect((await books(list)).status).toBe(200)
   })
 })

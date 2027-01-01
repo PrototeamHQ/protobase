@@ -1,0 +1,25 @@
+import { FieldIssue } from '@protobase/schema'
+import { questionFields } from './question-fields'
+import type { Question } from './question'
+
+const isGiven = (value: unknown) => value !== undefined && value !== null && value !== ''
+
+/** The answers given, by question key, each as its question takes it. Throws a `FieldIssue` with the key of one that does not fit. */
+export const checkAnswers = (questions: readonly Question[], answers: unknown) => {
+  const refuse = (key: string, message: string) => new FieldIssue('answers', message, [key])
+  if (typeof answers !== 'object' || answers === null || Array.isArray(answers)) throw new FieldIssue('answers', 'Give the answers by question')
+  const given = answers as Record<string, unknown>
+  const fields = questionFields(questions)
+  const unknown = Object.keys(given).find((key) => !Object.hasOwn(fields, key))
+  if (unknown !== undefined) throw refuse(unknown, `This form does not ask "${unknown}"`)
+  return Object.fromEntries(questions.flatMap(({ key, label, required }) => {
+    const value = given[key]
+    if (!isGiven(value)) {
+      if (required) throw refuse(key, `"${label}" needs an answer`)
+      return []
+    }
+    const parsed = fields[key]!.schema.safeParse(value)
+    if (!parsed.success) throw refuse(key, parsed.error.issues[0]!.message)
+    return [[key, parsed.data]]
+  }))
+}

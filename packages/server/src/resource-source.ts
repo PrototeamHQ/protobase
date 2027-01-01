@@ -1,7 +1,7 @@
 import { isMailTemplate } from './mail/template/is-mail-template'
 import type { z } from 'zod'
 import { isDialogDefinition, isDocumentDefinition, isLocaleFiles, isPageDefinition, isShellSource, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type DocumentDefinition, type PageDefinition } from '@protobase/layout'
-import { isFormTemplate } from '@protobase/schema/internal'
+import { isFormSource, isFormTemplate } from '@protobase/schema/internal'
 import type { AccessSource, BottomBarSource, ComputedReveal, Effect, ReaderDefinition, EventMatch, FileProcessor, Preparer, SyncDefinition, UserMenuSource, ViewModel } from '@protobase/schema'
 import { isSubscription } from './webhooks/subscription'
 
@@ -27,7 +27,7 @@ export type ResourceSource = AccessSource & {
 }
 
 /**
- * Splits a config module (`import * as config from './config'`) into its resources, views, pages, dialogs, documents, subscriptions, form templates,
+ * Splits a config module (`import * as config from './config'`) into its resources, views, pages, dialogs, documents, subscriptions, form templates, form sources,
  * its texts (an exported `translations()` and the convention's `locales/`, as one) and, when it exports one
  * `userMenu(...)`, the user menu, its `bottomBar(...)` exports in order, and when it exports one `shell(...)`, the shell.
  */
@@ -38,6 +38,7 @@ export const configExports = (module: Record<string, unknown>) => {
   const documents = [...new Set(values.filter(isDocumentDefinition))]
   const subscriptions = [...new Set(values.filter(isSubscription))]
   const formTemplates = [...new Set(values.filter(isFormTemplate))]
+  const formSources = [...new Set(values.filter(isFormSource))]
   const exportedTexts = values.filter(isTranslations)
   if (exportedTexts.length > 1) throw new Error(`The config module exports ${exportedTexts.length} translations; export one translations({ en, ... })`)
   // The texts of locales/<lng>/<ns>.json, which the convention adds, beside the older exported translations()
@@ -49,7 +50,7 @@ export const configExports = (module: Record<string, unknown>) => {
   if (twice.length > 0) throw new Error(`The config module exports two email templates named ${twice.map((name) => `"${name}"`).join(', ')}; give each its own name`)
   const shells = [...new Set(values.filter(isShellSource))]
   if (shells.length > 1) throw new Error(`The config module exports ${shells.length} shells; export one shell(...)`)
-  const others = values.filter((value) => !isPageDefinition(value) && !isDialogDefinition(value) && !isDocumentDefinition(value) && !isSubscription(value) && !isFormTemplate(value) && !isTranslations(value) && !isLocaleFiles(value) && !isMailTemplate(value) && !isShellSource(value)) as Array<{ toModel?: unknown; recordSchema?: unknown; toUserMenuModel?: unknown; toBottomBarModel?: unknown }>
+  const others = values.filter((value) => !isPageDefinition(value) && !isDialogDefinition(value) && !isDocumentDefinition(value) && !isSubscription(value) && !isFormTemplate(value) && !isFormSource(value) && !isTranslations(value) && !isLocaleFiles(value) && !isMailTemplate(value) && !isShellSource(value)) as Array<{ toModel?: unknown; recordSchema?: unknown; toUserMenuModel?: unknown; toBottomBarModel?: unknown }>
   const buildable = others.filter((value) => typeof value?.toModel === 'function')
   const menus = others.filter((value) => typeof value?.toUserMenuModel === 'function') as unknown as UserMenuSource[]
   const bottomBars = [...new Set(others.filter((value) => typeof value?.toBottomBarModel === 'function'))] as unknown as BottomBarSource[]
@@ -62,6 +63,7 @@ export const configExports = (module: Record<string, unknown>) => {
     documents: documents as DocumentDefinition[],
     subscriptions,
     formTemplates,
+    formSources,
     bottomBars,
     ...(menus[0] && { userMenu: menus[0] }),
     ...(shells[0] && { shell: shells[0] }),

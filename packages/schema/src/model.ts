@@ -432,6 +432,12 @@ export type AppAddress =
       params?: Readonly<Record<string, string>>
     }
   | {
+      /** The page of a form people fill in, `/-/forms/<name>` (`formTemplate(...)`, or a form of a `formSource(...)`). */
+      kind: 'form'
+      /** The form's name. */
+      form: string
+    }
+  | {
       /**
        * The app's root, `/`, which opens the first page the reader may see, as their roles give it, such as a member's
        * overview and staff's dashboard: a Cancel or "Go to the console" that suits everyone.

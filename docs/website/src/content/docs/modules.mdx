@@ -102,6 +102,30 @@ modules: [currencies(), products({ stock: true })]
 fitter: [{ 'employees.read': { filter: 'user_id = @user.id' } }]
 ```
 
+## Forms
+
+`forms()` lets the business make its own forms in the app, such as a CO reading, an inspection or a survey, and keeps every one that is filled in:
+
+```ts
+modules: [forms()]
+```
+
+- **Forms** lists them. A form has a name, its questions in order and the text someone reads once they have sent it. A question takes a short or long text, a number, yes or no, a date or one of your choices, can be required and can have an explanation.
+- **Publish** puts the questions at the form's address, `/-/forms/<address>`, which **Open the form** opens. You can change the questions while people fill in the form: they see the changes once you publish again.
+- A form is for people who sign in, or for anyone, such as a contact form on your website, behind the [bot check](/reference/forms/#bot-check) and the [rate limit](/reference/forms/#rate-limit).
+- **Filled-in forms** lists what was sent, filtered by form, such as every CO reading, and searched by what was answered. A filled-in form shows each question as it was worded then, and nobody changes it.
+- An archived form is no longer filled in, and what was sent stays.
+
+Who may create `form_submissions` fills in the forms for people who sign in. Grant `form_submissions.read` and `form_answers.read` to read what was sent, and create and update of `form_templates`, `form_questions` and `form_versions` to make forms.
+
+Each answer is also a record of `form_answers`, in the field of its type, so the API finds filled-in forms by what was answered:
+
+```
+GET /api/v1/form_submissions?filter=template_id = 4 AND related(id, form_answers.submission_id, (template_id = 4 AND question = "co_ppm" AND number_value > 30))
+```
+
+Name the form in both places, so the filter reads an index. <gap>A form made in the app cannot ask for photos or files because uploads for its questions are not implemented.</gap> <gap>A form made in the app cannot have a layout of its own because only forms of the config take one.</gap>
+
 ## Equipment
 
 `equipment()` keeps what is installed at your customers, such as boilers, pumps or machines:

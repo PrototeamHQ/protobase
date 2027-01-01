@@ -1,4 +1,4 @@
-import { anonymousRole, type FormTemplateModel, type RoleLimit, type ViewModel } from '@protobase/schema'
+import { anonymousRole, type FormSource, type FormTemplateModel, type RoleLimit, type ViewModel } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { createFormChallenges, type Difficulty } from './challenge'
 import { checkForms } from './check-forms'
@@ -8,6 +8,8 @@ export type FormsRuntimeInput = {
   registry: Registry
   /** The app's form templates, each layout already the tree of its page (`formPage`). */
   templates: readonly FormTemplateModel[]
+  /** Where forms that live in the database are found, asked in order. */
+  sources?: readonly FormSource[]
   /** The views, whose names and field hints the forms show. */
   views: readonly ViewModel[]
   /** The roles' limits, where the anonymous role's `create` lists the fields it may set. */
@@ -34,15 +36,15 @@ const viewFor = (views: readonly ViewModel[]) => (resource: string): ViewModel =
 }
 
 /**
- * The app's form templates, checked, with the challenges that guard them; `undefined` without any. Fails at startup on
+ * The app's form templates, checked, with the sources of its other forms and the challenges that guard them; `undefined` without any. Fails at startup on
  * a template that cannot be served and when nothing signs the challenges.
  */
-export const createFormsRuntime = ({ registry, templates, views, limits, check, env, secret: appSecret, difficulty }: FormsRuntimeInput) => {
-  if (templates.length === 0) return undefined
+export const createFormsRuntime = ({ registry, templates, sources = [], views, limits, check, env, secret: appSecret, difficulty }: FormsRuntimeInput) => {
+  if (templates.length + sources.length === 0) return undefined
   const forms = checkForms({ registry, templates, viewOf: viewFor(views), anonymousCreates: anonymousCreates(limits), check })
   const secret = env.PROTOBASE_FORMS_SECRET ?? appSecret ?? env.PROTOBASE_SECRET
   if (!secret) throw new Error('Public forms need a secret to sign their bot checks: set secret in protobase.config.ts, or PROTOBASE_FORMS_SECRET')
-  return { forms, challenges: createFormChallenges(secret, { ...(difficulty && { difficulty }) }) }
+  return { forms, sources, challenges: createFormChallenges(secret, { ...(difficulty && { difficulty }) }) }
 }
 
 export type FormsRuntime = NonNullable<ReturnType<typeof createFormsRuntime>>

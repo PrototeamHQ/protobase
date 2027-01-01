@@ -20,7 +20,7 @@ const cli = path.join(root, 'packages/cli/bin/protobase-source.mjs')
 export const ofMyCompanies = (field: string) => `related(${field}, people.company_id, (user_id = @user.id))`
 export const roles = {
   admin: ['*'],
-  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*', 'equipment.*', 'equipment_jobs.*', 'equipment_photos.*', 'form_templates.*', 'form_versions.*', 'form_submissions.*', 'form_answers.*', 'form_submission_links.*'],
+  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*', 'equipment.*', 'equipment_jobs.*', 'equipment_photos.*', 'form_templates.*', 'form_questions.*', 'form_versions.*', 'form_submissions.*', 'form_answers.*'],
   customer: [
     { 'companies.read': { filter: ofMyCompanies('id') } },
     { 'invoices.read': { filter: `status != "draft" AND ${ofMyCompanies('company_id')}` } },
@@ -78,8 +78,16 @@ export const serve = async (modules: string, appRoles?: object) => {
   // Sending an invoice enqueues its overdue check. No worker runs it, so a sent invoice stays sent.
   const declared = [...project.jobs, ...admin.jobs]
   const jobs = declared.length > 0 ? await startJobs({ db: database.db, jobs: declared, work: false, onError: (error) => { throw error } }) : undefined
+  const tokenOf = async (id: keyof typeof people) => (await issueToken(project.auth!, { email: `${id}@example.com`, role: people[id] })).token
+  // A request to any address of the app, as a person or, without one, a visitor
+  const request = async (address: string, { as: id, body }: { as?: keyof typeof people; body?: object } = {}) =>
+    admin.request(`${origin}${address}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json', host: new URL(origin).host, ...(id && { authorization: `Bearer ${await tokenOf(id)}` }) },
+      ...(body && { body: JSON.stringify(body) }),
+    })
   const as = async (id: keyof typeof people) => {
-    const { token } = await issueToken(project.auth!, { email: `${id}@example.com`, role: people[id] })
+    const token = await tokenOf(id)
     return async (route: string, body?: object, method = body ? 'POST' : 'GET') => {
       const response = await admin.request(`${origin}/api/v1${route.startsWith(':') ? '' : '/'}${route}`, {
         method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', host: new URL(origin).host, ...(method === 'PATCH' && { 'if-match': '*' }) },
@@ -90,5 +98,5 @@ export const serve = async (modules: string, appRoles?: object) => {
       return { status: response.status, bytes, body: response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text }
     }
   }
-  return { as, database, statements, stop: async () => { await jobs?.stop(); admin.stopHolding(); await remove() } }
+  return { as, request, database, statements, stop: async () => { await jobs?.stop(); admin.stopHolding(); await remove() } }
 }
