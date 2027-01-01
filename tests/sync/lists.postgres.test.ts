@@ -62,6 +62,28 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     expect(await failures()).toEqual([`Resource "contacts" is out of step with "crm": ${why}`])
   })
 
+  it('says once that a recheck lacks too many records, since when, and again after it was well', async () => {
+    const app = await open({ hiddenDeletes: true }, { recheck: '1 second', pageSize: 5 })
+    const { crm } = app
+    const theirs = Array.from({ length: 14 }, () => crm.create('contacts', {}))
+    const recheck = async () => {
+      await wait(1100)
+      await app.poll()
+      return [await failures(), await app.all(sqlOf(`select failed_at from sync.reads where failed_at is not null`))] as const
+    }
+    await app.poll()
+    // Seven stay, so a recheck has pages that are fine before the end that is not.
+    for (const one of theirs.slice(7)) crm.remove('contacts', one.id)
+    const why = 'Resource "contacts" is out of step with "crm": The source no longer lists 7 of 14 records, so none was deleted'
+    const [failed, since] = await recheck()
+    expect(failed).toEqual([why])
+    expect(await recheck()).toEqual([[], since])
+    for (const one of theirs.slice(7)) crm.create('contacts', one)
+    expect(await recheck()).toEqual([[], []])
+    for (const one of theirs.slice(7)) crm.remove('contacts', one.id)
+    expect((await recheck())[0]).toEqual([why])
+  })
+
   it('lets a slow page of everything neither undo a newer change nor bring a deleted record back', async () => {
     const app = await open()
     const { crm } = app

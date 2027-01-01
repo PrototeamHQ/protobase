@@ -68,7 +68,8 @@ export const readPage = async ({ db, registry, changes, client, signal }: Readin
     await actAs(trx, synced, changes)
     await take(trx, synced, registry, read, rows)
     await answered(trx, sync.source.name)
-    await works(trx, synced, read)
+    // Whether a recheck works shows at its end, so a page of one does not clear what the last one ended with.
+    if (!at.rechecking) await works(trx, synced, read)
     if (more) {
       await sql`update "sync"."reads" set "cursor" = ${place.cursor}, "last" = ${JSON.stringify(place.last)}::jsonb, "skip" = ${place.skip}, "repeats" = ${place.repeats}, "started_at" = ${started} where ${here}`.execute(trx)
       return { state: 'more' }
@@ -76,10 +77,14 @@ export const readPage = async ({ db, registry, changes, client, signal }: Readin
     // The next poll starts at the source's clock as this one began, not at its newest row, or a quiet source would be read over and over.
     await sql`update "sync"."reads" set "since" = ${started}, "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "rechecking" = false, "started_at" = null, "done_at" = now() where ${here}`.execute(trx)
     // The first read only adds: what it does not list was here before the sync.
-    const problem = at.rechecking ? await takeUnseen(trx, synced) : undefined
-    if (problem === undefined) return { state: 'done' }
-    await fails(trx, synced, read, problem)
-    return { state: 'done', problem }
+    if (!at.rechecking) return { state: 'done' }
+    const problem = await takeUnseen(trx, synced)
+    if (problem === undefined) {
+      await works(trx, synced, read)
+      return { state: 'done' }
+    }
+    const first = await fails(trx, synced, read, problem)
+    return { state: 'done', ...(first && { problem }) }
   })
 }
 
