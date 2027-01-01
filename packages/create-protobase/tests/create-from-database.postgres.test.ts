@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import * as scaffold from '@protobase/cli/scaffold'
 import { sql, type Kysely } from 'kysely'
-import { describe, expect, it } from 'vitest'
-import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 import { version } from '../package.json'
 import { appPackage } from '../src/app-package'
 import { databaseSteps } from '../src/database-steps'
@@ -35,18 +35,30 @@ const tables = `
 const shape = async (db: Kysely<any>) =>
   (await sql`select table_schema, table_name, column_name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') order by 1, 2, 3`.execute(db)).rows
 
-describe.skipIf(!ready)('npm create protobase <database-url> on Postgres', () => {
-  it('imports the tables picked and those they point to with the scaffold of the CLI, leaves out the rest and writes nothing to the database', async () => {
-    const database = await openPostgresDatabase('empty')
-    await database.exec(tables)
-    const before = await shape(database.db)
+const newDir = () => path.join(mkdtempSync(path.join(tmpdir(), 'create-protobase-')), 'shop')
 
-    const dir = path.join(mkdtempSync(path.join(tmpdir(), 'create-protobase-')), 'shop')
-    const answers = ['orders, notes', '', '']
-    let printed = ''
-    const terminal = { ask: async () => answers.shift() ?? '', print: (text: string) => void (printed += text), closePrompt: () => {} }
-    const steps = databaseSteps({ packagesDir: packages(), secret: 'abc', tools: { bun: true, docker: false }, terminal, loadScaffold: async () => scaffold })
-    await createFromDatabase(database.url, dir, terminal, { ...steps, install: async () => {} })
+describe.skipIf(!ready)('npm create protobase <database-url> on Postgres', () => {
+  let database: PostgresDatabase
+  let before: Awaited<ReturnType<typeof shape>>
+  let written: string
+  const answers = ['orders, notes', '', '']
+  let printed = ''
+  const terminal = { ask: async () => answers.shift() ?? '', print: (text: string) => void (printed += text), closePrompt: () => {} }
+  const steps = databaseSteps({ packagesDir: packages(), secret: 'abc', tools: { bun: true, docker: false }, terminal, loadScaffold: async () => scaffold })
+
+  // The app as the wizard's own step writes it. Here that transforms the framework from source, which takes most of the
+  // time and is not what the test checks, so the wizard gets it written.
+  beforeEach(async () => {
+    database = await openPostgresDatabase('empty')
+    await database.exec(tables)
+    before = await shape(database.db)
+    written = newDir()
+    await steps.writeProject(written, database.url)
+  })
+
+  it('imports the tables picked and those they point to with the scaffold of the CLI, leaves out the rest and writes nothing to the database', async () => {
+    const dir = newDir()
+    await createFromDatabase(database.url, dir, terminal, { ...steps, writeProject: async (to) => cpSync(written, to, { recursive: true }), install: async () => {} })
 
     const read = (...parts: string[]) => readFileSync(path.join(dir, ...parts), 'utf8')
     expect(read('.env')).toBe(`DATABASE_URL=${database.url}\nPROTOBASE_SECRET=abc\n`)
