@@ -96,8 +96,7 @@ export const readingAccess = async (deps: Deps, entry: Entry, session: ReadSessi
   const access = await everyAccess(deps, entry, session)
   if (can === undefined) return access
   const others = await Promise.all((access.others ?? []).map(async (other) => ({ ...other, access: await actable(other.access, can) })))
-  // What a rule opens of no organization is in none a role could act in, so an access on that alone is left with nothing
-  return { ...(await actable(access, can)), others: others.filter((other) => !outsideTenant(entry, other.access.session, other.access.resolved)) }
+  return { ...(await actable(access, can)), others }
 }
 
 const everyAccess = async (deps: Deps, entry: Entry, session: ReadSession): Promise<RequestAccess> => {

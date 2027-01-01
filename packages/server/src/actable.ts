@@ -25,15 +25,18 @@ const decisionOf = async (access: RequestAccess, action: string): Promise<boolea
 
 /**
  * This access with its reads narrowed to the records the caller may do `action` on, by the role it reads them with: a
- * write, or an action the resource declares. A record of no organization is in none a role could act in, so it is out.
+ * write, or an action the resource declares. A record of no organization is in none a role could act in, so it is out: with
+ * none open, an access on only what a rule opens of those reads nothing.
  */
 export const actable = async (access: RequestAccess, action: string): Promise<RequestAccess> => {
   const { full, resolved, session } = access
   const decision = await decisionOf(access, action)
   // No row has a null key
-  const allowed = decision === false ? asFilter(access, where.isNull(full.primaryKey[0]!), action) : decision === true ? undefined : decision
+  const none = asFilter(access, where.isNull(full.primaryKey[0]!), action)
+  const allowed = decision === false ? none : decision === true ? undefined : decision
   const inOne = session.everyOrganization && full.tenant ? asFilter(access, where.present(full.tenant), action) : undefined
   const read = andFilters([resolved.rowFilter.read, allowed, inOne])
-  const { withoutOrganization: _, ...rest } = resolved
-  return { ...access, resolved: { ...rest, rowFilter: { ...resolved.rowFilter, ...(read && { read }) } } }
+  const { withoutOrganization, ...rest } = resolved
+  const onlyOfNone = withoutOrganization !== undefined && session.tenant === undefined
+  return { ...access, resolved: { ...rest, ...(onlyOfNone && { withoutOrganization: none }), rowFilter: { ...resolved.rowFilter, ...(read && { read }) } } }
 }
