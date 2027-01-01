@@ -9,7 +9,7 @@ import { createLookups } from './lookups'
 import { autoMapping, importableFields, matchFields, type ColumnMapping, type ImportMode } from './mapping'
 import type { ImportPlan } from './prepare-rows'
 import { checkImport, readHead, runImport, type ImportCheck, type ImportProgress, type SheetHead } from './run-import'
-import { isJsonFile } from './sheet-file'
+import { isJsonFile } from './json-file'
 import { workerSheetSource, type SheetSource } from './sheet-source'
 
 /** Where the import dialog is: choosing a file, mapping its columns, checking its rows, writing them, or done. */

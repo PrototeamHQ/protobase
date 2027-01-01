@@ -1,4 +1,5 @@
 import type { SocketLike } from '../channel-connection'
+import { jwtPayload } from '../jwt-payload'
 import { relayClient } from '../relay/relay-client'
 import { fetchTicket, ticketRefused } from '../relay/relay-ticket'
 import type { RelayTicket } from '../relay/relay-socket'
@@ -26,10 +27,8 @@ export type RealtimeOptions = {
 
 // The sign-in session an access token names, which a ticket of it is of; undefined for a visitor.
 const sessionOf = (token: string | undefined) => {
-  const payload = token?.split('.')[1]
-  if (!payload) return token
-  const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { session_id?: unknown }
-  return typeof claims.session_id === 'string' ? claims.session_id : token
+  const claims = token === undefined ? undefined : jwtPayload(token)
+  return typeof claims?.session_id === 'string' ? claims.session_id : token
 }
 
 // Says in the console, once per table and reason, that a table is read again in place of live changes, and why.

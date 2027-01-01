@@ -1724,6 +1724,7 @@
     "notImportedFile": "{name} - niet geïmporteerd.csv",
     "line": "Regel",
     "problems": "Problemen",
+    "problemsGuarded": "Problemen (apostrofs toegevoegd)",
     "notNumber": "{cell} is geen getal",
     "notWholeNumber": "{cell} is geen geheel getal",
     "tooLarge": "{cell} is te groot",

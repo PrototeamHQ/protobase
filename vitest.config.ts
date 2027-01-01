@@ -55,6 +55,7 @@ const mocking = [
   'packages/server/src/mcp/mcp-actions.test.ts',
   'packages/server/src/mcp/mcp-server.test.ts',
   'packages/server/src/notifications/senders-of-connect.test.ts',
+  'packages/server/src/secrets/web-only.test.ts',
   'packages/server/src/workflows/workflow-trace-route.test.ts',
   'packages/ui/src/app/dialogs/flow-dialog-report.test.tsx',
   'packages/ui/src/app/dialogs/flow-dialog-resume.test.tsx',

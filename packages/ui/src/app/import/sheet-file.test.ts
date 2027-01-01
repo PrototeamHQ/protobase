@@ -24,6 +24,14 @@ describe('sheet files', () => {
     await expect(collect(sheetRows(file))).rejects.toThrow('not UTF-8')
   })
 
+  it('keeps the apostrophes another program wrote, in headers and cells', async () => {
+    const file = new File(["\ufeff'=Code,Line,Problems\r\n'=1,'-123,'+31 6\r\n"], 'other.csv')
+    expect(await collect(sheetRows(file))).toEqual([
+      { line: 1, cells: ["'=Code", 'Line', 'Problems'] },
+      { line: 2, cells: ["'=1", "'-123", "'+31 6"] },
+    ])
+  })
+
   it('reads the chosen sheet of a workbook, also one without an extension', async () => {
     const blob = await buildWorkbook({ First: [['a'], [1]], Second: [['b'], ['x']] })
     const file = new File([blob], 'export')

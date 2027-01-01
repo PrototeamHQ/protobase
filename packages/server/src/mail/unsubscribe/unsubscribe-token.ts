@@ -1,27 +1,25 @@
-import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
+import { fromBase64Url, toBase64Url } from '@protobase/schema/internal'
+import { sameSecret } from '../../secrets/same-secret'
+import { signingKey, signText } from '../../secrets/sign-text'
 
 /** What an unsubscribe token names: the recipient, lower-cased, and the topic they unsubscribe from. */
 export type UnsubscribeTarget = { recipient: string; topic: string }
 
 /** The key that signs unsubscribe tokens, derived from the app's secret by HKDF, so no other use of the secret signs one. */
-export const unsubscribeKey = (secret: string) => Buffer.from(hkdfSync('sha256', secret, new Uint8Array(0), 'protobase mail unsubscribe', 32))
-
-const signature = (key: Buffer, payload: string) => createHmac('sha256', key).update(payload).digest()
+export const unsubscribeKey = (secret: string) => signingKey(secret, 'protobase mail unsubscribe')
 
 /** A token for `target`: its recipient and topic, then an HMAC-SHA256 of them, both base64url, joined by a dot. */
-export const signUnsubscribeToken = (key: Buffer, { recipient, topic }: UnsubscribeTarget) => {
-  const payload = Buffer.from(JSON.stringify([recipient.toLowerCase(), topic])).toString('base64url')
-  return `${payload}.${signature(key, payload).toString('base64url')}`
+export const signUnsubscribeToken = async (key: CryptoKey, { recipient, topic }: UnsubscribeTarget) => {
+  const payload = toBase64Url(new TextEncoder().encode(JSON.stringify([recipient.toLowerCase(), topic])))
+  return `${payload}.${await signText(key, payload)}`
 }
 
 /** What `token` names, or `undefined` when it is not one `key` signed, such as a changed recipient, topic or signature. */
-export const readUnsubscribeToken = (key: Buffer, token: string): UnsubscribeTarget | undefined => {
+export const readUnsubscribeToken = async (key: CryptoKey, token: string): Promise<UnsubscribeTarget | undefined> => {
   const [payload, signed, extra] = token.split('.')
   if (!payload || !signed || extra !== undefined) return
-  const expected = signature(key, payload)
-  const given = Buffer.from(signed, 'base64url')
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return
-  const target: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString())
+  if (!(await sameSecret(signed, await signText(key, payload)))) return
+  const target: unknown = JSON.parse(new TextDecoder().decode(fromBase64Url(payload)))
   if (!Array.isArray(target) || target.length !== 2 || typeof target[0] !== 'string' || typeof target[1] !== 'string') return
   return { recipient: target[0], topic: target[1] }
 }

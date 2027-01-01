@@ -57,6 +57,7 @@ describe('checkRelayOptions', () => {
     expect(checkRelayOptions({ ...chatRelay, presence }).presence).toBe(presence)
     expect(() => checkRelayOptions({ ...chatRelay, presence: { ...presence, at: '' } })).toThrow('realtime.relay.presence must be { resource, user, status, at, key }')
     expect(() => checkRelayOptions({ ...chatRelay, presence: { ...presence, key: 'short' } })).toThrow('realtime.relay.presence.key or PROTOBASE_REALTIME_RELAY_PRESENCE_KEY must be a string of at least 32 characters')
+    expect(() => checkRelayOptions({ ...chatRelay, presence: { ...presence, key: 'a key '.repeat(8) } })).toThrow('PROTOBASE_REALTIME_RELAY_PRESENCE_KEY must hold no spaces')
   })
 })
 
