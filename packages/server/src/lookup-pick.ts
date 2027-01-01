@@ -1,6 +1,6 @@
 import { effectiveSort, type LookupPick, type ParentRead, type PickFilter, type Scope } from '@protobase/query'
 import { checkFilter, checkOrderBy, type CheckedFilter, type FieldModel, type FilterExpr, type RelatedFilter, type ResolvedAccess, type ResourceModel, type SortSpec } from '@protobase/schema'
-import { parsePick, picksOne, relatedTarget, splitRelated } from '@protobase/schema/internal'
+import { parsePick, picksOne, relatedTarget, splitRelated, type RelatedTerm } from '@protobase/schema/internal'
 
 // A picking lookup's `filter`, `prefer` and `sort` are the app's own, so like an access rule they may read any field of
 // the linked resource but an encrypted one, and its lookup fields that read the one record there is. `{{name}}` reads
@@ -24,7 +24,7 @@ const trusted = (model: ResourceModel, sortable = false): ResourceModel => ({
 
 const fieldOf = (model: ResourceModel, name: string | undefined) => (name !== undefined && Object.hasOwn(model.fields, name) ? model.fields[name] : undefined)
 
-const checkTerm = (row: ResourceModel, linked: ResourceModel, term: RelatedFilter, find: Find, problems: string[]): PickTerm | undefined => {
+const checkTerm = (row: ResourceModel, linked: ResourceModel, term: RelatedTerm, find: Find, problems: string[]): PickTerm | undefined => {
   const at = `related(${term.field.path.join('.')}, ${term.resource}.${term.key})`
   const refuse = (problem: string) => {
     problems.push(`${at} ${problem}`)
@@ -36,6 +36,7 @@ const checkTerm = (row: ResourceModel, linked: ResourceModel, term: RelatedFilte
   if (!target || !field || !key) return refuse('names a resource or field the app does not have')
   const targetOf = relatedTarget(linked, field)
   if (targetOf === undefined || targetOf !== relatedTarget(target, key)) return refuse('compares keys of different resources')
+  if (term.negated) return refuse("stands under NOT, which a lookup's related() does not (not implemented)")
   if (term.orderBy !== undefined || term.limit !== undefined) return refuse("reads a page, which a lookup's related() does not (not implemented)")
   if (!term.filter) return { field, target, key }
   if (splitRelated(term.filter).terms.length > 0) return refuse("holds another related(), which a lookup's does not (not implemented)")

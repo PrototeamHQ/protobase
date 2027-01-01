@@ -177,6 +177,22 @@ describe('sameRowPlan', () => {
     expect(text(sameRowPlan(messages, { tenantValue: 7, parents: [term] }, undefined))).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND isNull(id)')
   })
 
+  it('keeps a NOT related() term to the rows whose field holds none of its keys, a null one too', () => {
+    const term = (field: ParentRead['field']): ParentRead => ({ field, parent: channelsParent, related: { model: channels, negated: true } })
+    const kept = (field: ParentRead['field'], keys: string[]) => text(sameRowPlan(messages, { tenantValue: 7, parents: [term(field)] }, undefined), [keys])
+    expect(kept(messages.fields.channel_id!, ['1', '2'])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND NOT in(channel_id, 1, 2)')
+    expect(kept(messages.fields.channel_id!, [])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND NOT isNull(id)')
+    expect(kept(messages.fields.thread_id!, ['1'])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND (isNull(thread_id) OR NOT in(thread_id, 1))')
+  })
+
+  it("ties each tenant's keys of a related() term to that tenant's rows", () => {
+    const own = (tenantValue: number): ParentRead => ({ field: messages.fields.channel_id!, parent: { ...channelsParent, scope: { tenantValue } }, related: { model: channels } })
+    const across = { tenant: messages.fields.tenant_id!, reads: [7, 8].map((value) => ({ value, read: own(value) })) }
+    const planned = sameRowPlan(messages, { tenantValues: [7, 8], parents: [{ ...own(7), related: { model: channels, across } }] }, undefined)
+    expect(planned!.subqueries).toHaveLength(2)
+    expect(text(planned, [['1'], ['2']])).toBe('isNull(deleted_at) AND in(tenant_id, 7, 8) AND ((in(tenant_id, 7) AND in(channel_id, 1)) OR (in(tenant_id, 8) AND in(channel_id, 2)))')
+  })
+
   it('matches a text tenant exactly, a * in it too', () => {
     const notes = resource('notes').table('notes').fields({ id: f.integer(), org: f.text() }).primaryKey((r) => r.id).tenant((r) => r.org).toModel()
     expect(text(sameRowPlan(notes, { tenantValue: 'acme*' }, undefined))).toBe('in(org, "acme*")')

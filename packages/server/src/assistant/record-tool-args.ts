@@ -38,7 +38,7 @@ export const resourceParameter = { type: 'string', description: 'The resource\'s
 
 export const filterParameter = {
   type: 'string',
-  description: 'An AIP-160 filter on filterable fields, such as status = "open" AND amount > 10. related(field, resource.key, (subfilter)), ANDed with the rest, keeps the records whose field holds the key of a record of resource that meets the subfilter.',
+  description: 'An AIP-160 filter on filterable fields, such as status = "open" AND amount > 10. related(field, resource.key, (subfilter)), ANDed with the rest, keeps the records whose field holds the key of a record of resource that meets the subfilter; NOT related(...) keeps the others.',
 }
 
 export const keyParameter = {

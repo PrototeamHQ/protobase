@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { sampledReadFilterErrors } from './sampled-read-filter'
+import { readFilterErrors, sampledReadFilterErrors } from './sampled-read-filter'
 import { field, model, models } from './testing/models'
 
 const errors = (source: string, resource = 'subscriptions', within = models) => sampledReadFilterErrors(within, within[resource]!, source)
+
+describe('readFilterErrors', () => {
+  it("takes a view's own filter as the API reads it, a slot as no value", () => {
+    const check = (source: string) => readFilterErrors(models, models.subscriptions!, source)
+    expect(check('related(plan, plans.id, (seats > 2))')).toEqual([])
+    expect(check('related(plan, plans.id, (seats > {{seats}}))')).toHaveLength(1)
+  })
+})
 
 describe('sampledReadFilterErrors', () => {
   it('takes related() ANDed with the rest, its subfilter, order and slots checked against the resource it reads', () => {
@@ -26,6 +34,8 @@ describe('sampledReadFilterErrors', () => {
   })
 
   it('refuses a term that is not ANDed at the top, as the API does', () => {
+    expect(errors('NOT related(plan, plans.id, (seats > 2))')).toEqual([])
+    expect(errors('NOT related(plan, prices.id)')).toEqual(['related(plan, prices.id): unknown resource "prices"'])
     expect(errors('status = "active" OR related(plan, plans.id)')).toEqual(["related() only works in a list's filter, ANDed with the rest"])
   })
 

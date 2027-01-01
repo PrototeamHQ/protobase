@@ -6,9 +6,9 @@ export const maxRelatedDepth = 2
 /** How many `related()` terms one filter holds, those in its subfilters included. */
 export const maxRelatedTerms = 3
 
-/** Everything but a list-style read refuses `related()`, which only the database can answer; so does any place but a term ANDed at the top. */
+/** Everything but a list-style read refuses `related()`, which only the database can answer; so does any place but a term, or its NOT, ANDed at the top. */
 export const relatedRefused = (span: Span) =>
-  filterError('unsupported-traversal', "related() only works in a list's filter, ANDed with the rest", 'Put it at the top of the filter or of a subfilter, joined with AND', span)
+  filterError('unsupported-traversal', "related() only works in a list's filter, ANDed with the rest", 'Put it, or one NOT before it, at the top of the filter or of a subfilter, joined with AND', span)
 
 /** The resource whose records the field holds keys of: a relation's to a single key, or the resource's own for its single key. */
 export const relatedTarget = (model: ResourceModel, field: FieldModel) => {
@@ -18,12 +18,20 @@ export const relatedTarget = (model: ResourceModel, field: FieldModel) => {
 
 const conjuncts = (node: FilterExpr): FilterExpr[] => (node.kind === 'and' ? node.args.flatMap(conjuncts) : [node])
 
-/** Takes the `related()` terms ANDed at the top of a filter out of it, leaving the rest as it was written when there are none. */
+/** A `related()` term ANDed at the top of a filter; `negated` under a NOT of its own, `NOT related(...)`. */
+export type RelatedTerm = RelatedFilter & { negated?: true }
+
+const relatedTerm = (part: FilterExpr): RelatedTerm | undefined => {
+  if (part.kind === 'related') return part
+  return part.kind === 'not' && part.arg.kind === 'related' ? { ...part.arg, negated: true } : undefined
+}
+
+/** Takes the `related()` terms ANDed at the top of a filter, negated ones too, out of it, leaving the rest as it was written when there are none. */
 export const splitRelated = (ast: FilterExpr) => {
   const parts = conjuncts(ast)
-  const terms = parts.filter((part): part is RelatedFilter => part.kind === 'related')
+  const terms = parts.flatMap((part) => relatedTerm(part) ?? [])
   if (terms.length === 0) return { terms, rest: ast }
-  const others = parts.filter((part) => part.kind !== 'related')
+  const others = parts.filter((part) => relatedTerm(part) === undefined)
   const rest: FilterExpr | undefined = others.length < 2 ? others[0] : { kind: 'and', args: others, span: ast.span }
   return { terms, rest }
 }
@@ -35,7 +43,7 @@ const nested = (node: FilterExpr, inGroup: boolean, depth: number): Array<{ term
     case 'or':
       return node.args.flatMap((arg) => nested(arg, true, depth))
     case 'not':
-      return nested(node.arg, true, depth)
+      return nested(node.arg, inGroup || node.arg.kind !== 'related', depth)
     case 'related':
       return [{ term: node, inGroup, depth }, ...(node.filter ? nested(node.filter, false, depth + 1) : [])]
     default:

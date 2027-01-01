@@ -1,4 +1,6 @@
 import type { PlanRead } from '@protobase/layout'
+import { parseFilter, type FilterExpr } from '@protobase/schema'
+import { splitRelated } from '@protobase/schema/internal'
 
 export const keys = {
   meta: ['meta'] as const,
@@ -112,9 +114,19 @@ export const batchesPart = (batches: ReadonlyArray<{ resource: string }>) => ({ 
 
 const batchReadsOf = (part: unknown): readonly string[] => (typeof part === 'object' && part !== null && 'batchReads' in part && Array.isArray(part.batchReads) ? (part.batchReads as string[]) : [])
 
+const relatedReads = (ast: FilterExpr): string[] => splitRelated(ast).terms.flatMap((term) => [term.resource, ...(term.filter ? relatedReads(term.filter) : [])])
+
+// The resources the filter of a list, its count or its facets reads through its `related()` terms, wherever the key holds it
+const filterReads = (key: readonly unknown[]) =>
+  key.flatMap((part) => {
+    if (typeof part !== 'string' || !part.includes('related(')) return []
+    const parsed = parseFilter(part)
+    return parsed.ok && parsed.ast ? relatedReads(parsed.ast) : []
+  })
+
 /**
- * Whether a query reads one of `resources`: one keyed by it, a planned read that reads it through a `related()` term,
- * or a page of records whose batches read it.
+ * Whether a query reads one of `resources`: one keyed by it, one whose filter or planned read reads it through a
+ * `related()` term, or a page of records whose batches read it.
  */
 export const readsResource = (key: readonly unknown[], resources: ReadonlySet<string>) =>
-  resources.has(key[1] as string) || (key[0] === 'plan' && (key[2] as readonly string[]).some((resource) => resources.has(resource))) || key.some((part) => batchReadsOf(part).some((resource) => resources.has(resource)))
+  resources.has(key[1] as string) || filterReads(key).some((resource) => resources.has(resource)) || (key[0] === 'plan' && (key[2] as readonly string[]).some((resource) => resources.has(resource))) || key.some((part) => batchReadsOf(part).some((resource) => resources.has(resource)))

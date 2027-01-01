@@ -191,6 +191,32 @@ export const ordersView = view('orders').list((r) => ({ columns: [r.id, r.custom
     }
   })
 
+  it('warns of two resources on one table, and still passes the build of the app', async () => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-shared-table-'))
+    try {
+      const configDir = path.join(projectDir, 'config')
+      await mkdir(configDir)
+      await Promise.all([
+        symlink(path.join(appDir('../..'), 'node_modules'), path.join(projectDir, 'node_modules'), 'dir'),
+        writeFile(path.join(projectDir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/config': '*' } })),
+        writeFile(path.join(projectDir, 'protobase.config.ts'), `
+export default { auth: false, authenticate: { jwksUrl: 'https://auth.example.invalid/keys', issuer: 'https://auth.example.invalid' } }
+`),
+        writeFile(path.join(configDir, 'index.ts'), `
+import { f, resource } from '@protobase/schema'
+export const calls = resource('calls').table('calls').fields({ id: f.integer() }).primaryKey((r) => r.id)
+export const myCalls = resource('my_calls').table('calls').fields({ id: f.integer() }).primaryKey((r) => r.id)
+`),
+      ])
+      const { errors, issues, text } = await doctor(projectDir)
+      expect(errors).toBe(0)
+      expect(issues).toEqual([expect.objectContaining({ severity: 'warning', resource: 'calls, my_calls' })])
+      expect(text).toContain("Checked 2 resources, and the server's build of the app, without a database: 0 errors, 1 warnings.")
+    } finally {
+      await rm(projectDir, { recursive: true, force: true })
+    }
+  })
+
   it('reports view and relation errors together and combines --config with selected modules', async () => {
     const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-doctor-modules-'))
     const configDir = path.join(projectDir, 'alternate')

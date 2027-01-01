@@ -3,11 +3,38 @@ import type { ResourceModel } from '@protobase/schema'
 import { columnRef } from './columns'
 import { compileFilter } from './compile-filter'
 import { parentKeys } from './parent-keys'
-import { fullModelOf, tenantCondition, type ParentRead, type Scope } from './scope'
+import { fullModelOf, tenantCondition, type ParentRead, type RelatedAcross, type Scope } from './scope'
 
 const softDeleteColumn = (model: ResourceModel, name: string) => {
   const field = Object.hasOwn(model.fields, name) ? model.fields[name] : undefined
   return field ? columnRef(field) : sql<unknown>`${sql.id('t', name)}`
+}
+
+const keysOf = (parent: NonNullable<ParentRead['parent']>, related: ParentRead['related']) => {
+  const subfilter = related?.filter ? [compileFilter(related.model, related.filter)] : []
+  return parentKeys(parent, related?.page, [...readConditions(parent.model, parent.scope), ...subfilter])
+}
+
+// The keys each tenant's read gives, beside that tenant's place among the reads
+const keysAcross = ({ reads }: RelatedAcross) =>
+  sql.join(reads.map(({ read }, place) => sql`select s.k, ${sql.lit(place)} from (${keysOf(read.parent!, read.related)}) as s(k)`), sql` union all `)
+
+// The listed row's tenant as its place among the reads: its column compares with each value as `tenantCondition` has it
+// do, so one value written two ways, such as a uuid in capitals, is one tenant in both
+const placeOf = ({ tenant, reads }: RelatedAcross) =>
+  sql`case ${columnRef(tenant)} ${sql.join(reads.map(({ value }, place) => sql`when ${value} then ${sql.lit(place)}`), sql` `)} end`
+
+/**
+ * A `related()` term the planner reads as a join, so its keys' index serves it: `not in` would read every key first,
+ * and one subquery per tenant under OR the table once for each. `t` in the outer condition is the listed row, as the
+ * subquery's own `t` is one level further in.
+ */
+const relatedExists = (read: ParentRead, parent: NonNullable<ParentRead['parent']>, related: NonNullable<ParentRead['related']>) => {
+  const { across, negated } = related
+  const rows = across ? sql`(${keysAcross(across)}) as p(k, o)` : sql`(${keysOf(parent, related)}) as p(k)`
+  const tenant = across ? sql` and p.o = ${placeOf(across)}` : sql``
+  const exists = sql<SqlBool>`exists (select from ${rows} where p.k = ${columnRef(read.field)}${tenant})`
+  return negated ? sql<SqlBool>`not ${exists}` : exists
 }
 
 /**
@@ -17,11 +44,11 @@ const softDeleteColumn = (model: ResourceModel, name: string) => {
  * outer row.
  */
 export const parentCondition = (read: ParentRead): Expression<SqlBool> => {
-  const column = columnRef(read.field)
   const { parent, related } = read
-  const subfilter = related?.filter ? [compileFilter(related.model, related.filter)] : []
+  if (parent && (related?.negated || related?.across)) return relatedExists(read, parent, related)
+  const column = columnRef(read.field)
   const within = parent
-    ? sql<SqlBool>`${column} in (${parentKeys(parent, related?.page, [...readConditions(parent.model, parent.scope), ...subfilter])})`
+    ? sql<SqlBool>`${column} in (${keysOf(parent, related)})`
     : sql<SqlBool>`false`
   return read.field.nullable && !related ? sql<SqlBool>`(${column} is null or ${within})` : within
 }

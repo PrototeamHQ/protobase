@@ -37,6 +37,29 @@ describe('parentCondition of a related() term', () => {
   })
 })
 
+describe('parentCondition of a negated or across-tenants related() term', () => {
+  const field = messages.fields.thread_id!
+  const related = { model: channels }
+
+  it('keeps the rows no record holds the key of, a null one too, as a join', () => {
+    expect(text(parentCondition({ field, parent: { model: channels, key: channels.fields.id!, scope: { tenantValue: 7 } }, related: { ...related, negated: true } })).sql).toBe(
+      'not exists (select from (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $1) as p(k) where p.k = "t"."thread_id")',
+    )
+  })
+
+  it("reads each tenant's records by the caller's scope there, for that tenant's rows alone", () => {
+    const inTenant = (value: number, scope = {}) => ({ value, read: { field, parent: { model: channels, key: channels.fields.id!, scope: { tenantValue: value, ...scope } }, related } })
+    const across = { tenant: channels.fields.tenant_id!, reads: [inTenant(7), inTenant(8, { rowFilter: members.filter })] }
+    const { sql: query, parameters } = text(parentCondition({ ...inTenant(7).read, related: { ...related, across } }))
+    expect(query).toBe(
+      'exists (select from (select s.k, 0 from (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $1) as s(k)'
+      + ' union all select s.k, 1 from (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $2 and ("t"."member_ids"::jsonb ? $3)) as s(k)) as p(k, o)'
+      + ' where p.k = "t"."thread_id" and p.o = case "t"."tenant_id" when $4 then 0 when $5 then 1 end)',
+    )
+    expect(parameters).toEqual([7, 8, 'alice', 7, 8])
+  })
+})
+
 describe('parentCondition', () => {
   it("keeps the rows whose parent is inside the caller's scope on it, by one subquery on its key", () => {
     const { sql: query, parameters } = text(parentCondition({ field: messages.fields.channel_id!, parent }))

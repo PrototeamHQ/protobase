@@ -6,7 +6,7 @@ import type { Db } from './db'
 import { lookupReadOf } from './lookup-read'
 import { parentKeys } from './parent-keys'
 import { readConditions } from './read-conditions'
-import { fullModelOf, type ParentRead, type Scope } from './scope'
+import { fullModelOf, readsOf, type ParentRead, type Scope } from './scope'
 
 const span = { start: 0, end: 0 }
 
@@ -76,7 +76,7 @@ const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean =
     return 'field' in node && lookupNeedsGrant(node.field)
   }
   return hasQuery(filter) || hasQuery(scope?.rowFilter) || hasQuery(scope?.within)
-    || !!scope?.parents?.some(({ parent, related }) => {
+    || !!scope?.parents?.flatMap(readsOf).some(({ parent, related }) => {
       const page = related?.page
       return needsGrant(parent?.scope, related?.filter) || (page?.limit !== undefined && page.keys.some(({ field }) => lookupNeedsGrant(field)))
     })
@@ -127,7 +127,18 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
     return lookupTerm(node)
   }
 
+  // A NOT related() keeps the rows without a key too, which `not in` alone leaves unknown
+  const without = (field: FieldModel, within: CheckedFilter): CheckedFilter => {
+    const unlinked: CheckedFilter = { kind: 'not', arg: within, span }
+    return field.nullable ? { kind: 'or', args: [{ kind: 'isNull', field, span }, unlinked], span } : unlinked
+  }
+
   const parent = (read: ParentRead): Part => {
+    const across = read.related?.across
+    if (across) {
+      const there = across.reads.map(({ value, read: own }) => ({ value: String(value), part: parent(own) }))
+      return (resolved) => ({ kind: 'or', args: there.map(({ value, part }) => and([among(across.tenant, [value], numeric(across.tenant)), part(resolved)])), span })
+    }
     if (!read.parent) return () => (read.field.nullable && !read.related ? { kind: 'isNull', field: read.field, span } : none)
     const fixedText = read.related ? undefined : fixedBy(filter, read.field.name)
     // The filter keeps only rows without a parent here, which the filter itself already says.
@@ -142,6 +153,7 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
       // The filter keeps the rows of these parents alone: of them, only those the caller reads count.
       const readable = fixed ? resolved[index]!.filter((key) => fixed.has(key)) : resolved[index]!
       const within = among(read.field, readable, keys)
+      if (read.related?.negated) return without(read.field, within)
       return read.field.nullable && !read.related && !fixed ? { kind: 'or', args: [{ kind: 'isNull', field: read.field, span }, within], span } : within
     }
   }
