@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { setFallbackLocale } from '../../locale/active-locale'
 import { createCsvParser } from './csv-chunks'
 import { failedRowsCsv } from './failed-rows'
 import { sheetRows } from './sheet-file'
@@ -28,6 +29,10 @@ describe('failedRowsCsv', () => {
     const cells = ['=HYPERLINK("https://example.com")', '@SUM(A1)', '-5', "'=1"]
     const text = failedRowsCsv(['=A', 'B', 'C', 'D'], [{ line: 2, cells, problems: ['=B: taken'] }])
     expect(text).toContain(`"'=HYPERLINK(""https://example.com"")",'@SUM(A1),-5,''=1,2,'=B: taken\r\n`)
-    expect(await read(text)).toEqual([['=A', 'B', 'C', 'D', 'Line', 'Problems [apostrophes added]'], [...cells, '2', '=B: taken']])
+    setFallbackLocale('nl')
+    const dutch = failedRowsCsv(['A'], [{ line: 2, cells: ['=1'], problems: [] }])
+    setFallbackLocale('en')
+    expect(await read(dutch)).toEqual([['A', 'Regel', "Problemen (apostrofs toegevoegd) [']"], ['=1', '2', '']])
+    expect(await read(text)).toEqual([['=A', 'B', 'C', 'D', 'Line', "Problems (apostrophes added) [']"], [...cells, '2', '=B: taken']])
   })
 })

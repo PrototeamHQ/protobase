@@ -4,8 +4,8 @@ import { cellText } from './sheet-cell'
 import { text as message } from './messages'
 
 // Ends the last header of a file whose texts took an apostrophe, so an import takes them off this file and no other: in
-// any other file an apostrophe is what its maker wrote.
-const guardMark = ' [apostrophes added]'
+// any other file an apostrophe is what its maker wrote. The same in every language, so a file reads back in any.
+const guardMark = " [']"
 
 // Whether the text takes an apostrophe, so no spreadsheet runs it as a formula; a number, such as -5, cannot run and stays
 // one. A text that already has apostrophes before a formula takes one more, so taking one off gives back each as it was.
@@ -21,7 +21,7 @@ export const failedRowsCsv = (headers: string[], rows: FailedRow[]) => {
     .sort((a, b) => a.line - b.line)
     .map((row) => [...headers.map((_, column) => cellText(row.cells[column] ?? null)), String(row.line), row.problems.join('; ')])
   const guarded = [...headers, ...lines.flat()].some(takesApostrophe)
-  const columns = [...headers, message('line'), `${message('problems')}${guarded ? guardMark : ''}`]
+  const columns = [...headers, message('line'), guarded ? `${message('problemsGuarded')}${guardMark}` : message('problems')]
   const field = (text: string) => csvField(takesApostrophe(text) ? `'${text}` : text)
   return `﻿${[columns, ...lines].map((fields) => csvLine(fields.map(field))).join('')}`
 }
