@@ -10,7 +10,7 @@ import step2 from '../../../../../../docs-examples/bike-shop/step-2.ts?raw'
 import step3 from '../../../../../../docs-examples/bike-shop/step-3.ts?raw'
 import step4 from '../../../../../../docs-examples/bike-shop/step-4.ts?raw'
 import step5 from '../../../../../../docs-examples/bike-shop/step-5.ts?raw'
-import ordersView from '../../../../../../tests/apps/erp/config/orders/ui.ts?raw'
+import ordersView from '../../../../../../packages/modules/modules/orders/config/orders/ui.ts?raw'
 import unitsView from '../../../../../../tests/apps/real-estate/config/units/ui.ts?raw'
 import invoiceItems from '../../../../../../docs-examples/reference/invoice-items.ts?raw'
 import rankedBoard from '../../../../../../docs-examples/reference/ranked-board.ts?raw'
@@ -1621,9 +1621,9 @@ Both change without a reload when their resources are [live](/reference/live/): 
 
 `.forRoles([...])` makes a view for users with one of those roles: each user gets the first such view that matches their roles, and the view without roles otherwise. A per-role view is a whole view, so build it from another (`laidOut.forRoles(...)` above) and change what differs.
 
-The ERP's orders view uses most of this page at once, with a recent-record group in the sidebar:
+The view of the [orders module](/modules/#contacts-products-and-financials) uses most of this page at once, with a recent-record group in the sidebar:
 
-<Code code={ordersView} lang="ts" title="tests/apps/erp/config/orders/ui.ts" />
+<Code code={ordersView} lang="ts" title="packages/modules/modules/orders/config/orders/ui.ts" />
 
 ### Actions that ask for input
 

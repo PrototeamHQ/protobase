@@ -14,7 +14,7 @@ import step1 from '../../../../../../packages/ui/src/app/pages/guide/sales-steps
 import step2 from '../../../../../../packages/ui/src/app/pages/guide/sales-steps/step-2.tsx?raw'
 import step3 from '../../../../../../packages/ui/src/app/pages/guide/sales-steps/step-3.tsx?raw'
 import step4 from '../../../../../../packages/ui/src/app/pages/guide/sales-steps/step-4.tsx?raw'
-import ordersView from '../../../../../../tests/apps/erp/config/orders/ui.ts?raw'
+import orderSales from '../../../../../../tests/apps/erp/config/orders/sales.ts?raw'
 
 It is Monday morning at Veldhuis Supply. Sam, who runs sales, opens the admin and starts the usual round: Orders filtered to drafts, Orders again for deliveries nobody paid, Invoices filtered to overdue, Companies filtered to leads. Four lists, four filters, every week.
 
@@ -57,9 +57,9 @@ Hollis & Rowe took a large delivery and has not paid. Sam wants that order on to
 
 A `RecordCard` shows one record: the first that matches its `filter` in `sort` order, here the biggest unpaid delivery. Inside it, `Field` shows a field of that record. A dotted name follows a relation: `company_id.city` is the city of the order's company, fetched the way the record page fetches it.
 
-The button is `<Action name="markPaid" />`, a named action of the orders view. The layout only names it; what it does is declared once, in the view:
+The button is `<Action name="markPaid" />`, a named action of the orders view. The layout only names it; what it does is declared once, where the ERP adds its own fields to the orders of the [orders module](/modules/#contacts-products-and-financials):
 
-<Code code={ordersView} lang="ts" title="config/orders/ui.ts" />
+<Code code={orderSales} lang="ts" title="config/orders/sales.ts" />
 
 `a.update('markPaid', { set: { paid: true } })` patches the record with its ETag, after the `confirm` question. Because it is an ordinary update, the access rules decide whether this user may do it, and a user who may not sees the button disabled.
 
@@ -79,7 +79,7 @@ A `CardRow` shows a few records side by side, and its children are the template 
 
 ## What the page did without
 
-There is no endpoint for "biggest unpaid delivery" and no component for "lead card". Every block reads the regular API with Sam's token, so the access rules apply exactly as on the lists. A sales rep with `orders.read.own` sees only their own orders in every count, table and card, and a field they may not read is not on their page at all (see [Access](/reference/layouts/#access)).
+There is no endpoint for "biggest unpaid delivery" and no component for "lead card". Every block reads the regular API with Sam's token, so the access rules apply exactly as on the lists. A sales rep whose role reads only the orders they own sees those alone in every count, table and card, and a field they may not read is not on their page at all (see [Access](/reference/layouts/#access)).
 
 The ERP example carries this page, with a few more blocks, in `tests/apps/erp/config/overview/page.tsx`. Next:
 

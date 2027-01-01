@@ -31,6 +31,8 @@ The root `Column` is the card itself, its children one under the other. Its clas
 
 ## 2. Use it in the view
 
+The ERP's orders come from the [orders module](/modules/#contacts-products-and-financials), so copy its source into the app first: `bun run protobase module eject @protobase/modules/orders` writes it to `modules/@protobase/modules/orders/`. Then give its view a [cards display](/reference/ui-config/#list-displays) in `config/orders/ui.ts`:
+
 ```ts
 d.cards({ title: r.number, badge: r.status }, { card: orderCard })
 ```

@@ -34,6 +34,7 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Required app settings](/reference/app-modules/#require-app-wide-settings): Declare the app settings a module needs and get config edits from doctor for all unmet requirements at once.
 - [Conditional app settings](/reference/app-modules/#conditional-app-settings): Require settings only when the app's configuration makes them necessary.
 - [Kept module settings](/reference/app-modules/#keep-settings-across-updates): Keep each installation's module defaults when updating and opt into new defaults in the app config.
-- [Contacts, products and invoices](/modules/#contacts-products-and-invoices): Add companies and people, a product catalog, and invoices with VAT, numbers and a PDF to an app, each as a module that also works without the others it does not need.
-- [A customer's own invoices](/modules/#show-customers-their-own-invoices): Let a contact of a company sign in and read that company's invoices, without drafts or anyone else's.
+- [Contacts, products and financials](/modules/#contacts-products-and-financials): Add companies and people, a product catalog, and quotes, orders and invoices with VAT and numbers to an app, each as a module that also works without the others it does not need.
+- [From quote to order to invoice](/modules/#from-quote-to-order-to-invoice): Turn an accepted quote into an order and an order into an invoice with one button each, which takes the lines, products and VAT along.
+- [A customer's own quotes, orders and invoices](/modules/#show-customers-their-own-quotes-orders-and-invoices): Let a contact of a company sign in and read that company's quotes, orders and invoices, without drafts or anyone else's.
 - [Extend a resource](/reference/app-modules/#extend-a-resource): Add fields, list columns, buttons and related lists to a resource from an app or another module.

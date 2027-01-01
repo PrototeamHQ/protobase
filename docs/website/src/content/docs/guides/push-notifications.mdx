@@ -50,7 +50,7 @@ Keep the private key out of the repository. Without the keys, notifications stil
 
 ## 3. Send one when a record changes
 
-Declare the [event](/reference/events/#declaring-events) on the orders, in `config/orders/data.ts`:
+The ERP's orders come from the [orders module](/modules/#contacts-products-and-financials), so copy its source into the app first: `bun run protobase module eject @protobase/modules/orders` writes it to `modules/@protobase/modules/orders/`. Declare the [event](/reference/events/#declaring-events) on the orders in its `config/orders/data.ts`:
 
 ```ts
   .events((e, r) => [e.updated('statusChanged', { changed: [r.status] })])

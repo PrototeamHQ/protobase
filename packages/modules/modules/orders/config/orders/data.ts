@@ -1,0 +1,30 @@
+import { f, resource } from '@protobase/schema'
+import type { OrderMoney } from '../money'
+
+/**
+ * sales.orders. Unique: (organization_id, number). The database numbers an order without a number, takes its VAT rate
+ * from the tax rate and keeps its totals in step with its lines.
+ */
+export const ordersIn = ({ currency }: OrderMoney) => resource('orders')
+  .table('sales.orders')
+  .fields({
+    id: f.bigint().readOnly().filterable().sortable().dbDefault(),
+    organization_id: f.text().readOnly(),
+    number: f.text().filterable().sortable().dbDefault(),
+    company_id: f.relation('companies').filterable().sortable(),
+    person_id: f.relation('people').optional().filterable().sortable(),
+    status: f.enum(['draft', 'confirmed', 'picking', 'shipped', 'delivered', 'cancelled']).default('draft').filterable().sortable(),
+    currency_code: currency === undefined ? f.relation('currencies') : f.relation('currencies').readOnly(),
+    tax_rate_id: f.relation('tax_rates').optional(),
+    vat_rate: f.decimal({ precision: 4, scale: 2 }).optional(),
+    subtotal: f.decimal({ precision: 14, scale: 2 }).readOnly().default('0'),
+    vat: f.decimal({ precision: 14, scale: 2 }).readOnly().default('0'),
+    total: f.decimal({ precision: 14, scale: 2 }).readOnly().default('0').filterable().sortable(),
+    notes: f.text().optional(),
+    created_at: f.timestamp().readOnly().filterable().sortable().dbDefault(),
+    updated_at: f.timestamp().readOnly().dbDefault(),
+  })
+  .primaryKey((r) => r.id)
+  .tenant((r) => r.organization_id)
+  .search((r) => [r.number])
+  .prepare((values, { operation }) => (currency !== undefined && operation === 'create' ? { ...values, currency_code: currency } : values))
