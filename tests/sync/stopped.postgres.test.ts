@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { noteStopped } from '../../packages/server/src/sync/stopped'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import type { Behaviour } from './mock-crm'
-import { equal, sqlOf } from './synced-app'
+import { equal, sqlOf, type SyncedApp } from './synced-app'
 import { wait, withApp } from './with-app'
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that stops working', () => {
-  const { open } = withApp()
+  const { open, failures } = withApp()
 
   const down: Array<[string, Behaviour, string, string]> = [
     ['takes the sign-in no more', { tokenRevoked: true }, '401', "CRM no longer accepts this app's sign-in."],
@@ -31,6 +32,54 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
     expect(await app.differences()).toEqual(equal(2))
     expect(await app.log()).toMatchObject([{ event: 'stopped', system: 'CRM', resource: 'contacts', reason: expect.stringContaining(reason) }, { event: 'recovered', system: 'CRM', reason: null }])
     expect(await app.notifications()).toHaveLength(1)
+  })
+
+  // Runs it held at the source, as another job has that, and changes the reads before it goes on.
+  const noteWhile = async ({ db }: SyncedApp, change: string) => {
+    const told: string[] = []
+    const reading = { db, tell: async (_db: unknown, _source: unknown, { cause }: { cause: string }) => void told.push(cause) } as unknown as Parameters<typeof noteStopped>[0]
+    const note = (await db.transaction().execute(async (trx) => {
+      await sqlOf(`select 1 from sync.sources for update`).execute(trx)
+      const noted = noteStopped(reading, { name: 'crm' } as Parameters<typeof noteStopped>[1], [{ name: 'contacts', pushed: [] }] as unknown as Parameters<typeof noteStopped>[2])
+      await expect.poll(async () => (await sqlOf(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).execute(db)).rows.length, { timeout: 5000 }).toBe(1)
+      await sqlOf(change).execute(db)
+      return { noted }
+    }))
+    await note.noted
+    return told
+  }
+  const failing = `update sync.reads set failed_at = now(), error = '500', cause = 'error' where resource = 'contacts' and read = 'changed'`
+  const working = `update sync.reads set failed_at = null, error = null, cause = null where resource = 'contacts' and read = 'changed'`
+
+  it('does not count as working when another job fails as one finds it works', async () => {
+    const app = await open()
+    await app.poll()
+    await app.all(sqlOf(`update sync.sources set stopped_at = now()`))
+    expect(await noteWhile(app, failing)).toEqual([])
+    expect(await app.all(sqlOf('select stopped_at is not null as stopped from sync.sources'))).toEqual([{ stopped: true }])
+    expect(await app.log()).toEqual([])
+  })
+
+  it('tells nobody of a stop another job found over meanwhile', async () => {
+    const app = await open()
+    await app.poll()
+    await app.all(sqlOf(failing))
+    expect(await noteWhile(app, working)).toEqual([])
+    expect(await app.log()).toEqual([])
+  })
+
+  it('counts as stopped, and goes on when it asked to wait, though whom to tell cannot be had', async () => {
+    const app = await open({}, { notifications: true, tell: () => { throw new Error('the team cannot be found') } })
+    app.crm.create('contacts', {})
+    await app.poll()
+    Object.assign(app.crm.behaviour, { failures: [500], failsAt: (request: string) => request.includes('/contacts?'), limitAfter: 1, limitedFor: 1000 })
+    await app.startPoll()
+    await expect.poll(() => app.stopped(), { timeout: 10_000 }).toHaveLength(1)
+    app.crm.behaviour.limitAfter = undefined
+    // No other poll comes today but the one the first left to go on with.
+    await expect.poll(async () => (await app.log()).map((one) => one.event), { timeout: 15_000 }).toEqual(['stopped', 'recovered'])
+    await app.settled()
+    expect(await failures()).toEqual(['the team cannot be found'])
   })
 
   it('works again once the list of deletes it stopped at is taken out', async () => {

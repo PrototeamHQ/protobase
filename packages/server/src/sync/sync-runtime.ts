@@ -60,11 +60,11 @@ export const createSync = ({ deps, changes, origin, admins, match }: { deps: Dep
       if (blocked) return void (await next(blocked))
       let taken: PageTaken | undefined
       const missed = await asking(reading, synced, 'everything', async () => void (taken = await readPage(reading, synced, 'everything')))
-      await noteStopped(reading, of.source, of.resources)
-      if (taken === 'more') return void (await next())
-      if (missed && 'waitUntil' in missed) return void (await next(missed.waitUntil))
+      if (taken === 'more') await next()
+      if (missed && 'waitUntil' in missed) await next(missed.waitUntil)
       // Records that came before the ones they name find them now, not at the next poll, which may be a day away.
       if (taken === 'done') for (const one of all.filter((one) => one === synced || looksUp(one, resource))) await matchLate(reading, one)
+      await noteStopped(reading, of.source, of.resources)
     },
   })
 
@@ -102,6 +102,7 @@ export const createSync = ({ deps, changes, origin, admins, match }: { deps: Dep
           push: ({ name }) => push.enqueue(reading.db, { resource: name }, { key: name }),
         })
         if (goOnAt) await poll.enqueue(reading.db, undefined, { key: source.name, runAt: goOnAt })
+        await noteStopped(reading, source, resources)
       },
     })
     return poll

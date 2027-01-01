@@ -26,6 +26,8 @@ export type AppOptions = {
   timeAs?: (at: Date) => string
   /** Whether the app sends notifications: of a source that stopped to `user-admin`. */
   notifications?: boolean
+  /** Whom the source tells that it stopped, in place of `user-admin`. */
+  tell?: () => readonly string[]
   /** Whether the companies are synced too. */
   companies?: boolean
   /** Whether changes of a contact made here are sent back, and contacts made here are made there. Default true. */
@@ -90,7 +92,7 @@ const mapOf = ({ map, push = true, scoreConflict }: AppOptions): Record<string, 
 const resources = (url: string, options: AppOptions) => {
   const { push = true, readFirst = true, conflict, users = false } = options
   const crm = syncSource({
-    name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', tell: () => ['user-admin'],
+    name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', tell: options.tell ?? (() => ['user-admin']),
     // Signed in as the person whose change it is, beside the token of the app.
     headers: ({ user }) => ({ authorization: 'Bearer mock', ...(user && { 'x-signed-in': user.email }) }),
     ...(conflict && { conflict }),
