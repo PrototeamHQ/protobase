@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { Entry } from '../registry'
 import { checkBodyPicks, checkFunctionPicks } from './body-picks'
 import { defineFunction } from './define-function'
+import { invokeFunction } from './invoke-function'
 
 const rooms = resource('rooms').table('rooms').fields({ id: f.integer() }).primaryKey((r) => r.id).actionCapabilities({ book: 'Book' }).toModel()
 const seats = resource('seats').table('seats').fields({ room_id: f.integer(), nr: f.integer() }).primaryKey((r) => [r.room_id, r.nr]).toModel()
@@ -23,6 +24,13 @@ describe('the picks of a function', () => {
     expect(() => defineFunction({ picks: { room: book } } as never, handler)).toThrow('Picked records need a body schema')
     // @ts-expect-error a field the body does not have would never be checked
     defineFunction({ body, picks: { rooom: book } }, handler)
+  })
+
+  it('leave the body checked when they are undefined', async () => {
+    const fn = defineFunction({ body, picks: undefined }, handler)
+    const call = (room: unknown) => invokeFunction('book', fn, new Request('http://localhost/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room }) }), { session: { user: { id: 'u', roles: [] } } } as never)
+    expect((await call(1)).status).toBe(200)
+    await expect(call('one')).rejects.toMatchObject({ status: 400 })
   })
 
   it('refuse a call that has no resources to check them against', async () => {

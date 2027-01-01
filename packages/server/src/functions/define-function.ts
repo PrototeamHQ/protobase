@@ -222,7 +222,7 @@ export function defineFunction(first: FunctionOptions | Omit<ProtectedFunctionOp
   if (!query && !body) return { kind: 'function', options, handler } as ApiFunction
   if (typeof handler !== 'function') throw new Error('A function with a query or body schema takes a (request, context) handler, not an app')
   const schemas = { ...(query && { query }), ...(body && { body }) }
-  return { kind: 'function', options, handler: 'target' in options || 'picks' in options ? handler as FunctionHandler : withInput(schemas, handler as FunctionHandler), schemas } as ApiFunction
+  return { kind: 'function', options, handler: 'target' in options || ('picks' in options && options.picks) ? handler as FunctionHandler : withInput(schemas, handler as FunctionHandler), schemas } as ApiFunction
 }
 
 // Parse the query, then the body, leaving the request's own body unread.
