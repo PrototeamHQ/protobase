@@ -86,6 +86,48 @@ export const RefusalShowsOnTheLine: StoryObj = {
   },
 }
 
+const detailed = fakeInvoiceClient({ details: true })
+/** Fields a line has no column for open behind its Details, with how many are filled in, and are saved with the rest. */
+export const MoreFieldsBehindDetails: StoryObj = {
+  tags: ['play'],
+  render: render(detailed),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const details = await canvas.findByRole('button', { name: 'Details of Line B' })
+    expect(details).toHaveTextContent('Details')
+    expect(canvas.getByRole('button', { name: 'Details of Line A' })).toHaveTextContent('Details1')
+    expect(canvas.queryByText('Note')).toBeNull()
+    await userEvent.click(details)
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Details of Line B' }))
+    expect(dialog.getByText('Printed under the line.')).toBeVisible()
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Note' }), 'Second visit')
+    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Details of Line B' })).toHaveTextContent('Details1'))
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Save' })[0]!)
+    await waitFor(() => expect(detailed.batches).toEqual([[{ op: 'update', resource: 'invoice_lines', key: 'l2', data: { note: 'Second visit' }, etag: '"l2-v1"' }]]))
+  },
+}
+
+const refusedDetail = fakeInvoiceClient({
+  details: true,
+  failBatch: () => new ApiError({ type: 'urn:protobase:problem:invalid-record', title: 'Bad Request', status: 400, detail: 'The record is invalid.', operation: 0, errors: [{ field: 'note', code: 'invalid-value', message: 'Keep it under 20 characters' }] }),
+})
+/** A refusal of a field behind Details says why under its line, and at the field. */
+export const RefusalBehindDetails: StoryObj = {
+  tags: ['play'],
+  render: render(refusedDetail),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await retype(await canvas.findByRole('textbox', { name: 'Quantity, line 2' }), '4')
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Save' })[0]!)
+    await waitFor(() => expect(lineRows(canvasElement)[1]).toHaveAttribute('aria-invalid', 'true'))
+    await userEvent.click(canvas.getByRole('button', { name: 'Details of Line B' }))
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Details of Line B' }))
+    expect(dialog.getByRole('textbox', { name: 'Note' })).toHaveAttribute('aria-invalid', 'true')
+  },
+}
+
 const issued = fakeInvoiceClient({ locked: true })
 /** A record that cannot change, such as an issued invoice, shows its lines without inputs, handles or Add line. */
 export const LockedWhenTheRecordCannotChange: StoryObj = {

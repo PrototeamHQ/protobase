@@ -110,6 +110,7 @@ const linesErrors = (item: RelatedModel, target: ResourceModel) => {
   const extra = Object.keys(item).filter((key) => !linesOptions.has(key))
   return [
     ...extra.map((key) => `lines cannot be combined with "${key}"`),
+    ...(item.lines === true ? [] : item.lines.details.filter((name) => !Object.hasOwn(target.fields, name)).map((name) => `lines: details: "${name}" is no field of ${target.name}`)),
     ...(target.position?.within === item.field ? [] : [`lines need ${target.name} ordered within "${item.field}", with .position(..., { within })`]),
   ]
 }
