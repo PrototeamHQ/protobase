@@ -126,7 +126,11 @@ describe('a section through a join resource', () => {
     const section = (filter?: string): RelatedModel => ({ kind: 'related', title: 'Tasks', resource: 'tasks', field: 'id', through: { resource: 'task_about', field: 'record_key', key: 'task_id', ...(filter && { filter }) } })
     const models = { ...all, task_about: about.toModel() }
     expect(relatedSectionErrors(section('resource = "objectives"'), 'objectives', models)).toEqual([])
-    expect(relatedSectionErrors(section(), 'objectives', models)).toEqual(['through: "record_key" on task_about holds the key of any resource as text, so it needs a filter that names this one'])
+    const unnamed = ['through: "record_key" on task_about holds the key of any resource as text, so it needs a filter that names this one, such as resource = "objectives"']
+    expect(relatedSectionErrors(section(), 'objectives', models)).toEqual(unnamed)
+    expect(relatedSectionErrors(section('task_id = 1 AND (resource = "objectives")'), 'objectives', models)).toEqual([])
+    // None of these keeps another resource's records out
+    for (const filter of ['resource = "tasks"', 'task_id = 1', 'resource != "objectives"', 'NOT resource = "objectives"', 'resource = "objectives" OR task_id = 1']) expect(relatedSectionErrors(section(filter), 'objectives', models), filter).toEqual(unnamed)
   })
 
   it('refuses a key that does not, or one no filter may read, which related() cannot go through', () => {
