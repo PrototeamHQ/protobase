@@ -81,7 +81,7 @@ describe('a peer-to-peer call', () => {
     const again = await member('ann')
     await again.send({ type: 'resume', call: ann.last('joined')!.call, participant: 'ann', tracks: [{ cid: 'cam', sid: 'cam', kind: 'video', source: 'camera' }] })
     await settle()
-    expect(again.sent[0]).toEqual({ type: 'resumed' })
+    expect(again.sent[0]).toEqual({ type: 'resumed', publish: ['microphone', 'camera', 'screen', 'screen-audio'] })
     expect(bob.last('tracks')).toEqual({ type: 'tracks', tracks: [expect.objectContaining({ sid: 'cam', member: 'ann' })] })
   })
 

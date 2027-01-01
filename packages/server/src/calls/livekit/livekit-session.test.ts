@@ -167,7 +167,7 @@ describe('a member\'s LiveKit session through the relay', () => {
     expect(join).toMatchObject({ reconnect: true, participantSid: 'PA_ann' })
     expect(requests).toEqual([{ case: 'syncState', value: expect.objectContaining({ offer: expect.objectContaining({ sdp: 'v=0 offer' }), answer: expect.objectContaining({ sdp: 'v=0 answer' }) }) }])
     fromLiveKit({ case: 'reconnect', value: {} as never })
-    expect(sent).toEqual([{ type: 'members', members: [{ member: 'ann', joined_at: expect.any(String) }] }, { type: 'resumed' }])
+    expect(sent).toEqual([{ type: 'members', members: [{ member: 'ann', joined_at: expect.any(String) }] }, { type: 'resumed', publish: ['microphone', 'camera', 'screen', 'screen-audio'] }])
   })
 
   it('leaves LiveKit when the member leaves', async () => {

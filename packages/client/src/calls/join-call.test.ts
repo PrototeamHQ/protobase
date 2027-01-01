@@ -59,7 +59,7 @@ describe('joining a call', () => {
     opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: ['microphone'], participant: 'PA_ann', iceServers: [] })
     // Who the member is in the call, apart from their id in the media server, and what they may send.
     expect(await call).toMatchObject({ participant: 'PA_ann', member: 'ann', maySend: ['microphone'] })
-    expect(states).toEqual([{ state: 'connecting' }, { state: 'joined' }])
+    expect(states).toEqual([{ state: 'connecting' }, { state: 'joined', maySend: ['microphone'] }])
   })
 
   it('resumes on a new socket with the browser\'s state after a lost one', async () => {
@@ -69,8 +69,11 @@ describe('joining a call', () => {
     await call
     opened[0]!.drop(1012)
     await vi.waitFor(() => expect(opened[1]?.sent).toEqual([{ type: 'resume', call: '7', participant: 'PA_ann', offer: 'v=0 offer', answer: 'v=0 answer', tracks: [] }]))
-    opened[1]!.receive({ type: 'resumed' })
+    opened[1]!.receive({ type: 'resumed', publish: ['microphone', 'screen'] })
     await vi.waitFor(() => expect(states.map((state) => state.state)).toEqual(['connecting', 'joined', 'resuming', 'joined']))
+    // The function ran again for the resume, and lets the member send more.
+    expect(states.at(-1)).toEqual({ state: 'joined', maySend: ['microphone', 'screen'] })
+    expect((await call).maySend).toEqual(['microphone', 'screen'])
   })
 
   it('tries a resume again when it reached no server', async () => {

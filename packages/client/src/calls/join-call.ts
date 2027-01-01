@@ -5,8 +5,11 @@ import type { CallTrack, MediaLink, MediaLinkInput, PublishOptions } from './med
 import { peerLink } from './peer-link'
 import { sfuLink } from './sfu-link'
 
-/** Where a call stands: `resuming` while the link to Protobase is restored, with media still flowing. */
-export type CallState = { state: 'connecting' } | { state: 'joined' } | { state: 'resuming' } | { state: 'left'; reason: CallLeftReason; error?: unknown }
+/**
+ * Where a call stands: `joined` with the sources the member may send, which a new join or a resume may change; `resuming`
+ * while the link to Protobase is restored, with media still flowing.
+ */
+export type CallState = { state: 'connecting' } | { state: 'joined'; maySend: readonly CallTrackSource[] } | { state: 'resuming' } | { state: 'left'; reason: CallLeftReason; error?: unknown }
 
 export type JoinCallOptions = {
   /**
@@ -149,16 +152,17 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
         callId = message.call
         link = newLink(message)
         failures = 0
-        setState({ state: 'joined' })
+        setState({ state: 'joined', maySend })
         joined.resolve(call)
-        // A rejoin sends the same tracks again, outside the message chain, since its answer is a later message.
-        for (const [source, { track, simulcast }] of before ?? []) void call.publish({ [source]: track }, { simulcast }).catch((error: unknown) => end('ended', error))
+        // A rejoin sends the same tracks again, those it still may, outside the message chain, since its answer is a later message.
+        for (const [source, { track, simulcast }] of before ?? []) if (maySend.includes(source)) void call.publish({ [source]: track }, { simulcast }).catch((error: unknown) => end('ended', error))
         return
       }
       case 'resumed':
         resumedSinceOpen = true
         failures = 0
-        setState({ state: 'joined' })
+        maySend = message.publish
+        setState({ state: 'joined', maySend })
         await link?.resumed()
         return
       case 'speakers':

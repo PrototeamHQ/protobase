@@ -129,7 +129,7 @@ const liveKitSession = (backend: LiveKitBackend, member: SessionMember, link: Me
       }
       case 'reconnect':
         signal!.keepAlive(resumePing.interval, resumePing.timeout)
-        toBrowser({ type: 'resumed' })
+        toBrowser({ type: 'resumed', publish: publishSources(member) })
         return
       case 'answer':
         toBrowser({ type: 'answer', sdp: message.value.sdp, id: message.value.id, mids: message.value.midToTrackId })

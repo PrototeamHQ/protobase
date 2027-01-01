@@ -100,7 +100,8 @@ export type CallGuestState = 'waiting' | 'admitted' | 'denied' | 'ended'
 export type CallServerMessage =
   /** `member` is who the app admitted, as the roster names them; `publish` the sources they may send. */
   | { type: 'joined'; call: string; mode: CallMode; member: string; publish: CallTrackSource[]; participant: string; iceServers: { urls: string[]; username?: string; credential?: string }[] }
-  | { type: 'resumed' }
+  /** `publish` as in `joined`: the function ran again, and may have changed its mind. */
+  | { type: 'resumed'; publish: CallTrackSource[] }
   | { type: 'published'; tracks: { cid: string; sid: string }[] }
   | { type: 'publish-refused'; reason: string }
   | { type: 'answer'; sdp: string; id: number; mids: Record<string, string> }

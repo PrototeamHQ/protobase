@@ -124,7 +124,7 @@ await call.publish({ camera: media.getVideoTracks()[0], microphone: media.getAud
 
 `client.functionSocketUrl(name, query)` of `@protobase/client` gives the socket of your function beside the client's API, such as `wss://app.example/api/functions/meeting?meeting=7` for `('meeting', { meeting: '7' })`, to pass as `url`.
 
-`call.member` is the member themselves, as `onMembers` and the tracks name them, and `call.maySend` the sources they may send.
+`call.member` is the member themselves, as `onMembers` and the tracks name them, and `call.maySend` the sources they may send. `onState` gives `maySend` with `joined`, again after each reconnect, when your function may have decided otherwise.
 
 `call.id` is the call, as the record's calls list it and `calls.remove` takes it. `onSpeakers` gets who speaks how loudly, and `onUnpublished` a source the media server stopped, such as after the member lost the right to send.
 

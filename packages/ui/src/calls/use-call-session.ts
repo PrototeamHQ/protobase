@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Call, CallConnection, CallGuestLink, CallLeftReason, CallLobbyGuest, CallRosterMember, CallTrack, CallTrackSource } from '@protobase/client/calls'
-import { devicesToSend, openDevices, type Devices } from './devices'
+import { devicesToSend, openDevice, openDevices, type Devices, type DeviceSource } from './devices'
 import { NotLetIn } from './guest-admission'
 
 /** Why the member is out of the call: as the call says, or, for a guest, turned away in the lobby. */
@@ -104,11 +104,39 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     return guest === undefined ? undefined : { guest }
   }
 
+  const keep = (next: Devices) => {
+    setDevices(next)
+    opening.current = Promise.resolve(next)
+  }
+  // Stops the devices the call does not let the member send, and gives the others.
+  const keepAllowed = async (joined: Call) => {
+    const opened = await opening.current
+    if (!opened) return
+    const { devices: allowed, unused } = devicesToSend(opened, joined.maySend)
+    stop(unused.map((source) => opened[source]))
+    keep(allowed)
+    await Promise.all(unused.map((source) => joined.unpublish(source)))
+    return allowed
+  }
+  // Whether the call took the tracks.
+  const send = async (joined: Call, tracks: Partial<Record<CallTrackSource, MediaStreamTrack>>) => {
+    const { PublishRefused } = await import('@protobase/client/calls')
+    const refused = await joined.publish(tracks).then(
+      () => false,
+      (error: unknown) => {
+        if (!(error instanceof PublishRefused)) throw error
+        return true
+      },
+    )
+    setRefusedSending(refused)
+    return !refused
+  }
+
   const join = useCallback(async () => {
     const guest = await admitted()
     if (!guest || gone.current) return
     setPhase({ kind: 'joining' })
-    const { joinCall, PublishRefused } = await import('@protobase/client/calls')
+    const { joinCall } = await import('@protobase/client/calls')
     const joined = await joinCall({
       url,
       ...guest,
@@ -116,8 +144,15 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
       onTracks: setTracks,
       onMembers: setMembers,
       onState: (state) => {
+        if (state.state === 'joined') {
+          setMaySend(state.maySend)
+          // In the call already: a new join or a resume, whose rights may be others. The first time, `join` goes on below.
+          if (call.current) void keepAllowed(call.current)
+        }
         if (state.state === 'joined' || state.state === 'resuming') setPhase({ kind: 'in', resuming: state.state === 'resuming' })
-        if (state.state === 'left') setPhase({ kind: 'left', reason: state.reason })
+        if (state.state !== 'left') return
+        call.current = undefined
+        setPhase({ kind: 'left', reason: state.reason })
       },
     }).then(
       (made) => made,
@@ -127,42 +162,43 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     if (!joined) return
     if (gone.current) return joined.leave()
     call.current = joined
-    setMaySend(joined.maySend)
-    const opened = await opening.current
-    if (!opened) return
-    const { devices: allowed, unused } = devicesToSend(opened, joined.maySend)
-    stop(unused)
-    setDevices(allowed)
-    // Joining again sends what still runs.
-    opening.current = Promise.resolve(allowed)
+    const allowed = await keepAllowed(joined)
+    if (!allowed) return
     const { microphone, camera } = allowed
     const sending = { ...(microphone && { microphone }), ...(camera && { camera }) }
-    await joined.publish(sending).then(
-      () => {
-        setRefusedSending(false)
-        if (sending.microphone) joined.mute('microphone', !microphoneOn)
-        if (sending.camera) joined.mute('camera', !cameraOn)
-      },
-      (error: unknown) => {
-        if (!(error instanceof PublishRefused)) throw error
-        setRefusedSending(true)
-      },
-    )
+    if (!(await send(joined, sending))) return
+    if (sending.microphone) joined.mute('microphone', !microphoneOn)
+    if (sending.camera) joined.mute('camera', !cameraOn)
   }, [url, admission, microphoneOn, cameraOn])
 
-  const toggleMicrophone = useCallback(() => {
-    const next = !microphoneOn
-    setMicrophoneOn(next)
-    if (devices?.microphone) devices.microphone.enabled = next
-    call.current?.mute('microphone', !next)
-  }, [microphoneOn, devices])
-
-  const toggleCamera = useCallback(() => {
-    const next = !cameraOn
-    setCameraOn(next)
-    if (devices?.camera) devices.camera.enabled = next
-    call.current?.mute('camera', !next)
-  }, [cameraOn, devices])
+  // A device that does not run, as one stopped while the call did not take it, opens on the press that turns it on, so
+  // nobody is heard or seen without asking for it.
+  const reopening = useRef(new Set<DeviceSource>())
+  const reopen = async (source: DeviceSource, joined: Call) => {
+    if (reopening.current.has(source)) return
+    reopening.current.add(source)
+    // One after the other, so each adds its device to those open by then.
+    opening.current = opening.current.then((open) => open && openDevice(open, source)).finally(() => reopening.current.delete(source))
+    const opened = await opening.current
+    const track = opened?.[source]
+    if (call.current !== joined) return stop([track])
+    own.current.push(track)
+    setDevices(opened)
+    if (track) await send(joined, { [source]: track })
+  }
+  const toggle = (source: DeviceSource, isOn: boolean, setOn: (on: boolean) => void) => {
+    const track = devices?.[source]
+    const next = !(track && isOn)
+    setOn(next)
+    if (track) {
+      track.enabled = next
+      call.current?.mute(source, !next)
+      return
+    }
+    if (call.current) void reopen(source, call.current)
+  }
+  const toggleMicrophone = () => toggle('microphone', microphoneOn, setMicrophoneOn)
+  const toggleCamera = () => toggle('camera', cameraOn, setCameraOn)
 
   const stopSharing = useCallback(async (shared: { video: MediaStreamTrack; audio?: MediaStreamTrack }) => {
     setScreen(undefined)
