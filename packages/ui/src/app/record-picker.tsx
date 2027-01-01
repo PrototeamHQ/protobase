@@ -21,6 +21,8 @@ type Several = {
 export type RecordPickerProps = (One | Several) & {
   /** The name of the resource whose records it picks. */
   resource: string
+  /** Offers only the records the reader may do this on, by their role in each organization: `update`, `delete` or an action it declares. */
+  can?: string
   invalid?: boolean
 }
 
@@ -51,6 +53,7 @@ export const RecordPicker = (props: RecordPickerProps) => {
         value={value ?? ''}
         label={value === undefined ? undefined : labelOf(value)}
         invalid={props.invalid}
+        can={props.can}
         onChange={(key, label) => {
           remember(key, label)
           onChange(key)
@@ -69,6 +72,7 @@ export const RecordPicker = (props: RecordPickerProps) => {
         chosen={value}
         several
         invalid={props.invalid}
+        can={props.can}
         onChange={(key, label) => {
           remember(key, label)
           onChange(value.includes(key) ? value.filter((chosen) => chosen !== key) : [...value, key])

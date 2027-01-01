@@ -41,6 +41,11 @@ export type FieldModel = {
     resource: string
     /** The columns of this table holding the other record's key, in the order of that key. */
     columns: string[]
+    /** Which of its records may be picked (`.picks()`): those the caller may do `can` on, by their role in each organization. */
+    picks?: {
+      /** `update`, `delete` or an action the resource declares. */
+      can: string
+    }
   }
   /** Never sent with the record; revealed one value at a time (`.sensitive()`). */
   sensitive?: true

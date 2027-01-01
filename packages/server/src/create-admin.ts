@@ -190,6 +190,8 @@ import { parseCapability } from '@protobase/schema/internal'
 import { grantPath } from './record-grants/path'
 import { grantRoutes } from './record-grants/routes'
 import { functionGate, shownGate, type FunctionAccess } from './functions/function-gate'
+import { checkFunctionPicks } from './functions/body-picks'
+import { checkRelationPicks, notOffered } from './picks'
 import { functionRoutes, noPersonalMail } from './functions/routes'
 import { socketTicketUseSeconds } from './functions/socket-ticket'
 import { functionCalls } from './functions/function-calls'
@@ -446,6 +448,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkPositionAfter(registry)
   checkLiveReads(registry.entries.map((entry) => entry.model))
   checkParents(registry)
+  checkRelationPicks(registry.entries.map((entry) => entry.model))
+  for (const [name, fn] of Object.entries(apiFunctions)) checkFunctionPicks(name, fn.options, registry.find)
   for (const warning of parentWarnings(registry)) console.warn(warning)
   const resourceModels = Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
   const pageCheck = {
@@ -458,11 +462,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     actionReads: (resource: string, name: string) => actionReads(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.filter((action) => action.name === name)), dialogModels),
     createPages: new Set(viewModels.filter((view) => view.create).map((view) => view.resource)),
     functions: new Set(Object.keys(apiFunctions)),
+    picks: (name: string) => (apiFunctions[name] && 'picks' in apiFunctions[name].options ? apiFunctions[name].options.picks : undefined),
     reveals: (resource: string) => new Set(Object.keys(registry.entries.find((entry) => entry.name === resource)?.source.computedReveals ?? {})),
   }
   checkPages([...pageModels, accountModel], pageCheck)
   checkPageActions([...pageModels, accountModel], { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), functions: pageCheck.functions })
-  const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages, organizations: pageCheck.organizations })
+  const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages, organizations: pageCheck.organizations, picks: pageCheck.picks })
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkChangeRules(viewModels, { models: resourceModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages })
   checkBlockActions(viewModels, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), functions: pageCheck.functions })
@@ -541,7 +546,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (grants.length && !options.roles?.holds) throw new Error('recordGrants requires roles from defineRoles')
   for (const entry of grants) grantPath(entry, registry.find)
   const grantNames = grants.length ? auth!.names : undefined
-  const functionAccess: FunctionAccess = { ...accessOptions, findResource: registry.find, ...(grantNames && { grantNames, targetRecords: (session, trx) => targetRecords(deps, session, trx) }) }
+  const functionAccess: FunctionAccess = { ...accessOptions, findResource: registry.find, notOffered: (session, picks, keys) => notOffered(deps, session, picks, keys), ...(grantNames && { grantNames, targetRecords: (session, trx) => targetRecords(deps, session, trx) }) }
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp, (line) => console.log(line))
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its

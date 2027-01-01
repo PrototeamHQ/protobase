@@ -53,6 +53,8 @@ export type FieldMeta = {
     resource: string
     /** The columns holding the other record's key, in the order of that key; the field's own column when omitted. */
     columns?: string[]
+    /** Which of its records may be picked (`.picks()`). */
+    picks?: { can: string }
   }
   /** A decimal's number of digits (`f.decimal()`). */
   precision?: number

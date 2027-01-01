@@ -25,6 +25,8 @@ export type RelationPickerProps = {
   invalid?: boolean
   /** The records it offers, by the view's `choices`: those its filter matches, in its order. */
   choices?: RelationChoicesModel
+  /** Offers only the records the reader may do this on, by their role in each organization. */
+  can?: string
   /** The values of the form it sits in, which the choices' `{{@form.<field>}}` slots read; it offers none while one is empty. */
   form?: FormValue
   onChange: (value: string, label: string) => void
@@ -38,7 +40,7 @@ const noForm: FormValue = () => undefined
  * records their filter matches for the values of the form, in their order, each with a line of the fields their
  * `detail` names under its name.
  */
-export const RelationPicker = ({ target, view, value, label, chosen = [value], several = false, invalid, choices, form = noForm, onChange }: RelationPickerProps) => {
+export const RelationPicker = ({ target, view, value, label, chosen = [value], several = false, invalid, choices, can, form = noForm, onChange }: RelationPickerProps) => {
   const search = usePickerSearch()
   const keyField = target.primaryKey[0]!
   const labelField = labelFieldOf(target, view)
@@ -52,7 +54,7 @@ export const RelationPicker = ({ target, view, value, label, chosen = [value], s
   const fields = [...new Set([keyField, labelField, ...(view?.titleFrom?.fields ?? []), ...detail])]
   const nameOf = (item: Record<string, unknown>) => (view?.titleFrom ? titleOf(target, view, item, String(item[keyField])) : String(item[labelField]))
   const narrowed = choicesFilter(choices, form)
-  const rows = useList(target.name, { filter: bothFilters(narrowed.filter, query.filter), orderBy: choices?.orderBy, fields, enabled: search.open && !narrowed.waiting })
+  const rows = useList(target.name, { filter: bothFilters(narrowed.filter, query.filter), orderBy: choices?.orderBy, fields, can, enabled: search.open && !narrowed.waiting })
   const expensive = query.filter !== undefined && rows.error instanceof ApiError && rows.error.slug === 'expensive-query'
   useEffect(() => {
     if (expensive) setRefused(true)

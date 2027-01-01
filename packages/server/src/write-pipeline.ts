@@ -46,7 +46,7 @@ const bindEncrypted = async (trx: Db, deps: Deps, access: RequestAccess, row: Ro
 
 const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown, removed: ScheduledDelete[], present: Present): Promise<WriteResult> => {
   const { full } = access
-  const { values: input, tenantValues } = await createInput(access, body)
+  const { values: input, tenantValues } = await createInput(access, body, trx)
   // The rules check what the caller sent, and again what `.prepare()` returns. The author is set after it, so a hook
   // neither returns it nor drops it.
   const values = withAuthor(access, await prepareValues(trx, access, 'create', input, tenantValues))

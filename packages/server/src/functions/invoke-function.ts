@@ -1,5 +1,6 @@
 import { badRequest } from '../problem'
 import { isApp, readInput, type ApiFunction, type FunctionContext, type FunctionHandler, type KeyFunctionContext, type PublicFunctionContext } from './define-function'
+import { bodyField, checkBodyPicks } from './body-picks'
 import { onTarget, type FunctionAccess } from './on-target'
 
 export const refuseTargetSocket = (): never => {
@@ -9,12 +10,17 @@ export const refuseTargetSocket = (): never => {
 /** Calls a function's handler or app with its request and context; anything but a Response is an error. */
 export const invokeFunction = async (name: string, fn: ApiFunction, request: Request, context: PublicFunctionContext | FunctionContext | KeyFunctionContext, access?: FunctionAccess) => {
   const { handler } = fn
-  if (!fn.options.public && fn.options.target) {
+  if (!fn.options.public && (fn.options.target || fn.options.picks)) {
     if (!('session' in context) || typeof handler !== 'function') throw new Error(`The function "${name}" needs a signed-in caller and a handler`)
-    const { target, capability } = fn.options
+    const { target, capability, picks } = fn.options
     const input = await readInput(request, fn.schemas!)
-    const body = input.body
-    const key = body && typeof body === 'object' && Object.hasOwn(body, target) ? Reflect.get(body, target) : undefined
+    if (picks) await checkBodyPicks(access, context.session, picks, input.body)
+    if (!target) {
+      const response = await handler(request, { ...context, ...input })
+      if (!(response instanceof Response)) throw new Error(`The function "${name}" returned no Response`)
+      return response
+    }
+    const key = bodyField(input.body, target)
     return onTarget(access, context.session, capability!, key, context.db, async (db, records) => {
       const caller = async () => ({ session: context.session, documents: context.documents, records })
       const response = await handler(request, { ...context, ...input, db, records, caller, acceptWebSocket: refuseTargetSocket })

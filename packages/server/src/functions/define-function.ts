@@ -9,6 +9,7 @@ import type { DecryptField } from '../encryption/decrypt-field-types'
 import type { ChannelSender } from '../channels/channel-sender'
 import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
+import type { Picks } from '../picks'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
 import { readJson } from './read-json'
@@ -143,6 +144,13 @@ export type ProtectedFunctionOptions = SharedOptions & {
   /** The validated JSON body field holding the target primary key of a grantable action. Runs in a transaction. */
   target?: string
   /**
+   * The fields of its JSON body that hold a picked record's key, or a list of keys, each with the records it takes:
+   * those of `resource` the caller may do `can` on, each organization's by their role there, such as
+   * `{ template_app: { resource: 'apps', can: 'deploy' } }`. Any other is an `invalid-body` problem, and the handler does
+   * not run. A form's `<RecordInput resource="apps" can="deploy">` offers the same ones. Needs a `body` schema.
+   */
+  picks?: Record<string, Picks>
+  /**
    * The call needs a sign-in that proved a passkey or a second step in the last `minutes` (15 by default), or, for an
    * account with neither, an emailed confirmation code, as a field's `.strongSignIn()` does; otherwise it is a 403
    * `strong-sign-in-required` problem carrying `minutes`, before the function runs. A flow that calls it asks the person
@@ -202,18 +210,19 @@ export function defineFunction<Query = never, Body = never>(
 ): ApiFunction
 export function defineFunction(options: PublicFunctionOptions, handler: PublicFunctionHandler | FunctionApp<PublicFunctionContext>): ApiFunction
 export function defineFunction<Query = never, Body = never>(
-  options: ProtectedFunctionOptions & InputSchemas<Query, Body>,
+  options: Omit<ProtectedFunctionOptions, 'picks'> & InputSchemas<Query, Body> & { picks?: Partial<Record<keyof NoInfer<Body> & string, Picks>> },
   handler: (request: Request, context: WithInput<FunctionContext, NoInfer<Query>, NoInfer<Body>>) => Response | Promise<Response>,
 ): ApiFunction
 export function defineFunction(options: ProtectedFunctionOptions, handler: FunctionHandler | FunctionApp): ApiFunction
-export function defineFunction(first: FunctionOptions | FunctionHandler | FunctionApp, handler?: unknown): ApiFunction {
+export function defineFunction(first: FunctionOptions | Omit<ProtectedFunctionOptions, 'picks'> | FunctionHandler | FunctionApp, handler?: unknown): ApiFunction {
   if (handler === undefined) return { kind: 'function', options: {}, handler: first as FunctionHandler | FunctionApp }
   const { query, body, ...options } = first as FunctionOptions & GivenSchemas
   if ('target' in options && !body) throw new Error('A record target needs a body schema')
+  if ('picks' in options && !body) throw new Error('Picked records need a body schema')
   if (!query && !body) return { kind: 'function', options, handler } as ApiFunction
   if (typeof handler !== 'function') throw new Error('A function with a query or body schema takes a (request, context) handler, not an app')
   const schemas = { ...(query && { query }), ...(body && { body }) }
-  return { kind: 'function', options, handler: 'target' in options ? handler as FunctionHandler : withInput(schemas, handler as FunctionHandler), schemas } as ApiFunction
+  return { kind: 'function', options, handler: 'target' in options || 'picks' in options ? handler as FunctionHandler : withInput(schemas, handler as FunctionHandler), schemas } as ApiFunction
 }
 
 // Parse the query, then the body, leaving the request's own body unread.
@@ -236,7 +245,7 @@ export const functionNamePattern = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 export const toApiFunction = (name: string, source: unknown): ApiFunction => {
   if (!functionNamePattern.test(name)) throw new Error(`The function name "${name}" is not a URL segment: use letters, digits, - and _`)
   if (isApiFunction(source)) {
-    if ('target' in source.options && (!source.schemas?.body || typeof source.handler !== 'function')) throw new Error(`The function "${name}" needs a body schema and a handler for its target`)
+    if (('target' in source.options || 'picks' in source.options) && (!source.schemas?.body || typeof source.handler !== 'function')) throw new Error(`The function "${name}" needs a body schema and a handler for its target or picks`)
     if (typeof source.handler !== 'function' && !isApp(source.handler)) throw new Error(`The function "${name}" has no handler: pass a (request, context) function or a Hono app`)
     return source
   }

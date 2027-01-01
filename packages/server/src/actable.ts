@@ -1,15 +1,10 @@
-import { where, type CheckedFilter, type ResourceModel } from '@protobase/schema'
+import { where, type CheckedFilter } from '@protobase/schema'
+import { actionProblem } from '@protobase/schema/internal'
 import { badRequest } from './problem'
 import type { Entry } from './registry'
 import { andFilters, asFilter, ruleContext, type RequestAccess } from './request-access'
 
 const writes = ['update', 'delete'] as const
-
-/** What is wrong with `action` as one a caller may do on a record: neither a write nor an action the resource declares. */
-export const actionProblem = ({ name, actionCapabilities = {} }: ResourceModel, action: string) => {
-  const actions = [...writes, ...Object.keys(actionCapabilities)]
-  return actions.includes(action) ? undefined : `"${action}" is nothing a role can be allowed on ${name}: use one of ${actions.join(', ')}`
-}
 
 export const requireAction = ({ model }: Entry, action: string) => {
   const message = actionProblem(model, action)

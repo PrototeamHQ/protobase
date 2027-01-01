@@ -394,7 +394,7 @@ export const ChecklistBlock = ({ node, className }: BlockProps) => {
  */
 export const RecordInputBlock = ({ node, className }: BlockProps) => {
   const { props, input, field } = useInput(node)
-  const { resource, multiple } = props as RecordInputProps
+  const { resource, can, multiple } = props as RecordInputProps
   // The keys as the resource has them, a number for an integer key, so a body slot sends them as the API takes them
   const target = useAdminMeta().resources[resource]
   const typed = (key: string) => keyValue(target, key)
@@ -403,9 +403,9 @@ export const RecordInputBlock = ({ node, className }: BlockProps) => {
     <div className={className}>
       <Field {...field}>
         {multiple ? (
-          <RecordPicker resource={resource} multiple value={keys} invalid={Boolean(field.error)} onChange={(picked) => input.choose(picked.map(typed))} />
+          <RecordPicker resource={resource} can={can} multiple value={keys} invalid={Boolean(field.error)} onChange={(picked) => input.choose(picked.map(typed))} />
         ) : (
-          <RecordPicker resource={resource} value={keys[0]} invalid={Boolean(field.error)} onChange={(picked) => input.choose(typed(picked))} />
+          <RecordPicker resource={resource} can={can} value={keys[0]} invalid={Boolean(field.error)} onChange={(picked) => input.choose(typed(picked))} />
         )}
       </Field>
     </div>

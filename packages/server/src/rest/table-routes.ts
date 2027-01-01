@@ -11,6 +11,7 @@ import type { Filter } from './parse-filter'
 import type { OrderTerm } from './parse-order'
 import { parsePrefer, type Preferences } from './parse-prefer'
 import { parseQuery, type RestQuery } from './parse-query'
+import { refusePickedWrite } from './picked-columns'
 import { readLive } from './live/live-read'
 import { readRows } from './read-rows'
 import { checkSingle, jsonType, objectType, onlyElement, pageResponse, wantsObject } from './respond'
@@ -140,6 +141,7 @@ const insert = async (deps: RestDeps, foreignKeys: ForeignKeys, c: Context<RestE
   const conflict = query.onConflict ?? entry.model.primaryKey.map((name) => entry.model.fields[name]!.column)
   const table = guarded(deps, entry)
   refuseEncryptedWrite(table, prefer.resolution ? [...columns, ...conflict] : columns)
+  refusePickedWrite(table, columns)
   if (prefer.resolution === 'merge-duplicates') refuseRebinding(table, columns, conflict)
   const written: Written = rows.length === 0 ? { total: 0, ...(prefer.return === 'representation' && { body: '[]' }) } : await asCaller(deps, c, false, async (trx) => {
     const result = await insertRows(trx, targetOf(entry), { rows, columns, defaults: prefer.missing === 'default', resolution: prefer.resolution, conflict }, returningOf(prefer, shape))
@@ -160,6 +162,7 @@ const update = async (deps: RestDeps, foreignKeys: ForeignKeys, c: Context<RestE
   if (!isRecord(body)) throw restError(400, 'PGRST102', 'Empty or invalid json')
   const table = guarded(deps, entry)
   refuseEncryptedWrite(table, Object.keys(body))
+  refusePickedWrite(table, Object.keys(body))
   refuseRebinding(table, Object.keys(body))
   const shape = await shapeOf(deps, foreignKeys, entry, query)
   const warning = await scanCheck(deps, entry, query.filters, [], shape)

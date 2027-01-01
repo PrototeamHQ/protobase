@@ -11,6 +11,7 @@ import { filterCondition, keyConditions, scopeConditions, tableId, whereClause }
 import { tenantScope } from './tenant'
 import { withAuthor } from './author'
 import { checkMailSenders } from './personal-mail/check-mail-senders'
+import { checkPicks } from './picks'
 import { attachFiles } from './files/attach'
 import { checkRules, validateFields } from './validate-body'
 import { createInput } from './create-input'
@@ -119,7 +120,7 @@ const planUpdate = async (deps: Deps, access: RequestAccess, request: Extract<Wr
   const { entry, full } = access
   const tenant = tenantKey(access)
   // The rules see the mail senders as they are stored.
-  const checked = checkRules(access, 'update', await checkMailSenders(access, validateFields(access, 'update', request.body), stored.current), stored.current)
+  const checked = checkRules(access, 'update', await checkPicks(access, await checkMailSenders(access, validateFields(access, 'update', request.body), stored.current), stored.current), stored.current)
   const values = await attachFiles(access, checked, stored.current)
   // Nothing to write, so no parent to check, as `planUpdate` in `write-update.ts` checks them only for a write: an update
   // that changes nothing does nothing at all, and answers the record its stored read, under the caller's tenant and row
