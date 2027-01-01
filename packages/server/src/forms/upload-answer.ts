@@ -12,7 +12,7 @@ const notAFile = (question: string) => badRequest('invalid-parameter', `"${quest
 /**
  * Stores a file for one question of a form that keeps its answers in a JSON field, and answers with a ticket that only
  * its sender's answer to that question may use. `access` is theirs, as the one who may send the form; a public form has
- * none and takes no files, as anyone could fill the storage.
+ * none and takes no files, as anyone could fill the storage. That is every form of the config, which also takes no file field.
  */
 export const uploadAnswer = async (deps: Deps, { template, sourced, model }: ServedForm, access: RequestAccess | undefined, request: Request) => {
   if (!access || !sourced) throw new HttpProblem(403, 'permission-denied', 'Forbidden', 'A public form takes no files')

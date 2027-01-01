@@ -110,6 +110,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     // Someone who may not fill it in learns nothing of what it asks
     for (const question of ['old_meter', 'colour']) expect((await upload(question, 'kim')).status).toBe(404)
     expect((await upload('colour', 'books')).status).toBe(400)
+    expect((await app.request('/api/forms/meter-swap:other:upload?field=old_meter&name=a.png', { as: 'books', raw: png, type: 'image/png' })).status).toBe(404)
     expect((await upload('old_meter', 'books', 'words', 'text/plain')).status).toBe(415)
     const old = await upload('old_meter', 'books')
     expect(old).toMatchObject({ status: 201, body: { file: { name: 'meter.png', type: 'image/png' } } })

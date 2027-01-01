@@ -25,6 +25,7 @@ describe('form templates', () => {
 
   it('refuses what cannot be served', () => {
     const form = (input: Partial<FormTemplateInput>, name = 'contact') => () => formTemplate(name, { target, access: 'public', thanks: 'Thanks!', ...input })
+    expect(form({ access: 'signed_in' as never })).toThrow('has access "signed_in"; a form of the config is "public"')
     const layout = { type: 'FieldInput', props: { source: 'name' }, children: [] }
     expect(form({}, 'Contact us')).toThrow('lowercase letters, digits, - and _, not "Contact us"')
     expect(form({}, '-contact')).toThrow('not "-contact"')
