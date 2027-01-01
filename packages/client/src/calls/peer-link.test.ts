@@ -38,8 +38,13 @@ class FakeConnection {
     return this.signalingState === 'have-local-offer' ? this.localDescription : null
   }
   replaceTrack = vi.fn(async (_track: MediaStreamTrack) => {})
-  addTransceiver() {
-    return { sender: { replaceTrack: this.replaceTrack } }
+  setParameters = vi.fn(async (_parameters: RTCRtpSendParameters) => {})
+  addTransceiver(track: MediaStreamTrack) {
+    const sender = { replaceTrack: async (next: MediaStreamTrack) => {
+      await this.replaceTrack(next)
+      sender.track = next
+    }, track, getParameters: () => ({ encodings: [{}] }), setParameters: this.setParameters }
+    return { sender }
   }
   candidates: string[] = []
   async addIceCandidate(candidate: RTCIceCandidateInit) {
@@ -73,11 +78,11 @@ const annAndBob = async () => {
   return { link, connections, sent, offerFromBob }
 }
 
-const oneWay = async () => {
+const oneWay = async (source: 'microphone' | 'camera' = 'microphone') => {
   const pair = await annAndBob()
   vi.stubGlobal('MediaStream', class { id = 'stream' })
   try {
-    const publishing = pair.link.publish({ microphone: { kind: 'audio' } as MediaStreamTrack })
+    const publishing = pair.link.publish({ [source]: { kind: source === 'microphone' ? 'audio' : 'video', getSettings: () => ({ height: 720 }) } as MediaStreamTrack })
     await vi.waitFor(() => expect(pair.sent.at(-1)?.type).toBe('publish'))
     await pair.link.receive({ type: 'published', tracks: [{ cid: 'stream', sid: 'stream' }] })
     await publishing
@@ -106,6 +111,36 @@ describe('the peer link', () => {
     await switching
     expect(connections[1]!.replaceTrack).toHaveBeenCalledWith(next)
     expect(link.sending().get('microphone')!.track).toBe(next)
+  })
+
+  it('skips a departed peer and ignores a closed sender failure during a switch', async () => {
+    const { link, connections } = await oneWay()
+    await link.receive({ type: 'peers', members: ['bob', 'cy', 'dan'] })
+    let fail!: (error: Error) => void
+    connections[0]!.replaceTrack.mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject }))
+    const next = { kind: 'audio' } as MediaStreamTrack
+    const switching = link.replace('microphone', next)
+    await link.receive({ type: 'peers', members: ['dan'] })
+    fail(new Error('Closed'))
+    await switching
+    expect(connections[1]!.replaceTrack).not.toHaveBeenCalled()
+    expect(connections[2]!.replaceTrack).toHaveBeenCalledWith(next)
+    expect(link.sending().get('microphone')!.track).toBe(next)
+  })
+
+  it('keeps the requested size on a fresh connection during camera replacement', async () => {
+    const { link, connections } = await oneWay('camera')
+    await link.receive({ type: 'wanted', by: 'bob', sid: 'stream', height: 180 })
+    let fail!: (error: Error) => void
+    connections[0]!.replaceTrack.mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject }))
+    const next = { kind: 'video', getSettings: () => ({ height: 360 }) } as MediaStreamTrack
+    const switching = link.replace('camera', next)
+    await link.restartIce()
+    fail(new Error('Closed'))
+    await switching
+    expect(connections[1]!.replaceTrack).toHaveBeenCalledWith(next)
+    expect(connections[1]!.setParameters).toHaveBeenCalledTimes(2)
+    expect(connections[1]!.setParameters).toHaveBeenLastCalledWith({ encodings: [{ active: true, maxBitrate: 150000, scaleResolutionDownBy: 2 }] })
   })
 
   it('keeps mute and publication identity on a device switch and rolls back a partial switch', async () => {

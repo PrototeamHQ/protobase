@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { audioResends } from './audio-resends'
 import { monitorLine, statsOf } from './connection-stats'
-import { preferRed } from './prefer-red'
+import { incomingRed, preferRed } from './prefer-red'
 import { bufferSound, resendsNow } from './protect-sound'
 
 it('offers feedback once per Opus section and preserves video and other codecs', () => {
@@ -18,10 +18,12 @@ it('keeps Opus as a fallback when a peer can send redundant sound', () => {
   const opus = { mimeType: 'audio/opus' }
   const red = { mimeType: 'audio/red' }
   const setCodecPreferences = vi.fn()
-  vi.stubGlobal('RTCRtpReceiver', { getCapabilities: () => ({ codecs: [opus, red] }) })
+  vi.stubGlobal('RTCRtpSender', { getCapabilities: () => ({ codecs: [opus, red] }) })
   try {
     preferRed({ setCodecPreferences } as unknown as RTCRtpTransceiver)
     expect(setCodecPreferences).toHaveBeenCalledWith([red, opus])
+    setCodecPreferences.mockImplementation(() => { throw new Error('Unsupported codec order') })
+    expect(() => preferRed({ setCodecPreferences } as unknown as RTCRtpTransceiver)).not.toThrow()
   } finally {
     vi.unstubAllGlobals()
   }
@@ -119,8 +121,8 @@ it('only counts loss and adds buffering where the relay accepted Opus feedback',
   const section = (mid: string) => `m=audio 9 UDP/TLS/RTP/SAVPF 111 63\r\na=mid:${mid}\r\na=rtpmap:111 opus/48000/2\r\n`
   const answer = section('0') + section('1') + 'a=rtcp-fb:111 nack\r\n'
   const accepted = new Set<string>()
-  expect(audioResends(answer, false, false, accepted)).toBe(section('0') + section('1'))
-  expect(audioResends(answer, true, false, accepted)).toBe(answer)
+  expect(audioResends(answer, false, accepted)).toBe(section('0') + section('1'))
+  expect(audioResends(answer, true, accepted)).toBe(answer)
   expect([...accepted]).toEqual(['1'])
   const audio = vi.fn()
   statsOf(['0', '1'].map((mid) => ({
@@ -130,4 +132,23 @@ it('only counts loss and adds buffering where the relay accepted Opus feedback',
   const tracks = ['0', '1'].map((mid) => ({ mid, receiver: { track: { kind: 'audio' }, jitterBufferTarget: 50 } }))
   bufferSound({ getTransceivers: () => tracks } as unknown as RTCPeerConnection, 40, accepted)
   expect(tracks.map(({ receiver }) => receiver.jitterBufferTarget)).toEqual([0, 40])
+})
+
+it('only recognizes RED on an active incoming audio section that negotiated it', () => {
+  const section = (direction: string, codec: string) => `m=audio 9 UDP/TLS/RTP/SAVPF 63\r\na=${direction}\r\na=rtpmap:63 ${codec}/48000/2\r\n`
+  const incoming = section('sendonly', 'opus')
+  for (const direction of ['recvonly', 'inactive']) {
+    const remote = incoming + section(direction, 'red')
+    expect(incomingRed(remote, remote)).toBe(false)
+  }
+  expect(incomingRed(section('sendonly', 'red'), section('recvonly', 'opus'))).toBe(false)
+  expect(incomingRed(section('sendrecv', 'red'), section('sendrecv', 'red'))).toBe(true)
+  expect(incomingRed(section('sendonly', 'red'), section('recvonly', 'red'))).toBe(true)
+})
+
+it('preserves uplink feedback in a relay answer when downlink resends are off', () => {
+  const uplink = 'm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=recvonly\r\na=rtpmap:111 opus/48000/2\r\na=rtcp-fb:111 nack\r\n'
+  const accepted = new Set<string>()
+  expect(audioResends(uplink, false, accepted)).toBe(uplink)
+  expect(accepted.size).toBe(0)
 })

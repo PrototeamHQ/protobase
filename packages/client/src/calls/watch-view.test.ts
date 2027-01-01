@@ -22,7 +22,7 @@ it('coalesces resize events and pauses a tile offscreen or in a hidden tab', () 
   })
   try {
     const stop = watchView({ view }, 'camera', tile)
-    visibility([{ isIntersecting: true }])
+    visibility([{ isIntersecting: false }, { isIntersecting: true }])
     resize()
     vi.advanceTimersByTime(200)
     page.hidden = true

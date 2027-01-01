@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deviceKinds, followDevices, type CallDevice } from '@protobase/client/calls'
+import type { CallDevice } from '@protobase/client/calls'
 import { deviceSources, type Devices, type DeviceSource } from './devices'
 
 /** Prefer a newly connected device, fall back to the system default when the selected one goes away. */
 export const nextDevice = (kind: MediaDeviceKind, selected: string, before: MediaDeviceInfo[] | undefined, now: MediaDeviceInfo[]) => {
   const available = now.filter((item) => item.kind === kind)
-  if (before) {
+  if (before?.some((item) => item.kind === kind && item.deviceId)) {
     const added = available.find((item) => item.deviceId !== 'default' && !before.some((old) => old.kind === kind && old.deviceId === item.deviceId))
     if (added) return added.deviceId
   }
@@ -13,7 +13,13 @@ export const nextDevice = (kind: MediaDeviceKind, selected: string, before: Medi
   return selected
 }
 
-export const useCallDevices = (devices: Devices | undefined, active: boolean, switchInput: (source: DeviceSource, id: string) => Promise<void>) => {
+/** The empty option covers the system default and devices the browser no longer lists. */
+export const deviceOptions = (list: MediaDeviceInfo[], kind: MediaDeviceKind, selected?: string) => {
+  const options = list.filter((item) => item.kind === kind && item.deviceId !== 'default')
+  return { options, value: options.find((item) => item.deviceId === selected)?.deviceId ?? '' }
+}
+
+export const useCallDevices = (devices: Devices | undefined, client: typeof import('@protobase/client/calls') | undefined, switchInput: (source: DeviceSource, id: string) => Promise<void>) => {
   const [list, setList] = useState<MediaDeviceInfo[]>([])
   const [speaker, setSpeaker] = useState('')
   const [failed, setFailed] = useState(false)
@@ -24,9 +30,13 @@ export const useCallDevices = (devices: Devices | undefined, active: boolean, sw
     else void switchInput(source, id).catch(() => setFailed(true))
   }
   useEffect(() => {
-    if (!active || !devices || !navigator.mediaDevices?.enumerateDevices) return
+    if (!client) {
+      previous.current = undefined
+      return
+    }
+    if (!devices || !navigator.mediaDevices?.enumerateDevices) return
     const tracks = deviceSources.flatMap((source) => devices[source] ?? [])
-    return followDevices(tracks, (now) => {
+    return client.followDevices(tracks, (now) => {
       const before = previous.current
       previous.current = now
       setList(now)
@@ -35,11 +45,11 @@ export const useCallDevices = (devices: Devices | undefined, active: boolean, sw
         const track = devices[source]
         if (!track) continue
         const current = track.getSettings().deviceId ?? ''
-        const id = nextDevice(deviceKinds[source], current, before, now)
+        const id = nextDevice(client.deviceKinds[source], current, before, now)
         if (track.readyState === 'ended' || id !== current) select(source, id === current ? '' : id)
       }
     })
-  }, [active, devices])
+  }, [client, devices])
   const speakerFailed = useCallback(() => {
     setSpeaker('')
     setFailed(true)

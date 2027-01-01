@@ -10,7 +10,7 @@ import { monitorLine } from './connection-stats'
 import { midsByStreamId } from './msid-tracks'
 
 // `makingOffer` is the local offer being set, while it is.
-type Peer = { pc: RTCPeerConnection; line: ReturnType<typeof monitorLine>; polite: boolean; needsFreshReceiver?: boolean; makingOffer?: Promise<void>; ignoreOffer: boolean; senders: Map<CallTrackSource, RTCRtpSender> }
+type Peer = { heights: Map<CallTrackSource, number>; pc: RTCPeerConnection; line: ReturnType<typeof monitorLine>; polite: boolean; needsFreshReceiver?: boolean; makingOffer?: Promise<void>; ignoreOffer: boolean; senders: Map<CallTrackSource, RTCRtpSender> }
 // Each sent track on a stream of its own, whose id names it: the receiving browser reads it in the description's msid.
 type LocalTrack = InputTrack & { sid: string; stream: MediaStream }
 
@@ -53,6 +53,16 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
   }
   const emitTracks = () => onTracks(remote.map((track) => ({ ...track, ...(receivedTrack(track) && { track: receivedTrack(track) }) })))
 
+  const closePeer = (peer: Peer) => {
+    for (const [source, sender] of peer.senders) local.get(source)?.switching?.senders.delete(sender)
+    peer.pc.close()
+  }
+  const fit = (peer: Peer, source: CallTrackSource) => {
+    const height = peer.heights.get(source)
+    const sender = peer.senders.get(source)
+    if (sender && height !== undefined) return sendHeight(sender, height)
+  }
+
   // The peer's connection, new, sending this member's tracks; the one before it, if any, is closed by the caller.
   const open = (member: string, peer: Peer, fresh = false) => {
     const pc = createPeerConnection({ iceServers })
@@ -85,10 +95,11 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
       const sender = sendOn(pc, sending)
       peer.senders.set(source, sender)
       sending.switching?.senders.add(sender)
+      void fit(peer, source)
     }
   }
   const connect = (member: string) => {
-    const peer = { polite: self < member, ignoreOffer: false } as Peer
+    const peer = { heights: new Map(), polite: self < member, ignoreOffer: false } as Peer
     peers.set(member, peer)
     open(member, peer)
     return peer
@@ -99,7 +110,7 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
    */
   const renew = async (member: string, peer: Peer) => {
     await peer.makingOffer
-    peer.pc.close()
+    closePeer(peer)
     open(member, peer)
   }
   // Some receivers stop decoding on a restarted one-way connection. When we can make a new
@@ -107,7 +118,7 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
   const restartPath = (member: string, peer: Peer) => {
     const { pc } = peer
     if (!inFirefox && peer.needsFreshReceiver && local.size && !remote.some((track) => track.member === member)) {
-      pc.close()
+      closePeer(peer)
       open(member, peer, true)
     } else pc.restartIce()
   }
@@ -126,7 +137,8 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
     }
   }
   const disconnect = (member: string) => {
-    peers.get(member)?.pc.close()
+    const peer = peers.get(member)
+    if (peer) closePeer(peer)
     peers.delete(member)
   }
 
@@ -143,7 +155,7 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
     if (description) {
       // The browser can rewrite the origin line when it stores the description.
       peer.needsFreshReceiver = firefoxMade(description.sdp)
-      await pc.setRemoteDescription({ type: description.type, sdp: audioResends(description.sdp, peer.line.asking, true) })
+      await pc.setRemoteDescription({ type: description.type, sdp: audioResends(description.sdp, peer.line.asking) })
       if (description.type === 'offer') {
         await pc.setLocalDescription()
         send({ type: 'signal', to: from, description: pc.localDescription!.toJSON() as CallDescription })
@@ -176,8 +188,11 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
       case 'wanted': {
         if (!('by' in message)) return
         const video = [...local].find(([, track]) => track.sid === message.sid && track.track.kind === 'video')
-        const sender = video && peers.get(message.by)?.senders.get(video[0])
-        if (sender) await sendHeight(sender, message.height)
+        const peer = peers.get(message.by)
+        if (peer && video) {
+          peer.heights.set(video[0], message.height)
+          await fit(peer, video[0])
+        }
         return
       }
       case 'published':
@@ -217,7 +232,10 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
       publishes = next.catch(() => {})
       return next
     },
-    replace: (source, track) => replaceInput(local.get(source), track, [...peers.values()].flatMap((peer) => peer.senders.get(source) ?? [])),
+    replace: async (source, track) => {
+      await replaceInput(local.get(source), track, [...peers.values()].flatMap((peer) => peer.senders.get(source) ?? []))
+      if (track.kind === 'video') await Promise.all([...peers.values()].map((peer) => fit(peer, source)))
+    },
     unpublish: async (source) => {
       const sending = local.get(source)
       if (!sending) return
@@ -225,6 +243,7 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
       for (const peer of peers.values()) {
         const sender = peer.senders.get(source)
         if (sender && peer.pc.signalingState !== 'closed') peer.pc.removeTrack(sender)
+        peer.heights.delete(source)
         peer.senders.delete(source)
       }
       send({ type: 'unpublish', sid: sending.sid })

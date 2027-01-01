@@ -18,8 +18,8 @@ export const watchView = (call: Pick<Call, 'view'>, sid: string, element: HTMLEl
     clearTimeout(timer)
     timer = setTimeout(tell, settleMs)
   }
-  const visible = new IntersectionObserver(([entry]) => {
-    seen = entry!.isIntersecting
+  const visible = new IntersectionObserver((entries) => {
+    seen = entries.at(-1)!.isIntersecting
     changed()
   })
   const sized = new ResizeObserver(changed)

@@ -12,15 +12,20 @@ export const replaceInput = async (input: InputTrack | undefined, track: MediaSt
   track.enabled = input.track.enabled
   const changed: RTCRtpSender[] = []
   // A peer that joins or reconnects during the switch adds its sender to this same set.
-  input.switching = { track, senders: new Set(senders) }
+  const active = new Set(senders)
+  input.switching = { track, senders: active }
   try {
-    for (const sender of input.switching.senders) {
-      await sender.replaceTrack(track)
-      changed.push(sender)
+    for (const sender of active) {
+      try {
+        await sender.replaceTrack(track)
+        changed.push(sender)
+      } catch (error) {
+        if (active.has(sender)) throw error
+      }
     }
     input.track = track
   } catch (error) {
-    await Promise.allSettled(changed.map((sender) => sender.replaceTrack(input.track)))
+    await Promise.allSettled(changed.filter((sender) => active.has(sender)).map((sender) => sender.replaceTrack(input.track)))
     throw error
   } finally {
     delete input.switching

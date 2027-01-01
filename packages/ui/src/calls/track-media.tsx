@@ -19,16 +19,16 @@ const keepPlaying = (element: HTMLMediaElement, track: MediaStreamTrack) => {
 
 /** A video element showing the track, muted, inline, playing as soon as it can and for as long as the track is live. */
 export const TrackVideo = ({ track, ...rest }: { track: MediaStreamTrack } & VideoHTMLAttributes<HTMLVideoElement>) => {
-  const elements = useContext(VideoElements)
+  const attach = useContext(VideoElements)
   const ref = useCallback((element: HTMLVideoElement | null) => {
     if (!element) return
-    elements?.set(track, element)
+    const detach = attach?.(track, element)
     const stop = keepPlaying(element, track)
     return () => {
-      elements?.delete(track)
+      detach?.()
       stop()
     }
-  }, [track, elements])
+  }, [track, attach])
   return <video ref={ref} autoPlay playsInline muted {...rest} />
 }
 

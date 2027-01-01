@@ -106,7 +106,7 @@ export const sfuLink = ({ iceServers, sound = () => 'balanced', send, onTracks, 
         if (message.id !== offerId) return
         mids = { ...mids, ...message.mids }
         accepted.clear()
-        await pc.setRemoteDescription({ type: 'answer', sdp: audioResends(message.sdp, line.asking, false, accepted) })
+        await pc.setRemoteDescription({ type: 'answer', sdp: audioResends(message.sdp, line.asking, accepted) })
         for (const candidate of early.splice(0)) await pc.addIceCandidate(candidate)
         emitTracks()
         await offers.answered()

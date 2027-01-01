@@ -46,6 +46,8 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
   const [refusedSending, setRefusedSending] = useState(false)
   // What the call lets the member send, once they are in it.
   const [maySend, setMaySend] = useState<readonly CallTrackSource[]>()
+  // The device and video helpers share the client loaded on join, keeping it out of the app's initial bundle.
+  const client = useRef<typeof import('@protobase/client/calls') | undefined>(undefined)
   const call = useRef<Call | undefined>(undefined)
   const gone = useRef(false)
   const own = useRef<(MediaStreamTrack | undefined)[]>([])
@@ -136,8 +138,8 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     const guest = await admitted()
     if (!guest || gone.current) return
     setPhase({ kind: 'joining' })
-    const { joinCall } = await import('@protobase/client/calls')
-    const joined = await joinCall({
+    client.current = await import('@protobase/client/calls')
+    const joined = await client.current.joinCall({
       url,
       ...guest,
       onLobby: setLobby,
@@ -257,6 +259,7 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
   return {
     phase,
     call: call.current,
+    client: phase.kind === 'in' ? client.current : undefined,
     devices,
     microphoneOn,
     cameraOn,

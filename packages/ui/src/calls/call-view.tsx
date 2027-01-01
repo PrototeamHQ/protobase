@@ -61,8 +61,8 @@ export const CallView = ({ url, leave, nameOf = (member) => member, admission, n
   const [now] = useState(() => Date.now())
   const { devices, phase } = session
   const [devicesOpen, setDevicesOpen] = useState(false)
-  const choices = useCallDevices(devices, phase.kind === 'in', session.switchInput)
-  const elements = useVideoViews(session.call, session.tracks, phase.kind === 'in' && phase.resuming)
+  const choices = useCallDevices(devices, session.client, session.switchInput)
+  const elements = useVideoViews(session.call, session.tracks, phase.kind === 'in' && phase.resuming, session.client?.watchView)
   const own = { ...(devices?.microphone && { microphone: devices.microphone }), ...(devices?.camera && { camera: devices.camera }), ...(session.screen && { screen: session.screen.video }), microphoneOn: session.microphoneOn, cameraOn: session.cameraOn }
   const voices = new Map([...(devices?.microphone && session.microphoneOn ? [[self, devices.microphone] as const] : []), ...session.tracks.filter((track) => track.source === 'microphone' && track.track && !track.muted).map((track) => [track.member, track.track!] as const)])
   const speaker = useActiveSpeaker(phase.kind === 'in' ? voices : new Map())
@@ -114,7 +114,7 @@ export const CallView = ({ url, leave, nameOf = (member) => member, admission, n
           leave,
         }}
       >
-        {devicesOpen && <CallDevicesPanel {...choices} devices={devices} open onClose={() => setDevicesOpen(false)} />}
+        {devicesOpen && session.client && <CallDevicesPanel {...choices} deviceKinds={session.client.deviceKinds} devices={devices} open onClose={() => setDevicesOpen(false)} />}
         {lobby && guests && <CallGuestsPanel lobby={lobby} inCall={inCall} guests={guests} linkOf={(token) => guestCallLink(`${window.location.origin}${basePath}`, token)} open={guestsOpen} onClose={() => setGuestsOpen(false)} />}
       </CallStage>
     </VideoElements.Provider>

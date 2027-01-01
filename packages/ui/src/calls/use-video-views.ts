@@ -1,10 +1,10 @@
-import { createContext, useEffect, useRef } from 'react'
-import { watchView, type Call, type CallTrack } from '@protobase/client/calls'
+import { createContext, useCallback, useEffect, useReducer, useRef } from 'react'
+import type { Call, CallTrack } from '@protobase/client/calls'
 
-export const VideoElements = createContext<Map<MediaStreamTrack, HTMLVideoElement> | undefined>(undefined)
+export const VideoElements = createContext<((track: MediaStreamTrack, element: HTMLVideoElement) => () => void) | undefined>(undefined)
 
 /** After the tiles mount, follow the visible ones and pause even videos that never got a tile. */
-export const useVideoViews = (call: Call | undefined, tracks: readonly CallTrack[], resuming: boolean) => {
+export const useVideoViews = (call: Call | undefined, tracks: readonly CallTrack[], resuming: boolean, watchView: typeof import('@protobase/client/calls').watchView | undefined) => {
   const elements = useRef(new Map<MediaStreamTrack, HTMLVideoElement>())
   const watching = useRef(new Map<string, { element?: HTMLVideoElement; stop?: () => void }>())
   useEffect(() => () => {
@@ -12,7 +12,7 @@ export const useVideoViews = (call: Call | undefined, tracks: readonly CallTrack
     watching.current.clear()
   }, [call, resuming])
   useEffect(() => {
-    if (!call || resuming) return
+    if (!call || !watchView || resuming) return
     const current = new Set<string>()
     for (const { sid, kind, track } of tracks) {
       if (kind !== 'video' || !track) continue
@@ -30,5 +30,16 @@ export const useVideoViews = (call: Call | undefined, tracks: readonly CallTrack
       watching.current.delete(sid)
     }
   })
-  return elements.current
+  // The stage can change layout without a render of the call view. Reconcile once React
+  // has detached the old tiles and mounted their replacements in that commit.
+  const [, reconcile] = useReducer((version: number) => version + 1, 0)
+  return useCallback((track: MediaStreamTrack, element: HTMLVideoElement) => {
+    elements.current.set(track, element)
+    reconcile()
+    return () => {
+      if (elements.current.get(track) !== element) return
+      elements.current.delete(track)
+      reconcile()
+    }
+  }, [])
 }

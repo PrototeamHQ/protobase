@@ -1,3 +1,4 @@
+import { incomingRed } from './prefer-red'
 import type { CallSound } from '@protobase/schema/internal'
 import { bufferSound, resendsNow } from './protect-sound'
 
@@ -61,9 +62,8 @@ export const monitorLine = (pc: RTCPeerConnection, sound: () => CallSound, offer
         let loss = 0
         report = statsOf((await pc.getStats()).values(), counts, (value) => { loss = value }, accepted)
         if (pc.signalingState === 'stable') {
-          // Some browsers report the inner Opus codec even when the peer sends RED.
           const peer = member !== undefined
-          const red = peer && /^m=audio \S+ \S+ (\d+)\b[^]*?^a=rtpmap:\1 red\//im.test(pc.remoteDescription?.sdp ?? '') && / red\//i.test(pc.localDescription?.sdp ?? '')
+          const red = peer && incomingRed(pc.remoteDescription?.sdp ?? '', pc.localDescription?.sdp ?? '')
           const next = !red && resendsNow(sound(), peer, loss, report.roundTripMs, asking)
           bufferSound(pc, next ? Math.ceil(report.roundTripMs!) : 0, accepted)
           if (asking !== next) {
