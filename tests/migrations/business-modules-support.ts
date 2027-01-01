@@ -80,11 +80,11 @@ export const serve = async (modules: string, appRoles?: object) => {
   const jobs = declared.length > 0 ? await startJobs({ db: database.db, jobs: declared, work: false, onError: (error) => { throw error } }) : undefined
   const tokenOf = async (id: keyof typeof people) => (await issueToken(project.auth!, { email: `${id}@example.com`, role: people[id] })).token
   // A request to any address of the app, as a person or, without one, a visitor
-  const request = async (address: string, { as: id, body }: { as?: keyof typeof people; body?: object } = {}) =>
+  const request = async (address: string, { as: id, body, raw, type = 'application/json' }: { as?: keyof typeof people; body?: object; raw?: BodyInit; type?: string } = {}) =>
     admin.request(`${origin}${address}`, {
-      method: body ? 'POST' : 'GET',
-      headers: { 'content-type': 'application/json', host: new URL(origin).host, ...(id && { authorization: `Bearer ${await tokenOf(id)}` }) },
-      ...(body && { body: JSON.stringify(body) }),
+      method: body || raw ? 'POST' : 'GET',
+      headers: { 'content-type': type, host: new URL(origin).host, ...(id && { authorization: `Bearer ${await tokenOf(id)}` }) },
+      ...(raw ? { body: raw } : body && { body: JSON.stringify(body) }),
     })
   const as = async (id: keyof typeof people) => {
     const token = await tokenOf(id)

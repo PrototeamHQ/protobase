@@ -110,10 +110,11 @@ fitter: [{ 'employees.read': { filter: 'user_id = @user.id' } }]
 modules: [forms()]
 ```
 
-- **Forms** lists them. A form has a name, its questions in order and the text someone reads once they have sent it. A question takes a short or long text, a number, yes or no, a date or one of your choices, can be required and can have an explanation.
+- **Forms** lists them. A form has a name, its questions in order and the text someone reads once they have sent it. A question takes a short or long text, a number, yes or no, a date, one of your choices, a photo, a file or a signature, can be required and can have an explanation.
 - **Publish** puts the questions at the form's address, `/-/forms/<address>`, which **Open the form** opens. You can change the questions while people fill in the form: they see the changes once you publish again.
 - A form is for people who sign in, or for anyone, such as a contact form on your website, behind the [bot check](/reference/forms/#bot-check) and the [rate limit](/reference/forms/#rate-limit).
 - **Filled-in forms** lists what was sent, filtered by form, such as every CO reading, and searched by what was answered. A filled-in form shows each question as it was worded then, and nobody changes it.
+- A photo is taken with the phone's camera or picked, and a signature is drawn on the screen. They show on the filled-in form beside their question. Only people who sign in add them, so a form for anyone asks for none.
 - An archived form is no longer filled in, and what was sent stays.
 
 Who may create `form_submissions` fills in the forms for people who sign in. Grant `form_submissions.read` and `form_answers.read` to read what was sent, and read, create and update of `form_templates`, every right on `form_questions`, and read and create of `form_versions` to make forms.
@@ -124,7 +125,7 @@ Each answer is also a record of `form_answers`, in the field of its type, so the
 GET /api/v1/form_submissions?filter=template_id = 4 AND related(id, form_answers.submission_id, (template_id = 4 AND question = "co_ppm" AND number_value > 30))
 ```
 
-Name the form in both places, so the filter reads an index. <gap>A form made in the app cannot ask for photos or files because uploads for its questions are not implemented.</gap> <gap>A form made in the app cannot have a layout of its own because only forms of the config take one.</gap>
+Name the form in both places, so the filter reads an index. <gap>A form made in the app cannot have a layout of its own because only forms of the config take one.</gap>
 
 ## Equipment
 

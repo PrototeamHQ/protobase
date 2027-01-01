@@ -1,6 +1,9 @@
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
@@ -10,9 +13,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
   let app: Served
   let books: Awaited<ReturnType<Served['as']>>
   beforeAll(async () => {
+    const uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-files-'))
+    vi.stubEnv('PROTOBASE_FILES_PRIVATE', `file://${uploads}`)
     app = await serve('forms()', rolesWithoutCompanies)
     books = await app.as('books')
-    return () => app.stop()
+    return async () => {
+      await app.stop()
+      vi.unstubAllEnvs()
+      await rm(uploads, { recursive: true, force: true })
+    }
   }, setupTimeoutMs)
 
   const made = async (route: string, body: object) => {
@@ -75,6 +84,41 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     const { body: { items: labels } } = await books(`form_answers?filter=${encodeURIComponent(`submission_id = ${before.id}`)}&order_by=position`)
     expect(labels.map(({ label }: { label: string }) => label)).toEqual(['CO (ppm)', 'Result', 'Left safe'])
     expect((await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')).status).toBe(403)
+  })
+
+  it('keeps the photos and the signature given for a question, and takes no other file', async () => {
+    const template = await made('form_templates', { name: 'Meter swap' })
+    await made('form_questions', { template_id: template.id, position: 1, label: 'Old meter', type: 'photo', required: true })
+    await made('form_questions', { template_id: template.id, position: 2, label: 'New meter', type: 'photo' })
+    await made('form_questions', { template_id: template.id, position: 3, label: 'Customer', type: 'signature' })
+    await publish(template)
+    const { body: { version } } = await form('meter-swap', 'books')
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
+    const upload = async (question: string, as?: 'books' | 'kim', bytes: BodyInit = png, type = 'image/png') => {
+      const response = await app.request(`/api/forms/meter-swap:upload?field=${question}&name=meter.png&version=${version}`, { ...(as && { as }), raw: bytes, type })
+      return { status: response.status, body: await response.json() }
+    }
+    expect((await upload('old_meter')).status).toBe(401)
+    expect((await upload('old_meter', 'kim')).status).toBe(404)
+    expect((await upload('colour', 'books')).status).toBe(400)
+    expect((await upload('old_meter', 'books', 'words', 'text/plain')).status).toBe(415)
+    const old = await upload('old_meter', 'books')
+    expect(old).toMatchObject({ status: 201, body: { file: { name: 'meter.png', type: 'image/png' } } })
+    const signed = await upload('customer', 'books')
+
+    const wrong = await send('meter-swap', { version, values: { old_meter: old.body.value, new_meter: old.body.value } }, 'books')
+    expect([wrong.status, wrong.body.errors]).toEqual([422, [expect.objectContaining({ field: 'new_meter', message: 'Not a file uploaded for this; upload it first' })]])
+    expect((await send('meter-swap', { version, values: { old_meter: 'private:main/other.png?name=other.png&size=1' } }, 'books')).status).toBe(422)
+    expect((await send('meter-swap', { version, values: { old_meter: old.body.value, customer: signed.body.value } }, 'books')).status).toBe(204)
+
+    const { body: { items: [kept] } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
+    expect(kept).toMatchObject({ has_files: true, search_text: '' })
+    const { body: { items: files } } = await books(`form_answers?filter=${encodeURIComponent(`submission_id = ${kept.id}`)}&order_by=position`)
+    expect(files).toEqual([
+      expect.objectContaining({ label: 'Old meter', answer: 'meter.png', file: expect.objectContaining({ name: 'meter.png', type: 'image/png', url: expect.any(String) }) }),
+      expect.objectContaining({ label: 'Customer', file: expect.objectContaining({ url: expect.any(String) }) }),
+    ])
+    expect((await books(`form_templates/${template.id}`, { access: 'public' }, 'PATCH')).body.errors).toEqual([expect.objectContaining({ field: 'access', message: expect.stringContaining('"Old meter" asks for one') })])
   })
 
   it('keeps its address and its questions in order while the form is edited', async () => {

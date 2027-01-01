@@ -11,6 +11,20 @@ export type PrepareSession = {
   anonymous?: true
 }
 
+/** Takes an uploaded file out of the values of a write; see `takeFile` of {@link PrepareContext}. */
+export type FileTaker = (
+  /** What the upload answered with, as the write sent it. */
+  value: unknown,
+  at: {
+    /** The JSON field it was sent in. */
+    field: string
+    /** Where inside that field, as keys. */
+    path: readonly string[]
+    /** The media types taken here, such as `image/*`; any when omitted. */
+    accept?: readonly string[]
+  },
+) => Promise<string>
+
 /** What `.prepare()` gets besides the values: the write it prepares, its caller and its transaction. */
 export type PrepareContext<R> = {
   /** The write being prepared. */
@@ -23,6 +37,12 @@ export type PrepareContext<R> = {
   tenant?: string | number
   /** The write's transaction: what the hook reads or writes here commits with the record, or not at all. */
   trx: Kysely<any>
+  /**
+   * The stored URI of a file the caller uploaded for a place inside a JSON field, such as a form's answer, to keep in a
+   * file field. Throws a {@link FieldIssue} there for anything else, so a write names only files its own caller uploaded
+   * for it. See [Forms](docs/website/src/content/docs/reference/forms.mdx).
+   */
+  takeFile: FileTaker
   /** On update, the record as it is stored now. */
   before?: R
 }
