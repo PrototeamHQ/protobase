@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FunctionData, Refresh, Row, Text, type LayoutNode } from '@protobase/layout'
 import type { InvokeOptions } from '@protobase/client'
 import { ClientProvider } from '../../../data/api-provider'
@@ -13,9 +13,9 @@ import { RenderNode } from '../render-node'
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-// In short turns, as what a read changes draws at the end of each
+// On a clock of the test's own, in short steps, as what a read changes draws at the end of each
 const wait = async (ms: number) => {
-  for (const end = Date.now() + ms; Date.now() < end; ) await act(async () => pause(2))
+  for (let passed = 0; passed < ms; passed += 2) await act(() => vi.advanceTimersByTimeAsync(2))
 }
 
 const refresh = (until: string) => Refresh({ every: 0.05, until, times: 6, ranOut: Text({ children: 'Ran out' }), children: Text({ children: 'Waiting' }) })
@@ -58,6 +58,9 @@ const slow = async (read: number) => {
 }
 
 describe('a Refresh beside another read of the function it waits for', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
   it.each([
     ['answers', async () => ({})],
     ['fails', failing],

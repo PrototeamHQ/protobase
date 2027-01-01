@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiError } from '@protobase/client'
 import { Dialog, FunctionData, Input } from '@protobase/layout'
 import type { CallStep, FlowAnswers } from './flow-steps'
-import { flow, mount, press, settle, type } from '../testing/flow-dialog-harness'
+import { button, flow, mount, press, settle, type } from '../testing/flow-dialog-harness'
 
 describe('a flow dialog that stays open on what its calls answered', () => {
   beforeEach(() => {
@@ -51,6 +51,22 @@ describe('Enter in the one input of a flow dialog', () => {
     await act(async () => void document.querySelector('form')!.requestSubmit())
     await settle()
     expect(sent).toEqual(calls)
+    await unmount()
+  })
+})
+
+describe('a flow dialog whose check refuses its inputs', () => {
+  it('moves the focus to the first at once, and never from what is typed next', async () => {
+    document.body.innerHTML = ''
+    const trees = { mail: Dialog({ title: 'Mail', submit: [{ text: 'Save' }], children: [Input({ name: 'host', label: 'Host', required: true }), Input({ name: 'password', label: 'Password', required: true })] }) }
+    const { unmount } = await mount(flow([{ dialog: 'mail' }, { call: 'set-mail' }]), trees, async (_, answers) => answers)
+    await act(async () => button('Save')!.click())
+    const [host] = document.querySelectorAll('input')
+    expect(document.activeElement).toBe(host)
+    // The host is right now and only the password is still refused
+    await type('Host', 's')
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(document.activeElement).toBe(host)
     await unmount()
   })
 })
