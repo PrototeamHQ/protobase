@@ -302,7 +302,7 @@ Every error is `application/problem+json` (RFC 9457) with `type` (`urn:protobase
 | 401 | `unauthenticated` |
 | 403 | `access-denied`, `tenant-required` |
 | 404 | `not-found` |
-| 409 | `conflict`: a unique key, a record other records point at, or a deadlock with another write, which may be sent again. `changed-while-writing`: another write changed the record between the read and the write of a write sent without an ETag; read it again and retry |
+| 409 | `conflict`: a unique key, an exclusion constraint, a record other records point at, or a deadlock with another write, which may be sent again. `changed-while-writing`: another write changed the record between the read and the write of a write sent without an ETag; read it again and retry |
 | 412 / 428 | `precondition-failed` / `precondition-required` |
 | 503 | `read-only`: the database refuses writes, as during a deploy's write freeze; send the write again after `Retry-After`. `database-restarting`: the database or its connection pooler is shutting down, starting up or recovering from a crash; send the request again after `Retry-After`. `connections-busy`: every database connection stayed busy for 2 seconds (see [Safety](#safety)) |
 | 504 | `statement-timeout`: a query ran past its limit (see [Safety](#safety)) |
