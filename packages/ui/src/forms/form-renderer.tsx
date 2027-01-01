@@ -8,8 +8,8 @@ import { fieldClears, HiddenFields } from '../app/create/hidden-fields'
 import { RecordFormProvider } from '../app/create/record-form'
 import { useCreateForm } from '../app/create/use-create-form'
 import { ErrorBanner } from '../app/error-banner'
-import { fieldErrors } from '../app/field-errors'
 import { RenderNode } from '../app/pages/render-node'
+import { formFailure } from './form-failure'
 import { text } from './messages'
 
 export type FormRendererProps = {
@@ -37,9 +37,10 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
   const tree = template.view.createPage as LayoutNode
   const clears = useMemo(() => fieldClears(tree), [tree])
   const steps = useMemo(() => stepNames(tree), [tree])
-  const sends = (step ?? steps[0]) === steps.at(-1)
+  // A form without steps may be opened with one, by a link from when it had them
+  const sends = steps.length === 0 || (step ?? steps[0]) === steps.at(-1)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
-  const [failure, setFailure] = useState<unknown>()
+  const [failure, setFailure] = useState<ReturnType<typeof formFailure>['above']>()
   const form = useCreateForm({
     resource: template.resource.name,
     fields: template.fields,
@@ -51,9 +52,10 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
       try {
         await send(values)
       } catch (error) {
-        // A field's problem shows under it; anything else, such as too many submissions or a failed check, above Send
-        if (Object.keys(fieldErrors(error)).length > 0) throw error
-        setFailure(error)
+        // A shown field's problem shows under it; anything else, such as too many submissions or a hidden field's, above Send
+        const { underFields, above } = formFailure(error, (name) => template.fields.includes(name) && !hidden.has(name))
+        setFailure(above)
+        if (underFields) throw error
         return
       }
       onSent()
@@ -87,7 +89,7 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
           <RenderNode node={tree} />
         </RecordFormProvider>
       </CreateSessionProvider>
-      {failure !== undefined && <ErrorBanner title={text('notSent')} error={failure} />}
+      {failure && <ErrorBanner title={text('notSent')} {...failure} />}
       {sends && (
         <Button variant="primary" type="submit" loading={form.saving} className="min-h-10 max-sm:min-h-11">
           {text('send')}
