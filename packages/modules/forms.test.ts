@@ -192,6 +192,30 @@ describe('the guidance of a question', () => {
   })
 })
 
+describe('a form with guidance as a page draws it', () => {
+  const questions: Question[] = [
+    {
+      key: 'co_ppm', label: 'CO (ppm)', type: 'number', required: true,
+      guidance: [{
+        above: '9',
+        message: 'Measure again after ten minutes.\nStill above 9? Call your supervisor before you leave.',
+        document: { file: 'co-steps', label: 'What to do at high CO' },
+        call: { phone: '+31 20 123 4567', label: 'Call who is on duty' },
+      }],
+    },
+    { key: 'seal', label: 'Seal', type: 'choice', required: false, choices: ['Whole', 'Broken'], guidance: [{ answers: ['Broken'], message: 'Replace the seal.' }] },
+    { key: 'safe', label: 'Left safe', type: 'yes_no', required: false, guidance: [{ answers: [false], message: 'Close the valve before you leave.' }] },
+  ]
+
+  // The story of the form's page draws this file, so what it shows is what the module makes
+  it('is what its story shows', async () => {
+    const { resource, view } = questionModels('co-reading', questions)
+    const createPage = formPage(formLayout(questions, new Map([['co-steps', '/api/files/co-steps.pdf']])))
+    const form = { fields: questions.map(({ key }) => key), resource, view: { ...view, createPage } }
+    await expect(`${JSON.stringify(form, null, 2)}\n`).toMatchFileSnapshot('../ui/src/forms/testing/guidance-form.json')
+  })
+})
+
 describe('the files of a form', () => {
   const meter: Question = { key: 'meter', label: 'Old meter', type: 'photo', required: true }
   const signed: Question = { key: 'signed', label: 'Signed by', type: 'signature', required: false }

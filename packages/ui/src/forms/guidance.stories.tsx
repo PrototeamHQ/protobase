@@ -2,39 +2,19 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type PublicForm } from '@protobase/client'
-import { formPage } from '@protobase/layout'
 import { formPath } from '@protobase/schema'
-import { formLayout } from '../../../modules/modules/forms/form/form-layout'
-import type { Question } from '../../../modules/modules/forms/form/question'
-import { questionModels } from '../../../modules/modules/forms/form/question-fields'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
+import guided from './testing/guidance-form.json'
 
 const viewports = { mobile360: { name: 'Mobile 360', styles: { width: '360px', height: '740px' }, type: 'mobile' } } as const
 
 const meta = { title: 'Form with guidance', parameters: { layout: 'fullscreen', viewport: { options: viewports } } } satisfies Meta
 export default meta
 
-// Drawn as the forms module lays its questions out
-const questions: Question[] = [
-  {
-    key: 'co_ppm', label: 'CO (ppm)', type: 'number', required: true,
-    guidance: [{
-      above: '9',
-      message: 'Measure again after ten minutes.\nStill above 9? Call your supervisor before you leave.',
-      document: { file: 'co-steps', label: 'What to do at high CO' },
-      call: { phone: '+31 20 123 4567', label: 'Call who is on duty' },
-    }],
-  },
-  { key: 'seal', label: 'Seal', type: 'choice', required: false, choices: ['Whole', 'Broken'], guidance: [{ answers: ['Broken'], message: 'Replace the seal.' }] },
-  { key: 'safe', label: 'Left safe', type: 'yes_no', required: false, guidance: [{ answers: [false], message: 'Close the valve before you leave.' }] },
-]
-const { resource: readings, view } = questionModels('co-reading', questions)
-const reading: PublicForm = {
-  name: 'co-reading', access: 'signed_in', answersByQuestion: true, version: '1', title: 'CO reading', thanks: 'Thank you.',
-  fields: questions.map(({ key }) => key), resource: readings,
-  view: { ...view, createPage: formPage(formLayout(questions, new Map([['co-steps', '/api/files/co-steps.pdf']]))) as never },
-}
+// What the forms module makes of three questions with guidance, as its own test writes it down (packages/modules/forms.test.ts)
+const { fields, resource: readings, view } = guided as unknown as Pick<PublicForm, 'fields' | 'resource' | 'view'>
+const reading: PublicForm = { name: 'co-reading', access: 'signed_in', answersByQuestion: true, version: '1', title: 'CO reading', thanks: 'Thank you.', fields, resource: readings, view }
 
 const signedIn = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'user' })
 
