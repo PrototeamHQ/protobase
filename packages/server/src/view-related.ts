@@ -31,19 +31,20 @@ export const matchErrors = (model: ResourceModel, name: string, to?: string) => 
 
 const keyText = (via: ResourceModel, name: string) => Object.hasOwn(via.fields, name) && via.fields[name]!.type === 'text'
 
-// Whether every record the filter takes has `name` in one of its fields: as the filter's one comparison, or one all must meet
-const requires = (node: FilterExpr, name: string): boolean => {
-  if (node.kind === 'and') return node.args.some((each) => requires(each, name))
-  return node.kind === 'compare' && node.op === '=' && node.value.kind === 'string' && node.value.value === name
+// Whether every record the filter takes has `name` in `field`: as the filter's one comparison, or one all must meet
+const requires = (node: FilterExpr, field: string, name: string): boolean => {
+  if (node.kind === 'and') return node.args.some((each) => requires(each, field, name))
+  return node.kind === 'compare' && node.op === '=' && node.field.path.join('.') === field && node.value.kind === 'string' && node.value.value === name
 }
 
 // A join whose records point at any resource holds the key as text, which two resources may share
-const textErrors = (via: ResourceModel, { field, filter }: NonNullable<RelatedModel['through']>, resource: string) => {
+const textErrors = (via: ResourceModel, { field, resourceField, filter }: NonNullable<RelatedModel['through']>, resource: string) => {
   const errors = matchErrors(via, field)
+  if (resourceField === undefined) return [...errors, `"${field}" on ${via.name} holds the key of any resource as text, so name the field that says of which one with resourceField`]
   const parsed = parseFilter(filter ?? '')
   // One that does not parse is reported as such
-  if (errors.length > 0 || !parsed.ok || (parsed.ast && requires(parsed.ast, resource))) return errors
-  return [`"${field}" on ${via.name} holds the key of any resource as text, so it needs a filter that names this one, such as resource = "${resource}"`]
+  if (errors.length > 0 || !parsed.ok || (parsed.ast && requires(parsed.ast, resourceField, resource))) return errors
+  return [`"${field}" on ${via.name} holds the key of any resource as text, so it needs the filter ${resourceField} = "${resource}"`]
 }
 
 /** The field whose values the `through` records hand on: `key`, else their single-column primary key. */

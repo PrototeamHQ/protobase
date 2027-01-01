@@ -1,5 +1,6 @@
 import type { Db } from '@protobase/query'
-import type { RecordAddress } from '@protobase/schema'
+import { recordText, type RecordAddress } from '@protobase/schema'
+import { readableKeys } from './channels/records-readable'
 import type { Deps } from './deps'
 import { fetchReadable } from './fetch-readable'
 import { canonicalKey } from './key'
@@ -15,4 +16,21 @@ export const readableRecord = async (db: Db, deps: Deps, session: Session, { res
   if (!access.resolved.operations.read) return undefined
   const found = await fetchReadable(db, access, at, 'hide', { fields: Object.values(access.model.fields) })
   return found && { access, record: found.record }
+}
+
+/** Which of these records the caller may read, as `readableRecord` decides it for one, by `<resource>/<key>`: one read per resource. */
+export const readableRecords = async (db: Db, deps: Deps, session: Session, addresses: readonly RecordAddress[]): Promise<Set<string>> => {
+  const readable = new Set<string>()
+  for (const resource of new Set(addresses.map((each) => each.resource))) {
+    const entry = deps.registry.find(resource)
+    if (!entry) continue
+    const keys = addresses.filter((each) => each.resource === resource).flatMap((address) => {
+      const key = canonicalKey(entry, address.key)
+      return key ? [{ address, key }] : []
+    })
+    // By `recordKey`
+    const found = await readableKeys(deps, db, session, entry, keys.map(({ key }) => key))
+    for (const { address, key } of keys) if (found.has(JSON.stringify(key.map(String)))) readable.add(recordText(address))
+  }
+  return readable
 }

@@ -117,7 +117,7 @@ modules: [forms()]
 - **Publish** puts the questions at the form's address, `/-/forms/<address>`, which **Open the form** opens. You can change the questions while people fill in the form: they see the changes once you publish again.
 - A form is for people who sign in, or for anyone, such as a contact form on your website, behind the [bot check](/reference/forms/#bot-check) and the [rate limit](/reference/forms/#rate-limit).
 - **Filled-in forms** lists what was sent, filtered by form, such as every CO reading, and searched by what was answered. A filled-in form shows each question as it was worded then.
-- **Finish later** keeps a form that is not finished, with the photos and signatures it has. It waits for who began it at the top of `/-/forms`, and nobody else sees it until it is sent. Someone who begins it before the form is published again or archived finishes the one they began.
+- **Finish later** keeps a form that is not finished, with the photos and signatures it has. It waits for who began it at the top of `/-/forms`, and nobody else sees it until it is sent. Someone who begins it before the form is published again or archived finishes the one they began. One about a record they may no longer read, or that is deleted, is not listed and does not open, and a form that was sent is then no longer changed on its page.
 - **Edit** on a filled-in form opens it again with its answers, for the roles that may update `form_submissions`, and its history shows what changed. One that was sent with a signature stays as it was signed: nobody changes it, and a correction is a new form.
 - A photo is taken with the phone's camera or picked, and a signature is drawn on the screen. They show on the filled-in form beside their question. Only people who sign in add them, so a form for anyone asks for none.
 - An archived form is no longer filled in, and what was sent stays.
@@ -130,7 +130,8 @@ modules: [forms({ about: [{ resource: 'jobs', label: 'Job' }] })]
 
 - A form then has **About**, the kind of record it is for. Left empty, it is a form of its own. A form about a record is for people who sign in.
 - The record's page has **Fill in a form**, which lists the forms for that kind of record, and **Forms**, those filled in about it. The filled-in form links back to the record. Opened at its own address, without a record, the form is sent about none. <gap>A filled-in form names the record by its key because the record's title is not kept with it.</gap>
-- Only someone who may read the record can fill in a form about it. To see a record's forms, a role also needs `form_links.read`.
+- A filled-in form stays when its record is deleted. Do not give a record the key of a deleted one: its page would list the forms of the record before it.
+- Only someone who may read the record can fill in a form about it, or add a file to one. To see a record's forms, a role also needs `form_links.read`.
 - `key` names the resource's primary key field when it is not `id`.
 
 Who may create `form_submissions` fills in the forms for people who sign in, and with `form_submissions.read` and `form_answers.read` too, can finish one later. Grant `form_submissions.update` only to who corrects forms after they were sent. Grant `form_submissions.read` and `form_answers.read` to read what was sent, and read, create and update of `form_templates`, every right on `form_questions` and `form_guidance`, and read and create of `form_versions` to make forms.
