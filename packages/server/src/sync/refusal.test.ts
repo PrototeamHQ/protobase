@@ -45,6 +45,24 @@ describe('refusedFields', () => {
   })
 })
 
+describe('the reason of a refusal', () => {
+  const reasonOf = (reason: any) => refusedFields(synced(() => ({ reason })), { score: 5 }, refused({ detail: 'No' }))['score']
+
+  it('is what the answer says where the app finds none in it, and a list as it is', () => {
+    expect([undefined, null, ''].map(reasonOf)).toEqual(Array(3).fill('{"detail":"No"}'))
+    expect(reasonOf(['Too high', 'Not whole'])).toBe('["Too high","Not whole"]')
+    expect(refusedFields(synced(() => ({ reason: 'No', fields: { score: undefined } }) as any), { score: 5 }, refused({ detail: 'No' }))).toEqual({ score: '{"detail":"No"}' })
+  })
+
+  it('is one line of at most 1,000 characters that the database takes', () => {
+    expect(reasonOf('Too\u0000 high.\r\n\tAt most 100.')).toBe('Too high. At most 100.')
+    expect(reasonOf('x'.repeat(5000))).toHaveLength(1000)
+    // Cut in the middle of a character of two halves, or sent as one half.
+    expect(reasonOf(`${'x'.repeat(999)}😀`)).toBe('x'.repeat(999))
+    expect(refused('a\u0000b').message).not.toMatch(/\p{Cc}/u)
+  })
+})
+
 describe('refusalOf', () => {
   it('tells a value, a right and a missing record apart', () => {
     expect([400, 401, 403, 404, 410, 422].map((status) => refusalOf(refused('', status)))).toEqual(['invalid', 'forbidden', 'forbidden', 'gone', 'gone', 'invalid'])

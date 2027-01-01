@@ -93,7 +93,7 @@ With `push`, a field people may change here goes back to the source. It does not
 | --- | --- |
 | `update({ key, body, user })` | The request that changes a record. `key` is its id in the source, and `body` has only what changed, at the paths the map reads. |
 | `create: { request, key }` | The request that makes a record that was made here, and where the answer has its id. `request({ id, body, user })` gets an `id` that is the same on every try, so a source that takes such an id makes the record once. Without `create`, records made here stay here. |
-| `refusal({ status, body })` | Why the source refused a change, from its answer: a `reason`, and in `fields` the reasons by path in the row when it names them. Without it the text of the answer is the reason, for every field sent. |
+| `refusal({ status, body })` | Why the source refused a change, from its answer: a `reason`, and in `fields` the reasons by path in the row when it names them. Without it the text of the answer is the reason, for every field sent. A reason is kept as one line of at most 1,000 characters. |
 | `conflict` | What happens when both sides changed a field of this resource. |
 
 - **A save never waits for the source.** The value is stored here, and a job sends it right after, with one request per record.
