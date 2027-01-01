@@ -5,10 +5,14 @@ import { compiled } from '../../../test-support/compile-sql'
 import { columnRef } from './columns'
 import { compileFilter } from './compile-filter'
 import { readableLink } from './readable-link'
+import { withLookupRead } from './lookup-read'
+import { lookupRead } from './linked-read'
 import { shownWhereOf, withShownWhere } from './shown-where'
 
 const builds = resource('builds').table('builds').fields({ id: f.integer(), organization_id: f.integer(), gone_at: f.timestamp().optional() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).softDelete((r) => r.gone_at).toModel()
 const tickets = resource('tickets').table('tickets').fields({ id: f.integer(), build_id: f.relation('builds').optional().filterable() }).primaryKey((r) => r.id).toModel()
+
+const notes = resource('notes').table('notes').fields({ id: f.integer(), ticket_id: f.relation('tickets'), build_id: f.relation('builds').lookup({ via: 'ticket_id', field: 'build_id' }) }).primaryKey((r) => r.id).toModel()
 
 const shown = sql<boolean>`shown`
 const build = withShownWhere(tickets.fields.build_id!, shown as never)
@@ -32,6 +36,16 @@ describe('a field shown on some rows only', () => {
 
   it('is null under NOT, so a row is never left out for the value it hides', () => {
     expect(compile('NOT build_id = 1')).toBe('not case when shown then "t"."build_id" = $1 end')
+  })
+
+  it('is null as the value of a lookup, of the one record there is and of one picked, and as empty to a filter', () => {
+    const read = { model: tickets, scope: {}, value: build, match: tickets.fields.id!, link: notes.fields.ticket_id! }
+    const hidden = 'case when shown then "t"."build_id" end'
+    const plain = withLookupRead(notes.lookups!.build_id!, lookupRead(read))
+    const picked = withLookupRead(notes.lookups!.build_id!, lookupRead({ ...read, pick: { filter: { parents: [] }, prefer: [], sort: [], rows: [] } }))
+    expect(compiled(columnRef(plain)).sql).toContain(`${hidden} as v`)
+    expect(compiled(columnRef(picked)).sql).toContain(`${hidden} as "__pb_picked"`)
+    expect(compiled(sql`${compileFilter(notes, { kind: 'isNull', field: plain, span: { start: 0, end: 0 } })}`).sql).toContain(`${hidden} is not null`)
   })
 
   it('keeps its condition in a copy, and out of JSON', () => {
