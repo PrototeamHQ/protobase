@@ -293,8 +293,8 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // A full-area record page draws no heading, so the breadcrumb names its record
   const headingless = address?.kind === 'record' && !address.standard && Boolean(meta.views[address.resource]?.record)
   // The start cache may still hold the organization from before a switch, whose trails would show or be stored here
-  const reader = originReader(cacheOwner(state), !organizationSettings || !user ? 'none' : current && organizations.fresh ? { id: current.organization?.id } : 'unknown')
-  const origin = useOpenedFrom(reader)
+  const reader = originReader(cacheOwner(state), !organizationSettings || !user ? 'none' : current && organizations.fresh && !organizations.failed ? { id: current.organization?.id } : 'unknown')
+  const origin = useOpenedFrom(reader, organizations.failed)
   const crumbs = { basePath, address, group: group?.label, page, resourceLabel, recordTitle: title, recordLoading: titleLoading, origin }
   const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ ...crumbs, headingless })
   const singular = view?.names?.singular ?? (resource && humanize(resource))

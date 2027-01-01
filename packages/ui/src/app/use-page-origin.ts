@@ -3,12 +3,17 @@ import { useAuth } from '../auth/auth-provider'
 import { originFor, type TrailFromHere } from './page-origin'
 import { useRouter } from './router'
 
-/** The trail to the page this one was opened from, when `reader` opened it; what anyone else left in the tab is erased. */
-export const useOpenedFrom = (reader: string | undefined) => {
+/**
+ * The trail to the page this one was opened from, when `reader` opened it; what anyone else left in the tab is erased,
+ * and everything when who reads could not be found out (`unreadable`), as after a switch of organization that is not
+ * confirmed.
+ */
+export const useOpenedFrom = (reader: string | undefined, unreadable: boolean) => {
   const { origin, keepOriginsOf } = useRouter()
   useEffect(() => {
-    if (reader !== undefined) keepOriginsOf(reader)
-  }, [reader, keepOriginsOf])
+    if (unreadable) keepOriginsOf(undefined)
+    else if (reader !== undefined) keepOriginsOf(reader)
+  }, [reader, unreadable, keepOriginsOf])
   return originFor(origin, reader)
 }
 

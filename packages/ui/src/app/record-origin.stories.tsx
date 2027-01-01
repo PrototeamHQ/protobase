@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type AuthSession } from '@protobase/client'
+import { createStaticSession, NetworkError, type AuthSession } from '@protobase/client'
 import { f, l, resource, view } from '@protobase/schema'
 import { App } from './app'
 import { fakeApi } from './testing/fake-api'
@@ -232,6 +232,19 @@ export const OrganizationSwitchChecks: StoryObj = {
   tags: ['play', '!dev'],
   render: renderShared(inOrganization('acme'), inOrganization('beta')),
   play: switchPlay,
+}
+
+const unreadable = inOrganization('beta')
+
+export const UnreadOrganizationChecks: StoryObj = {
+  name: 'A switch whose organization cannot be read leaves no title or filter in the tab (checks)',
+  tags: ['play', '!dev'],
+  render: renderShared(inOrganization('acme'), { ...unreadable, organizations: { ...unreadable.organizations, current: () => Promise.reject(new NetworkError()) } }),
+  play: async ({ canvasElement }) => {
+    await openClient(canvasElement)
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Switch' }))
+    await waitFor(expectNothingKept)
+  },
 }
 
 export const SignOutChecks: StoryObj = {
