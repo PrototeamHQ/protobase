@@ -10,6 +10,16 @@ const startingFetch = globalThis.fetch
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const challengeOf = (verifier: string) => createHash('sha256').update(verifier).digest('base64url')
+const unitSeconds = { s: 1, m: 60, h: 3600, d: 86400 } as const
+
+// Computes a duration like `'5m'` against one `iat` timestamp: jose's `.setIssuedAt().setExpirationTime('5m')` reads
+// `new Date()` twice, so crossing a whole-second boundary makes `exp - iat` one second longer than `lifetime`.
+const lifetimeSeconds = (lifetime: string) => {
+  const match = /^([+-])?(\d+)([smhd])$/.exec(lifetime)
+  if (!match) throw new Error(`Unsupported token lifetime "${lifetime}"`)
+  const seconds = Number(match[2]) * unitSeconds[match[3] as keyof typeof unitSeconds]
+  return match[1] === '-' ? -seconds : seconds
+}
 
 /** How the provider signs one ID token: with a key it does not publish, as another issuer, for another sign-in, or as another type of token (`typ`). */
 export type TokenTwist = { foreignKey?: boolean; issuer?: string; nonce?: string; typ?: string }
@@ -59,12 +69,13 @@ export const startFakeOidcProvider = async ({ issuer, client, discoveredIssuer =
       const basic = `Basic ${btoa(`${client.clientId}:${client.clientSecret}`)}`
       if (request.headers.get('authorization') !== basic) return json({ error: 'invalid_client' }, 401)
       if (!grant || challengeOf(form.get('code_verifier') ?? '') !== grant.challenge || form.get('redirect_uri') !== grant.redirectURI) return json({ error: 'invalid_grant' }, 400)
+      const now = Math.floor(Date.now() / 1000)
       const idToken = await new SignJWT({ ...grant.claims, ...(grant.twist.nonce !== undefined && { nonce: grant.twist.nonce }) })
         .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid })
         .setIssuer(grant.twist.issuer ?? discoveredIssuer)
         .setAudience(client.clientId)
-        .setIssuedAt()
-        .setExpirationTime('5m')
+        .setIssuedAt(now)
+        .setExpirationTime(now + lifetimeSeconds('5m'))
         .sign(grant.twist.foreignKey ? foreign.privateKey : privateKey)
       return json({ access_token: 'provider-access', token_type: 'Bearer', expires_in: 60, id_token: idToken })
     }
@@ -77,14 +88,16 @@ export const startFakeOidcProvider = async ({ issuer, client, discoveredIssuer =
      * An ID token for this app as the provider signs one, with the claims given and `twist` applied, for a client to
      * post: for `audience` (default this app's client id), living `lifetime` (default `5m`).
      */
-    idToken: (claims: Record<string, unknown>, { audience = client.clientId, lifetime = '5m', ...twist }: TokenTwist & { audience?: string | string[]; lifetime?: string } = {}) =>
-      new SignJWT({ ...claims, ...(twist.nonce !== undefined && { nonce: twist.nonce }) })
+    idToken: (claims: Record<string, unknown>, { audience = client.clientId, lifetime = '5m', ...twist }: TokenTwist & { audience?: string | string[]; lifetime?: string } = {}) => {
+      const now = Math.floor(Date.now() / 1000)
+      return new SignJWT({ ...claims, ...(twist.nonce !== undefined && { nonce: twist.nonce }) })
         .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid, ...(twist.typ !== undefined && { typ: twist.typ }) })
         .setIssuer(twist.issuer ?? discoveredIssuer)
         .setAudience(audience)
-        .setIssuedAt()
-        .setExpirationTime(lifetime)
-        .sign(twist.foreignKey ? foreign.privateKey : privateKey),
+        .setIssuedAt(now)
+        .setExpirationTime(now + lifetimeSeconds(lifetime))
+        .sign(twist.foreignKey ? foreign.privateKey : privateKey)
+    },
     exchanged,
     /** Every authorization URL the provider was sent to, in order. */
     authorizations,
