@@ -4,6 +4,9 @@ import type { Signer } from './signer'
 /** Download URLs stay valid one to two hours and repeat within the hour, so browsers can cache them. */
 export const downloadExpiry = (now = Date.now()) => (Math.ceil(now / 3_600_000) + 1) * 3_600
 
+/** A link that stays valid for a day, for a page that is read once and stays open, such as a form being filled in. */
+export const dayExpiry = (now = Date.now()) => (Math.ceil(now / 3_600_000) + 24) * 3_600
+
 /** What a private download URL grants: one file, of one field of one row. */
 export type DownloadGrant = { provider: string; path: string; resource: string; key: string; field: string; expires: number }
 

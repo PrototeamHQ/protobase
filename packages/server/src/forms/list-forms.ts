@@ -9,6 +9,7 @@ import { requestAccess } from '../request-access'
 import { snapshotReadTransaction } from '../transactions'
 import type { Session } from '../types'
 import type { FormsRuntime } from './runtime'
+import { formTools } from './sourced-form'
 
 type FormPlaces = Pick<FormsRuntime, 'forms' | 'sources'>
 
@@ -28,9 +29,9 @@ export const recordAbout = async (deps: Deps, session: Session, text: string) =>
 
 // Whether another form opens at the name one of source `index` is listed under: a template of the config, or a form of an
 // earlier source, which `findSourcedForm` asks first
-const isTaken = async (trx: Kysely<any>, { forms, sources }: FormPlaces, index: number, asked: FormAsked) => {
+const isTaken = async (deps: Deps, trx: Kysely<any>, { forms, sources }: FormPlaces, index: number, asked: FormAsked) => {
   if (forms.has(asked.name)) return true
-  for (const earlier of sources.slice(0, index)) if (await earlier.find(trx, asked)) return true
+  for (const earlier of sources.slice(0, index)) if (await earlier.find(trx, asked, formTools(deps))) return true
   return false
 }
 
@@ -45,7 +46,7 @@ export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, sess
     const found = []
     for (const [index, source] of sources.entries()) {
       for (const form of (await source.list?.(trx, asked)) ?? []) {
-        if (!(await isTaken(trx, { forms, sources }, index, { name: form.name, ...(form.draft ? { submission: form.draft.key } : record && { about: record.resource }) }))) found.push(form)
+        if (!(await isTaken(deps, trx, { forms, sources }, index, { name: form.name, ...(form.draft ? { submission: form.draft.key } : record && { about: record.resource }) }))) found.push(form)
       }
     }
     return found

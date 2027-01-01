@@ -1,7 +1,9 @@
 import { defaultFormPage, formPage, type LayoutNode } from '@protobase/layout'
-import type { FormAsked, FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
+import type { FormAsked, FormSource, FormTools, RecordAddress, SourcedForm } from '@protobase/schema'
 import { defaultPerMinute } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
+import { dayExpiry } from '../files/download-url'
+import { heldFileUrl } from '../files/file-link'
 import { badRequest, HttpProblem } from '../problem'
 import { snapshotReadTransaction } from '../transactions'
 import type { FieldError } from '../validate-body'
@@ -16,10 +18,13 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
   tree: layout ? formPage(layout as LayoutNode) : defaultFormPage(questions),
 })
 
+/** What the app's form sources make their forms with. */
+export const formTools = ({ files }: Pick<Deps, 'files'>): FormTools => ({ fileUrl: (file) => heldFileUrl(files, file, dayExpiry()) })
+
 /** The form at `name` of the first source that has it. */
-export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, sources: readonly FormSource[], asked: FormAsked) => {
+export const findSourcedForm = async ({ db, statementTimeoutMs, files }: Pick<Deps, 'db' | 'statementTimeoutMs' | 'files'>, sources: readonly FormSource[], asked: FormAsked) => {
   for (const source of sources) {
-    const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked))
+    const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked, formTools({ files })))
     if (form) return served(asked.name, form)
   }
   return undefined
