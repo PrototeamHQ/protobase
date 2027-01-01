@@ -668,6 +668,9 @@ describe('pruneView', () => {
     expect(served()).toEqual({ details: ['note', 'cost'] })
     expect(served('cost')).toEqual({ details: ['note'] })
     expect(served('note', 'cost')).toBe(true)
+    // One the caller may write but not read goes alone, and the lines stay
+    const models = { ...all, parts: { ...parts, fields: { ...parts.fields, cost: { ...parts.fields.cost!, sensitive: true as const, writeOnly: true as const } } } }
+    expect(pruneView(written, models.repairs, models).layout).toEqual([expect.objectContaining({ kind: 'related', lines: { details: ['note'] } })])
   })
 })
 

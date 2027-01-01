@@ -1,7 +1,7 @@
 import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, readFilterErrors, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
 import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, FlowStep, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
-import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, templatePlaceholders, textPlaceholders, type RefShape } from '@protobase/schema/internal'
+import { addressErrors, createValueFields, isLineField, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, templatePlaceholders, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
 import { pruneThreadSection } from './view-conversation'
@@ -28,7 +28,7 @@ const pruneRelated = (item: RelatedModel, resource: string, models: Record<strin
   const target = models[item.resource]
   const readable = (name: string | undefined) => (name !== undefined && target !== undefined && Object.hasOwn(target.fields, name) ? name : undefined)
   const visible = target ? columns?.filter((column) => resolveFieldPath(models, item.resource, column).ok) : undefined
-  const details = typeof lines === 'object' ? lines.details.filter((name) => readable(name)) : []
+  const details = typeof lines === 'object' ? lines.details.filter((name) => target !== undefined && isLineField(target, item.field, name)) : []
   const carded: RelatedModel = { ...rest, ...(lines && { lines: details.length > 0 ? { details } : true }), ...(readable(time) && { time }), ...(readable(tone) && { tone }) }
   const narrowed: RelatedModel = visible && visible.length > 0 ? { ...carded, columns: visible } : carded
   const opened = open !== undefined && openErrors({ ...narrowed, open }, models).length === 0 ? { ...narrowed, open } : narrowed
