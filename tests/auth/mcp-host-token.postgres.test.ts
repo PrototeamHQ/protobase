@@ -18,31 +18,34 @@ const prepare = async () => {
   const auth = await buildAuth({ database: { dialect: database.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false, mcp: true, roles: ['admin', 'sales'] })
   await createUser(auth, { email: 'root@example.com' })
   await createUser(auth, { email, role: 'sales' })
-  return { database, dir, auth }
+  const issued = await run([bin, 'token', email], dir, { DATABASE_URL: database.url })
+  expect(issued.status, issued.stderr).toBe(0)
+
+  const app = createAdmin({ auth, authenticate: betterAuthAuthenticator({ auth }), db: database.db, resources: [], options: { mcp: { tools: [readRole] } } })
+  const rpc = (method: string, params = {}) => app.request(`${origin}/api/mcp`, {
+    method: 'POST',
+    headers: { host: new URL(origin).host, authorization: `Bearer ${issued.stdout.trim()}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  })
+  return { auth, printed: issued.stdout, rpc, call: () => rpc('tools/call', { name: readRole.name, arguments: {} }) }
 }
 
+// Each test's app and the token its CLI printed, a process of its own, are made before it, so its time is what it checks.
 describe.skipIf(!(await postgresTemplateReady('auth')))('protobase token at MCP', () => {
   let project: Awaited<ReturnType<typeof prepare>>
   beforeEach(async () => { project = await prepare() })
 
-  it('lists and calls tools with the token printed by the CLI and refuses it after a ban', async () => {
-    const { database, dir, auth } = project
-    const issued = await run([bin, 'token', email], dir, { DATABASE_URL: database.url })
-    expect(issued.status, issued.stderr).toBe(0)
-    expect(issued.stdout).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+\n$/)
-    const token = issued.stdout.trim()
-
-    const app = createAdmin({ auth, authenticate: betterAuthAuthenticator({ auth }), db: database.db, resources: [], options: { mcp: { tools: [readRole] } } })
-    const rpc = (method: string, params = {}) => app.request(`${origin}/api/mcp`, {
-      method: 'POST',
-      headers: { host: new URL(origin).host, authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    })
-    const call = () => rpc('tools/call', { name: readRole.name, arguments: {} })
+  it('lists and calls tools with the token printed by the CLI', async () => {
+    const { printed, rpc, call } = project
+    expect(printed).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+\n$/)
     expect((await rpcResult(await rpc('tools/list'))).tools).toContainEqual(expect.objectContaining({ name: readRole.name }))
     expect(await rpcResult(await call())).toMatchObject({ content: [{ type: 'text', text: '["sales"]' }] })
+  })
 
+  it('refuses the token after a ban', async () => {
+    const { auth, call } = project
+    expect((await call()).status).toBe(200)
     await setUserBanned(auth, { email, banned: true })
-    await expect.poll(async () => (await call()).status, { timeout: 5000 }).toBe(401)
+    await expect.poll(async () => (await call()).status, { timeout: 4000 }).toBe(401)
   })
 })
