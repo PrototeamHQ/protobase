@@ -44,7 +44,7 @@ describe('failedRowsCsv', () => {
   })
 
   it('leaves the apostrophes of any other file, even one whose last header ends the same way', async () => {
-    for (const headers of [['Code', "Angle [']"], ['Code', 'Notes (protobase apostrophes)']]) {
+    for (const headers of [['Code', "Angle [']"], ['Code', 'Notes (protobase apostrophes)'], ['Row (protobase apostrophes)', 'Notes (protobase apostrophes)']]) {
       expect(await read(`${headers.join(',')}\r\n'=1,'-x\r\n`)).toEqual([headers, ["'=1", "'-x"]])
     }
   })
