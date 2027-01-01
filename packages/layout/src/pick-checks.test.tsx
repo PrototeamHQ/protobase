@@ -27,6 +27,8 @@ describe('a RecordInput with can', () => {
     expect(problems(<Form submit="Book" call="book">{room}</Form>)).toEqual([])
     expect(problems(<Form submit="Book" call="book" body={{ room: '{{@form.room}}', day: 1 }}>{room}</Form>)).toEqual([])
     expect(problems(<Form submit="Book" create="bookings" body={{ room_id: '{{@form.room}}' }}>{room}</Form>)).toEqual([])
+    const rooms = <RecordInput name="rooms" label="Rooms" resource="rooms" can="book" multiple />
+    expect(problems(<Form submit="Book" create="bookings" each="rooms" body={{ room_id: '{{@form.rooms}}' }}>{rooms}</Form>)).toEqual([])
   })
 
   it('is refused where what it is sent to takes any record, or the records of another action', () => {
