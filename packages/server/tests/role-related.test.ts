@@ -46,8 +46,14 @@ const lines = resource('lines')
   .tenant((r) => r.tenant_id)
   .parent((r) => r.invoice_id, 'read')
 
+// Shared by every organization, each about one company
+const notices = resource('notices')
+  .table('notices')
+  .fields({ id: f.integer().filterable().sortable(), company_id: f.relation('companies') })
+  .primaryKey((r) => r.id)
+
 const own = 'related(company_id, people.company_id, (user_id = @user.id))'
-const roles = defineRoles<'companies' | 'invoices' | 'lines' | 'people'>({
+const roles = defineRoles<'companies' | 'invoices' | 'lines' | 'notices' | 'people'>({
   staff: ['*.read', '*.update'],
   customer: [
     { 'companies.read': { filter: 'related(id, people.company_id, (user_id = @user.id))' } },
@@ -56,7 +62,7 @@ const roles = defineRoles<'companies' | 'invoices' | 'lines' | 'people'>({
     'lines.read',
   ],
   // Whoever reads what no contact of theirs is at, such as a competitor check
-  outsider: [{ 'invoices.read': { filter: `NOT ${own}` } }],
+  outsider: [{ 'invoices.read': { filter: `NOT ${own}` } }, { 'people.read': { filter: `NOT ${own}` } }, { 'notices.read': { filter: `NOT ${own}` } }],
   // An invoice of a company that also has a sent one, through two terms
   nested: [{ 'companies.read': { filter: 'related(id, people.company_id, (user_id = @user.id AND related(company_id, invoices.company_id, (status = "sent"))))' } }],
 })
@@ -76,20 +82,23 @@ beforeAll(async () => {
     create index on invoices (status);
     create table lines (id integer primary key, tenant_id integer not null, invoice_id integer not null references invoices);
     create index on lines (invoice_id);
+    create table notices (id integer primary key, company_id integer not null);
+    create index on notices (company_id);
     insert into companies values (1, 1, 'Acme'), (2, 1, 'Bolt'), (3, 1, 'Crow'), (4, 2, 'Dune');
     insert into people values (1, 1, 1, 'ann', null), (2, 1, 2, 'ann', null), (3, 1, 2, 'bob', null),
       (4, 1, 3, 'bob', '2026-01-01'), (5, 2, 4, 'ann', null), (6, 1, null, 'ann', null);
     insert into invoices values (1, 1, 1, 'sent', null), (2, 1, 1, 'draft', null), (3, 1, 2, 'sent', null), (4, 1, 3, 'sent', null), (5, 2, 4, 'sent', null);
     insert into lines values (1, 1, 1), (2, 1, 2), (3, 1, 3), (4, 1, 4);
+    insert into notices values (1, 1), (2, 3);
   `)
   db = new Kysely({ dialect: pg.dialect })
-  app = await createAdmin({ resources: [companies, people, invoices, lines], db, authenticate: testAuthenticator, options: { roles } })
+  app = await createAdmin({ resources: [companies, people, invoices, lines, notices], db, authenticate: testAuthenticator, options: { roles } })
 })
 afterAll(async () => { await db.destroy() })
 
-const as = (sub: string, role: string) => ({ authorization: `Bearer ${signTestToken({ sub, roles: [role], tenant: 1 })}`, 'content-type': 'application/json' })
-const ids = async (path: string, sub: string, role = 'customer') => {
-  const response = await app.request(`/api/v1${path}`, { headers: as(sub, role) })
+const as = (sub: string, role: string, tenant: number | null = 1) => ({ authorization: `Bearer ${signTestToken({ sub, roles: [role], ...(tenant !== null && { tenant }) })}`, 'content-type': 'application/json' })
+const ids = async (path: string, sub: string, role = 'customer', tenant: number | null = 1) => {
+  const response = await app.request(`/api/v1${path}`, { headers: as(sub, role, tenant) })
   expect(response.status, await response.clone().text()).toBe(200)
   return ((await response.json()).items as { id: number }[]).map((item) => item.id)
 }
@@ -132,7 +141,18 @@ describe('a role limited to records related to the person', () => {
 
   it('negates and nests', async () => {
     expect(await ids('/invoices?order_by=id', 'bob', 'outsider')).toEqual([1, 2, 4])
+    expect(await ids('/invoices?order_by=id', 'ann', 'outsider')).toEqual([4])
     expect(await ids('/companies?order_by=id', 'ann', 'nested')).toEqual([1, 2])
+  })
+
+  it('keeps a record without a company under NOT, whoever else is related', async () => {
+    expect(await ids('/people?order_by=id', 'ann', 'outsider')).toEqual([6])
+    expect(await ids('/people?order_by=id', 'eve', 'outsider')).toEqual([1, 2, 3, 6])
+  })
+
+  it('gives a person who works in no organization nothing, under NOT too', async () => {
+    expect(await ids('/notices?order_by=id', 'ann', 'outsider')).toEqual([2])
+    expect(await ids('/notices?order_by=id', 'ann', 'outsider', null)).toEqual([])
   })
 
   it('leaves a role without the limit as it was', async () => {

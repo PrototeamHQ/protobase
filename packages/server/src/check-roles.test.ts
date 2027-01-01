@@ -40,4 +40,16 @@ describe('checkRoleLimits', () => {
   it('refuses an anonymous capability on a tenant-scoped resource', () => {
     expect(check({ anonymous: [{ 'stores.read': ['name'] }] })).toThrow('stores, which is tenant-scoped')
   })
+
+  it('refuses an anonymous filter that reads a tenant-scoped resource, at any depth', () => {
+    const visits = resource('visits').table('visits').fields({ id: f.integer(), store_id: f.relation('stores'), product_id: f.relation('products') }).primaryKey((r) => r.id)
+    const all = buildRegistry([products, stores, visits])
+    const limited = (role: string, filter: string) => () => checkRoleLimits(all, defineRoles({ [role]: [{ 'visits.read': { fields: ['id'], filter } }] }).limits)
+    const nested = 'related(product_id, visits.product_id, (NOT related(store_id, stores.id)))'
+    for (const filter of ['NOT related(store_id, stores.id)', nested]) {
+      expect(limited('anonymous', filter)).toThrow('with related() on stores, which is tenant-scoped')
+      expect(limited('member', filter)).not.toThrow()
+    }
+    expect(limited('anonymous', 'related(product_id, products.id, (published = true))')).not.toThrow()
+  })
 })

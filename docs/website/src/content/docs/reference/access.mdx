@@ -156,9 +156,10 @@ defineRoles<'companies' | 'invoices' | 'invoice_lines' | 'people'>({
 
 - `@user.id` and `@user.organization_id` come from the session, and `in(field, @user.roles)` keeps records whose field holds one of the person's roles. A comparison with a value the session does not have holds for no record.
 - `related()` reads the other resource in the caller's organization and without soft-deleted records. The filter is the app's own, so it works for a role that may not read that resource, such as `people` above. It can stand anywhere in the filter, under `OR` and `NOT` too, and in the subfilter of another `related()`.
+- A record whose field is empty is related to none, so `NOT related(company_id, ...)` keeps a record without a company. Someone who works in no organization gets no records through a term that reads an organization's, under `NOT` too, and the server refuses such a term for the `anonymous` role.
 - It is one indexed subquery. Index both fields it matches, and the fields of its subfilter.
 - Lines follow their invoice with [`.parent((r) => r.invoice_id, 'read')`](#records-that-belong-to-another), so `invoice_lines.read` needs no filter of its own.
-- A `create` cannot use `related()`, since it is checked against the values it writes. The server stops at startup on a term that does not fit, naming the role.
+- A `create` cannot use `related()`, since it is checked against the values it writes, and neither can `<resource>.*`, which grants it: name `read`, `update` and `delete`. The server stops at startup on a term that does not fit, naming the role.
 - A list read through such a filter refreshes on a poll. <gap>A list limited by `related()` in a role cannot use live updates because rechecking the related records after a live token is issued is not implemented.</gap>
 
 ### Resources that need named grants

@@ -41,9 +41,9 @@ const parsedFilter = (role: string, capability: string, text: string) => {
   const parsed = parseFilter(text)
   if (!parsed.ok || !parsed.ast) throw new Error(`Role "${role}" limits "${capability}" to an invalid filter "${text}": ${parsed.errors[0]?.message ?? 'empty'}`)
   const terms = relatedTerms(parsed.ast)
-  // A create is checked against the values it writes, without a query.
-  if (terms.length > 0 && parseCapability(capability).action === 'create') throw new Error(`Role "${role}" limits "${capability}" with related(), which a create cannot check; limit the read and declare .parent(...) on the resource`)
-  if (terms.some(({ orderBy, limit, pageToken }) => orderBy ?? limit ?? pageToken)) throw new Error(`Role "${role}" limits "${capability}" with a page of related(); a role's filter takes every related record`)
+  // A create is checked against the values it writes, without a query; "*" grants it too.
+  if (terms.length > 0 && ['create', '*'].includes(parseCapability(capability).action)) throw new Error(`Role "${role}" limits "${capability}" with related(), which a create cannot check; name the other actions, such as the read, and declare .parent(...) on the resource`)
+  if (terms.some(({ orderBy, limit, pageToken }) => orderBy !== undefined || limit !== undefined || pageToken !== undefined)) throw new Error(`Role "${role}" limits "${capability}" with a page of related(); a role's filter takes every related record`)
   return parsed.ast
 }
 

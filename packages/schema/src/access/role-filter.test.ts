@@ -42,6 +42,8 @@ describe('role filters that name the caller', () => {
   it('refuses related() where it cannot be answered', () => {
     const limit = (capability: string, filter: string) => () => defineRoles({ customer: [{ [capability]: { filter } }] } as never)
     expect(limit('invoices.create', 'related(company_id, people.company_id)')).toThrow('which a create cannot check')
+    expect(limit('invoices.*', 'related(company_id, people.company_id)')).toThrow('limits "invoices.*" with related(), which a create cannot check')
+    expect(limit('invoices.*', 'contact_id = @user.id')).not.toThrow()
     expect(limit('invoices.read', 'status = "sent" OR related(company_id, people.company_id, (id > 1), "id", 5)')).toThrow('with a page of related()')
   })
 })

@@ -1,6 +1,6 @@
-import { inKeyQuery, parentCondition } from '@protobase/query'
+import { columnRef, inKeyQuery, parentCondition } from '@protobase/query'
 import { checkFilter, type FieldPath, type FilterExpr, type RelatedFilter } from '@protobase/schema'
-import { mapRelated, relatedTarget } from '@protobase/schema/internal'
+import { mapRelated, relatedTarget, relatedTerms } from '@protobase/schema/internal'
 import { sql, type SqlBool } from 'kysely'
 import type { Entry, Registry } from './registry'
 import { trusted } from './trusted-model'
@@ -26,10 +26,15 @@ export const relatedFields = (entry: Entry, find: Registry['find'], term: Relate
   return { field, key, target }
 }
 
+// A caller who works in no organization cannot be answered about records of one, at any depth of the term.
+const needsTenant = (find: Registry['find'], term: RelatedFilter) =>
+  [term, ...(term.filter ? relatedTerms(term.filter) : [])].some(({ resource }) => find(resource)?.model.tenant)
+
 /**
  * The condition a `related()` term of a role's filter puts on the resource's records: `field` is among the keys of the
  * related records that meet its subfilter, read in the caller's tenant and without soft-deleted ones. The filter is the
- * app's own, so it reads them whatever the caller may read of that resource.
+ * app's own, so it reads them whatever the caller may read of that resource. A record without a value in `field` is
+ * related to none, so a negated term keeps it.
  */
 export const relatedRecords = (entry: Entry, find: Registry['find'], session: Session) => (term: RelatedFilter): FilterExpr => {
   const fields = relatedFields(entry, find, term)
@@ -39,10 +44,13 @@ export const relatedRecords = (entry: Entry, find: Registry['find'], session: Se
   const checked = term.filter && checkFilter(trusted(model), mapRelated(term.filter, relatedRecords(target, find, session)))
   if (checked && !checked.ok) throw new Error(`The role filter's related() on "${term.resource}" is invalid: ${checked.errors[0]!.message}`)
   return inKeyQuery(field.name, () => {
-    if (model.tenant && session.tenant === undefined) return sql<SqlBool>`false`
+    // Unknown rather than false, which a negated term would turn into every record.
+    if (session.tenant === undefined && needsTenant(find, term)) return sql<SqlBool>`null::boolean`
     const scope = { ...(model.tenant && { tenantValue: session.tenant }), fullModel: model }
     // Null keys would make a negated term unknown for every record.
     const filter = key.nullable ? { kind: 'and' as const, args: [{ kind: 'present' as const, field: key, span: term.span }, ...(checked ? [checked.filter] : [])], span: term.span } : checked?.filter
-    return parentCondition({ field, parent: { model, key, scope }, related: { model, ...(filter && { filter }) } })
+    const within = parentCondition({ field, parent: { model, key, scope }, related: { model, ...(filter && { filter }) } })
+    // Null is unknown among some keys and false among none, so a negated term would depend on what else is related.
+    return field.nullable ? sql<SqlBool>`(${columnRef(field)} is not null and ${within})` : within
   })
 }
