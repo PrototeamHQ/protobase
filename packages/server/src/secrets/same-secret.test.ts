@@ -32,4 +32,14 @@ describe('sameBytes', () => {
     expect(first).toBe(second)
     expect(first).toMatchObject({ extractable: false, algorithm: { name: 'HMAC' } })
   })
+
+  it('makes its key again at the next compare when making it failed', async () => {
+    vi.resetModules()
+    const fresh = await import('./same-secret')
+    const generateKey = vi.spyOn(crypto.subtle, 'generateKey').mockRejectedValueOnce(new Error('No key'))
+    onTestFinished(() => generateKey.mockRestore())
+    const bytes = new Uint8Array([1, 2, 3])
+    await expect(fresh.sameBytes(bytes, bytes)).rejects.toThrow('No key')
+    expect(await fresh.sameBytes(bytes, bytes)).toBe(true)
+  })
 })
