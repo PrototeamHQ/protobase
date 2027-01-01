@@ -1916,6 +1916,7 @@
     "tooManyLines": "Dit record heeft meer dan {limit} regels, dus ze staan hier alleen ter inzage.",
     "lineDetails": "Details",
     "lineDetailsOf": "Details van {name}",
+    "lineDetailsFilled": "Details van {name}, {count} ingevuld",
     "lineDetailsDone": "Klaar",
     "noAnswer": "De server antwoordde niet, dus er is niets opgeslagen; probeer het opnieuw.",
     "noAnswerToSave": "De server antwoordde niet, dus misschien is het wel opgeslagen: kijk voordat je het opnieuw probeert."

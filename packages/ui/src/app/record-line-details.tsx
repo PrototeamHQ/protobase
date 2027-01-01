@@ -16,7 +16,7 @@ export const LineDetails = ({ name, fields }: { name: string; fields: LineCellPr
   const refused = fields.some(({ problem }) => problem)
   return (
     <>
-      <Button variant="ghost" size="sm" aria-label={text('lineDetailsOf', { name })} aria-haspopup="dialog" aria-invalid={refused || undefined} className={refused ? 'text-danger-text' : undefined} onClick={() => setOpen(true)}>
+      <Button variant="ghost" size="sm" aria-label={filled > 0 ? text('lineDetailsFilled', { name, count: filled }) : text('lineDetailsOf', { name })} aria-haspopup="dialog" aria-invalid={refused || undefined} className={refused ? 'text-danger-text' : undefined} onClick={() => setOpen(true)}>
         {text('lineDetails')}
         {filled > 0 && <span className="text-muted-foreground">{filled}</span>}
       </Button>
