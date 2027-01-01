@@ -20,7 +20,8 @@ describe('form addresses', () => {
     expect(readFormAddress(formPath({ about: { resource: 'jobs', key: '7' } }))).toEqual({ about: { resource: 'jobs', key: '7' } })
     const address = { name: 'co-reading', step: 'photos', about: { resource: 'jobs', key: 'a,b/c' } }
     expect(readFormAddress(formPath(address))).toEqual(address)
-    expect(readFormAddress('/-/forms/contact?about=jobs')).toEqual({ name: 'contact' })
+    // A broken link says so, rather than opening a form about nothing
+    for (const about of ['jobs', 'jobs/', '/7', '']) expect(readFormAddress(`/-/forms/contact?about=${about}`), about).toEqual({ name: 'contact', brokenAbout: true })
     expect(readFormAddress('/-/forms/contact?ref=https://x.test?a=1&step=request')).toEqual({ name: 'contact', step: 'request' })
   })
 

@@ -75,8 +75,8 @@ A form can be filled in about a record, such as the job an inspection was done o
 
 - `creates.about` names a JSON field of the record the form creates, which takes the records it is about as `[{ resource, key }]`. Without it the form is about no record.
 - `find(db, { name, about })` also gets the resource of the record the form is opened, sent or given a file about, so a form for another gives nothing.
-- Check them in the resource's `.prepare()`, with `canRead({ resource, key })`, which tells whether whoever sends the form may read that record. The page does not check them for you, as anyone who may create the record can also send it through the API.
-- `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, creates }`: those for records of the resource `about`, or those about none. Someone sees those whose `creates`, a resource, they may create.
+- Check them in the resource's `.prepare()`, with `canRead({ resource, key })`, which tells whether whoever sends the form may read that record. The form itself refuses a record its sender may not read, but anyone who may create the record can also send it through the API, where only your check holds.
+- `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, creates }`: those for records of the resource `about`, or those about none. Someone sees those whose `creates`, a resource, they may create. A form is left out when its name opens another: one of the config, or of a source exported before it.
 
 ### Forms finished later
 
