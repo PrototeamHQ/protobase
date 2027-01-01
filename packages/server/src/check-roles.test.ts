@@ -19,6 +19,18 @@ describe('checkRoleLimits', () => {
     expect(check({ x: [{ 'products.read': { filter: 'hidden = true' } }] })).toThrow('to a filter that does not fit products')
   })
 
+  it('checks related() against the resource it reads', () => {
+    const visits = resource('visits').table('visits').fields({ id: f.integer(), store_id: f.relation('stores'), user_id: f.text() }).primaryKey((r) => r.id)
+    const all = buildRegistry([products, stores, visits])
+    const related = (term: string) => () => checkRoleLimits(all, defineRoles({ x: [{ 'stores.read': { filter: `name = "a" OR related(${term})` } }] }).limits)
+    expect(related('id, visits.store_id, (user_id = @user.id)')).not.toThrow()
+    expect(related('id, calls.store_id')).toThrow('the resource "calls", which the app does not have')
+    expect(related('shop, visits.store_id')).toThrow('the field "shop", which stores does not have')
+    expect(related('id, visits.shop_id')).toThrow('the field "shop_id", which visits does not have')
+    expect(related('id, products.id')).toThrow('stores.id with products.id, which do not point at the same resource')
+    expect(related('id, visits.store_id, (person = @user.id)')).toThrow('Unknown field "person"')
+  })
+
   it('refuses a filter on an encrypted field, which only ever holds ciphertext', () => {
     const vaults = resource('vaults').table('vaults').fields({ id: f.integer(), iban: f.text().encrypted() }).primaryKey((r) => r.id)
     const limits = defineRoles({ x: [{ 'vaults.read': { filter: 'iban = x or id = 1' } }] }).limits

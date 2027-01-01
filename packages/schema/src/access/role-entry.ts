@@ -1,6 +1,7 @@
 import { parseFilter } from '../filter'
 import type { FilterExpr } from '../model'
 import { isCustomAction, parseCapability, type Capability } from './capability'
+import { relatedTerms } from './role-filter'
 
 /**
  * What a capability is limited to: the fields it allows, an allowlist (`['sku', 'price']`), a row filter in AIP-160
@@ -11,7 +12,10 @@ export type CapabilityLimit =
   | {
       /** The only fields the capability reads or writes. */
       readonly fields?: readonly string[]
-      /** AIP-160 text the capability's rows must match. */
+      /**
+       * AIP-160 text the capability's rows must match. It may name the caller, `user_id = @user.id`, and follow related
+       * records, `related(company_id, people.company_id, (user_id = @user.id))`.
+       */
       readonly filter?: string
     }
 
@@ -36,6 +40,10 @@ const fieldActions = ['read', 'create', 'update']
 const parsedFilter = (role: string, capability: string, text: string) => {
   const parsed = parseFilter(text)
   if (!parsed.ok || !parsed.ast) throw new Error(`Role "${role}" limits "${capability}" to an invalid filter "${text}": ${parsed.errors[0]?.message ?? 'empty'}`)
+  const terms = relatedTerms(parsed.ast)
+  // A create is checked against the values it writes, without a query.
+  if (terms.length > 0 && parseCapability(capability).action === 'create') throw new Error(`Role "${role}" limits "${capability}" with related(), which a create cannot check; limit the read and declare .parent(...) on the resource`)
+  if (terms.some(({ orderBy, limit, pageToken }) => orderBy ?? limit ?? pageToken)) throw new Error(`Role "${role}" limits "${capability}" with a page of related(); a role's filter takes every related record`)
   return parsed.ast
 }
 
