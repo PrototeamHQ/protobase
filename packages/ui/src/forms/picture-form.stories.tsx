@@ -21,9 +21,9 @@ const meter = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w
 
 const swaps = resource('swaps')
   .table('swaps')
-  .fields({ id: f.integer().readOnly(), reading: f.integer().min(0), serial: f.text(), code: f.text().optional().sensitive(), tap: f.enum(['open', 'closed']).optional(), notes: f.text().optional() })
+  .fields({ id: f.integer().readOnly(), reading: f.integer().min(0), serial: f.text(), code: f.text().optional().sensitive(), photo: f.file().optional(), tap: f.enum(['open', 'closed']).optional(), notes: f.text().optional() })
   .primaryKey((r) => r.id)
-const shown = view<typeof swaps>('swaps').fields((r) => ({ reading: r.reading.label('Reading'), serial: r.serial.label('Serial number'), tap: r.tap.label('Gas tap').valueLabels({ open: 'Open', closed: 'Closed' }), notes: r.notes.label('Notes'), code: r.code.label('Lock code') }))
+const shown = view<typeof swaps>('swaps').fields((r) => ({ reading: r.reading.label('Reading'), serial: r.serial.label('Serial number'), tap: r.tap.label('Gas tap').valueLabels({ open: 'Open', closed: 'Closed' }), notes: r.notes.label('Notes'), code: r.code.label('Lock code'), photo: r.photo.label('Photo') }))
 const alt = 'A gas meter: the tap on the pipe at the left, the counter at the top and the serial number below it'
 const layoutOn = (src: string) => formPage([
   ImageOverlay({
@@ -37,7 +37,7 @@ const layoutOn = (src: string) => formPage([
   }),
   FieldInput({ source: 'notes' }),
 ])
-const formOf = (layout: LayoutNode): PublicForm => ({ name: 'meter-reading', access: 'signed_in', version: '1', title: 'Old meter', thanks: 'Thank you.', fields: ['tap', 'reading', 'serial', 'code', 'notes'], resource: swaps.toModel(), view: { ...shown.toModel(), createPage: layout as never } })
+const formOf = (layout: LayoutNode): PublicForm => ({ name: 'meter-reading', access: 'signed_in', version: '1', title: 'Old meter', thanks: 'Thank you.', fields: ['tap', 'reading', 'serial', 'code', 'photo', 'notes'], resource: swaps.toModel(), view: { ...shown.toModel(), createPage: layout as never } })
 const swap = formOf(layoutOn(meter))
 
 const signedIn = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'user' })
@@ -45,10 +45,10 @@ const signedIn = createStaticSession('story-token', { id: 'story', email: 'story
 // What the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const MeterForm = ({ form = swap, auth = signedIn, submitForm }: { form?: PublicForm; auth?: AuthSession; submitForm?: (name: string, values: Record<string, unknown>) => Promise<void> }) => {
+const MeterForm = ({ form = swap, auth = signedIn, submitForm, upload }: { upload?: () => Promise<never>; form?: PublicForm; auth?: AuthSession; submitForm?: (name: string, values: Record<string, unknown>) => Promise<void> }) => {
   const [client] = useState(() => {
     saved.length = 0
-    return fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) }).client
+    return fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }), ...(upload && { upload }) }).client
   })
   return (
     <div className="h-screen">
@@ -342,5 +342,57 @@ export const PublicChecks: StoryObj = {
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
     expect(saved).toEqual([expect.objectContaining({ reading: 12345, serial: 'KX-12' })])
+  },
+}
+
+const photographed = formOf(
+  formPage(
+    ImageOverlay({
+      src: meter,
+      alt,
+      children: [
+        Pin({ x: 0.5, y: 0.3, width: 0.5, label: 'Photo', children: FieldInput({ source: 'photo' }) }),
+        Pin({ x: 0.5, y: 0.7, width: 0.5, label: 'Counter', children: FieldInput({ source: 'reading' }) }),
+      ],
+    }),
+  ),
+)
+
+// An upload that stays under way until the story lets it fail
+let failUpload = () => {}
+const slowUpload = () => new Promise<never>((_, reject) => { failUpload = () => reject(new ApiError({ type: 'urn:protobase:problem:unsupported-file', title: 'Unsupported Media Type', status: 415, detail: 'The photo is too dark' })) })
+
+export const KeptContentsChecks: StoryObj = {
+  name: 'What a field keeps itself goes along as its spot closes and moves (checks)',
+  globals: { viewport: { value: 'desktop' } },
+  tags: ['play', '!dev'],
+  render: () => <MeterForm form={photographed} upload={slowUpload} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(document.body)
+    const frame = canvasElement.firstElementChild as HTMLElement
+    frame.style.width = '400px'
+    await userEvent.click(await canvas.findByRole('button', { name: '1: Photo' }))
+    const photo = within(await page.findByRole('dialog', { name: '1. Photo' }))
+    await userEvent.upload(photo.getByLabelText('Choose a file for Photo'), new File(['x'], 'meter.png', { type: 'image/png' }))
+    const progress = await photo.findByRole('status', { name: /Photo/ })
+
+    // On to the next spot and back, the upload is still under way in the same field
+    await userEvent.click(photo.getByRole('button', { name: 'Next' }))
+    const reading = within(await page.findByRole('dialog', { name: '2. Counter' })).getByLabelText(/Reading/)
+    await userEvent.type(reading, '123')
+    await userEvent.click(page.getByRole('button', { name: 'Back' }))
+    expect(within(await page.findByRole('dialog', { name: '1. Photo' })).getByRole('status', { name: /Photo/ })).toBe(progress)
+
+    // A phone turned on its side puts the same fields on the picture, where the upload says why it failed
+    frame.style.width = '900px'
+    await waitFor(() => expect(page.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(canvas.getByLabelText(/Reading/)).toBe(reading))
+    expect(reading).toHaveValue('123')
+    failUpload()
+    expect(await canvas.findByText('The photo is too dark')).toBeVisible()
+    frame.style.width = '400px'
+    await userEvent.click(await canvas.findByRole('button', { name: '1: Photo' }))
+    expect(within(await page.findByRole('dialog', { name: '1. Photo' })).getByText('The photo is too dark')).toBeVisible()
   },
 }

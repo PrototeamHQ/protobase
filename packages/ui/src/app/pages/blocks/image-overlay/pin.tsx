@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, type ComponentProps, type RefObject } from 'react'
 import type { PinProps } from '@protobase/layout'
 import { cn } from '../../../../lib/cn'
 import { useAdminMeta } from '../../../meta-gate'
@@ -8,6 +8,7 @@ import { Problem } from '../../problem'
 import { propsOf, type BlockProps } from '../block-props'
 import { useOverlay } from './overlay-context'
 import { usePinAnswer } from './pin-answer'
+import { usePinContents } from './pin-contents'
 import { PinPanel } from './pin-panel'
 import { fieldsPlace, numberPlace, shareBefore } from './pin-place'
 import { text } from './messages'
@@ -22,21 +23,21 @@ export const PinBlock = ({ node, children }: BlockProps) => {
   // A `<Trans>` is its text by the time a block draws
   const name = typeof label === 'string' ? label : ''
   const pin = useId()
+  const { slot, contents } = usePinContents(children)
   if (!overlay) return <Problem>{text('outsidePicture')}</Problem>
-  if (overlay.place === 'stacked') return <>{children}</>
-  if (overlay.place === 'picture') {
-    return (
-      <Seat pin={pin} className="absolute rounded-md border bg-background p-2 shadow-sm" data-before-y={shareBefore(y)} style={fieldsPlace({ x, y, width }, overlay.moves.get(pin))}>
-        {children}
-      </Seat>
-    )
-  }
   const index = overlay.pins.indexOf(pin)
   return (
     <>
-      <PinButton node={node} pin={pin} spot={{ x, y }} name={name} number={index + 1} />
+      {overlay.place === 'stacked' && slot}
+      {overlay.place === 'picture' && (
+        <Seat pin={pin} className="absolute rounded-md border bg-background p-2 shadow-sm" data-before-y={shareBefore(y)} style={fieldsPlace({ x, y, width }, overlay.moves.get(pin))}>
+          {slot}
+        </Seat>
+      )}
+      {overlay.place === 'numbers' && <PinButton node={node} pin={pin} spot={{ x, y }} name={name} number={index + 1} />}
       {/* Drawn while it is closed too, so what it asks holds as the form is sent */}
-      {overlay.open === pin ? <PinPanel spot={{ x, y, width }} name={name} index={index}>{children}</PinPanel> : <div hidden data-pin={pin}>{children as ReactNode}</div>}
+      {overlay.place === 'numbers' && (overlay.open === pin ? <PinPanel spot={{ x, y, width }} name={name} index={index}>{slot}</PinPanel> : <div hidden data-pin={pin}>{slot}</div>)}
+      {contents}
     </>
   )
 }

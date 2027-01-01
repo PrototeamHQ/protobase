@@ -3,7 +3,7 @@ import { defineBlock } from './create-node'
 import type { LayoutChildren, LayoutNode } from './node'
 import { walkTree } from './walk'
 
-// Fields on a picture of what they are about, such as the readings on a picture of a meter. A place on it is a share of
+// Fields on a picture of what they are about. A place on it is a share of
 // the picture, so it stays at its spot however large the picture is drawn.
 
 /**
@@ -33,12 +33,26 @@ export const pinsOf = (overlay: LayoutNode): LayoutNode[] => {
   return pins
 }
 
-/** Problems of where the pins of a tree sit: each on a picture, and a picture in no pin. */
+// What may stand between a picture and its pins: conditions on which of them show
+const wrappers: ReadonlySet<string> = new Set(['Show', 'Switch', 'Match', 'Fragment'])
+
+// Anything else on a picture has no place on it
+const strayProblems = (parent: LayoutNode, path: string): string[] =>
+  parent.children.flatMap((child) => {
+    if (typeof child === 'string') return child.trim() === '' ? [] : [`${path}: <ImageOverlay> holds <Pin>s, not text; put it in one`]
+    if (isOf(child, 'Pin')) return []
+    return !child.custom && wrappers.has(child.type) ? strayProblems(child, path) : [`${path}: <ImageOverlay> holds <Pin>s; put <${child.type}> in one`]
+  })
+
+/** Problems of where the pins of a tree sit: each on a picture, which holds nothing else, and a picture in no pin. */
 export const overlayProblems = (tree: LayoutNode): string[] => {
   const problems: string[] = []
   const placed = new Set<LayoutNode>()
   walkTree(tree, (node, { path }) => {
-    if (isOf(node, 'ImageOverlay')) for (const pin of pinsOf(node)) placed.add(pin)
+    if (isOf(node, 'ImageOverlay')) {
+      for (const pin of pinsOf(node)) placed.add(pin)
+      problems.push(...strayProblems(node, path))
+    }
     if (!isOf(node, 'Pin')) return
     if (!placed.has(node)) problems.push(`${path}: <Pin> is a spot on a picture; put it in an <ImageOverlay>`)
     walkTree(node, (inner) => void (inner !== node && (isOf(inner, 'Pin') || isOf(inner, 'ImageOverlay')) && problems.push(`${path}: <Pin> holds no <${inner.type}>`)))

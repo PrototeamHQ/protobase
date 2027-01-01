@@ -26,6 +26,16 @@ export const useSeats = (frame: RefObject<HTMLElement | null>) => {
     const bottoms = boxes.map((box, at) => box.top + moves[at]! + box.height)
     setSeats({ pins: drawn.map(([pin]) => pin), moves: new Map(drawn.map(([pin], at) => [pin, moves[at]!])), below: Math.max(0, ...bottoms.map((bottom) => bottom - height)) })
   }, [frame])
+  // Once for all the pins that come or go together
+  const due = useRef(false)
+  const arrangeSoon = useCallback(() => {
+    if (due.current) return
+    due.current = true
+    queueMicrotask(() => {
+      due.current = false
+      arrange()
+    })
+  }, [arrange])
   useEffect(() => {
     observer.current = new ResizeObserver(arrange)
     if (frame.current) observer.current.observe(frame.current)
@@ -35,12 +45,12 @@ export const useSeats = (frame: RefObject<HTMLElement | null>) => {
   const seat = useCallback((pin: string, element: HTMLElement) => {
     elements.current.set(pin, element)
     observer.current?.observe(element)
-    arrange()
+    arrangeSoon()
     return () => {
       elements.current.delete(pin)
       observer.current?.unobserve(element)
-      arrange()
+      arrangeSoon()
     }
-  }, [arrange])
+  }, [arrangeSoon])
   return { ...seats, seat }
 }

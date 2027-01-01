@@ -24,6 +24,8 @@ describe('fields on a picture', () => {
     expect(problems(meter(Pin({ x: 0.5, y: 0.5, width: 0.5, label: 'Both', children: [serial] })))).toContain('<Pin> holds no <Pin>')
     expect(problems(meter(Pin({ x: 50, y: 0.5, width: 0.5, label: 'Far', children: 'Here' })))).toContain('a number from 0 to 1, a share of the picture')
     expect(problems(meter(Pin({ x: 0.5, y: 0.5, width: 0, label: 'Thin', children: 'Here' })))).toContain('a number above 0, up to 1')
+    expect(problems(meter([reading, FieldInput({ source: 'serial' })]))).toContain('<ImageOverlay> holds <Pin>s; put <FieldInput> in one')
+    expect(problems(meter(Show({ when: '@form.reading > 0', children: [serial, 'Here'] })))).toContain('<ImageOverlay> holds <Pin>s, not text; put it in one')
     expect(problems(meter(reading, 'meter.svg'))).toContain('"src" must be an https: URL or a path on the app\'s own origin')
   })
 
