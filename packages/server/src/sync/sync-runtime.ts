@@ -4,7 +4,8 @@ import type { JobContext, JobDefinition } from '../jobs/job-types'
 import { asking, outOfStep } from './asking'
 import { pollSchedule } from './poll-schedule'
 import { pollSource } from './poll-source'
-import { readPage, type PageTaken, type Reading } from './reads'
+import { matchLate, readPage, type PageTaken, type Reading } from './reads'
+import { looksUp } from './relations'
 import { sourceClient, type SourceClient } from './source-client'
 import { blockedUntil } from './source-state'
 import { syncedOf, type Synced } from './synced'
@@ -47,6 +48,8 @@ export const createSync = ({ deps, changes }: { deps: Deps; changes: string }) =
       const missed = await asking(reading, synced, 'everything', async () => void (taken = await readPage(reading, synced, 'everything')))
       if (taken?.state === 'more') return void (await next())
       if (missed && 'waitUntil' in missed) return void (await next(missed.waitUntil))
+      // Records that came before the ones they name find them now, not at the next poll, which may be a day away.
+      if (taken?.state === 'done') for (const one of all.filter((one) => one === synced || looksUp(one, resource))) await matchLate(reading, one)
       if (taken?.problem !== undefined) throw new Error(outOfStep(synced, taken.problem))
       if (missed?.news !== undefined) throw new Error(missed.news)
     },
