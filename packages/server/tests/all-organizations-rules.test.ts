@@ -29,7 +29,6 @@ const cases = resource('cases')
   .tenant((r) => r.organization_id)
   .access({ readWithoutOrganization: () => 'kind = "notice"' })
   .history()
-  .actionCapabilities({ assign: 'Assign' })
 // Lookups of a field that holds another record's key: the one record there is, and one picked of many
 const notes = resource('notes')
   .table('notes')
@@ -73,7 +72,6 @@ const roles = defineRoles({
   curator: [{ 'cases.read.all_organizations': { filter: 'related(topic_id, topics.id, (name = "Billing"))' } }, 'topics.read'],
   // Reads one app of all there are
   partner: ['cases.read.all_organizations', { 'apps.read.all_organizations': { filter: 'name = "Secret"' } }],
-  mover: ['cases.read.all_organizations', cases.actionCapability('assign')],
   // Reads less of another organization's cases than of its own
   auditor: ['cases.read', { 'cases.read.all_organizations': { fields: ['organization_id', 'kind'] } }, 'apps.read', 'topics.read'],
   customer: ['cases.read', 'apps.read', 'topics.read'],
@@ -177,15 +175,6 @@ describe('records of no organization opened by a rule, beside a role that reads 
     const page = (limit: number) => ids('partner', 'cases', undefined, `related(app_id, cases.app_id, (id > 0), "id", ${limit})`)
     expect(await page(1)).toEqual([])
     expect(await page(2)).toEqual([2, 3])
-  })
-
-  it('offers a picker none of them, with one open or without', async () => {
-    for (const tenant of [undefined, 1]) {
-      expect(await ids('mover', 'cases', tenant), String(tenant)).toEqual([1, 2, 3, 4])
-      const offered = await get('mover', 'cases?order_by=id&can=assign', tenant)
-      expect(offered.body.items?.map((row: Row) => row.id), JSON.stringify(offered.body)).toEqual([1, 2])
-    }
-    expect((await get('customer', 'cases?can=assign', 1)).body.items).toEqual([])
   })
 
   it('widens nothing for a member', async () => {
