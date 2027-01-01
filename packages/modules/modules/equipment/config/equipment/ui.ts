@@ -9,8 +9,8 @@ export const equipmentView = view<typeof equipment>('equipment')
   .fields((r) => ({
     company_id: r.company_id.label('Company'),
     address: r.address.help('Where it stands, such as the street and city, or the room in a building.'),
-    product_id: r.product_id.label('Product').help('What it was sold as, if it came from your catalog.'),
-    serial_number: r.serial_number.label('Serial number').help('As on the type plate. Leave it empty when it cannot be read.').format('code'),
+    product_id: r.product_id.label('Product').help('What it was sold as, if it came from your catalog.').scan({ by: 'sku' }),
+    serial_number: r.serial_number.label('Serial number').help('As on the type plate. Leave it empty when it cannot be read.').format('code').scan(),
     serial_photo: r.serial_photo.label('Photo of the serial number'),
     installed_on: r.installed_on.label('Installed on'),
     warranty_until: r.warranty_until.label('Warranty until').help('The last day of the warranty.'),
