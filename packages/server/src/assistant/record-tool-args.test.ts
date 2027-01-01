@@ -9,6 +9,7 @@ describe('refused', () => {
     ['check', '23514', 'invalid-record', 'A check constraint rejected the record'],
     ['not-null', '23502', 'invalid-record', 'A required column has no value'],
     ['foreign key', '23503', 'conflict', 'The record points at, or is pointed at by, another record'],
+    ['exclusion', '23P01', 'conflict', 'The record conflicts with another record under an exclusion constraint'],
     ['unique', '23505', 'conflict', 'A record with the same unique value already exists'],
   ])('turns a %s violation into the refusal REST gives, without the database message', (_, code, error, message) => {
     const text = refused(databaseError(code))

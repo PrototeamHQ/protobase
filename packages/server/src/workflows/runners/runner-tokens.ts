@@ -1,7 +1,8 @@
+import { toBase64Url } from '@protobase/schema/internal'
 import { sha256Hex } from '../../hash'
 
 // 32 random bytes in base64url.
-const randomPart = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+const randomPart = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
 
 /** A runner's one-time registration token, `pbr_once_` and 32 random bytes in base64url, valid one hour. */
 export const registrationPattern = /^pbr_once_[A-Za-z0-9_-]{43}$/

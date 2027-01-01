@@ -22,6 +22,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase worker', () 
     await expect(startWorker({ config: servedConfig({ ...project, jobs: { job } }), databaseUrl: 'postgres://unused/app', openDb: () => ({ db }) })).rejects.toThrow('this version of Protobase needs the jobs schema')
   }, 30_000)
 
+  it('checks the jobs migration for a bundle with only mail feedback handlers', async () => {
+    const { db } = await openPostgresDatabase('empty')
+    const config = servedConfig({ ...project, mailFeedback: true })
+    await expect(startWorker({ config, databaseUrl: 'postgres://unused/app', openDb: () => ({ db }) })).rejects.toThrow('this version of Protobase needs the jobs schema')
+  })
+
   it("sends the jobs' mail through the app's own mailer, auth/mailer.ts, as sign-in's", async () => {
     const sent: MailMessage[] = []
     const mailer = { send: async (message: MailMessage) => { sent.push(message); return {} } }

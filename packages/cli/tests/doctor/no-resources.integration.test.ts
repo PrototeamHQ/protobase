@@ -79,7 +79,7 @@ describe.skipIf(!reachable)('an app with no resources', () => {
     }
   }, timeout)
 
-  it('is built and served: sign-in, its token signing keys and the API with no resources', async () => {
+  it('is built and served: sign-in, its token signing keys and only the built-in failed jobs resource', async () => {
     const audience = 'https://app.example.com'
     await declareNone(true)
     const config = await readFile(configFile, 'utf8')
@@ -111,7 +111,9 @@ describe.skipIf(!reachable)('an app with no resources', () => {
       expect(payload).toMatchObject({ email, email_verified: true, sid: expect.any(String) })
       const meta = await fetch(`${served.base}/api/meta`, { headers: { authorization: `Bearer ${token}` } })
       expect(meta.status).toBe(200)
-      expect(((await meta.json()) as { resources: unknown[] }).resources).toEqual([])
+      // OpenID back-channel logout runs jobs even though the app declares no resources.
+      const { resources } = await meta.json() as { resources: { name: string }[] }
+      expect(resources.map(({ name }) => name)).toEqual(['failed_jobs'])
       expect((await fetch(`${served.base}/api/openapi.json`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(200)
     } finally {
       await stopProcess(child)

@@ -29,7 +29,7 @@ export const ActionMenu = ({ actions, label = text('actions'), icon, heading, ab
         menu={
           <ul ref={menu} role="menu" aria-label={label} style={place ?? { visibility: 'hidden' }} className="fixed z-50 max-h-[calc(100dvh-1rem)] min-w-48 overflow-y-auto rounded-md border bg-background py-1 shadow-pop">
             {heading && <li role="none" data-menu-heading="" className="max-w-80 border-b px-3 pb-2 pt-1.5">{heading}</li>}
-            {actions.map(({ name, icon: Icon, onRun, blocked, running, tone, render }) => {
+            {actions.map(({ name, icon: Icon, onRun, blocked, running, tone, checked, render }) => {
               const children = (
                 <>
                   <Icon className={cn('size-4 shrink-0', tone === 'danger' ? 'text-danger-text' : 'text-muted-foreground')} aria-hidden />
@@ -44,7 +44,7 @@ export const ActionMenu = ({ actions, label = text('actions'), icon, heading, ab
                   {render && !blocked ? (
                     render({ className: menuItemClass, children, role: 'menuitem' })
                   ) : (
-                    <button type="button" role="menuitem" onClick={onRun} disabled={Boolean(blocked) || running} title={blocked} className={menuItemClass}>
+                    <button type="button" role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={checked} onClick={onRun} disabled={Boolean(blocked) || running} title={blocked} className={menuItemClass}>
                       {children}
                     </button>
                   )}

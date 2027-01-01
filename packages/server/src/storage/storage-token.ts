@@ -1,3 +1,4 @@
+import { fromBase64Url, toBase64Url } from '@protobase/schema/internal'
 import type { Signer } from '../files/signer'
 import { expiredSignature, invalidSignature } from './storage-error'
 
@@ -7,14 +8,13 @@ export type UploadGrant = { bucket: string; name: string; owner: string | null; 
 
 type Grants = { 'storage-download': DownloadGrant; 'storage-upload': UploadGrant }
 
-// Base64url of the grant's JSON, with Web APIs only, as the server runs where there is no Buffer.
-const encode = (value: unknown) =>
-  btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+// Base64url of the grant's JSON.
+const encode = (value: unknown) => toBase64Url(new TextEncoder().encode(JSON.stringify(value)))
 
 const decode = (text: string): unknown => {
   if (!/^[\w-]+$/.test(text)) return undefined
   try {
-    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0))))
+    return JSON.parse(new TextDecoder().decode(fromBase64Url(text)))
   } catch (error) {
     if (error instanceof SyntaxError || (error instanceof DOMException && error.name === 'InvalidCharacterError')) return undefined
     throw error

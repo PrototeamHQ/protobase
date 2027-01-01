@@ -1,4 +1,5 @@
 import type { CheckedFilter } from '@protobase/schema'
+import { fromBase64Url, toBase64Url } from '@protobase/schema/internal'
 import { QueryError } from './errors'
 import { filterFingerprint } from './filter-fingerprint'
 import type { Scope } from './scope'
@@ -24,7 +25,7 @@ const isCellList = (value: unknown): value is Cell[] =>
 export const encodeCursor = (keys: SortKey[], values: Cell[], filter?: CheckedFilter, scope?: Scope) => {
   const fingerprint = filterFingerprint(filter, scope)
   const payload: Payload = { s: sortSignature(keys).slice(0, values.length), v: values, ...(fingerprint && { f: fingerprint }) }
-  return toBase64Url(JSON.stringify(payload))
+  return toBase64Url(new TextEncoder().encode(JSON.stringify(payload)))
 }
 
 export const decodeCursor = (cursor: string, keys: SortKey[], filter?: CheckedFilter, scope?: Scope) => {
@@ -45,21 +46,10 @@ const parse = (cursor: string): Payload => {
   return { s, v, ...(f !== undefined && { f }) }
 }
 
-const toBase64Url = (text: string) =>
-  btoa(String.fromCharCode(...new TextEncoder().encode(text)))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '')
-
-const fromBase64Url = (encoded: string) => {
-  const binary = atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))
-  return new TextDecoder().decode(Uint8Array.from(binary, char => char.charCodeAt(0)))
-}
-
 /** atob throws DOMException (InvalidCharacterError) and TextDecoder/JSON throw TypeError/SyntaxError on garbage. */
 const parseJson = (cursor: string): unknown => {
   try {
-    return JSON.parse(fromBase64Url(cursor))
+    return JSON.parse(new TextDecoder().decode(fromBase64Url(cursor)))
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof TypeError || error instanceof DOMException) throw invalidCursor()
     throw error

@@ -1,3 +1,5 @@
+import { toBase64Url } from '@protobase/schema/internal'
+import { sameSecret } from '../../secrets/same-secret'
 import type { AuthContext } from '../organizations/store'
 import { codeLifetimeSeconds } from '../sign-in-mail'
 import { sixDigits } from './sign-up-code'
@@ -11,10 +13,7 @@ const allowedAttempts = 3
 
 const identifierOf = (email: string) => `sign-in-otp-${email}`
 
-const hashOf = async (code: string) => {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))
-  return btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-}
+const hashOf = async (code: string) => toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))))
 
 /** A new sign-in code for `email`, for as long as every emailed code works; an earlier one stops working. The store keeps only its hash. */
 export const issueSignInCode = async (context: AuthContext, email: string) => {
@@ -34,5 +33,5 @@ export const isSignInCode = async (context: AuthContext, email: string, code: st
   if (!stored || new Date(stored.expiresAt) < new Date()) return false
   const separator = stored.value.lastIndexOf(':')
   if (Number(stored.value.slice(separator + 1)) >= allowedAttempts) return false
-  return stored.value.slice(0, separator) === (await hashOf(code))
+  return await sameSecret(stored.value.slice(0, separator), await hashOf(code))
 }

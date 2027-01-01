@@ -2,6 +2,7 @@ import { createRemoteJWKSet, decodeJwt, errors, type JWTVerifyGetKey } from 'jos
 import { jwtSessions } from '../auth/jwt'
 import { requireScope, signedStanding } from './access-tokens'
 import { forbidden, unauthorized } from '../problem'
+import { bearerToken } from '../secrets/bearer-token'
 import type { Authenticator, Session, TenantValue } from '../types'
 import { authBasePath } from './create-auth'
 import { noGlobalRole } from './organizations/role-definitions'
@@ -19,8 +20,8 @@ export type TrustedApp = { issuer: string; roles: Record<string, string | string
 
 // The issuer a token claims, unverified: it only picks which keys verify it.
 export const claimedIssuer = (request: Request) => {
-  const [scheme, token] = (request.headers.get('authorization') ?? '').split(' ')
-  if (scheme?.toLowerCase() !== 'bearer' || !token) return undefined
+  const token = bearerToken(request.headers.get('authorization'))
+  if (token === undefined) return
   try {
     const { iss } = decodeJwt(token)
     return typeof iss === 'string' ? iss : undefined

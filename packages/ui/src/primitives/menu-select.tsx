@@ -8,13 +8,13 @@ import { RouteLink, type RouteTarget } from './route-link'
 import type { SegmentedOption } from './segmented'
 
 /** `onChange` takes the option chosen; with `link` instead, each option is a link to where choosing it leads. */
-export type MenuSelectProps<T extends string> = { value: T; options: Array<SegmentedOption<T>>; label: string } & ({ onChange: (value: T) => void; link?: never } | { link: (value: T) => RouteTarget; onChange?: never })
+export type MenuSelectProps<T extends string> = { value: T; options: Array<SegmentedOption<T>>; label: string; /** In a phone's row of buttons: of their height, its label cut off where a long one would push the others to a next row. */ touch?: boolean } & ({ onChange: (value: T) => void; link?: never } | { link: (value: T) => RouteTarget; onChange?: never })
 
 /**
  * The choices of a Segmented switch in a menu, for a row without room for every option: a button with the chosen
  * option's icon and label, opening the options under its right edge, or above it near the bottom of the screen.
  */
-export const MenuSelect = <T extends string>({ value, options, onChange, link, label }: MenuSelectProps<T>) => {
+export const MenuSelect = <T extends string>({ value, options, onChange, link, label, touch = false }: MenuSelectProps<T>) => {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -59,10 +59,11 @@ export const MenuSelect = <T extends string>({ value, options, onChange, link, l
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-background px-2.5 text-body font-medium shadow-sm transition-colors hover:bg-muted pointer-coarse:h-11"
+        className={cn('inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-background px-2.5 text-body font-medium shadow-sm transition-colors hover:bg-muted pointer-coarse:h-11', touch && 'min-h-11')}
       >
         {current?.icon && <current.icon className="size-3.5" />}
-        {current?.label ?? label}
+        {/* The screen's width less the page's gutters, three more buttons and this one's own icons and padding */}
+        {touch ? <span className="max-w-[max(2.75rem,calc(100vw-17.25rem))] truncate">{current?.label ?? label}</span> : (current?.label ?? label)}
         <ChevronDown className="size-3.5 text-muted-foreground" />
       </button>
       <MenuSurface

@@ -1,8 +1,8 @@
+/** Bytes in hex. */
+export const bytesToHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+
 /** Hex SHA-256 of a string, through Web Crypto so it runs on Node and Workers. */
-export const sha256Hex = async (text: string) => {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
+export const sha256Hex = async (text: string) => bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))))
 
 /** JSON with object keys sorted, so equal content always serializes equally. */
 export const stableJson = (value: unknown): string => JSON.stringify(value, (_, v) =>

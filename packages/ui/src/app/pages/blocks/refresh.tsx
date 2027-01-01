@@ -4,7 +4,7 @@ import { walkTree, type LayoutNode, type RefreshProps } from '@protobase/layout'
 import { useLayoutRecord, useScopeStack } from '../record-scope'
 import { useStackConditions } from '../use-conditions'
 import { FocusRefreshContext } from '../../../data/focus-refresh'
-import { readsResource } from '../../../data/query-keys'
+import { invalidateResource } from '../../../data/query-keys'
 import type { MainReads } from '../../record-page-blocks/main-reads'
 import { useRecordPageAround } from '../../record-page-blocks/record-page-context'
 import { useFunctionsAround } from '../functions-around'
@@ -94,13 +94,12 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
   useEffect(() => {
     if (!active || (resources.length === 0 && functions.length === 0)) return
     if (run.lastSent) return
-    const read = new Set(resources)
     let tries = run.tries
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return
       const kept = focusRefresh?.paused() ?? false
       const answered = Promise.all([
-        queryClient.invalidateQueries({ predicate: ({ queryKey }) => readsResource(queryKey, read) && !(kept && queryKey[0] === 'record') }),
+        invalidateResource(queryClient, resources, { includeRecord: !kept }),
         queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'function' && functions.includes(queryKey[2] as string) }),
       ])
       if (times === undefined) return

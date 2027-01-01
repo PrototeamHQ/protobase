@@ -1,14 +1,13 @@
 import { createCsvParser } from './csv-chunks'
+import { isJsonFile } from './json-file'
 import { jsonRows } from './json-rows'
 import type { SheetRow } from './sheet-cell'
+import { withoutApostrophes } from './without-apostrophes'
 import { openWorkbook } from './xlsx-reader'
 import { text } from './messages'
 
 /** The file kinds an import reads. */
 export type SheetFormat = 'xlsx' | 'csv' | 'json'
-
-/** Whether the file is JSON, by its name's extension or its media type. */
-export const isJsonFile = (file: File) => /\.json$/i.test(file.name) || file.type.split(';')[0]!.trim().toLowerCase() === 'application/json'
 
 // An .xlsx is a ZIP archive, which starts with "PK"
 const startsAsZip = async (file: Blob) => {
@@ -44,7 +43,8 @@ async function* csvRows(file: Blob): AsyncGenerator<SheetRow> {
   }
   const reader = file.stream().getReader()
   let line = 0
-  const numbered = (rows: string[][]) => rows.map((cells) => ({ line: ++line, cells }))
+  let read: ReturnType<typeof withoutApostrophes> | undefined
+  const numbered = (rows: string[][]) => rows.map((cells) => ({ line: ++line, cells: (read ??= withoutApostrophes(cells))(cells) }))
   try {
     for (;;) {
       const { done, value } = await reader.read()

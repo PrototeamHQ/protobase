@@ -1,5 +1,6 @@
 import { createRequestStateCodec, type ServerContext } from '@modelcontextprotocol/server'
 import type { SingleUse } from '../limits/single-use'
+import { deriveKey } from '../secrets/derive-key'
 import { formStore, type AskedInput, type Binding, type McpForms } from './mcp-form-store'
 
 /** How long an approval or a tool's form can be answered. */
@@ -71,13 +72,8 @@ export const approvalStore = ({ key, used, now = () => Date.now() }: ApprovalSto
   } satisfies McpApprovals
 }
 
-const encoder = new TextEncoder()
-
 // The approvals' HMAC key, derived from the app's secret by HKDF, so every instance with the secret has the same one.
-const approvalKey = async (secret: string) => {
-  const material = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveBits'])
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: encoder.encode('protobase mcp approvals') }, material, 256))
-}
+const approvalKey = (secret: string) => deriveKey(secret, 'protobase mcp approvals')
 
 /**
  * The approvals of an app's MCP endpoint: built once at startup, with a key derived from the app's secret (`secret`,

@@ -15,23 +15,32 @@ const titleOf = recordTitleOf
 const clientWith = (items: Record<string, unknown>[]) => ({ list: vi.fn(async () => ({ items, nextPageToken: '' })) }) as unknown as Client & { list: ReturnType<typeof vi.fn> }
 
 describe('relationTitleQuery', () => {
+  it('caches a stored title only once', async () => {
+    const cache = new QueryClient()
+    const query = relationTitleQuery(clientWith([row]), target, stored, row.id)
+    await cache.fetchQuery(query)
+    expect(cache.getQueryCache().getAll().map((entry) => entry.queryKey)).toEqual([query.queryKey])
+  })
+
   it('reads the label field of a stored title', async () => {
     const client = clientWith([row])
-    const query = relationTitleQuery(new QueryClient(), client, target, stored, 'dm-1')
-    expect(await query.queryFn()).toEqual({ label: 'Launch' })
+    const query = relationTitleQuery(client, target, stored, 'dm-1')
+    const data = await query.queryFn()
+    expect(data).toEqual([['dm-1', 'Launch']])
+    expect(relationTitle(data, titleOf, target, stored, row.id)).toBe('Launch')
     expect(client.list).toHaveBeenCalledWith('direct_messages', expect.objectContaining({ fields: ['id', 'topic'] }))
   })
 
   it('reads the fields a derived title reads, which relationTitle titles for the reader', async () => {
     const client = clientWith([row])
-    const query = relationTitleQuery(new QueryClient(), client, target, derived, 'dm-1')
+    const query = relationTitleQuery(client, target, derived, 'dm-1')
     const data = await query.queryFn()
     expect(client.list).toHaveBeenCalledWith('direct_messages', expect.objectContaining({ fields: ['id', 'member_ids_names'], pageSize: 1 }))
     expect(relationTitle(data, titleOf, target, derived, 'dm-1')).toBe('Sam Okafor')
   })
 
   it('names a record not found by its key, and nothing while it loads', async () => {
-    const data = await relationTitleQuery(new QueryClient(), clientWith([]), target, derived, 'dm-9').queryFn()
+    const data = await relationTitleQuery(clientWith([]), target, derived, 'dm-9').queryFn()
     expect(relationTitle(data, titleOf, target, derived, 'dm-9')).toBe('dm-9')
     expect(relationTitle(undefined, titleOf, target, derived, 'dm-9')).toBeUndefined()
   })

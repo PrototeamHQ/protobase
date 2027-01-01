@@ -14,7 +14,8 @@ const functionNames = ['subscription_commands', 'deliveries_resend']
  */
 const readFunctions = async (db: Db, schema: string): Promise<Record<string, number>> => {
   const { rows } = await sql<{ name: string; comment: string | null }>`select p.proname as name, obj_description(p.oid, 'pg_proc') as comment
-    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = ${schema} and p.proname = any(${functionNames}::text[])`.execute(db)
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = ${schema} and p.proname = any(${functionNames}::text[])
+    order by p.proname, p.proargtypes`.execute(db)
   const versions = functionNames.map((name) => commentVersion(rows.find((row) => row.name === name)?.comment ?? null))
   const newest = Math.max(...versions.filter((version) => version !== undefined))
   if (newest > webhooksVersion) throw new Error(`The functions of the ${schema} schema are at version ${newest}, newer than the ${webhooksVersion} this version of Protobase writes: upgrade Protobase`)
