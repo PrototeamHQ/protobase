@@ -190,8 +190,8 @@ export const SignOnTheScreen: StoryObj = {
     at('pointerup', 200, 60)
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Done' })).toBeEnabled())
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
-    await canvas.findByRole('button', { name: 'Sign again' })
-    expect(canvas.getByRole('button', { name: 'Remove' })).toBeVisible()
+    const signed = (await canvas.findByRole('button', { name: 'Sign again' })).parentElement!
+    expect(within(signed).getByRole('button', { name: 'Remove' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(stored.products!.find((row) => row.id === 2)!.handed_over).toMatchObject({ name: 'signature.png', type: 'image/png' }))
   },
