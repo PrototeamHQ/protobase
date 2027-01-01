@@ -96,7 +96,10 @@ export const ScrollRestorationChecks: StoryObj = {
     await userEvent.click(link('/orders/3'))
     await shownAt('/orders/3', 0)
 
-    // The page before is the overview, not the orders the button leads to: it opens them, at the top
+    // A new visit of the order, opened from no page: the button leads to the orders, and opens them at the top
+    window.history.replaceState({ protobaseIndex: index() }, '', '/orders/3')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    await shownAt('/orders/3', 0)
     await scrollDown(50)
     await userEvent.click(back())
     await shownAt('/orders', 0)

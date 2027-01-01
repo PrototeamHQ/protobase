@@ -26,6 +26,7 @@ import { ToastProvider } from '../toasts'
 import { AssistantButton } from './assistant-button'
 import { bottomBarFromMeta, bottomBarSearch } from './bottom-bar-from-meta'
 import { breadcrumbFor } from './breadcrumb-for'
+import { trailTo } from './page-origin'
 import { documentTitle, titleParts, useDocumentTitle } from './document-title'
 import { startErrorReporting } from './error-reporting'
 import { useSessionRecording } from './session-recording/use-session-recording'
@@ -63,7 +64,7 @@ import { useSidebarNoticeShown } from '../app-shell/sidebar-notice'
 import { NewVersionBanner } from './new-version/new-version-banner'
 import { NewVersionButton } from './new-version/new-version-button'
 import { NewVersionToast } from './new-version/new-version-toast'
-import { Router, useRouter } from './router'
+import { Router, useRouter, useTrailFromHere } from './router'
 import { InResource } from './pages/in-resource'
 import { preloadPages, AccountPage, AssistantPanel, AuthorizePage, CallRings, ComposedPage, ConnectRoute, CreateRoute, FirstOrganizationPage, GuestCallPage, InvitationsPage, ListPage, MembersPage, OrganizationPage, OrganizationsPage, PublicFormPage, RecordPage, RuntimeUpdateButton, SignInPolicyPage } from './lazy-routes'
 import { StaffBanner } from './staff-banner'
@@ -151,7 +152,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // A visitor browses what the anonymous role reads: no account, roles or organizations, and a "Sign in" link.
   const user = state.kind === 'signed-in' ? state.user : undefined
   const staff = state.kind === 'signed-in' ? state.staff : undefined
-  const { path, params, basePath, navigate } = useRouter()
+  const { path, params, basePath, navigate, origin } = useRouter()
   const { address, go, open, back, backIsHistory } = useAppAddress()
   const place = placeOf(address)
   const shown = recordOf(address)
@@ -290,7 +291,9 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const resourceLabel = view?.names?.plural ?? (resource && humanize(resource))
   // A full-area record page draws no heading, so the breadcrumb names its record
   const headingless = address?.kind === 'record' && !address.standard && Boolean(meta.views[address.resource]?.record)
-  const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ basePath, address, group: group?.label, page, resourceLabel, headingless, recordTitle: title, recordLoading: titleLoading })
+  const crumbs = { basePath, address, group: group?.label, page, resourceLabel, recordTitle: title, recordLoading: titleLoading }
+  const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ ...crumbs, headingless, origin })
+  useTrailFromHere(trailTo({ ...crumbs, accountPage }))
   const singular = view?.names?.singular ?? (resource && humanize(resource))
   // A page with tabs names the tab shown before itself
   const pageTab = page && address?.kind === 'page' ? shownPageTab(pageTabs(page.tree), address.tab) : undefined

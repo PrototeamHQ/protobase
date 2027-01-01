@@ -25,7 +25,7 @@ description: The sidebar, the user menu, the bottom bar on phones and the global
 - [Swipe from the edge](/reference/sidebar/#swipe-from-the-edge): On phones a swipe from the left edge goes back a step, or opens the sidebar drawer under the finger where there is no step back and no bottom bar.
 - [Menus as sheets](/reference/sidebar/#menus-and-drawers-on-phones): On phones, menus, select lists and the account menu open as a sheet from the bottom, and the sidebar drawer and sheets move under the finger as a native drawer does.
 - [Global search](/reference/client/#global-search): A search box, also on Cmd+K or Ctrl+K, finds records in every resource and jumps to pages and New forms.
-- [Breadcrumbs](/reference/ui-config/#breadcrumbs): The top bar shows the group and list you are on, each a link back, and on a phone a back button to the one before; a record page's heading names the record.
+- [Breadcrumbs](/reference/ui-config/#breadcrumbs): The top bar shows the group and list you are on, each a link back, and on a phone a back button to the one before; a record page's heading names the record, and its trail leads back to the page it was opened from.
 - [Tab titles](/reference/ui-config/#names-and-columns): Browser tabs name the record, list or page they show, then the app.
 - [Update notice](/reference/versioning/#a-new-version-under-an-open-page): When the server runs a newer Protobase version, open pages offer a reload so the user can save their work first.
 - [A link to the app itself](/reference/layouts/#addresses): A link can lead to the app's root, which opens the first page each reader may see, such as a Cancel that suits members and staff alike.
