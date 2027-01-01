@@ -53,8 +53,9 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
     onCreated: () => undefined,
     ...(template.submission && { answers: template.submission.answers }),
     send: async (values, options) => {
+      const shown = template.answersByQuestion ? Object.fromEntries(Object.entries(values).filter(([name]) => !hidden.has(name))) : values
       try {
-        await send(values, options)
+        await send(shown, options)
       } catch (error) {
         // A shown field's problem shows under it; anything else, such as too many submissions or a hidden field's, above Send
         const { underFields, above } = formFailure(error, (name) => template.fields.includes(name) && !hidden.has(name))

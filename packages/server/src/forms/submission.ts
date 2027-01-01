@@ -70,11 +70,11 @@ export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, va
   await readToChange(deps, saved)
   const before = await answeredFiles(deps, sourced, session)
   await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body: { [sourced.creates.answers]: values, ...statusValue(sourced, draft) } })
-  // The files an answer no longer names; the cleanup deletes none a record still holds
-  const kept = new Set<unknown>(Object.values(values))
-  const gone = Object.values(before).flatMap((file) => {
+  // The files their question no longer names; the cleanup deletes none a record still holds
+  const given = values as Record<string, unknown>
+  const gone = Object.entries(before).flatMap(([question, file]) => {
     const uri = (file as { uri?: string } | null)?.uri
-    return uri === undefined || kept.has(uri) ? [] : [uri]
+    return uri === undefined || given[question] === uri ? [] : [uri]
   })
   await scheduleRemovedFiles(deps, deletesOf(deps, gone))
 }

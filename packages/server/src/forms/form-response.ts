@@ -12,5 +12,5 @@ export const formResponse = ({ translations, locale }: Pick<Deps, 'translations'
   const shown: ViewModel = { resource: view.resource, ...(view.names && { names: view.names }), fields: pruned.fields, filters: [], layout: [], actions: [], createPage: tree as LayoutNode & BlockElementModel }
   const language = textsLanguage(translations, preferred, locale)
   const translated = translations && language ? { view: translatedView(shown, translations, language), texts: readerTexts(translations, language, [], [shown]) } : { view: shown }
-  return { name: template.name, access: template.access, ...(sourced?.version !== undefined && { version: sourced.version }), ...(template.title !== undefined && { title: template.title }), fields, thanks: template.thanks, resource: model, ...translated }
+  return { name: template.name, access: template.access, ...(sourced && { answersByQuestion: true }), ...(sourced?.version !== undefined && { version: sourced.version }), ...(template.title !== undefined && { title: template.title }), fields, thanks: template.thanks, resource: model, ...translated }
 }
