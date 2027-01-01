@@ -354,7 +354,7 @@ export default defineFunction(
 )
 ```
 
-A body that picks another record is a `400` `invalid-body`, and the handler does not run. The server stops at startup when a `RecordInput` with `can` is sent to a function or relation that does not check the same. It also stops when another field that is not `.readOnly()` writes the relation's column without the same `.picks()`.
+A body that picks another record is a `400` `invalid-body`, and the handler does not run; `picks` checks the fields of a `query` schema too. The server stops at startup when a `RecordInput` with `can` is sent to a function or relation that does not check the same, also by another block of the form, such as a `FunctionData`. It also stops when another field that is not `.readOnly()` writes the relation's column without the same `.picks()`.
 
 A list takes it too: `GET /api/v1/apps?can=deploy` keeps to the records the caller may deploy.
 

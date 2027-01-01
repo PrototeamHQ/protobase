@@ -4,7 +4,7 @@ import type { FlowStep } from '@protobase/schema'
 import { Page } from './blocks'
 import { pageFindings } from './check-page'
 import { Dialog } from './dialog'
-import { Input, RecordInput } from './form-inputs'
+import { FunctionCall, FunctionData, Input, RecordInput, Select } from './form-inputs'
 import { ItemsInput } from './items-input'
 import type { LayoutNode } from './node'
 import { Form } from './page-form'
@@ -32,10 +32,26 @@ describe('a RecordInput with can', () => {
   })
 
   it('is refused where what it is sent to takes any record, or the records of another action', () => {
-    for (const form of [<Form submit="Book" call="open">{room}</Form>, <Form submit="Book" call="change">{room}</Form>, <Form submit="Book" create="notes" body={{ room_id: '{{@form.room}}' }}>{room}</Form>]) {
+    for (const form of [<Form submit="Book" call="open">{room}</Form>, <Form submit="Book" create="notes" body={{ room_id: '{{@form.room}}' }}>{room}</Form>]) {
       expect(problems(form)).toEqual([expect.stringContaining("takes any record as \"room")])
     }
+    expect(problems(<Form submit="Book" call="change">{room}</Form>)).toEqual([expect.stringContaining('the function "change" takes records of "rooms" by "update" as "room"')])
     expect(problems(<Form submit="Book" call="book" body={{ room: '{{@form.room}}', copy: 'of {{@form.room}}' }}>{room}</Form>)).toEqual([expect.stringContaining('takes any record as "copy"')])
+  })
+
+  it('goes from a block of the form only to a function that refuses them too, in its query or body', () => {
+    const sent = { room: '{{@form.room}}' }
+    const blocks = (name: string) => [
+      <FunctionData name="seen" function={name} query={sent} />,
+      <FunctionCall name="tried" function={name} label="Try" body={sent} />,
+      <ItemsInput name="seats" label="Seats" items={{ function: name, query: sent }} />,
+      <ItemsInput name="seats" label="Seats" items={{ function: name, body: sent }} />,
+      <Select name="seat" label="Seat" choices={{ function: name, query: sent }} />,
+    ]
+    for (const block of blocks('book')) expect(problems(<Form submit="Book" call="book" body={sent}>{room}{block}</Form>), block.type).toEqual([])
+    for (const block of blocks('open')) expect(problems(<Form submit="Book" call="book" body={sent}>{room}{block}</Form>), block.type).toEqual([expect.stringContaining('the function "open" takes any record as "room"')])
+    const dialogs = [{ name: 'pick', tree: <Dialog title="Pick">{room}<FunctionData name="seen" function="open" query={sent} /></Dialog> }]
+    expect(flowPickProblems([{ dialog: 'pick' }, { call: 'book', body: sent }], dialogs, picksOf)).toEqual([expect.stringContaining('the function "open" takes any record')])
   })
 
   it('is refused where nothing it is sent to says which field holds it', () => {
