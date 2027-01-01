@@ -43,7 +43,7 @@ export type CallResume = {
 }
 
 /** A session description as `RTCSessionDescription.toJSON()` writes it. */
-export type CallDescription = { type: 'offer' | 'answer'; sdp: string }
+export type CallDescription = { type: 'offer' | 'answer'; sdp: string; fresh?: boolean }
 
 /** How the call's media flows: through a media server, or directly between the members' browsers. */
 export type CallMode = 'sfu' | 'peer'
@@ -101,7 +101,7 @@ export type CallServerMessage =
   /** `member` is who the app admitted, as the roster names them; `publish` the sources they may send. */
   | { type: 'joined'; call: string; mode: CallMode; member: string; publish: CallTrackSource[]; participant: string; iceServers: { urls: string[]; username?: string; credential?: string }[] }
   /** `publish` as in `joined`: the function ran again, and may have changed its mind. */
-  | { type: 'resumed'; publish: CallTrackSource[] }
+  | { type: 'resumed'; publish: CallTrackSource[]; iceServers?: { urls: string[]; username?: string; credential?: string }[] }
   | { type: 'published'; tracks: { cid: string; sid: string }[] }
   | { type: 'publish-refused'; reason: string }
   | { type: 'answer'; sdp: string; id: number; mids: Record<string, string> }

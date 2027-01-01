@@ -34,7 +34,7 @@ const sendEncodings = (track: MediaStreamTrack, simulcast: boolean): RTCRtpEncod
  * and the server's answer maps each receiving section's `mid` to the track it carries. The link holds no media library;
  * everything it says goes through `send` to Protobase, which speaks to the media server.
  */
-export const sfuLink = ({ iceServers, send, onTracks, onUnpublished, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
+export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
   const pc = createPeerConnection({ iceServers, bundlePolicy: 'max-bundle' })
   const local = new Map<CallTrackSource, LocalTrack>()
   // Candidates that arrive before the first answer wait for it.
@@ -71,7 +71,7 @@ export const sfuLink = ({ iceServers, send, onTracks, onUnpublished, createPeerC
   }
   // A path that failed, such as after a network change, gets new ICE credentials.
   pc.oniceconnectionstatechange = () => {
-    if (pc.iceConnectionState === 'failed') void restartIce()
+    if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') onPathLost?.()
   }
   pc.ontrack = () => emitTracks()
 
@@ -182,8 +182,10 @@ export const sfuLink = ({ iceServers, send, onTracks, onUnpublished, createPeerC
       return { participant, offer: pc.localDescription.sdp, answer: pc.remoteDescription.sdp, tracks }
     },
     /** After a resume: offers what changed while the session was lost. */
-    resumed: async () => {
-      if (offers.pending) await offer()
+    resumed: async (restart, servers) => {
+      if (servers) pc.setConfiguration({ ...pc.getConfiguration(), iceServers: servers })
+      if (restart) pc.restartIce()
+      if (restart || offers.pending) await offer()
     },
     /** The tracks the member sends, by source, to publish again after a rejoin. */
     sending: () => new Map([...local.values()].map((track) => [track.source, { track: track.track, simulcast: track.simulcast }])),

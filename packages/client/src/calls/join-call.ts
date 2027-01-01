@@ -104,6 +104,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
   // Whether the socket reached the server, and whether the server took the resume it sent.
   let opened = false
   let resumedSinceOpen = false
+  let restart = false
   let failures = 0
   let chain: Promise<void> = Promise.resolve()
   let joined: { resolve: (call: Call) => void; reject: (error: unknown) => void }
@@ -119,6 +120,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
   const end = (reason: CallLeftReason, error?: unknown) => {
     if (ended) return
     ended = true
+    globalThis.removeEventListener?.('online', online)
     link?.close()
     link = undefined
     if (socket.readyState === WebSocketOf.OPEN || socket.readyState === WebSocketOf.CONNECTING) socket.close(1000)
@@ -130,6 +132,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
   const newLink = (joined: Extract<CallServerMessage, { type: 'joined' }>) => {
     const input: MediaLinkInput = {
       iceServers: joined.iceServers,
+      onPathLost: reconnect,
       send,
       onTracks: (tracks) => {
         remote = tracks
@@ -150,6 +153,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
         member = message.member
         maySend = message.publish
         callId = message.call
+        restart = false
         link = newLink(message)
         failures = 0
         setState({ state: 'joined', maySend })
@@ -163,7 +167,8 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
         failures = 0
         maySend = message.publish
         setState({ state: 'joined', maySend })
-        await link?.resumed()
+        await link?.resumed(restart, message.iceServers)
+        restart = false
         return
       case 'speakers':
         options.onSpeakers?.(message.speakers)
@@ -185,24 +190,54 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
     }
   }
 
+  // A handover can strand the socket without a close event. Coalesce losses from several peers.
+  const reconnect = () => {
+    if (ended || !link || restart) return
+    restart = true
+    if (socket.readyState !== WebSocketOf.OPEN || globalThis.navigator?.onLine === false) return
+    replaceSocket()
+  }
+  const online = () => {
+    if (link && !ended && (restart || failures === 0)) {
+      restart = true
+      replaceSocket()
+    }
+  }
+  const replaceSocket = () => {
+    socket.onclose = socket.onmessage = socket.onopen = null
+    socket.close()
+    requests.lost()
+    setState({ state: 'resuming' })
+    connect('resume')
+  }
+
   const connect = (mode: 'join' | 'resume') => {
     opened = false
     resumedSinceOpen = false
-    socket = new WebSocketOf(url)
+    const current = new WebSocketOf(url)
+    socket = current
+    // The browser can report online before the new interface can route packets. A pending
+    // handshake on the old route can outlast the entire resume window.
+    const opening = restart ? setTimeout(() => {
+      if (current === socket && current.readyState === WebSocketOf.CONNECTING) current.close()
+    }, 2000) : undefined
     socket.onopen = () => {
+      clearTimeout(opening)
       opened = true
       chain = chain.then(async () => {
         const resume = mode === 'resume' && link ? await link.resumeState(participant) : undefined
+        if (socket !== current || ended) return
         send(resume ? { type: 'resume', call: callId, ...resume, ...guest } : { type: 'join', ...guest })
       })
     }
     socket.onmessage = (event) => {
       const message = JSON.parse(String(event.data)) as CallServerMessage
-      chain = chain.then(() => handle(message)).catch((error: unknown) => end('ended', error))
+      chain = chain.then(() => socket === current && !ended ? handle(message) : undefined).catch((error: unknown) => end('ended', error))
     }
     socket.onclose = (event) => {
+      clearTimeout(opening)
       requests.lost()
-      chain = chain.then(() => closed(mode, event.code))
+      chain = chain.then(() => { if (socket === current) closed(mode, event.code) })
     }
   }
 
@@ -221,8 +256,9 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
     // A resume the server got but did not take is not tried again: the member joins anew with the same tracks. One that
     // never reached a server, such as during a deploy, is tried again.
     const next = mode === 'resume' && opened && !resumedSinceOpen ? 'join' : 'resume'
+    const lost = socket
     setTimeout(() => {
-      if (!ended) connect(next)
+      if (!ended && socket === lost) connect(next)
     }, retryDelay(failures - 1))
   }
 
@@ -263,6 +299,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
   }
 
   setState({ state: 'connecting' })
+  globalThis.addEventListener?.('online', online)
   connect('join')
   return result
 }

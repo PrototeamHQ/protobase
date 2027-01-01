@@ -300,6 +300,28 @@ describe('peer-to-peer calls between Chromium and Firefox', () => {
     await database?.close()
   })
 
+  it.each([0, 1])('keeps one-way audio flowing when the first browser restarts ICE with speaker %i', async (speaker) => {
+    const meeting = crypto.randomUUID()
+    const pages = await Promise.all(browsers.slice(0, 2).map(async (browser, index) => {
+      const page = await browser.newPage()
+      await page.goto(server.origin)
+      await page.waitForFunction(() => window.member !== undefined)
+      await page.evaluate((q) => window.member.join(q), `as=member${index}&call=${meeting}`)
+      return page
+    }))
+    try {
+      const received = () => pages[1 - speaker]!.evaluate(async () => (await window.member.received()).audio.bytes)
+      await pages[speaker]!.evaluate(() => window.member.publish(['microphone']))
+      await vi.waitFor(async () => expect(await received()).toBeGreaterThan(0), waitLong)
+      await pages[0]!.evaluate(() => window.member.restartIce())
+      await vi.waitFor(async () => expect(await pages[0]!.evaluate(() => window.member.iceGeneration())).toBeGreaterThan(1), waitLong)
+      const before = await received()
+      await vi.waitFor(async () => expect(await received()).toBeGreaterThan(before + 5000), waitLong)
+    } finally {
+      await Promise.all(pages.map((page) => page.close()))
+    }
+  })
+
   it("sends both members' media when one joins a call that already sends to them", async () => {
     const meeting = `meeting-${crypto.randomUUID()}`
     const open = async (index: number) => {
