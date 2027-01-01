@@ -1,8 +1,9 @@
 import { f, resource } from '@protobase/schema'
-import { checkSubmission } from './check-submission'
+import type { AboutResource } from '../about-records'
+import { checkSubmissionIn } from './check-submission'
 
 /** forms.submissions: a form somebody filled in. Every form of one kind is this resource filtered by its template. It stays as it was sent. */
-export const formSubmissions = resource('form_submissions')
+export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('form_submissions')
   .table('forms.submissions')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
@@ -23,4 +24,4 @@ export const formSubmissions = resource('form_submissions')
   .tenant((r) => r.organization_id)
   .author((r) => r.submitted_by)
   .access({ update: () => false })
-  .prepare(checkSubmission)
+  .prepare(checkSubmissionIn(about))

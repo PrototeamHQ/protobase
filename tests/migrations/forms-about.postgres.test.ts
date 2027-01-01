@@ -7,13 +7,15 @@ import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules
 
 type Served = Awaited<ReturnType<typeof serve>>
 
+const inDelft = { 'companies.read': { filter: 'city = "Delft"' } }
+
 describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about a record', () => {
   let app: Served
   let books: Awaited<ReturnType<Served['as']>>
   beforeAll(async () => {
     const uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-about-'))
     vi.stubEnv('PROTOBASE_FILES_PRIVATE', `file://${uploads}`)
-    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, clerk: ['form_submissions.create'], technician: ['form_submissions.create', { 'companies.read': { filter: 'city = "Delft"' } }] })
+    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, customer: ['form_submissions.read', 'form_submissions.create', 'form_versions.read', inDelft], clerk: ['form_submissions.create'], technician: ['form_submissions.create', inDelft] })
     books = await app.as('books')
     return async () => {
       await app.stop()
@@ -96,6 +98,41 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
     const upload = async (key: string) => (await app.request(`/api/forms/photo-visit:upload?field=boiler&name=a.png&about=companies/${key}`, { as: 'tim', raw: png, type: 'image/png' })).status
     expect([await upload(near.id), await upload(far.id), await upload('999999'), await upload('abc')]).toEqual([201, 404, 404, 404])
+  })
+
+  it('is checked the same when it is made through the API', async () => {
+    await published('Audit trail', 'companies')
+    const { body: { version } } = await ask('/audit-trail', 'books')
+    const [near, far] = [await made('companies', { name: 'Near', country_code: 'NL', city: 'Delft' }), await made('companies', { name: 'Far', country_code: 'NL', city: 'Breda' })]
+    const ann = await app.as('ann')
+    const about = (...keys: Array<string | number>) => ann('form_submissions', { version_id: version, answers: {}, about: keys.map((key) => ({ resource: 'companies', key: String(key) })) })
+    const taken = await about(near.id)
+    expect(taken.status, JSON.stringify(taken.body)).toBe(201)
+    const refused = async (...keys: Array<string | number>) => {
+      const { status, body } = await about(...keys)
+      return [status, body.errors?.[0]?.field, body.errors?.[0]?.message]
+    }
+    expect(await refused(near.id, far.id)).toEqual([422, 'about', 'There is no such record'])
+    expect(await refused(near.id, near.id)).toEqual([422, 'about', 'A record is there twice'])
+    expect(await refused(...Array.from({ length: 21 }, (_, index) => index + 1))).toEqual([422, 'about', 'A form is about 20 records at most'])
+  })
+
+  it('is no longer filled in once the app names its resource no more, and what was sent stays', async () => {
+    const template = await published('Tag check', 'companies')
+    const company = await made('companies', { name: 'Kept', country_code: 'NL', city: 'Delft' })
+    expect((await ask('/tag-check', 'books', { values: { notes: 'Fine' }, about: `companies/${company.id}` })).status).toBe(204)
+    const { body: { version } } = await ask('/tag-check', 'books')
+    // As after an update that took the resource out of the options
+    await app.database.exec(`update forms.templates set about = 'tags' where id = ${template.id}`)
+    const about = `tags/${(await made('tags', { name: 'Urgent', color: 'red' })).id}`
+
+    expect((await ask(`?about=${about}`, 'books')).body.forms).toEqual([])
+    for (const address of ['/tag-check', `/tag-check?about=${about}`]) expect((await ask(address, 'books')).status, address).toBe(404)
+    for (const body of [{ values: { notes: 'Fine' } }, { values: { notes: 'Fine' }, about }]) expect((await ask('/tag-check', 'books', body)).status).toBe(404)
+    const direct = await books('form_submissions', { version_id: version, answers: {} })
+    expect([direct.status, direct.body.errors]).toEqual([422, [expect.objectContaining({ field: 'version_id', message: 'This form is no longer filled in' })]])
+    const { body: { items } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
+    expect(items).toEqual([expect.objectContaining({ title: 'Tag check', about: [{ resource: 'companies', key: String(company.id) }] })])
   })
 
   it('opens each form it lists', async () => {
