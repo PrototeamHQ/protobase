@@ -19,10 +19,10 @@ const unfillable = (model: ResourceModel, name: string, field: FieldModel | unde
 
 /**
  * The fields a template without a layout asks for: those its target names, or every field the anonymous role may create
- * that a visitor can fill in, but those it omits.
+ * that a visitor can fill in, but those it omits; every such field for a role that creates nothing yet, to name in its grant.
  */
-export const targetFields = (model: ResourceModel, { fields, omit = [] }: FormTemplateModel['target'], granted: readonly string[]) =>
-  fields ?? Object.values(model.fields).filter((field) => granted.includes(field.name) && !omit.includes(field.name) && unfillable(model, field.name, field) === undefined).map((field) => field.name)
+export const targetFields = (model: ResourceModel, { fields, omit = [] }: FormTemplateModel['target'], granted: readonly string[] | undefined) =>
+  fields ?? Object.values(model.fields).filter((field) => (!granted || granted.includes(field.name)) && !omit.includes(field.name) && unfillable(model, field.name, field) === undefined).map((field) => field.name)
 
 /** What keeps a visitor from filling in `fields`, and the fields every create must give that they leave out. */
 export const formFieldProblems = ({ model, source }: Entry, { omit = [] }: FormTemplateModel['target'], fields: readonly string[], granted: readonly string[]) => {

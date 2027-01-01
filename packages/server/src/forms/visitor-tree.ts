@@ -1,45 +1,34 @@
-import { createPageFindings, createPageProblems, pruneTree, walkTree, type LayoutNode, type PageCheckInput } from '@protobase/layout'
-import type { ResourceModel, ViewModel } from '@protobase/schema'
+import { createPageFindings, createPageProblems, walkTree, type LayoutNode, type PageCheckInput } from '@protobase/layout'
+import type { ViewModel } from '@protobase/schema'
 
 /** What a form's layout is checked against: the app's models and functions, and the functions anyone may call. */
 export type FormTreeCheck = PageCheckInput & { publicFunctions: ReadonlySet<string> }
 
-const blockNames = (tree: LayoutNode) => {
-  const names: string[] = []
-  walkTree(tree, (node) => void names.push(node.type))
-  return names
+// The blocks a public form may hold: its questions, and what draws from the layout itself. Any other, a new one too, is
+// refused until it is known to read no record, write nothing and lead nowhere in the app.
+const publicBlocks: ReadonlySet<string> = new Set([
+  'CreatePage', 'FieldInput', 'Section', 'Steps', 'Step', 'Show', 'Switch', 'Match', 'Grid', 'Row', 'Column', 'Box', 'Card',
+  'Details', 'Summary', 'Text', 'Trans', 'Image', 'Link', 'Banner', 'CodeBlock', 'CopyButton',
+])
+
+const blockProblem = (node: LayoutNode, publicFunctions: ReadonlySet<string>) => {
+  if (node.custom) return `<${node.type}> is a frame element, which a public form does not draw`
+  if (!publicBlocks.has(node.type)) return `<${node.type}> is no block of a public form, which asks its fields and shows nothing of the app's records; it takes ${[...publicBlocks].filter((name) => name !== 'CreatePage').join(', ')}`
+  if (node.type === 'Link' && node.props.to !== undefined) return '<Link> leads into the app, which a visitor may not open; link to a full address with href'
+  if (node.type === 'Image' && typeof node.props.function === 'string' && !publicFunctions.has(node.props.function)) return `<Image> draws the answer of "${node.props.function}", a function a visitor may not call: make it public`
+  return undefined
 }
 
-// The blocks of `tree` that `kept` no longer has, each named once
-const lostBlocks = (tree: LayoutNode, kept: LayoutNode | undefined) => {
-  const left = kept ? blockNames(kept) : []
-  const lost = blockNames(tree).filter((name) => {
-    const at = left.indexOf(name)
-    if (at === -1) return true
-    left.splice(at, 1)
-    return false
+/** What stops a form's tree: what any create form's tree is checked for, and what a visitor may not see or do. */
+export const visitorTreeProblems = (tree: LayoutNode, view: ViewModel, check: FormTreeCheck): string[] => {
+  const problems = new Set<string>()
+  walkTree(tree, (node) => {
+    const problem = blockProblem(node, check.publicFunctions)
+    if (problem) problems.add(problem)
   })
-  return [...new Set(lost)]
-}
-
-/**
- * A form's tree as a visitor draws it, and what stops it: what any create form's tree is checked for, and blocks that
- * read or call what a visitor cannot, such as a list of records, which would leave a hole in the form.
- */
-export const visitorTree = (tree: LayoutNode, view: ViewModel, model: ResourceModel, check: FormTreeCheck): { tree: LayoutNode; problems: string[] } => {
+  if (problems.size > 0) return [...problems]
   const structure = createPageProblems(tree)
-  if (structure.length > 0) return { tree, problems: structure }
+  if (structure.length > 0) return structure
   const found = createPageFindings(tree, view, check)
-  const findings = [...found.problems, ...(check.strict ? found.warnings : [])]
-  const frames: string[] = []
-  walkTree(tree, (node) => void (node.custom && frames.push(`<${node.type}> is a frame element, which a public form does not draw`)))
-  if (findings.length + frames.length > 0) return { tree, problems: [...findings, ...new Set(frames)] }
-  const kept = pruneTree(tree, {
-    models: { [model.name]: model },
-    permissions: { [model.name]: { create: true, update: false } },
-    actions: () => new Set(),
-    pages: new Set(),
-    functions: (name) => check.publicFunctions.has(name),
-  })?.tree
-  return { tree: kept ?? tree, problems: lostBlocks(tree, kept).map((name) => `<${name}> shows or does what a visitor may not, such as reading records or calling a function that is not public`) }
+  return [...found.problems, ...(check.strict ? found.warnings : [])]
 }

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession, type AuthSession, type ProblemError, type PublicForm } from '@protobase/client'
 import { contact as contactTemplate, contactRequests, contactRequestsView } from '../../../../docs-examples/forms/contact'
-import { defaultFormPage, FieldInput, formPage, Section, Show, Step, Steps, type LayoutNode } from '@protobase/layout'
+import { defaultFormPage, FieldInput, formPage, Section, Show, Step, Steps, Trans, type LayoutNode } from '@protobase/layout'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 
@@ -156,6 +156,37 @@ export const LaidOutOnAPhone: StoryObj = {
     const [name, email] = [await canvas.findByRole('textbox', { name: 'Your name' }), canvas.getByRole('textbox', { name: 'Email' })]
     expect(email.getBoundingClientRect().top).toBeGreaterThan(name.getBoundingClientRect().bottom)
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+  },
+}
+
+export const HiddenAnswerChecks: StoryObj = {
+  ...LaidOut,
+  name: 'A question hidden again sends no answer (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'ada@example.com')
+    await userEvent.click(canvas.getByRole('link', { name: 'Next' }))
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Topic' }), 'A repair')
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'What is broken?' }), 'My brakes squeak.')
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Topic' }), 'An order')
+    await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'What is broken?' })).toBeNull())
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    await canvas.findByRole('status')
+    expect(saved).toEqual([expect.objectContaining({ name: 'Ada', topic: 'order' })])
+    expect(saved[0]!.message ?? null).toBeNull()
+  },
+}
+
+const translated: PublicForm = { ...formOf(formPage([Trans({ i18nKey: 'intro' }), FieldInput({ source: 'name' })]), ['name']), texts: { locale: 'nl', messages: { intro: 'Hoe heet u?' } } }
+
+export const TranslatedChecks: StoryObj = {
+  name: "A form in the visitor's language (checks)",
+  tags: ['play', '!dev'],
+  render: () => <ContactForm form={translated} />,
+  play: async ({ canvasElement }) => {
+    expect(await within(canvasElement).findByText('Hoe heet u?')).toBeVisible()
   },
 }
 

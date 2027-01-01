@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FieldInput, formPage, Show, Table, type LayoutNode } from '@protobase/layout'
+import { Connect, Created, CreateCount, FieldInput, formPage, Image, Link, Show, Table, type LayoutNode } from '@protobase/layout'
 import { defineRoles, f, formTemplate, resource, view, type FormTemplateInput } from '@protobase/schema'
 import { buildRegistry } from '../registry'
 import { createFormsRuntime } from './runtime'
@@ -77,6 +77,7 @@ describe('createFormsRuntime', () => {
     const form = contact({ fields: ['name', 'email', 'handled'] })
     expect(runtime([form])).toThrow(`the anonymous role does not create "handled": add it to { 'contact_requests.create': [...] }`)
     expect(runtime([form], { limits: [] })).toThrow(`the anonymous role must grant creating its fields: { 'contact_requests.create': ['name', 'email', 'handled'] }`)
+    expect(runtime([contact()], { limits: [] })).toThrow(`{ 'contact_requests.create': ['name', 'email', 'message', 'topic', 'iban', 'handled'] }`)
     expect(runtime([contact({ fields: ['name', 'message'] })])).toThrow('it leaves out "email", which every create must give')
   })
 
@@ -91,7 +92,14 @@ describe('createFormsRuntime', () => {
     expect(layout()()!.forms.get('contact')!.fields).toEqual(['email', 'name'])
     expect(layout(Show({ when: '@form.name != ""', children: FieldInput({ source: 'message' }) }))()!.forms.get('contact')!.fields).toEqual(['email', 'name', 'message'])
     expect(layout(FieldInput({ source: 'phone' }))).toThrow('"phone" is no field of contact_requests')
-    expect(layout(Table({ resource: 'customers', columns: ['name'] } as never))).toThrow('<Table> shows or does what a visitor may not')
+    // Its own records too, though their fields are the form's
+    for (const resource of ['customers', 'contact_requests']) expect(layout(Table({ resource, columns: ['name'] } as never))).toThrow('<Table> is no block of a public form')
+    expect(layout(CreateCount({ name: 'count', label: 'How many', max: 5 }))).toThrow('<CreateCount> is no block of a public form')
+    expect(layout(Created({ title: 'Made', children: 'Made' }))).toThrow('<Created> is no block of a public form')
+    expect(layout(Connect({ name: 'account', function: 'connect', label: 'Connect' } as never))).toThrow('<Connect> is no block of a public form')
+    expect(layout(Link({ to: { kind: 'list', resource: 'contact_requests' }, children: 'All' } as never))).toThrow('<Link> leads into the app')
+    expect(layout(Link({ href: 'https://example.com', children: 'Our terms' }))).not.toThrow()
+    expect(layout(Image({ function: 'logo', alt: 'Logo' } as never))).toThrow('a function a visitor may not call')
     expect(layout({ type: 'Dial', props: {}, children: [], custom: true })).toThrow('<Dial> is a frame element, which a public form does not draw')
   })
 })
