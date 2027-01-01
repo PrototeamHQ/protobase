@@ -57,7 +57,9 @@ export const createScanGuard = (db: Db, options: { mode?: ScanGuardMode } = {}) 
   // it selects. A JSON list of keys needs no index: it is only read from the rows the indexed subfilter and sort chose,
   // never filtered or sorted on, and a btree index on a whole list caps its size (json has no btree class at all).
   const parentColumns = async (scope: Scope): Promise<UncoveredColumn[]> => {
-    const columns = await Promise.all([...(scope.anyOf ?? []), scope].flatMap(({ parents }) => parents ?? []).flatMap(readsOf).map(async ({ parent, related }) => {
+    const columns = await Promise.all([...(scope.anyOf ?? []), scope].flatMap(({ parents }) => parents ?? []).flatMap(readsOf).map(async ({ parent, related, among }) => {
+      // Each parent a row names itself is found by its key, so only what that parent keeps to in turn is judged
+      if (among) return (await Promise.all(among.reads.map((read) => parentColumns(read.parent.scope)))).flat()
       if (!parent) return []
       const { model, key, scope: own } = parent
       const sort = related?.page?.sort

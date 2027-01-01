@@ -2,7 +2,7 @@ import { buildEventModels } from './events/event-models'
 import type { EventSpec } from './events/event-helpers'
 import type { AnyField } from './field'
 import type { FileOptions } from './files/file-options'
-import type { CheckModel, FieldModel, ParentModel, PositionAfterModel, ResourceModel, SearchMatch } from './model'
+import type { CheckModel, FieldModel, NamedParentModel, ParentModel, PositionAfterModel, ResourceModel, SearchMatch } from './model'
 import { promptFields } from './ai-prompt'
 import { computedProblems } from './computed/computed-problems'
 import { checksProblems } from './checks-problems'
@@ -35,6 +35,7 @@ export type ResourceState = {
   author?: string
   position?: { field: string; within?: string; after?: PositionAfterModel }
   parents?: ParentModel[]
+  parentNamedBy?: NamedParentModel
   links?: readonly [string, string]
   events?: EventSpec[]
   history?: boolean
@@ -163,6 +164,7 @@ const assembleModel = (state: ResourceState): ResourceModel => {
     ...(state.etagFrom && { etagFrom: state.etagFrom }),
     ...(state.position && { position: { ...state.position } }),
     ...(state.parents && { parents: state.parents.map((parent) => ({ ...parent })) }),
+    ...(state.parentNamedBy && { parentNamedBy: state.parentNamedBy }),
     ...(state.links && { links: state.links }),
     ...(state.openExisting && { openExisting: [...state.openExisting] }),
     ...(state.checks && { checks: Object.fromEntries(Object.entries(state.checks).map(([name, check]) => [name, { ...check }])) }),
@@ -291,6 +293,9 @@ const parentProblems = (model: ResourceModel) =>
     ].map((problem) => `parent "${name}" ${problem}`)
   })
 
+const namedParentProblems = ({ parentNamedBy: named, fields }: ResourceModel) =>
+  (named ? [named.resource, named.key] : []).flatMap((name) => (Object.hasOwn(fields, name) && fields[name]!.type === 'text' ? [] : [`parentNamedBy needs text fields, and "${name}" is none`]))
+
 // A link joins two relations, each read by a `related()` term, so each must be one the filter can go through.
 const linkProblems = (model: ResourceModel) => {
   if (!model.links) return []
@@ -353,7 +358,7 @@ const liveReadsProblems = (model: ResourceModel) => {
 export const buildResourceModel = (state: ResourceState): ResourceModel => {
   const model = assembleModel(state)
   const events = state.events && buildEventModels(model, state.events)
-  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...effectProblems(model), ...syncProblems(model, state.sync), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...readerProblems(model), ...(events?.problems ?? [])]
+  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...namedParentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...effectProblems(model), ...syncProblems(model, state.sync), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...readerProblems(model), ...(events?.problems ?? [])]
   if (problems.length > 0) throw new Error(`Resource "${model.name}": ${problems.join('; ')}`)
   return events && events.events.length > 0 ? { ...model, events: events.events } : model
 }

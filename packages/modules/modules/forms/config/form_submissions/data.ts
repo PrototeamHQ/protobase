@@ -20,7 +20,8 @@ export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('
     form: f.text().lookup({ via: 'template_id', field: 'slug' }),
     title: f.text().readOnly(),
     answers: f.json(),
-    about: f.json().default([]).access({ update: () => false }),
+    // Never read back, as it names records its reader may not read: `form_links` holds them for who reads each
+    about: f.json().default([]).access({ read: () => false, create: () => true, update: () => false }),
     has_about: f.boolean().readOnly().dbDefault(),
     has_files: f.boolean().readOnly().dbDefault(),
     status: f.enum(['draft', 'submitted']).default('submitted').filterable(),
