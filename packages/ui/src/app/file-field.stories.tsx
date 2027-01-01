@@ -186,6 +186,8 @@ export const SignOnTheScreen: StoryObj = {
     pad.setPointerCapture = () => undefined
     const at = (type: string, x: number, y: number, more: PointerEventInit = {}) => pad.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, ...more, clientX: box.left + x, clientY: box.top + y }))
     const inked = (x: number, y: number) => pad.getContext('2d')!.getImageData(Math.round(x * (pad.width / pad.clientWidth)), Math.round(y * (pad.height / pad.clientHeight)), 1, 1).data[0]! < 200
+    // The sheet is white from its first frame on; until then it is empty, which reads as black
+    await waitFor(() => expect(inked(150, 100)).toBe(false))
     // The mouse's other button signs nothing
     at('pointerdown', 100, 100, { button: 2 })
     at('pointermove', 200, 100)
