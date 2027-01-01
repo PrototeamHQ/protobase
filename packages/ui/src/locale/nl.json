@@ -2184,6 +2184,8 @@
     "callAgain": "Opnieuw deelnemen",
     "noMicrophone": "Je microfoon is geblokkeerd: sta hem toe in de browser om gehoord te worden.",
     "noCamera": "Je camera is geblokkeerd: sta hem toe in de browser om gezien te worden.",
+    "listenOnly": "Je kunt in dit gesprek alleen luisteren.",
+    "notSent": "Het gesprek heeft je microfoon of camera niet aangenomen: de anderen horen of zien je niet.",
     "noDevices": "Er is geen camera of microfoon gevonden.",
     "cannotConnect": "Kan geen verbinding maken met {name}",
     "poorConnection": "Slechte verbinding",

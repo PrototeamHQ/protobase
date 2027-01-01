@@ -33,8 +33,16 @@ export type PrepareContext<R> = {
  */
 export type Preparer<R> = (values: Partial<R>, context: PrepareContext<R>) => Partial<R> | Promise<Partial<R>>
 
+const fieldIssue = Symbol.for('protobase.fieldIssue')
+
 /** Thrown by `.prepare()` to refuse a write: it answers `422` with the field named. */
 export class FieldIssue extends Error {
+  /** Recognizes field issues even when the project and server load separate copies of the schema package. */
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return super[Symbol.hasInstance](value)
+      || (this === FieldIssue && value instanceof Error && Object.hasOwn(value, fieldIssue))
+  }
+
   constructor(
     /** The field it is about. */
     readonly field: string,
@@ -43,5 +51,6 @@ export class FieldIssue extends Error {
   ) {
     super(message)
     this.name = 'FieldIssue'
+    Object.defineProperty(this, fieldIssue, { value: true })
   }
 }

@@ -23,6 +23,8 @@ const ringing = async () => {
   const alert = await page.findByRole('alert')
   expect(alert).toHaveTextContent('Ann Lee is calling')
   expect(alert).toHaveTextContent('SO-1')
+  // The answers are under the text, which keeps the toast's width.
+  expect(within(alert).getByRole('button', { name: 'Decline' }).getBoundingClientRect().top).toBeGreaterThanOrEqual(within(alert).getByText('SO-1').getBoundingClientRect().bottom)
   // Accept is a link to the record's page that joins its call there.
   expect(within(alert).getByRole('link', { name: 'Accept' })).toHaveAttribute('href', '/orders/o1?call=join')
   return alert
