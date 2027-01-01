@@ -4,7 +4,9 @@ import { z } from 'zod'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { addMember, createOrganization } from '../src/better-auth/organizations/host'
 import { createUser, setUserRole } from '../src/better-auth/users'
+import { createAdmin } from '../src/create-admin'
 import { defineFunction } from '../src/functions/define-function'
+import type { Authenticator } from '../src/types'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 import { password, serveMcp } from './support/mcp-app'
 
@@ -78,11 +80,14 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
   let database: PostgresDatabase
   let pool: pg.Pool
   let served: Awaited<ReturnType<typeof serveMcp>>
+  let acme: string
+  let globex: string
   const tokens: Record<string, string> = {}
 
-  const signIn = async (name: string, organization?: string) => {
+  const signIn = async (name: string, organization?: string, role?: string) => {
     const cookie = await served.signIn(`${name}@example.com`)
     if (organization) expect((await served.request('/api/auth/organization/switch', { cookie, body: { organizationId: organization } })).status).toBe(200)
+    if (role) expect((await served.request('/api/auth/role/switch', { cookie, body: { role } })).status).toBe(200)
     return ((await (await served.request('/api/auth/token', { cookie })).json()) as { token: string }).token
   }
 
@@ -91,9 +96,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     pool = database.pool({ max: 2 })
     const store = { dialect: database.dialect, query: async (text: string, params?: readonly unknown[]) => ({ rows: (await pool.query(text, params as unknown[])).rows }) }
     served = await serveMcp(undefined, { existing: store, db: database.db, resources: [apps, copies, cases, tools, marks], functions, auth: { roles: labels, defaultRole: undefined, organizations: { create: 'admins' }, personalAccessTokens: { prefix: 'tst_' } }, admin: { roles } })
-    for (const name of ['ada', 'gus', 'max', 'tess', 'sam', 'sue', 'aud', 'cleo']) await createUser(served.auth, { email: `${name}@example.com`, name, password })
+    for (const name of ['ada', 'gus', 'max', 'tess', 'sam', 'sue', 'aud', 'cleo', 'ivy']) await createUser(served.auth, { email: `${name}@example.com`, name, password })
     const organization = async (slug: string, owner: string) => (await createOrganization(served.auth, { name: slug, slug, owner: `${owner}@example.com` })).organization.id
-    const [acme, globex, initech] = [await organization('acme', 'ada'), await organization('globex', 'gus'), await organization('initech', 'gus')]
+    let initech: string
+    ;[acme, globex, initech] = [await organization('acme', 'ada'), await organization('globex', 'gus'), await organization('initech', 'gus')]
     // Max builds in Acme and only pays in Globex, and is no member of Initech
     await addMember(served.auth, { organization: 'acme', email: 'max@example.com', appRoles: ['builder'] })
     await addMember(served.auth, { organization: 'globex', email: 'max@example.com', appRoles: ['billing'] })
@@ -105,6 +111,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     await setUserRole(served.auth, { email: 'sue@example.com', role: 'staff' })
     await setUserRole(served.auth, { email: 'aud@example.com', role: 'auditor' })
     await setUserRole(served.auth, { email: 'cleo@example.com', role: 'clerk' })
+    // Ivy reads every organization, and builds in Acme alone
+    await setUserRole(served.auth, { email: 'ivy@example.com', role: 'auditor' })
+    await addMember(served.auth, { organization: 'acme', email: 'ivy@example.com', appRoles: ['builder'] })
     await database.exec(`
       create extension if not exists pg_trgm;
       create table apps (id integer primary key, organization_id text, name text not null);
@@ -126,6 +135,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     tokens.tess = await signIn('tess', acme)
     for (const name of ['sam', 'aud', 'cleo']) tokens[name] = await signIn(name)
     tokens.sue = await signIn('sue', acme)
+    tokens.ivy = await signIn('ivy', acme)
+    tokens['ivy as builder'] = await signIn('ivy', acme, 'builder')
   })
 
   afterAll(async () => {
@@ -168,6 +179,36 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     expect(await offered('aud', '')).toEqual([ofAcme, betaOfAcme, ofGlobex, ofInitech, ofNone])
     expect(await offered('aud')).toEqual([])
     expect(await offered('sam')).toEqual([ofAcme, betaOfAcme, ofGlobex, ofInitech])
+  })
+
+  it('keeps what someone may do in one organization to it, beside a role that reads every one', async () => {
+    // Ivy acts with one role at a time: as an auditor she reads every organization and may act in none
+    expect(await offered('ivy', '')).toEqual([ofAcme, betaOfAcme, ofGlobex, ofInitech, ofNone])
+    expect(await offered('ivy')).toEqual([])
+    expect(await offered('ivy as builder')).toEqual([ofAcme, betaOfAcme])
+    for (const app of [ofGlobex, ofInitech, ofNone]) expect((await create('ivy as builder', app)).status).toBe(400)
+  })
+
+  it('keeps it so for an app whose own sign-in gives a session several roles at once', async () => {
+    const at = (organization: string, member: string, elsewhere: { tenant: string; roles: string[] }): Authenticator => async () => ({
+      user: { id: 'ivy', roles: ['auditor', member] }, tenant: organization, organization: { id: organization },
+      globalRoles: async () => ['auditor'], memberships: async () => [{ tenant: organization, roles: ['auditor', member] }, elsewhere],
+    })
+    const reader = (authenticate: Authenticator) => {
+      const app = createAdmin({ resources: [apps, copies, cases, tools, marks], db: database.db, authenticate, options: { roles } })
+      return {
+        offered: async (query = '') => ((await (await app.request(`/api/v1/apps?order_by=id${query}`)).json()) as Answer['body']).items.map((row) => row.id),
+        create: async (picked: number) => (await app.request('/api/v1/copies', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'made', app_id: picked }) })).status,
+      }
+    }
+    for (const who of [reader(at(acme, 'builder', { tenant: globex, roles: ['editor'] })), reader(at(globex, 'editor', { tenant: acme, roles: ['builder'] }))]) {
+      expect(await who.offered()).toEqual([ofAcme, betaOfAcme, ofGlobex, ofInitech, ofNone])
+      expect(await who.offered('&can=deploy')).toEqual([ofAcme, betaOfAcme])
+      expect(await who.offered('&can=update')).toEqual([ofGlobex])
+    }
+    const builder = reader(at(acme, 'builder', { tenant: globex, roles: ['editor'] }))
+    expect(await builder.create(betaOfAcme)).toBe(201)
+    for (const picked of [ofGlobex, ofInitech, ofNone]) expect(await builder.create(picked)).toBe(400)
   })
 
   it('offers none of the records of no organization that a rule opens, with one open or without', async () => {
