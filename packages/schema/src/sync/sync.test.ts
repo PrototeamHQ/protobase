@@ -16,6 +16,12 @@ describe('a resource with a sync', () => {
     expect(model.history).toBeTruthy()
   })
 
+  it('keeps what the history leaves out, set before the sync or after it', () => {
+    const bare = resource('contacts').table('contacts').fields({ id: f.integer().readOnly(), external_id: f.text().optional().readOnly(), visits: f.integer().optional() }).primaryKey((r) => r.id)
+    const spec = { path: 'contacts', rows: 'rows', key: { from: 'id', into: 'external_id' }, everything: () => ({}), changed: () => ({}), map: {} }
+    for (const built of [bare.history({ ignore: ['visits'] }).sync(crm, spec), bare.sync(crm, spec).history({ ignore: ['visits'] })]) expect(built.toModel()).toMatchObject({ history: true, historyIgnore: ['visits'] })
+  })
+
   it.each([
     [contacts({ nickname: 'nick' }), 'fills "nickname", which is not a field'],
     [contacts({ note: 'note' }), 'fills "note", which must be readOnly(), as a change made here would not reach the source'],

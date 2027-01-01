@@ -7,6 +7,6 @@ import type { ReadName, Synced } from './synced'
 export const fails = (db: Db, resources: readonly Synced[], read: ReadName, { message, cause }: { message: string; cause: SyncStopCause }) =>
   sql`update "sync"."reads" set "error" = ${message}, "cause" = ${cause}, "failed_at" = coalesce("failed_at", now()) where "resource" = any(${resources.map(({ name }) => name)}) and "read" = ${read}`.execute(db)
 
-/** A read worked again. */
-export const works = (trx: Db, { name }: Synced, read: ReadName) =>
-  sql`update "sync"."reads" set "error" = null, "cause" = null, "failed_at" = null where "resource" = ${name} and "read" = ${read} and "failed_at" is not null`.execute(trx)
+/** A read worked again, which does not show that it no longer fails for the cause `but`. */
+export const works = (trx: Db, { name }: Synced, read: ReadName, but?: SyncStopCause) =>
+  sql`update "sync"."reads" set "error" = null, "cause" = null, "failed_at" = null where "resource" = ${name} and "read" = ${read} and "failed_at" is not null${but === undefined ? sql`` : sql` and "cause" is distinct from ${but}`}`.execute(trx)

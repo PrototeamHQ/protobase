@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import type { Behaviour } from './mock-crm'
 import { equal, sqlOf } from './synced-app'
-import { withApp } from './with-app'
+import { wait, withApp } from './with-app'
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that stops working', () => {
   const { open } = withApp()
@@ -31,6 +31,23 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
     expect(await app.differences()).toEqual(equal(2))
     expect(await app.log()).toMatchObject([{ event: 'stopped', system: 'CRM', resource: 'contacts', reason: expect.stringContaining(reason) }, { event: 'recovered', system: 'CRM', reason: null }])
     expect(await app.notifications()).toHaveLength(1)
+  })
+
+  it('works again at the next page of a recheck it stopped, not at the end of it', async () => {
+    const app = await open({}, { recheck: '1 second', pageSize: 5 })
+    for (let n = 0; n < 12; n++) app.crm.create('contacts', {})
+    await app.poll()
+    const ofEverything = (request: string) => request.includes('/contacts?order=newest')
+    Object.assign(app.crm.behaviour, { failures: [500], failsAt: ofEverything })
+    await wait(1100)
+    await app.poll()
+    expect(await app.stopped()).toHaveLength(1)
+    const held = app.crm.hold((request) => ofEverything(request) && request.includes('at_id'))
+    await app.startPoll()
+    await held.arrived
+    expect(await app.stopped()).toEqual([])
+    held.release()
+    await app.settled()
   })
 
   it('stops every resource at the first request it does not answer', async () => {

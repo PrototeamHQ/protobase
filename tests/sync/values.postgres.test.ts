@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { writeEach } from '../../packages/server/src/sync/write-rows'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { sqlOf } from './synced-app'
 import { withApp } from './with-app'
@@ -44,6 +45,28 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
     expect(await app.problems()).toEqual(why)
     expect(await app.all(sqlOf('select * from sync.tombstones'))).toEqual([])
     expect(await app.contact(kept!.id)).toBeDefined()
+  })
+
+  it('looks up what waited for a related record as a changed map says, not as the old one did', async () => {
+    const app = await open({ hiddenDeletes: true }, { overlap: '1 second' })
+    const gone = app.crm.create('contacts', { company: { id: 'not a uuid', name: '' } })
+    await app.poll()
+    const waiting = () => app.all(sqlOf('select remote_key, value from sync.unmatched'))
+    expect(await waiting()).toEqual([{ remote_key: gone.id, value: 'not a uuid' }])
+    // No list has it any more, so no read replaces what was kept of it.
+    app.crm.remove('contacts', gone.id)
+    await app.restart({ map: { company_id: { from: 'company.id', matchBy: 'code' } } })
+    await app.poll()
+    expect(await waiting()).toEqual([])
+  })
+
+  it('leaves no savepoint behind for a row the database refuses', async () => {
+    const { db } = await open()
+    await db.transaction().execute(async (trx) => {
+      const refused = await writeEach(trx, [{ key: 'a' }, { key: 'b' }], async () => void (await sqlOf(`select 'x'::integer`).execute(trx)))
+      expect(refused.map((one) => one.remote_key)).toEqual(['a', 'b'])
+      await expect(sqlOf('release savepoint sync_write').execute(trx)).rejects.toThrow('savepoint "sync_write" does not exist')
+    })
   })
 
   it('only keeps which records there are when the map fills nothing', async () => {
