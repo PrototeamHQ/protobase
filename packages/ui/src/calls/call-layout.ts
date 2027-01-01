@@ -29,6 +29,9 @@ export const connectGiveUpMs = 15_000
 /** Whether the browser cannot connect to someone: their connection failed, or is not up `connectGiveUpMs` after they came. */
 export const cannotConnect = (state: RTCPeerConnectionState | undefined, since: number, now: number) => state === 'failed' || (state !== 'connected' && now - since >= connectGiveUpMs)
 
+/** Whether the browser cannot connect to the media server; `new` is a connection nothing is sent over yet, as while everyone only listens. */
+export const serverUnreachable = (state: RTCPeerConnectionState, since: number, now: number) => state !== 'new' && cannotConnect(state, since, now)
+
 /** The loudest of these levels, from 0 to 1, when one is loud enough to be someone speaking. */
 export const activeSpeaker = (levels: ReadonlyMap<string, number>, threshold = 0.05) => {
   let loudest: [string, number] | undefined

@@ -1,5 +1,6 @@
 import type { CallClientMessage, CallRemoteTrack } from '@protobase/schema/internal'
 import type { PeerBackend } from '../calls-options'
+import { publishSources } from '../call-member'
 import type { MediaBackend } from '../media-backend'
 
 /**
@@ -16,12 +17,12 @@ export const peerBackend = (settings: PeerBackend): MediaBackend => ({
     const receive = async (message: CallClientMessage) => {
       switch (message.type) {
         case 'join':
-          link.send({ type: 'joined', call: room.call, mode: 'peer', participant: member.member, iceServers: settings.iceServers ?? [] })
+          link.send({ type: 'joined', call: room.call, mode: 'peer', member: member.member, publish: publishSources(member), participant: member.member, iceServers: settings.iceServers ?? [] })
           return
         // The call's record took the tracks of the resume as the member came in again.
         case 'resume':
           for (const track of message.tracks) keep(track.sid, track.kind, track.source)
-          link.send({ type: 'resumed' })
+          link.send({ type: 'resumed', publish: publishSources(member) })
           return
         case 'publish':
           // The ids the browser names its tracks by in its descriptions, which the receiving browser sees too.
