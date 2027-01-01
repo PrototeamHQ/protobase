@@ -111,7 +111,7 @@ A change here is made from the value the source had. When the source turns out t
 | --- | --- |
 | `ask` | Both values are kept until a person chooses. The record keeps the value from here. |
 | `ours` | The value from here is sent over the one there. |
-| `theirs` | The value from there replaces the one here. |
+| `theirs` | The value from there replaces the one here. When its row cannot be taken, both are kept as with `ask`. |
 
 It can be set on a field's rule, on `push` and on the source, and the first of these that says it counts. The other changes of the record are sent meanwhile.
 
@@ -119,7 +119,7 @@ A source that shows its changes late can make two edits right after each other l
 
 ### What waits for a person
 
-A field waits for a person when both sides changed it and the rule is `ask`, or when the source did not take the value. It is then in [Sync issues](#sync-issues-and-sync-log). Saving another value sends that one in place of a refused one. A conflict stays until someone chooses, or until both sides have the same value.
+A field waits for a person when both sides changed it and the rule is `ask`, or when the source did not take the value. It is then in [Sync issues](#sync-issues-and-sync-log). Saving another value sends that one in place of a refused one, or makes it a conflict when the source changed the field too. A conflict stays until someone chooses, or until both sides have the same value.
 
 <gap>The record page cannot show a conflict or a refused value because that part of the page is not implemented.</gap> An app of your own can, with the API:
 
@@ -135,6 +135,7 @@ A field waits for a person when both sides changed it and the rule is `ask`, or 
 | `path`, `rows` | The list's path, and where the rows are in the answer. |
 | `id`, `email`, `name` | Where a row has the person's id, address and name. The id is the one `changedBy` finds in a record. |
 | `ask(at)`, `cursor`, `more` | For a list of several pages, [as for records](#paging). |
+| `ownSignIn` | `true` when `headers` signs a person's requests in with a token of their own. A 401 to one is then about that person, and only their change waits for them. Without it a 401 is about the app, and stops the sync. |
 | `match(emails)` | The app's user ids by address, for an app where people [sign in elsewhere](/reference/config/sign-in/#authenticate). |
 
 People are matched by address, by default with the users of the app's own [sign-in](/reference/auth/) whose address is confirmed. A change someone made in the source is then theirs in the history here. A change someone makes here reaches `update`, `create` and `headers` with their `user`: `{ id, email, name, userId }`, where `id` is the one the source knows. Changes of two people to one record go in two requests.
