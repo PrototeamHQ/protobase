@@ -118,6 +118,16 @@ describe('a lookup field through the record\'s own relation', () => {
     expect((await items('/orders?order_by=customer_name&fields=id')).map((item) => item.id)).toEqual([2, 1, 3, 4, 5])
   })
 
+  it('counts and groups the records by the linked field, as the caller reads it', async () => {
+    const facets = async (role?: string) => (await (await get('/orders:facets?field=customer_name', role)).json()).facets
+    const groups = async (query: string) => (await (await get(`/orders:aggregate?group_by=customer_name${query}`)).json()).groups
+    expect(await facets()).toEqual([{ value: null, count: 3 }, { value: 'Ada', count: 1 }, { value: 'Bea', count: 1 }])
+    expect(await facets('east')).toEqual([{ value: null, count: 4 }, { value: 'Ada', count: 1 }])
+    expect(await groups('&maximum=id')).toEqual([{ value: null, count: 3, maximum: 5 }, { value: 'Ada', count: 1, maximum: 2 }, { value: 'Bea', count: 1, maximum: 1 }])
+    expect(await groups("&filter=customer_name = 'Bea'")).toEqual([{ value: 'Bea', count: 1 }])
+    expect(await groups('&limit_per=customer_id:1&filter=id < 3')).toEqual([{ per: 1, value: 'Ada', count: 1 }, { per: 2, value: 'Bea', count: 1 }])
+  })
+
   it('is not there for a caller who cannot read the linked field', async () => {
     expect((await items('/orders?filter=id = 1', 'sales'))[0]).toMatchObject({ customer_email: 'bea@example.com' })
     expect((await items('/orders?filter=id = 1'))[0]).not.toHaveProperty('customer_email')

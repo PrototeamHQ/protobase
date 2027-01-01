@@ -8,8 +8,11 @@ import { checkOwnerId } from './owner-id'
 import { parentReads } from './parent-reads'
 import type { ParentRead, Scope } from '@protobase/query'
 import { forbidden, notFound, unauthorized } from './problem'
+import { relatedRecords } from './role-related'
 import type { Entry } from './registry'
 import { tenantScope } from './tenant'
+import { trusted } from './trusted-model'
+
 import type { Row, Session } from './types'
 
 /**
@@ -38,8 +41,12 @@ export type RequestAccess = {
   deps: Deps
 }
 
-// Access rules see the organization a request works in, with organizations on.
-const organizationOf = (session: Session, entry: Entry, deps: Deps) => ({
+export { trusted }
+
+// What an access rule reads beside the person: the organization a request works in, with organizations on, and the records
+// a role's filter or a record grant follows.
+const ruleContext = (session: Session, entry: Entry, deps: Deps) => ({
+  relatedRecords: relatedRecords(entry, deps.registry.find, session),
   ...(session.organization && { organization: session.organization }),
   ...(entry.model.recordGrants && deps.grantNames && session.organization && !session.anonymous && {
     recordFilter: recordFilter(entry, deps.registry.find, deps.grantNames, session),
@@ -98,7 +105,7 @@ const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
  * reading the one record there is, for a linked resource a picking lookup's filters read.
  */
 export const requestAccess = async (deps: Deps, entry: Entry, session: Session, form?: FormModel, chain: readonly string[] = [], options: { lookups?: LookupsToRead } = {}): Promise<RequestAccess> => {
-  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...organizationOf(session, entry, deps) }, deps.accessOptions)
+  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps) }, deps.accessOptions)
   const people = entry.name === deps.peoplePresence ? deps.appPeople : undefined
   const allowed = people && await people.available() && (session.anonymous || session.client || !(await people.has(String(session.user.id))))
     ? noAccess
@@ -179,12 +186,6 @@ export const ownScope = (access: RequestAccess, fullModel: ResourceModel = acces
   return { ...(tenant && { tenantValue: tenant.tenantValue }), ...(rowFilter && { rowFilter }), ...(access.parents.length > 0 && { parents: access.parents }), fullModel }
 }
 
-// Filters from access rules are trusted: they may use columns that are neither filterable nor readable, except an
-// encrypted field, whose ciphertext a filter would compare as if it were the value.
-export const trusted = (model: ResourceModel): ResourceModel => ({
-  ...model,
-  fields: Object.fromEntries(Object.entries(model.fields).map(([name, field]) => [name, { ...field, filterable: !field.encrypted }])),
-})
 
 const asFilter = (access: RequestAccess, expr: string | FilterExpr, operation: string): CheckedFilter => {
   if (typeof expr === 'string') return checkedFilter(trusted(access.full), expr)!
@@ -208,7 +209,7 @@ export const recordDecision = async (access: RequestAccess, operation: AccessAct
       : () => true
   const rule = explicit ?? fallback
   const stored = record && maskEncrypted(full, record)
-  const context = organizationOf(session, entry, deps)
+  const context = ruleContext(session, entry, deps)
   if (roleOnly) delete context.recordFilter
   const result = await rule({ user: { id: session.user.id, roles: session.user.roles }, ...context, model: full, operation, record: stored }, stored, input)
   if (typeof result === 'boolean') return result

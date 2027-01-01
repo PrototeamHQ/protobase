@@ -2,6 +2,7 @@ import type { FilterExpr, ResourceModel } from '../model'
 import { andResults, orResults, where } from './combine'
 import { grantsOf, holdsAll, isCustomAction, parseCapability, parseExactCapability, type ActionCapability, type Capability, type ExactCapability, type Grant } from './capability'
 import { heldCapabilities, type HeldCapability, type RoleEntry } from './role-entry'
+import { roleFilterFor } from './role-filter'
 import { capabilityRule, rule, type Rule } from './rule'
 import type { AccessContext, AccessUser } from './types'
 
@@ -119,7 +120,7 @@ const rolePolicy = <Name extends string = string>(
         const unfiltered = [...new Set(matching.filter(({ filter }) => !filter).map(({ grant }) => grant))].map((grant) => ({ grant, filter: undefined }))
         const filters = await Promise.all([...unfiltered, ...matching.filter(({ filter }) => filter)].map(async ({ grant, filter }) => {
           const rows = grant === 'all' ? true : await scoped(ctx, grant, capability)
-          return filter ? andResults(rows, filter) : rows
+          return filter ? andResults(rows, roleFilterFor(filter, ctx)) : rows
         }))
         return filters.reduce<boolean | FilterExpr>((result, filter) => orResults(result, filter), records(ctx))
       })
