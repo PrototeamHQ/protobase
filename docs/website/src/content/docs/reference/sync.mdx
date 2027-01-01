@@ -27,7 +27,7 @@ Each resource says how a row fills its fields:
 | --- | --- |
 | `name` | Its name in the config, the jobs and the history: letters, digits and `_`, starting with a letter. |
 | `label` | Its name as people read it, such as in the history. Default its `name`. |
-| `url` | Where its API is. Every path is under it. |
+| `url` | Where its API is. Every path is under it. It is https, as requests carry credentials and records; plain http is only for this machine, such as `http://localhost:3000`. |
 | `headers()` | The headers of each request, such as the credentials, which usually come from the environment. It is called for each request and may return a promise, so a token that changes is picked up. |
 | `every` | How often it is asked what changed: a whole part of a minute, an hour or a day, such as `15 seconds`, `5 minutes` or `1 day`. |
 | `timeout` | How long a request may take. Default `30 seconds`. |
@@ -44,7 +44,7 @@ Each resource says how a row fills its fields:
 | `key: { from, into }` | Where a row has its id, and the field it is kept in. That field is `readOnly()`, is not the resource's key, and needs a unique index. |
 | `everything(at)` | Asks for every record, newest first, by something that never changes, such as when it was created. |
 | `changed(at)` | Asks for the records changed since `at.since`, oldest first, by time and then id. |
-| `deleted(at)` | Asks for the records deleted since `at.since`, oldest first. Leave it out when the source has no such list, and set `recheck`. |
+| `deleted(at)` | Asks for the records deleted since `at.since`, oldest first. Leave it out when the source has no such list, and set `recheck`. Added later, it also finds what was deleted before. |
 | `recheck` | How often everything is read again, such as `1 day`, to find records the source no longer lists. Default never. |
 | `map` | [The fields to fill](#the-map). |
 
@@ -66,7 +66,7 @@ A cursor that only counts rows moves in the same way. Where the source can also 
 
 What the map does not name is dropped. A field gets its value from:
 
-- **A path in the row**, such as `emails.primary`.
+- **A path in the row**, such as `emails.primary`. For a relation, the value there is the key of the related record.
 - **A function of the row**, for a value the row has in parts.
 - **A related record**: `{ from: 'company.id', matchBy: 'external_id' }` finds the company whose `external_id` is that value. A record that is not here yet is filled in once it comes. A value that several records hold is left empty.
 
@@ -74,15 +74,17 @@ Values are converted to the type of the field as in an [import](/reference/ui-co
 
 A field the map does not name, such as `note` above, is yours: no read changes or clears it. It has to be optional or have a database default, or new records cannot come in.
 
+<gap>A file, a mail sender or a relation of several columns cannot be filled because making one of a row's value is not implemented.</gap>
+
 When the map changes, the next poll reads everything again and rewrites the records.
 
 ## How it reads
 
-- **The first read of everything only adds records.** The poll starts at the source's own clock just before it, so what changes meanwhile is the poll's, and an older page never overwrites a newer value.
+- **The first read of everything only adds records.** One that was here before and is not in the list stays, until a recheck. The poll starts at the source's own clock just before it, so what changes meanwhile is the poll's, and an older page never overwrites a newer value.
 - **A poll writes what differs**, and nothing for rows that are the same.
 - **A deleted record is deleted here**, or soft deleted when the resource has [`.softDelete()`](/reference/data-config/), and its id is remembered, so a page read before that does not bring it back.
 - **Each page is saved with its place in the list**, so a process that stops goes on at the page it had.
-- **A recheck that finds more than a quarter of the records gone deletes none of them.** Something is then wrong with the answer, such as a token that lost its rights.
+- **A recheck that finds more than a quarter of the records gone deletes none of them**, unless it is only one. Something is then wrong with the answer, such as a token that lost its rights.
 
 ## When the source does not answer
 
