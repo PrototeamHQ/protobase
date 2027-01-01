@@ -32,7 +32,9 @@ const index = () => (window.history.state as { protobaseIndex: number }).protoba
 const checkWayBack = async (canvasElement: HTMLElement, wayBack: () => HTMLElement) => {
   const canvas = within(canvasElement)
   await canvas.findByRole('heading', { name: 'Sales overview' })
-  await userEvent.click(await waitFor(() => canvasElement.querySelector<HTMLAnchorElement>('main a[href="/orders/3"]')!))
+  const order = () => canvasElement.querySelector<HTMLAnchorElement>('main a[href="/orders/3"]')
+  await waitFor(() => expect(order()).not.toBeNull())
+  await userEvent.click(order()!)
   await waitFor(() => expect(window.location.pathname).toBe('/orders/3'))
   await waitFor(() => expect(wayBack()).toHaveAttribute('href', before))
   await userEvent.click(wayBack())

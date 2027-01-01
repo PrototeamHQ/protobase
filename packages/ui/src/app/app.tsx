@@ -291,8 +291,8 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const resourceLabel = view?.names?.plural ?? (resource && humanize(resource))
   // A full-area record page draws no heading, so the breadcrumb names its record
   const headingless = address?.kind === 'record' && !address.standard && Boolean(meta.views[address.resource]?.record)
-  const crumbs = { basePath, address, group: group?.label, page, resourceLabel, recordTitle: title, recordLoading: titleLoading }
-  const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ ...crumbs, headingless, origin })
+  const crumbs = { basePath, address, group: group?.label, page, resourceLabel, recordTitle: title, recordLoading: titleLoading, origin }
+  const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ ...crumbs, headingless })
   useTrailFromHere(trailTo({ ...crumbs, accountPage }))
   const singular = view?.names?.singular ?? (resource && humanize(resource))
   // A page with tabs names the tab shown before itself

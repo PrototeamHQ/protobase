@@ -19,6 +19,23 @@ describe('originOf', () => {
     expect(originOf('/admin/jobs/8', false, { url: '/admin/jobs/new', trail: undefined, origin: fromToday })).toEqual(fromToday)
   })
 
+  it('cuts the trail at a page it already passes, which keeps where it was first opened from', () => {
+    const list = { url: '/jobs?filter=open', trail: ['Work', { label: 'Jobs', href: '/jobs' }], origin: undefined }
+    const job = { basePath: '', address: { kind: 'record', resource: 'jobs', key: '7' }, resourceLabel: 'Jobs', recordTitle: 'Leak' } as const
+    const client = { basePath: '', address: { kind: 'record', resource: 'clients', key: '1' }, resourceLabel: 'Clients', recordTitle: 'Ada' } as const
+    const fromList = ['Work', { label: 'Jobs', href: '/jobs?filter=open' }]
+    const first = originOf('/jobs/7', false, list)
+    expect(first).toEqual(fromList)
+    const second = originOf('/clients/1', false, { url: '/jobs/7', trail: trailTo({ ...job, origin: first }), origin: first })
+    expect(second).toEqual([...fromList, { label: 'Leak', href: '/jobs/7' }])
+    expect(originOf('/jobs/7', false, { url: '/clients/1', trail: trailTo({ ...client, origin: second }), origin: second })).toEqual(fromList)
+  })
+
+  it('keeps the nearest five crumbs', () => {
+    const crumbs = Array.from({ length: 7 }, (_, index) => ({ label: `${index}`, href: `/jobs/${index}` }))
+    expect(originOf('/jobs/9', false, { url: '/jobs/6', trail: crumbs, origin: undefined })).toEqual(crumbs.slice(2))
+  })
+
   it('never makes a page its own origin', () => {
     expect(originOf('/admin/today', false, { url: '/admin/jobs/new', trail: undefined, origin: fromToday })).toBeUndefined()
   })
