@@ -27,8 +27,10 @@ describe('endpointProblem', () => {
     }
   })
 
-  it('refuses a name that resolves to a private address', async () => {
+  it('refuses a name that resolves to a private address without revealing the address', async () => {
     const rules = { endpoints: ['https://storage.example.com'], allowPrivateAddresses: false, resolve: async () => ['93.184.216.34', '10.1.2.3'] }
-    expect(await endpointProblem('https://storage.example.com', rules)).toBe('storage.example.com is a private address (10.1.2.3); storage reaches public addresses only')
+    const problem = await endpointProblem('https://storage.example.com', rules)
+    expect(problem).toBe('storage.example.com is a private address; storage reaches public addresses only')
+    expect(problem).not.toContain('10.1.2.3')
   })
 })

@@ -31,7 +31,7 @@ const lobby = () => {
       headers: { 'x-test-address': init.from ?? '1.2.3.4', 'content-type': 'application/json', ...(init.token && { authorization: `Bearer ${init.token}` }) },
       ...(init.body && { body: JSON.stringify(init.body) }),
     })
-  return { request, guests }
+  return { app, request, guests }
 }
 
 describe("the guests' lobby", () => {
@@ -89,5 +89,24 @@ describe("the guests' lobby", () => {
     const { request } = lobby()
     for (let i = 0; i < entriesPerMinute; i++) expect((await request('POST', { body: { link: newToken(linkTokenPrefix), name: 'Eve' } })).status).toBe(404)
     expect((await request('POST', { body: { link, name: 'Eve' } })).status).toBe(429)
+  })
+
+  it('refuses a lobby body over 4096 bytes with 413 before parsing or entering', async () => {
+    const { app, guests } = lobby()
+    const oversized = JSON.stringify({ link, name: 'x'.repeat(5000) })
+    const declared = await app.request('/lobby', {
+      method: 'POST',
+      headers: { 'x-test-address': '1.2.3.4', 'content-type': 'application/json', 'content-length': String(oversized.length) },
+      body: oversized,
+    })
+    expect(declared.status).toBe(413)
+    const streamed = await app.request(new Request('http://localhost/lobby', {
+      method: 'POST',
+      headers: { 'x-test-address': '1.2.3.4', 'content-type': 'application/json' },
+      body: new Blob([oversized]).stream(),
+      duplex: 'half',
+    } as RequestInit))
+    expect(streamed.status).toBe(413)
+    expect(guests.enter).not.toHaveBeenCalled()
   })
 })

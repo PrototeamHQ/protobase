@@ -778,6 +778,16 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         '/sign-in/social': { window: 60, max: options.signInPerMinute ?? 5 },
         '/staff/sign-in': { window: 60, max: 5 },
         [setPasswordPath]: { window: 60, max: 5 },
+        // Emailed codes, two-factor steps and password resets each keep their own tight limits, rather than falling back to
+        // Better Auth's 100/min default or two-factor's 3/10s (18/min).
+        '/sign-in/email-otp': { window: 60, max: 3 },
+        '/email-otp/*': { window: 60, max: 3 },
+        '/two-factor/*': { window: 60, max: 5 },
+        '/request-password-reset': { window: 60, max: 3 },
+        '/forget-password': { window: 60, max: 3 },
+        '/forget-password/*': { window: 60, max: 3 },
+        '/reset-password': { window: 60, max: 5 },
+        '/reset-password/*': { window: 60, max: 5 },
         '/invitation/sign-up': { window: 60, max: options.signInPerMinute ?? 5 },
         [signUpPaths.sendCode]: { window: 60, max: options.signInPerMinute ?? 5 },
         [signUpPaths.verifyCode]: { window: 60, max: options.signInPerMinute ?? 5 },

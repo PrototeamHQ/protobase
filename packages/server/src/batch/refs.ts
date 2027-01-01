@@ -11,6 +11,9 @@ export type Created = { entry: Entry; key: (string | number)[]; record: Row }
 const isRef = (value: unknown): value is RefInput =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && '$ref' in value
 
+/** Whether any field value of `data` is a `{ $ref }` that resolves only once earlier creates have written. */
+export const hasRef = (data: Record<string, unknown>) => Object.values(data).some(isRef)
+
 const valueOf = (created: Map<string, Created>, ref: RefInput): string | number => {
   const target = created.get(ref.$ref)
   if (!target) throw badRequest('unknown-ref', `"${ref.$ref}" is not the ref of an earlier create in this batch`)

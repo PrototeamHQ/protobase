@@ -5,7 +5,7 @@ import { problemOf } from '../error-handler'
 import { once, type Idempotency } from '../idempotency'
 import { HttpProblem, badRequest, notFound } from '../problem'
 import type { Entry } from '../registry'
-import { requestAccess, type RequestAccess } from '../request-access'
+import { requestAccess, requireOperation, type RequestAccess } from '../request-access'
 import { scheduleRemovedFiles } from '../files/attach'
 import type { ScheduledDelete } from '../files/cleanup-schedule'
 import { writeTransaction } from '../transactions'
@@ -13,7 +13,7 @@ import type { Row, Session } from '../types'
 import { pickFields } from '../rows'
 import { keyOf, lookedUp, presentedAll } from '../write-shared'
 import { checkBeforeWrite, writeIn } from '../write-pipeline'
-import { resolveData, resolveKey, type Created } from './refs'
+import { hasRef, resolveData, resolveKey, type Created } from './refs'
 import { moveIn, moveList, type MoveList } from './move'
 import { lockOrders, orderLockName, writeOrderLocks } from './order-lock'
 import { checkOrderField, reorderIn, type NumberedResult } from './reorder'
@@ -62,14 +62,6 @@ export const runBatch = async (given: Deps, session: Session, operations: BatchO
   // A declared check's message names its field only to a caller who sees it
   const seen = seenBy((resource) => accesses.get(resource))
 
-  // The checks that need the network or a connection of their own run before the transaction opens, each failure named
-  // by its operation.
-  for (const [index, operation] of operations.entries()) {
-    if (operation.op !== 'create' && operation.op !== 'update') continue
-    await checkBeforeWrite(deps, { resource: operation.resource, operation: operation.op, body: operation.data }).catch((error: unknown) => {
-      throw atOperation(deps, error, index, operation, seen)
-    })
-  }
   const lists = new Map<number, MoveList>()
   // The order locks the moves and reorders take, each only once its field may be ordered by, and those of the creates and
   // updates that set a hand-order field (see `writeOrderLocks`), all before the first write
@@ -79,6 +71,7 @@ export const runBatch = async (given: Deps, session: Session, operations: BatchO
     const order = async () => {
       const access = await accessFor(entryOf(deps, operation.resource))
       if (operation.op === 'create' || operation.op === 'update') {
+        requireOperation(access, operation.op)
         locks.push(...writeOrderLocks(access, operation.data))
         return
       }
@@ -87,6 +80,15 @@ export const runBatch = async (given: Deps, session: Session, operations: BatchO
       if (operation.op === 'move') lists.set(index, await moveList(deps, access, operation.field, operation.filter))
     }
     await order().catch((error: unknown) => {
+      throw atOperation(deps, error, index, operation, seen)
+    })
+  }
+
+  // The checks that need the network or a connection of their own run before the transaction opens, once the caller may
+  // do every create and update, so nobody else has the server look up a host. Each failure is named by its operation.
+  for (const [index, operation] of operations.entries()) {
+    if (operation.op !== 'create' && operation.op !== 'update') continue
+    await checkBeforeWrite(deps, { resource: operation.resource, operation: operation.op, body: operation.data }).catch((error: unknown) => {
       throw atOperation(deps, error, index, operation, seen)
     })
   }
@@ -104,14 +106,18 @@ export const runBatch = async (given: Deps, session: Session, operations: BatchO
         const entry = entryOf(deps, operation.resource)
         const access = await accessFor(entry)
         if (operation.op === 'create') {
-          const written = await writeIn(trx, deps, access, { operation: 'create', body: resolveData(created, operation.data) }, removed, lookedUp)
+          const body = resolveData(created, operation.data)
+          if (hasRef(operation.data)) await checkBeforeWrite(deps, { resource: entry.name, operation: 'create', body })
+          const written = await writeIn(trx, deps, access, { operation: 'create', body }, removed, lookedUp)
           // A later operation points only at fields the caller reads: the record as stored holds every column
           if (operation.ref) created.set(operation.ref, { entry, key: keyOf(access, written.record), record: pickFields(written.record, Object.keys(access.model.fields)) })
           const result = { op: 'create' as const, resource: entry.name, ...(operation.ref && { ref: operation.ref }), ...written }
           results.push(result)
           later.push({ access, result })
         } else if (operation.op === 'update') {
-          const written = await writeIn(trx, deps, access, { operation: 'update', key: resolveKey(created, entry, operation.key), body: resolveData(created, operation.data), ifMatch: operation.etag ?? null }, removed, lookedUp)
+          const body = resolveData(created, operation.data)
+          if (hasRef(operation.data)) await checkBeforeWrite(deps, { resource: entry.name, operation: 'update', body })
+          const written = await writeIn(trx, deps, access, { operation: 'update', key: resolveKey(created, entry, operation.key), body, ifMatch: operation.etag ?? null }, removed, lookedUp)
           const result = { op: 'update' as const, resource: entry.name, ...written }
           results.push(result)
           later.push({ access, result })
