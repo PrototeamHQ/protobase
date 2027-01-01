@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CardRow, Field, Page, RecordCard, RecordRepeater, RelatedList, page } from '@protobase/layout'
+import { CardRow, Field, Page, RecordCard, RecordRepeater, RelatedList, Stat, Table, page } from '@protobase/layout'
 import { customElement as component } from '../../../../test-support/custom-element'
 import type { TableIndexes } from '@protobase/query'
 import { f, resource } from '@protobase/schema'
@@ -59,6 +59,21 @@ describe('pageShapes', () => {
     expect(claimed.map((issue) => issue.suggestion)).toEqual(['create index on "task_claims" ("task_id", "claimed_at");'])
     expect(claimed[0]!.message).toContain('page "board", <RelatedList>')
     expect(indexIssues(models.tasks, none, shapes)[0]!.message).toContain('page "board", <RelatedList> related tasks.id')
+  })
+
+  it("judges a block's own related() term, and reports the missing index of the records it reads", () => {
+    const idle = "NOT related(id, task_claims.task_id, (claimed_at > now() - 7d))"
+    const claimed = { ...models.task_claims, fields: { ...models.task_claims.fields, claimed_at: { ...models.task_claims.fields.claimed_at!, filterable: true } } }
+    const tree = Page({ title: 'Idle', children: [Stat({ label: 'Idle', resource: 'tasks', filter: idle }), Table({ title: 'Idle', resource: 'tasks', filter: idle })] })
+    const shapes = pageShapes({ name: 'idle', title: 'Idle', tree }, { ...models, task_claims: claimed }, [])
+    expect(shapes.map(({ resource, from }) => [resource, from])).toEqual([
+      ['tasks', 'page "idle", <Stat "Idle">'],
+      ['task_claims', 'page "idle", <Stat "Idle"> related task_claims.task_id'],
+      ['tasks', 'page "idle", <Table "Idle">'],
+      ['task_claims', 'page "idle", <Table "Idle"> related task_claims.task_id'],
+    ])
+    const [issue] = indexIssues(claimed, { kind: 'table', indexes: [btree('task_claims_pkey', 'id')] }, shapes)
+    expect(issue!.message).toContain('page "idle", <Stat "Idle"> related task_claims.task_id')
   })
 
   it('judges a filter whose page parameter fills an enum, number or timestamp field by a value that field takes', () => {

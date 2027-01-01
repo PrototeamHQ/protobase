@@ -1,5 +1,6 @@
 import { Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Page, page, Stat, Table, type PlanRead } from '@protobase/layout'
 import { defineRoles, f, resource, view } from '@protobase/schema'
 import { createAdmin } from '@protobase/server'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
@@ -41,6 +42,10 @@ const links = resource('app_links')
   .parent((r) => r.parent_id, 'read')
 
 const overview = 'NOT related(id, app_links.app_id, (kind = "branch"))'
+const overviewPage = page('overview', Page({
+  title: 'Overview',
+  children: [Stat({ label: 'Apps', resource: 'apps', filter: overview }), Table({ resource: 'apps', filter: overview, sort: ['id'], columns: ['id', 'shared'], limit: 100 })],
+}))
 
 const roles = defineRoles<'organizations' | 'calls' | 'call_participants' | 'apps' | 'app_links' | 'teams' | 'boards' | 'pins'>({
   member: ['organizations.read', 'calls.read', 'call_participants.read', 'apps.read', 'app_links.read', 'boards.read', 'pins.read'],
@@ -111,7 +116,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('views filtered through
       insert into pins values (1, '${team(1)}', 1), (2, '${team(2)}', 3);
       analyze;`)
     watched = watchStatements(database)
-    app = await createAdmin({ resources: [organizations, calls, participants, apps, links, teams, boards, pins], views: [callsView], db: new Kysely({ dialect: watched.dialect }), authenticate, options: { roles } })
+    app = await createAdmin({ resources: [organizations, calls, participants, apps, links, teams, boards, pins], views: [callsView], pages: [overviewPage], db: new Kysely({ dialect: watched.dialect }), authenticate, options: { roles } })
   })
   afterAll(async () => { await database?.close() })
 
@@ -160,6 +165,26 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('views filtered through
     // A guest reads the shared apps alone, each a branch of one that is not shared
     expect(await ids('apps', `${overview} AND id < 500`, as('member', { 2: 'guest' }))).toEqual([1, 102, 302])
     expect(await ids('apps', `${overview} AND id < 500`, as('member', { 2: 'member' }))).toEqual([1, 2])
+  })
+
+  it("counts and lists the same apps in a page's blocks, as its plan reads them, each in one statement served by an index", async () => {
+    const headers = as('member', { 2: 'member' })
+    const { pages } = await read('/meta', headers) as { pages: Array<{ reads: { reads: PlanRead[] } }> }
+    const [count, table] = pages[0]!.reads.reads
+    expect([count!.kind, table!.kind]).toEqual(['count', 'list'])
+    watched.forget()
+    expect(await read(`/v1/apps?filter=${encodeURIComponent(count!.filter!)}&page_size=1&count=exact`, headers)).toMatchObject({ total_size: 6 })
+    expect(await ids('apps', table!.filter!, headers)).toEqual([1, 2, 19801, 19802, 19901, 19902])
+    const sent = watched.sent.filter(({ text }) => text.includes('app_links'))
+    expect(sent.every(({ text }) => text.includes('union all'))).toBe(true)
+    const found = await plans('app_links')
+    for (const name of ['apps', 'app_links']) expect(seqScansOf(found, name)).toEqual([])
+  })
+
+  it("leaves a page's blocks out for a reader who may not read the related records", async () => {
+    const { pages } = await read('/meta', as('outsider')) as { pages: unknown[] }
+    expect(pages).toMatchObject([{ name: 'overview', reads: { reads: [] } }])
+    expect(JSON.stringify(pages)).not.toContain('app_links')
   })
 
   it('leaves out an organization where the reader may not read the related records', async () => {

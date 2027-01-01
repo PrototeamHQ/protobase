@@ -2,7 +2,7 @@ import { checkOrderBy, parseOrderBy, type ResourceModel } from '@protobase/schem
 import { defaultSort, defaultSource, maxPerPage } from './list-blocks'
 import { filterText, sortText } from './list-query'
 import type { LayoutNode } from './node'
-import { sampledFilterErrors } from './sampled-filter'
+import { sampledReadFilterErrors } from './sampled-read-filter'
 import { resolveScopePath } from './scope-lookup'
 import type { Scope } from './walk'
 
@@ -27,9 +27,9 @@ const sortProblems = (model: ResourceModel, sort: unknown): string[] => {
 }
 
 // A filter object reads as the AND of its equalities, so it is checked as that text, `{{path}}` slots included
-const filterProblems = (model: ResourceModel, filter: unknown): string[] => {
+const filterProblems = (models: Models, model: ResourceModel, filter: unknown): string[] => {
   const source = filterText(filter as never)
-  return source === undefined ? [] : sampledFilterErrors(model, source).map((error) => `filter: ${error}`)
+  return source === undefined ? [] : sampledReadFilterErrors(models, model, source).map((error) => `filter: ${error}`)
 }
 
 /** The field of the record around a block its `source` names, when it is one; a problem otherwise. */
@@ -60,11 +60,11 @@ export const listModelProblems = (node: LayoutNode, scope: Scope, input: ListChe
   const perPage = typeof node.props.perPage === 'number' && node.props.perPage > maxPerPage ? [`perPage: at most ${maxPerPage}, the API's largest page`] : []
   switch (node.type) {
     case 'RelatedList':
-      return [...perPage, ...targetProblems(model!, String(node.props.target)), ...filterProblems(model!, node.props.filter), ...sortProblems(model!, node.props.sort)]
+      return [...perPage, ...targetProblems(model!, String(node.props.target)), ...filterProblems(input.models, model!, node.props.filter), ...sortProblems(model!, node.props.sort)]
     case 'LinkedRecords': {
       const kind = field && field.type !== 'json' ? [`source: "${node.props.source}" is a ${field.type} field; it must be a JSON list of ${reference}'s keys`] : []
       const key = model!.primaryKey.length === 1 ? [] : [`${reference} has a key of several fields, which a list of keys cannot hold`]
-      return [...perPage, ...kind, ...key, ...filterProblems(model!, node.props.filter), ...sortProblems(model!, node.props.sort)]
+      return [...perPage, ...kind, ...key, ...filterProblems(input.models, model!, node.props.filter), ...sortProblems(model!, node.props.sort)]
     }
     case 'LinkedRecord': {
       const kind = field?.type === 'relation' && field.relation?.resource !== reference ? [`source: "${node.props.source}" points at ${field.relation?.resource}, not ${reference}`] : []

@@ -259,7 +259,7 @@ A link record the caller reads can narrow a list by a record they cannot read: w
 
 A [list under a record](/reference/api/#lists-under-a-record), `/objectives/40/tasks`, is stricter, since its address names one record: the parent is read first as the caller would read it, and a parent they cannot read answers the same `404` as one that does not exist.
 
-The filter of a [role](#records-related-to-the-person) takes `related()` too, where it is the app's own and reads the other resource whatever the caller may read of it. A view's opening filter and [`nav.recent`](/reference/sidebar/#recent-records) take it as the caller's own. Access rules and the other places a filter is stored refuse it. <gap>An access rule cannot filter through related records because `related()` in rules is not implemented.</gap>
+The filter of a [role](#records-related-to-the-person) takes `related()` too, where it is the app's own and reads the other resource whatever the caller may read of it. A view's opening filter, [`nav.recent`](/reference/sidebar/#recent-records) and the [blocks of a page](/reference/layouts/#data) take it as the caller's own. Access rules and the other places a filter is stored refuse it. <gap>An access rule cannot filter through related records because `related()` in rules is not implemented.</gap>
 
 ## Lists across organizations
 

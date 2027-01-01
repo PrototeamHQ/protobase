@@ -17,7 +17,7 @@ import { pathFindings, textChildFindings } from './check-paths'
 import { choiceFilterProblems } from './check-param-filters'
 import { chosenParams, pageInputs, type SelectInputProps } from './page-params'
 import { resolveFieldPath } from './field-path'
-import { sampledFilterErrors } from './sampled-filter'
+import { sampledReadFilterErrors } from './sampled-read-filter'
 import { resolveScopePath } from './scope-lookup'
 import { settingsProblems } from './settings'
 import { columnName, type TableColumn } from './table-columns'
@@ -59,9 +59,9 @@ export type PageCheckInput = {
   anyLinks?: boolean
 }
 
-// A filter with `{{path}}` slots is checked with a stand-in for each.
-const filterProblem = (model: ResourceModel, source: string) => {
-  const errors = sampledFilterErrors(model, source)
+// A filter with `{{path}}` slots is checked with a stand-in for each, its `related()` terms against `models`.
+const filterProblem = (models: Record<string, ResourceModel>, model: ResourceModel, source: string) => {
+  const errors = sampledReadFilterErrors(models, model, source)
   return errors.length === 0 ? undefined : errors.join('; ')
 }
 
@@ -131,8 +131,8 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     const filter = text(node.props.filter)
     const sort = text(node.props.sort)
     // A filter fed by page parameters is checked with each of their values, which a stand-in may not fit, such as a duration
-    const choiceErrors = filter === undefined ? undefined : choiceFilterProblems(model, filter, inputs)
-    const filterError = filter === undefined || choiceErrors ? undefined : filterProblem(model, filter)
+    const choiceErrors = filter === undefined ? undefined : choiceFilterProblems(models, model, filter, inputs)
+    const filterError = filter === undefined || choiceErrors ? undefined : filterProblem(models, model, filter)
     const sortError = sort === undefined ? undefined : sortProblem(model, sort)
     if (filterError) problems.push(`filter: ${filterError}`)
     problems.push(...(choiceErrors ?? []))

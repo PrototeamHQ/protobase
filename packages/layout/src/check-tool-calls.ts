@@ -3,7 +3,7 @@ import { choiceFilterProblems } from './check-param-filters'
 import { pathFindings, type PathCheckInput } from './check-paths'
 import { timeProblems } from './check-time'
 import type { SelectInputProps } from './page-params'
-import { sampledFilterErrors } from './sampled-filter'
+import { sampledReadFilterErrors } from './sampled-read-filter'
 import type { Scope } from './walk'
 
 /** The tool calls a thread draws between its messages: records of `resource`, by the fields it reads of each, narrowed by `filter` on a page. */
@@ -37,19 +37,19 @@ const typeProblems = (source: ToolCallSource, model: ResourceModel): string[] =>
 /** Where on a page a thread sits: the records around it, its page parameters and their inputs, and where a warning goes. */
 export type ToolCallsPage = PathCheckInput & { scope: Scope; inputs: ReadonlyMap<string, SelectInputProps>; warn: (warning: string) => void }
 
-const sampledProblems = (filter: string, model: ResourceModel) => {
-  const errors = sampledFilterErrors(model, filter)
+const sampledProblems = (filter: string, models: Record<string, ResourceModel>, model: ResourceModel) => {
+  const errors = sampledReadFilterErrors(models, model, filter)
   return errors.length === 0 ? [] : [`filter: ${errors.join('; ')}`]
 }
 
 // A filter is checked as a block's own filter is: its `{{path}}` slots through the records around the thread, then with
 // each value of the page parameters it reads, or else with a stand-in for each slot, such as `task_id = {{@root.id}}`
-const filterProblems = (filter: string | undefined, model: ResourceModel, page: ToolCallsPage | undefined): string[] => {
+const filterProblems = (filter: string | undefined, models: Record<string, ResourceModel>, model: ResourceModel, page: ToolCallsPage | undefined): string[] => {
   if (filter === undefined) return []
-  if (!page) return sampledProblems(filter, model)
+  if (!page) return sampledProblems(filter, models, model)
   const placed = pathFindings({ type: 'Thread', props: { filter }, children: [] }, page.scope, page)
   placed.warnings.forEach(page.warn)
-  return [...placed.problems, ...(choiceFilterProblems(model, filter, page.inputs) ?? sampledProblems(filter, model))]
+  return [...placed.problems, ...(choiceFilterProblems(models, model, filter, page.inputs) ?? sampledProblems(filter, models, model))]
 }
 
 /**
@@ -61,7 +61,7 @@ export const toolCallsProblems = (source: ToolCallSource, models: Record<string,
   if (!model) return [`unknown resource "${source.resource}"`]
   const unknown = namedFields(source).flatMap(([prop, name]) => (fieldOf(model, name) ? [] : [`${prop}: unknown field "${name}" on ${model.name}`]))
   if (unknown.length > 0) return unknown
-  return [...timeProblems(source.time, model, 'tool calls'), ...typeProblems(source, model), ...filterProblems(source.filter, model, page)]
+  return [...timeProblems(source.time, model, 'tool calls'), ...typeProblems(source, model), ...filterProblems(source.filter, models, model, page)]
 }
 
 /**
