@@ -18,6 +18,7 @@ import { useHolds } from '../state/state-reads'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
 import { GoRefused, useFlowGo } from '../dialogs/flow-go'
 import { holdsOn } from '../dialogs/flow-steps'
+import { useFocusRefused } from '../dialogs/use-focus-refused'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { usePageParamValues, usePageParamsIfAny } from '../pages/page-params'
 import { givenAnswers, KeepAnswers } from './kept-answers'
@@ -108,6 +109,7 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
   // One send at a time, as Ctrl+Enter or a ChoiceButton submits the form whatever its button says; while it sends,
   // leaving asks first, and an answer that comes once the form is gone goes nowhere
   const sending = useRef(false)
+  const focusRefused = useFocusRefused()
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -243,8 +245,7 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
           if (sending.current) return
           setPressed(true)
           if (form.busy) return
-          // A refused answer takes the focus, as the browser's own check moves it to the first field it refuses
-          if (!form.check()) return void requestAnimationFrame(() => element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+          if (!form.check()) return focusRefused(element)
           // A read's refusal, such as of its file, holds a ChoiceButton's press as it holds the form's own button
           if (form.refused || problems > 0 || kept.missing) return
           sending.current = true

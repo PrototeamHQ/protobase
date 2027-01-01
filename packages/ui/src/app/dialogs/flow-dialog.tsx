@@ -32,6 +32,7 @@ import { refusedAt, type RefusedAt } from './refused-calls'
 import { FlowFormProvider, useFlowForm, withoutSecrets, type FlowFormHandle } from './flow-form'
 import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
 import { reportFlowFailure } from './flow-report'
+import { useFocusRefused } from './use-focus-refused'
 
 type FlowDialogProps = {
   action: ActionModel
@@ -105,6 +106,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const { dialogs = [] } = useAdminMeta()
   const texts = useAppTexts()
   const formId = useId()
+  const focusIn = useFocusRefused()
+  const focusRefused = () => focusIn(document.getElementById(formId))
   const steps = action.run?.kind === 'flow' ? action.run.steps : []
   const { parts, go } = flowParts(steps)
   const [index, setIndex] = useState(0)
@@ -186,9 +189,6 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const waits = (model.tree as LayoutNode).props.opensAfterRead === true
   const readNames = useMemo(() => (waits ? functionReadNames(model.tree as LayoutNode) : []), [waits, model.tree])
   const opened = (form: FlowFormHandle) => !waits || (!form.busy && readNames.every((name) => Object.hasOwn(form.data, name)))
-
-  // A refused answer takes the focus, as the browser's own check moves it to the first field it refuses
-  const focusRefused = () => void requestAnimationFrame(() => document.getElementById(formId)?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode} {...(kept[index] && { given: kept[index] })}>
