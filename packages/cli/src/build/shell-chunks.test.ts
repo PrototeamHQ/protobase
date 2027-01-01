@@ -1,7 +1,6 @@
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { uiEntry } from '../project/admin-app'
+import { uiPackageDir } from '../project/admin-app'
 import { isAppModule, isLibModule, isReactModule, isWorkflowsModule, libChunkName, npmPackage } from './shell-chunks'
 
 const bun = (name: string, file: string) => `/app/node_modules/.bun/${name.replace('/', '+')}@1.0.0/node_modules/${name}/${file}`
@@ -67,6 +66,6 @@ describe('the shell chunk groups', () => {
     expect(isAppModule('\0vite/preload-helper.js')).toBe(false)
     expect(isAppModule('/app/packages/ui/src/styles.css')).toBe(false)
     expect(isAppModule('/app/packages/ui/src/app/index.html')).toBe(false)
-    expect(isAppModule(path.resolve(path.dirname(createRequire(uiEntry).resolve('@protobase/workflows')), 'definition/reads.ts'))).toBe(false)
+    expect(isAppModule(path.resolve(uiPackageDir, '../workflows/src/definition/reads.ts'))).toBe(false)
   })
 })
