@@ -1,7 +1,7 @@
 import type { CallClientMessage, CallLeftReason, CallServerMessage, CallTrackRequest, CallTrackSource } from '@protobase/schema/internal'
 import type { FunctionSocket, SocketEvents } from '../functions/function-socket'
 import type { CallDoor, InCall } from './call-hub'
-import type { CallRights } from './call-member'
+import { publishSources, type CallRights } from './call-member'
 import type { CallRingInput } from './call-ring'
 import type { CallRecord } from './call-store'
 import { memberEnd } from './close-codes'
@@ -11,11 +11,10 @@ import type { MediaBackend, MemberEnd, MemberSession } from './media-backend'
 /** The close code of a socket whose caller Protobase refused: the member leaves the call too. */
 const refusedCloseCode = 1008
 
-const mayPublish = (rights: CallRights, tracks: CallTrackRequest[]) =>
-  rights.publish === true || (Array.isArray(rights.publish) && tracks.every((track) => (rights.publish as string[]).includes(track.source)))
+const mayPublish = (rights: CallRights, tracks: CallTrackRequest[]) => tracks.every((track) => publishSources(rights).includes(track.source))
 
 // What a guest of a link the member makes may send: what they asked for, of what the member may send themselves.
-const guestSources = (rights: CallRights, asked: CallTrackSource[]) => [...new Set(asked)].filter((source) => rights.publish === true || (Array.isArray(rights.publish) && rights.publish.includes(source)))
+const guestSources = (rights: CallRights, asked: CallTrackSource[]) => [...new Set(asked)].filter((source) => publishSources(rights).includes(source))
 
 type GuestMessage = Extract<CallClientMessage, { type: 'guest-link' | 'guest-link-revoke' | 'guest-decide' | 'guest-remove' }>
 const isGuestMessage = (message: CallClientMessage): message is GuestMessage => message.type.startsWith('guest-')

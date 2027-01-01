@@ -1,3 +1,4 @@
+import { canConvert } from '../convert/convert-cell'
 import type { FieldModel, ResourceModel } from '../model'
 import type { SyncDefinition, SyncModel, SyncRule } from './sync-types'
 
@@ -24,8 +25,11 @@ const keyProblem = (model: ResourceModel, name: string) => {
   return
 }
 
-const fieldProblem = (name: string, field: FieldModel | undefined, rule: SyncRule, pushed: readonly string[]) => {
+const fieldProblem = (name: string, field: FieldModel | undefined, rule: SyncRule, { key, pushed }: SyncModel) => {
   if (!field) return `fills "${name}", which is not a field`
+  if (name === key) return `fills "${name}", which already keeps the source's id`
+  if (!canConvert(field)) return `fills "${name}", which is a ${field.type} field: a sync cannot fill one`
+  if (field.relation && field.relation.columns.length > 1) return `fills "${name}", which is a relation of several columns: a sync cannot fill one`
   if (field.sensitive || field.formula !== undefined || field.rollup) return `fills "${name}", which is sensitive or computed`
   if (!field.readOnly && !pushed.includes(name)) return `fills "${name}", which must be readOnly(), as a change made here would not reach the source`
   if (typeof rule === 'object' && rule.matchBy !== undefined && !field.relation) return `finds "${name}" by "${rule.matchBy}", but it is no relation`
@@ -37,7 +41,7 @@ export const syncProblems = (model: ResourceModel, sync: SyncDefinition | undefi
   const problems = [
     keyProblem(model, sync.key.into),
     model.primaryKey.length === 1 ? undefined : 'needs a key of one field',
-    ...Object.entries(sync.map).map(([name, rule]) => fieldProblem(name, model.fields[name], rule, model.sync!.pushed)),
+    ...Object.entries(sync.map).map(([name, rule]) => fieldProblem(name, model.fields[name], rule, model.sync!)),
   ]
   return problems.flatMap((problem) => (problem === undefined ? [] : [`sync with "${sync.source.name}" ${problem}`]))
 }

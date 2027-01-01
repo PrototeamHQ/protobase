@@ -6,14 +6,19 @@ import { wait, withApp } from './with-app'
 describe.skipIf(!(await postgresTemplateReady('jobs')))('reading an outside system that interrupts', () => {
   const { open } = withApp()
 
-  // A dropped connection is no answer at all, so the other resource is not asked either.
-  it.each([['drop', ['companies', 'contacts']], ['html', ['contacts']], [500, ['contacts']]] as const)('goes on at the page it had after a request failed (%s)', async (failure, stopped) => {
+  it.each(['drop', 'html', 500] as const)('goes on at the page it had after a request failed (%s)', async (failure) => {
     const app = await open({}, { pageSize: 5 })
     for (let n = 0; n < 22; n++) app.crm.create('contacts', { phone: String(n) })
-    app.crm.behaviour.failures = [failure]
+    const pages = () => app.crm.requests.map(({ path }) => path).filter((path) => path.includes('/contacts?order=newest'))
+    // The second page of everything, when the first is taken. Time after time, as the runtime itself asks again over each connection it kept when one is dropped.
+    Object.assign(app.crm.behaviour, { failures: Array.from({ length: 20 }, () => failure), failsAt: (request: string) => request.includes('/contacts?order=newest') && request.includes('at_id') })
     await app.poll()
-    expect((await app.stopped()).map((one) => one.resource)).toEqual(stopped)
+    expect((await app.stopped()).map((one) => one.resource)).toEqual(['contacts'])
+    app.crm.behaviour.failures = []
+    const [first, second, ...more] = pages()
     await app.poll()
+    expect(pages()[2 + more.length]).toBe(second)
+    expect(pages().filter((path) => path === first)).toHaveLength(1)
     await app.poll()
     expect(await app.differences()).toEqual(equal(22))
     expect(await app.stopped()).toEqual([])

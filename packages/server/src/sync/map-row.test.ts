@@ -16,7 +16,7 @@ const ada = { id: 7, name: { full: 'Ada' }, score: '12' }
 
 describe('mapRow', () => {
   it('fills the fields the map names, and drops the rest of the row', () => {
-    expect(mapped({}, { ...ada, owner: 'Ben' })).toEqual({ row: { key: '7', values: { name: 'Ada', score: 12 }, lookups: [] } })
+    expect(mapped({}, { ...ada, owner: 'Ben' })).toEqual({ row: { key: '7', values: { name: 'Ada', score: 12 }, lookups: [], unmatched: [] } })
   })
 
   it('has when the row was last changed and by whom, where the source says', () => {
@@ -25,7 +25,7 @@ describe('mapRow', () => {
 
   it('takes the row all the same when that is missing or no time', () => {
     for (const meta of [undefined, {}, { at: null, by: null }, { at: 'yesterday', by: '' }]) {
-      expect(mapped({ changedAt: 'meta.at', changedBy: ['meta.by'] }, { ...ada, meta })).toEqual({ row: { key: '7', values: { name: 'Ada', score: 12 }, lookups: [] } })
+      expect(mapped({ changedAt: 'meta.at', changedBy: ['meta.by'] }, { ...ada, meta })).toEqual({ row: { key: '7', values: { name: 'Ada', score: 12 }, lookups: [], unmatched: [] } })
     }
   })
 

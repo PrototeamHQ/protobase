@@ -7,6 +7,9 @@
 /** What a published track carries. */
 export type CallTrackSource = 'camera' | 'microphone' | 'screen' | 'screen-audio'
 
+/** Every source, in the order the call view offers them. */
+export const callTrackSources: readonly CallTrackSource[] = ['microphone', 'camera', 'screen', 'screen-audio']
+
 /** One simulcast layer of a published video track, as the browser encodes it. */
 export type CallVideoLayer = { quality: 'low' | 'medium' | 'high'; width: number; height: number; bitrate: number }
 
@@ -95,8 +98,10 @@ export type CallGuestState = 'waiting' | 'admitted' | 'denied' | 'ended'
 
 /** A message from the server. */
 export type CallServerMessage =
-  | { type: 'joined'; call: string; mode: CallMode; participant: string; iceServers: { urls: string[]; username?: string; credential?: string }[] }
-  | { type: 'resumed' }
+  /** `member` is who the app admitted, as the roster names them; `publish` the sources they may send. */
+  | { type: 'joined'; call: string; mode: CallMode; member: string; publish: CallTrackSource[]; participant: string; iceServers: { urls: string[]; username?: string; credential?: string }[] }
+  /** `publish` as in `joined`: the function ran again, and may have changed its mind. */
+  | { type: 'resumed'; publish: CallTrackSource[] }
   | { type: 'published'; tracks: { cid: string; sid: string }[] }
   | { type: 'publish-refused'; reason: string }
   | { type: 'answer'; sdp: string; id: number; mids: Record<string, string> }

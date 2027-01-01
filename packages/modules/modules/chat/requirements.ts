@@ -14,6 +14,11 @@ export const chatRequirements: readonly AppSettingRequirement[] = [
     value: { members: { field: 'member_ids', organization: 'when-null' }, mentions: 'mentions' },
   },
   {
+    path: 'realtime.relay.channels.direct_messages',
+    reason: 'Live direct messages and typing are visible only to their members.',
+    value: { members: { field: 'member_ids' }, mentions: 'mentions' },
+  },
+  {
     path: 'supabaseApi',
     reason: 'The compatible API uses database policies instead of Chat’s record access rules.',
     value: false,

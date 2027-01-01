@@ -32,7 +32,7 @@ const textAt = (row: SyncRow, path: string | undefined) => {
 // Every page of the source's people, however many there are.
 const readAll = async ({ client, signal }: AskPeople, people: SyncPeople) => {
   const all: Omit<Stored, 'user_id'>[] = []
-  let at: Place = { cursor: null, last: null, skip: 0 }
+  let at: Place = { cursor: null, last: null, skip: 0, repeats: 0 }
   for (;;) {
     const { body } = await client.read(people.path, people.ask?.({ skip: at.skip, ...(at.cursor !== null && { cursor: at.cursor }), ...(at.last && { last: at.last }) }) ?? {}, signal)
     const rows = valueAt(body, people.rows)

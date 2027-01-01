@@ -12,6 +12,11 @@ const columnsOf = ({ entry, sync }: Synced) => Object.keys(sync.map).map((name) 
 const recordset = (synced: Synced, rows: readonly MappedRow[]) =>
   sql`jsonb_populate_recordset(null::${synced.table}, ${JSON.stringify(rows.map((row) => ({ ...row.values, [synced.remote]: row.key })))}::jsonb) as v`
 
+/** Reads the rows as their columns have them, which fails at a value its column cannot hold. */
+export const readAsColumns = async (trx: Db, synced: Synced, rows: readonly MappedRow[]) => {
+  await sql`select 1 from ${recordset(synced, rows)}`.execute(trx)
+}
+
 const updateColumns = async (trx: Db, synced: Synced, names: readonly string[], rows: readonly MappedRow[]) => {
   if (names.length === 0) return
   const columns = names.map((name) => sql.id(name))

@@ -1,4 +1,4 @@
-import { f, type SyncDefinition, type SyncRow, type SyncRule } from '@protobase/schema'
+import { f, type FieldModel, type SyncDefinition, type SyncRow, type SyncRule } from '@protobase/schema'
 import { convertCell, fieldModel, jsonCell, type ConvertOptions, type ConvertProblem } from '@protobase/schema/internal'
 import type { Registry } from '../registry'
 import { field, type Synced } from './synced'
@@ -13,11 +13,15 @@ export const valueAt = (row: unknown, path: string): unknown =>
 /** A relation to look up: the record whose `matchBy` field holds `value`. */
 export type Lookup = { field: string; matchBy: string; value: unknown }
 
+/** A relation whose record is not here, or whose value several records hold. */
+export type Unmatched = { field: string; value: string; several: boolean }
+
 /**
- * A row as the resource takes it, by column: `lookups` are the relations to find first, `at` when it was last changed
- * there and `person` who did, and `keeps` the columns that stay as they are here, as they hold a change of ours.
+ * A row as the resource takes it, by column: `lookups` are the relations to find first and `unmatched` those not found,
+ * `at` when it was last changed there and `person` who did, and `keeps` the columns that stay as they are here, as they
+ * hold a change of ours.
  */
-export type MappedRow = { key: string; values: Record<string, unknown>; lookups: Lookup[]; at?: string; person?: string; keeps?: readonly string[] }
+export type MappedRow = { key: string; values: Record<string, unknown>; lookups: Lookup[]; unmatched: Unmatched[]; at?: string; person?: string; keeps?: readonly string[] }
 
 export type Mapped = { row: MappedRow } | { key: string; problem: string }
 
@@ -55,6 +59,13 @@ export const personIn = ({ changedBy = [] }: SyncDefinition, row: SyncRow) => {
   return id === undefined ? undefined : String(id)
 }
 
+// A relation holds the key of its record, so it converts as that.
+const held = (registry: Registry, own: FieldModel): FieldModel => {
+  if (!own.relation) return own
+  const target = registry.find(own.relation.resource)!
+  return { ...held(registry, field(target, target.model.primaryKey[0]!)), nullable: own.nullable }
+}
+
 /** Fills the resource's fields from a row, dropping what the map leaves out; a value that does not fit its field sets the row aside. */
 export const mapRow = ({ entry, sync }: Synced, registry: Registry, row: SyncRow): Mapped => {
   const id = valueAt(row, sync.key.from)
@@ -68,12 +79,12 @@ export const mapRow = ({ entry, sync }: Synced, registry: Registry, row: SyncRow
     const own = field(entry, name)
     // An unknown relation is empty until its record is here, so one that may not be empty is checked when written.
     const target = matchBy === undefined ? own : { ...field(registry.find(own.relation!.resource)!, matchBy), nullable: true }
-    const converted = convertCell(target, undefined, cell, options)
+    const converted = convertCell(held(registry, target), undefined, cell, options)
     if (!converted.ok) return { key, problem: worded(name, converted.problem) }
     if (matchBy !== undefined && converted.value !== null) lookups.push({ field: name, matchBy, value: converted.value })
     else values[own.column] = converted.value
   }
   const at = timeAt(row, sync.changedAt)
   const person = personIn(sync, row)
-  return { row: { key, values, lookups, ...(at !== undefined && { at }), ...(person !== undefined && { person }) } }
+  return { row: { key, values, lookups, unmatched: [], ...(at !== undefined && { at }), ...(person !== undefined && { person }) } }
 }
