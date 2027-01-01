@@ -58,7 +58,7 @@ A query's lists and objects are written in brackets, as in `where[0][type]=after
 - **By a cursor**: set `cursor` to where the answer has the next one, such as `paging.next`, and send `at.cursor`.
 - **By a number of rows to skip**: set `bySkip: true` and send `at.skip`. Such pages move when a record is deleted meanwhile, so each page starts at the last row of the one before, and goes back when that row is not there. A page has to hold two rows or more.
 
-A list ends at its first empty page, or at a page without a cursor. Set `more` to where the answer says whether more follows, when it does.
+A list ends at its first empty page, or at a page without a cursor or with an empty one. Set `more` to where the answer says whether more follows, when it does.
 
 A cursor that only counts rows moves in the same way. Where the source can also be asked from a time, start each page at the time of the last row instead, and let the cursor only say whether more follows.
 

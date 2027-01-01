@@ -13,6 +13,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     ['times without a zone', { coarseTimes: true, zonelessTimes: true }, { timeAs: zoneless }],
     ['pages of fewer rows than asked', { cap: 3 }],
     ['a search by POST, with a cursor that ends the list', {}, { bySearch: 'by cursor' }],
+    ['a search by POST, with an empty cursor at its end', { emptyCursor: true }, { bySearch: 'by cursor' }],
     ['a search by POST that goes on by time alone', {}, { bySearch: 'by time' }],
   ]
   it.each(ways)('ends equal with %s', async (_way, behaviour, options = {}) => {

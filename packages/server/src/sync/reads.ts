@@ -12,7 +12,7 @@ import type { SourceClient } from './source-client'
 import { SourceError } from './source-error'
 import { answered } from './source-state'
 import { lockSynced, type ReadName, type Synced } from './synced'
-import { takeChanged, takeDeleted, takeNew, takeUnseen } from './take-rows'
+import { takeChanged, takeDeletes, takeNew, takeUnseen } from './take-rows'
 
 /** What a read needs of the app and of its job. `changes` is the schema of the change capture. */
 export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal }
@@ -45,7 +45,7 @@ const rowsIn = ({ sync }: Synced, body: unknown): SyncRow[] => {
 const take = (trx: Db, synced: Synced, registry: Registry, read: ReadName, rows: readonly SyncRow[]) => {
   if (read === 'everything') return takeNew(trx, synced, registry, rows)
   if (read === 'changed') return takeChanged(trx, synced, registry, rows)
-  return takeDeleted(trx, synced, rows.map((row) => String(valueAt(row, synced.sync.key.from))))
+  return takeDeletes(trx, synced, rows)
 }
 
 /**

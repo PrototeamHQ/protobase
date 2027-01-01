@@ -28,6 +28,24 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
     expect(await app.problems()).toMatchObject([{ remote_key: bad!.id, problem: 'company_id “nonsense” is not a number' }])
   })
 
+  it('sets a row without an id aside, and a delete without one, which deletes nothing', async () => {
+    // By a cursor, as a list that goes on from its last row has nowhere to go from one without an id.
+    const app = await open({}, { bySearch: 'by cursor' })
+    const [kept] = [app.crm.create('contacts', {}), app.crm.create('contacts', { id: '' })]
+    const why = [{ resource: 'contacts', remote_key: '', problem: 'has no id at "id"' }]
+    await app.poll()
+    expect(await app.problems()).toEqual(why)
+    expect((await app.differences()).count).toBe(1)
+    await app.all(sqlOf('delete from sync.problems'))
+    app.crm.behaviour.namelessDeletes = true
+    app.crm.remove('contacts', '')
+    app.crm.remove('contacts', kept!.id)
+    await app.poll()
+    expect(await app.problems()).toEqual(why)
+    expect(await app.all(sqlOf('select * from sync.tombstones'))).toEqual([])
+    expect(await app.contact(kept!.id)).toBeDefined()
+  })
+
   it('only keeps which records there are when the map fills nothing', async () => {
     const app = await open({}, { map: {} })
     for (let n = 0; n < 3; n++) app.crm.create('contacts', { first: '', last: '' })
