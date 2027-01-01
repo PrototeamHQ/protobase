@@ -3,7 +3,7 @@ import { f, FieldIssue, resource } from '@protobase/schema'
 import { choicesIn } from '../../form/choices'
 import { publicProblem } from '../../form/public-problem'
 import type { Question, QuestionType } from '../../form/question'
-import { shownWhen } from '../../form/shown-when'
+import { neverShown, shownWhen } from '../../form/shown-when'
 
 type QuestionRow = { id: string; key: string; label: string; help: string | null; type: QuestionType; required: boolean; choices: string | null; shown_if_id: string | null; shown_answers: string | null }
 
@@ -14,11 +14,14 @@ const published = ({ key, label, help, type, required, choices }: QuestionRow): 
 // The questions as they are asked, each with the answers it shows for
 const publishedAll = (rows: readonly QuestionRow[]) => {
   const questions = rows.map(published)
-  return questions.map((question, index): Question => {
+  const asked = questions.map((question, index): Question => {
     const { shown_if_id, shown_answers } = rows[index]!
     if (shown_if_id === null) return question
     return { ...question, shown_when: shownWhen(question.label, questions[rows.findIndex(({ id }) => id === shown_if_id)], shown_answers ?? '', questions.slice(0, index)) }
   })
+  const hidden = neverShown(asked)
+  if (hidden) throw new FieldIssue('template_id', `"${hidden.label}" never shows, as it and what it stands under or after want different answers to the same question`)
+  return asked
 }
 
 /** forms.versions: a template's questions as they were published. Making one publishes it, and it never changes, as its submissions are read by it. Unique: (template_id, number) */
