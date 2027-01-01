@@ -94,9 +94,11 @@ const sizeOf = (dir) => readdirSync(dir, { recursive: true }).reduce((bytes, nam
 
 /**
  * Checks `app`, made from the ERP preset, with nothing installed but the packed @protobase/types: with the CLI and the
- * TypeScript of `tools`, another project, it type-checks as cloned and after `protobase types`, and refuses mistakes.
+ * TypeScript of `tools`, another project, it type-checks as cloned. `protobase types` reads the config, which runs the
+ * modules it selects, so `modulesTarball` is installed for it, without its peers. The app then type-checks on the same
+ * types and refuses mistakes.
  */
-export const checkTypesOnly = async ({ app, tarball, tools, run }) => {
+export const checkTypesOnly = async ({ app, tarball, modulesTarball, tools, run }) => {
   const bin = (name) => path.join(tools, 'node_modules/.bin', name)
   writeFileSync(path.join(app, 'package.json'), JSON.stringify({ type: 'module', devDependencies: { '@protobase/types': `file:${tarball}` } }))
   // The preset's tests import vitest, which an app installs itself.
@@ -111,6 +113,9 @@ export const checkTypesOnly = async ({ app, tarball, tools, run }) => {
   assert.deepEqual(supplied.filter((id) => !(id in paths)).sort(), [...untyped].sort())
 
   await run(app, bin('tsc'), '--noEmit')
+  writeFileSync(path.join(app, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/modules': `file:${modulesTarball}` }, devDependencies: { '@protobase/types': `file:${tarball}` } }))
+  await run(app, 'bun', 'install', '--omit', 'peer')
+  assert.deepEqual(readdirSync(path.join(modules, '@protobase')).sort(), ['modules', 'types'])
   await run(app, bin('protobase'), 'types')
   writeFileSync(path.join(app, 'mistakes.tsx'), mistakes)
   await run(app, bin('tsc'), '--noEmit')
