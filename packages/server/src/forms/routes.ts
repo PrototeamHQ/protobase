@@ -50,13 +50,17 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const tenant = sourced?.tenant
     if (template.access === 'public') return { ...anonymousSession(), ...(tenant !== undefined && { tenant }) }
     const session = await authenticate(request)
-    if (tenant !== undefined && String(session.tenant) !== String(tenant)) throw notServed(template.name)
+    if (tenant !== undefined && (session.tenant === undefined || String(session.tenant) !== String(tenant))) throw notServed(template.name)
     return session
   }
 
-  const checkSender = async (form: ServedForm, session: Session) => {
+  // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
+  const senderAccess = async (form: ServedForm, request: Request) => {
+    const session = await senderOf(form, request)
     if (form.template.access === 'public') return
-    requireOperation(await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session), 'create')
+    const access = await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session)
+    requireOperation(access, 'create')
+    return access
   }
 
   const checkVisitor = async ({ template }: ServedForm, request: Request, proof: unknown) => {
@@ -71,7 +75,8 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
-    await checkSender(form, await senderOf(form, c.req.raw))
+    const access = await senderAccess(form, c.req.raw)
+    if (access) c.header('Cache-Control', 'private, no-store')
     // Its texts are in the visitor's language, which a cache between must keep apart
     c.header('Vary', 'Accept-Language', { append: true })
     return c.json(formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')))
@@ -80,7 +85,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   // The raw file is the body, so the version comes in the address
   app.post('/:target{[^/]+:upload}', async (c) => {
     const { form } = await find(c.req.param('target'), c.req.query('version'))
-    return c.json(await uploadAnswer(deps, form, await senderOf(form, c.req.raw), c.req.raw), 201)
+    return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw), c.req.raw), 201)
   })
 
   app.post('/:target', async (c) => {

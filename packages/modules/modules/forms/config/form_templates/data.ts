@@ -22,9 +22,9 @@ export const formTemplates = resource('form_templates')
   .search((r) => [r.name])
   .tenant((r) => r.organization_id)
   .history()
-  .prepare(async (values, { operation, before, trx }) => {
+  .prepare(async (values, { operation, before, tenant, trx }) => {
     if (operation === 'update' && values.access === 'public') {
-      const { rows: [live] } = await sql<{ questions: Question[] }>`select questions from forms.versions where template_id = ${before!.id} order by number desc limit 1`.execute(trx)
+      const { rows: [live] } = await sql<{ questions: Question[] }>`select questions from forms.versions where template_id = ${before!.id} and organization_id = ${tenant} order by number desc limit 1`.execute(trx)
       const problem = publicProblem(live?.questions ?? [])
       if (problem) throw new FieldIssue('access', problem)
     }

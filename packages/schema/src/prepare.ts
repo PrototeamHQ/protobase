@@ -16,6 +16,8 @@ export type FileTaker = (
   /** What the upload answered with, as the write sent it. */
   value: unknown,
   at: {
+    /** The name of the form it was uploaded to, as in its address. */
+    form: string
     /** The JSON field it was sent in. */
     field: string
     /** Where inside that field, as keys. */

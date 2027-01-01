@@ -9,12 +9,13 @@ const texts = ['text', 'long_text']
 const typesKeptAs = (type: string) => (texts.includes(type) ? texts : [type])
 
 /**
- * A new question gets its key from its label. One whose type changes gets another when its answers so far are of the
- * old type, and so does one moved to another form, as every answer under one key is of one type, whichever version asked it.
+ * A new question gets its key from its label, and keeps it whatever it is called later. One whose answers are from now
+ * on kept as another type gets another key, and so does one moved to another form, as every answer under one key is of
+ * one type, whichever version asked it.
  */
 export const keepQuestionKey = async <Row extends Partial<QuestionRow>>(values: Row, { operation, before, tenant, trx }: PrepareContext<any>): Promise<Row> => {
   const question: QuestionRow & { id?: string } = { ...before, ...values }
-  if (operation === 'update' && question.type === before.type && String(question.template_id) === String(before.template_id)) return values
+  if (operation === 'update' && typesKeptAs(question.type).includes(before.type) && String(question.template_id) === String(before.template_id)) return values
   const { rows } = await sql<{ key: string }>`
     select key from forms.questions where template_id = ${question.template_id} and organization_id = ${tenant} and id is distinct from ${question.id ?? null}
     union

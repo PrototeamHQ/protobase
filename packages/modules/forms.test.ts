@@ -79,13 +79,13 @@ describe('the files of a form', () => {
 
   it('are taken from what was uploaded for their question, with their names', async () => {
     const takeFile = vi.fn(async (value: unknown) => `private:main/${value}.jpg?name=My+meter.jpg&size=12`)
-    expect(await takeFiles([reading, meter, signed, report], { co_ppm: '9', meter: 'a', report: 'b' }, takeFile)).toEqual({
+    expect(await takeFiles('swap', [reading, meter, signed, report], { co_ppm: '9', meter: 'a', report: 'b' }, takeFile)).toEqual({
       co_ppm: '9',
       meter: { file: 'private:main/a.jpg?name=My+meter.jpg&size=12', name: 'My meter.jpg' },
       report: { file: 'private:main/b.jpg?name=My+meter.jpg&size=12', name: 'My meter.jpg' },
     })
-    expect(takeFile.mock.calls).toEqual([['a', { field: 'answers', path: ['meter'], accept: ['image/*'] }], ['b', { field: 'answers', path: ['report'] }]])
-    await expect(takeFiles([meter], { meter: 'x' }, async () => { throw new FieldIssue('answers', 'Not uploaded', ['meter']) })).rejects.toThrow('Not uploaded')
+    expect(takeFile.mock.calls).toEqual([['a', { form: 'swap', field: 'answers', path: ['meter'], accept: ['image/*'] }], ['b', { form: 'swap', field: 'answers', path: ['report'] }]])
+    await expect(takeFiles('swap', [meter], { meter: 'x' }, async () => { throw new FieldIssue('answers', 'Not uploaded', ['meter']) })).rejects.toThrow('Not uploaded')
   })
 
   it('are drawn by the camera, the picker and the signature pad, and belong to no public form', () => {

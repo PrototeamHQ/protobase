@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type PublicForm } from '@protobase/client'
+import { ApiError, createStaticSession, type PublicForm } from '@protobase/client'
 import { defaultFormPage } from '@protobase/layout'
 import { f, formPath, resource, view } from '@protobase/schema'
 import { App } from '../app/app'
@@ -27,12 +27,21 @@ const pngBytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfF
 const saved: Array<Record<string, unknown>> = []
 const uploads: unknown[] = []
 
+const signInNeeded = new ApiError({ type: 'urn:protobase:problem:unauthorized', title: 'Unauthorized', status: 401, detail: 'Sign in' })
+
 const SwapForm = () => {
   const [client] = useState(() => {
     saved.length = 0
     uploads.length = 0
     const { client } = fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [swap], afterWrite: (_, row) => void saved.push(row) })
-    return { ...client, uploadToForm: (...[name, question, file, options]: Parameters<typeof client.uploadToForm>) => { uploads.push([name, question, options?.version]); return client.uploadToForm(name, question, file, options) } }
+    // Served as the app does: nobody without a token gets it, and it was published again once it is open
+    let asked = 0
+    const form = async () => {
+      asked += 1
+      if (asked === 1) throw signInNeeded
+      return asked === 2 ? swap : { ...swap, version: '4' }
+    }
+    return { ...client, form, uploadToForm: (...[name, question, file, options]: Parameters<typeof client.uploadToForm>) => { uploads.push([name, question, options?.version]); return client.uploadToForm(name, question, file, options) } }
   })
   return (
     <div className="h-screen">
@@ -52,6 +61,11 @@ export const AskingForFilesChecks: StoryObj = {
     await userEvent.type(await canvas.findByRole('textbox', { name: 'New serial number' }), 'KX-8842')
     await userEvent.upload(canvas.getByLabelText('Choose a photo for Old meter'), new File([pngBytes], 'meter.png', { type: 'image/png' }))
     await canvas.findByText('meter.png')
+    // Back from the camera, and online again: what is filled in stays, for the version it was asked in
+    for (const event of ['visibilitychange', 'focus', 'offline', 'online']) window.dispatchEvent(new Event(event))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(canvas.getByRole('textbox', { name: 'New serial number' })).toHaveValue('KX-8842')
+    expect(canvas.getByText('meter.png')).toBeVisible()
     expect(uploads).toEqual([['meter-swap', 'old_meter', '3']])
     expect(canvas.getByRole('button', { name: 'Sign here' })).toBeVisible()
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
