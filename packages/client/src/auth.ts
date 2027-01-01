@@ -8,6 +8,7 @@ import { connectClient } from './connect'
 import { AuthError, authError } from './auth-error'
 import type { AuthUser, PlatformSignIn, SetupStatus, SignInMethod } from './auth-types'
 import { betterAuthClient } from './better-auth-client'
+import { jwtPayload } from './jwt-payload'
 import { organizationsClient } from './organizations'
 import { rolesClient } from './roles'
 import { usersClient } from './users'
@@ -31,11 +32,10 @@ export type AuthSessionOptions = {
 
 /** The expiry of a JWT in milliseconds, read from its payload (the signature is the server's business). */
 export const tokenExpiry = (token: string) => {
-  const payload = token.split('.')[1]
-  if (!payload) throw new Error('Not a JWT')
-  const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
-  if (typeof json.exp !== 'number') throw new Error('The token has no expiry')
-  return json.exp * 1000
+  const claims = jwtPayload(token)
+  if (!claims) throw new Error('Not a JWT')
+  if (typeof claims.exp !== 'number') throw new Error('The token has no expiry')
+  return claims.exp * 1000
 }
 
 /**

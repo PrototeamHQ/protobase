@@ -1,6 +1,7 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import type { JWTPayload } from 'jose'
 import { unauthorized } from '../problem'
+import { bearerToken } from '../secrets/bearer-token'
+import { sameSecret } from '../secrets/same-secret'
 import type { ApiKeys } from './api-key-settings'
 
 /**
@@ -19,11 +20,6 @@ export type CallerOptions = {
   verify: (token: string) => Promise<JWTPayload>
 }
 
-const digest = (text: string) => createHash('sha256').update(text).digest()
-
-// Compares digests, which have the same length, so the time taken tells nothing about the key.
-const sameKey = (given: string, key: string | undefined) => key !== undefined && timingSafeEqual(digest(given), digest(key))
-
 const isJwt = (token: string) => token.split('.').length === 3
 
 /**
@@ -35,17 +31,17 @@ const isJwt = (token: string) => token.split('.').length === 3
 export const apiKeyCaller = (options: CallerOptions) => async (request: Request): Promise<Caller> => {
   const key = request.headers.get('apikey')?.trim()
   if (!key) throw unauthorized('Send the app\'s publishable or secret key in the apikey header')
-  const publishable = sameKey(key, options.keys.publishable)
-  if (!publishable && !sameKey(key, options.keys.secret)) throw unauthorized('The apikey header holds no key of this app')
+  const publishable = sameSecret(key, options.keys.publishable)
+  if (!publishable && !sameSecret(key, options.keys.secret)) throw unauthorized('The apikey header holds no key of this app')
 
   const header = request.headers.get('authorization')
-  const [scheme, bearer] = header?.split(' ') ?? []
-  if (header !== null && (scheme?.toLowerCase() !== 'bearer' || !bearer)) throw unauthorized('Send a bearer token in the Authorization header')
+  const bearer = bearerToken(header)
+  if (header !== null && bearer === undefined) throw unauthorized('Send a bearer token in the Authorization header')
   if (bearer !== undefined && isJwt(bearer)) {
     const claims = await options.verify(bearer)
     if (!claims.sub) throw unauthorized('The bearer token has no subject')
     return { role: 'authenticated', claims }
   }
-  if (bearer !== undefined && !sameKey(bearer, key)) throw unauthorized('The bearer is neither a token nor the key in the apikey header')
+  if (bearer !== undefined && !sameSecret(bearer, key)) throw unauthorized('The bearer is neither a token nor the key in the apikey header')
   return publishable ? { role: 'anon', claims: { role: 'anon' } } : { role: 'app', claims: { role: 'service_role' } }
 }

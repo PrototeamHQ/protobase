@@ -497,7 +497,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (textProblems.length > 0) throw new Error(`The app's texts do not cover its layouts:\n${textProblems.map((problem) => `  - ${problem}`).join('\n')}`)
   const labelProblems = checkLabelProblems(registry.entries.map((entry) => entry.model), translations)
   if (labelProblems.length > 0) throw new Error(`The labels of the database checks ask for values the app cannot give:\n${labelProblems.map((problem) => `  - ${problem}`).join('\n')}`)
-  const forms = createFormsRuntime({ registry, templates: formModels, sources: formSources, views: viewModels, limits: options.roles?.limits ?? [], check: { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions }, env: globalThis.process?.env ?? {}, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
+  const singleUse = () => createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table'))
+  const forms = createFormsRuntime({ registry, templates: formModels, sources: formSources, views: viewModels, limits: options.roles?.limits ?? [], check: { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions }, env: globalThis.process?.env ?? {}, used: singleUse, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
   const systemPath = basePath.slice(0, basePath.lastIndexOf('/'))
   if (auth?.mcp && !reservedMcpPaths.includes(systemPath)) {
     const prefix = systemPath || basePath
@@ -724,7 +725,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const providers = options.mcp && options.mcp[mcpToolProviders]
     const needsScope = providers || (options.mcp && options.mcp.tools?.length)
     const instructions = mcpServerInstructions(options.mcp ? options.mcp.instructions : undefined, engine ? [workflowInstructions, ...(engine.customSteps ? [customStepInstructions] : [])].join('\n') : undefined, ownOnly)
-    const approvals = { secret: async () => currentSecret(await auth.secretKey()), used: createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table')) }
+    const approvals = { secret: async () => currentSecret(await auth.secretKey()), used: singleUse() }
     const { resource } = auth.mcp
     const info = { name: appName, version: '1.0.0', icons: mcpIcons(resource, icons) }
     // Built per request, once the functions' routes below made what they call with

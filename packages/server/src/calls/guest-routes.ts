@@ -4,6 +4,7 @@ import { limitBody } from '../body-limit'
 import { socketAcceptor } from '../functions/accept-socket'
 import { allowedOrigin } from '../functions/upgrade-caller'
 import { forbidden, HttpProblem, notFound, unauthorized } from '../problem'
+import { bearerToken } from '../secrets/bearer-token'
 import type { CallsService } from './calls-service-type'
 import { guestLimits } from './guest-limits'
 import { guestName } from './guest-name'
@@ -33,7 +34,7 @@ const tooMany = () => new HttpProblem(429, 'too-many-requests', 'Too Many Reques
 // One answer for every link that lets nobody in, so a link cannot be told apart from one that never was.
 const noLobby = () => notFound('This link lets nobody into a call')
 
-const bearer = (c: Context) => c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1]
+const bearer = (c: Context) => bearerToken(c.req.header('authorization'))
 
 /**
  * The guests' routes, mounted at `guestCallsPath` before the API's authenticator, which takes none of their tokens,

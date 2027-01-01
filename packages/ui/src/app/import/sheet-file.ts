@@ -1,3 +1,4 @@
+import { csvTextValue } from '../export/csv'
 import { createCsvParser } from './csv-chunks'
 import { jsonRows } from './json-rows'
 import type { SheetRow } from './sheet-cell'
@@ -44,7 +45,7 @@ async function* csvRows(file: Blob): AsyncGenerator<SheetRow> {
   }
   const reader = file.stream().getReader()
   let line = 0
-  const numbered = (rows: string[][]) => rows.map((cells) => ({ line: ++line, cells }))
+  const numbered = (rows: string[][]) => rows.map((cells) => ({ line: ++line, cells: cells.map(csvTextValue) }))
   try {
     for (;;) {
       const { done, value } = await reader.read()

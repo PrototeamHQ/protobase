@@ -1,5 +1,6 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { badRequest } from '../../problem'
+import { sameSecret } from '../../secrets/same-secret'
 
 /** How a webhook call proves it comes from the sender; anything else, such as a mode no release supports, is refused. */
 export type HookMode = 'standard_webhooks' | 'hmac' | 'bearer'
@@ -38,9 +39,5 @@ export const usableSecret = (mode: HookMode, secret: string | null): secret is s
 /** A new URL key: 32 random bytes, which only the URL holds; the app keeps its SHA-256. */
 export const hookKey = () => randomBytes(32).toString('base64url')
 
-/** Whether a bearer token's SHA-256 is the kept one, compared in constant time on two digests of one length. */
-export const bearerMatches = (token: string, secretHash: string) => {
-  const given = createHash('sha256').update(token).digest()
-  const kept = Buffer.from(secretHash, 'hex')
-  return kept.length === given.length && timingSafeEqual(given, kept)
-}
+/** Whether a bearer token's SHA-256 is the kept one, compared in constant time. */
+export const bearerMatches = (token: string, secretHash: string) => sameSecret(sha256(token), secretHash)

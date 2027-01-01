@@ -2,6 +2,7 @@ import { parseSize } from '@protobase/schema/internal'
 import { HttpProblem } from '../problem'
 import { parseDuration } from './duration'
 import { limitedFileStore, type FileLimits } from './limits'
+import { isWithin, realPath } from './real-path'
 import type { FileProvider, FileStore, StoredObject } from './store'
 
 // Loaded on first use, so the server still starts where there is no file system (Workers).
@@ -35,11 +36,18 @@ export type LocalFilesOptions = FileLimits & {
 
 /** A store in a folder on local disk. Writes go to `.tmp/` first and are renamed into place, so they are atomic. */
 export const localFileStore = (dir: string): FileStore => {
-  const resolve = async (relative: string) => {
+  // Undefined for a path outside the folder, by its text or through a symlink in it; the folder itself may be a symlink.
+  const inside = async (relative: string) => {
     const { path } = await node()
     const root = path.resolve(dir)
     const full = path.resolve(root, relative)
-    if (!full.startsWith(`${root}${path.sep}`)) throw new Error(`"${relative}" is outside the file store`)
+    if (full === root || !isWithin(full, root, path.sep)) return
+    return isWithin(await realPath(full), await realPath(root), path.sep) ? full : undefined
+  }
+
+  const resolve = async (relative: string) => {
+    const full = await inside(relative)
+    if (full === undefined) throw new Error(`"${relative}" is outside the file store`)
     return full
   }
 
@@ -98,7 +106,8 @@ export const localFileStore = (dir: string): FileStore => {
     const found: StoredObject[] = []
     for (const name of names) {
       const relative = path.relative(root, path.join(folder, name)).split(path.sep).join('/')
-      const object = await head(relative)
+      // A symlink out of the folder is no file of the store.
+      const object = (await inside(relative)) && (await head(relative))
       if (object) found.push(object)
     }
     return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))

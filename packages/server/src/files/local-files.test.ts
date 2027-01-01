@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HttpProblem } from '../problem'
@@ -49,6 +49,33 @@ describe('the local file store', () => {
     const store = localFileStore(folder.dir)
     await expect(store.put('../escape.txt', streamOf('x'))).rejects.toThrow('outside the file store')
     await expect(store.read('/etc/passwd')).rejects.toThrow('outside the file store')
+  })
+
+  it('never reaches outside its folder through a symlink in it', async () => {
+    const outside = path.join(folder.dir, 'outside')
+    const inside = path.join(folder.dir, 'store')
+    await mkdir(outside)
+    await mkdir(inside)
+    await writeFile(path.join(outside, 'secret.txt'), 'secret')
+    await symlink(outside, path.join(inside, 'folder'))
+    await symlink(path.join(outside, 'secret.txt'), path.join(inside, 'file.txt'))
+    const store = localFileStore(inside)
+    await expect(store.read('folder/secret.txt')).rejects.toThrow('outside the file store')
+    await expect(store.read('file.txt')).rejects.toThrow('outside the file store')
+    await expect(store.put('folder/new/a.txt', streamOf('x'))).rejects.toThrow('outside the file store')
+    await expect(store.delete('folder/secret.txt')).rejects.toThrow('outside the file store')
+    expect(await store.list('')).toEqual([])
+    expect(await readdir(outside)).toEqual(['secret.txt'])
+    expect(await readFile(path.join(outside, 'secret.txt'), 'utf8')).toBe('secret')
+  })
+
+  it('may itself be a symlink to the folder', async () => {
+    await mkdir(path.join(folder.dir, 'disk'))
+    await symlink(path.join(folder.dir, 'disk'), path.join(folder.dir, 'store'))
+    const store = localFileStore(path.join(folder.dir, 'store'))
+    await store.put('acme/a.txt', streamOf('hello'))
+    expect(await textOf(await store.read('acme/a.txt'))).toBe('hello')
+    expect((await store.list('')).map((object) => object.path)).toEqual(['acme/a.txt'])
   })
 
   it('refuse a file past the limits its URL sets with 507, leaving nothing behind', async () => {

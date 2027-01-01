@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { joinKey, joinKeySession } from './join-key'
 
@@ -11,4 +12,9 @@ describe('joinKey', () => {
     expect(joinKeySession(ticketKey, key.replace('1f2e', '1f2f'))).toBeUndefined()
     expect(joinKeySession(ticketKey, 'anonymous:1f2e')).toBeUndefined()
   })
+})
+
+it('signs with a key of its own, never the ticket key itself', () => {
+  const raw = createHmac('sha256', ticketKey).update('supabase join:anonymous:1f2e').digest('base64url')
+  expect(joinKeySession(ticketKey, `anonymous:1f2e.${raw}`)).toBeUndefined()
 })

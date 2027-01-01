@@ -69,6 +69,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
   let pg: PostgresDatabase
   let db: Kysely<any>
   let app: Awaited<ReturnType<typeof createAdmin>>
+  let secondApp: typeof app
   let runtime: JobsRuntime
   const errors: unknown[] = []
 
@@ -82,7 +83,9 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    app = await createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [callForm], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    const instance = () => createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [callForm], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    app = await instance()
+    secondApp = await instance()
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
   afterAll(async () => {
@@ -96,8 +99,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     const challenge = (await (await app.request(`/api/forms/${name}:challenge`)).json()) as Challenge
     return { challenge, solution: (await solveChallenge({ challenge, deriveKey }))! }
   }
-  const send = async (values: Record<string, unknown>, options: { proof?: unknown; from?: string } = {}) =>
-    app.request('/api/forms/contact', {
+  const send = async (values: Record<string, unknown>, options: { proof?: unknown; from?: string; to?: typeof app } = {}) =>
+    (options.to ?? app).request('/api/forms/contact', {
       method: 'POST',
       body: JSON.stringify({ values, proof: 'proof' in options ? options.proof : await proof() }),
       headers: { 'content-type': 'application/json', 'x-forwarded-for': options.from ?? '203.0.113.1' },
@@ -136,6 +139,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     const again = await send({ name: 'Bea', email: 'bea@example.com' }, { proof: used, from: '203.0.113.2' })
     expect(again.status).toBe(400)
     expect((await again.json()).detail).toContain('already used')
+    const elsewhere = await send({ name: 'Bea', email: 'bea@example.com' }, { proof: used, from: '203.0.113.2', to: secondApp })
+    expect([elsewhere.status, (await elsewhere.json()).detail]).toEqual([400, expect.stringContaining('already used')])
     expect((await stored()).map((row) => row.name)).toEqual(['Ada', 'Bea'])
   })
 

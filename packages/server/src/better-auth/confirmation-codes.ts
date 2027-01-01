@@ -1,6 +1,7 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { generateRandomString } from 'better-auth/crypto'
 import { emailCodeMinutes } from '@protobase/schema/internal'
+import { sameSecret } from '../secrets/same-secret'
 import type { AuthContext } from './organizations/store'
 
 /** Wrong codes a confirmation code takes before it stops working, and a new one has to be asked for. */
@@ -18,8 +19,6 @@ type Stored = { userId: string; hash: string; wrong: number }
 const identifierOf = (sessionId: string) => `protobase-confirmation-code-${sessionId}`
 
 const hashOf = (code: string) => createHash('sha256').update(code).digest('hex')
-
-const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 /** Ends the session's confirmation code, if it has one, so only a newer one works. */
 export const dropConfirmationCode = (internal: Internal, sessionId: string) => internal.deleteVerificationByIdentifier(identifierOf(sessionId))
@@ -47,7 +46,7 @@ export const checkConfirmationCode = async (internal: Internal, holder: CodeHold
   if (!found || new Date(found.expiresAt) <= now) return 'expired'
   const stored = JSON.parse(found.value) as Stored
   if (stored.userId !== holder.userId) return 'expired'
-  if (sameHash(stored.hash, hashOf(code))) {
+  if (sameSecret(stored.hash, hashOf(code))) {
     await internal.deleteVerificationByIdentifier(identifier)
     return 'confirmed'
   }

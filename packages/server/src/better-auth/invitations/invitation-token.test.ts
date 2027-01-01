@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { invitationIdOf, invitationLink, invitationToken, verifyInvitationToken } from './invitation-token'
 
@@ -19,4 +20,10 @@ describe('the invitation token', () => {
     expect(await verifyInvitationToken(secret, 'inv_123', invitation)).toBe(false)
     expect(invitationIdOf('no-dot')).toBeUndefined()
   })
+})
+
+it('signs with a key of its own, never the auth secret itself', async () => {
+  const invitation = { id: 'invitation-1', expiresAt: new Date('2026-08-02T00:00:00Z') }
+  const raw = createHmac('sha256', 'auth secret').update(`invitation:${invitation.id}:${invitation.expiresAt.getTime()}`).digest('base64url')
+  expect(await verifyInvitationToken('auth secret', `${invitation.id}.${raw}`, invitation)).toBe(false)
 })

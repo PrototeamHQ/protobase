@@ -1,4 +1,5 @@
 import { unauthorized } from '../../problem'
+import { bearerToken } from '../../secrets/bearer-token'
 import type { Session, TenantValue } from '../../types'
 import type { AuthContext } from '../organizations/store'
 import type { PinRead } from '../organizations/kept-organizations'
@@ -23,8 +24,8 @@ export type PersonalAccessTokenSessionsInput = {
 
 /** The bearer token of a request, when it has this app's prefix; anything else is left to the app's other tokens. */
 export const personalAccessTokenOf = (request: Request, prefix: string) => {
-  const [scheme, token, ...rest] = (request.headers.get('authorization') ?? '').split(' ')
-  if (scheme?.toLowerCase() !== 'bearer' || !token || rest.length > 0 || !token.startsWith(prefix)) return undefined
+  const token = bearerToken(request.headers.get('authorization'))
+  if (!token?.startsWith(prefix) || token.includes(' ')) return
   return token
 }
 

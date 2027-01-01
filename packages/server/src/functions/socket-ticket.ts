@@ -1,4 +1,5 @@
 import { unauthorized } from '../problem'
+import { deriveKey } from '../secrets/derive-key'
 
 // A socket ticket: what lets a page that holds no credential, such as a sandboxed frame, open one function's socket as
 // the person whose page asked for it. It holds that page's own credential, its session cookie or bearer token, sealed
@@ -24,10 +25,7 @@ export type SocketParams = Record<string, string>
 /** What a ticket holds: the function whose socket it opens, its parameters, the credential it signs in with, and when it was made. */
 type Sealed = { fn: string; params?: SocketParams; cookie?: string; authorization?: string; at: number }
 
-const keyOf = async (secret: string) => {
-  const material = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`protobase socket ticket\0${secret}`))
-  return crypto.subtle.importKey('raw', material, 'AES-GCM', false, ['encrypt', 'decrypt'])
-}
+const keyOf = (secret: string) => crypto.subtle.importKey('raw', deriveKey(secret, 'protobase socket ticket'), 'AES-GCM', false, ['encrypt', 'decrypt'])
 
 /** A ticket for the socket of `fn` with `params`, signing in as the request whose credential it seals. */
 export const sealSocketTicket = async (secret: string, fn: string, headers: Headers, { params, now = Date.now() }: { params?: SocketParams; now?: number } = {}) => {

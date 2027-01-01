@@ -1,12 +1,11 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac } from 'node:crypto'
+import { deriveKey } from '../secrets/derive-key'
+import { sameSecret } from '../secrets/same-secret'
 
-// What the key's MAC covers, apart from any other use of the ticket key.
-const purpose = 'supabase join'
-
-const macOf = (ticketKey: string, session: string) => createHmac('sha256', ticketKey).update(`${purpose}:${session}`).digest('base64url')
+const macOf = (ticketKey: string, session: string) => createHmac('sha256', deriveKey(ticketKey, 'protobase supabase join')).update(session).digest('base64url')
 
 /**
- * A visitor's join key: their ticket's anonymous session and a MAC of it with the ticket key, which the app's join of
+ * A visitor's join key: their ticket's anonymous session and a MAC of it with a key derived from the ticket key, which the app's join of
  * a supabase-js topic takes as proof that the session is theirs, as a visitor has no other credential that names it.
  */
 export const joinKey = (ticketKey: string, session: string) => `${session}.${macOf(ticketKey, session)}`
@@ -16,7 +15,5 @@ export const joinKeySession = (ticketKey: string, key: string) => {
   const dot = key.lastIndexOf('.')
   if (dot <= 0) return
   const session = key.slice(0, dot)
-  const given = Buffer.from(key.slice(dot + 1))
-  const expected = Buffer.from(macOf(ticketKey, session))
-  return given.length === expected.length && timingSafeEqual(given, expected) ? session : undefined
+  return sameSecret(key.slice(dot + 1), macOf(ticketKey, session)) ? session : undefined
 }

@@ -1,5 +1,6 @@
 import { verifySignature, verifyStandardWebhook, type SignatureOptions } from '../../functions/verify-signature'
 import { HttpProblem } from '../../problem'
+import { bearerToken } from '../../secrets/bearer-token'
 import { bearerMatches, usableSecret, type HookMode } from './hook-secrets'
 import type { HookTarget } from './hook-store'
 
@@ -25,7 +26,7 @@ const verified = (check: Promise<unknown>) =>
  */
 export const authenticated = async (signed: Request, mode: HookMode, hook: Pick<HookTarget, 'secret' | 'secret_hash' | 'input'>) => {
   if (mode === 'bearer') {
-    const token = /^Bearer (.+)$/.exec(signed.headers.get('authorization') ?? '')?.[1]
+    const token = bearerToken(signed.headers.get('authorization'))
     return token !== undefined && bearerMatches(token, hook.secret_hash)
   }
   if (!usableSecret(mode, hook.secret)) return false

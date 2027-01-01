@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCsvParser } from './csv-chunks'
 import { failedRowsCsv } from './failed-rows'
+import { sheetRows } from './sheet-file'
 
 describe('failedRowsCsv', () => {
   it('writes the file\'s columns, the line and the problems of each row, in line order, as CSV that reads back the same', () => {
@@ -15,5 +16,14 @@ describe('failedRowsCsv', () => {
       ['Acme, "the" first', '12.5', '3', 'Name: taken; Amount: too high'],
       ['Globex', '', '9', 'Amount: is empty, and it is required'],
     ])
+  })
+
+  it('keeps a text a spreadsheet would run as a formula text, a number a number, and reads back both as they were', async () => {
+    const cells = ['=HYPERLINK("https://example.com")', '@SUM(A1)', '-5', "'=1"]
+    const text = failedRowsCsv(['=A', 'B', 'C', 'D'], [{ line: 2, cells, problems: ['=B: taken'] }])
+    expect(text).toContain(`"'=HYPERLINK(""https://example.com"")",'@SUM(A1),-5,''=1,2,'=B: taken\r\n`)
+    const read = []
+    for await (const row of sheetRows(new File([text], 'failed.csv'))) read.push(row.cells)
+    expect(read).toEqual([['=A', 'B', 'C', 'D', 'Line', 'Problems'], [...cells, '2', '=B: taken']])
   })
 })
