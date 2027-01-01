@@ -385,6 +385,9 @@ describe('checkViews', () => {
       view<typeof payments>('payments').layout(() => Array.from({ length: count }, (_, index) => l.related(`Installments ${index}`, { resource: 'installments', field: 'payment_id', lines: true }))).toModel()
     expect(() => checkViews(withInstallments, [lines(1)])).not.toThrow()
     expect(() => checkViews(withInstallments, [lines(2)])).toThrow('View "payments": only one related section holds the lines')
+    const detailed = (details: string[]) => view<typeof payments>('payments').layout(() => [l.related('Installments', { resource: 'installments', field: 'payment_id', lines: { details } })]).toModel()
+    expect(() => checkViews(withInstallments, [detailed(['position'])])).not.toThrow()
+    expect(() => checkViews(withInstallments, [detailed(['colour'])])).toThrow('lines: details: "colour" is no field of installments')
   })
 
   it("checks a related section's row button against the rows and the app's pages", () => {

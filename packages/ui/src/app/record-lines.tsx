@@ -7,7 +7,8 @@ import { Section } from '../record-view'
 import { isChosen, keyValue } from './create/create-values'
 import { useAdminMeta, usePermissions } from './meta-gate'
 import { can, rowAllows } from './permissions'
-import { LineCell } from './record-lines-cell'
+import { LineDetails } from './record-line-details'
+import { LineCell, type LineCellProps } from './record-lines-cell'
 import { linesLimit } from './use-lines'
 import type { ShownLine } from './use-lines-draft'
 import type { RecordLinesData } from './use-record-lines'
@@ -27,7 +28,7 @@ type RecordLinesProps = {
  */
 export const RecordLines = ({ lines, editable, saving }: RecordLinesProps) => {
   const { resources, views } = useAdminMeta()
-  const { item, model, columns, data, draft } = lines
+  const { item, model, columns, details, data, draft } = lines
   const permissions = usePermissions(model.name)
   const view = views[model.name]
   // The name of the record a relation was just set to, by line and field, until the saved lines name it
@@ -40,43 +41,44 @@ export const RecordLines = ({ lines, editable, saving }: RecordLinesProps) => {
   const placeOf = (line: ShownLine) => draft.shown.indexOf(line) + 1
   const rejected = (line: ShownLine) => (draft.rejection?.id === line.id ? draft.rejection : undefined)
 
-  const tableColumns: LineColumn<ShownLine>[] = columns.map((name) => {
+  const labelOf = (name: string) => view?.fields[name]?.label ?? humanize(name)
+  const editorOf = (line: ShownLine, name: string): LineCellProps => {
     const field = model.fields[name]!
-    const hints = view?.fields[name]
-    const label = hints?.label ?? humanize(name)
     const target = field.relation ? resources[field.relation.resource] : undefined
     const pickable = target && target.primaryKey.length === 1 ? target : undefined
+    const value = draft.value(line.id, name)
+    const chosen = value === null || value === undefined || value === '' ? undefined : String(value)
     return {
-      key: name,
-      label,
-      ...(['integer', 'bigint', 'decimal'].includes(field.type) && { align: 'right' as const, width: 'minmax(6rem,0.6fr)' }),
-      cell: (line) => {
-        const value = draft.value(line.id, name)
-        const chosen = value === null || value === undefined || value === '' ? undefined : String(value)
-        return (
-          <LineCell
-            field={field}
-            hints={hints}
-            label={label}
-            lineNumber={placeOf(line)}
-            resource={model.name}
-            value={value}
-            stored={line.stored?.[name]}
-            relationLabel={chosen === undefined ? undefined : (picked[`${line.id}/${name}`] ?? data.labels[name]?.[chosen])}
-            relationTo={pickable && chosen !== undefined ? { kind: 'record', resource: pickable.name, key: chosen } : undefined}
-            relationPicker={pickable && { target: pickable, view: views[pickable.name], form: (other) => draft.value(line.id, other) }}
-            locked={!writable(line)}
-            problem={rejected(line)?.fields[name]}
-            onChange={(next) => {
-              if (!pickable || !isChosen(next)) return draft.change(line.id, name, next)
-              setPicked((current) => ({ ...current, [`${line.id}/${name}`]: next.label }))
-              draft.change(line.id, name, keyValue(pickable, next.key))
-            }}
-          />
-        )
+      field,
+      hints: view?.fields[name],
+      label: labelOf(name),
+      lineNumber: placeOf(line),
+      resource: model.name,
+      value,
+      stored: line.stored?.[name],
+      relationLabel: chosen === undefined ? undefined : (picked[`${line.id}/${name}`] ?? data.labels[name]?.[chosen]),
+      relationTo: pickable && chosen !== undefined ? { kind: 'record', resource: pickable.name, key: chosen } : undefined,
+      relationPicker: pickable && { target: pickable, view: views[pickable.name], form: (other) => draft.value(line.id, other) },
+      locked: !writable(line),
+      problem: rejected(line)?.fields[name],
+      onChange: (next) => {
+        if (!pickable || !isChosen(next)) return draft.change(line.id, name, next)
+        setPicked((current) => ({ ...current, [`${line.id}/${name}`]: next.label }))
+        draft.change(line.id, name, keyValue(pickable, next.key))
       },
     }
-  })
+  }
+  const lineName = (line: ShownLine) => recordTitle(model, view, line.stored ?? {}, '') || text('lineNumber', { place: placeOf(line) })
+
+  const tableColumns: LineColumn<ShownLine>[] = [
+    ...columns.map((name) => ({
+      key: name,
+      label: labelOf(name),
+      ...(['integer', 'bigint', 'decimal'].includes(model.fields[name]!.type) && { align: 'right' as const, width: 'minmax(6rem,0.6fr)' }),
+      cell: (line: ShownLine) => <LineCell {...editorOf(line, name)} />,
+    })),
+    ...(details.length > 0 ? [{ key: '$details', label: '', width: '96px', cell: (line: ShownLine) => <LineDetails name={lineName(line)} fields={details.map((name) => editorOf(line, name))} /> }] : []),
+  ]
 
   // A refusal that names none of the fields on screen says why under the line
   const lineError = (line: ShownLine) => {
@@ -93,7 +95,7 @@ export const RecordLines = ({ lines, editable, saving }: RecordLinesProps) => {
           <InlineChildTable
             lines={draft.shown}
             columns={tableColumns}
-            lineName={(line) => recordTitle(model, view, line.stored ?? {}, '') || text('lineNumber', { place: placeOf(line) })}
+            lineName={lineName}
             onReorder={(next) => draft.setOrder(next.map((line) => line.id))}
             reorderable={canUpdate}
             onAdd={canCreate ? () => void draft.add() : undefined}

@@ -1329,6 +1329,12 @@ view<typeof invoices>('invoices').layout((r) => [
 
 The table's columns are the lines' list columns (`.list({ columns })` of their view, or their first fields), without the line's key, its tenant, the relation to the record and the position field, which is the order of the rows. Beside `resource`, `field` and `lines`, the section takes only `help` and `when`, since the table shows every line, and a view has one section of lines; both are checked when the config loads.
 
+A line with more fields than fit beside each other keeps some of them behind a **Details** button, which shows how many are filled in and opens them in a dialog, each with its label and help. Name them in `lines`; they are then no columns:
+
+```ts
+l.related('Lines', { resource: 'invoice_lines', field: 'invoice_id', lines: { details: ['note', 'cost_centre'] } })
+```
+
 On the record's form the lines are edited in place, each field with the form's own editor and a relation with its picker. **Add line** adds an empty line at the end, which gets the record's key and the place after the last line when saved, and the database's defaults fill what is left empty. **Remove line**, in a line's menu, removes it, and the drag handle or **Move up** and **Move down** change the order, as in [Reordering by hand](#reordering-by-hand).
 
 Nothing is written until **Save**, which writes the record and its lines in one [batch](/reference/api/#batch-writes), all or nothing: the removed lines are deleted, the changed fields of a line updated with the ETag it was read with, the new lines created and the order written with `reorder`. A line the server turns down says why, under the field it names or under the line, and the changes stay to put right. When someone else changed the lines in the meantime, nothing is written and the lines load again.
