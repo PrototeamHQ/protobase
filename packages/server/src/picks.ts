@@ -58,10 +58,10 @@ export const picksProblem = (target: ResourceModel | undefined, { resource, can 
 }
 
 // Another field that writes the relation's column, of any resource over the table, takes the records its picks leave out.
-const unpicked = (models: readonly ResourceModel[], model: ResourceModel, { name, column, relation }: FieldModel) =>
+const unpicked = (models: readonly ResourceModel[], model: ResourceModel, { name, relation }: FieldModel) =>
   models.filter((other) => sameTable(model, other)).flatMap((other) =>
     Object.values(other.fields)
-      .filter((field) => !(other === model && field.name === name) && !field.readOnly && [column, ...relation!.columns].some((over) => isOver(field, over)))
+      .filter((field) => !(other === model && field.name === name) && !field.readOnly && relation!.columns.some((column) => isOver(field, column)))
       .filter((field) => field.relation?.resource !== relation!.resource || field.relation.picks?.can !== relation!.picks!.can)
       .map((field) => `"${field.name}" of "${other.name}" writes its column too: give it the same .picks(), make it .readOnly(), or leave it out`))[0]
 
