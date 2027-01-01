@@ -26,11 +26,12 @@ export const formVersions = resource('form_versions')
   .parent((r) => r.template_id, 'read')
   .author((r) => r.published_by)
   .access({ update: () => false, delete: () => false })
-  .prepare(async (values, { trx }) => {
-    // Two people publishing at once get a number each
-    await sql`select from forms.templates where id = ${values.template_id} for update`.execute(trx)
-    const { rows } = await sql<QuestionRow>`select key, label, help, type, required, choices from forms.questions where template_id = ${values.template_id} order by position`.execute(trx)
+  .prepare(async (values, { tenant, trx }) => {
+    // Locked, so two people publishing at once get a number each
+    const { rows: [template] } = await sql`select id from forms.templates where id = ${values.template_id} and organization_id = ${tenant} for update`.execute(trx)
+    if (!template) throw new FieldIssue('template_id', 'There is no such form')
+    const { rows } = await sql<QuestionRow>`select key, label, help, type, required, choices from forms.questions where template_id = ${values.template_id} and organization_id = ${tenant} order by position`.execute(trx)
     if (rows.length === 0) throw new FieldIssue('template_id', 'Add a question before you publish the form')
-    const { rows: [last] } = await sql<{ number: number }>`select coalesce(max(number), 0) as number from forms.versions where template_id = ${values.template_id}`.execute(trx)
+    const { rows: [last] } = await sql<{ number: number }>`select coalesce(max(number), 0) as number from forms.versions where template_id = ${values.template_id} and organization_id = ${tenant}`.execute(trx)
     return { ...values, number: last!.number + 1, questions: rows.map(published) }
   })

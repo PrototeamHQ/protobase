@@ -37,6 +37,12 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return { form, action: colon < 0 ? '' : target.slice(colon + 1) }
   }
 
+  const entryOf = (form: ServedForm, resource: string) => {
+    const entry = deps.registry.find(resource)
+    if (!entry) throw new Error(`The form "${form.template.name}" creates a record of "${resource}", which is no resource of the app`)
+    return entry
+  }
+
   // Who sends the form: a visitor, in the organization the form is of, or the person signed in, whose own it must be
   const senderOf = async ({ template, sourced }: ServedForm, request: Request): Promise<Session> => {
     const tenant = sourced?.tenant
@@ -48,7 +54,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
 
   const checkSender = async (form: ServedForm, session: Session) => {
     if (form.template.access === 'public') return
-    requireOperation(await requestAccess(deps, deps.registry.find(formWrite(form, {}).resource)!, session), 'create')
+    requireOperation(await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session), 'create')
   }
 
   const checkVisitor = async ({ template }: ServedForm, request: Request, proof: unknown) => {
@@ -60,6 +66,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
 
   app.get('/:target', async (c) => {
     const { form, action } = await find(c.req.param('target'))
+    if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
     await checkSender(form, await senderOf(form, c.req.raw))
@@ -69,17 +76,17 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   })
 
   app.post('/:target', async (c) => {
+    if (c.req.param('target').includes(':')) throw notFound('A form is sent to its own address, without a method')
     const body: unknown = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')
     const { values, proof, version } = body as { values?: unknown; proof?: unknown; version?: unknown }
-    const { form, action } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
-    if (action !== '') throw notFound(`There is no method ":${action}"`)
+    const { form } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
     const session = await senderOf(form, c.req.raw)
     if (form.template.access === 'public') await checkVisitor(form, c.req.raw, proof)
     const write = formWrite(form, values)
     const filled = form.sourced ? { fields: Object.keys(write.body as object), granted: true } : form
     try {
-      await runWrite(deps, deps.registry.find(write.resource)!, session, { operation: 'create', body: write.body }, form.template.access === 'public' ? filled : undefined)
+      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, form.template.access === 'public' ? filled : undefined)
     } catch (error) {
       if (form.sourced && error instanceof HttpProblem) throw atQuestion(form.sourced, error)
       throw error

@@ -77,6 +77,26 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')).status).toBe(403)
   })
 
+  it('keeps its address and its questions in order while the form is edited', async () => {
+    const template = await made('form_templates', { name: 'Van check' })
+    const asked = await made('form_questions', { template_id: template.id, position: 1, label: 'Tyres', type: 'text', choices: ' ' })
+    expect(asked.choices).toBeNull()
+    await publish(template)
+    const edit = (body: object) => books(`form_questions/${asked.id}`, body, 'PATCH')
+    expect((await edit({ type: 'long_text' })).body.key).toBe('tyres')
+    expect((await edit({ type: 'choice', choices: 'Good\nWorn' })).body).toMatchObject({ key: 'tyres_2', choices: 'Good\nWorn' })
+    expect((await edit({ type: 'number', choices: '' })).body).toMatchObject({ key: 'tyres_2', choices: null })
+    expect((await books(`form_templates/${template.id}`, { slug: '' }, 'PATCH')).body).toMatchObject({ status: 400, errors: [{ field: 'slug' }] })
+    expect((await books(`form_templates/${template.id}`, { name: 'Van inspection' }, 'PATCH')).body).toMatchObject({ slug: 'van-check' })
+  })
+
+  it('tells nothing of a form of another organization', async () => {
+    await app.database.exec(`insert into forms.templates (id, organization_id, slug, name, thanks) values (900, 'other', 'theirs', 'Theirs', 'Thanks')`)
+    await app.database.exec(`insert into forms.questions (organization_id, template_id, position, key, label, type) values ('other', 900, 1, 'name', 'Name', 'text')`)
+    for (const id of [900, 901]) expect((await books('form_versions', { template_id: id })).body.detail).toContain('There is no such form')
+    expect((await app.request('/api/forms/van-check:challenge')).status).toBe(404)
+  })
+
   it('takes answers from anyone when it is public, behind the bot check, and from nobody once archived', async () => {
     const template = await made('form_templates', { name: 'How did we do?', slug: 'survey', access: 'public' })
     await made('form_questions', { template_id: template.id, position: 1, label: 'Your experience', type: 'long_text', required: true })

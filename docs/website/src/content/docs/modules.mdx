@@ -116,7 +116,7 @@ modules: [forms()]
 - **Filled-in forms** lists what was sent, filtered by form, such as every CO reading, and searched by what was answered. A filled-in form shows each question as it was worded then, and nobody changes it.
 - An archived form is no longer filled in, and what was sent stays.
 
-Who may create `form_submissions` fills in the forms for people who sign in. Grant `form_submissions.read` and `form_answers.read` to read what was sent, and create and update of `form_templates`, `form_questions` and `form_versions` to make forms.
+Who may create `form_submissions` fills in the forms for people who sign in. Grant `form_submissions.read` and `form_answers.read` to read what was sent, and read, create and update of `form_templates`, every right on `form_questions`, and read and create of `form_versions` to make forms.
 
 Each answer is also a record of `form_answers`, in the field of its type, so the API finds filled-in forms by what was answered:
 

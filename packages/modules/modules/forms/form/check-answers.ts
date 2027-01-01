@@ -13,7 +13,7 @@ export const checkAnswers = (questions: readonly Question[], answers: unknown) =
   const unknown = Object.keys(given).find((key) => !Object.hasOwn(fields, key))
   if (unknown !== undefined) throw refuse(unknown, `This form does not ask "${unknown}"`)
   return Object.fromEntries(questions.flatMap(({ key, label, required }) => {
-    const value = given[key]
+    const value = Object.hasOwn(given, key) ? given[key] : undefined
     if (!isGiven(value)) {
       if (required) throw refuse(key, `"${label}" needs an answer`)
       return []

@@ -28,4 +28,6 @@ export const formQuestions = resource('form_questions')
     const message = choicesProblem(type, choices)
     return message === undefined ? undefined : [{ field: 'choices', message }]
   })
+  // A question without choices has none, rather than an empty text
+  .prepare((values) => (values.choices?.trim() === '' ? { ...values, choices: null } : values))
   .prepare(keepQuestionKey)

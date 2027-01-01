@@ -29,6 +29,17 @@ describe("a form's page", () => {
     expect((await ask('en')).body).toMatchObject({ texts: { locale: 'en', messages: { hello: 'Hello' } }, view: { fields: { name: { label: 'Your name' } } } })
   })
 
+  it('hands out a bot check for a public form only, and tells nobody of another', async () => {
+    const challenges = { issue: async () => ({ parameters: {} }) }
+    const routes = (access: 'public' | 'signed_in') => formRoutes({} as Deps, { forms: new Map([['contact', { ...form, template: { ...model, access } }]]), challenges } as unknown as FormsRuntime, () => { throw new Error('Not asked') })
+    expect((await routes('public').request('/contact:challenge')).status).toBe(200)
+    const app = routes('signed_in')
+    const refused: unknown[] = []
+    app.onError((error, c) => { refused.push((error as { status?: number }).status); return c.body(null, 404) })
+    await app.request('/contact:challenge')
+    expect(refused).toEqual([404])
+  })
+
   it('carries no texts for an app without translations', async () => {
     expect((await ask('nl', {})).body).not.toHaveProperty('texts')
   })

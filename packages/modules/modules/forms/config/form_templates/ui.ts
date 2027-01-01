@@ -8,7 +8,7 @@ export const formTemplatesView = view<typeof formTemplates>('form_templates')
   .recordWidth('full')
   .fields((r) => ({
     name: r.name.help('What it is called, such as Inspection.'),
-    slug: r.slug.label('Address').help('The last part of its web address. Left empty, it is made from the name.').format('code'),
+    slug: r.slug.label('Address').help('The last part of its web address. Left empty on a new form, it is made from the name.').format('code'),
     thanks: r.thanks.label('Thanks').help('What someone reads once they have sent it.').multiline(),
     access: r.access.label('Who fills it in').help('With Anyone, a visitor without an account can fill it in.')
       .valueLabels({ signed_in: 'People who sign in', public: 'Anyone' }),
@@ -24,5 +24,5 @@ export const formTemplatesView = view<typeof formTemplates>('form_templates')
   ])
   .actions((a) => [
     a.create('publish', { label: 'Publish', icon: 'upload', when: 'archived = false', resource: 'form_versions', values: { template_id: '{{id}}' } }),
-    a.link('open', { label: 'Open the form', icon: 'external-link', to: { kind: 'form', form: '{{slug}}' } }),
+    a.link('open', { label: 'Open the form', icon: 'external-link', when: 'archived = false', to: { kind: 'form', form: '{{slug}}' } }),
   ])
