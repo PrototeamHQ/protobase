@@ -80,6 +80,12 @@ describe('uncoveredColumns of a tenant', () => {
     expect(uncoveredColumns(messages, table(btree('id'), btree('channel_id', 'tenant_id')), { sort: [['id', 'asc']] })).toEqual([missing])
   })
 
+  it('still needs a leading tenant key when a filter pins the preceding key', () => {
+    const span = { start: 0, end: 0 }
+    const filter: CheckedFilter = { kind: 'in', field: messages.fields.channel_id!, values: [{ kind: 'number', value: 1, raw: '1', span }], span }
+    expect(uncoveredColumns(messages, table(btree('channel_id', 'tenant_id')), { filter }, { tenantValue: 1 })).toEqual([missing])
+  })
+
   it('takes one leading with it, but no partial one', () => {
     expect(uncoveredColumns(messages, table(btree('tenant_id', 'id')), {}, { tenantValue: 1 })).toEqual([])
     expect(uncoveredColumns(messages, table({ ...btree('tenant_id'), partial: true }), {}, { tenantValue: 1 })).toEqual([missing])

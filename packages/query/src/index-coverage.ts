@@ -221,6 +221,6 @@ export const uncoveredColumns = (model: ResourceModel, table: TableIndexes, quer
     ...(query.selects ? need(ctx('related', full), query.selects, 'btree', pinned) : []),
     ...(sortField && !perField ? need(ctx('sort'), sortField, 'btree', pinned) : []),
     ...(groupField ? need(ctx('facet'), groupField, 'btree', pinned) : []),
-    ...tenantColumns.flatMap((column) => need(ctx('tenant', full), { name: tenant!, column }, 'btree', pinned)),
+    ...tenantColumns.flatMap((column) => need(ctx('tenant', full), { name: tenant!, column }, 'btree', new Set())),
   ])
 }
