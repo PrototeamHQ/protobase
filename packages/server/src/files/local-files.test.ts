@@ -117,6 +117,14 @@ describe('the local file store', () => {
     await expect(store.list('/')).rejects.toThrow('outside the file store')
   })
 
+  it('lists paths from its root, however the prefix is written', async () => {
+    const store = localFileStore(folder.dir)
+    await store.put('acme/a.txt', streamOf('a'))
+    for (const prefix of ['acme', 'acme/', './acme', 'acme/../acme/', path.join(folder.dir, 'acme')]) {
+      expect((await store.list(prefix)).map((object) => object.path)).toEqual(['acme/a.txt'])
+    }
+  })
+
   it('leaves out symlinks that lead nowhere', async () => {
     const store = localFileStore(folder.dir)
     await store.put('a.txt', streamOf('a'))

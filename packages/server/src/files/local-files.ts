@@ -105,24 +105,26 @@ export const localFileStore = (dir: string): FileStore => {
   const list = async (prefix: string) => {
     const { fs, path } = await node()
     const folder = prefix.replace(/\/$/, '')
-    const real = prefix === '' ? await realPath(path.resolve(dir)) : (await resolve(folder)).real
+    const root = path.resolve(dir)
+    const under = path.relative(root, path.resolve(root, folder))
+    const real = prefix === '' ? await realPath(root) : (await resolve(folder)).real
     // The names under a folder; a symlink is one name, never walked into, as it may lead to a folder of any size.
-    const namesIn = async (under: string): Promise<string[]> => {
-      const entries = await fs.readdir(path.join(real, under), { withFileTypes: true }).catch((error: unknown) => {
+    const namesIn = async (inner: string): Promise<string[]> => {
+      const entries = await fs.readdir(path.join(real, inner), { withFileTypes: true }).catch((error: unknown) => {
         if (codeOf(error) === 'ENOENT') return []
         throw error
       })
       const names: string[] = []
       for (const entry of entries) {
-        const name = path.join(under, entry.name)
+        const name = path.join(inner, entry.name)
         if (!entry.isDirectory()) names.push(name)
-        else for (const inner of await namesIn(name)) names.push(inner)
+        else for (const deeper of await namesIn(name)) names.push(deeper)
       }
       return names
     }
     const found: StoredObject[] = []
     for (const name of await namesIn('')) {
-      const relative = path.join(folder, name).split(path.sep).join('/')
+      const relative = path.join(under, name).split(path.sep).join('/')
       // A symlink out of the folder is no file of the store, nor is one that leads nowhere: in a circle, through a file or
       // through a folder the server may not open.
       const place = await inside(relative).catch((error: unknown) => {
