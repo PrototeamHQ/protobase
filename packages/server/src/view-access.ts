@@ -86,7 +86,8 @@ const tidyList = (model: ResourceModel) => ({ default: opens, displays, columns,
 
 // A card keeps its photos only when the caller can load them; without them it shows its own image alone. It keeps its
 // favorite button when the caller can save with it, or is a visitor the button's resource asks to sign in.
-const listShape = (resource: string, model: ResourceModel, models: Record<string, ResourceModel>, prompted: ReadonlySet<string>) =>
+// An opening filter that reads a field or resource the caller cannot read goes, as the API would refuse the list with it.
+const listShape = (resource: string, model: ResourceModel, models: Record<string, ResourceModel>, prompted: ReadonlySet<string>, requires: Array<keyof ListModel & string> = []) =>
   s.object<ListModel>(
     {
       // Names a related column too, so `tidyList` narrows it
@@ -147,11 +148,11 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
           frame: s.object<Of<ListDisplayModel, 'frame'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, frame: s.data, fields: s.list(s.field) }),
         }),
       ),
-      filter: s.data,
+      filter: s.map<string>((filter) => (readFilterErrors(models, model, filter).length === 0 ? filter : undefined)),
       default: s.data,
       drag: s.data,
     },
-    { after: tidyList(model) },
+    { requires, after: tidyList(model) },
   )
 
 const widgetShape = s.oneOf<FilterWidgetModel>({
@@ -426,12 +427,13 @@ const viewShape = (
     listPage: s.data,
     // Its blocks name no field either, but for a Refresh's condition, which gives way to what it holds for a caller who cannot read it; its main column draws the pruned layout
     recordPage: s.map<BlockElementModel>((tree) => recordPageForCaller(tree as LayoutNode, resource, models) as BlockElementModel),
-    lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted), filters: s.list(widgetShape), chart })),
+    // A named list is the records its opening filter keeps, so it goes with a filter the caller cannot read
+    lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted, ['filter']), filters: s.list(widgetShape), chart }, { requires: ['list'] })),
   })
 }
 
 /**
- * The view with every reference to a field the caller cannot read removed: list columns, sort, search and displays,
+ * The view with every reference to a field the caller cannot read removed: list columns, sort, search, opening filter and displays,
  * field hints, filter widgets, record sections, maps, galleries and frame elements' props, the chart, title, derived title and search result, the
  * actions that set or read one, and the sidebar's `recent` group. Nothing in it may name a hidden field. Related sections, charts of related records, related list columns
  * and links are checked against `models`, the caller's view of every resource, and so are `searchesOf`, cards' favorite
