@@ -46,6 +46,7 @@ describe('f.file()', () => {
     expect(model.fields.signature!.file).toMatchObject({ accept: ['image/png'], signature: true })
     expect(model.fields.datasheet!.file!.signature).toBeUndefined()
     expect(() => f.file().signature().accept(['application/pdf'])).toThrow('takes no .accept()')
+    expect(() => f.file().accept(['application/pdf']).signature()).toThrow('takes no .accept()')
     expect(() => f.file().signature().capture()).toThrow('use .signature() or .capture()')
     expect(() => f.file().capture().signature()).toThrow('use .signature() or .capture()')
   })

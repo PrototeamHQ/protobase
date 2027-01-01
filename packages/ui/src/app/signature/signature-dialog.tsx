@@ -17,10 +17,15 @@ export const SignatureDialog = ({ title, onClose, onSigned }: Props) => {
   const strokes = useRef<Stroke[]>([])
   const [signed, setSigned] = useState(false)
   const [sheet, setSheet] = useState(0)
-  const done = () =>
+  const [exporting, setExporting] = useState(false)
+  const done = () => {
+    setExporting(true)
     canvas.current!.toBlob((drawing) => {
-      if (drawing) onSigned(new File([drawing], 'signature.png', { type: 'image/png' }))
+      setExporting(false)
+      // Closed meanwhile, there is no sheet left to take the drawing from
+      if (drawing && canvas.current) onSigned(new File([drawing], 'signature.png', { type: 'image/png' }))
     }, 'image/png')
+  }
   return (
     <ResponsiveDialog
       open
@@ -30,7 +35,7 @@ export const SignatureDialog = ({ title, onClose, onSigned }: Props) => {
       actions={
         <>
           <Button
-            disabled={!signed}
+            disabled={!signed || exporting}
             onClick={() => {
               strokes.current = []
               setSigned(false)
@@ -39,7 +44,7 @@ export const SignatureDialog = ({ title, onClose, onSigned }: Props) => {
           >
             {text('clearSignature')}
           </Button>
-          <Button variant="primary" disabled={!signed} onClick={done}>{text('signatureDone')}</Button>
+          <Button variant="primary" disabled={!signed} loading={exporting} onClick={done}>{text('signatureDone')}</Button>
         </>
       }
     >

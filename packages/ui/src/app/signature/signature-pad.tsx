@@ -1,5 +1,5 @@
 import { useEffect, useRef, type PointerEvent, type Ref, type RefObject } from 'react'
-import { drawStroke, fitStrokes, type Point, type Stroke } from './strokes'
+import { drawEnd, drawFrom, drawStroke, fitStrokes, type Point, type Stroke } from './strokes'
 
 // A signature is ink on paper in every theme, as it is stored and printed
 const paper = '#ffffff'
@@ -18,12 +18,14 @@ type Props = {
 /** A white sheet to sign on with a finger, a pen or the mouse. Mount it anew without strokes to clear it. */
 export const SignaturePad = ({ label, canvasRef, strokes, onSigned }: Props) => {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const stroke = useRef<Point[] | undefined>(undefined)
+  // The line being drawn and the finger, pen or mouse drawing it; a palm or a second finger beside it draws nothing
+  const drawing = useRef<{ pointer: number; stroke: Point[] } | undefined>(undefined)
 
   useEffect(() => {
     const sheet = canvas.current!
     // A canvas empties as its size changes, such as when the phone is turned, so each size draws the strokes again
     const resized = new ResizeObserver(() => {
+      if (sheet.clientWidth === 0 || sheet.clientHeight === 0) return
       const scale = window.devicePixelRatio || 1
       sheet.width = Math.round(sheet.clientWidth * scale)
       sheet.height = Math.round(sheet.clientHeight * scale)
@@ -40,10 +42,26 @@ export const SignaturePad = ({ label, canvasRef, strokes, onSigned }: Props) => 
   }, [strokes])
 
   const draw = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (drawing.current?.pointer !== event.pointerId) return
+    const { stroke } = drawing.current
+    const from = stroke.length
     const box = event.currentTarget.getBoundingClientRect()
     const passed = event.nativeEvent.getCoalescedEvents?.() ?? []
-    for (const each of passed.length > 0 ? passed : [event.nativeEvent]) stroke.current!.push({ x: each.clientX - box.left, y: each.clientY - box.top })
-    drawStroke(event.currentTarget.getContext('2d')!, stroke.current!)
+    for (const each of passed.length > 0 ? passed : [event.nativeEvent]) stroke.push({ x: each.clientX - box.left, y: each.clientY - box.top })
+    drawFrom(event.currentTarget.getContext('2d')!, stroke, from)
+  }
+  const start = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (drawing.current || event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drawing.current = { pointer: event.pointerId, stroke: [] }
+    strokes.current.push(drawing.current.stroke)
+    draw(event)
+    onSigned()
+  }
+  const end = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (drawing.current?.pointer !== event.pointerId) return
+    drawEnd(event.currentTarget.getContext('2d')!, drawing.current.stroke)
+    drawing.current = undefined
   }
 
   return (
@@ -57,18 +75,11 @@ export const SignaturePad = ({ label, canvasRef, strokes, onSigned }: Props) => 
       role="img"
       aria-label={label}
       className="h-56 w-full touch-none rounded-md border border-border-strong"
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId)
-        stroke.current = []
-        strokes.current.push(stroke.current)
-        draw(event)
-        onSigned()
-      }}
-      onPointerMove={(event) => {
-        if (stroke.current) draw(event)
-      }}
-      onPointerUp={() => (stroke.current = undefined)}
-      onPointerCancel={() => (stroke.current = undefined)}
+      onPointerDown={start}
+      onPointerMove={draw}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
     />
   )
 }
