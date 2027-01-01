@@ -73,6 +73,22 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('making a record of ours
     expect([...app.crm.records.contacts.values()]).toMatchObject([{ email: 'old@app.test', phone: '8', score: 4 }])
   })
 
+  it('sends the relation of a record from before anything was sent once the source has what it points to, and keeps it until then', async () => {
+    const app = await open()
+    await app.poll()
+    const [{ id: company }] = await app.all(sqlOf(`insert into companies (name) values ('Only here') returning id`)) as [{ id: number }]
+    await app.all(sqlOf(`alter table contacts disable trigger contacts_sync_insert; insert into contacts (email, company_id) values ('old@app.test', ${company}); alter table contacts enable trigger contacts_sync_insert`))
+    const [{ id }] = await app.all(sqlOf('select id from contacts')) as [{ id: number }]
+    await app.save(id, { phone: '8' })
+    await expect.poll(() => [...app.crm.records.contacts.values()], { timeout: 10_000 }).toMatchObject([{ email: 'old@app.test', phone: '8', company: null }])
+    await app.poll()
+    expect(await app.all(sqlOf('select company_id from contacts'))).toEqual([{ company_id: company }])
+    await app.all(sqlOf(`update companies set external_id = 'late' where id = ${company}; update sync.pending set next_at = now()`))
+    await app.poll()
+    expect([...app.crm.records.contacts.values()]).toMatchObject([{ company: { id: 'late' } }])
+    expect(app.crm.writes().map(({ method }) => method)).toEqual(['POST', 'PATCH'])
+  })
+
   it('sends a relation as the id the source has for it, and waits for one it has not got yet', async () => {
     const { app, crm, theirs, id } = await openWithContact()
     const there = crm.create('companies', { name: 'There' })

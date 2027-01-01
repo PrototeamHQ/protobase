@@ -9,7 +9,7 @@ import { peopleOf, type People } from './people'
 import { onTheWay, putBack, tryAgain } from './put-back'
 import { rowsIn, takingOf, type Reading } from './reads'
 import { sourceValues } from './relations'
-import { merged, sourceBody } from './source-body'
+import { sourceBody } from './source-body'
 import { SourceError } from './source-error'
 import { databaseNow, lockSynced, type Synced } from './synced'
 import { takeChanged } from './take-rows'
@@ -60,10 +60,9 @@ const sendOne = async ({ db, registry, changes, client, signal }: Reading, synce
   const by = user && { user }
   const send = async () => {
     const body = sourceBody(synced, sent)
-    if (!claimed.create) return void (await client.send(update({ key: remote_key!, body, ...by }), signal, user))
-    const { known: rest } = await sourceValues(db, synced, registry, claimed.create.else)
-    const record = { id: claimed.create.id, body: merged(sourceBody(synced, rest), body), ...by }
-    return createdId(synced, (await client.send(create!.request(record), signal, user)).body)
+    const id = claimed.createAs
+    if (id === undefined) return void (await client.send(update({ key: remote_key!, body, ...by }), signal, user))
+    return createdId(synced, (await client.send(create!.request({ id, body, ...by }), signal, user)).body)
   }
   try {
     const created = await send()
