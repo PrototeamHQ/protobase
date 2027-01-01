@@ -4,6 +4,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession, type AuthSession, type ProblemError, type PublicForm } from '@protobase/client'
 import { contact as contactTemplate, contactRequests, contactRequestsView } from '../../../../docs-examples/forms/contact'
 import { defaultFormPage, FieldInput, formPage, Section, Show, Step, Steps, Trans, type LayoutNode } from '@protobase/layout'
+import { formPath } from '@protobase/schema'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 
@@ -27,14 +28,14 @@ const refusal = (status: number, slug: string, detail: string, errors?: ProblemE
 // The requests the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const ContactForm = ({ form = contact, openForm, submitForm }: { form?: PublicForm; openForm?: () => Promise<PublicForm>; submitForm?: () => Promise<void> }) => {
+const ContactForm = ({ form = contact, step, openForm, submitForm }: { form?: PublicForm; step?: string; openForm?: () => Promise<PublicForm>; submitForm?: () => Promise<void> }) => {
   const [api] = useState(() => {
     saved.length = 0
     return fakeApi({ resources: [contactRequests.toModel()], views: [view], rows: { contact_requests: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) })
   })
   return (
     <div className="h-screen">
-      <App client={openForm ? { ...api.client, form: openForm } : api.client} auth={nobody} initialUrl="/-/forms/contact" />
+      <App client={openForm ? { ...api.client, form: openForm } : api.client} auth={nobody} initialUrl={formPath({ name: 'contact', ...(step !== undefined && { step }) })} />
     </div>
   )
 }
@@ -194,6 +195,34 @@ export const HiddenAnswerChecks: StoryObj = {
     await canvas.findByRole('status')
     expect(saved).toEqual([expect.objectContaining({ name: 'Ada', topic: 'order' })])
     expect(saved[0]!.message ?? null).toBeNull()
+  },
+}
+
+export const OldStepLinkChecks: StoryObj = {
+  name: 'A form without steps opened by an old link to one (checks)',
+  tags: ['play', '!dev'],
+  render: () => <ContactForm step="request" />,
+  play: async ({ canvasElement }) => {
+    const canvas = await fill(canvasElement)
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
+  },
+}
+
+export const HiddenRefusalChecks: StoryObj = {
+  name: 'A form refused over a question it hides (checks)',
+  tags: ['play', '!dev'],
+  render: () => <ContactForm form={laidOut} submitForm={() => Promise.reject(refusal(400, 'invalid-record', 'message', [{ field: 'message', code: 'required', message: 'Say what it is about' }]))} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'ada@example.com')
+    await userEvent.click(canvas.getByRole('link', { name: 'Next' }))
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Topic' }), 'An order')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    const banner = await canvas.findByRole('alert')
+    expect(banner).toHaveTextContent('Not sent')
+    expect(banner).toHaveTextContent('Say what it is about')
+    expect(canvas.getByRole('button', { name: 'Send' })).toBeEnabled()
   },
 }
 
