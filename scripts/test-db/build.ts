@@ -44,6 +44,7 @@ const buildables: Record<string, Buildable[]> = {
   ...Object.fromEntries(Object.entries(suites).map(([name, keys]) => [name, keys.map((key) => example(templates[key]))])),
   integration: [...suites.integration.map((key) => example(templates[key])), ...realPostgresTemplates.map(snapshot)],
   postgres: [...suites.postgres.map((key) => example(templates[key])), snapshot('empty'), snapshot('auth'), snapshot('storage')],
+  calls: [snapshot('empty')],
   snapshots: (Object.keys(snapshotTemplates) as SnapshotTemplateKey[]).map(snapshot),
 }
 if (!buildables[suite]) throw new Error(`No test suite ${suite}: name one of ${Object.keys(buildables).join(', ')}`)

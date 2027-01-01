@@ -135,14 +135,6 @@ describe('neededModules', () => {
     expect(ids(app([], { realtime: { processes: 'one', sqlSends: false } }))).toEqual([])
   })
 
-  it("needs the query module, last, with read-only queries, of the built-in assistant or the MCP endpoint's sql, its grants by resource but an auth table's", () => {
-    const people = resource('people').table('auth.user').fields({ id: f.text() }).primaryKey((r) => r.id)
-    const targets = neededModules(app([tickets.toModel(), people.toModel()], { readOnlyQueries: true, jobs: [{}], signIn: true, authStore: settingsStoreNames({}) }))
-    expect(Object.keys(targets)).toEqual(['jobs', 'query', 'limits'])
-    expect(targets.query).toEqual({ names: {}, resources: { grants: { tickets: { table: { name: 'tickets' }, input: { name: 'tickets' } } } } })
-    expect(ids(app([tickets.toModel()]))).not.toContain('query')
-  })
-
   it("needs the functions' privileges, last, with the Supabase-compatible API, and not without it", () => {
     expect(ids(app([], { supabaseApi: true, assistant: true }))).toEqual(['assistant', 'function_privileges'])
     expect(ids(app([], { supabaseApi: false }))).toEqual([])
@@ -150,7 +142,6 @@ describe('neededModules', () => {
 
   it("needs the assistant schema, last, with the built-in assistant, whose conversations it keeps", () => {
     expect(ids(app([], { assistant: true }))).toEqual(['assistant'])
-    expect(ids(app([], { readOnlyQueries: true }))).not.toContain('assistant')
   })
 
   it('needs the calls schema with calls', () => {

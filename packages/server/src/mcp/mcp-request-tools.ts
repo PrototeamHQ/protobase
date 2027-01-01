@@ -1,5 +1,4 @@
 import { isSpecType } from '@modelcontextprotocol/server'
-import type { Db } from '@protobase/query'
 import { checkedTools } from '../assistant/checked-tools'
 import { refusalOf } from '../assistant/record-tool-args'
 import type { McpTool, ToolContext } from '../assistant/tools'
@@ -35,8 +34,8 @@ const loadTools = async (toolsFor: McpToolsFor, context: RequestContext) => {
   }
 }
 
-export const requestToolServer = (providers: McpToolsFor[], db: Db, ownOnly: boolean) => {
-  const reserved = ownOnly ? undefined : builtInNames(db)
+export const requestToolServer = (providers: McpToolsFor[], ownOnly: boolean) => {
+  const reserved = ownOnly ? undefined : builtInNames()
   const schemaOf = requestSchemaMemo(1000)
   return async (input: McpServerInput) => {
     const { server, register } = buildMcpServer(input, true)

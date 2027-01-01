@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { anonymousSession } from '../anonymous'
+import { limitBody, maxUnauthenticatedBodyBytes } from '../body-limit'
 import type { Deps } from '../deps'
 import { badRequest, HttpProblem, notFound } from '../problem'
 import { requestAccess, requireOperation } from '../request-access'
@@ -88,7 +89,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw), c.req.raw), 201)
   })
 
-  app.post('/:target', async (c) => {
+  app.post('/:target', limitBody(maxUnauthenticatedBodyBytes), async (c) => {
     if (c.req.param('target').includes(':')) throw notFound('A form is sent to its own address, without a method')
     const body: unknown = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')

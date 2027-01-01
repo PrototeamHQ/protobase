@@ -56,7 +56,6 @@ export const guides = [
   'guides/theme-an-app',
   'guides/field-type',
   'guides/record-card',
-  'guides/plugin-build',
   'guides/remote-resources',
   'guides/export-a-list',
   'guides/import-records',

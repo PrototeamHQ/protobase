@@ -125,7 +125,7 @@ const attach = async (caller: ChatCaller, messageId: number, content: string) =>
 }
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgres', () => {
-  it('requires the built-in assistant off and still configures AI fields from the model key', async () => {
+  it('takes the built-in assistant on, elsewhere or off, and with it off still configures AI fields from the model key', async () => {
     onTestFinished(() => { vi.unstubAllEnvs() })
     vi.stubEnv('PROTOBASE_ASSISTANT_API_KEY', 'example-test-model-key')
     vi.stubEnv('PROTOBASE_ASSISTANT_BASE_URL', undefined)
@@ -136,14 +136,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
     expect(await meta.json()).not.toHaveProperty('assistant')
     expect((await admin.request('assistant/events')).status).toBe(404)
 
-    const need = '@protobase/modules/chat needs assistant to contain false'
-    await expect(readConfig(undefined)).rejects.toThrow(need)
-    await expect(readConfig({ url: '   ' })).rejects.toThrow(need)
+    // On, its record tools follow the module's access rules, as those over MCP do in the tests below.
+    await expect(readConfig(undefined)).resolves.not.toHaveProperty('assistant')
     await expect(readConfig({ url: 'https://assistant.example.com' })).resolves.toMatchObject({
       assistant: { url: 'https://assistant.example.com' },
     })
     vi.stubEnv('PROTOBASE_ASSISTANT_API_KEY', undefined)
-    await expect(readConfig(undefined)).rejects.toThrow(need)
 
     const model = resource('notes').table('notes').fields({
       id: f.integer(),

@@ -26,7 +26,7 @@ describe('MCP request tools', () => {
   it('reports a failed provider once and keeps the fixed tools and other providers', async () => {
     const report = vi.fn()
     const failure = new Error('no list')
-    const serve = requestToolServer([async () => { throw failure }, () => [tool('other')]], db, true)
+    const serve = requestToolServer([async () => { throw failure }, () => [tool('other')]], true)
     const served = await serve({ ...input, report })
     expect(report.mock.calls).toEqual([[failure]])
     expect(served.toolInputSchemaJson('fixed')).toEqual(fixed.parameters)
@@ -50,7 +50,7 @@ describe('MCP request tools', () => {
   ] as const)('drops only the unusable list (%s) and reports it once per request', async (_, bad) => {
     const report = vi.fn()
     const invalid = () => bad && [tool('partial'), ...bad]
-    const serve = requestToolServer([() => [tool('first')], invalid as McpToolsFor, () => [tool('last')]], db, true)
+    const serve = requestToolServer([() => [tool('first')], invalid as McpToolsFor, () => [tool('last')]], true)
     const listed = await rpc(await serve({ ...input, report }))
     expect(listed.tools.map((entry: McpTool) => entry.name)).toEqual(['fixed', 'first', 'last'])
     expect(await rpc(await serve({ ...input, report }), 'fixed')).toEqual({ content: [{ type: 'text', text: 'fixed' }] })
@@ -60,10 +60,10 @@ describe('MCP request tools', () => {
   it('reserves disabled built-ins only on a built-in endpoint', async () => {
     const report = vi.fn()
     const provider = () => [tool('create_record')]
-    const served = await requestToolServer([provider], db, false)({ ...input, report })
+    const served = await requestToolServer([provider], false)({ ...input, report })
     expect(served.toolInputSchemaJson('create_record')).toBeUndefined()
     expect(report.mock.calls).toEqual([[new Error('The MCP tool "create_record" has the name of a built-in MCP tool; give it another name')]])
-    const own = await requestToolServer([provider], db, true)(input)
+    const own = await requestToolServer([provider], true)(input)
     expect(own.toolInputSchemaJson('create_record')).toEqual({ type: 'object' })
   })
 
@@ -72,7 +72,7 @@ describe('MCP request tools', () => {
     try {
       const report = vi.fn()
       const stuck = vi.fn<McpToolsFor>(() => new Promise(() => {}))
-      const serving = requestToolServer([stuck, () => [tool('other')]], db, true)({ ...input, report })
+      const serving = requestToolServer([stuck, () => [tool('other')]], true)({ ...input, report })
       await vi.advanceTimersByTimeAsync(4999)
       const signal = stuck.mock.calls[0]![0].signal!
       expect(signal.aborted).toBe(false)
@@ -91,9 +91,9 @@ describe('MCP request tools', () => {
     const report = vi.fn()
     const refused = () => { throw forbidden('denied', 'No access') }
     const readOnly = async () => { throw Object.assign(new Error('read only'), { code: '25006' }) }
-    await requestToolServer([refused, readOnly], db, true)({ ...input, report })
+    await requestToolServer([refused, readOnly], true)({ ...input, report })
     const end = new AbortController()
-    const pending = requestToolServer([() => new Promise(() => {})], db, true)({ ...input, report, context: { ...context, signal: end.signal } })
+    const pending = requestToolServer([() => new Promise(() => {})], true)({ ...input, report, context: { ...context, signal: end.signal } })
     end.abort()
     await pending
     expect(report).not.toHaveBeenCalled()
@@ -102,14 +102,14 @@ describe('MCP request tools', () => {
   it('validates calls for each caller even when the two schemas share an id', async () => {
     const serve = requestToolServer([({ session }) => [{
       ...tool('own'), parameters: { type: 'object', $id: 'https://example.test/own', properties: { id: { const: session.user.id } } },
-    }]], db, true)
+    }]], true)
     const call = async (id: number) => rpc(await serve({ ...input, context: { ...context, session: { user: { id, roles: [] } } } }), 'own', { id: 1 })
     expect(await call(1)).toEqual({ content: [{ type: 'text', text: 'own' }] })
     expect((await call(2)).isError).toBe(true)
   })
 
   it('keeps discovery available when a caller has no tools', async () => {
-    const served = await requestToolServer([() => []], db, true)({ ...input, tools: [] })
+    const served = await requestToolServer([() => []], true)({ ...input, tools: [] })
     expect(served.server.getCapabilities().tools).toEqual({ listChanged: true })
   })
 })

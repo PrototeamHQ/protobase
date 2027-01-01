@@ -1,6 +1,5 @@
 import type { ResourceModel } from '@protobase/schema'
 import { grantInput } from '../record-grants/module'
-import { queryInput } from '../assistant/query-runner/query-input'
 import { logoutJobsInput } from '../better-auth/openid-provider/session-logouts'
 import type { StoreNames } from '../better-auth/store/store-names'
 import { capturedBy, streamOnly } from '../changes/capture-sql'
@@ -50,8 +49,6 @@ export type ModuleApp = {
   events?: EventsOptions
   /** Whether the tables users add serve (`userTables`). */
   userTables?: boolean
-  /** Whether read-only queries run, of the built-in assistant or the MCP endpoint's `sql`, as a role of their own that must not read the auth store. */
-  readOnlyQueries?: boolean
   /** Whether the built-in assistant serves, whose conversations are kept in the assistant schema. */
   assistant?: boolean
   /** Whether the app has API functions, any of which may be a TCP bridge whose tokens are kept in the limits schema. */
@@ -112,7 +109,6 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(sqlSends(app.realtime) && { channel_sends: noInput }),
     ...(app.userTables && { user_tables: noInput }),
     ...(app.unsubscribe && { unsubscribes: noInput }),
-    ...(app.readOnlyQueries && { query: queryInput(app.models, app.authStore) }),
     ...(limits && { limits: noInput }),
     ...(app.assistant && { assistant: noInput }),
     ...(app.consentRecords && { consent: noInput }),

@@ -14,7 +14,7 @@ describe('mcpAuthenticator', () => {
   })
 
   it('stops the server when options.mcp is set without MCP, or authenticate cannot verify its tokens', () => {
-    expect(() => mcpAuthenticator(withAudiences, undefined, { sql: true })).toThrow('mcpEndpoint needs auth.mcp in protobase.config.ts')
+    expect(() => mcpAuthenticator(withAudiences, undefined, { writes: true })).toThrow('mcpEndpoint needs auth.mcp in protobase.config.ts')
     expect(() => mcpAuthenticator(async () => ({ user: { id: 1, roles: [] } }), mcp, undefined)).toThrow("MCP needs the app's own authenticator")
   })
 
@@ -27,13 +27,12 @@ describe('mcpAuthenticator', () => {
   })
 
   it('stops the server on any other value of options.mcp, with MCP on or off', () => {
-    for (const options of ['false', 0, null, true, { enabled: false }, { sql: 'true' }, { writes: 'true' }, { writes: { resources: [] } }, { writes: { resources: 'tasks' } }, { writes: { resources: [''] } }, { writes: { resources: ['tasks'], creates: true } }, { writes: {} }, { writes: { rolesWithoutApproval: 'service' } }, { writes: { rolesWithoutApproval: true } }, { writes: { rolesWithoutApproval: [''] } }, { tools: {} }, { tools: true }, { instructions: ['Use it'] }, []]) {
-      expect(() => mcpAuthenticator(withAudiences, mcp, options as never)).toThrow('options.mcp takes false or { sql?: boolean, writes?: boolean | { resources?: [<resource>, ...], rolesWithoutApproval?: [<role>, ...] }, tools?: [<tool>, ...], instructions?: string }')
-      expect(() => mcpAuthenticator(withAudiences, undefined, options as never)).toThrow('options.mcp takes false or { sql?: boolean, writes?: boolean | { resources?: [<resource>, ...], rolesWithoutApproval?: [<role>, ...] }, tools?: [<tool>, ...], instructions?: string }')
+    for (const options of ['false', 0, null, true, { enabled: false }, { sql: true }, { writes: 'true' }, { writes: { resources: [] } }, { writes: { resources: 'tasks' } }, { writes: { resources: [''] } }, { writes: { resources: ['tasks'], creates: true } }, { writes: {} }, { writes: { rolesWithoutApproval: 'service' } }, { writes: { rolesWithoutApproval: true } }, { writes: { rolesWithoutApproval: [''] } }, { tools: {} }, { tools: true }, { instructions: ['Use it'] }, []]) {
+      expect(() => mcpAuthenticator(withAudiences, mcp, options as never)).toThrow('options.mcp takes false or { writes?: boolean | { resources?: [<resource>, ...], rolesWithoutApproval?: [<role>, ...] }, tools?: [<tool>, ...], instructions?: string }')
+      expect(() => mcpAuthenticator(withAudiences, undefined, options as never)).toThrow('options.mcp takes false or { writes?: boolean | { resources?: [<resource>, ...], rolesWithoutApproval?: [<role>, ...] }, tools?: [<tool>, ...], instructions?: string }')
     }
     expect(mcpAuthenticator(withAudiences, mcp, {})).toBe(forMcp)
-    expect(mcpAuthenticator(withAudiences, mcp, { sql: false })).toBe(forMcp)
-    expect(mcpAuthenticator(withAudiences, mcp, { sql: true, writes: true })).toBe(forMcp)
+    expect(mcpAuthenticator(withAudiences, mcp, { writes: true })).toBe(forMcp)
     expect(mcpAuthenticator(withAudiences, mcp, { writes: { resources: ['tasks'] } })).toBe(forMcp)
     expect(mcpAuthenticator(withAudiences, mcp, { tools: [] })).toBe(forMcp)
     expect(mcpAuthenticator(withAudiences, mcp, { instructions: 'Use it' })).toBe(forMcp)

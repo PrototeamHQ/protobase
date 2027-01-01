@@ -41,8 +41,13 @@ const shared = (row: Partial<SharedSenderRow> & Pick<SharedSenderRow, 'id' | 'ad
   ...row,
 })
 
-// The rows the reader would answer: those shared with u1 and in reach.
-const store = (rows: SharedSenderRow[]) => ({ ...senderRows([typedRow({ id: 'own', userId: 'u1', connectionId: 'acc-u1', address: 'me@acme.example' })]), sharedWith: vi.fn(async (_userId: string, id?: string) => rows.filter((row) => id === undefined || row.id === id)) })
+// The rows the reader would answer: those shared with u1 in the caller's active organization.
+const store = (rows: SharedSenderRow[]) => ({
+  ...senderRows([typedRow({ id: 'own', userId: 'u1', connectionId: 'acc-u1', address: 'me@acme.example' })]),
+  sharedWith: vi.fn(async (_userId: string, id?: string, organizationId?: string | null) =>
+    rows.filter((row) => (id === undefined || row.id === id) && (organizationId === undefined || row.sharedOrganizationId === organizationId)),
+  ),
+})
 
 describe('sharedState', () => {
   it('is verified by the provider, or by a proof since the address was last removed; detached without the owner’s account', () => {
@@ -101,6 +106,20 @@ describe('sending from a shared address', () => {
     const senders = store([])
     await personalMailer(accounts(), [provider()], senders, 'u1').send({ ...message, sender_address_id: 'own' })
     expect(senders.sharedWith).not.toHaveBeenCalled()
+  })
+
+  it('scopes shared senders to the caller’s active organization and refuses one shared in another organization', async () => {
+    const gmail = provider()
+    const senders = store([shared({ id: 'b', address: 'billing@orga.example', sharedOrganizationId: 'org-a', ...verified })])
+    const inOrgA = personalMailer(accounts(), [gmail], senders, 'u1', undefined, 'org-a')
+    const inOrgB = personalMailer(accounts(), [gmail], senders, 'u1', undefined, 'org-b')
+
+    expect((await inOrgA.senders()).map(({ address }) => address)).toContain('billing@orga.example')
+    expect((await inOrgB.senders()).map(({ address }) => address)).not.toContain('billing@orga.example')
+    await expect(inOrgB.send({ ...message, sender_address_id: 'b' })).rejects.toEqual(new SenderAddressNotFoundError())
+    await expect(inOrgA.send({ ...message, sender_address_id: 'b' })).resolves.toEqual({ messageId: '<m1@acme.example>' })
+    expect(senders.sharedWith).toHaveBeenCalledWith('u1', 'b', 'org-b')
+    expect(senders.sharedWith).toHaveBeenCalledWith('u1', 'b', 'org-a')
   })
 })
 
