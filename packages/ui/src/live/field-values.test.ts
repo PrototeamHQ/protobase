@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FieldModel } from '@protobase/schema'
+import { setAppLocale, setFallbackLocale } from '../locale/active-locale'
 import { differs, fromDraft, isEditable, isRequiredOnEdit, comparedValue, toDraft, toFieldDraft, toPatchValue } from './field-values'
 
 const field = (type: FieldModel['type'], extra: Partial<FieldModel> = {}) =>
@@ -15,6 +16,28 @@ describe('field values', () => {
     expect(comparedValue(field('text'), '35,5', ',')).toBe('35,5')
     expect(comparedValue(field('integer'), 7, ',')).toBe(7)
     expect(comparedValue(undefined, '35,5', ',')).toBe('35,5')
+  })
+
+  it('compares what it sends, also of a text that is no number', () => {
+    for (const decimal of [',', '.'] as const) for (const typed of ['35,5', '35.5', ' 1.234,5 ', '1,234', '-0,5', '35,', ' 35,x ', 'abc', '', '  ']) {
+      const sent = toPatchValue(field('decimal'), typed, decimal)
+      expect(comparedValue(field('decimal'), typed, decimal), `${typed} with ${decimal}`).toBe(sent ?? '')
+    }
+  })
+
+  it('goes by the language of the app, not of the browser', () => {
+    try {
+      // The browser's, which the app starts in, and the one its /meta sets for everyone
+      setFallbackLocale('en')
+      setAppLocale('nl')
+      expect([comparedValue(field('decimal'), '35,5'), toPatchValue(field('decimal'), '35,5')]).toEqual(['35.5', '35.5'])
+      setFallbackLocale('nl')
+      setAppLocale('en')
+      expect([comparedValue(field('decimal'), '1,234'), toPatchValue(field('decimal'), '1,234')]).toEqual(['1234', '1234'])
+    } finally {
+      setFallbackLocale('en')
+      setAppLocale(undefined)
+    }
   })
 
   it('turns stored values into draft text', () => {
