@@ -86,6 +86,44 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
+  "a lookup field through the record's own relation > counts and groups the records by the linked field, as the caller reads it": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"__pb_grouped\" as \"value\", count(*)::text as \"n\" from (select \"t\".*, (select l.v from (select \"t\".\"id\" as k, \"t\".\"name\" as v from \"customers\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"tenant_id\" = $1) as l where l.k = \"t\".\"customer_id\") as \"__pb_grouped\" from \"orders\" as \"t\" where \"t\".\"tenant_id\" = $2) as \"t\" group by \"t\".\"__pb_grouped\" order by count(*) desc, \"t\".\"__pb_grouped\" asc limit $3","params":["1","1","100"],"result":{"command":"SELECT","rowCount":3,"columns":[["value",25],["n",25]],"rows":[
+        [null,"3"],
+        ["Ada","1"],
+        ["Bea","1"]
+      ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"__pb_grouped\" as \"value\", count(*)::text as \"n\" from (select \"t\".*, (select l.v from (select \"t\".\"id\" as k, \"t\".\"name\" as v from \"customers\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"tenant_id\" = $1 and \"t\".\"region\" = $2) as l where l.k = \"t\".\"customer_id\") as \"__pb_grouped\" from \"orders\" as \"t\" where \"t\".\"tenant_id\" = $3) as \"t\" group by \"t\".\"__pb_grouped\" order by count(*) desc, \"t\".\"__pb_grouped\" asc limit $4","params":["1","east","1","100"],"result":{"command":"SELECT","rowCount":2,"columns":[["value",25],["n",25]],"rows":[
+        [null,"4"],
+        ["Ada","1"]
+      ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"__pb_grouped\" as \"value\", count(*)::text as \"n\", max(\"t\".\"id\")::text as \"m\" from (select \"t\".*, (select l.v from (select \"t\".\"id\" as k, \"t\".\"name\" as v from \"customers\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"tenant_id\" = $1) as l where l.k = \"t\".\"customer_id\") as \"__pb_grouped\" from \"orders\" as \"t\" where \"t\".\"tenant_id\" = $2) as \"t\" group by \"t\".\"__pb_grouped\" order by max(\"t\".\"id\") desc nulls last, \"t\".\"__pb_grouped\" asc limit $3","params":["1","1","100"],"result":{"command":"SELECT","rowCount":3,"columns":[["value",25],["n",25],["m",25]],"rows":[
+        [null,"3","5"],
+        ["Ada","1","2"],
+        ["Bea","1","1"]
+      ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"__pb_grouped\" as \"value\", count(*)::text as \"n\" from (select \"t\".*, (select l.v from (select \"t\".\"id\" as k, \"t\".\"name\" as v from \"customers\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"tenant_id\" = $1) as l where l.k = \"t\".\"customer_id\") as \"__pb_grouped\" from \"orders\" as \"t\" where \"t\".\"tenant_id\" = $2 and (\"t\".\"customer_id\" is not null and \"t\".\"customer_id\" in (select \"t\".\"id\" from \"customers\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"tenant_id\" = $3 and \"t\".\"name\" = $4))) as \"t\" group by \"t\".\"__pb_grouped\" order by count(*) desc, \"t\".\"__pb_grouped\" asc limit $5","params":["1","1","1","Bea","100"],"result":{"command":"SELECT","rowCount":1,"columns":[["value",25],["n",25]],"rows":[["Bea","1"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"k\".\"__pb_owner\" as \"per\", \"r\".* from (select distinct \"t\".\"customer_id\" as \"__pb_owner\" from \"orders\" as \"t\" where \"t\".\"tenant_id\" = $1 and \"t\".\"id\" < $2) as \"k\" inner join lateral (select \"t\".\"__pb_grouped\" as \"value\", count(*)::text as \"n\", row_number() over (order by count(*) desc, \"t\".\"__pb_grouped\" asc) as \"__pb_rank\" from (select \"t\".*, (select l.v from (select \"t\".\"id\" as k, \"t\".\"name\" as v from \"customers\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"tenant_id\" = $3) as l where l.k = \"t\".\"customer_id\") as \"__pb_grouped\" from \"orders\" as \"t\" where \"t\".\"tenant_id\" = $4 and \"t\".\"id\" < $5) as \"t\" where \"t\".\"customer_id\" = \"k\".\"__pb_owner\" group by \"t\".\"__pb_grouped\" order by count(*) desc, \"t\".\"__pb_grouped\" asc limit $6) as \"r\" on true order by \"k\".\"__pb_owner\", \"r\".\"__pb_rank\" limit $7","params":["1","3","1","1","3","1","100"],"result":{"command":"SELECT","rowCount":2,"columns":[["per",23],["value",25],["n",25],["__pb_rank",20]],"rows":[
+        ["1","Ada","1","1"],
+        ["2","Bea","1","1"]
+      ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
   "a lookup field through the record's own relation > is not there for a caller who cannot read the linked field": {
     "(hooks)#0": [
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
