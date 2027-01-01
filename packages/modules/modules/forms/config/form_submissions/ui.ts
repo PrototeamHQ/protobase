@@ -25,6 +25,6 @@ export const formSubmissionsView = view<typeof formSubmissions>('form_submission
     l.section('Filled-in form', [r.template_id, r.status, r.submitted_at, r.submitted_by, r.version_id]),
     l.related('About', { resource: 'form_links', field: 'submission_id', columns: ['resource', 'record_key'], when: 'has_about = true' }),
     l.related('Answers', { resource: 'form_answers', field: 'submission_id', columns: ['label', 'answer'], sort: 'position', when: 'has_files = false' }),
-    l.related('Answers', { resource: 'form_answers', field: 'submission_id', columns: ['label', 'answer', 'file'], sort: 'position', when: 'has_files = true' }),
+    l.related('Answers', { resource: 'form_answers', field: 'submission_id', columns: ['label', 'answer', 'file'], sort: 'position' }),
     l.gallery('Photos', { photos: { resource: 'form_answers', field: 'submission_id', image: 'file', sort: 'position' } }),
   ])

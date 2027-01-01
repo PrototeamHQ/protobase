@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AssistantClient, AuthSession, Client, RuntimeClient } from '@protobase/client'
 import { accountMenuItems, accountPath, readAccountPath, signInPolicyPath } from '../account/account-pages'
 import { useAccountPage } from '../account/use-account-page'
-import { authorizeRoute, connectRoute, isOwnPagePath } from '@protobase/schema'
+import { authorizeRoute, connectRoute, formPath, isOwnPagePath } from '@protobase/schema'
 import { AppShell, type SidebarMode } from '../app-shell'
 import { ApiProvider } from '../data/api-provider'
 import { createQueryPersistence } from '../data/start-cache/query-persistence'
@@ -470,7 +470,9 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
 const PublicFormGate = ({ baseUrl, client, children }: Pick<AppProps, 'baseUrl' | 'client'> & { children: ReactNode }) => {
   const address = useFormAddress()
   if (!address) return children
-  return <PublicFormPage key={`${address.name ?? ''}/${address.submission ?? ''}`} api={{ ...(baseUrl !== undefined && { baseUrl }), ...(client && { client }) }} {...address} />
+  // Another form, or the same one about another record, starts empty; a step of it goes on
+  const { step: _, ...form } = address
+  return <PublicFormPage key={formPath(form)} api={{ ...(baseUrl !== undefined && { baseUrl }), ...(client && { client }) }} {...address} />
 }
 
 // A guest link opens the guest's page, for someone with no account, and nothing else of the app.

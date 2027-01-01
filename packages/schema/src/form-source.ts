@@ -66,6 +66,8 @@ export type FormAsked = {
   version?: string
   /** The key of a filled-in form to go on with, in the version it was begun in; none when it is no such form. */
   submission?: string
+  /** The resource of the record it is opened about; none when the form is about no record of it. */
+  about?: string
 }
 
 /** Which forms the page that lists them asks for. */

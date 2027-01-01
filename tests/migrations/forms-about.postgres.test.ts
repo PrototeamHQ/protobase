@@ -32,10 +32,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
   it('is offered for its record, sent about it and listed by it, for who may read that record', async () => {
     await published('Inspection', 'companies')
     await published('Van check')
+    // Listed by its name, whatever its address was made from
+    const renamed = await published('Zebra', 'companies')
+    expect((await books(`form_templates/${renamed.id}`, { name: 'Audit' }, 'PATCH')).status).toBe(200)
     const company = await made('companies', { name: 'Bakery', country_code: 'NL', city: 'Utrecht' })
     const about = `companies/${company.id}`
 
-    expect((await ask(`?about=${about}`, 'books')).body).toEqual({ about: { resource: 'companies', key: String(company.id), label: 'Company: Bakery' }, forms: [{ name: 'inspection', title: 'Inspection' }] })
+    expect((await ask(`?about=${about}`, 'books')).body).toEqual({ about: { resource: 'companies', key: String(company.id), label: 'Company: Bakery' }, forms: [{ name: 'zebra', title: 'Audit' }, { name: 'inspection', title: 'Inspection' }] })
     expect((await ask('', 'books')).body).toEqual({ forms: [{ name: 'van-check', title: 'Van check' }] })
     expect((await ask(`/inspection?about=${about}`, 'books')).body).toMatchObject({ title: 'Inspection', about: { label: 'Company: Bakery' } })
 
@@ -47,11 +50,18 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     for (const address of [`?about=${about}`, `/inspection?about=${about}`, '?about=companies/999999']) expect((await ask(address, 'kim')).status, address).toBe(404)
     const unread = await ask('/inspection', 'kim', { values: { notes: 'Fine' }, about })
     const missing = await ask('/inspection', 'books', { values: { notes: 'Fine' }, about: 'companies/999999' })
+    // No key of a company, and another way to write this one's, which its page would not find the form by
+    for (const key of ['abc', `0${company.id}`, '9'.repeat(30), `${company.id},1`]) {
+      expect((await ask(`?about=companies/${key}`, 'books')).status, key).toBe(404)
+      expect((await ask(`/inspection?about=companies/${key}`, 'books')).status, key).toBe(404)
+      expect((await ask('/inspection', 'books', { values: { notes: 'Fine' }, about: `companies/${key}` })).body.detail, key).toContain('There is no such record')
+    }
     for (const { status, body } of [unread, missing]) expect([status, body.detail]).toEqual([422, expect.stringContaining('There is no such record')])
   })
 
   it('is about records of its own resource only, and a form of its own about none', async () => {
     const { body: { items: [company] } } = await books('companies')
+    expect((await ask('/inspection?about=tags/1', 'books')).status).toBe(404)
     expect((await ask('/inspection', 'books', { values: {}, about: 'tags/1' })).body.detail).toContain('This form is about a record of companies')
     expect((await ask(`/van-check?about=companies/${company.id}`, 'books')).status).toBe(404)
     expect((await ask('/van-check', 'books', { values: {}, about: `companies/${company.id}` })).status).toBe(400)

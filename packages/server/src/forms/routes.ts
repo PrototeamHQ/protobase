@@ -111,13 +111,15 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
       const opened = await withSaved(c.req.param('target'), submission, c.req.raw, async (saved) => ({ ...formResponse(deps, saved.form, languages), ...(await openSubmission(deps, saved)) }))
       return c.json(opened, 200, { 'Cache-Control': 'private, no-store' })
     }
-    const { form, action } = await find(c.req.param('target'))
+    const about = c.req.query('about')
+    // Opened about a record it is not for, it would only be refused once it is filled in
+    const resource = readRecordText(about ?? '')?.resource
+    const { form, action } = await find(c.req.param('target'), { ...(resource !== undefined && { about: resource }) })
     if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
     const access = await senderAccess(form, c.req.raw)
     if (access) c.header('Cache-Control', 'private, no-store')
-    const about = c.req.query('about')
     if (about !== undefined && (!access || form.sourced?.creates.about === undefined)) throw notFound('This form is about no record')
     return c.json({ ...formResponse(deps, form, languages), ...(form.sourced?.creates.status && access?.resolved.operations.read && { drafts: true }), ...(access && about !== undefined && { about: await recordAbout(deps, access.session, about) }) })
   })
@@ -147,7 +149,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const session = await senderOf(form, c.req.raw)
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
-    if (record && form.sourced?.creates.about === undefined) throw badRequest('invalid-submission', 'This form is about no record')
+    if (record && (isPublic || form.sourced?.creates.about === undefined)) throw badRequest('invalid-submission', 'This form is about no record')
     const write = formWrite(form, values, { draft, ...(record && { about: [record] }) })
     const entry = entryOf(form, write.resource)
     // Whoever saves it unfinished goes on with it, so they must read it back

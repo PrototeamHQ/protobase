@@ -8,12 +8,12 @@ type StoredForm = { organization_id: string; name: string; thanks: string; acces
 
 /** The published forms of `forms.templates`, each at its address: filling one in makes a submission of its version. */
 export const storedForms = formSource({
-  find: async (db, { name, version, submission }) => {
+  find: async (db, { name, version, submission, about }) => {
     // A key no submission has, which Postgres would refuse as a number
     if (submission !== undefined && !/^\d{1,18}$/.test(submission)) return
     // One already begun opens in its own version, also once its form is archived
     const asked = submission === undefined
-      ? sql`not t.archived ${version === undefined ? sql`` : sql`and v.id::text = ${version}`}`
+      ? sql`not t.archived ${version === undefined ? sql`` : sql`and v.id::text = ${version}`} ${about === undefined ? sql`` : sql`and t.about = ${about}`}`
       : sql`v.id = (select version_id from forms.submissions where id = ${submission}::bigint)`
     const { rows: [form] } = await sql<StoredForm>`
       select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions,
@@ -39,7 +39,7 @@ export const storedForms = formSource({
       select slug as name, name as title from forms.templates t
       where organization_id = ${tenant} and not archived and ${about === undefined ? sql`about is null` : sql`about = ${about}`}
         and exists (select from forms.versions where template_id = t.id)
-      order by name`.execute(db)
+      order by t.name`.execute(db)
     // Those begun about any record when asked about none, so nobody has to remember what one was about
     const { rows: drafts } = await sql<{ name: string; title: string; key: string; saved_at: Date }>`
       select t.slug as name, s.title, s.id::text as key, s.updated_at as saved_at

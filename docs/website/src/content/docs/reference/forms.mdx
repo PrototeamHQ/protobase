@@ -73,6 +73,7 @@ export const surveys = formSource({
 A form can be filled in about a record, such as the job an inspection was done on, at `/-/forms/<name>?about=<resource>/<key>`. The page names the record with a link to it, and links back to it once the form is sent. `/-/forms?about=<resource>/<key>` lists the forms to fill in about that record, and `/-/forms` those about none. The forms module [has this](/modules/#forms); for forms of your own:
 
 - `creates.about` names a JSON field of the record the form creates, which takes the records it is about as `[{ resource, key }]`. Without it the form is about no record.
+- `find(db, { name, about })` also gets the resource of the record the form is opened about, so a form for another gives nothing.
 - Check them in the resource's `.prepare()`, with `canRead({ resource, key })`, which tells whether whoever sends the form may read that record. The page does not check them for you, as anyone who may create the record can also send it through the API.
 - `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, creates }`: those for records of the resource `about`, or those about none. Someone sees those whose `creates`, a resource, they may create.
 
