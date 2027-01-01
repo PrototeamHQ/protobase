@@ -131,8 +131,8 @@ export type Deps = {
    * that fails an action is reported.
    */
   ai?: { model?: ModelSettings; report?: (error: unknown) => void }
-  /** With personal mail: every sender `userId` may choose, which an `f.mailSender()` field may hold (see `checkMailSenders`). */
-  mailSenders?: (userId: string) => Promise<MailSender[]>
+  /** With personal mail: every sender `userId` may choose (in `organizationId` when organizations are on), which an `f.mailSender()` field may hold (see `checkMailSenders`). */
+  mailSenders?: (userId: string, organizationId?: string | null) => Promise<MailSender[]>
   /** With `calls`: the app's calls, which functions admit members to and the records' readers follow. */
   calls?: CallsService
   /** With the relay: the live tokens a list or record read of a live resource gives on `Prefer: live`. */

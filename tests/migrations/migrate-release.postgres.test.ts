@@ -32,10 +32,10 @@ const configFile = `export default {
   auth: { personalMail: ['gmail'], encryptOAuthTokens: true, socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } } },
 }
 `
-const newSteps = ['drop_version_record', 'sender_address_evidence', 'sender_verifications', 'sender_sharing']
+const newSteps = ['drop_version_record', 'sender_address_evidence', 'sender_verifications', 'sender_sharing', 'sender_sharing_organization']
 
 // The steps release N did not ship, each a part of the file from its comment to the end of its block.
-const withoutNewSteps = (text: string) => text.replace(new RegExp(`-- (auth 6|mail_senders [345]) (${newSteps.join('|')}):[\\s\\S]*?end \\$step\\$;\\n\\n`, 'g'), '')
+const withoutNewSteps = (text: string) => text.replace(new RegExp(`-- (auth 6|mail_senders [3456]) (${newSteps.join('|')}):[\\s\\S]*?end \\$step\\$;\\n\\n`, 'g'), '')
 
 // The project's first migration and snapshot as release N, a Protobase before it applied its own steps, would have
 // written them: the framework's schema as a numbered file, without the steps N did not ship.
@@ -127,7 +127,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
 
   it('applies them in one transaction, recorded so a second run applies nothing', async () => {
     expect(await migrateRelease(database.url)).toMatchObject({ status: 0, stdout: 'applying auth\napplying workflows\napplying record\napplied 3 steps\n' })
-    expect(await versions(database.url)).toEqual([1, 2, 3, 4, 5])
+    expect(await versions(database.url)).toEqual([1, 2, 3, 4, 5, 6])
     expect(await versionRecord(database.url)).toBe(false)
     expect(await rows(database.url, "select step from auth.auth_steps where module = 'auth' and step = 6")).toEqual([{ step: 6 }])
     // Additive: the workflows functions are written again from no version, which takes nothing from older code.
@@ -150,16 +150,16 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
 
   it("lets the project's own migration catch its snapshot up, which its migrate finds applied, doing no step twice", async () => {
     await cli(['migration'], database.url)
-    expect((await readSnapshot(projectDir))!.model.auth!.modules.mail_senders!.lastStep).toBe(5)
+    expect((await readSnapshot(projectDir))!.model.auth!.modules.mail_senders!.lastStep).toBe(6)
     expect((await readSnapshot(projectDir))!.model.auth!.modules.auth!.lastStep).toBe(10)
     expect((await cli(['migrate'], database.url)).stdout).toBe('the database is up to date\n')
-    expect(await rows(database.url, "select count(*)::int as rows from auth.auth_steps where module = 'mail_senders' and step = 5")).toEqual([{ rows: 1 }])
+    expect(await rows(database.url, "select count(*)::int as rows from auth.auth_steps where module = 'mail_senders' and step = 6")).toEqual([{ rows: 1 }])
   })
 
   it("applies the same file and the framework's steps after it in full to a new database", async () => {
     const fresh = await openPostgresDatabase('empty')
     await cli(['migrate'], fresh.url)
-    expect(await versions(fresh.url)).toEqual([1, 2, 3, 4, 5])
+    expect(await versions(fresh.url)).toEqual([1, 2, 3, 4, 5, 6])
     expect(await sharedAt(fresh.url)).toBe(1)
     expect(await versionRecord(fresh.url)).toBe(false)
     await fresh.close()

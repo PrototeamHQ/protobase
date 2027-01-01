@@ -615,7 +615,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(withHistory && { history: { schema: changes, ...(auth && { actorNames: betterAuthActorNames(auth) }) } }),
     ...(mentions && { comments: { ...(commentUsers && { users: commentUsers }), mentionJob: mentions, appOrigin: appOrigin(auth?.origins ?? []) } }),
     ...(withAi && { ai: { ...(model && { model }), ...(options.onUnhandledError && { report: options.onUnhandledError }) } }),
-    ...(auth && auth.personalMailOn && { mailSenders: (userId: string) => auth.personalMailer(userId).senders() }),
+    ...(auth && auth.personalMailOn && { mailSenders: (userId: string, organizationId?: string | null) => auth.personalMailer(userId, organizationId).senders() }),
     ...(calls && {
       calls: callsService(() => deps, calls, {
         tellRings: (ringDb: Db, userIds: readonly string[]) => personPages.rings(ringDb, userIds),

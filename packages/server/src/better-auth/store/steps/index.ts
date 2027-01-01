@@ -15,6 +15,7 @@ import { mailSenderNames } from './mail-senders/002-mail-sender-names'
 import { senderAddressEvidence } from './mail-senders/003-sender-address-evidence'
 import { senderVerifications } from './mail-senders/004-sender-verifications'
 import { senderSharing } from './mail-senders/005-sender-sharing'
+import { senderSharingOrganization } from './mail-senders/006-sender-sharing-organization'
 import { mcp } from './mcp/001-mcp'
 import { sessionAudiences } from './mcp/002-session-audiences'
 import { organizations } from './organizations/001-organizations'
@@ -40,7 +41,7 @@ export const moduleSteps: Record<ModuleId, Step[]> = {
   organizations: [organizations, organizationIndex, defaultOrganization],
   mcp: [mcp, sessionAudiences],
   personal_access_tokens: [personalAccessTokens],
-  mail_senders: [mailSenders, mailSenderNames, senderAddressEvidence, senderVerifications, senderSharing],
+  mail_senders: [mailSenders, mailSenderNames, senderAddressEvidence, senderVerifications, senderSharing, senderSharingOrganization],
   platform_devices: [platformDevices],
 }
 

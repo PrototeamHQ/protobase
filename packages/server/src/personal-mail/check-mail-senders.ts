@@ -31,7 +31,8 @@ export const checkMailSenders = async (access: RequestAccess, values: Row, curre
 
   // A visitor has no mailbox, and neither has anyone on an app without personal mail.
   const { session, deps } = access
-  const senders: MailSender[] = deps.mailSenders && !session.anonymous ? await deps.mailSenders(String(session.user.id)) : []
+  const organizationId = session.organization?.id ?? (session.tenant !== undefined ? String(session.tenant) : undefined)
+  const senders: MailSender[] = deps.mailSenders && !session.anonymous ? await deps.mailSenders(String(session.user.id), organizationId) : []
   const errors: FieldError[] = []
   for (const name of changed) {
     const address = String(values[name])
