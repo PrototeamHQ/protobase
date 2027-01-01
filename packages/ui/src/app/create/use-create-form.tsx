@@ -8,6 +8,7 @@ import { queryText } from '../dialogs/flow-steps'
 import { filledValue } from '../dialogs/form-scope'
 import type { AppAddress } from '@protobase/schema'
 import { useClient, useResourceClient } from '../../data/api-provider'
+import { invalidateResource } from '../../data/query-keys'
 import { humanize } from '../../live/naming'
 import { recordKey } from '../../live/model-helpers'
 import { fetchLabels } from '../../live/relation-labels'
@@ -321,7 +322,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
         if (Object.keys(found).length > 0) setRejections((count) => count + 1)
         throw error
       }
-      for (const prefix of ['page', 'list', 'first-page', 'map', 'facets', 'series', 'aggregate', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, resource] })
+      void invalidateResource(queryClient, [resource])
       const [first] = made
       const opens: AppAddress = made.length === 1 ? { kind: 'record', resource, key: recordKey(model, first!.record) } : { kind: 'list', resource }
       onCreated(first?.record, opens, made)

@@ -247,7 +247,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     const target = pickTarget(name)
     if (!target || !isChosen(next)) return synced.change(name, next)
     // The picker knows the chosen record's name, so the form shows it without asking the server
-    queryClient.setQueryData(keys.relatedLabel(target.name, next.key), { label: next.label })
+    queryClient.setQueryData(keys.labels(target.name, [next.key]), [[next.key, next.label]])
     synced.change(name, keyValue(target, next.key))
   }
   const fieldTypes = builtInFields
