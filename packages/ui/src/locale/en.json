@@ -906,6 +906,7 @@
     "outsidePicture": "A pin sits on a picture: put it in an image overlay.",
     "pin": "{number}: {name}",
     "pinGiven": "{number}: {name}, filled in",
+    "pinValue": "{number}: {name}, {value}",
     "pinRefused": "{number}: {name}, has a field to put right",
     "pinTitle": "{number}. {name}",
     "previousPin": "Back",

@@ -67,7 +67,7 @@ const PinButton = ({ node, pin, spot: { x, y }, name, number }: { node: BlockPro
       data-before-y={shareBefore(y)}
       onClick={() => setOpen(pin)}
       aria-haspopup="dialog"
-      aria-label={text(refused ? 'pinRefused' : given ? 'pinGiven' : 'pin', { number, name })}
+      aria-label={text(refused ? 'pinRefused' : value !== undefined ? 'pinValue' : given ? 'pinGiven' : 'pin', { number, name, ...(value !== undefined && { value }) })}
       style={numberPlace({ x, y }, moves.get(pin))}
       className="absolute flex min-h-11 min-w-11 max-w-1/2 items-center justify-center"
     >

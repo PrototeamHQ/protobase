@@ -28,8 +28,8 @@ import type { FieldShown, RecordForm } from './record-form'
 import { text } from './messages'
 import type { FormState } from '../state/form-state-store'
 
-// A value a required field may not be sent with: none, empty text, or a chosen record with no key
-const isEmptyValue = (value: unknown) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (isChosen(value) && value.key === '')
+/** A value a required field may not be sent with: none, empty text, or a chosen record with no key. */
+export const isEmptyValue = (value: unknown) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (isChosen(value) && value.key === '')
 
 const noFields: ReadonlySet<string> = new Set()
 

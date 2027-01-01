@@ -2,8 +2,9 @@ import { useMemo } from 'react'
 import { walkTree, type LayoutNode } from '@protobase/layout'
 import { useHiddenFields } from '../../../create/hidden-fields'
 import { useRecordForm } from '../../../create/record-form'
+import { isEmptyValue } from '../../../create/use-create-form'
 
-const isGiven = (value: unknown) => value !== undefined && value !== null && value !== ''
+const isGiven = (value: unknown) => !isEmptyValue(value) && !(Array.isArray(value) && value.length === 0)
 
 const fieldsIn = (pin: LayoutNode) => {
   const fields: string[] = []

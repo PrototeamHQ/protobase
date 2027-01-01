@@ -1290,7 +1290,7 @@ A picture holds nothing but pins, which may sit in a `Show` or a `Switch`. Where
 | `ImageOverlay alt` | What the picture shows. Required. |
 | `ImageOverlay narrow` | `pins` (default), or `inline` to keep what the pins hold on a narrow picture too, for one or two fields on a simple picture. |
 | `Pin x`, `Pin y` | The middle of the spot, from `0` at the left and the top to `1` at the right and the bottom. At an edge, what the pin holds moves inward to stay on the picture. Required. |
-| `Pin width` | How much of the picture's width it takes, from `0` to `1`. Required. |
+| `Pin width` | How much of the picture's width it takes, above `0` up to `1`. A field is never drawn narrower than it needs, 12rem. Required. |
 | `Pin label` | What is there, which names its number and what it opens. Required. |
 
 A `Show` around a `Pin` shows the spot only for some answers. Its text form is the picture's `alt`, then what the pins hold, in order. <gap>The picture of an ImageOverlay cannot come from an API function because its request does not know the size the pins are placed for.</gap>

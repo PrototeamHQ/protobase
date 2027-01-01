@@ -77,7 +77,7 @@ export const OnAPhoneChecks: StoryObj = {
     expect(saved).toEqual([])
     await userEvent.click(panel.getByRole('button', { name: 'Done' }))
     expect(page.queryByRole('dialog')).toBeNull()
-    expect(canvas.getByRole('button', { name: '2: Reading, filled in' })).toHaveTextContent('12345')
+    expect(canvas.getByRole('button', { name: '2: Reading, 12345' })).toHaveTextContent('12345')
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
 
     // Sent with one still to fill in, the form opens it
@@ -250,7 +250,7 @@ export const CornerNumbersChecks: StoryObj = {
     await userEvent.click(within(await page.findByRole('dialog', { name: '4. Lock' })).getByRole('button', { name: 'Back' }))
     await userEvent.type(within(await page.findByRole('dialog', { name: '3. Counter' })).getByLabelText(/Reading/), '123456789012')
     await userEvent.keyboard('{Escape}')
-    await canvas.findByRole('button', { name: '3: Counter, filled in' })
+    await canvas.findByRole('button', { name: '3: Counter, 123456789012' })
     // A long answer takes more room than a number
     await waitFor(() => expectReachable(buttons()))
     expectOnPicture(canvasElement, buttons())
@@ -396,3 +396,43 @@ export const KeptContentsChecks: StoryObj = {
     expect(within(await page.findByRole('dialog', { name: '1. Photo' })).getByText('The photo is too dark')).toBeVisible()
   },
 }
+
+// Widths no field fits in, close beside each other
+const thin = formOf(
+  formPage(
+    ImageOverlay({
+      src: meter,
+      alt,
+      narrow: 'inline',
+      children: [
+        Pin({ x: 0.5, y: 0.3, width: 0.01, label: 'Counter', children: FieldInput({ source: 'reading' }) }),
+        Pin({ x: 0.55, y: 0.35, width: 0.03, label: 'Plate', children: FieldInput({ source: 'serial' }) }),
+        Pin({ x: 1, y: 0.9, width: 0.02, label: 'Lock', children: FieldInput({ source: 'code' }) }),
+      ],
+    }),
+  ),
+)
+
+const thinChecks = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  const canvas = within(canvasElement)
+  const fields = [await canvas.findByLabelText(/Reading/), canvas.getByLabelText(/Serial number/), canvas.getByLabelText('Lock code')]
+  const boxes = fields.map((field) => field.closest('.absolute')!)
+  await waitFor(() => expectReachable(fields))
+  // Each control has room to type in, and stays inside what holds it, between the sides of the picture; what a low one
+  // has no room for goes below it
+  const picture = canvas.getByRole('img').getBoundingClientRect()
+  for (const [at, field] of fields.entries()) {
+    expect(boxes[at]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(picture.left - 1)
+    expect(boxes[at]!.getBoundingClientRect().right).toBeLessThanOrEqual(picture.right + 1)
+    expect(field.getBoundingClientRect().width).toBeGreaterThan(100)
+    expect(field.getBoundingClientRect().right).toBeLessThanOrEqual(boxes[at]!.getBoundingClientRect().right)
+  }
+  await userEvent.type(fields[0]!, '12345')
+  await userEvent.type(fields[1]!, 'KX-8842')
+  await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+  expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+}
+
+export const ThinPinsChecks: StoryObj = { name: 'Spots too narrow for their fields (checks)', globals: { viewport: { value: 'desktop' } }, tags: ['play', '!dev'], render: () => <MeterForm form={thin} />, play: thinChecks }
+
+export const ThinPinsOnAPhoneChecks: StoryObj = { name: 'Spots too narrow for their fields, on a phone (checks)', globals: { viewport: { value: 'mobile360' } }, tags: ['play', 'phone', '!dev'], render: () => <MeterForm form={thin} />, play: thinChecks }
