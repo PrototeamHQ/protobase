@@ -1,7 +1,8 @@
 import { fieldControlProblem } from './create-page'
 import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel } from '@protobase/schema'
-import { addressErrors, fieldRefsIn, goError, rowButtonErrors, templatePlaceholders } from '@protobase/schema/internal'
+import { actionProblem, addressErrors, fieldRefsIn, goError, rowButtonErrors, templatePlaceholders } from '@protobase/schema/internal'
 import { pageFormProblems } from './page-form-check'
+import { formPickProblems, type PicksOf } from './pick-checks'
 import { chartProblems } from './check-chart'
 import { focusCheckProblems } from './check-focus'
 import { timelineProblems } from './check-timeline'
@@ -51,6 +52,8 @@ export type PageCheckInput = {
   createPages?: ReadonlySet<string>
   /** The app's API functions, which an `Image` draws; its function goes unchecked without them. */
   functions?: ReadonlySet<string>
+  /** What each API function's `picks` take, which a `RecordInput` with `can` is sent to; unchecked without. */
+  picks?: PicksOf
   /** The computed reveals of a resource (`.reveals()`), which a `Reveal` shows; a name that is no field goes unchecked without them. */
   reveals?: (resource: string) => ReadonlySet<string>
   /** Whether a name a nearer record shadows fails the check, as `protobase build --strict` makes it, instead of warning. */
@@ -228,6 +231,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       break
     case 'Form':
       problems.push(...pageFormProblems(node, scope, { models, ...(functions && { functions }) }))
+      if (input.picks) problems.push(...formPickProblems(node, models, input.picks))
       break
     case 'FocusActions':
     case 'SearchPicker':
@@ -308,6 +312,10 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       // An unknown resource is named as every block's is
       const target = models[String(node.props.resource)]
       if (target && target.primaryKey.length !== 1) problems.push(`resource: "${target.name}" has a key of several fields, which a picker cannot name`)
+      else if (target && typeof node.props.can === 'string') {
+        const problem = actionProblem(target, node.props.can)
+        if (problem) problems.push(`can: ${problem}`)
+      }
       break
     }
     case 'FunctionCall': {

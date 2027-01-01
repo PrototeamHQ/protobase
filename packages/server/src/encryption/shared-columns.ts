@@ -12,8 +12,8 @@ const bindsAlike = (a: ResourceModel, b: ResourceModel) =>
   columnOf(a, a.tenant) === columnOf(b, b.tenant) &&
   JSON.stringify(a.primaryKey.map((name) => columnOf(a, name))) === JSON.stringify(b.primaryKey.map((name) => columnOf(b, name)))
 
-// A field writes a column as its own, or as a part of the key of the record a relation points at.
-const isOver = (field: FieldModel, column: string) => field.column === column || (field.relation?.columns.includes(column) ?? false)
+/** Whether a field writes a column: as its own, or as a part of the key of the record a relation points at. */
+export const isOver = (field: FieldModel, column: string) => field.column === column || (field.relation?.columns.includes(column) ?? false)
 
 // Any other field of the encrypted field's own resource over its column would write it unencrypted.
 const ownProblems = (model: ResourceModel, field: FieldModel) =>

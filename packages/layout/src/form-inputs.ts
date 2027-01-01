@@ -256,9 +256,11 @@ export type ConfirmProps = { name: string; label: Shown; help?: Shown; required?
 /**
  * A record of `resource`, or with `multiple` several, picked with a box to type in that searches them by their search
  * fields or title, as a relation's picker does: its form value the record's key as text, or the list of keys picked.
- * A caller who may not read the resource gets no input.
+ * A caller who may not read the resource gets no input. With `can` it offers only the records the person may do that on,
+ * each organization's by their role there: `update`, `delete` or an action the resource declares. What the form sends it
+ * to must refuse the others, by a function's `picks` or a relation's `.picks()`, or the server stops at startup.
  */
-export type RecordInputProps = Omit<InputBase, 'defaultValue'> & { resource: string; multiple?: boolean; defaultValue?: string | Array<string | number> }
+export type RecordInputProps = Omit<InputBase, 'defaultValue'> & { resource: string; can?: string; multiple?: boolean; defaultValue?: string | Array<string | number> }
 
 export const Input = defineBlock<InputProps & Styled>('Input', false)
 export const RecordInput = defineBlock<RecordInputProps & Styled>('RecordInput', false)

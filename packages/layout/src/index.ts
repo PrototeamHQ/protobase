@@ -174,6 +174,7 @@ export { Dialog, dialog, dialogProblems, isDialogDefinition, isDialogTree, type 
 export { ChoiceButton, type ChoiceButtonProps, Checklist, Confirm, Errors, FunctionCall, FunctionData, Input, RecordInput, type ConfirmProps, type RecordInputProps, Segmented, Select, TypedConfirm, formChoices, formInputTypes, formNames, functionChoicesOf, isDateText, secretInputNames, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type FunctionCallProps, type FunctionDataProps, type InputProps, type TypedConfirmProps } from './form-inputs'
 export { checkDialogs, dialogFindings, pruneDialog } from './check-dialog'
 export { callableButtons, flowStepProblems } from './flow-steps'
+export { flowPickProblems, type PickRule, type PicksOf } from './pick-checks'
 export { cardsLayoutOf } from './cards-layout'
 export { maxThreadLimit, messageFieldsProblems, messageStatusProblems, messageTextProblems, threadFields, threadLimitProblems, type MessageFields } from './check-conversation'
 export { threadSort } from './check-time'

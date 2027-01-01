@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession } from '@protobase/client'
+import { createStaticSession, type Client } from '@protobase/client'
 import { Answered, Form, Input, page, Page, RecordInput } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
@@ -36,21 +36,45 @@ const addPool = page(
   }),
 )
 
+// A note on one host or several, of those the reader's role lets them change
+const addNote = page(
+  'add-note',
+  Page({
+    title: 'Add note',
+    children: Form({
+      submit: 'Add note',
+      call: 'add-note',
+      children: [RecordInput({ name: 'host', label: 'Host', resource: 'hosts', can: 'update' }), RecordInput({ name: 'others', label: 'Others', resource: 'hosts', can: 'update', multiple: true })],
+    }),
+  }),
+)
+
 const rows = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, name: `rack-${index + 1}` }))
 
-const Lab = ({ onSaved }: { onSaved?: (row: Record<string, unknown>) => void }) => {
+// A server where that is the first two hosts
+const changesTwo = (client: Client) =>
+  ({
+    ...client,
+    list: async (name: string, params?: { can?: string }) => {
+      const read = await client.list(name, params)
+      return params?.can === 'update' ? { ...read, items: read.items.slice(0, 2), nextPageToken: undefined } : read
+    },
+  }) as Client
+
+const Lab = ({ onSaved, at = '/add-pool' }: { onSaved?: (row: Record<string, unknown>) => void; at?: string }) => {
   const [api] = useState(() =>
     fakeApi({
       resources: [hosts.toModel(), operations.toModel()],
       views: [view<typeof hosts>('hosts').toModel(), view<typeof operations>('operations').toModel()],
-      pages: [addPool.toModel()],
+      pages: [addPool.toModel(), addNote.toModel()],
       rows: { hosts: rows, operations: [] },
       ...(onSaved && { afterWrite: (_resource: string, row: Record<string, unknown>) => onSaved(row) }),
     }),
   )
+  const [client] = useState(() => changesTwo(api.client))
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/add-pool" workspace="Ana's lab" />
+      <App client={client} auth={session} initialUrl={at} workspace="Ana's lab" />
     </div>
   )
 }
@@ -76,6 +100,20 @@ export const PicksChecks: StoryObj = {
     await userEvent.click(canvas.getByRole('button', { name: 'Add to 2 hosts' }))
     expect(await canvas.findByRole('heading', { name: 'Asked the hosts' })).toBeVisible()
     await waitFor(() => expect(saved.map((row) => row.host_id).sort()).toEqual([2, 27]))
+  },
+}
+
+export const OffersByRoleChecks: StoryObj = {
+  name: 'Only what the role allows (checks)',
+  tags: ['play', '!dev'],
+  render: () => <Lab at="/add-note" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const name of ['Host', 'Others']) {
+      await userEvent.click(await canvas.findByRole('combobox', { name }))
+      await waitFor(() => expect(within(document.body).getAllByRole('option').map((option) => option.textContent)).toEqual(['rack-1', 'rack-2']))
+      await userEvent.keyboard('{Escape}')
+    }
   },
 }
 

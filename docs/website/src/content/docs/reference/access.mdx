@@ -335,6 +335,31 @@ Now someone who may read `products` reads their organization's own and the liste
 
 <gap>A list that also reads records of no organization cannot show changes live because live tokens for those records are not implemented.</gap>
 
+## Picks by role
+
+Someone may read the records of an organization and still not be meant to pick them, such as a person who pays the bills there but deploys nothing. A relation says with `.picks()` what the person must be allowed to do on a record to pick it: `update`, `delete` or an [action](#action-capabilities) the other resource declares.
+
+```ts
+template_app: f.relation('apps').picks({ can: 'deploy' }).optional(),
+```
+
+- **Their role in each organization decides.** The picker offers the records they read, each organization's only when their role there allows it. Who reads every organization is offered nothing by that alone. A record of no organization is never offered.
+- **The server refuses any other.** A create, update, import or batch that picks one answers `400` with an error on the field, in the same words whether the record exists or not. A record that is already stored stays when the field is not changed. [`/api/sb/rest/v1`](/reference/supabase-rest/#picked-records) refuses to write the field at all.
+- **A form that calls a function** offers the same records with `<RecordInput name="template_app" label="Template" resource="apps" can="deploy">`, and the [function](/guides/api-functions/) checks them with `picks`:
+
+```ts
+export default defineFunction(
+  { capability: apps.actionCapability('deploy'), body: z.object({ template_app: z.uuid() }), picks: { template_app: { resource: 'apps', can: 'deploy' } } },
+  async (_request, { body }) => Response.json(await copyApp(body.template_app)),
+)
+```
+
+A body that picks another record is a `400` `invalid-body`, and the handler does not run; `picks` checks the fields of a `query` schema too. The server stops at startup when a `RecordInput` with `can` is sent to a function or relation that does not check the same, also by another block of the form, such as a `FunctionData`. It also stops when another field that is not `.readOnly()` writes the relation's column without the same `.picks()`.
+
+A list takes it too: `GET /api/v1/apps?can=deploy` keeps to the records the caller may deploy.
+
+Written right after `f.relation()`, for a resource with a key of one field. An access rule that decides with the record itself offers none: return a filter instead.
+
 ## Rules that read the record
 
 A rule that reads its record, such as `read: (ctx, record) => record.owner_id === ctx.user.id`, is checked against the stored row wherever one record is read or written: a get, a reveal, history, comments, and every update and delete. The resolver calls each rule once without the record to learn whether it needs one; reading the record then, even as `record?.status` or through a default parameter, counts.

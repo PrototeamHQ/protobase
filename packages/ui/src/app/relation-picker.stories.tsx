@@ -47,10 +47,20 @@ const refusingPatterns = (client: Client) =>
     },
   }) as Client
 
-const Picker = ({ target, refuse = false }: { target: ResourceModel; refuse?: boolean }) => {
+// A server where the reader's role lets them change only the bolts.
+const changesBolts = (client: Client) =>
+  ({
+    ...client,
+    list: async (resource: string, params?: { can?: string }) => {
+      const page = await client.list(resource, params)
+      return params?.can === 'update' ? { ...page, items: page.items.filter((item) => item.name === 'Bolts'), nextPageToken: undefined } : page
+    },
+  }) as Client
+
+const Picker = ({ target, refuse = false, can }: { target: ResourceModel; refuse?: boolean; can?: string }) => {
   const [client] = useState(() => {
     const api = fakeApi({ resources: [categories.toModel(), suppliers.toModel()], views: [categoriesView.toModel()], rows: structuredClone(rows) })
-    return refuse ? refusingPatterns(api.client) : api.client
+    return refuse ? refusingPatterns(api.client) : changesBolts(api.client)
   })
   const [chosen, setChosen] = useState({ key: '', label: '' })
   return (
@@ -61,6 +71,7 @@ const Picker = ({ target, refuse = false }: { target: ResourceModel; refuse?: bo
           view={target.name === 'categories' ? categoriesView.toModel() : undefined}
           value={chosen.key}
           label={chosen.label}
+          can={can}
           onChange={(key, label) => setChosen({ key, label })}
         />
         <p className="mt-40">Chosen: {chosen.key || 'none'}</p>
@@ -221,5 +232,14 @@ export const ChoicesShowADetailLine: StoryObj = {
     await userEvent.click(canvas.getByRole('option', { name: /^lan/ }))
     await expect(canvas.getByText('Chosen: 1')).toBeVisible()
     await expect(canvas.getByPlaceholderText('Search networks')).toHaveValue('lan')
+  },
+}
+
+/** With `can`, as a relation's `.picks()` gives it, only what the server lists for that action is offered. */
+export const OffersByRole: StoryObj = {
+  render: () => <Picker target={categories.toModel()} can="update" />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByPlaceholderText('Search categories'))
+    await waitFor(() => expect(optionNames(canvasElement)).toEqual(['Bolts']))
   },
 }

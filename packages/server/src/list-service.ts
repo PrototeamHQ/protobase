@@ -3,6 +3,7 @@ import type { QueryResult } from 'kysely'
 import { assertFilterRequirements, countOf, countUpToQuery, estimateOf, estimateQueries, listPage, listPerValueQuery, listPlan, perValuePage, seekToPosition } from '@protobase/query'
 import type { FilterExpr } from '@protobase/schema'
 import { checkedSort } from './filter-input'
+import { requireAction } from './actable'
 import type { Deps } from './deps'
 import { deletedRows, listParams, pageSizeOf, parseParams, seekParams, selectedFields } from './params'
 import { limitPerOf } from './limit-per'
@@ -41,7 +42,8 @@ export const exactCountLimit = 10_000
  */
 export const listRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, maxFilterLength?: number, jump = false, within?: FilterExpr, live: LiveAsk | false = false) => {
   const params = jump ? parseParams(seekParams, input) : parseParams(listParams, input)
-  const access = await readingAccess(deps, entry, session)
+  if (params.can !== undefined) requireAction(entry, params.can)
+  const access = await readingAccess(deps, entry, session, params.can)
   requireOperation(access, 'list')
   const showDeleted = deletedRows(access.full, params.show_deleted) === 'show'
   const full = showDeleted ? { ...access.full, softDelete: undefined } : access.full

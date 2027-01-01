@@ -1,4 +1,4 @@
-import { dialogFindings, flowStepProblems, isReaderPath, parseCondition, scopeComparisonProblems, type DialogModel, type PageCheckInput } from '@protobase/layout'
+import { dialogFindings, flowPickProblems, flowStepProblems, isReaderPath, parseCondition, scopeComparisonProblems, type DialogModel, type PageCheckInput } from '@protobase/layout'
 import type { ActionModel, ActionRun, FlowStep, ResourceModel } from '@protobase/schema'
 import { addressErrors, addressPlaceholders, templatePlaceholders } from '@protobase/schema/internal'
 import { switchStepProblems } from '../switch-steps'
@@ -37,7 +37,7 @@ const whenProblems = (when: string | undefined, data: ReadonlySet<string>, kind:
 }
 
 const flowProblems = (steps: readonly FlowStep[], input: NoRecordCheck, kind: NoRecordKind) => {
-  const problems = [...flowStepProblems(steps, undefined, input.dialogs, (name) => input.functions.has(name), { items: kind.items, ...(kind.root && { root: kind.root }) }), ...switchStepProblems(steps, input.organizations ?? false)]
+  const problems = [...flowStepProblems(steps, undefined, input.dialogs, (name) => input.functions.has(name), { items: kind.items, ...(kind.root && { root: kind.root }) }), ...(input.picks ? flowPickProblems(steps, input.dialogs, input.picks) : []), ...switchStepProblems(steps, input.organizations ?? false)]
   steps.forEach((step, index) => {
     if ('go' in step && typeof step.go === 'object') problems.push(...addressErrors(step.go, { models: input.models, pages: input.pages, ...(input.createPages && { createPages: input.createPages }), placeholderError: () => undefined }).map((error) => `step ${index + 1}: go: ${error}`))
   })

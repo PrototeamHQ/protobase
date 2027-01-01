@@ -35,7 +35,7 @@ Under `/api/v1`:
 
 | Route | |
 | --- | --- |
-| `GET /{resource}` | list: `filter`, `order_by`, `page_size` (50, max 500), `page_token`, `fields`, `labels`, `photos`, `photos_order_by`, `count=exact`, `estimate=false`, [`limit_per`](#first-rows-per-value), [`etag=false`](#writes) |
+| `GET /{resource}` | list: `filter`, `order_by`, `page_size` (50, max 500), `page_token`, `fields`, `labels`, `photos`, `photos_order_by`, `count=exact`, `estimate=false`, [`can`](/reference/access/#picks-by-role), [`limit_per`](#first-rows-per-value), [`etag=false`](#writes) |
 | `POST /{resource}:search` | same parameters as a JSON body (`fields` and `labels` arrays), for long filters |
 | `GET /{parent}/{key}/{resource}` | the list of `resource` that belongs to one record, see [Lists under a record](#lists-under-a-record) |
 | `GET /{resource}/{key}` | one record, with `ETag`; composite keys are `part,part`, each part percent-encoded |

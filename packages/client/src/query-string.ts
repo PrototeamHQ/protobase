@@ -10,6 +10,11 @@ export type ListParams = {
   pageToken?: string
   fields?: string[]
   /**
+   * Keeps to the records the caller may do this on, each organization's by their role there: `update`, `delete` or an
+   * action the resource declares.
+   */
+  can?: string
+  /**
    * Names the records relations point at, in the same answer: `{ place_id: 'name' }` gives each place's `name` in the
    * page's `labels`. A record the caller cannot list, or whose field they cannot read, has no name there.
    */
@@ -69,6 +74,7 @@ export const listWire = (params: ListParams = {}) => ({
   page_size: params.pageSize,
   page_token: params.pageToken || undefined,
   fields: params.fields?.join(','),
+  can: params.can,
   labels: labelEntries(params.labels)?.join(','),
   ...photosWire(params.photos),
   count: params.count,
