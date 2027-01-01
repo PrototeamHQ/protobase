@@ -25,7 +25,7 @@ export type SocketParams = Record<string, string>
 /** What a ticket holds: the function whose socket it opens, its parameters, the credential it signs in with, and when it was made. */
 type Sealed = { fn: string; params?: SocketParams; cookie?: string; authorization?: string; at: number }
 
-const keyOf = (secret: string) => crypto.subtle.importKey('raw', deriveKey(secret, 'protobase socket ticket'), 'AES-GCM', false, ['encrypt', 'decrypt'])
+const keyOf = async (secret: string) => crypto.subtle.importKey('raw', await deriveKey(secret, 'protobase socket ticket'), 'AES-GCM', false, ['encrypt', 'decrypt'])
 
 /** A ticket for the socket of `fn` with `params`, signing in as the request whose credential it seals. */
 export const sealSocketTicket = async (secret: string, fn: string, headers: Headers, { params, now = Date.now() }: { params?: SocketParams; now?: number } = {}) => {

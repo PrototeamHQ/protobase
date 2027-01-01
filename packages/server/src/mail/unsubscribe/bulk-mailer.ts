@@ -36,7 +36,7 @@ export const bulkMailer = (mailer: Mailer, bulk: BulkMail | undefined): Mailer =
     const skipped = await bulk.unsubscribed(topic!, recipients)
     const sent: { to: string; messageId?: string }[] = []
     for (const recipient of recipients.filter((address) => !skipped.includes(address))) {
-      const headers = withHeaders(message.headers, unsubscribeHeaders(bulk.links.url({ recipient, topic: topic! })))
+      const headers = withHeaders(message.headers, unsubscribeHeaders(await bulk.links.url({ recipient, topic: topic! })))
       const { messageId } = await mailer.send({ ...message, to: recipient, headers }).catch((cause: unknown) => {
         throw new BulkMailError(recipient, sent, skipped, cause)
       })

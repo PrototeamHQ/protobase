@@ -25,7 +25,7 @@ describe('bulk mail', () => {
     const [ada, cy] = sent.map((message) => message.headers!)
     expect(ada!['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
     expect(ada!['List-Unsubscribe']).toMatch(/^<https:\/\/shop\.example\.com\/api\/unsubscribe\/[\w-]+\.[\w-]+>$/)
-    expect(links.read(ada!['List-Unsubscribe']!.slice(1, -1).split('/').at(-1)!)).toEqual({ recipient: 'ada@example.com', topic: 'newsletter' })
+    expect(await links.read(ada!['List-Unsubscribe']!.slice(1, -1).split('/').at(-1)!)).toEqual({ recipient: 'ada@example.com', topic: 'newsletter' })
     expect(cy!['List-Unsubscribe']).not.toBe(ada!['List-Unsubscribe'])
     expect(cy!['X-Campaign']).toBe('may')
     expect(sent[0]).not.toHaveProperty('bulk')

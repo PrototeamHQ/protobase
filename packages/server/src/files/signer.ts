@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto'
 import { deriveKey } from '../secrets/derive-key'
-import { sameBytes } from '../secrets/same-secret'
+import { sameSecret } from '../secrets/same-secret'
+import { signText } from '../secrets/sign-text'
 
 /** HMAC-SHA256 signatures over JSON values, under a key derived from the files secret by HKDF; one purpose never verifies as another. */
 export type Signer = {
@@ -10,9 +10,6 @@ export type Signer = {
 
 export const createSigner = (secret: string): Signer => {
   const key = deriveKey(secret, 'protobase files')
-  const signature = (purpose: string, parts: unknown[]) => createHmac('sha256', key).update(JSON.stringify([purpose, ...parts])).digest()
-  return {
-    sign: async (purpose, parts) => signature(purpose, parts).toString('base64url'),
-    verify: async (purpose, parts, given) => /^[A-Za-z0-9_-]{43}$/.test(given) && sameBytes(Buffer.from(given, 'base64url'), signature(purpose, parts)),
-  }
+  const sign: Signer['sign'] = async (purpose, parts) => signText(await key, JSON.stringify([purpose, ...parts]))
+  return { sign, verify: async (purpose, parts, signature) => sameSecret(signature, await sign(purpose, parts)) }
 }

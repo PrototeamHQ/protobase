@@ -1,5 +1,6 @@
 import { createChallenge, randomInt, verifySolution, type Challenge, type Solution } from 'altcha-lib'
 import { deriveKey as deriveProofKey } from 'altcha-lib/algorithms/web/sha'
+import { bytesToHex } from '../hash'
 import type { SingleUse } from '../limits/single-use'
 import { deriveKey } from '../secrets/derive-key'
 
@@ -33,10 +34,12 @@ const isProof = (value: unknown): value is FormProof => {
  */
 export const createFormChallenges = (secret: string, used: SingleUse, { difficulty = formDifficulty, now = Date.now }: { difficulty?: Difficulty; now?: () => number } = {}) => {
   // One key per purpose: the challenge and its key are signed apart.
-  const hmacSignatureSecret = deriveKey(secret, 'protobase forms challenge').toString('hex')
-  const hmacKeySignatureSecret = deriveKey(secret, 'protobase forms key').toString('hex')
+  const keys = (async () => ({
+    hmacSignatureSecret: bytesToHex(await deriveKey(secret, 'protobase forms challenge')),
+    hmacKeySignatureSecret: bytesToHex(await deriveKey(secret, 'protobase forms key')),
+  }))()
 
-  const issue = (form: string): Promise<Challenge> =>
+  const issue = async (form: string): Promise<Challenge> =>
     createChallenge({
       algorithm: 'SHA-256',
       cost: 1,
@@ -44,13 +47,12 @@ export const createFormChallenges = (secret: string, used: SingleUse, { difficul
       counter: randomInt(difficulty.max, difficulty.min),
       data: { form },
       expiresAt: Math.floor(now() / 1000) + expiresInSeconds,
-      hmacSignatureSecret,
-      hmacKeySignatureSecret,
+      ...(await keys),
     })
 
   const verify = async (form: string, proof: unknown): Promise<ProofVerdict> => {
     if (!isProof(proof) || proof.challenge.parameters.data?.form !== form) return 'invalid'
-    const result = await verifySolution({ challenge: proof.challenge, solution: proof.solution, deriveKey: deriveProofKey, hmacSignatureSecret, hmacKeySignatureSecret })
+    const result = await verifySolution({ challenge: proof.challenge, solution: proof.solution, deriveKey: deriveProofKey, ...(await keys) })
     if (result.expired) return 'expired'
     if (!result.verified) return 'invalid'
     // At the very moment it expires the check above still takes it, and the claim would call it used

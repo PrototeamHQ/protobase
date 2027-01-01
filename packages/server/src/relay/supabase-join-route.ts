@@ -46,14 +46,14 @@ export const supabaseJoinRoutes = ({ caller, access, sessions, ticketKey, report
     return nothing
   }
 
-  const sessionOf = (who: Caller, joinKey: string | undefined) => {
+  const sessionOf = async (who: Caller, joinKey: string | undefined) => {
     if (who.role === 'app') throw forbidden('sign-in-session-required', 'The secret key is the app’s own: send the publishable key, and a person’s access token when someone is signed in')
     if (who.role === 'authenticated') {
       const session = who.claims.session_id
       if (typeof session !== 'string' || session === '') throw unauthorized('The access token names no sign-in session')
       return session
     }
-    const session = joinKey === undefined ? undefined : joinKeySession(ticketKey, joinKey)
+    const session = joinKey === undefined ? undefined : await joinKeySession(ticketKey, joinKey)
     if (!session) throw unauthorized("A visitor's join needs the joinKey of their relay ticket")
     return session
   }
@@ -78,7 +78,7 @@ export const supabaseJoinRoutes = ({ caller, access, sessions, ticketKey, report
   app.post('/', jsonOnly, async (c) => {
     const who = await caller(c.req.raw)
     const body = joinBody(await jsonBody(c))
-    const session = sessionOf(who, body.joinKey)
+    const session = await sessionOf(who, body.joinKey)
     if (!body.private) {
       const channel = supabaseChannel(body.topic, false)
       await send('add', { channel, sessions: [session] })

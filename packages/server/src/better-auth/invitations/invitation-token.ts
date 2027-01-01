@@ -1,16 +1,16 @@
-import { createHmac } from 'node:crypto'
 import { deriveKey } from '../../secrets/derive-key'
 import { sameSecret } from '../../secrets/same-secret'
+import { signText } from '../../secrets/sign-text'
 
 // The token of an emailed invitation link, to the app or to an organization: the invitation's id with a signature over
 // the id and its expiry, keyed by a key derived from the auth secret. Members read invitation ids (Better Auth's `list-invitations`), so the
 // id alone must not accept an invitation; with the signature it can only come from the email. Resending moves the expiry, which voids the old link;
 // revoking cancels the invitation, which the endpoints check.
 
-const signature = (secret: string, id: string, expiresAt: Date) =>
-  createHmac('sha256', deriveKey(secret, 'protobase invitation')).update(`invitation:${id}:${new Date(expiresAt).getTime()}`).digest('base64url')
+const signature = async (secret: string, id: string, expiresAt: Date) =>
+  signText(await deriveKey(secret, 'protobase invitation'), `invitation:${id}:${new Date(expiresAt).getTime()}`)
 
-export const invitationToken = async (secret: string, invitation: { id: string; expiresAt: Date }) => `${invitation.id}.${signature(secret, invitation.id, invitation.expiresAt)}`
+export const invitationToken = async (secret: string, invitation: { id: string; expiresAt: Date }) => `${invitation.id}.${await signature(secret, invitation.id, invitation.expiresAt)}`
 
 /** The invitation id a token names; the signature is checked against the stored expiry with `verifyInvitationToken`. */
 export const invitationIdOf = (token: string) => {

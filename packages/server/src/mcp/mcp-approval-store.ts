@@ -73,7 +73,7 @@ export const approvalStore = ({ key, used, now = () => Date.now() }: ApprovalSto
 }
 
 // The approvals' HMAC key, derived from the app's secret by HKDF, so every instance with the secret has the same one.
-const approvalKey = (secret: string) => new Uint8Array(deriveKey(secret, 'protobase mcp approvals'))
+const approvalKey = (secret: string) => deriveKey(secret, 'protobase mcp approvals')
 
 /**
  * The approvals of an app's MCP endpoint: built once at startup, with a key derived from the app's secret (`secret`,
@@ -85,7 +85,7 @@ export const mcpApprovals = ({ secret, used }: { secret: () => Promise<string>; 
   // A failed read of the secret is not kept, so the next ask or check reads it again.
   const opened = () =>
     (store ??= secret()
-      .then(async (value) => approvalStore({ key: approvalKey(value), used }))
+      .then(async (value) => approvalStore({ key: await approvalKey(value), used }))
       .catch((error: unknown) => {
         store = undefined
         throw error

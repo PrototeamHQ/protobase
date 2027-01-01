@@ -58,7 +58,7 @@ describe('the join of a supabase-js topic on a database without realtime.message
 
   it('joins any public topic, a visitor by their join key, and refuses every private one with Supabase’s message', async () => {
     const { join, sessions } = joining(db)
-    expect(await join(visitor, { topic: 'lobby', joinKey: joinKey(ticketKey, 'anonymous:v1') })).toEqual({ status: 200, body: { broadcast: { channel: 'sb:lobby', read: true, write: true }, presence: { channel: 'sb:lobby', read: true, write: true } } })
+    expect(await join(visitor, { topic: 'lobby', joinKey: await joinKey(ticketKey, 'anonymous:v1') })).toEqual({ status: 200, body: { broadcast: { channel: 'sb:lobby', read: true, write: true }, presence: { channel: 'sb:lobby', read: true, write: true } } })
     const refused = await join(person('alice'), { topic: 'room', private: true })
     expect(refused.status).toBe(403)
     expect(refused.body.detail).toBe('Unauthorized: You do not have permissions to read from this Channel topic: room')
