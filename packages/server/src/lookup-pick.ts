@@ -89,10 +89,10 @@ const stored = (field: FieldModel): FieldModel => (field.relation ? { ...field, 
 export type TermAccess = { resolved: ResolvedAccess; full: ResourceModel; model: ResourceModel; scope: Scope }
 
 // A term reads the caller's list of its resource, keys they read only; without one the pick is not theirs to read
-const parentsOf = async (part: CheckedPickFilter, accessOf: (resource: string) => Promise<TermAccess | undefined>): Promise<PickFilter | undefined> => {
+const parentsOf = async (part: CheckedPickFilter, accessOf: (resource: string, key: string) => Promise<TermAccess | undefined>): Promise<PickFilter | undefined> => {
   const parents: ParentRead[] = []
   for (const term of part.terms) {
-    const access = await accessOf(term.target.name)
+    const access = await accessOf(term.target.name, term.key.name)
     if (!access?.resolved.operations.list || !Object.hasOwn(access.model.fields, term.key.name)) return
     const key = stored(access.full.fields[term.key.name]!)
     parents.push({ field: stored(term.field), parent: { model: access.full, key, scope: access.scope }, related: { model: access.full, ...(term.filter && { filter: term.filter }) } })
@@ -105,7 +105,7 @@ const parentsOf = async (part: CheckedPickFilter, accessOf: (resource: string) =
  * fields, and `readable` the lookup's own resource as they see it. Undefined when they cannot read all it depends on:
  * a field `{{name}}` reads, a linked lookup field its filters read, or a resource a `related()` term lists.
  */
-export const pickRead = async (row: ResourceModel, readable: ResourceModel, field: FieldModel, linked: ResourceModel, find: Find, accessOf: (resource: string) => Promise<TermAccess | undefined>): Promise<LookupPick | undefined> => {
+export const pickRead = async (row: ResourceModel, readable: ResourceModel, field: FieldModel, linked: ResourceModel, find: Find, accessOf: (resource: string, key: string) => Promise<TermAccess | undefined>): Promise<LookupPick | undefined> => {
   const { pick, problems } = checkPick(row, field, linked, find)
   if (problems.length > 0) return
   const names = pickRowNames(pick)

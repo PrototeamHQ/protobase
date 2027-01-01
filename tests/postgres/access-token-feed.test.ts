@@ -308,7 +308,8 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     await until(() => expect(reader.changes.slice(-2)).toEqual(['5', '']))
     await sql`update roster set ended = now() where person = ${ben}`.execute(pg.db)
     await until(() => expect(reader.ends).toEqual(['revoked', 'revoked', 'revoked']))
-    await until(() => expect(reader.changes.at(-1)).toBe(''))
+    // A note added before the query is live again is part of its new read, and comes as no change of its own.
+    await until(() => expect(reader.changes.slice(-3)).toEqual(['5', '', '']))
     await note(6, 1)
     await until(() => expect([reader.values.at(-1), reader.notices.at(-1), owner.notices.at(-1)]).toEqual(['note 6', '6', '6']))
 

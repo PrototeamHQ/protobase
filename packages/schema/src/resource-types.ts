@@ -1,4 +1,4 @@
-import type { AccessAction, AccessFn } from './access/types'
+import type { AccessAction, AccessFn, WithoutOrganizationRule } from './access/types'
 import type { Field } from './field'
 import type { ActiveFields, Ref } from './refs'
 
@@ -33,7 +33,13 @@ export type Issue<F> = {
 }
 
 /** Resource-level rules: operation, row filter and record-level check in one function. */
-export type Access<F> = { [A in AccessAction]?: AccessFn<RecordOf<F>> }
+export type Access<F> = { [A in AccessAction]?: AccessFn<RecordOf<F>> } & {
+  /**
+   * With `.tenant()`: who, beside a role that reads every organization, also reads the records of none, such as a product
+   * catalog every organization reads. The `read` rule still applies, and nobody writes them through it.
+   */
+  readWithoutOrganization?: WithoutOrganizationRule
+}
 
 /**
  * The record type of a resource, from the builder `resource(...)` returns: `InferRecord<typeof orders>`.

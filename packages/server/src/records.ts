@@ -40,10 +40,10 @@ export type FetchOptions = Shape & {
 const lockClause = (lock: FetchOptions['lock']) => lock === 'no-key-update' ? sql` for no key update` : lock ? sql` for update` : sql``
 
 /**
- * The row of the caller's tenant with this key (live unless `deleted` says otherwise), optionally narrowed by a filter
+ * The row of the caller's tenant, or of none for `null`, with this key (live unless `deleted` says otherwise), optionally narrowed by a filter
  * and the parents the caller reads.
  */
-export const fetchRecord = async (db: Db, entry: Entry, key: readonly (string | number)[], tenant?: TenantValue, options: FetchOptions = {}) => {
+export const fetchRecord = async (db: Db, entry: Entry, key: readonly (string | number)[], tenant?: TenantValue | null, options: FetchOptions = {}) => {
   const { filter, parents = [], deleted, lock = false, ...shape } = options
   const conditions = [...scopeConditions(entry.model, tenant, deleted), ...keyConditions(entry.model, key), ...filterCondition(entry.model, filter), ...parents.map(parentCondition)]
   const query = sql`select ${returningList(entry, shape.fields)} from ${tableId(entry.model)} as t${whereClause(conditions)} limit 1${lockClause(lock)}`

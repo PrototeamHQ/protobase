@@ -1,8 +1,12 @@
-import { resolveAccess } from '@protobase/schema'
+import { f, resolveAccess, resource } from '@protobase/schema'
 import { describe, expect, it } from 'vitest'
-import { empMaster, notificationSettings, orders, stockMoves } from './index'
+import { empMaster, notificationSettings, stockMoves } from './index'
+import { roles } from './roles'
 
 const as = (role: string) => ({ user: { id: 3, roles: [role] } })
+
+// The orders module's resource with the owner config/orders/sales.ts adds, which the sales role's rows depend on.
+const orders = resource('orders').table('sales.orders').fields({ id: f.bigint(), owner_id: f.relation('users').optional().filterable() }).primaryKey((r) => r.id)
 
 describe('ERP roles on orders', () => {
   const rows = [
@@ -18,7 +22,7 @@ describe('ERP roles on orders', () => {
   ] as const
 
   it.each(rows)('%s', async (role, read, create, update, remove, readFilter, updateFilter) => {
-    const access = await resolveAccess(orders, as(role))
+    const access = await resolveAccess(orders, as(role), { roles })
     expect(access.operations).toEqual({ list: read, read, create, update, delete: remove })
     expect(access.rowFilter.read?.kind).toBe(readFilter)
     expect(access.rowFilter.update?.kind).toBe(updateFilter)

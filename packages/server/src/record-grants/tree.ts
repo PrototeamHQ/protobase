@@ -4,6 +4,7 @@ import { effectiveRoles, globalRoles, parseAppRoles } from '../better-auth/organ
 import type { Deps } from '../deps'
 import { listRecords } from '../list-service'
 import { badRequest } from '../problem'
+import { inOneOrganization } from '../every-organization'
 import { requestAccess } from '../request-access'
 import type { Session } from '../types'
 import { grantPath, namedKey, type Key, type Path, type Right } from './path'
@@ -113,7 +114,7 @@ export const readBranch = async (trx: Db, deps: Deps, caller: Manager, session: 
   const held = pick ? [] : await groups(trx, caller, input)
   const page = held.slice(0, size)
   const named = page.flatMap(({ key }) => key === '*' ? [] : [namedKey(entry, key)])
-  const reader = { ...session, user: caller.user, memberships: undefined }
+  const reader = { ...inOneOrganization(session), user: caller.user, memberships: undefined }
   const local = { ...deps, db: trx }
   const access = await requestAccess(local, entry, reader)
   const records = new Map<string, Record<string, unknown>>()

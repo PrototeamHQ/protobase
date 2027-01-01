@@ -3,17 +3,21 @@ import { checkFilter, restrictModel, resolveAccess, where, type AccessAction, ty
 import type { Deps } from './deps'
 import { maskEncrypted } from './encryption/mask-stored'
 import { checkedFilter } from './filter-input'
-import { lookupFields, type LookupsToRead } from './lookup-fields'
+import { lookupFields, type LinkedOptions, type LookupsToRead } from './lookup-fields'
 import { checkOwnerId } from './owner-id'
 import { parentReads } from './parent-reads'
-import type { ParentRead, Scope } from '@protobase/query'
+import { scopeOfAny, tenantCondition, type ParentRead, type Scope } from '@protobase/query'
 import { forbidden, notFound, unauthorized } from './problem'
 import { relatedRecords } from './role-related'
 import type { Entry } from './registry'
-import { tenantScope } from './tenant'
+import { everyOrganizationSession } from './every-organization'
+import { withShownLinks } from './shown-links'
+import { outsideTenant, tenantScope } from './tenant'
 import { trusted } from './trusted-model'
+import type { ReadSession, Row, Session, TenantValue } from './types'
 
-import type { Row, Session } from './types'
+/** What else a list reads beside the caller's own tenant, with their access there: another tenant, or without one every tenant. */
+export type OtherTenant = { tenant?: TenantValue; access: RequestAccess }
 
 /**
  * Everything one request may do with one resource, resolved once: operations, row filters, and the model as this
@@ -21,7 +25,7 @@ import type { Row, Session } from './types'
  */
 export type RequestAccess = {
   entry: Entry
-  session: Session
+  session: ReadSession
   resolved: ResolvedAccess
   /** The full model: for access rules, tenant, soft delete and ETag columns. Never for anything the user names. */
   full: ResourceModel
@@ -36,8 +40,12 @@ export type RequestAccess = {
    * resources.
    */
   model: ResourceModel
+  /** The other organizations a list-style read of it reads, for an access `readingAccess` resolved; else none. */
+  others?: readonly OtherTenant[]
   /** The parents the caller must read for a record to be seen (`.parent(fk, 'read')`); every read keeps to them. */
   parents: ParentRead[]
+  /** The session that reads the resource in every organization, for a role granted it by name (`everyOrganizationSession`). */
+  everyOrganization?: ReadSession
   deps: Deps
 }
 
@@ -102,10 +110,13 @@ const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
  * `form` is the public form a visitor sends, the only way a caller without a token creates. `chain` holds the resources
  * whose parents led to this one (see `parentReads`). `lookups: false` leaves the lookup fields out, for the access on a
  * parent or a linked resource, whose own lookup fields a read of this one never reads; `lookups: 'plain'` reads those
- * reading the one record there is, for a linked resource a picking lookup's filters read.
+ * reading the one record there is, for a linked resource a picking lookup's filters read. `elsewhere` holds the caller's
+ * sessions in the other organizations a list reads: a lookup field then also reads the linked records one of them may.
+ * A read of every organization shows a relation's key only where the caller reads the record it points at (`withShownLinks`).
  */
-export const requestAccess = async (deps: Deps, entry: Entry, session: Session, form?: FormModel, chain: readonly string[] = [], options: { lookups?: LookupsToRead } = {}): Promise<RequestAccess> => {
-  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps) }, deps.accessOptions)
+export const requestAccess = async (deps: Deps, entry: Entry, session: ReadSession, form?: FormModel, chain: readonly string[] = [], options: { lookups?: LookupsToRead; elsewhere?: readonly ReadSession[] } = {}): Promise<RequestAccess> => {
+  const accessOptions = session.everyOrganization ? { ...deps.accessOptions, everyOrganization: true } : deps.accessOptions
+  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps) }, accessOptions)
   const people = entry.name === deps.peoplePresence ? deps.appPeople : undefined
   const allowed = people && await people.available() && (session.anonymous || session.client || !(await people.has(String(session.user.id))))
     ? noAccess
@@ -113,22 +124,43 @@ export const requestAccess = async (deps: Deps, entry: Entry, session: Session, 
   const resolved = deps.settingsResources.has(entry.name) ? ownOnly(allowed, entry, session) : allowed
   checkOwnerId(entry, session.user, resolved)
   // The reader fields the framework adds have no rule of their own: they are read with the fields they read
-  const restricted = restrictModel(entry.model, { ...resolved, readableFields: [...resolved.readableFields, ...entry.addedReaders] })
+  const visible = restrictModel(entry.model, { ...resolved, readableFields: [...resolved.readableFields, ...entry.addedReaders] })
+  // The tenant field tells which organization a record is in, so a caller who cannot read it reads their own alone
+  const everyOrganization = visible.tenant === undefined ? undefined : await everyOrganizationSession(deps, entry, session)
+  const restricted: ResourceModel = session.everyOrganization && visible.tenant !== undefined ? { ...visible, tenantAcross: 'all' } : visible
   const parentAccess = async (parent: Entry, along: readonly string[]) => {
     const access = await requestAccess(deps, parent, session, undefined, along, { lookups: false })
-    return { resolved: access.resolved, full: access.full, scope: ownScope(access) }
+    return { resolved: access.resolved, full: access.full, scope: linkedScope(access) }
   }
-  const linkedAccess = async (linked: Entry, { lookups = false }: { lookups?: boolean } = {}) => {
-    const access = await requestAccess(deps, linked, session, undefined, [], { lookups: lookups && 'plain' })
-    return { resolved: access.resolved, full: access.full, model: access.model, scope: ownScope(access) }
+  const elsewhere = options.elsewhere ?? []
+  const linkedAccess = async (linked: Entry, { lookups = false, operation = 'read', reads }: LinkedOptions) => {
+    const access = await requestAccess(deps, linked, session, undefined, [], { lookups: lookups && 'plain', elsewhere })
+    const others = await Promise.all(elsewhere.filter((other) => !outsideTenant(linked, other)).map((other) => requestAccess(deps, linked, other, undefined, [], { lookups: false })))
+    const scope = scopeOfAny([linkedScope(access), ...others.filter((other) => readsLinked(other, operation, reads)).map((other) => linkedScope(other))])
+    return { resolved: access.resolved, full: access.full, model: access.model, scope }
   }
   const parents = await parentReads(entry, session, chain, parentAccess, deps.registry.find)
   const lookups = options.lookups === false ? { shown: {}, read: {} } : await lookupFields(entry, session, restricted, linkedAccess, deps.registry.find, options.lookups ?? true)
-  const read = withFields(withoutSensitive(restricted), lookups.read)
+  // The scopes in which one of the caller's sessions reads a resource
+  const readableIn = async (resource: string) => {
+    const linked = deps.registry.find(resource)
+    if (!linked) return
+    const sessions = [session, ...elsewhere].filter((one) => !outsideTenant(linked, one))
+    const accesses = await Promise.all(sessions.map((one) => requestAccess(deps, linked, one, undefined, [], { lookups: false })))
+    return { model: linked.model, scopes: accesses.filter((access) => readsLinked(access, 'read', linked.model.primaryKey)).map((access) => linkedScope(access)) }
+  }
+  const stored = withFields(withoutSensitive(restricted), lookups.read)
+  const everywhere = options.lookups === undefined && [session, ...elsewhere].some((one) => one.everyOrganization)
+  const own = session.tenant === undefined ? undefined : tenantCondition(entry.model, { tenantValue: session.tenant })
+  const read = everywhere ? { ...stored, fields: await withShownLinks(entry.model, stored.fields, readableIn, own) } : stored
   const readers = readersOf(restricted, read.fields)
   const readable = withFields(restricted, { ...lookups.shown, ...readers })
-  return { entry, session, resolved, full: entry.model, readable, model: { ...read, fields: { ...read.fields, ...readers } }, parents, deps }
+  return { entry, session, resolved, full: entry.model, readable, model: { ...read, fields: { ...read.fields, ...readers } }, parents, ...(everyOrganization && { everyOrganization }), deps }
 }
+
+// Whether this access shows a lookup field the linked records' `reads`: a rule that needs the record cannot run on each.
+const readsLinked = ({ resolved, model }: RequestAccess, operation: 'read' | 'list', reads: readonly string[]) =>
+  resolved.operations[operation] && !resolved.recordChecks.includes('read') && reads.every((name) => Object.hasOwn(model.fields, name))
 
 export const hasNoAccess = (resolved: ResolvedAccess) => !Object.values(resolved.operations).some(Boolean)
 
@@ -176,16 +208,28 @@ export const andFilters = (filters: Array<CheckedFilter | undefined>): CheckedFi
 export const targetFilter = (access: RequestAccess, operation: 'read' | 'create' | 'update' | 'delete') =>
   operation === 'read' ? access.resolved.rowFilter.read : andFilters([access.resolved.rowFilter.read, access.resolved.rowFilter[operation]])
 
-/**
- * The query-layer scope of the caller's own tenant: it, the access row filter and the parents the caller reads against
- * the full model, soft delete from the full model.
- */
-export const ownScope = (access: RequestAccess, fullModel: ResourceModel = access.full): Scope => {
-  const tenant = tenantScope(access.entry, access.session)
-  const rowFilter = access.resolved.rowFilter.read
-  return { ...(tenant && { tenantValue: tenant.tenantValue }), ...(rowFilter && { rowFilter }), ...(access.parents.length > 0 && { parents: access.parents }), fullModel }
+// A session that reads every organization reads all of a resource its role is granted by name, and nothing of another.
+// Any other reads its own tenant, and the records of none that the resource's `readWithoutOrganization` rule opens.
+const readTenant = ({ entry, session, resolved }: RequestAccess): Pick<Scope, 'tenantValue' | 'tenantValues' | 'everyTenant' | 'withoutTenant'> | undefined => {
+  if (entry.model.tenant && session.everyOrganization) return resolved.operations.read || resolved.operations.list ? { everyTenant: true } : { tenantValues: [] }
+  const withoutTenant = resolved.withoutOrganization
+  if (!entry.model.tenant || !withoutTenant) return tenantScope(entry, session)
+  return { ...(session.tenant === undefined || session.withoutOrganization ? { tenantValues: [] } : { tenantValue: session.tenant }), withoutTenant }
 }
 
+/**
+ * The query-layer scope of the caller's own tenant and what they read of none, or of every one for a session that reads
+ * them all: it, the access row filter and the parents the caller reads against the full model, soft delete from the full
+ * model.
+ */
+export const ownScope = (access: RequestAccess, fullModel: ResourceModel = access.full): Scope => {
+  const rowFilter = access.resolved.rowFilter.read
+  return { ...readTenant(access), ...(rowFilter && { rowFilter }), ...(access.parents.length > 0 && { parents: access.parents }), fullModel }
+}
+
+// The scope on a linked resource or a parent: without one of its tenants the caller reads no record of it, which is no error there.
+const linkedScope = (access: RequestAccess): Scope =>
+  outsideTenant(access.entry, access.session, access.resolved) ? { tenantValues: [], fullModel: access.full } : ownScope(access)
 
 const asFilter = (access: RequestAccess, expr: string | FilterExpr, operation: string): CheckedFilter => {
   if (typeof expr === 'string') return checkedFilter(trusted(access.full), expr)!

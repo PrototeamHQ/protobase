@@ -84,7 +84,7 @@ describe.skipIf(!reachable)('the ERP with two organizations', () => {
     expect(listed.status, await listed.clone().text()).toBe(200)
     expect((await listed.json()).items).toEqual([])
     const company = (await db.selectFrom('crm.companies').select('id').where('organization_id', '=', '2').limit(1).executeTakeFirstOrThrow()).id
-    const created = await request('/api/v1/orders', { token: eva, body: { number: 'SO-OWN-1', company_id: company, owner_id: id, status: 'draft', currency_code: 'EUR' } })
+    const created = await request('/api/v1/orders', { token: eva, body: { number: 'SO-OWN-1', company_id: company, owner_id: id, status: 'draft' } })
     expect(created.status, await created.clone().text()).toBe(201)
     const order = (await created.json()) as { id: string }
     try {

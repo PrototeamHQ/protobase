@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeContext } from '../testing/fake-adapter'
-import { sessionMemberships } from './session-memberships'
+import { sessionGlobalRoles, sessionMemberships } from './session-memberships'
 
 const member = (organizationId: string, userId: string, appRoles: string[]) => ({ id: `${organizationId}-${userId}`, organizationId, userId, role: 'member', appRoles, createdAt: new Date('2026-01-01') })
 
@@ -24,5 +24,14 @@ describe('sessionMemberships', () => {
 
   it('answers none for someone the store does not know', async () => {
     expect(await sessionMemberships(context, 'cy', ['sales'])).toEqual([])
+  })
+})
+
+describe('sessionGlobalRoles', () => {
+  it('gives the roles the session acts with that are held globally, never one held as a member', async () => {
+    expect(await sessionGlobalRoles(context, 'bo', ['support'])).toEqual(['support'])
+    expect(await sessionGlobalRoles(context, 'bo', ['sales'])).toEqual([])
+    expect(await sessionGlobalRoles(context, 'ana', ['manager'])).toEqual([])
+    expect(await sessionGlobalRoles(context, 'cy', ['support'])).toEqual([])
   })
 })

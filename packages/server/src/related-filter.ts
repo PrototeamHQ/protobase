@@ -1,5 +1,5 @@
-import { keyQuery, type ParentRead } from '@protobase/query'
-import { parseFilter, checkFilter, type FieldPath, type FilterError, type FilterExpr, type ReaderValues, type RelatedFilter, type ResourceModel } from '@protobase/schema'
+import { keyQuery, shownWhereOf, withShownWhere, type ParentRead } from '@protobase/query'
+import { parseFilter, checkFilter, type FieldModel, type FieldPath, type FilterError, type FilterExpr, type ReaderValues, type RelatedFilter, type ResourceModel } from '@protobase/schema'
 import { relatedErrors, relatedTarget, splitRelated, type RelatedTerm } from '@protobase/schema/internal'
 import { filterProblem } from './filter-input'
 import { HttpProblem } from './problem'
@@ -7,6 +7,7 @@ import { relatedAcross, termsOf } from './related-across'
 import { readerOf } from './reader-values'
 import { keyItemType, termPage } from './related-term-page'
 import { ownScope, requestAccess, trusted, type RequestAccess } from './request-access'
+import { outsideTenant } from './tenant'
 
 const usage = 'Use related(field, resource.field, (filter)), with relations to one resource on both sides, or a JSON list of its keys as the second'
 
@@ -28,12 +29,12 @@ const checkedField = (model: ResourceModel, field: FieldPath, span: RelatedFilte
  */
 export const listAccess = async (access: RequestAccess, resource: string) => {
   const entry = access.deps.registry.find(resource)
-  if (!entry || (entry.model.tenant && access.session.tenant === undefined)) return undefined
+  if (!entry || outsideTenant(entry, access.session)) return undefined
   const via = await requestAccess(access.deps, entry, access.session).catch((error: unknown) => {
     if (error instanceof HttpProblem && error.slug === 'owner-id-mismatch') return undefined
     throw error
   })
-  return via?.resolved.operations.list ? via : undefined
+  return via?.resolved.operations.list && !outsideTenant(entry, access.session, via.resolved) ? via : undefined
 }
 
 // A term as one more read of the scope: the caller's list of the resource, in the organization of `access`, on the page
@@ -53,9 +54,11 @@ const relatedRead = async (access: RequestAccess, model: ResourceModel, term: Re
   const own = ownScope(via)
   const scope = { ...own, parents: [...(own.parents ?? []), ...parents] }
   const page = termPage(via.model, term, filter, scope)
+  // Each as stored, but on the rows alone that show the caller its value
+  const shown = (stored: ResourceModel, seen: FieldModel) => withShownWhere(stored.fields[seen.name]!, shownWhereOf(seen))
   return {
-    field: access.full.fields[field.field.name]!,
-    parent: { model: via.full, key: via.full.fields[key.field.name]!, ...(items && { items }), scope },
+    field: shown(access.full, field.field),
+    parent: { model: via.full, key: shown(via.full, key.field), ...(items && { items }), scope },
     related: { model: via.model, ...(filter && { filter }), ...(page && { page }), ...(term.negated && { negated: term.negated }) },
   }
 }

@@ -71,7 +71,7 @@ export { syncStatusPath, type StoppedSync, type SyncStopCause } from './sync/syn
 export { asSentence } from './sync/as-sentence'
 export type { RecordSync, SyncItem, SyncRefused } from './sync/record-sync'
 export { availabilities, heldStatus, maxStatusText, statusPath, statusTextProblem, type Availability, type PersonStatus, type StatusInput } from './status'
-export { grantsOf, isCustomAction, parseCapability } from './access/capability'
+export { allOrganizations, grantsOf, isCustomAction, parseCapability } from './access/capability'
 export { actionChecksOf } from './access/rule'
 export { heldCapabilities } from './access/role-entry'
 export { mapRelated, relatedTerms } from './access/role-filter'

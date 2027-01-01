@@ -1,15 +1,17 @@
 import { sql } from 'kysely'
+import { batchEachQuery } from '@protobase/query'
 import type { RecordSync, SyncItem } from '@protobase/schema/internal'
 import { encodeKey, parseExactJson } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import { namesOf } from '../history/names-of'
+import { historyModel } from '../history/read-history'
 import { notFound } from '../problem'
-import { readRecord } from '../read-service'
+import { fetchFirstReadable, recordAccesses } from '../record-access'
 import type { Entry } from '../registry'
-import { requestAccess } from '../request-access'
+import { requireOperation } from '../request-access'
 import type { Session } from '../types'
 import { isHeld } from './holding'
-import { keyValue, syncedOf, type Synced } from './synced'
+import { field, keyValue, syncedOf, type Synced } from './synced'
 
 type Key = (string | number)[]
 type Stored = Omit<SyncItem, 'changed_by' | 'old_value' | 'new_value' | 'source_value'> & { changed_by: string | null; old_value: string; new_value: string; source_value: string }
@@ -30,8 +32,11 @@ export const inSource = async (deps: Pick<Deps, 'db'>, synced: Synced, key: Key)
 /** The changes of a record that its source does not have yet, of the fields the caller reads, who may read the record. */
 export const readRecordSync = async (deps: Deps, entry: Entry, session: Session, key: Key): Promise<RecordSync> => {
   const synced = syncedFor(deps, entry)
-  await readRecord(deps, entry, session, key)
-  const readable = Object.keys((await requestAccess(deps, entry, session)).readable.fields)
+  const accesses = await recordAccesses(deps, entry, session)
+  requireOperation(accesses[0], 'read')
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => fetchFirstReadable(trx, accesses, key, 'hide', () => ({ fields: [field(entry, entry.model.primaryKey[0]!)] })))
+  if (!found) throw notFound(`No ${entry.name} with this key`)
+  const readable = Object.keys(historyModel(found.access).fields)
   const { rows } = await sql<Stored>`select p."field", p."state", p."refusal", case when p."state" = 'failed' then p."error" end as reason, p."ignored_at" is not null as ignored,
       p."old_value"::text as old_value, p."new_value"::text as new_value, coalesce(p."source_value", p."old_value")::text as source_value, p."actor" as changed_by, ${utc('p."changed_at"')} as changed_at,
       coalesce(s."name", s."email", p."source_by") as source_by, ${utc('p."source_at"')} as source_at
