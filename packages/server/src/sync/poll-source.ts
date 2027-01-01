@@ -3,7 +3,7 @@ import { asking } from './asking'
 import { fails } from './failing'
 import { matchLate, readPage, type Reading } from './reads'
 import { blockedUntil } from './source-state'
-import { everythingDue, keepReads, prepareReads } from './start-reads'
+import { everythingDue, forgetReads, keepReads, prepareReads } from './start-reads'
 import { causeOf } from './stop-cause'
 import { noteStopped } from './stopped'
 import type { ReadName, Synced } from './synced'
@@ -48,7 +48,10 @@ export const pollSource = async (reading: Reading, source: SyncSource, resources
     return
   }
 
-  for (const synced of resources) await keepReads(db, synced)
+  for (const synced of resources) {
+    await keepReads(db, synced)
+    await forgetReads(db, synced)
+  }
   const goOnAt = (await blockedUntil(db, source.name)) ?? (await poll())
   for (const synced of resources) await matchLate(reading, synced)
   await noteStopped(reading, source, resources)
