@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type PublicForm } from '@protobase/client'
-import { defaultFormPage } from '@protobase/layout'
+import { defaultFormPage, FieldInput, formPage, Step, Steps } from '@protobase/layout'
 import { f, formPath, resource, view } from '@protobase/schema'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
@@ -30,10 +30,10 @@ const signedIn = createStaticSession('story-token', { id: 'story', email: 'story
 // What was sent, for the story's checks
 const saved: Array<Record<string, unknown>> = []
 
-const Reading = ({ at = formPath({ name: 'co-reading' }) }: { at?: string }) => {
+const Reading = ({ at = formPath({ name: 'co-reading' }), form = reading }: { at?: string; form?: PublicForm }) => {
   const [client] = useState(() => {
     saved.length = 0
-    return fakeApi({ resources: [readings.toModel()], views: [readingsView.toModel()], rows: { readings: [{ id: 7, co: '3.5', room: 'Kitchen', safe: true }] }, forms: [reading], afterWrite: (_, row) => void saved.push(row) }).client
+    return fakeApi({ resources: [readings.toModel()], views: [readingsView.toModel()], rows: { readings: [{ id: 7, co: '3.5', room: 'Kitchen', safe: true }] }, forms: [form], afterWrite: (_, row) => void saved.push(row) }).client
   })
   return (
     <div className="h-screen">
@@ -80,5 +80,47 @@ export const EditedOnItsFormChecks: StoryObj = {
     const canvas = within(canvasElement)
     expect(await canvas.findByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/-/forms/co-reading?submission=7')
     expect(canvas.queryByRole('textbox', { name: 'Room' })).toBeNull()
+  },
+}
+
+// In two steps, about a record of the app
+const about = { resource: 'readings', key: '7', label: 'Reading: Kitchen' }
+const inSteps: PublicForm = {
+  ...reading,
+  about,
+  view: {
+    ...reading.view,
+    createPage: formPage(
+      Steps({
+        children: [
+          Step({ name: 'where', label: 'Where', children: FieldInput({ source: 'room' }) }),
+          Step({ name: 'what', label: 'What', children: [FieldInput({ source: 'co' }), FieldInput({ source: 'safe' })] }),
+        ],
+      }),
+    ) as never,
+  },
+}
+
+export const StepsGoneOnWithChecks: StoryObj = {
+  name: 'A form in steps about a record, gone on with (checks)',
+  tags: ['play', '!dev'],
+  render: () => <Reading form={inSteps} at={formPath({ name: 'co-reading', about })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Finish later' }))
+    await userEvent.click(await canvas.findByRole('link', { name: /CO reading.*Saved/ }))
+
+    // What is typed in one step is still there in the next and back
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Room' }), 'Attic')
+    const next = canvas.getByRole('link', { name: 'Next' })
+    expect(next).toHaveAttribute('href', '/-/forms/co-reading?submission=1&step=what')
+    await userEvent.click(next)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'CO (ppm)' }), '2')
+    await userEvent.click(canvas.getByRole('link', { name: 'Back' }))
+    expect(await canvas.findByRole('textbox', { name: 'Room' })).toHaveValue('Attic')
+    await userEvent.click(canvas.getByRole('link', { name: 'Next' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you. It is filed.')
+    await waitFor(() => expect(saved).toEqual([expect.objectContaining({ co: '2', room: 'Attic' })]))
   },
 }

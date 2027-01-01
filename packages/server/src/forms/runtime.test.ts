@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Connect, Created, CreateCount, FieldInput, formPage, Image, Link, Show, Table, type LayoutNode } from '@protobase/layout'
-import { defineRoles, f, formTemplate, resource, view, type FormTemplateInput } from '@protobase/schema'
+import { defineRoles, f, formTemplate, resource, view, type FormSource, type FormTemplateInput } from '@protobase/schema'
 import { buildRegistry } from '../registry'
 import { createFormsRuntime } from './runtime'
 
@@ -51,6 +51,13 @@ describe('createFormsRuntime', () => {
     expect(about({ notes: 'parent' })).toThrow('the key of "notes" is "id", not "parent"')
     expect(about({ seats: 'row' })).toThrow('the key of "seats" is "row" and "seat", not "row"')
     expect(about({ bikes: 'id' })).toThrow('there is no resource "bikes"')
+  })
+
+  it('starts with one source of forms only, so a name means one form wherever it is opened and sent', () => {
+    const source = { kind: 'form_source' as const, find: async () => undefined }
+    const from = (sources: FormSource[]) => () => createFormsRuntime({ registry, templates: [], sources, views: [], check, limits: roles.limits, env })
+    expect(from([source])()!.source).toBe(source)
+    expect(from([source, { ...source }])).toThrow('An app has one form source, and this one has 2')
   })
 
   it('serves a template with the view everyone gets and its fields as a tree', () => {

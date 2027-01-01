@@ -1,9 +1,10 @@
 import { recordText } from '@protobase/schema'
 import type { Deps } from '../deps'
+import { anyVersion } from '../etag'
 import { deletesOf, scheduleRemovedFiles } from '../files/attach'
 import { decodeKeyText } from '../key'
 import { listRecords } from '../list-service'
-import { forbidden, notFound } from '../problem'
+import { forbidden, notFound, preconditionRequired } from '../problem'
 import { readRecord } from '../read-service'
 import { readableRecords } from '../readable-record'
 import type { Entry } from '../registry'
@@ -60,7 +61,10 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
   return read
 }
 
-/** A filled-in form as the page opens it again, for someone who may change it, with the record it is about. */
+/**
+ * A filled-in form as the page opens it again, for someone who may change it, with the record it is about. `deps` reads
+ * one snapshot, the one `saved` was found in, so its ETag, its answers and their files are of one version.
+ */
 export const openSubmission = async (deps: Deps, saved: SavedForm) => {
   const { sourced, session, key } = saved
   const { record, etag } = await readToChange(deps, saved)
@@ -86,6 +90,8 @@ export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, va
   const { sourced, entry, session, key } = saved
   await readToChange(deps, saved)
   if (draft && !(await mayFinishLater(deps, sourced, session))) throw notFinishedLater()
+  // All its answers are replaced, so only by who read the ones there are
+  if (ifMatch === null || anyVersion(ifMatch)) throw preconditionRequired('Send the ETag the form was opened with in an If-Match header, not *')
   const before = await answeredFiles(deps, sourced, session)
   await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body: { [sourced.creates.answers]: values, ...statusValue(sourced, draft) } })
   // The files their question no longer names; the cleanup deletes none a record still holds

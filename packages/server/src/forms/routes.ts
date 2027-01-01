@@ -17,6 +17,7 @@ import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
 import { mayFinishLater, notFinishedLater, openSubmission, saveSubmission, uploadToSubmission, type SavedForm } from './submission'
 import { uploadAnswer } from './upload-answer'
+import { snapshotReadTransaction } from '../transactions'
 
 const refusedProof = {
   invalid: 'The check that you are not a bot failed; send the form again',
@@ -42,10 +43,10 @@ const notServed = (name: string) => notFound(`There is no form "${name}"`)
  */
 export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Authenticator) => {
   const app = new Hono<AdminEnv>()
-  const find = async (target: string, asked: Omit<FormAsked, 'name'> = {}) => {
+  const find = async (target: string, asked: Omit<FormAsked, 'name'> = {}, { db }: Pick<Deps, 'db'> = deps) => {
     const colon = target.indexOf(':')
     const name = colon < 0 ? target : target.slice(0, colon)
-    const form = runtime.forms.get(name) ?? (await findSourcedForm(deps, runtime.sources, { name, ...asked }))
+    const form = runtime.forms.get(name) ?? (runtime.source && (await findSourcedForm({ ...deps, db }, runtime.source, { name, ...asked })))
     if (!form) throw notServed(name)
     return { form, action: colon < 0 ? '' : target.slice(colon + 1) }
   }
@@ -74,21 +75,25 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
 
   // Runs `use` on a filled-in form for the person signed in, also one of a public form. Who they are comes first, and one
   // they may not read answers as one that is not there, so nobody learns which there are.
-  const withSaved = async <T>(target: string, submission: string, request: Request, use: (saved: SavedForm) => Promise<T>) => {
+  const withSaved = async <T>(target: string, submission: string, request: Request, use: (saved: SavedForm, reading: Deps) => Promise<T>, { snapshot = false } = {}) => {
+    // Before a snapshot holds a connection, as signing in may need one too
     const signedIn = await authenticate(request)
     if (signedIn.anonymous) throw unauthorized('Sign in to open a filled-in form')
-    const { form, action } = await find(target, { submission })
-    const { name } = form.template
-    if (!form.sourced || (action !== '' && action !== 'upload')) throw notServed(name)
-    const session = await personOf(form, request, signedIn)
-    const entry = entryOf(form, form.sourced.creates.resource)
-    if (!(await requestAccess(deps, entry, session)).resolved.operations.read) throw notServed(name)
-    try {
-      return await use({ form, sourced: form.sourced, entry, session, key: submission })
-    } catch (error) {
-      if (!(error instanceof HttpProblem)) throw error
-      throw error.status === 404 ? notServed(name) : atQuestion(form.sourced, error)
+    const open = async (reading: Deps) => {
+      const { form, action } = await find(target, { submission }, reading)
+      const { name } = form.template
+      if (!form.sourced || (action !== '' && action !== 'upload')) throw notServed(name)
+      const session = await personOf(form, request, signedIn)
+      const entry = entryOf(form, form.sourced.creates.resource)
+      if (!(await requestAccess(reading, entry, session)).resolved.operations.read) throw notServed(name)
+      try {
+        return await use({ form, sourced: form.sourced, entry, session, key: submission }, reading)
+      } catch (error) {
+        if (!(error instanceof HttpProblem)) throw error
+        throw error.status === 404 ? notServed(name) : atQuestion(form.sourced, error)
+      }
     }
+    return snapshot ? snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => open({ ...deps, db: trx })) : open(deps)
   }
 
   // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
@@ -132,7 +137,8 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const languages = acceptedTags(c.req.header('accept-language') ?? '')
     const submission = c.req.query('submission')
     if (submission !== undefined) {
-      const opened = await withSaved(c.req.param('target'), submission, c.req.raw, async (saved) => ({ ...formResponse(deps, saved.form, languages), ...(await openSubmission(deps, saved)) }))
+      // In one snapshot, as another save in between would give the ETag of one version with the files of the one before
+      const opened = await withSaved(c.req.param('target'), submission, c.req.raw, async (saved, reading) => ({ ...formResponse(deps, saved.form, languages), ...(await openSubmission(reading, saved)) }), { snapshot: true })
       return c.json(opened, 200, { 'Cache-Control': 'private, no-store' })
     }
     const about = c.req.query('about')
