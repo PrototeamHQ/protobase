@@ -24,8 +24,9 @@ export type BulkMail = { links: UnsubscribeLinks; unsubscribed: (topic: string, 
  * topic dropped.
  *
  * The opt-outs are read once, before the first message, as the one query; one recorded while the messages go out
- * counts from the next send. A message the server refuses rejects the send with a `BulkMailError`, after those already
- * sent, which it names in `sent`, so the job can leave them out of its retried try.
+ * counts from the next send. A message that fails, as the server refuses it or its link cannot be made, rejects the send
+ * with a `BulkMailError`, after those already sent, which it names in `sent`, so the job can leave them out of its
+ * retried try.
  */
 export const bulkMailer = (mailer: Mailer, bulk: BulkMail | undefined): Mailer => ({
   send: async ({ bulk: isBulk, topic, ...message }: MailMessage) => {
@@ -34,10 +35,13 @@ export const bulkMailer = (mailer: Mailer, bulk: BulkMail | undefined): Mailer =
     if (!bulk) throw new Error('Bulk mail needs its one-click unsubscribe: turn it on with unsubscribe: true in protobase.config.ts')
     const recipients = bulkRecipients(message.to)
     const skipped = await bulk.unsubscribed(topic!, recipients)
+    const deliver = async (recipient: string) => {
+      const headers = withHeaders(message.headers, unsubscribeHeaders(await bulk.links.url({ recipient, topic: topic! })))
+      return mailer.send({ ...message, to: recipient, headers })
+    }
     const sent: { to: string; messageId?: string }[] = []
     for (const recipient of recipients.filter((address) => !skipped.includes(address))) {
-      const headers = withHeaders(message.headers, unsubscribeHeaders(await bulk.links.url({ recipient, topic: topic! })))
-      const { messageId } = await mailer.send({ ...message, to: recipient, headers }).catch((cause: unknown) => {
+      const { messageId } = await deliver(recipient).catch((cause: unknown) => {
         throw new BulkMailError(recipient, sent, skipped, cause)
       })
       sent.push({ to: recipient, ...(messageId !== undefined && { messageId }) })

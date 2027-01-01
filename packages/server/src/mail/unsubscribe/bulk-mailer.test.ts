@@ -67,6 +67,16 @@ describe('bulk mail', () => {
     expect(tried).toEqual(['ada@example.com', 'cy@example.com'])
   })
 
+  it('rejects with who it went to when the link of a later recipient cannot be made', async () => {
+    const { sent, mailer } = recording()
+    const failure = new Error('No key')
+    const failing = { ...links, url: async (target: Parameters<typeof links.url>[0]) => { if (target.recipient === 'cy@example.com') throw failure; return links.url(target) } }
+    const error = await bulkMailer(mailer, { links: failing, unsubscribed }).send({ to: 'ada@example.com, cy@example.com', ...newsletter }).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(BulkMailError)
+    expect(error).toMatchObject({ to: 'cy@example.com', sent: [{ to: 'ada@example.com', messageId: '<1@shop.example.com>' }], skipped: [], cause: failure })
+    expect(sent.map((message) => message.to)).toEqual(['ada@example.com'])
+  })
+
   it('is refused without a topic, to a named address, or with unsubscribe off', async () => {
     const { sent, mailer } = recording()
     const mail = bulkMailer(mailer, { links, unsubscribed })
