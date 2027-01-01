@@ -30,7 +30,7 @@ Scripts read `DATABASE_URL` from the environment or from the git-ignored `.env` 
 | `core` | `organizations`, `users`, and from the modules `countries` (key: ISO code), `currencies`, `tax_rates`, `number_series` |
 | `crm` | `companies` (trigram index on `name`), `people`, `tags`, `company_tags` (join table with `added_by`, `added_at`) |
 | `catalog` | `categories` (`parent_id` tree with `position`), `products` (bigint identity, `jsonb attributes`, soft delete via `deleted_at`) |
-| `sales` | `quotes`, `orders` and `invoices` (enum `invoice_status`), each with its lines: `quote_lines`, `order_lines` and `invoice_lines` (`position`, generated `line_total`) |
+| `sales` | `quotes`, `orders` and `invoices` (enum `invoice_status`), each with its lines: `quote_lines`, `order_lines` and `invoice_lines` (`position`, generated `line_total`); `quote_options`, the options of a quote, which the seed leaves empty |
 | `stock` | `warehouses`, `locations` (with the ERP's `ltree path`), `stock_moves` (with the ERP's `unit_cost`), `stock_levels` (kept in step with the moves by triggers) |
 | `inventory` | The ERP's stock from before it took the stock module, in tables of the same names. Nothing reads or fills them any more |
 | `hr` | `employees`, and the ERP's own `"EMP_MASTER"` (legacy, uppercase columns) with the same people |

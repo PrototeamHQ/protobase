@@ -177,7 +177,7 @@ describe.skipIf(!ready)('quotes and orders with what links them to invoices, on 
 
 describe.skipIf(!ready)('quotes, orders and invoices in one currency, without products', () => {
   it('writes the currency itself, also on what it makes from them, and refuses another', async () => {
-    const selection = "currency: 'EUR', quotes: true, orders: true, invoices: true, quote_products: false, order_products: false, invoice_products: false, invoice_pdf: false"
+    const selection = "currency: 'EUR', quotes: true, orders: true, invoices: true, quote_products: false, order_products: false, invoice_products: false, quote_pdf: false, invoice_pdf: false"
     const app = await serve(`contacts(), financials({ ${selection} })`, { admin: roles.admin, bookkeeper: roles.bookkeeper, clerk: ['orders.read', 'orders.create', 'order_lines.read'] })
     try {
       const books = await app.as('books')

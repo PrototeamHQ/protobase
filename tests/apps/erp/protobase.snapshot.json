@@ -374,6 +374,10 @@
         "version": "0.14.2",
         "settings": {}
       },
+      "@protobase/modules/quote_pdf": {
+        "version": "0.14.2",
+        "settings": {}
+      },
       "@protobase/modules/quote_products": {
         "version": "0.14.2",
         "settings": {}

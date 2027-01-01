@@ -21,7 +21,8 @@ export const quotesViewIn = ({ currency }: QuoteMoney) => view<ReturnType<typeof
     vat_rate: r.vat_rate.label('VAT rate').help('Percentage added to the subtotal. Left empty without a tax rate, the quote charges no VAT.').format('percent'),
     subtotal: amountIn({ currency })(r.subtotal),
     vat: amountIn({ currency })(r.vat.label('VAT')),
-    total: amountIn({ currency })(r.total.help('Subtotal plus VAT.')),
+    total: amountIn({ currency })(r.total.help('Subtotal plus VAT. With options, that of the chosen one, until then the recommended one, or else the first.')),
+    chosen_option_id: r.chosen_option_id.label('Chosen option').help('The option the customer picked in their reply. An order takes its lines.').choices({ filter: 'quote_id = {{@form.id}}', orderBy: 'position', detail: ['total'] }),
     notes: r.notes.multiline(),
   }))
   .list((r) => ({
@@ -37,6 +38,16 @@ export const quotesViewIn = ({ currency }: QuoteMoney) => view<ReturnType<typeof
     l.section('Totals', [r.tax_rate_id, r.vat_rate, r.subtotal, r.vat, r.total], {
       help: 'Calculated from the quote lines. The VAT rate applies to the whole quote.',
     }),
+    l.section("Customer's choice", [r.chosen_option_id], {
+      help: 'Pick and save the option the customer wants. Then you can mark the quote as accepted.',
+      when: 'option_count > 0',
+    }),
+    l.related('Options', {
+      resource: 'quote_options',
+      field: 'quote_id',
+      columns: ['name', 'recommended', 'subtotal', 'total'],
+      help: 'Two or more offers to choose from, such as Good, Better and Best. Leave it empty for a quote with one offer.',
+    }),
     l.related('Lines', {
       resource: 'quote_lines',
       field: 'quote_id',
@@ -47,8 +58,19 @@ export const quotesViewIn = ({ currency }: QuoteMoney) => view<ReturnType<typeof
   ])
   .saveFeedback('button')
   .actions((a) => [
+    a.create('add_option', {
+      label: 'Add option',
+      icon: 'plus',
+      when: "status = 'draft' OR status = 'sent'",
+      resource: 'quote_options',
+      values: { quote_id: '{{id}}', name: '{{@form.name}}', description: '{{@form.description}}' },
+      inputs: (i) => [
+        i.text('name', { label: 'Name', help: 'What the customer calls it by, such as Good, Better or Best.' }),
+        i.text('description', { label: 'Description', help: 'What sets this option apart.', multiline: true, optional: true }),
+      ],
+    }),
     a.link('send', { label: 'Send to customer', icon: 'send', href: 'mailto:{{company_email}}?subject=Quote%20{{number}}' }),
     a.update('mark_sent', { label: 'Mark as sent', icon: 'send', set: { status: 'sent' }, when: "status = 'draft'" }),
-    a.update('accept', { label: 'Mark as accepted', set: { status: 'accepted' }, when: "status = 'sent'" }),
+    a.update('accept', { label: 'Mark as accepted', set: { status: 'accepted' }, when: "status = 'sent' AND (option_count = 0 OR chosen_option_id:*)" }),
     a.update('decline', { label: 'Mark as declined', icon: 'ban', set: { status: 'declined' }, when: "status = 'sent'" }),
   ])

@@ -3,7 +3,8 @@ import type { QuoteMoney } from '../money'
 
 /**
  * sales.quotes. Unique: (organization_id, number). The database numbers a quote without a number, takes its VAT rate
- * from the tax rate and keeps its totals in step with its lines.
+ * from the tax rate and keeps its totals in step with its lines: with options, those of the chosen one, until then the
+ * recommended one, or else the first.
  */
 export const quotesIn = ({ currency }: QuoteMoney) => resource('quotes')
   .table('sales.quotes')
@@ -24,6 +25,8 @@ export const quotesIn = ({ currency }: QuoteMoney) => resource('quotes')
     subtotal: f.decimal({ precision: 14, scale: 2 }).readOnly().default('0'),
     vat: f.decimal({ precision: 14, scale: 2 }).readOnly().default('0'),
     total: f.decimal({ precision: 14, scale: 2 }).readOnly().default('0'),
+    option_count: f.integer().readOnly().default(0),
+    chosen_option_id: f.relation('quote_options').optional().filterable().sortable(),
     notes: f.text().optional(),
     created_at: f.timestamp().readOnly().filterable().sortable().dbDefault(),
     updated_at: f.timestamp().readOnly().dbDefault(),
@@ -31,4 +34,5 @@ export const quotesIn = ({ currency }: QuoteMoney) => resource('quotes')
   .primaryKey((r) => r.id)
   .tenant((r) => r.organization_id)
   .search((r) => [r.number])
+  .checks({ quotes_option_chosen: { field: 'chosen_option_id', label: 'Pick the option the customer chose before you mark the quote as accepted.' } })
   .prepare((values, { operation }) => (currency !== undefined && operation === 'create' ? { ...values, currency_code: currency } : values))
