@@ -14,6 +14,12 @@ describe('pins that would cover each other', () => {
     expect(spreadPins([box(0, 60), box(0, 50)], 200)).toEqual([0, -38])
   })
 
+  it('stay inside the picture where they fit, and start at its top where they do not', () => {
+    expect(spreadPins([box(0, 50, 200, 100)], 120)).toEqual([-30])
+    expect(spreadPins([box(0, -10)], 120)).toEqual([10])
+    expect(spreadPins([box(0, 50, 200, 150)], 120)).toEqual([-50])
+  })
+
   it('go below a picture without room for them', () => {
     expect(spreadPins([box(0, 0, 200, 80), box(0, 0, 200, 80), box(0, 0, 200, 80)], 100)).toEqual([0, 104, 188])
   })

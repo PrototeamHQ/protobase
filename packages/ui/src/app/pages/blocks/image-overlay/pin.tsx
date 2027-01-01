@@ -68,9 +68,9 @@ const PinButton = ({ node, pin, spot: { x, y }, name, number }: { node: BlockPro
       aria-haspopup="dialog"
       aria-label={text(refused ? 'pinRefused' : given ? 'pinGiven' : 'pin', { number, name })}
       style={numberPlace({ x, y }, moves.get(pin))}
-      className="absolute flex min-h-11 min-w-11 items-center justify-center"
+      className="absolute flex min-h-11 min-w-11 max-w-1/2 items-center justify-center"
     >
-      <span className={cn('inline-flex h-7 min-w-7 max-w-32 items-center justify-center rounded-full border-2 border-background px-1.5 text-sm font-semibold shadow-sm', refused ? 'bg-danger text-primary-foreground' : given ? 'bg-success-soft text-success-text' : 'bg-primary text-primary-foreground')}>
+      <span className={cn('inline-flex h-7 min-w-7 max-w-[min(8rem,100%)] items-center justify-center rounded-full border-2 border-background px-1.5 text-sm font-semibold shadow-sm', refused ? 'bg-danger text-primary-foreground' : given ? 'bg-success-soft text-success-text' : 'bg-primary text-primary-foreground')}>
         {given && !refused ? value === undefined ? <Check className="size-4" aria-hidden /> : <span className="truncate">{value}</span> : number}
       </span>
     </button>

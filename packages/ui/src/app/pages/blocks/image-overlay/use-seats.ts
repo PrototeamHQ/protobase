@@ -23,7 +23,7 @@ export const useSeats = (frame: RefObject<HTMLElement | null>) => {
     const drawn = [...elements.current].sort(([, one], [, other]) => (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     const boxes = drawn.map(([, element]) => boxOf(element))
     const moves = spreadPins(boxes, height)
-    const bottoms = boxes.map((box, at) => (moves[at] === 0 ? 0 : box.top + moves[at]! + box.height))
+    const bottoms = boxes.map((box, at) => box.top + moves[at]! + box.height)
     setSeats({ pins: drawn.map(([pin]) => pin), moves: new Map(drawn.map(([pin], at) => [pin, moves[at]!])), below: Math.max(0, ...bottoms.map((bottom) => bottom - height)) })
   }, [frame])
   useEffect(() => {

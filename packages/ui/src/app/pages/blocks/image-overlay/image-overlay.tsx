@@ -26,6 +26,8 @@ export const ImageOverlayBlock = ({ node, children, className }: BlockProps) => 
   const place = failed === src ? 'stacked' : narrow === 'inline' || width >= inlineFrom ? 'picture' : 'numbers'
   // One that no longer shows is not open either
   const overlay: Overlay = { src, place, pins, moves, ...(open !== undefined && pins.includes(open) && { open }), setOpen, seat }
+  // A phone turned and turned back does not open it again
+  useEffect(() => { if (place !== 'numbers') setOpen(undefined) }, [place])
   useEffect(() => {
     const first = form?.refusals ? frame.current?.closest('form')?.querySelector('[aria-invalid="true"]') : undefined
     if (place !== 'numbers' || !first || !frame.current!.contains(first)) return

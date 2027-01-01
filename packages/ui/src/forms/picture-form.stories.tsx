@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type PublicForm } from '@protobase/client'
+import { ApiError, createStaticSession, type AuthSession, type PublicForm } from '@protobase/client'
 import { FieldInput, formPage, ImageOverlay, Pin, Show, Trans, type LayoutNode } from '@protobase/layout'
 import { f, formPath, resource, view } from '@protobase/schema'
 import { App } from '../app/app'
@@ -45,14 +45,14 @@ const signedIn = createStaticSession('story-token', { id: 'story', email: 'story
 // What the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const MeterForm = ({ form = swap }: { form?: PublicForm }) => {
+const MeterForm = ({ form = swap, auth = signedIn, submitForm }: { form?: PublicForm; auth?: AuthSession; submitForm?: (name: string, values: Record<string, unknown>) => Promise<void> }) => {
   const [client] = useState(() => {
     saved.length = 0
-    return fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row) }).client
+    return fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) }).client
   })
   return (
     <div className="h-screen">
-      <App client={client} auth={signedIn} initialUrl={formPath({ name: 'meter-reading' })} />
+      <App client={client} auth={auth} initialUrl={formPath({ name: 'meter-reading' })} />
     </div>
   )
 }
@@ -275,5 +275,72 @@ export const CornerFieldsChecks: StoryObj = {
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
     expect(saved).toEqual([expect.objectContaining({ serial: 'KX-8842', reading: 12345, code: '9911' })])
+  },
+}
+
+// A picture so low that what its pin holds is taller, over the question after it
+const low = formOf(
+  formPage([
+    ImageOverlay({
+      src: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 130"><rect width="800" height="130" fill="#e7e9ec"/></svg>')}`,
+      alt,
+      children: [
+        Pin({ x: 0.25, y: 0.9, width: 0.4, label: 'Counter', children: FieldInput({ source: 'reading' }) }),
+        Pin({ x: 0.75, y: 0.9, width: 0.4, label: 'Plate', children: [FieldInput({ source: 'serial' }), FieldInput({ source: 'code' })] }),
+      ],
+    }),
+    FieldInput({ source: 'notes' }),
+  ]),
+)
+
+export const LowPictureChecks: StoryObj = {
+  name: 'Fields taller than their picture (checks)',
+  globals: { viewport: { value: 'desktop' } },
+  tags: ['play', '!dev'],
+  render: () => <MeterForm form={low} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const pinned = [await canvas.findByLabelText(/Reading/), canvas.getByLabelText(/Serial number/), canvas.getByLabelText('Lock code')]
+    const notes = canvas.getByLabelText('Notes')
+    await waitFor(() => {
+      for (const field of pinned) expect(field.closest('.absolute')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(notes.getBoundingClientRect().top)
+    })
+    // What fits stays on the picture
+    expectOnPicture(canvasElement, [pinned[0]!.closest('.absolute')!])
+    expectReachable([...pinned, notes, canvas.getByRole('button', { name: 'Send' })])
+  },
+}
+
+const nobody: AuthSession = { ...signedIn, session: async () => undefined }
+
+// Refuses a serial number it knows, as the server of a form for anyone does
+const refusingKnown = async (_: string, values: Record<string, unknown>) => {
+  if (values.serial === 'KX-1') throw new ApiError({ type: 'urn:protobase:problem:invalid-record', title: 'Bad Request', status: 400, detail: 'serial', errors: [{ field: 'serial', code: 'invalid-record', message: 'This meter was read already' }] })
+  saved.push(values)
+}
+
+export const PublicChecks: StoryObj = {
+  name: 'Fields on a picture, for anyone, refused and sent again (checks)',
+  globals: { viewport: { value: 'mobile360' } },
+  tags: ['play', 'phone', '!dev'],
+  render: () => <MeterForm form={{ ...swap, access: 'public' }} auth={nobody} submitForm={refusingKnown} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(document.body)
+    await userEvent.click(await canvas.findByRole('button', { name: '2: Reading' }))
+    await userEvent.type(within(await page.findByRole('dialog', { name: '2. Reading' })).getByLabelText(/Reading/), '12345{Enter}')
+    await userEvent.type(within(await page.findByRole('dialog', { name: '3. Serial number' })).getByLabelText(/Serial number/), 'KX-1{Enter}')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+
+    // The refusal opens the spot it is about, with what was typed
+    const serial = within(await page.findByRole('dialog', { name: '3. Serial number' }))
+    expect(serial.getByText('This meter was read already')).toBeVisible()
+    const input = serial.getByLabelText(/Serial number/)
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(saved).toEqual([])
+    await userEvent.type(input, '2{Enter}')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+    expect(saved).toEqual([expect.objectContaining({ reading: 12345, serial: 'KX-12' })])
   },
 }
