@@ -121,6 +121,14 @@ describe('a section through a join resource', () => {
     expect(relatedSectionErrors(tasksOf('task_id'), 'objectives', all)).toEqual([])
   })
 
+  it('may point at any resource by its key as text, once a filter names this one', () => {
+    const about = resource('task_about').table('task_about').fields({ id: f.integer(), task_id: f.relation('tasks').filterable(), resource: f.text().filterable(), record_key: f.text().filterable() }).primaryKey((r) => r.id)
+    const section = (filter?: string): RelatedModel => ({ kind: 'related', title: 'Tasks', resource: 'tasks', field: 'id', through: { resource: 'task_about', field: 'record_key', key: 'task_id', ...(filter && { filter }) } })
+    const models = { ...all, task_about: about.toModel() }
+    expect(relatedSectionErrors(section('resource = "objectives"'), 'objectives', models)).toEqual([])
+    expect(relatedSectionErrors(section(), 'objectives', models)).toEqual(['through: "record_key" on task_about holds the key of any resource as text, so it needs a filter that names this one'])
+  })
+
   it('refuses a key that does not, or one no filter may read, which related() cannot go through', () => {
     expect(relatedSectionErrors(tasksOf('note'), 'objectives', all)).toEqual(['through: "note" on objective_tasks and "id" on tasks do not point at one resource'])
     expect(relatedSectionErrors(tasksOf('task_id', 'title'), 'objectives', all)).toEqual(['through: "task_id" on objective_tasks and "title" on tasks do not point at one resource'])

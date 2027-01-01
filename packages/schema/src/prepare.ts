@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely'
 import type { AccessUser } from './access/types'
+import type { RecordAddress } from './form-address'
 
 /** The caller of a write `.prepare()` runs for, as the server resolved it. */
 export type PrepareSession = {
@@ -43,6 +44,11 @@ export type PrepareContext<R> = {
    * for it. See [Forms](docs/website/src/content/docs/reference/forms.mdx).
    */
   takeFile: FileTaker
+  /**
+   * Whether the caller may read the record of `resource` at `key`, in the record API's text form, such as one the values
+   * point at without a relation. False for a record or a resource that does not exist.
+   */
+  canRead: (record: RecordAddress) => Promise<boolean>
   /** On update, the record as it is stored now. */
   before?: R
 }

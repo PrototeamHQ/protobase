@@ -16,8 +16,10 @@ export const relatedMatch = (item: RelatedModel, value: string | number | boolea
   const { through } = item
   if (value === null) return null
   if (!through) return and(printFilter(where.eq(item.field, value)), item.filter)
-  const key = through.key ?? resources[through.resource]?.primaryKey[0]
-  const links = parseFilter(and(printFilter(where.eq(through.field, value)), through.filter))
+  const via = resources[through.resource]
+  const key = through.key ?? via?.primaryKey[0]
+  const held = via?.fields[through.field]?.type === 'text' ? String(value) : value
+  const links = parseFilter(and(printFilter(where.eq(through.field, held)), through.filter))
   if (!links.ok || !key) return null
   return and(printFilter(where.related(item.field, through.resource, key, links.ast)), item.filter)
 }

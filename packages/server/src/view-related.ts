@@ -29,6 +29,12 @@ export const matchErrors = (model: ResourceModel, name: string, to?: string) => 
   return []
 }
 
+const keyText = (via: ResourceModel, name: string) => Object.hasOwn(via.fields, name) && via.fields[name]!.type === 'text'
+
+// A join whose records point at any resource holds the key as text, which two resources may share
+const textErrors = (via: ResourceModel, { field, filter }: NonNullable<RelatedModel['through']>) =>
+  filter ? matchErrors(via, field) : [`"${field}" on ${via.name} holds the key of any resource as text, so it needs a filter that names this one`]
+
 /** The field whose values the `through` records hand on: `key`, else their single-column primary key. */
 export const throughKey = (via: ResourceModel, key: string | undefined) => key ?? (via.primaryKey.length === 1 ? via.primaryKey[0] : undefined)
 
@@ -37,7 +43,7 @@ const throughErrors = (through: NonNullable<RelatedModel['through']>, resource: 
   if (!via) return [`unknown resource "${through.resource}"`]
   const key = throughKey(via, through.key)
   return [
-    ...matchErrors(via, through.field, resource),
+    ...(keyText(via, through.field) ? textErrors(via, through) : matchErrors(via, through.field, resource)),
     ...(key === undefined ? [`${via.name} has a composite key, so name the field to collect with "key"`] : Object.hasOwn(via.fields, key) ? [] : [`unknown field "${key}" on ${via.name}`]),
     ...filterErrors(via, through.filter).map((error) => `filter: ${error}`),
   ].map((error) => `through: ${error}`)

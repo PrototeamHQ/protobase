@@ -15,6 +15,13 @@ describe('form addresses', () => {
     expect(readFormAddress('/-/forms/contact?step=')).toEqual({ name: 'contact' })
   })
 
+  it('keeps the record a form is about, and a step behind a second question mark', () => {
+    const address = { name: 'co-reading', step: 'photos', about: { resource: 'jobs', key: 'a,b/c' } }
+    expect(readFormAddress(formPath(address))).toEqual(address)
+    expect(readFormAddress('/-/forms/contact?about=jobs')).toEqual({ name: 'contact' })
+    expect(readFormAddress('/-/forms/contact?ref=https://x.test?a=1&step=request')).toEqual({ name: 'contact', step: 'request' })
+  })
+
   it('reads nothing else as a form', () => {
     for (const path of [formRoute, `${formRoute}/`, '/forms/contact', `${formRoute}/contact/extra`, `${formRoute}/Contact`, `${formRoute}/a%20b`, '/-/sign-in']) {
       expect(readFormAddress(path), path).toBeUndefined()

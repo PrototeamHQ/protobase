@@ -10,19 +10,42 @@ export type FormAddress = {
   name: string
   /** The step shown, of a form whose layout is in steps; the first one when omitted. */
   step?: string
+  /** The record the form is filled in about, such as the job an inspection was done on. */
+  about?: RecordAddress
 }
+
+/** A record by its resource and its key, in the record API's text form. */
+export type RecordAddress = { resource: string; key: string }
 
 /** The query parameter that holds a form's step. */
 const stepParam = 'step'
+/** The query parameter that holds the record a form is about, as `<resource>/<key>`. */
+const aboutParam = 'about'
+
+/** `record` as one text, `<resource>/<key>`. */
+export const recordText = ({ resource, key }: RecordAddress) => `${resource}/${key}`
+
+/** The record `text` names; `undefined` for any other text. */
+export const readRecordText = (text: string): RecordAddress | undefined => {
+  const slash = text.indexOf('/')
+  return slash > 0 && slash < text.length - 1 ? { resource: text.slice(0, slash), key: text.slice(slash + 1) } : undefined
+}
 
 /** The path below the base path of the form at `address`. */
-export const formPath = ({ name, step }: FormAddress) => `${formRoute}/${name}${step === undefined ? '' : `?${new URLSearchParams({ [stepParam]: step })}`}`
+export const formPath = ({ name, step, about }: FormAddress) => {
+  const query = new URLSearchParams({ ...(about && { [aboutParam]: recordText(about) }), ...(step !== undefined && { [stepParam]: step }) })
+  return `${formRoute}/${name}${query.size > 0 ? `?${query}` : ''}`
+}
 
 /** The form the path below the base path shows, with its query; `undefined` for any other path. */
 export const readFormAddress = (path: string): FormAddress | undefined => {
-  const [route = '', query = ''] = path.split('?', 2)
+  const mark = path.indexOf('?')
+  const route = mark < 0 ? path : path.slice(0, mark)
   if (!route.startsWith(`${formRoute}/`)) return undefined
   const name = route.slice(formRoute.length + 1)
-  const step = new URLSearchParams(query).get(stepParam)
-  return formNamePattern.test(name) ? { name, ...(step !== null && step !== '' && { step }) } : undefined
+  if (!formNamePattern.test(name)) return undefined
+  const query = new URLSearchParams(mark < 0 ? '' : path.slice(mark + 1))
+  const step = query.get(stepParam)
+  const about = readRecordText(query.get(aboutParam) ?? '')
+  return { name, ...(step && { step }), ...(about && { about }) }
 }
