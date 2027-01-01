@@ -144,3 +144,21 @@ export const LockedWhenTheRecordCannotChange: StoryObj = {
     expect(canvas.getByText('Line A')).toBeInTheDocument()
   },
 }
+
+const issuedDetailed = fakeInvoiceClient({ locked: true, details: true })
+/** What is behind Details is still read on a record that cannot change, and not edited. */
+export const LockedDetails: StoryObj = {
+  tags: ['play'],
+  render: render(issuedDetailed),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Details of Line A, 1 filled in' }))
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Details of Line A' }))
+    expect(dialog.getByText('Note')).toBeVisible()
+    expect(dialog.getByText('Measured on site')).toBeVisible()
+    expect(dialog.queryByRole('textbox')).toBeNull()
+    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    expect(issuedDetailed.batches).toEqual([])
+  },
+}
