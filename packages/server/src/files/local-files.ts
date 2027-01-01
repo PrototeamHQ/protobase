@@ -37,12 +37,15 @@ export type LocalFilesOptions = FileLimits & {
 /** A store in a folder on local disk. Writes go to `.tmp/` first and are renamed into place, so they are atomic. */
 export const localFileStore = (dir: string): FileStore => {
   // Undefined for a path outside the folder, by its text or through a symlink in it; the folder itself may be a symlink.
+  // Its parent is checked too: a rename or a delete acts on the entry there, wherever a symlink of that name leads.
   const inside = async (relative: string) => {
     const { path } = await node()
     const root = path.resolve(dir)
     const full = path.resolve(root, relative)
     if (full === root || !isWithin(full, root, path.sep)) return
-    return isWithin(await realPath(full), await realPath(root), path.sep) ? full : undefined
+    const realRoot = await realPath(root)
+    const real = [await realPath(path.dirname(full)), await realPath(full)]
+    return real.every((target) => isWithin(target, realRoot, path.sep)) ? full : undefined
   }
 
   const resolve = async (relative: string) => {
