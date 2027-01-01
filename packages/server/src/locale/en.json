@@ -98,7 +98,7 @@
   },
   "sync": {
     "stopped": "The connection with {source} stopped working",
-    "stoppedBody": "{cause, select, credentials {{source} no longer accepts this app's sign-in.} rights {{source} no longer lets this app read its records.} silent {{source} does not answer.} error {{source} answers with an error.} other {This app could not read the answer of {source}.}} Changes made in {source} do not show here until it works again.",
+    "stoppedBody": "{cause, select, credentials {{source} no longer accepts this app's sign-in.} rights {{source} no longer lets this app read its records.} silent {{source} does not answer.} error {{source} answers with an error.} other {This app could not read the answer of {source}.}}{sends, select, yes { Changes made in {source} do not show here until it works again, and those made here are kept and sent then.} other { Changes made in {source} do not show here until it works again.}}",
     "fewer": "{source} suddenly lists far fewer records",
     "fewerBody": "None was deleted here. Check whether this app may still see all of them."
   },

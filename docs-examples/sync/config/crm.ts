@@ -6,6 +6,8 @@ export const crm = syncSource({
   url: 'https://crm.example.com/api',
   every: '1 minute',
   headers: () => ({ authorization: `Bearer ${process.env.CRM_TOKEN}` }),
+  // Who has an account on both sides, by their address.
+  users: { path: 'users', rows: 'data', id: 'id', email: 'email', name: 'name' },
 })
 
 // How this system's lists are asked: 100 rows a page, going on after the last row by a time and its id.

@@ -133,12 +133,13 @@ const assembleModel = (state: ResourceState): ResourceModel => {
   if (!table) throw new Error(`Resource "${name}" has no table`)
   if (!fields) throw new Error(`Resource "${name}" has no fields`)
   if (!primaryKey) throw new Error(`Resource "${name}" has no primary key`)
+  const own = fieldModels(fields, false)
   const lookups = fieldModels(fields, true)
   const readers = readerModels(state)
   return {
     name,
     table: parseTable(table),
-    fields: fieldModels(fields, false),
+    fields: own,
     ...(Object.keys(lookups).length > 0 && { lookups }),
     ...(Object.keys(readers).length > 0 && { readers }),
     primaryKey: [...primaryKey],
@@ -166,7 +167,7 @@ const assembleModel = (state: ResourceState): ResourceModel => {
     ...(state.checks && { checks: Object.fromEntries(Object.entries(state.checks).map(([name, check]) => [name, { ...check }])) }),
     ...(state.buckets && { buckets: structuredClone(state.buckets) }),
     ...(state.derived && { derived: state.derived.map((value) => ({ ...value, reads: [...value.reads] })) }),
-    ...(state.sync && { sync: syncModel(state.sync) }),
+    ...(state.sync && { sync: syncModel(state.sync, own) }),
     ...(effectsOf(state).length > 0 && { effects: effectsOf(state).map(({ effect, field }) => effectModel(effect, field)) }),
   }
 }

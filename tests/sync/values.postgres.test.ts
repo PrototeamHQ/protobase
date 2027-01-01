@@ -5,11 +5,11 @@ import { sqlOf } from './synced-app'
 import { withApp } from './with-app'
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outside system', () => {
-  const { open } = withApp()
+  const { open, openWithContact } = withApp()
   const code = '0b5a4f0e-6f2a-4a3c-9d4e-1f2a3b4c5d6e'
 
   it('finds a related record by a uuid however it is written, and sets only the row aside whose value is none', async () => {
-    const app = await open({}, { map: { score: 'score', company_id: { from: 'company.id', matchBy: 'code' } } })
+    const app = await open({}, { push: false, map: { score: 'score', company_id: { from: 'company.id', matchBy: 'code' } } })
     const [company] = await app.all(sqlOf(`insert into companies (name, code) values ('Ours', '${code}') returning id`))
     const written = [code, code.toUpperCase(), `{${code}}`, code.replaceAll('-', '')]
     const good = written.map((id) => app.crm.create('contacts', { company: { id, name: '' } }))
@@ -21,7 +21,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
   })
 
   it('finds a related record by a number the database computes', async () => {
-    const app = await open({}, { map: { company_id: { from: 'company.id', matchBy: 'number' } } })
+    const app = await open({}, { push: false, map: { company_id: { from: 'company.id', matchBy: 'number' } } })
     const [company] = await app.all(sqlOf(`insert into companies (name) values ('Ours') returning id, number`))
     const theirs = app.crm.create('contacts', { company: { id: String(company.number), name: '' } })
     await app.poll()
@@ -56,6 +56,18 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
     expect(await app.problems()).toMatchObject([{ remote_key: bad!.id, problem: 'company_id “nonsense” is not a number' }])
   })
 
+  it('sets a row aside whose value its column cannot hold, also while a change made here waits', async () => {
+    const { app, crm, theirs, id } = await openWithContact()
+    const other = crm.create('contacts', { phone: '2' })
+    await app.poll()
+    await app.save(id, { phone: '9' })
+    crm.update('contacts', theirs.id, { score: 5_000_000_000 })
+    crm.update('contacts', other.id, { phone: '3' })
+    await app.poll()
+    expect(await app.problems()).toMatchObject([{ remote_key: theirs.id, problem: expect.stringContaining('out of range for type integer') }])
+    expect(await app.contact(other.id)).toMatchObject({ phone: '3' })
+  })
+
   it('sets a row without an id aside, and a delete without one, which deletes nothing', async () => {
     // By a cursor, as a list that goes on from its last row has nowhere to go from one without an id.
     const app = await open({}, { bySearch: 'by cursor' })
@@ -75,7 +87,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
   })
 
   it('looks up what waited for a related record as a changed map says, not as the old one did', async () => {
-    const app = await open({ hiddenDeletes: true }, { overlap: '1 second' })
+    const app = await open({ hiddenDeletes: true }, { push: false, overlap: '1 second' })
     const gone = app.crm.create('contacts', { company: { id: 'not a uuid', name: '' } })
     await app.poll()
     const waiting = () => app.all(sqlOf('select remote_key, value from sync.unmatched'))

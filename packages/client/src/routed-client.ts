@@ -24,6 +24,8 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     updateFrom: (resource, key, action, inputs, etag) => to(resource).updateFrom(resource, key, action, inputs, etag),
     reveal: (resource, key, field) => to(resource).reveal(resource, key, field),
     history: (resource, key, options) => to(resource).history(resource, key, options),
+    recordSync: (resource, key) => to(resource).recordSync(resource, key),
+    settle: (resource, key, choice) => to(resource).settle(resource, key, choice),
     comments: (resource, key, options) => to(resource).comments(resource, key, options),
     comment: (resource, key, input) => to(resource).comment(resource, key, input),
     mentionable: (resource, key, query) => to(resource).mentionable(resource, key, query),

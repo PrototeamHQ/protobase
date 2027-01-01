@@ -23,6 +23,8 @@ import { runCreateAction } from '../create-action'
 import { runUpdateAction } from '../update-action'
 import { createdLocation } from './created-location'
 import { readRecordCalls, watchRecordCalls } from '../calls/record-calls'
+import { readRecordSync } from '../sync/record-sync'
+import { settleRecord } from '../sync/settle-record'
 
 export const recordRoutes = (deps: Deps) => {
   const app = new Hono<AdminEnv>()
@@ -31,6 +33,8 @@ export const recordRoutes = (deps: Deps) => {
     const { entry } = resolveTarget(deps, c.req.param('resource'))
     // GET /{resource}/{key}:history: the record's changes, newest first
     if (c.req.param('key').endsWith(':history')) return c.json(await readHistory(deps, entry, c.get('session'), keyFromPath(c, entry, ':history'), c.req.query()))
+    // GET /{resource}/{key}:sync: the record's changes that the system it is synced with does not have yet
+    if (c.req.param('key').endsWith(':sync')) return c.json(await readRecordSync(deps, entry, c.get('session'), keyFromPath(c, entry, ':sync')))
     // GET /{resource}/{key}:comments: the record's comments, newest first; :mentionable?q=: whom a comment may mention
     if (c.req.param('key').endsWith(':comments')) return c.json(await readComments(deps, entry, c.get('session'), keyFromPath(c, entry, ':comments'), c.req.query()))
     // GET /{resource}/{key}:calls: the record's calls, the one going on first; with ?watch=true, as they change
@@ -65,6 +69,8 @@ export const recordRoutes = (deps: Deps) => {
       const body: unknown = await c.req.json()
       return c.json(await postComment(deps, entry, c.get('session'), keyFromPath(c, entry, ':comments'), body, c.req.url), 201)
     }
+    // POST /{resource}/{key}:settle with `{ "keep": { "<field>": "ours" }, "ignore": ["<field>"] }`: whose value of a change that waits for a person stays
+    if (c.req.param('key').endsWith(':settle')) return c.json(await settleRecord(deps, entry, c.get('session'), keyFromPath(c, entry, ':settle'), await c.req.json()))
     // POST /{resource}/{key}:generate with `{ "action": "<name>" }`: the model writes the AI action's field
     if (c.req.param('key').endsWith(':generate')) {
       const generated = await generateField(deps, entry, c.get('session'), keyFromPath(c, entry, ':generate'), await c.req.json(), c.req.raw.signal)

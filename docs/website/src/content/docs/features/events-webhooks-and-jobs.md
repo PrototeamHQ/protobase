@@ -19,7 +19,10 @@ description: React to changes, send webhooks to other systems, run background an
 - [Worker process](/reference/jobs/#where-jobs-run): Jobs and event deliveries run beside the API, or in a worker process of their own from the same bundle.
 - [Derived values](/reference/derived/): A TypeScript function's result stays current by itself; Protobase records what it read and recomputes it when that changes or when a time rule flips.
 - [Effects](/reference/effects/): Outside objects such as DNS records stay in step with the records they belong to, in batches, retried per record, and removed once the record is gone, however it went.
-- [Sync with outside systems](/reference/sync/): Records stay in step with those of another system, such as a CRM: everything is read once, then what changed and was deleted, with relations matched and each change in the history.
-- [Sync issues and Sync log](/reference/sync/#sync-issues-and-sync-log): Admins see which syncs stopped and why, which rows could not be taken, and a log of both.
+- [Sync with outside systems](/reference/sync/): Records stay in step with those of another system, such as a CRM, both ways: everything is read once, then what changed and was deleted, with relations matched and each change in the history.
+- [Sending changes back](/reference/sync/#sending-changes-back): What people change or make here goes to the other system right after the save, and waits while that does not answer.
+- [Conflicts with the other system](/reference/sync/#when-both-sides-changed-a-field): When both sides changed a field, a rule per source, resource or field decides whose value stays, or a person does.
+- [People on both sides](/reference/sync/#people-on-both-sides): Someone with an account in both systems is one person: a change they made there is theirs in the history here, and the other way round.
+- [Sync issues and Sync log](/reference/sync/#sync-issues-and-sync-log): Admins see which syncs stopped and why, which rows and changes were not taken, and a log of it all.
 - [Warning for a stopped sync](/reference/sync/#what-people-see): The sidebar and the list say that a sync with an outside system stopped, and the admins get one notification.
 - [Jobs on hosts that sleep](/reference/jobs/#hosts-that-sleep): A host that stops idle apps can wake them when a job is due.

@@ -24,5 +24,5 @@ export const noteStopped = async ({ db, tell }: Reading, source: SyncSource, res
     await logEvents(trx, source.name, first ? 'stopped' : 'recovered', [first ? { resource: first.resource, reason: first.error } : {}])
     return first
   })
-  if (stopped) await tell(db, source, stopped.cause)
+  if (stopped) await tell(db, source, { cause: stopped.cause, sends: resources.some(({ pushed }) => pushed.length > 0) })
 }

@@ -4,19 +4,23 @@ import type { SyncAsk, SyncPosition, SyncRow } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { actAs } from './acting'
 import { fails, works } from './failing'
-import { valueAt } from './map-row'
+import { personIn, valueAt } from './map-row'
 import { nextPlace, type Place } from './next-place'
 import { overlapMs } from './overlap'
+import { peopleOf, type MatchUsers } from './people'
 import { matchWaiting } from './relations'
 import type { SourceClient } from './source-client'
 import { SourceError } from './source-error'
 import { answered } from './source-state'
 import type { TellStopped } from './tell-stopped'
-import { lockSynced, type ReadName, type Synced } from './synced'
-import { takeChanged, takeDeletes, takeNew, takeUnseen } from './take-rows'
+import { databaseNow, lockSynced, type ReadName, type Synced } from './synced'
+import { takeChanged, takeDeletes, takeNew, takeUnseen, type Taking } from './take-rows'
 
-/** What a read needs of the app and of its job. `changes` is the schema of the change capture. */
-export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped }
+/**
+ * What a read needs of the app and of its job. `changes` is the schema of the change capture, and `match` finds the app's
+ * users by address.
+ */
+export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped; match?: MatchUsers }
 
 type Read = Place & { rechecking: boolean; since: Date | null; started_at: Date | null; done_at: Date | null }
 
@@ -37,37 +41,44 @@ const asked: Record<ReadName, (synced: Synced, at: SyncPosition) => SyncAsk> = {
 const positionOf = (synced: Synced, { since, skip, cursor, last }: Read): SyncPosition =>
   ({ since: new Date(Math.max(0, since!.getTime() - overlapMs(synced))), skip, ...(cursor !== null && { cursor }), ...(last && { last }) })
 
-const rowsIn = ({ sync }: Synced, body: unknown): SyncRow[] => {
+/** The rows of an answer to a read. */
+export const rowsIn = ({ sync }: Synced, body: unknown): SyncRow[] => {
   const rows = valueAt(body, sync.rows)
   if (!Array.isArray(rows)) throw new SourceError('refused', `The answer of ${sync.path} has no list at "${sync.rows}"`)
   return rows
 }
 
-const take = (trx: Db, synced: Synced, registry: Registry, read: ReadName, rows: readonly SyncRow[]) => {
-  if (read === 'everything') return takeNew(trx, synced, registry, rows)
-  if (read === 'changed') return takeChanged(trx, synced, registry, rows)
-  return takeDeletes(trx, synced, rows)
+/** What taking these rows needs of the app: who changed them is found first, outside the transaction that takes them. */
+export const takingOf = async (reading: Reading, { sync }: Synced, rows: readonly SyncRow[]): Promise<Taking> =>
+  ({ registry: reading.registry, changes: reading.changes, people: await peopleOf(reading, sync.source, { ids: rows.map((row) => personIn(sync, row)) }) })
+
+const take = (trx: Db, synced: Synced, taking: Taking, read: ReadName, rows: readonly SyncRow[], requestedAt: Date) => {
+  if (read === 'everything') return takeNew(trx, synced, taking, rows)
+  if (read === 'changed') return takeChanged(trx, synced, taking, rows, requestedAt)
+  return takeDeletes(trx, synced, taking, rows)
 }
 
 /**
  * Reads one page and takes it, its place saved in the same transaction, so a process that dies continues at the page it
  * had.
  */
-export const readPage = async ({ db, registry, changes, client, signal }: Reading, synced: Synced, read: ReadName): Promise<PageTaken> => {
+export const readPage = async (reading: Reading, synced: Synced, read: ReadName): Promise<PageTaken> => {
+  const { db, client, signal } = reading
   const { name, sync } = synced
   const at = (await readOf(db, synced, read))!
   // A job that was queued while another took the last page finds everything read.
   if (read === 'everything' && at.done_at !== null) return 'done'
+  const requestedAt = await databaseNow(db)
   const answer = await client.read(sync.path, asked[read](synced, positionOf(synced, at)), signal)
   const rows = rowsIn(synced, answer.body)
   const { more, place } = nextPlace(sync, at, answer.body, rows)
   const started = at.started_at ?? answer.at
+  const taking = await takingOf(reading, synced, rows)
   const here = sql`"resource" = ${name} and "read" = ${read}`
   return db.transaction().execute(async (trx) => {
     await lockSynced(trx, synced)
     if (!sameRead(await readOf(trx, synced, read), at)) return 'overtaken'
-    await actAs(trx, synced, changes)
-    await take(trx, synced, registry, read, rows)
+    await take(trx, synced, taking, read, rows, requestedAt)
     await answered(trx, sync.source.name)
     // Whether a recheck lacks too many records shows at its end, so a page of one does not say that is over.
     await works(trx, synced, read, at.rechecking ? 'fewer' : undefined)
@@ -79,7 +90,7 @@ export const readPage = async ({ db, registry, changes, client, signal }: Readin
     await sql`update "sync"."reads" set "since" = ${started}, "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "rechecking" = false, "started_at" = null, "done_at" = now() where ${here}`.execute(trx)
     // The first read only adds: what it does not list was here before the sync.
     if (!at.rechecking) return 'done'
-    const problem = await takeUnseen(trx, synced)
+    const problem = await takeUnseen(trx, synced, taking)
     await (problem === undefined ? works(trx, synced, read) : fails(trx, [synced], read, { message: problem, cause: 'fewer' }))
     return 'done'
   })

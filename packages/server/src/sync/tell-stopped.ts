@@ -8,8 +8,11 @@ import { syncIssuesName } from './issues-resource'
 
 const text = messages('sync')
 
+/** Why a source stopped, and whether any of its resources `sends` changes, which wait then. */
+type Stopped = { cause: SyncStopCause; sends: boolean }
+
 /** Tells people that a source stopped. */
-export type TellStopped = (db: Db, source: SyncSource, cause: SyncStopCause) => Promise<void>
+export type TellStopped = (db: Db, source: SyncSource, stopped: Stopped) => Promise<void>
 
 type Telling = {
   /** Undefined in an app without notifications, which tells nobody: it is in the admins' list either way. */
@@ -22,10 +25,10 @@ type Telling = {
 }
 
 /** Tells the users the source names, or the app's admins: each once, and all of them or none. */
-export const tellStopped = ({ send, admins, origin, locale = 'en' }: Telling): TellStopped => async (db, { name, label, tell = admins }, cause) => {
+export const tellStopped = ({ send, admins, origin, locale = 'en' }: Telling): TellStopped => async (db, { name, label, tell = admins }, { cause, sends }) => {
   const userIds = send && tell ? [...new Set(await tell())] : []
   if (userIds.length === 0) return
-  const words = { source: label, cause }
+  const words = { source: label, cause, sends: sends ? 'yes' : 'no' }
   const [title, body] = cause === 'fewer' ? (['fewer', 'fewerBody'] as const) : (['stopped', 'stoppedBody'] as const)
   const message = {
     title: text(locale)(title, words),

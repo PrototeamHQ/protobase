@@ -23,7 +23,7 @@ import type { WebhooksOptions } from '../webhooks/table/options'
 import { webhooksTargets } from '../webhooks/table/webhooks-targets'
 import type { WorkflowsOptions } from '../workflows/options'
 import { workflowsTargets } from '../workflows/workflows-targets'
-import { hasSync } from '../sync/sync-module'
+import { hasSync, syncInput } from '../sync/sync-module'
 import type { ModuleTargets } from './modules'
 import { noInput } from './schema-module'
 
@@ -94,7 +94,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.models.some((model) => model.history) && { history: events }),
     ...(derivedNames(app.models).length > 0 && { derived: derivedInput(app.models) }),
     ...(app.models.some(hasEffects) && { effects: effectsInput(app.models, app.events) }),
-    ...(app.models.some(hasSync) && { sync: noInput }),
+    ...(app.models.some(hasSync) && { sync: syncInput(app.models, app.events) }),
     ...(comments && { comments: noInput }),
     ...(app.webhooks && webhooksTargets(app.webhooks, app.events)),
     ...(app.workflows && workflowsTargets(app.workflows)),

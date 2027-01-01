@@ -23,7 +23,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
     const listed = await app.issues()
     expect(listed.map((one) => [one.kind, one.resource]).sort()).toEqual([['stopped', 'companies'], ['stopped', 'contacts']])
     expect(listed.find((one) => one.resource === 'contacts').reason).toContain(reason)
-    expect(await app.notifications()).toEqual([{ user_id: 'user-admin', title: 'The connection with CRM stopped working', body: `${why} Changes made in CRM do not show here until it works again.` }])
+    expect(await app.notifications()).toEqual([{ user_id: 'user-admin', title: 'The connection with CRM stopped working', body: `${why} Changes made in CRM do not show here until it works again, and those made here are kept and sent then.` }])
     for (const name of Object.keys(behaviour)) app.crm.behaviour[name as 'silent'] = false
     app.crm.create('contacts', {})
     await app.poll()
@@ -37,10 +37,10 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
   // Runs it held at the source, as another job has that, and changes the reads before it goes on.
   const noteWhile = async ({ db }: SyncedApp, change: string) => {
     const told: string[] = []
-    const reading = { db, tell: async (_db: unknown, _source: unknown, cause: string) => void told.push(cause) } as unknown as Parameters<typeof noteStopped>[0]
+    const reading = { db, tell: async (_db: unknown, _source: unknown, { cause }: { cause: string }) => void told.push(cause) } as unknown as Parameters<typeof noteStopped>[0]
     const note = (await db.transaction().execute(async (trx) => {
       await sqlOf(`select 1 from sync.sources for update`).execute(trx)
-      const noted = noteStopped(reading, { name: 'crm' } as Parameters<typeof noteStopped>[1], [{ name: 'contacts' }] as unknown as Parameters<typeof noteStopped>[2])
+      const noted = noteStopped(reading, { name: 'crm' } as Parameters<typeof noteStopped>[1], [{ name: 'contacts', pushed: [] }] as unknown as Parameters<typeof noteStopped>[2])
       await expect.poll(async () => (await sqlOf(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).execute(db)).rows.length, { timeout: 5000 }).toBe(1)
       await sqlOf(change).execute(db)
       return { noted }
@@ -73,11 +73,13 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
     app.crm.create('contacts', {})
     await app.poll()
     Object.assign(app.crm.behaviour, { failures: [500], failsAt: (request: string) => request.includes('/contacts?'), limitAfter: 1, limitedFor: 1000 })
+    const events = async () => (await app.log()).map((one) => one.event)
     await app.startPoll()
-    await expect.poll(() => app.stopped(), { timeout: 10_000 }).toHaveLength(1)
+    // Logged once the poll is done with both lists, so it was asked to wait by then.
+    await expect.poll(events, { timeout: 10_000 }).toContain('stopped')
     app.crm.behaviour.limitAfter = undefined
     // No other poll comes today but the one the first left to go on with.
-    await expect.poll(async () => (await app.log()).map((one) => one.event), { timeout: 15_000 }).toEqual(['stopped', 'recovered'])
+    await expect.poll(events, { timeout: 15_000 }).toEqual(['stopped', 'recovered'])
     await app.settled()
     expect(await failures()).toEqual(['the team cannot be found'])
   })

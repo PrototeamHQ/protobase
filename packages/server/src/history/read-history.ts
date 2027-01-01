@@ -14,6 +14,7 @@ import { requireOperation, type RequestAccess } from '../request-access'
 import { ofRecordTenant } from '../tenant'
 import { sourceOfVia } from '../sync/sync-via'
 import type { Row, Session } from '../types'
+import { namesOf } from './names-of'
 
 /** One change of a record as its reader may see it. */
 export type HistoryItem = {
@@ -45,8 +46,11 @@ const defaultPageSize = 20
 // Who a caller without a token is in a history, such as someone who sent a public form.
 const visitorName = 'Visitor'
 
-// A change holds a relation's key as it was, whoever may read that record, so a reader shown it on some rows only sees none
-const historyModel = ({ readable, model }: RequestAccess): ResourceModel => {
+/**
+ * The fields of a record whose kept values its reader may see. A change holds a relation's key as it was, whoever may read
+ * that record, so a reader shown it on some rows only sees none.
+ */
+export const historyModel = ({ readable, model }: RequestAccess): ResourceModel => {
   const partly = (name: string) => Object.hasOwn(model.fields, name) && shownWhereOf(model.fields[name]!) !== undefined
   return { ...readable, fields: Object.fromEntries(Object.entries(readable.fields).filter(([name]) => !partly(name))) }
 }
@@ -85,7 +89,7 @@ const shown = (row: HistoryRow, readable: ResourceModel, names: Record<string, s
  * record-level rule as a get, a soft-deleted record included. Each change carries only the fields the caller may read.
  */
 export const readHistory = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], query: Record<string, string>) => {
-  const { schema, actorNames } = deps.history ?? {}
+  const { schema } = deps.history ?? {}
   if (!schema || !entry.model.history) throw notFound(`${entry.name} keeps no history`)
   const { page_size, page_token } = parseParams(params, query)
   const size = page_size || defaultPageSize
@@ -109,8 +113,7 @@ export const readHistory = async (deps: Deps, entry: Entry, session: Session, ke
   const { access, rows } = found
   const readable = historyModel(access)
   const page = rows.slice(0, size)
-  const ids = [...new Set(page.flatMap((row) => (row.actor_id === null || row.actor_id === anonymousUserId ? [] : [row.actor_id])))]
-  const names = ids.length > 0 && actorNames ? await actorNames(ids) : {}
+  const names = await namesOf(deps, page.map((row) => row.actor_id))
   return {
     items: page.flatMap((row) => shown(row, readable, names)),
     next_page_token: rows.length > size ? page.at(-1)!.id : '',
