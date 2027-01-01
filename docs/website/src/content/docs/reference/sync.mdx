@@ -97,7 +97,7 @@ Anything else, such as no answer, an error or a refused token, stops the sync. T
 
 While the sync of a resource is stopped, its entry in the sidebar has a warning sign, and a notice above its list says since when and why, in a sentence such as "CRM no longer accepts this app's sign-in". Everyone who may list the resource sees both. What the source answered is only in the admins' lists, as it can hold anything.
 
-An app of your own reads the same from `client.syncStatus()`, or `GET /api/sync-status`: `{ stopped: [{ resource, source, since, cause }] }`, with only the resources the caller may list. `cause` is `credentials`, `rights`, `silent`, `error`, `fewer` or `other`.
+An app of your own reads the same from `client.syncStatus()`: a list of `{ resource, source, since, cause }`, with only the resources the caller may list. `GET /api/sync-status` gives that list as `stopped`. `cause` is `credentials`, `rights`, `silent`, `error`, `fewer` or `other`.
 
 ### Who is told
 
