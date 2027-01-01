@@ -37,7 +37,7 @@ export const useSaveSearchActions = ({ model, view, search, filter, chips }: Sav
   const label = search.label ?? text('saveSearch')
   if (state.mode === 'sign-in') {
     return {
-      actions: [{ name: label, icon: Bookmark, opensDialog: true, onRun: () => setAsking({ kind: 'sign-in', filter }) }],
+      actions: [{ id: 'save-search', name: label, icon: Bookmark, opensDialog: true, onRun: () => setAsking({ kind: 'sign-in', filter }) }],
       dialogs: <SignInPrompt as="dialog" prompt={state.prompt!} open={asking?.kind === 'sign-in'} onClose={close} />,
     }
   }
@@ -66,8 +66,8 @@ export const useSaveSearchActions = ({ model, view, search, filter, chips }: Sav
     const saveNewLabel = text('saveAsNew', { noun: state.noun })
     return {
       actions: [
-        { name: text('updateName', { name: opened.name ?? state.noun }), icon: RefreshCw, truncated: true, opensDialog: true, running, onRun: () => setAsking({ kind: 'update', filter }) },
-        { name: saveNewLabel, icon: BookmarkPlus, opensDialog: state.naming !== undefined, running, onRun: () => saveNew(saveNewLabel) },
+        { id: 'update-search', name: text('updateName', { name: opened.name ?? state.noun }), icon: RefreshCw, truncated: true, opensDialog: true, running, onRun: () => setAsking({ kind: 'update', filter }) },
+        { id: 'save-as-new', name: saveNewLabel, icon: BookmarkPlus, opensDialog: state.naming !== undefined, running, onRun: () => saveNew(saveNewLabel) },
       ],
       dialogs: (
         <>
@@ -95,6 +95,7 @@ export const useSaveSearchActions = ({ model, view, search, filter, chips }: Sav
   return {
     actions: [
       {
+        id: 'save-search',
         name: label,
         icon: state.saved ? BookmarkCheck : Bookmark,
         checked: state.saved,

@@ -4,6 +4,7 @@ import { text } from './messages'
 
 /** Turns reordering by hand on, as **Reorder**, and off again, as **Done**. */
 export const reorderAction = (sorting: boolean, onChange: (sorting: boolean) => void): ListAction => ({
+  id: 'reorder',
   name: sorting ? text('done') : text('reorder'),
   icon: sorting ? Check : ArrowUpDown,
   primary: sorting,

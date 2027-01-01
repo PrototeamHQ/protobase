@@ -24,7 +24,7 @@ export const FittingActions = ({ actions }: { actions: ListAction[] }) => {
 
   return (
     <div ref={row} className="flex min-w-11 flex-1 items-center gap-2">
-      {actions.slice(0, shown).map((action) => <ListActionButton key={action.name} action={action} iconOnly touch />)}
+      {actions.slice(0, shown).map((action) => <ListActionButton key={action.id} action={action} iconOnly touch />)}
       <ActionMenu actions={actions.slice(shown)} icon={<MoreVertical className="size-4" />} className={cn(buttonClass(), touchButton)} />
     </div>
   )
