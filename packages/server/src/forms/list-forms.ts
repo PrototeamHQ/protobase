@@ -21,21 +21,21 @@ export const findAbout = async (deps: Deps, session: Session, text: string) => {
   return found && { ...address, label: recordLabel(found.access, deps.views, decodeKeyText(found.access.entry, address.key), found.record) }
 }
 
-// The names among `asked` that open a form of `source`, in one query where it has one for them
+// Those of `asked` that open a form of `source`, in one query where it has one for them
 const opensIn = async (trx: Kysely<any>, source: FormSource, asked: readonly FormAsked[]) => {
   if (source.opens) return source.opens(trx, asked)
-  const names: string[] = []
-  for (const each of asked) if (await source.find(trx, each)) names.push(each.name)
-  return names
+  const open: FormAsked[] = []
+  for (const each of asked) if (await source.find(trx, each)) open.push(each)
+  return open
 }
 
-// The names forms of source `index` are listed under that open another form: a template of the config, or a form of an
+// Which of the addresses forms of source `index` are listed under open another form: a template of the config, or a form of an
 // earlier source, which `findSourcedForm` asks first
-export const takenNames = async (trx: Kysely<any>, { forms, sources }: FormPlaces, index: number, asked: readonly FormAsked[]) => {
-  const taken = new Set(asked.flatMap(({ name }) => (forms.has(name) ? [name] : [])))
+export const takenOf = async (trx: Kysely<any>, { forms, sources }: FormPlaces, index: number, asked: readonly FormAsked[]) => {
+  const taken = new Set(asked.filter(({ name }) => forms.has(name)))
   for (const earlier of sources.slice(0, index)) {
-    const open = asked.filter(({ name }) => !taken.has(name))
-    if (open.length > 0) for (const name of await opensIn(trx, earlier, open)) taken.add(name)
+    const open = asked.filter((each) => !taken.has(each))
+    if (open.length > 0) for (const each of await opensIn(trx, earlier, open)) taken.add(each)
   }
   return taken
 }
@@ -50,8 +50,9 @@ export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, sess
     const found = []
     for (const [index, source] of sources.entries()) {
       const listed = (await source.list?.(trx, asked)) ?? []
-      const taken = await takenNames(trx, { forms, sources }, index, listed.map(({ name }) => ({ name, ...(record && { about: record.resource }) })))
-      found.push(...listed.filter(({ name }) => !taken.has(name)))
+      const places = listed.map(({ name }) => ({ name, ...(record && { about: record.resource }) }))
+      const taken = await takenOf(trx, { forms, sources }, index, places)
+      found.push(...listed.filter((_, at) => !taken.has(places[at]!)))
     }
     return found
   })

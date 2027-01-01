@@ -132,7 +132,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     await made('form_templates', { name: 'Unpublished' })
     const source = storedFormsIn([{ resource: 'companies', label: 'Company', key: 'id' }])
     const asked = [{ name: 'opened' }, { name: 'opened', about: 'tags' }, { name: 'unpublished' }, { name: 'van-check' }, { name: 'nope' }]
-    expect(await source.opens!(app.database.db, asked)).toEqual(['opened', 'van-check'])
+    expect(await source.opens!(app.database.db, asked)).toEqual([{ name: 'opened' }, { name: 'van-check' }])
     expect(await storedFormsIn([]).opens!(app.database.db, [{ name: 'opened' }])).toEqual([])
   })
 
