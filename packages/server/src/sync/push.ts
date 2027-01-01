@@ -52,7 +52,7 @@ const createdId = ({ sync }: Synced, body: unknown) => {
 }
 
 // Sends one record's changes; what its relations point to and the source has not got yet waits for that.
-const sendOne = async ({ db, registry, changes, client, signal }: Reading, synced: Synced, { key, remote_key }: Due, claimed: Claimed, { personOf }: People) => {
+const sendOne = async ({ db, registry, changes, client, signal }: Reading, synced: Synced, { key }: Due, claimed: Claimed, { personOf }: People) => {
   const { update, create } = synced.sync.push!
   const { known: sent, unknown } = await sourceValues(db, synced, registry, claimed.changes)
   if (unknown.length > 0) await tryAgain(db, synced, onTheWay(key, unknown), 'The record it points to is not there yet', { apart: true, spentAs: 'invalid' })
@@ -61,9 +61,8 @@ const sendOne = async ({ db, registry, changes, client, signal }: Reading, synce
   const by = user && { user }
   const send = async () => {
     const body = sourceBody(synced, sent)
-    const id = claimed.createAs
-    if (id === undefined) return void (await client.send(runOwn(() => update({ key: remote_key!, body, ...by })), signal, user))
-    return createdId(synced, (await client.send(runOwn(() => create!.request({ id, body, ...by })), signal, user)).body)
+    if ('remote_key' in claimed) return void (await client.send(runOwn(() => update({ key: claimed.remote_key, body, ...by })), signal, user))
+    return createdId(synced, (await client.send(runOwn(() => create!.request({ id: claimed.createAs, body, ...by })), signal, user)).body)
   }
   const settle = async () => {
     const created = await send()
