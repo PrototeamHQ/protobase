@@ -40,6 +40,33 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('people with an account 
     expect((await app.contact(theirs.id))).toMatchObject({ phone: '2', score: 2 })
   })
 
+  it('sends a change as its author\'s when the source turns out to have the older one of somebody else', async () => {
+    const { app, crm, theirs, id } = await openWithContact({ failsWrites: true }, { users: true })
+    await app.save(id, { phone: '2' }, 'user-ben')
+    await app.save(id, { score: 2 }, 'user-ada')
+    await app.settled()
+    // In no list of what changed, so only the read before the changes are sent shows it.
+    Object.assign(crm.records.contacts.get(theirs.id)!, { phone: '2', modified: '2026-01-01T00:00:00.000Z' })
+    crm.behaviour.failsWrites = false
+    crm.requests.length = 0
+    await app.poll()
+    expect(crm.writes().map(({ author, body }) => [author, body])).toEqual([['p1', { score: 2 }]])
+  })
+
+  it('leaves what waits of a record alone until the other person\'s change of it is sent', async () => {
+    const { app, crm, id } = await openWithContact({}, { users: true, timeout: '20 seconds' })
+    const jobs = async () => (await app.all(sqlOf(`select 1 from jobs.job where name = 'sync.push' and state in ('created', 'active')`))).length
+    const held = crm.hold((request) => request.startsWith('PATCH'))
+    await app.save(id, { phone: '2' }, 'user-ben')
+    await held.arrived
+    await app.save(id, { score: 2 }, 'user-ada')
+    // Its job finds nothing to send, and asks for no other: only the one that is sending is left.
+    await expect.poll(jobs, { timeout: 10_000 }).toBe(1)
+    held.release()
+    await app.settled()
+    expect(crm.writes().map(({ author, body }) => [author, body])).toEqual([['p2', { phone: '2' }], ['p1', { score: 2 }]])
+  })
+
   it('makes a record there whole, as whoever made it, also when someone else changed it before it left', async () => {
     const app = await open({ failsWrites: true }, { users: true })
     await app.poll()

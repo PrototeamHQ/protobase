@@ -22,7 +22,3 @@ export const dropUnsent = (db: Db, synced: Synced) =>
 export const takeBackStuck = (db: Db, synced: Synced, timeoutMs: number) =>
   sql`with p as (update "sync"."pending" set "state" = 'waiting', "sent_value" = null where "resource" = ${synced.name} and "state" = 'sending' and "claimed_at" < now() - ${timeoutMs + 60_000}::float8 * interval '1 ms' returning *)
     ${logging(synced, 'held', sql`p`, { reason: sql`'The process that sent it ended before the answer'` })}`.execute(db)
-
-/** When the next change is due; undefined when none waits. */
-export const nextDue = async (db: Db, { name }: Synced) =>
-  (await sql<{ at: Date | null }>`select min("next_at") as at from "sync"."pending" where "resource" = ${name} and "state" = 'waiting'`.execute(db)).rows[0]!.at ?? undefined

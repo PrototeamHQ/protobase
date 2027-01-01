@@ -1,11 +1,11 @@
 import { sql } from 'kysely'
 import type { SyncRow } from '@protobase/schema'
-import { claim, dueRecords, type Claimed, type Due } from './claim'
+import { claim, dueRecords, nextDue, type Claimed, type Due } from './claim'
 import { confirm } from './confirm'
 import { isHeld, logHeld } from './holding'
 import { idText, valueAt } from './map-row'
 import { OwnCodeError, runOwn } from './own-code'
-import { nextDue, takeBackStuck } from './pending'
+import { takeBackStuck } from './pending'
 import { peopleOf, type People } from './people'
 import { onTheWay, putBack, setAside, tryAgain } from './put-back'
 import { rowsIn, takingOf, type Reading } from './reads'
@@ -98,8 +98,8 @@ export const pushWaiting = async (reading: Reading, synced: Synced): Promise<Dat
     const asked = await dueRecords(db, synced)
     if (asked.length === 0) return nextDue(db, synced)
     const people = await prepare(reading, synced, asked)
-    // What was read may have settled some of them.
-    const due = (await dueRecords(db, synced)).filter((one) => asked.some(({ key }) => key === one.key))
+    // What was read may have settled some of them. Of a record whose oldest is somebody else's now, it is not known who that is there.
+    const due = (await dueRecords(db, synced)).filter((one) => asked.some(({ key, actor }) => key === one.key && actor === one.actor))
     for (const one of due) {
       if (!goesOn()) break
       const claimed = await claim(db, synced, one)
