@@ -2463,6 +2463,8 @@
     "loading": "Loading",
     "notFound": "Not found",
     "noForm": "There is no form at this address.",
+    "noAccess": "No access",
+    "mayNotFillIn": "You may not fill in this form.",
     "setByDatabase": "Set by the database",
     "notSent": "Not sent",
     "send": "Send",

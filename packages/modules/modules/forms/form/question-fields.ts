@@ -16,8 +16,12 @@ const fieldOf = ({ type, choices = [] }: Question) => {
 export const questionFields = (questions: readonly Question[]): Record<string, AnyField> =>
   Object.fromEntries(questions.map((question) => [question.key, question.required ? fieldOf(question) : fieldOf(question).optional()]))
 
-/** A form as the page draws it: its questions as a resource of their own, and how each is shown. */
-export const questionModels = (name: string, questions: readonly Question[]) => {
+/**
+ * The form at `slug` as the page draws it: its questions as a resource of their own, and how each is shown. The resource
+ * has a name no resource of the app has, whose translations would else stand in for the words the form's maker chose.
+ */
+export const questionModels = (slug: string, questions: readonly Question[]) => {
+  const name = `form:${slug}`
   const answers = resource(name).table('forms.answers').fields({ id: f.bigint().readOnly(), ...questionFields(questions) }).primaryKey((r) => r.id as never)
   const shown = view<typeof answers>(name).fields((r) => Object.fromEntries(questions.map(({ key, label, help, type, choices = [] }) => {
     const labelled = (r as Record<string, any>)[key].label(label)

@@ -34,6 +34,7 @@ const OpenForm = ({ name, step, about, unauthenticated }: FormPageProps & { unau
   if (form.error) {
     if (isApiError(form.error) && form.error.status === 404) return <Notice title={text('notFound')}>{text('noForm')}</Notice>
     if (isApiError(form.error) && form.error.status === 401) return unauthenticated
+    if (isApiError(form.error) && form.error.status === 403) return <Notice title={text('noAccess')}>{text('mayNotFillIn')}</Notice>
     return <Notice title={metaText('cannotReach')}>{isApiError(form.error) ? form.error.message : metaText('noAnswer')}</Notice>
   }
   return <LoadedForm form={form.data} {...(step !== undefined && { step })} />

@@ -99,6 +99,7 @@ describe('the files of a form', () => {
 describe('the form as it is drawn', () => {
   it('has a field per question, with its label and help', () => {
     const { resource, view } = questionModels('co-reading', questions)
+    expect([resource.name, view.resource]).toEqual(['form:co-reading', 'form:co-reading'])
     expect(Object.values(resource.fields).filter(({ readOnly }) => !readOnly).map(({ name, type, nullable }) => [name, type, nullable])).toEqual([
       ['co_ppm', 'decimal', false], ['result', 'enum', true], ['safe', 'boolean', true], ['day', 'date', true], ['notes', 'text', true],
     ])

@@ -2463,6 +2463,8 @@
     "loading": "Laden",
     "notFound": "Niet gevonden",
     "noForm": "Er is geen formulier op dit adres.",
+    "noAccess": "Geen toegang",
+    "mayNotFillIn": "U mag dit formulier niet invullen.",
     "setByDatabase": "Ingevuld door de database",
     "notSent": "Niet verzonden",
     "send": "Verzenden",
