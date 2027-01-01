@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely'
-import type { ResourceModel, ViewModel } from './model'
+import type { BlockElementModel, ResourceModel, ViewModel } from './model'
 
 /** Who fills in a form: anyone, behind a rate limit and a bot check, or people who sign in. */
 export type FormAccess = 'public' | 'signed_in'
@@ -23,6 +23,8 @@ export type SourcedForm = {
   version?: string
   /** The questions, in order: fields of `resource`. */
   questions: string[]
+  /** How the page lays the questions out, in the blocks of `@protobase/layout`, each a `FieldInput`; one under another when omitted. */
+  layout?: BlockElementModel
   /** The questions as the fields of a resource, which need not be one of the app's. */
   resource: ResourceModel
   /** How the questions are shown: their labels, help and hints. */

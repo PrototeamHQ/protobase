@@ -3,12 +3,23 @@ import { f, FieldIssue, resource } from '@protobase/schema'
 import { choicesIn } from '../../form/choices'
 import { publicProblem } from '../../form/public-problem'
 import type { Question, QuestionType } from '../../form/question'
+import { shownWhen } from '../../form/shown-when'
 
-type QuestionRow = { key: string; label: string; help: string | null; type: QuestionType; required: boolean; choices: string | null }
+type QuestionRow = { id: string; key: string; label: string; help: string | null; type: QuestionType; required: boolean; choices: string | null; shown_if_id: string | null; shown_answers: string | null }
 
 const published = ({ key, label, help, type, required, choices }: QuestionRow): Question => ({
   key, label, type, required, ...(help && { help }), ...(choices && { choices: choicesIn(choices) }),
 })
+
+// The questions as they are asked, each with the answers it shows for
+const publishedAll = (rows: readonly QuestionRow[]) => {
+  const questions = rows.map(published)
+  return questions.map((question, index): Question => {
+    const { shown_if_id, shown_answers } = rows[index]!
+    if (shown_if_id === null) return question
+    return { ...question, shown_when: shownWhen(question.label, questions[rows.findIndex(({ id }) => id === shown_if_id)], shown_answers ?? '', questions.slice(0, index)) }
+  })
+}
 
 /** forms.versions: a template's questions as they were published. Making one publishes it, and it never changes, as its submissions are read by it. Unique: (template_id, number) */
 export const formVersions = resource('form_versions')
@@ -31,10 +42,10 @@ export const formVersions = resource('form_versions')
     // Locked, so two people publishing at once get a number each
     const { rows: [template] } = await sql<{ access: string }>`select access from forms.templates where id = ${values.template_id} and organization_id = ${tenant} for update`.execute(trx)
     if (!template) throw new FieldIssue('template_id', 'There is no such form')
-    const { rows } = await sql<QuestionRow>`select key, label, help, type, required, choices from forms.questions where template_id = ${values.template_id} and organization_id = ${tenant} order by position`.execute(trx)
-    if (rows.length === 0) throw new FieldIssue('template_id', 'Add a question before you publish the form')
+    const { rows } = await sql<QuestionRow>`select id, key, label, help, type, required, choices, shown_if_id, shown_answers from forms.questions where template_id = ${values.template_id} and organization_id = ${tenant} order by position`.execute(trx)
+    if (rows.every(({ type }) => type === 'section')) throw new FieldIssue('template_id', 'Add a question before you publish the form')
     const problem = template.access === 'public' ? publicProblem(rows) : undefined
     if (problem) throw new FieldIssue('template_id', problem)
     const { rows: [last] } = await sql<{ number: number }>`select coalesce(max(number), 0) as number from forms.versions where template_id = ${values.template_id} and organization_id = ${tenant}`.execute(trx)
-    return { ...values, number: last!.number + 1, questions: rows.map(published) }
+    return { ...values, number: last!.number + 1, questions: publishedAll(rows) }
   })

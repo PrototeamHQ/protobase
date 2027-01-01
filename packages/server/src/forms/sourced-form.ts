@@ -1,4 +1,4 @@
-import { defaultFormPage } from '@protobase/layout'
+import { defaultFormPage, formPage, type LayoutNode } from '@protobase/layout'
 import type { FormAsked, FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
 import { defaultPerMinute } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
@@ -7,13 +7,13 @@ import { snapshotReadTransaction } from '../transactions'
 import type { FieldError } from '../validate-body'
 import type { ServedForm } from './check-forms'
 
-const served = (name: string, { title, thanks, access, perMinute = defaultPerMinute, questions, resource, view, ...sourced }: SourcedForm): ServedForm => ({
+const served = (name: string, { title, thanks, access, perMinute = defaultPerMinute, questions, layout, resource, view, ...sourced }: SourcedForm): ServedForm => ({
   template: { name, title, thanks, access, perMinute },
   sourced,
   fields: questions,
   model: resource,
   view,
-  tree: defaultFormPage(questions),
+  tree: layout ? formPage(layout as LayoutNode) : defaultFormPage(questions),
 })
 
 /** The form at `name` of the first source that has it. */

@@ -210,6 +210,38 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await form('ordered', 'books')).body.fields).toEqual(['three', 'one', 'two'])
   })
 
+  it('asks a question under its heading and only after the answers it is for', async () => {
+    const template = await made('form_templates', { name: 'Boiler check' })
+    const question = (position: number, body: object) => ({ template_id: template.id, position, ...body })
+    const safe = await made('form_questions', question(1, { label: 'Left safe', type: 'yes_no', required: true }))
+    const unsafe = await made('form_questions', question(2, { label: 'Left unsafe', type: 'section', shown_if_id: safe.id, shown_answers: 'Maybe' }))
+    await made('form_questions', question(3, { label: 'Why', type: 'text', required: true }))
+    const more = (body: object) => books('form_questions', question(4, { label: 'More', ...body }))
+    const refused = async (body: object) => (await more(body)).body.errors
+    expect(await refused({ shown_answers: 'Yes' })).toEqual([expect.objectContaining({ field: 'shown_if_id' })])
+    expect(await refused({ shown_if_id: safe.id })).toEqual([expect.objectContaining({ field: 'shown_answers' })])
+    expect(await refused({ type: 'section', required: true })).toEqual([expect.objectContaining({ field: 'required' })])
+    const elsewhere = await made('form_questions', { template_id: (await made('form_templates', { name: 'Elsewhere' })).id, position: 1, label: 'Safe', type: 'yes_no' })
+    expect((await more({ shown_if_id: elsewhere.id, shown_answers: 'Yes' })).status).toBe(409)
+
+    expect((await publish(template)).body.detail).toContain('"Left unsafe" shows only for some answers, and "Maybe" is no answer to "Left safe"')
+    expect((await books(`form_questions/${unsafe.id}`, { shown_answers: 'No' }, 'PATCH')).status).toBe(200)
+    expect((await publish(template)).status).toBe(201)
+    expect((await books(`form_questions/${safe.id}`, undefined, 'DELETE')).status).toBe(409)
+
+    const { body: { fields, view, version } } = await form('boiler-check', 'books')
+    expect(fields).toEqual(['left_safe', 'why'])
+    expect(view.createPage.children[1]).toMatchObject({ type: 'Show', props: { when: '@form.left_safe = false' }, children: [{ type: 'Section', props: { title: 'Left unsafe' } }] })
+    const answer = async (values: object) => {
+      const { status, body } = await send('boiler-check', { version, values }, 'books')
+      return [status, ...(body?.errors ?? []).map(({ field }: { field: string }) => field)]
+    }
+    expect(await answer({ left_safe: false })).toEqual([422, 'why'])
+    expect(await answer({ left_safe: true, why: 'Gas leak' })).toEqual([422, 'why'])
+    expect(await answer({ left_safe: true, why: null })).toEqual([204])
+    expect(await answer({ left_safe: false, why: 'Gas leak' })).toEqual([204])
+  })
+
   it('tells nothing of a form of another organization', async () => {
     await app.database.exec(`insert into forms.templates (id, organization_id, slug, name, thanks) values (900, 'other', 'theirs', 'Theirs', 'Thanks')`)
     await app.database.exec(`insert into forms.questions (organization_id, template_id, position, key, label, type) values ('other', 900, 1, 'name', 'Name', 'text')`)

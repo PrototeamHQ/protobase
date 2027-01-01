@@ -1,6 +1,7 @@
 import { sql } from 'kysely'
 import { formSource } from '@protobase/schema'
-import type { Question } from '../form/question'
+import { formLayout } from '../form/form-layout'
+import { askedOf, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
 
 type StoredFiles = Record<string, string>
@@ -28,7 +29,8 @@ export const storedForms = formSource({
       access: form.access,
       tenant: form.organization_id,
       version: String(form.version_id),
-      questions: form.questions.map(({ key }) => key),
+      questions: askedOf(form.questions).map(({ key }) => key),
+      layout: formLayout(form.questions),
       ...questionModels(name, form.questions),
       creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', status: { field: 'status', draft: 'draft', sent: 'submitted' }, ...(form.about !== null && { about: 'about' }) },
       ...(form.files && { files: { resource: 'form_answers', field: 'file', keys: form.files } }),
