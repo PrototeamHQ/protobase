@@ -5,7 +5,7 @@ const crm = syncSource({ name: 'crm', label: 'CRM', url: 'https://crm.test', eve
 
 const contacts = (map: Record<string, SyncRule>, into = 'external_id', push?: SyncPush) =>
   resource('contacts').table('contacts')
-    .fields({ id: f.integer().readOnly(), external_id: f.text().optional().readOnly(), email: f.text().optional().readOnly(), note: f.text().optional(), secret: f.text().optional().readOnly().sensitive() })
+    .fields({ id: f.integer().readOnly(), external_id: f.text().optional().readOnly(), email: f.text().optional().readOnly(), note: f.text().optional(), photo: f.file().optional().readOnly(), secret: f.text().optional().readOnly().sensitive() })
     .primaryKey((r) => r.id)
     .sync(crm, { path: 'contacts', rows: 'rows', key: { from: 'id', into }, everything: () => ({}), changed: () => ({}), map, ...(push && { push }) })
 
@@ -35,6 +35,8 @@ describe('a resource with a sync', () => {
     [contacts({ note: 'note' }), 'fills "note", which must be readOnly(), as a change made here would not reach the source'],
     [contacts({ secret: 'secret' }), 'fills "secret", which is sensitive or computed'],
     [contacts({ email: { from: 'mail', matchBy: 'external_id' } }), 'finds "email" by "external_id", but it is no relation'],
+    [contacts({ external_id: 'id' }), 'fills "external_id", which already keeps the source\'s id'],
+    [contacts({ photo: 'photo' }), 'fills "photo", which is a file field: a sync cannot fill one'],
     [contacts({}, 'remote'), 'keeps the source\'s id in "remote", which is not a field'],
     [contacts({}, 'note'), 'keeps the source\'s id in "note", which must be readOnly(), as Protobase writes it'],
     [contacts({}, 'id'), 'keeps the source\'s id in "id", which is the key'],

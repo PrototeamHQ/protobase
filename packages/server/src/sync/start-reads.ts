@@ -6,10 +6,13 @@ import { parseDuration } from '../files/duration'
 import type { Reading } from './reads'
 import { lockSynced, type Synced } from './synced'
 
-/** Keeps where the resource's reads are, from before the first one, so that failing is kept too. */
+/**
+ * Keeps where the resource's reads are, from before the first one, so that failing is kept too. One that is added to a
+ * sync that runs, such as a list of deletes, starts at the first moment there ever was.
+ */
 export const keepReads = async (db: Db, { name, sync }: Synced) => {
   await sql`with one as (insert into "sync"."sources" ("name") values (${sync.source.name}) on conflict do nothing), two as (insert into "sync"."resources" ("resource", "source") values (${name}, ${sync.source.name}) on conflict do nothing)
-    insert into "sync"."reads" ("resource", "read") select ${name}, r from unnest(${['everything', 'changed', ...(sync.deleted ? ['deleted'] : [])]}::text[]) r on conflict do nothing`.execute(db)
+    insert into "sync"."reads" ("resource", "read", "since") select ${name}, r, (select 'epoch'::timestamptz from "sync"."resources" where "resource" = ${name} and "shape" is not null) from unnest(${['everything', 'changed', ...(sync.deleted ? ['deleted'] : [])]}::text[]) r on conflict do nothing`.execute(db)
 }
 
 // What the map does, so a changed one is noticed: a rule in code counts by its text.
@@ -39,7 +42,7 @@ export const prepareReads = async ({ db, client, signal }: Reading, synced: Sync
     await lockSynced(trx, synced)
     await sql`update "sync"."resources" set "shape" = ${shape} where "resource" = ${name}`.execute(trx)
     if (first) await sql`update "sync"."reads" set "since" = ${first.at} where "resource" = ${name} and "since" is null`.execute(trx)
-    else await sql`update "sync"."reads" set "since" = 'epoch', "cursor" = null, "last" = null, "skip" = 0, "started_at" = null where "resource" = ${name} and "read" = 'changed'`.execute(trx)
+    else await sql`update "sync"."reads" set "since" = 'epoch', "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "started_at" = null where "resource" = ${name} and "read" = 'changed'`.execute(trx)
   })
 }
 
@@ -53,7 +56,7 @@ export const everythingDue = async (db: Db, synced: Synced) => {
   await db.transaction().execute(async (trx) => {
     await lockSynced(trx, synced)
     await sql`delete from "sync"."seen" where "resource" = ${name}`.execute(trx)
-    await sql`update "sync"."reads" set "done_at" = null, "cursor" = null, "last" = null, "skip" = 0, "started_at" = null where "resource" = ${name} and "read" = 'everything'`.execute(trx)
+    await sql`update "sync"."reads" set "done_at" = null, "rechecking" = true, "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "started_at" = null where "resource" = ${name} and "read" = 'everything'`.execute(trx)
   })
   return true
 }

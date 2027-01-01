@@ -22,13 +22,13 @@ import { takeChanged, takeDeleted, takeNew, takeUnseen, type Taking } from './ta
  */
 export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped; match?: MatchUsers }
 
-type Read = Place & { since: Date | null; started_at: Date | null; done_at: Date | null }
+type Read = Place & { rechecking: boolean; since: Date | null; started_at: Date | null; done_at: Date | null }
 
 /** How a page went: `more` follows, the read is `done`, or another process took this page meanwhile. */
 export type PageTaken = 'more' | 'done' | 'overtaken'
 
 const readOf = async (db: Db, { name }: Synced, read: ReadName) =>
-  (await sql<Read>`select "since", "cursor", "last", "skip", "started_at", "done_at" from "sync"."reads" where "resource" = ${name} and "read" = ${read}`.execute(db)).rows[0]
+  (await sql<Read>`select "since", "cursor", "last", "skip", "repeats", "rechecking", "started_at", "done_at" from "sync"."reads" where "resource" = ${name} and "read" = ${read}`.execute(db)).rows[0]
 
 const sameRead = (a: Read | undefined, b: Read) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -72,6 +72,8 @@ export const readPage = async (reading: Reading, synced: Synced, read: ReadName)
   const { db, client, signal } = reading
   const { name, sync } = synced
   const at = (await readOf(db, synced, read))!
+  // A job that was queued while another took the last page finds everything read.
+  if (read === 'everything' && at.done_at !== null) return 'done'
   const requestedAt = await databaseNow(db)
   const answer = await client.read(sync.path, asked[read](synced, positionOf(synced, at)), signal)
   const rows = rowsIn(synced, answer.body)
@@ -86,12 +88,13 @@ export const readPage = async (reading: Reading, synced: Synced, read: ReadName)
     await answered(trx, sync.source.name)
     await works(trx, synced, read)
     if (more) {
-      await sql`update "sync"."reads" set "cursor" = ${place.cursor}, "last" = ${JSON.stringify(place.last)}::jsonb, "skip" = ${place.skip}, "started_at" = ${started} where ${here}`.execute(trx)
+      await sql`update "sync"."reads" set "cursor" = ${place.cursor}, "last" = ${JSON.stringify(place.last)}::jsonb, "skip" = ${place.skip}, "repeats" = ${place.repeats}, "started_at" = ${started} where ${here}`.execute(trx)
       return 'more'
     }
     // The next poll starts at the source's clock as this one began, not at its newest row, or a quiet source would be read over and over.
-    await sql`update "sync"."reads" set "since" = ${started}, "cursor" = null, "last" = null, "skip" = 0, "started_at" = null, "done_at" = now() where ${here}`.execute(trx)
-    const problem = read === 'everything' ? await takeUnseen(trx, synced, taking) : undefined
+    await sql`update "sync"."reads" set "since" = ${started}, "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "rechecking" = false, "started_at" = null, "done_at" = now() where ${here}`.execute(trx)
+    // The first read only adds: what it does not list was here before the sync.
+    const problem = at.rechecking ? await takeUnseen(trx, synced, taking) : undefined
     if (problem !== undefined) await fails(trx, [synced], read, { message: problem, cause: 'fewer' })
     return 'done'
   })

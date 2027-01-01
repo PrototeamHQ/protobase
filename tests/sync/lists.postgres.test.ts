@@ -46,16 +46,16 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     expect(await app.differences()).toEqual(equal(11))
   })
 
-  it('deletes nothing, and says so, when the source lists next to nothing all at once', async () => {
+  it.each([40, 10])('deletes nothing, and says so, when the source lists none of %i records all at once', async (count) => {
     const app = await open({}, { recheck: '1 second', pageSize: 100 })
     const { crm } = app
-    for (let n = 0; n < 40; n++) crm.create('contacts', {})
+    for (let n = 0; n < count; n++) crm.create('contacts', {})
     await app.poll()
     crm.behaviour.listsNothing = true
     await wait(1100)
     await app.poll()
-    expect((await app.differences()).count).toBe(40)
-    const why = 'The source no longer lists 40 of 40 records, so none was deleted'
+    expect((await app.differences()).count).toBe(count)
+    const why = `The source no longer lists ${count} of ${count} records, so none was deleted`
     expect(await app.issues()).toMatchObject([{ kind: 'stopped', resource: 'contacts', reason: why }])
     expect(await app.stopped()).toMatchObject([{ resource: 'contacts', cause: 'fewer' }])
     crm.behaviour.listsNothing = false

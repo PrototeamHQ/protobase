@@ -2259,6 +2259,8 @@
     "callAgain": "Join again",
     "noMicrophone": "Your microphone is blocked: allow it in the browser to be heard.",
     "noCamera": "Your camera is blocked: allow it in the browser to be seen.",
+    "listenOnly": "You can only listen in this call.",
+    "notSent": "The call did not take your microphone or camera: the others cannot hear or see you.",
     "noDevices": "No camera or microphone was found.",
     "cannotConnect": "Cannot connect to {name}",
     "poorConnection": "Poor connection",

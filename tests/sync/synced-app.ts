@@ -16,6 +16,12 @@ export type AppOptions = {
   /** Asks by POST, with a cursor, or going on from the last row's time where the source sorts by one thing only. */
   bySearch?: 'by cursor' | 'by time'
   map?: Record<string, SyncRule>
+  /** Whether the source has a list of what was deleted. Default true. */
+  listsDeletes?: boolean
+  /** Whether a deleted contact is only marked as such. */
+  softDelete?: boolean
+  /** The type of the column that keeps a contact's id of the source. Default text. */
+  idAs?: 'integer'
   /** How the source reads a time, when not as ISO. */
   timeAs?: (at: Date) => string
   /** Whether the app sends notifications: of a source that stopped to `user-admin`. */
@@ -43,14 +49,14 @@ const accounts: Record<string, string> = { 'ada@crm.test': 'user-ada', 'ben@crm.
 /** A statement as text. */
 export const sqlOf = (text: string) => sql<any>`${sql.raw(text)}`
 
-const lists = ({ recheck, pageSize = 10, bySkip = false, timeAs = (at) => at.toISOString() }: AppOptions) => {
+const lists = ({ recheck, pageSize = 10, bySkip = false, listsDeletes = true, timeAs = (at) => at.toISOString() }: AppOptions) => {
   const place = (time: string, { last, skip }: SyncPosition) => ({ size: pageSize, ...(bySkip ? { skip } : last && { at_time: last[time], at_id: last.id }) })
   return {
     rows: 'rows',
     key: { from: 'id', into: 'external_id' },
     everything: (at: SyncPosition) => ({ order: 'newest', ...place('created', at) }),
     changed: (at: SyncPosition) => ({ since: timeAs(at.since), ...place('modified', at) }),
-    deleted: (at: SyncPosition) => ({ only: 'deleted', since: timeAs(at.since), ...place('deleted', at) }),
+    ...(listsDeletes && { deleted: (at: SyncPosition) => ({ only: 'deleted', since: timeAs(at.since), ...place('deleted', at) }) }),
     ...(bySkip && { bySkip }),
     ...(recheck && { recheck }),
   }
@@ -91,31 +97,31 @@ const resources = (url: string, options: AppOptions) => {
     ...(users && { users: { path: 'people', rows: 'people', id: 'id', email: 'mail', name: 'name', cursor: 'next', ask: ({ cursor }) => ({ after: cursor }), match: async (emails) => Object.fromEntries(emails.flatMap((email) => (accounts[email] ? [[email, accounts[email]!]] : []))) } }),
   })
   const bare = resource('companies').table('companies')
-    .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly() })
+    .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), code: f.uuid().optional() })
     .primaryKey((r) => r.id)
     .access({ list: ({ user }) => user?.roles?.includes('admin') ?? false })
   const companies = options.companies === false ? bare : bare.sync(crm, { path: 'companies', ...lists(options), ...searches('companies', options), map: { name: 'name' } })
   const mine = (field: any) => (push ? field : field.readOnly())
-  const contacts = resource('contacts').table('contacts')
+  const plain = resource('contacts').table('contacts')
     .fields({
-      id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), email: mine(f.text().optional()), phone: mine(f.text().optional()), score: mine(f.integer()), company_id: mine(f.relation('companies').optional()),
+      id: f.integer().readOnly().dbDefault(), external_id: (options.idAs === 'integer' ? f.integer() : f.text()).optional().readOnly(), name: f.text().readOnly(), email: mine(f.text().optional()), phone: mine(f.text().optional()), score: mine(f.integer()), company_id: mine(f.relation('companies').optional()),
       // Ours alone, which the map does not name.
-      note: f.text().optional(), local_status: f.text().dbDefault(),
+      note: f.text().optional(), local_status: f.text().dbDefault(), deleted_at: f.timestamp().optional().readOnly(),
     })
     .primaryKey((r) => r.id)
-    .sync(crm, {
-      path: 'contacts', ...lists(options), ...searches('contacts', options),
-      changedAt: 'modified', changedBy: ['author'],
-      ...(readFirst && { byKeys: (keys: readonly string[]) => ({ ids: keys.join(',') }) }),
-      ...(push && { push: pushes(options) }),
-      map: mapOf(options),
-    })
+  const contacts = (options.softDelete ? plain.softDelete((r) => r.deleted_at) : plain).sync(crm, {
+    path: 'contacts', ...lists(options), ...searches('contacts', options),
+    changedAt: 'modified', changedBy: ['author'],
+    ...(readFirst && { byKeys: (keys: readonly string[]) => ({ ids: keys.join(',') }) }),
+    ...(push && { push: pushes(options) }),
+    map: mapOf(options),
+  })
   // Contacts first, so their companies are not here yet when they arrive.
   return [contacts, companies]
 }
 
-const tables = `create table companies (id integer generated always as identity primary key, external_id text unique, name text not null);
-  create table contacts (id integer generated always as identity primary key, external_id text unique, name text not null default '', email text, phone text, score integer not null check (score < 1000), company_id integer references companies on delete set null, note text, local_status text not null default 'open');
+const tables = ({ idAs = 'text' }: { idAs?: string }) => `create table companies (id integer generated always as identity primary key, external_id text unique, name text not null, code uuid unique);
+  create table contacts (id integer generated always as identity primary key, external_id ${idAs} unique, name text not null default '', email text, phone text, score integer not null default 1 check (score < 1000), company_id integer references companies on delete set null, note text, local_status text not null default 'open', deleted_at timestamptz);
   create index on contacts (company_id);`
 
 /** An app with contacts and companies synced from a mock CRM, on a Postgres database of its own, with its real jobs. */
@@ -126,7 +132,7 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
   const db = new Kysely<any>({ dialect: pg.dialect, log: (event) => void statements.push(event.query.sql) })
   const errors: unknown[] = []
   const built = resources(crm.url, options)
-  await pg.exec(tables)
+  await pg.exec(tables(options))
   await pg.exec(captureSchemaSql(built.map((one) => one.toModel())))
   if (options.notifications) await pg.exec(notificationsSchemaSql())
 
@@ -153,6 +159,11 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
     startPoll: () => running.admin.jobs.find((one) => one.name === 'sync.poll.crm')!.enqueue(db),
     poll: async () => {
       await app.startPoll()
+      await settled()
+    },
+    /** Asks for a page of everything once more, as a job does that waited while another read the last one. */
+    readEverything: async () => {
+      await running.admin.jobs.find((one) => one.name === 'sync.everything')!.enqueue(db, { resource: 'contacts' })
       await settled()
     },
     contact: async (externalId: string) => (await all(sql<any>`select * from contacts where external_id = ${externalId}`))[0],

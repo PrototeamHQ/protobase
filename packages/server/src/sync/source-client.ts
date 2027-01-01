@@ -1,6 +1,7 @@
 import type { SyncAsk, SyncQuery, SyncRequest, SyncSource, SyncUser } from '@protobase/schema'
 import { parseExactJson } from '@protobase/schema/internal'
 import { parseDuration } from '../files/duration'
+import { isSecureUrl } from '../secure-url'
 import { retryAfterMs } from '../webhooks/retry-schedule'
 import { withQuery } from './query-string'
 import { kindOf, SourceError } from './source-error'
@@ -30,7 +31,14 @@ const jsonOrText = (text: string): unknown => {
   }
 }
 
+// Every path is under it, so each request goes to this host and no other.
+const baseOf = ({ name, url }: SyncSource) => {
+  if (!URL.canParse(url) || !isSecureUrl(new URL(url))) throw new Error(`Sync source "${name}": its url must be https, as requests carry its credentials and records; plain http is only for this machine, such as http://localhost:3000`)
+  return url.replace(/\/$/, '')
+}
+
 export const sourceClient = (source: SyncSource) => {
+  const base = baseOf(source)
   const timeoutMs = parseDuration(source.timeout ?? '30 seconds', `Sync source "${source.name}" timeout`)
 
   // Whether a request was signed in to as the person whose change it is, whose sign-in is then what a 401 is about.
@@ -39,9 +47,9 @@ export const sourceClient = (source: SyncSource) => {
 
   const ask = async ({ method, path, body, headers }: SyncRequest, query: SyncQuery, signal: AbortSignal, user?: SyncUser): Promise<Answer> => {
     const what = `${method} ${path}`
-    const own = await source.headers?.({ ...(user && { user }) })
     const answered = async () => {
-      const response = await fetch(withQuery(`${source.url.replace(/\/$/, '')}/${path.replace(/^\//, '')}`, query), {
+      const own = await source.headers?.({ ...(user && { user }) })
+      const response = await fetch(withQuery(`${base}/${path.replace(/^\//, '')}`, query), {
         method,
         headers: { accept: 'application/json', ...(body !== undefined && { 'content-type': 'application/json' }), ...own, ...headers },
         ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -49,14 +57,15 @@ export const sourceClient = (source: SyncSource) => {
         redirect: 'manual',
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
       })
-      return { response, text: await response.text() }
+      const isPersonal = response.status === 401 && (await signedInAs(user, own))
+      return { response, text: await response.text(), isPersonal }
     }
-    const { response, text } = await answered().catch((error: unknown) => {
+    const { response, text, isPersonal } = await answered().catch((error: unknown) => {
       if (signal.aborted) throw error
       throw new SourceError('failed', `${what}: ${error instanceof Error ? error.message : String(error)}`, { unreachable: true })
     })
     if (!response.ok) {
-      const kind = response.status === 401 && (await signedInAs(user, own)) ? 'refused' : kindOf(response.status)
+      const kind = isPersonal ? 'refused' : kindOf(response.status)
       throw new SourceError(kind, `${what}: ${response.status} ${text.slice(0, 300)}`, { status: response.status, body: jsonOrText(text), waitMs: retryAfterMs(response.headers.get('retry-after')) })
     }
     const date = Date.parse(response.headers.get('date') ?? '')
