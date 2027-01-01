@@ -42,7 +42,7 @@ export type SyncSourceOptions = {
   name: string
   /** Its name as people read it, such as `CRM`. Default its `name`. */
   label?: string
-  /** Where its API is, which every path is under. */
+  /** Where its API is, which every path is under: https, or http to this machine only. */
   url: string
   /** The headers of each request, such as its credentials: called for each one, so a token that changes is picked up. */
   headers?: () => Record<string, string> | Promise<Record<string, string>>
@@ -64,7 +64,8 @@ export type SyncSource = SyncSourceOptions & {
 
 /**
  * Where a field's value comes from: a path in the row (`emails.primary`), what a function makes of the row, or the
- * record of the related resource whose `matchBy` field holds the value.
+ * record of the related resource whose `matchBy` field holds the value. Without `matchBy` a relation takes the record's
+ * key itself.
  */
 export type SyncRule =
   | string

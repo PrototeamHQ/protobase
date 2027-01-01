@@ -1,6 +1,7 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import type { FieldModel, SyncDefinition } from '@protobase/schema'
+import { canConvert } from '@protobase/schema/internal'
 import { tableSql } from '../changes/capture-sql'
 import type { Entry, Registry } from '../registry'
 import { syncVia } from './sync-via'
@@ -27,8 +28,9 @@ export const field = (entry: Entry, name: string): FieldModel => entry.model.fie
 const checkRelations = (registry: Registry, { name, entry, sync }: Synced) => {
   for (const [filled, rule] of Object.entries(sync.map)) {
     if (typeof rule !== 'object' || rule.matchBy === undefined) continue
-    const target = registry.find(field(entry, filled).relation!.resource)
-    if (!target?.model.fields[rule.matchBy]) throw new Error(`Resource "${name}": its sync finds "${filled}" by "${rule.matchBy}", which is not a field of "${field(entry, filled).relation!.resource}"`)
+    const { resource } = field(entry, filled).relation!
+    const by = registry.find(resource)?.model.fields[rule.matchBy]
+    if (!by || !canConvert(by)) throw new Error(`Resource "${name}": its sync finds "${filled}" by "${rule.matchBy}", which is not a field of "${resource}" that holds a value`)
   }
 }
 
