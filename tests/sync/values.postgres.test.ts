@@ -20,6 +20,14 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
     expect(await app.problems()).toMatchObject([{ remote_key: bad.id, problem: expect.stringContaining('invalid input syntax for type uuid') }])
   })
 
+  it('finds a related record by a number the database computes', async () => {
+    const app = await open({}, { map: { company_id: { from: 'company.id', matchBy: 'number' } } })
+    const [company] = await app.all(sqlOf(`insert into companies (name) values ('Ours') returning id, number`))
+    const theirs = app.crm.create('contacts', { company: { id: String(company.number), name: '' } })
+    await app.poll()
+    expect(await app.contact(theirs.id)).toMatchObject({ company_id: company.id })
+  })
+
   it('fills a relation with the key the source gives, and sets a row aside whose value is no key', async () => {
     const app = await open({}, { map: { company_id: 'company.id' } })
     const [company] = await app.all(sqlOf(`insert into companies (name) values ('Ours') returning id`))
