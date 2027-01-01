@@ -81,7 +81,7 @@ export const mailFeedbackRoutes = ({ settings, record, certificates, confirm }: 
   if (platformSecret) {
     const secret = mailFeedbackSecret(platformSecret)
     app.post('/protobase', reportBody, async (c) => {
-      const body = await verifyStandardWebhook(c.req.raw, { secret })
+      const body = await verifyStandardWebhook(c.req.raw, { secret: await secret })
       await record({ provider: 'protobase', eventId: c.req.header('webhook-id')!, records: [parseReport(mailFeedbackBody, body, 'a mail feedback record')] })
       return c.body(null, 204)
     })

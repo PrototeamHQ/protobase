@@ -405,7 +405,7 @@ const phone360 = { name: 'Phone 360', styles: { width: '360px', height: '740px' 
 const box = (element: Element) => element.getBoundingClientRect()
 const middle = (element: Element) => (box(element).top + box(element).bottom) / 2
 
-/** On a phone the display switch is a menu below the title, the filters button sits left of the search, and the sort is in the filters sheet. */
+/** On a phone, whose top bar shows the title, the display switch is a menu in the title's place with the filters button beside it, above the search, and the sort is in the filters sheet. */
 export const CardsOnPhoneChecks: StoryObj = {
   name: 'Cards on a phone (checks)',
   tags: ['play', 'phone', '!dev'],
@@ -420,8 +420,9 @@ export const CardsOnPhoneChecks: StoryObj = {
     expect(canvas.queryByRole('group', { name: 'Display' })).toBeNull()
     const filters = canvas.getByRole('button', { name: 'Filters' })
     const search = canvas.getByRole('textbox', { name: 'Search' })
-    expect(box(filters).right).toBeLessThanOrEqual(box(search).left)
-    expect(Math.abs(middle(filters) - middle(search))).toBeLessThan(2)
+    expect(box(display).right).toBeLessThanOrEqual(box(filters).left)
+    expect(Math.abs(middle(filters) - middle(display))).toBeLessThan(2)
+    expect(box(filters).bottom).toBeLessThanOrEqual(box(search).top)
     expect(canvas.queryByRole('combobox', { name: 'Sort' })).toBeNull()
 
     await userEvent.click(filters)

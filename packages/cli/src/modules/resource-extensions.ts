@@ -1,3 +1,4 @@
+import { senderVerificationOn } from '../config/project-verifiers'
 import { isResourceExtension, withLookups } from '@protobase/schema/internal'
 import { AppError } from '@protobase/server/internal/config'
 import { configExports, serverPluginOptions } from '@protobase/server/internal/project'
@@ -13,7 +14,7 @@ type ResourceExports = Found & { exports: Record<string, unknown> }
 const keys = new Set(['kind', 'resource', 'fields', 'fieldViews', 'columns', 'columnsBefore', 'actions', 'layout'])
 
 /** Resolve named extensions in source order and replace their targets with ordinary builders. */
-export const composeResourceExtensions = (config: MergedConfig, configured: ReturnType<typeof configuredResourceModules>, sources: ResourceExports[]) => {
+export const composeResourceExtensions = async (config: MergedConfig, configured: ReturnType<typeof configuredResourceModules>, sources: ResourceExports[]) => {
   const contributions = sources.flatMap(({ exports, ...source }) => {
     const seen = new Set<unknown>()
     return Object.entries(exports).flatMap(([name, value]) => {
@@ -62,7 +63,7 @@ export const composeResourceExtensions = (config: MergedConfig, configured: Retu
   const references = configured.map(({ module }) => configExports(module))
   const configuredModels = references.flatMap(({ resources }) => resources.map((resource) => resource.toModel()))
   const declaredModels = [...byName.values()].map(({ source, model }) => replacements.get(source)?.model ?? model)
-  const framework = projectFrameworkResources(config, [...configuredModels, ...declaredModels])
+  const framework = projectFrameworkResources(config, [...configuredModels, ...declaredModels], await senderVerificationOn(config))
   const models = Object.fromEntries([...configuredModels, ...framework.resources.map((resource) => resource.toModel()), ...declaredModels]
     .map((model) => [model.name, withLookups(model)]))
   const extraViews = [...references.flatMap(({ views }) => views), ...framework.views].map((view) => view.toModel())

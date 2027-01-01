@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import type { FilterExpr, ResourceModel, ViewModel } from '@protobase/schema'
-import { PageHeader } from '../../app-shell'
 import { humanize } from '../../live/naming'
 import { Skeleton } from '../../primitives/skeleton'
 import { ErrorBanner } from '../error-banner'
+import { ListHeading } from '../list-heading'
 import { savedScope } from './saved-records'
 import { useSavedRecords } from './use-saved-records'
 import { text } from './messages'
@@ -28,7 +28,7 @@ export const SavedList = ({ model, view, target, children }: SavedListProps) => 
   const plural = view.names?.plural ?? humanize(model.name)
   const frame = (body: ReactNode) => (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4">
-      <PageHeader title={plural} subtitle={view.help} />
+      <ListHeading title={plural} subtitle={view.help} />
       {body}
     </div>
   )

@@ -1,11 +1,8 @@
-import { serviceWorkerFile } from '@protobase/schema/internal'
+import { fromBase64Url, serviceWorkerFile } from '@protobase/schema/internal'
 import type { PushDevice, PushPermission, PushProvider } from './push-provider'
 
 /** What Web Push uses of the page's window. */
 export type PushWindow = Pick<Window & typeof globalThis, 'Notification' | 'navigator' | 'PushManager'>
-
-// The key as the bytes `subscribe` takes everywhere.
-const keyBytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0))
 
 const permissionOf = (permission: NotificationPermission): PushPermission => (permission === 'default' ? 'prompt' : permission)
 
@@ -20,7 +17,7 @@ const workerRegistration = async (workers: ServiceWorkerContainer) => {
 
 const subscribe = async (registration: ServiceWorkerRegistration, key: string | undefined) => {
   if (!key) throw new Error("Web Push needs the app's VAPID public key")
-  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
+  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(key) })
 }
 
 const webDevice = (subscription: PushSubscription): PushDevice => {

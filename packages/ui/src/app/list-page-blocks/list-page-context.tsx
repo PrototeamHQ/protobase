@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
+import type { ListAction } from '../list-action-button'
 import type { FilterPanelProps, FilterState } from '../../filter-panel'
 
 /**
@@ -17,8 +18,13 @@ export type ListPageValue = {
   /** The dialogs of the page's actions, drawn by the root. */
   dialogs: ReactNode
   heading: { title: string; subtitle?: string }
-  /** The header's actions the caller may use, each nothing where the view or the caller has none. */
-  actions: { displaySwitch: (menu: boolean) => ReactNode; reorder: ReactNode; saveSearch: ReactNode; import: ReactNode; export: ReactNode; create: ReactNode }
+  /** The switch between the table and the view's displays, as buttons or a `menu`, whose button `touch` fits into a phone's row of buttons. */
+  displaySwitch: (look: { menu: boolean; touch?: boolean }) => ReactNode
+  /** The header's actions the caller may use, before `create`, which adds a record. */
+  actions: ListAction[]
+  create?: ListAction
+  /** Whether the header draws the Filters button, as it does where a phone's top bar shows the title in its place. */
+  filtersInHeader: boolean
   /** Why the filter in the address cannot be read, when it cannot. */
   filterProblem?: Error
   /** Why the rows did not load, when they did not. */

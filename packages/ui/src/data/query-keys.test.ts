@@ -1,7 +1,8 @@
+import { QueryClient } from '@tanstack/react-query'
 import type { Client } from '@protobase/client'
 import { describe, expect, it } from 'vitest'
 import { listPagesQuery, type UseListParams } from './use-list'
-import { batchesPart, isLiveList, keys, readsResource } from './query-keys'
+import { batchesPart, invalidateResource, isLiveList, keys, readsResource } from './query-keys'
 
 const keyOf = (request: UseListParams) => listPagesQuery({} as Client, 'messages', request).queryKey
 
@@ -33,3 +34,26 @@ describe('a page whose batches read another resource', () => {
   })
 })
 
+
+describe('invalidateResource', () => {
+  it('refreshes charts, facets, labels and indirect reads without discarding the saved record or unrelated lists', async () => {
+    const cache = new QueryClient()
+    const affected = [
+      keys.series('participants', 'created_at', '', 'day', ''),
+      keys.histogram('participants', 'age', 10, ''),
+      keys.labels('participants', ['1']),
+      keys.facets('calls', 'participant_id', '', 'participants'),
+      keys.facets('calls', 'state', 'related(id, participants.call_id)'),
+      ['plan', 'calls', ['calls', 'participants'], {}],
+      ['first-page', 'calls', batchesPart([{ resource: 'participants' }])],
+    ]
+    const record = keys.record('participants', '1')
+    const unrelated = keys.navRecent('notes', '', '', 10, [])
+    for (const key of [...affected, record, unrelated]) cache.setQueryData(key, [])
+    await invalidateResource(cache, ['participants'])
+    expect(cache.getQueryCache().findAll({ stale: true }).map((query) => query.queryKey)).toEqual(affected)
+    await invalidateResource(cache, ['calls', 'participants'], { includeRecord: true })
+    expect(cache.getQueryState(record)?.isInvalidated).toBe(true)
+    expect(cache.getQueryState(unrelated)?.isInvalidated).toBe(false)
+  })
+})

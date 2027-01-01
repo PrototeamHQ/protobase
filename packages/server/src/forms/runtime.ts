@@ -1,4 +1,5 @@
 import { anonymousRole, pickView, type FormSource, type FormTemplateModel, type RoleLimit, type ViewModel } from '@protobase/schema'
+import type { SingleUse } from '../limits/single-use'
 import type { Registry } from '../registry'
 import { createFormChallenges, type Difficulty } from './challenge'
 import { checkForms, checkSources } from './check-forms'
@@ -19,6 +20,8 @@ export type FormsRuntimeInput = {
   env: Record<string, string | undefined>
   /** The app's secret (`secret`), which signs the challenges unless `PROTOBASE_FORMS_SECRET` is set. */
   secret?: string
+  /** Where spent challenges are kept, shared by every instance. */
+  used: () => SingleUse
   /** The proof-of-work range; tests make it tiny. */
   difficulty?: Difficulty
 }
@@ -37,13 +40,13 @@ const viewFor = (views: readonly ViewModel[]) => (resource: string): ViewModel =
  * The app's form templates, checked, with the sources of its other forms and the challenges that guard them; `undefined` without any. Fails at startup on
  * a template that cannot be served and when nothing signs the challenges.
  */
-export const createFormsRuntime = ({ registry, templates, sources = [], views, limits, check, env, secret: appSecret, difficulty }: FormsRuntimeInput) => {
+export const createFormsRuntime = ({ registry, templates, sources = [], views, limits, check, env, secret: appSecret, used, difficulty }: FormsRuntimeInput) => {
   if (templates.length + sources.length === 0) return undefined
   checkSources(registry, sources)
   const forms = checkForms({ registry, templates, viewOf: viewFor(views), anonymousCreates: anonymousCreates(limits), check })
   const secret = env.PROTOBASE_FORMS_SECRET ?? appSecret ?? env.PROTOBASE_SECRET
   if (!secret) throw new Error('Public forms need a secret to sign their bot checks: set secret in protobase.config.ts, or PROTOBASE_FORMS_SECRET')
-  return { forms, sources, challenges: createFormChallenges(secret, { ...(difficulty && { difficulty }) }) }
+  return { forms, sources, challenges: createFormChallenges(secret, used(), { ...(difficulty && { difficulty }) }) }
 }
 
 export type FormsRuntime = NonNullable<ReturnType<typeof createFormsRuntime>>

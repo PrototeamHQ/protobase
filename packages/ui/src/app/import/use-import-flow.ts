@@ -2,13 +2,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { useResourceClients } from '../../data/api-provider'
+import { invalidateResource } from '../../data/query-keys'
 import type { ConvertOptions } from './convert'
 import { localeFormats } from './locale-formats'
 import { createLookups } from './lookups'
 import { autoMapping, importableFields, matchFields, type ColumnMapping, type ImportMode } from './mapping'
 import type { ImportPlan } from './prepare-rows'
 import { checkImport, readHead, runImport, type ImportCheck, type ImportProgress, type SheetHead } from './run-import'
-import { isJsonFile } from './sheet-file'
+import { isJsonFile } from './json-file'
 import { workerSheetSource, type SheetSource } from './sheet-source'
 
 /** Where the import dialog is: choosing a file, mapping its columns, checking its rows, writing them, or done. */
@@ -132,7 +133,7 @@ export const useImportFlow = ({ model, resources, views, sourceFor = workerSheet
     setStep({ kind: 'importing', progress: emptyProgress, total, cancelling: false })
     let latest = emptyProgress
     const refresh = () => {
-      for (const prefix of ['page', 'list', 'first-page', 'map', 'facets', 'series', 'aggregate', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, model.name] })
+      void invalidateResource(queryClient, [model.name], { includeRecord: true })
     }
     runImport(file.source, sheet, plan(), context(), {
       client: clientFor(model.name),

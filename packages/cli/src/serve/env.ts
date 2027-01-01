@@ -45,6 +45,7 @@ export const readServeEnv = (env: Record<string, string | undefined>): ServeEnv 
   const minutes = env.PROTOBASE_FILES_CLEANUP_MINUTES ? Number(env.PROTOBASE_FILES_CLEANUP_MINUTES) : 60
   if (!Number.isInteger(minutes) || minutes < 0) throw new AppError(`PROTOBASE_FILES_CLEANUP_MINUTES must be a whole number of minutes, not "${env.PROTOBASE_FILES_CLEANUP_MINUTES}"`)
   const connections = env.PROTOBASE_DB_CONNECTIONS ? readDbConnections(env) : undefined
+  if (/\s/.test(env.PROTOBASE_JOBS_DRAIN_TOKEN ?? '')) throw new AppError('PROTOBASE_JOBS_DRAIN_TOKEN must hold no spaces, as it is sent as a bearer token')
   return {
     port,
     ...(host && { host }),

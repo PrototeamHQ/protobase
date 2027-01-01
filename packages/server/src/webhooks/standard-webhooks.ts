@@ -6,8 +6,11 @@ const secretKey = (secret: string) => {
   return Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
 }
 
-/** A new signing secret, `whsec_` and 32 random bytes in base64. */
-export const newWebhookSecret = () => `whsec_${base64(crypto.getRandomValues(new Uint8Array(32)))}`
+/** A signing secret as Standard Webhooks writes one: `whsec_` and its bytes in base64. */
+export const webhookSecret = (bytes: Uint8Array) => `whsec_${base64(bytes)}`
+
+/** A new signing secret of 32 random bytes. */
+export const newWebhookSecret = () => webhookSecret(crypto.getRandomValues(new Uint8Array(32)))
 
 const sign = async (secret: string, content: string) => {
   const key = await crypto.subtle.importKey('raw', secretKey(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])

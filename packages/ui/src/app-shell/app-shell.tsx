@@ -20,6 +20,7 @@ import type { Crumb } from './breadcrumb'
 import type { ShellLogoProps } from './logo'
 import { TopBarSlotContext } from './top-bar-slot'
 import { TopBar } from './top-bar'
+import { BarTitleContext, barTitle } from './bar-title'
 import { useMenuPageBackground } from './menu-page'
 import { accountInTopBar, phoneAppLook, searchPlacement, useMorePageMode } from './more-page'
 import { useBrandStatusBar } from './brand-status-bar'
@@ -217,7 +218,9 @@ export const AppShell = ({ sidebarMode, activeItem, breadcrumb, titleStatus, sta
           {banner}
           <main className={cn(pageScroll ? 'flex flex-1 flex-col' : 'flex min-h-0 flex-1 flex-col', staleContent && staleLook[staleContent])} aria-busy={staleContent === 'refreshing' || undefined}>
             <TopBarSlotContext.Provider value={topBarSlot}>
-              {menuShown ? sidebar({ mode: 'text-large', page: true }) : children}
+              <BarTitleContext.Provider value={barTitle(trail, { desktop, logoLeads: firstTabShown })}>
+                {menuShown ? sidebar({ mode: 'text-large', page: true }) : children}
+              </BarTitleContext.Provider>
               {overlays}
             </TopBarSlotContext.Provider>
           </main>

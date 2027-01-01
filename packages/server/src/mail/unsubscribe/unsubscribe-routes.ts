@@ -27,16 +27,16 @@ const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' 
  */
 export const unsubscribeRoutes = (links: UnsubscribeLinks, record: (target: UnsubscribeTarget) => Promise<void>, locale?: Locale) => {
   const app = new Hono()
-  const target = (token: string) => {
-    const read = links.read(token)
+  const target = async (token: string) => {
+    const read = await links.read(token)
     if (!read) throw badRequest('invalid-unsubscribe-link', 'This unsubscribe link is not valid')
     return read
   }
 
-  app.get('/:token', (c) => c.html(confirmPage(target(c.req.param('token')), requestLocale(locale, c.req.raw)), 200, noStore))
+  app.get('/:token', async (c) => c.html(confirmPage(await target(c.req.param('token')), requestLocale(locale, c.req.raw)), 200, noStore))
 
   app.post('/:token', smallBody, async (c) => {
-    const read = target(c.req.param('token'))
+    const read = await target(c.req.param('token'))
     const form = await c.req.parseBody()
     if (form['List-Unsubscribe'] !== 'One-Click') throw badRequest('invalid-unsubscribe-request', 'Send the form field List-Unsubscribe=One-Click')
     await record(read)

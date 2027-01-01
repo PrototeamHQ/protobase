@@ -4,7 +4,7 @@ import type { Client, RecordPermissions } from '@protobase/client'
 import type { ResourceModel } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
-import { keys, readsResource } from '../../data/query-keys'
+import { invalidateResource, keys } from '../../data/query-keys'
 import { recordKey } from '../../live/model-helpers'
 import type { Planned } from './planned'
 import type { LayoutRecord } from './record-scope'
@@ -67,7 +67,7 @@ export const plannedRecord = (model: ResourceModel, planned: Planned): { isPendi
 })
 
 // The reads of records and of functions a page draws from, by the first part of their keys: not `/meta`, the session or texts
-const dataReads = new Set(['plan', 'batches', 'function', 'list', 'page', 'first-page', 'first-record', 'record', 'record-preview', 'count', 'aggregate', 'series', 'histogram', 'map', 'facets', 'labels', 'related-label', 'title-row', 'picked-labels', 'path-value', 'image'])
+const dataReads = new Set(['plan', 'batches', 'function', 'list', 'page', 'first-page', 'first-record', 'record', 'record-preview', 'count', 'aggregate', 'series', 'histogram', 'map', 'facets', 'labels', 'title-row', 'title-rows', 'path-value', 'image'])
 
 /**
  * Refetches every read of records and functions the page draws now, whatever it reads, after a flow ended: its
@@ -82,5 +82,5 @@ export const useRefreshPage = () => {
 /** Refetches everything shown of the resources after a write: lists, counts, records, labels and the page's planned reads. */
 export const useRefreshResource = () => {
   const queryClient = useQueryClient()
-  return useCallback((...resources: string[]) => queryClient.invalidateQueries({ predicate: (query) => readsResource(query.queryKey, new Set(resources)) }), [queryClient])
+  return useCallback((...resources: string[]) => invalidateResource(queryClient, resources, { includeRecord: true }), [queryClient])
 }

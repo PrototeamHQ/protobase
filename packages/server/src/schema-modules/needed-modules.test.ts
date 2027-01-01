@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { f, resource, type ViewModel } from '@protobase/schema'
+import { f, resource, syncSource, type ViewModel } from '@protobase/schema'
 import { settingsStoreNames } from '../better-auth/store/offline/settings-names'
+import { builtInResources } from '../built-in-resources'
 import { neededModules, type ModuleApp } from './needed-modules'
 import { noInput } from './schema-module'
 
@@ -9,6 +10,20 @@ const ids = (app: ModuleApp) => Object.keys(neededModules(app))
 const app = (models: ModuleApp['models'], rest: Partial<ModuleApp> = {}): ModuleApp => ({ models, views: [], jobs: [], signIn: false, ...rest })
 
 describe('neededModules', () => {
+  it('migrates jobs and lists failures for a sync with no other jobs', () => {
+    const source = syncSource({ name: 'tracker', url: 'https://tracker.test', every: '1 minute' })
+    // The builder enables history too. Isolate the sync dependency in the model.
+    const { history: _, ...model } = resource('tickets').table('tickets').fields({ id: f.integer().readOnly(), external_id: f.text().optional().readOnly(), title: f.text().readOnly() }).primaryKey((r) => r.id)
+      .sync(source, { path: 'tickets', rows: 'rows', key: { from: 'id', into: 'external_id' }, everything: () => ({}), changed: () => ({}), map: { title: 'title' } }).toModel()
+    expect(ids(app([model]))).toEqual(['jobs', 'sync'])
+    expect(builtInResources({ models: [model], jobs: [] }).resources.map((r) => r.toModel().name)).toContain('failed_jobs')
+  })
+
+  it('migrates jobs and lists failures for personal mail verification alone', () => {
+    expect(ids(app([], { signIn: true, senderVerification: true }))).toEqual(['jobs', 'limits'])
+    expect(builtInResources({ models: [], jobs: [], senderVerification: true }).views.map((v) => v.toModel().resource)).toEqual(['failed_jobs'])
+  })
+
   it('needs the consent records for an app that keeps its own', () => {
     expect(ids(app([tickets.toModel()], { consentRecords: true }))).toEqual(['consent'])
     expect(ids(app([tickets.toModel()], { consentRecords: false }))).toEqual([])

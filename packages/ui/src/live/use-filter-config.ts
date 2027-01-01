@@ -1,4 +1,4 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueries } from '@tanstack/react-query'
 import { enumLabel, type FilterExpr, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { loaderOf } from '../data/aggregate-loader'
 import { useClient } from '../data/api-provider'
@@ -9,7 +9,7 @@ import { stateToText } from './filter-string'
 import { labelFieldOf } from './model-helpers'
 import { humanize } from './naming'
 import { labelKeys, matchOptions } from './reference-options'
-import { fetchLabels } from './relation-labels'
+import { labelsQueryOptions } from './relation-labels'
 import { readTitleRows, derivedTitleFields } from './title-rows'
 import { useReferenceSearch } from './use-reference-search'
 import type { RecordTitleOf } from '../app/titles/record-title-of'
@@ -36,7 +36,6 @@ const histogramBuckets = 24
 export const useFilterConfig = ({ model, resources, views, view, state, extras, titleOf }: FilterConfigParams): FilterConfig => {
   const client = useClient()
   const loader = loaderOf(client)
-  const queryClient = useQueryClient()
   const skeleton = widgetFields(view, model)
   const label = (name: string) => view?.fields[name]?.label ?? humanize(name)
   const targetOf = (name: string) => {
@@ -54,24 +53,20 @@ export const useFilterConfig = ({ model, resources, views, view, state, extras, 
       const filter = stateToText(skeleton, { ...state, facets: { ...state.facets, [group]: [] } }, extras)
       const target = targetOf(field)
       const label = target?.primaryKey.length === 1 && !derives(target) ? labelFieldOf(target, views[target.name]) : undefined
-      return { queryKey: keys.facets(model.name, field, filter), queryFn: () => loader.facets(model.name, field, { filter, limit: 50, ...(label && { label }) }) }
+      return { queryKey: keys.facets(model.name, field, filter, label ? target?.name : undefined), queryFn: () => loader.facets(model.name, field, { filter, limit: 50, ...(label && { label }) }) }
     }),
   })
   const countQuery = (group: string, field: string) => facetQueries[counted.findIndex((entry) => entry.group === group && entry.field === field)]
   const counts = (group: string, field: string) => countQuery(group, field)?.data
 
   const countedKeys = (group: string) => (counts(group, group) ?? []).flatMap((facet) => (facet.value === null ? [] : [String(facet.value)]))
-  const labelQueries = useQueries({
-    queries: skeleton.facets.map((group) => {
-      const target = targetOf(group.id)
-      const ids = labelKeys(countedKeys(group.id), state.facets[group.id] ?? [])
-      return {
-        queryKey: keys.labels(`facet:${model.name}.${group.id}`, ids.join(',')),
-        enabled: Boolean(target) && !derives(target) && ids.length > 0,
-        queryFn: async () => [...(await fetchLabels(queryClient, client, target!, ids, views[target!.name]))],
-      }
-    }),
+  const labels = skeleton.facets.flatMap((group) => {
+    const target = targetOf(group.id)
+    const ids = labelKeys(countedKeys(group.id), state.facets[group.id] ?? [])
+    if (!target || derives(target) || !ids.length) return []
+    return [{ group: group.id, query: labelsQueryOptions(client, target, ids, views[target.name]) }]
   })
+  const labelQueries = useQueries({ queries: labels.map(({ query }) => query) })
   const titleQueries = useQueries({
     queries: skeleton.facets.map((group) => {
       const target = targetOf(group.id)
@@ -79,7 +74,7 @@ export const useFilterConfig = ({ model, resources, views, view, state, extras, 
       // The counted values come unnamed, as the server cannot title them for the reader
       const ids = [...new Set([...countedKeys(group.id), ...(state.facets[group.id] ?? [])])]
       return {
-        queryKey: keys.labels(`facet-title:${model.name}.${group.id}`, ids.join(',')),
+        queryKey: ['title-rows', target?.name, fields, ids, group.id],
         enabled: fields !== undefined && ids.length > 0,
         queryFn: async () => [...(await readTitleRows(client, target!, fields!, ids))],
       }
@@ -121,7 +116,7 @@ export const useFilterConfig = ({ model, resources, views, view, state, extras, 
     const named = (counts(group.id, group.id) ?? []).flatMap((facet): Array<[string, string]> => (facet.label === undefined ? [] : [[String(facet.value), facet.label]]))
     // An enum's values are named by the view's labels, also a chosen value the counts leave out or have not loaded yet
     const enumNames = field?.type === 'enum' ? (field.enumValues ?? []).map((value): [string, string] => [value, enumLabel(value, view?.fields[group.id]?.valueLabels)]) : []
-    const names = new Map([...enumNames, ...named, ...(labelQueries[index]?.data ?? []), ...titled(group.id, index)])
+    const names = new Map([...enumNames, ...named, ...(labelQueries[labels.findIndex((entry) => entry.group === group.id)]?.data ?? []), ...titled(group.id, index)])
     const values = (counts(group.id, group.id) ?? []).flatMap((facet): FacetOption[] =>
       facet.value === null
         ? []

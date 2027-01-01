@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import type { ResourceModel } from '@protobase/schema'
 import { useClient } from '../../data/api-provider'
 import { useAdminMeta } from '../meta-gate'
@@ -12,9 +12,8 @@ import { relationTitle, relationTitleQuery } from './relation-title'
 export const useRelationTitle = (target: ResourceModel, id: string, enabled = true) => {
   const { views } = useAdminMeta()
   const client = useClient()
-  const queryClient = useQueryClient()
   const titleOf = useRecordTitle()
   const view = views[target.name]
-  const read = useQuery({ ...relationTitleQuery(queryClient, client, target, view, id), staleTime: 5 * 60_000, enabled })
+  const read = useQuery({ ...relationTitleQuery(client, target, view, id), staleTime: 5 * 60_000, enabled })
   return relationTitle(read.data, titleOf, target, view, id)
 }
