@@ -49,7 +49,9 @@ export const useMessagePress = (onOpen: () => void) => {
   return {
     onPointerDown: (event: PointerEvent) => {
       clearTimeout(timer.current)
-      const onControl = event.target instanceof Element && event.target.closest(controls) !== null
+      // A dialog a card's button opens is drawn elsewhere on the page, though its presses reach the message through React
+      const elsewhere = !(event.target instanceof Node && event.currentTarget.contains(event.target))
+      const onControl = elsewhere || (event.target instanceof Element && event.target.closest(controls) !== null)
       const typing = document.activeElement instanceof Element && document.activeElement.matches(textBoxes)
       step({ type: 'down', x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch', onControl, typing })
       pressing.current = press.current !== undefined
