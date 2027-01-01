@@ -95,11 +95,14 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const { values, proof, version } = body as { values?: unknown; proof?: unknown; version?: unknown }
     const { form } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
     const session = await senderOf(form, c.req.raw)
-    if (form.template.access === 'public') await checkVisitor(form, c.req.raw, proof)
+    const isPublic = form.template.access === 'public'
+    if (isPublic) await checkVisitor(form, c.req.raw, proof)
     const write = formWrite(form, values)
-    const filled = form.sourced ? { fields: Object.keys(write.body as object), granted: true } : form
+    // Sent without reading the record back, so whoever may only create it can fill in the form. A visitor sends no other
+    // than a public form, which is itself the rule of who may send it where a source made it.
+    const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined }
     try {
-      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, form.template.access === 'public' ? filled : undefined)
+      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, isPublic || !session.anonymous ? filled : undefined)
     } catch (error) {
       if (form.sourced && error instanceof HttpProblem) throw atQuestion(form.sourced, error)
       throw error

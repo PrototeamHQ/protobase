@@ -9,7 +9,7 @@ import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
-type Person = 'root' | 'books' | 'kim'
+type Person = 'root' | 'books' | 'kim' | 'tim'
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business defines', () => {
   let app: Served
@@ -135,12 +135,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
       await made('form_questions', { template_id: template.id, position: 1, label: 'Photo', type: 'photo' })
       await publish(template)
     }
-    const { body: { version } } = await form('boiler', 'books')
-    const { body: { value: photo } } = await uploadTo('boiler', { question: 'photo', version, as: 'books' })
+    const { body: { version } } = await form('boiler', 'tim')
+    const { body: { value: photo } } = await uploadTo('boiler', { question: 'photo', version, as: 'tim' })
     const notUploaded = { status: 422, body: { errors: [{ field: 'photo', message: 'Not a file uploaded for this; upload it first' }] } }
     expect(await send('boiler', { version, values: { photo } }, 'root')).toMatchObject(notUploaded)
-    expect(await send('radiator', { values: { photo } }, 'books')).toMatchObject(notUploaded)
-    expect((await send('boiler', { version, values: { photo } }, 'books')).status).toBe(204)
+    expect(await send('radiator', { values: { photo } }, 'tim')).toMatchObject(notUploaded)
+    expect((await send('boiler', { version, values: { photo } }, 'tim')).status).toBe(204)
   })
 
   it('never asks a visitor for a file, also when it is published and opened to anyone at once', async () => {
@@ -159,6 +159,20 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     await sql`insert into forms.versions (organization_id, template_id, number, questions) values ('main', ${closed.id}, 1, '[{"key":"photo","label":"Photo","type":"photo","required":false}]')`.execute(publishing)
     await publishing.commit().execute()
     expect((await opening).body.errors).toEqual([expect.objectContaining({ field: 'access', message: expect.stringContaining('"Photo" asks for one') })])
+  })
+
+  it('is filled in by who may only send it, who is told what is wrong and reads nothing back', async () => {
+    const template = await made('form_templates', { name: 'Ladder check' })
+    await made('form_questions', { template_id: template.id, position: 1, label: 'Steps', type: 'number', required: true })
+    await publish(template)
+    const { status, body: { fields, version } } = await form('ladder-check', 'tim')
+    expect([status, fields]).toEqual([200, ['steps']])
+    const refused = await send('ladder-check', { version, values: { steps: 'many' } }, 'tim')
+    expect([refused.status, refused.body.errors]).toEqual([422, [expect.objectContaining({ field: 'steps', code: 'invalid-value' })]])
+    expect((await send('ladder-check', { version, values: { steps: '9' } }, 'tim')).status).toBe(204)
+    expect((await (await app.as('tim'))('form_submissions')).status).toBe(403)
+    const { body: { items } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
+    expect(items).toEqual([expect.objectContaining({ answers: { steps: '9' }, submitted_by: 'tim' })])
   })
 
   it('keeps its address and its questions in order while the form is edited', async () => {

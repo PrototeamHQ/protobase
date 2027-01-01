@@ -28,6 +28,8 @@ export const roles = {
     'currencies.read',
   ],
   clerk: ['tags.read'],
+  // Fills in forms, and reads none of what was filled in
+  technician: ['form_submissions.create'],
 }
 /** The same roles for an app without companies, which the customer's are about. */
 export const rolesWithoutCompanies = { ...roles, customer: [] }
@@ -37,7 +39,7 @@ const configText = (modules: string) => `
   import { contacts, currencies, equipment, financials, forms, products, staff, stock } from '@protobase/modules'
   export default defineConfig({
     url: ${JSON.stringify(origin)}, secret: ${JSON.stringify(secret)}, statementTimeoutMs: ${statementTimeoutMs},
-    auth: { mailer: false, roles: { bookkeeper: 'Bookkeeper', customer: 'Customer', clerk: 'Clerk' } },
+    auth: { mailer: false, roles: { bookkeeper: 'Bookkeeper', customer: 'Customer', clerk: 'Clerk', technician: 'Technician' } },
     authenticate: { tenant: 'main' },
     documents: { renderers: ['@protobase/documents/server'] },
     modules: [${modules}],
@@ -60,7 +62,7 @@ export const projectWith = async (modules: string, appRoles: object = roles) => 
 // An app's config loads from its sources, and its migrations are recorded and applied in two runs of the CLI.
 export const setupTimeoutMs = 60_000
 
-const people = { root: 'admin', books: 'bookkeeper', ann: 'customer', bob: 'customer', kim: 'clerk' }
+const people = { root: 'admin', books: 'bookkeeper', ann: 'customer', bob: 'customer', kim: 'clerk', tim: 'technician' }
 
 export const serve = async (modules: string, appRoles?: object) => {
   const database = await openPostgresDatabase('empty')
