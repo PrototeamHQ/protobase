@@ -43,15 +43,15 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
   const [access] = accesses
   requireOperation(access, 'read')
   const deleted = deletedRows(access.full, showDeleted)
-  const asked = live && entry.model.live && deps.liveTokens && !access.resolved.recordChecks.includes('read')
+  const asked = live && entry.model.live && deps.liveTokens && !accesses.some((one) => one.resolved.recordChecks.includes('read'))
   const subject = asked ? await deps.liveTokens!.subject(session) : undefined
-  // The token names the fields asked for, checked before its read; without one, `fields` is checked once the record is found
-  const sealed = subject && selectedFields(access.model, fields)
 
   const readFound = async (trx: Db) => {
     const found = await fetchFirstReadable(trx, accesses, key, deleted, (one) => ({ etagFields: Object.keys(one.model.fields), fields: visibleFields(one) }))
     if (!found) return undefined
     const { access, current } = found
+    // Checked against the access that reads the record, which may read less than another
+    const columns = selectedFields(access.model, fields)
     const names = Object.keys(access.model.fields)
     const record = pickFields(current.record, names)
     const [row] = await rowPermissions(trx, access, [record])
@@ -59,13 +59,12 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
     const full = shown(access.full)
     const token = subject && (await deps.liveTokens!.seal(trx, subject, {
       model: shown(access.model), scope: ownScope(access, full), filter: keyFilter(full, key),
-      fields: sealed ?? names, stored: storedColumns(access.model, sealed), ...(live && live.every && { every: live.every }),
+      fields: columns ?? names, stored: storedColumns(access.model, columns), ...(live && live.every && { every: live.every }),
     }))
-    return { access, record, etag: current.etag, permissions: { ...row!, fields: fieldModes(access, row!.update) }, token }
+    return { access, columns, record, etag: current.etag, permissions: { ...row!, fields: fieldModes(access, row!.update) }, token }
   }
   const found = subject ? await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, readFound) : await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, readFound)
   if (!found) throw notFound(`No ${entry.name} with this key`)
   const { access: reader, ...read } = found
-  const columns = subject ? sealed : selectedFields(reader.model, fields)
-  return { ...read, columns, record: (await presentFiles(reader, await withReaderValues(reader, [read.record], deps.db, columns)))[0]! }
+  return { ...read, record: (await presentFiles(reader, await withReaderValues(reader, [read.record], deps.db, read.columns)))[0]! }
 }
