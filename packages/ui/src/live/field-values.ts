@@ -32,6 +32,10 @@ const jsonValue = (text: string): unknown => {
 // for the server to refuse
 const numberText = (text: string, decimal: DecimalSeparator) => parseNumberText(text, decimal) ?? text
 
+/** A draft as a condition compares it: a number as it will be sent, not as the browser's language writes it, and any other draft as it is. */
+export const comparedValue = (field: FieldModel | undefined, draft: unknown, decimal = localeDecimal()) =>
+  field && numeric.has(field.type) && typeof draft === 'string' ? numberText(draft.trim(), decimal) : draft
+
 /**
  * The JSON value to send for an edited field: integers become numbers, empty optional fields become null, and numbers
  * typed with the `decimal` separator of the browser's language are read as such.
