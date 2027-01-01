@@ -1,8 +1,10 @@
 import { defineModule } from '@protobase/config'
 import { z } from 'zod'
 import { formsAbout } from './config/about-records'
+import { formSubmissionsIn } from './config/form_submissions/data'
 import { formTemplatesIn } from './config/form_templates/data'
 import { formTemplatesViewIn } from './config/form_templates/ui'
+import { storedFormsIn } from './config/stored-forms'
 
 /** The forms a business defines itself, and every one that was filled in. */
 export const forms = defineModule(
@@ -27,6 +29,8 @@ export const forms = defineModule(
     resources: () => ({
       formTemplates: formTemplatesIn(about),
       formTemplatesView: formTemplatesViewIn(about),
+      formSubmissions: formSubmissionsIn(about),
+      storedForms: storedFormsIn(about),
       ...Object.fromEntries(about.map((each) => [`formsAbout_${each.resource}`, formsAbout(each)])),
     }),
   }),
