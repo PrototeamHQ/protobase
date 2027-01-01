@@ -3,6 +3,7 @@ import { actionProblem } from '@protobase/schema/internal'
 import { batchEachQuery, listQuery, maxLimit, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { readingAccess, readScope } from './read-scope'
+import type { Entry } from './registry'
 import type { RequestAccess } from './request-access'
 import { exposeRow } from './rows'
 import { outsideTenant } from './tenant'
@@ -14,6 +15,15 @@ const where = createWhere()
 /** The records a picker offers: those of `resource` the caller may do `can` on, in each organization with their role there. */
 export type Picks = { resource: string; can: string }
 
+// A key in the one spelling the database gives it back in: a uuid is taken in any case, and stored in lower case.
+const spelled = (entry: Entry, key: unknown) => (entry.keyTypes[0] === 'uuid' ? String(key).toLowerCase() : String(key))
+
+const pickedFrom = (deps: Deps, resource: string) => {
+  const entry = deps.registry.find(resource)
+  if (!entry) throw new Error(`Records are picked from "${resource}", which the app does not have`)
+  return entry
+}
+
 /**
  * Those of `keys` that such a picker does not offer the caller, asked of the same list the picker reads: a record they
  * may not read or do it on, one there is none of, and what is no key of the resource at all. A write that is in a
@@ -21,10 +31,9 @@ export type Picks = { resource: string; can: string }
  */
 export const notOffered = async (deps: Deps, session: Session, { resource, can }: Picks, keys: readonly unknown[], trx?: Db): Promise<unknown[]> => {
   if (keys.length === 0) return []
-  const entry = deps.registry.find(resource)
-  if (!entry) throw new Error(`Records are picked from "${resource}", which the app does not have`)
+  const entry = pickedFrom(deps, resource)
   const access = await readingAccess(deps, entry, session, can)
-  if (!access.resolved.operations.list || (outsideTenant(entry, session, access.resolved) && !access.session.everyOrganization)) return [...keys]
+  if (!access.resolved.operations.list || outsideTenant(entry, access.session, access.resolved)) return [...keys]
   const key = access.full.primaryKey[0]!
   const model = { ...access.model, fields: { ...access.model.fields, [key]: { ...access.model.fields[key]!, filterable: true } } }
   const isKey = (value: unknown): value is string | number => (typeof value === 'string' || typeof value === 'number') && checkFilter(model, where.eq(key, value)).ok
@@ -35,9 +44,9 @@ export const notOffered = async (deps: Deps, session: Session, { resource, can }
     if (!filter.ok) throw new Error(`Keys of "${resource}" do not make a filter: ${filter.errors[0]!.message}`)
     const read = (db: Db) => listQuery(db, model, { filter: filter.filter, columns: [key], limit: maxLimit }, readScope(access))
     const page = trx ? await read(trx) : await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, read)
-    for (const row of page.rows) offered.add(String(exposeRow(model, row)[key]))
+    for (const row of page.rows) offered.add(spelled(entry, exposeRow(model, row)[key]))
   }
-  return keys.filter((value) => !offered.has(String(value)))
+  return keys.filter((value) => !isKey(value) || !offered.has(spelled(entry, value)))
 }
 
 /** What is wrong with picking records of `target` by `can`; undefined when nothing is. */
@@ -63,8 +72,12 @@ export const checkRelationPicks = (models: readonly ResourceModel[]) => {
  * record the stored one (`current`) already points at stays, offered or not.
  */
 export const checkPicks = async (access: RequestAccess, values: Row, current?: Row, trx?: Db): Promise<Row> => {
-  const picked = Object.values(access.full.fields).filter(({ name, relation }) =>
-    relation?.picks && values[name] !== undefined && values[name] !== null && !(current && String(current[name]) === String(values[name])))
+  const isSet = (value: unknown) => value !== undefined && value !== null
+  const picked = Object.values(access.full.fields).filter(({ name, relation }) => {
+    if (!relation?.picks || !isSet(values[name])) return false
+    const entry = pickedFrom(access.deps, relation.resource)
+    return !isSet(current?.[name]) || spelled(entry, current![name]) !== spelled(entry, values[name])
+  })
   const errors: FieldError[] = []
   for (const { name, relation } of picked) {
     const picks = { resource: relation!.resource, can: relation!.picks!.can }

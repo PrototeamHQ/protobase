@@ -21,9 +21,23 @@ const apps = resource('apps')
   .actionCapabilities({ deploy: 'Deploy' })
 const copies = resource('copies')
   .table('copies')
-  .fields({ id: f.integer().readOnly().dbDefault().filterable().sortable(), organization_id: f.text().filterable(), title: f.text(), app_id: f.relation('apps').picks({ can: 'deploy' }).optional().filterable() })
+  .fields({ id: f.integer().readOnly().dbDefault().filterable().sortable(), organization_id: f.text().filterable(), title: f.text(), app_id: f.relation('apps').picks({ can: 'deploy' }).optional().filterable(), tool_id: f.relation('tools').picks({ can: 'use' }).optional(), mark: f.relation('marks').picks({ can: 'use' }).optional() })
   .primaryKey((r) => r.id)
   .tenant((r) => r.organization_id)
+// Keys of the other types, and an update rule that needs the record
+const tools = resource('tools')
+  .table('tools')
+  .fields({ id: f.uuid().filterable().sortable(), organization_id: f.text().filterable() })
+  .primaryKey((r) => r.id)
+  .tenant((r) => r.organization_id)
+  .access({ update: (_ctx, record) => record !== undefined && record.organization_id !== '' })
+  .actionCapabilities({ use: 'Use' })
+const marks = resource('marks')
+  .table('marks')
+  .fields({ id: f.text().filterable().sortable(), organization_id: f.text().filterable() })
+  .primaryKey((r) => r.id)
+  .tenant((r) => r.organization_id)
+  .actionCapabilities({ use: 'Use' })
 // Opens some of its records of no organization to everyone who reads it
 const cases = resource('cases')
   .table('cases')
@@ -43,20 +57,22 @@ const functions = {
 }
 
 const deploy = apps.actionCapability('deploy')
-const roles = defineRoles<'apps' | 'copies' | 'cases'>({
-  builder: ['apps.read', 'apps.create', deploy, 'copies.*'],
+const roles = defineRoles<'apps' | 'copies' | 'cases' | 'tools' | 'marks'>({
+  builder: ['apps.read', 'apps.create', deploy, 'copies.*', 'tools.read', 'tools.update', tools.actionCapability('use'), 'marks.read', marks.actionCapability('use')],
   // Changes only the apps its filter finds
   tester: ['apps.read', { 'apps.update': { filter: 'name = "acme beta"' } }, 'copies.*'],
   editor: ['apps.read', 'apps.update'],
   billing: ['apps.read', 'copies.*', 'cases.read'],
   staff: ['apps.read.all_organizations', deploy, 'cases.read.all_organizations', cases.actionCapability('assign')],
   auditor: ['apps.read.all_organizations'],
+  clerk: ['cases.read', cases.actionCapability('assign')],
 })
-const labels = { builder: 'Builder', tester: 'Tester', editor: 'Editor', billing: 'Billing', staff: 'Staff', auditor: 'Auditor' }
+const labels = { builder: 'Builder', tester: 'Tester', editor: 'Editor', billing: 'Billing', staff: 'Staff', auditor: 'Auditor', clerk: 'Clerk' }
 
 type Answer = { status: number; body: { items: Array<{ id: number }>; app_id?: unknown; type?: string; errors?: Array<{ field: string; message: string }> } }
 
 const [ofAcme, betaOfAcme, ofGlobex, ofInitech, ofNone, unknown] = [1, 2, 3, 4, 5, 99]
+const [toolOfAcme, toolOfGlobex] = ['0b5a4f0e-6f2a-4a3c-9d4e-1f2a3b4c5d6e', 'aa5a4f0e-6f2a-4a3c-9d4e-1f2a3b4c5d6e']
 
 describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () => {
   let database: PostgresDatabase
@@ -74,8 +90,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     database = await openPostgresDatabase('auth')
     pool = database.pool({ max: 2 })
     const store = { dialect: database.dialect, query: async (text: string, params?: readonly unknown[]) => ({ rows: (await pool.query(text, params as unknown[])).rows }) }
-    served = await serveMcp(undefined, { existing: store, db: database.db, resources: [apps, copies, cases], functions, auth: { roles: labels, defaultRole: undefined, organizations: { create: 'admins' }, personalAccessTokens: { prefix: 'tst_' } }, admin: { roles } })
-    for (const name of ['ada', 'gus', 'max', 'tess', 'sam', 'sue', 'aud']) await createUser(served.auth, { email: `${name}@example.com`, name, password })
+    served = await serveMcp(undefined, { existing: store, db: database.db, resources: [apps, copies, cases, tools, marks], functions, auth: { roles: labels, defaultRole: undefined, organizations: { create: 'admins' }, personalAccessTokens: { prefix: 'tst_' } }, admin: { roles } })
+    for (const name of ['ada', 'gus', 'max', 'tess', 'sam', 'sue', 'aud', 'cleo']) await createUser(served.auth, { email: `${name}@example.com`, name, password })
     const organization = async (slug: string, owner: string) => (await createOrganization(served.auth, { name: slug, slug, owner: `${owner}@example.com` })).organization.id
     const [acme, globex, initech] = [await organization('acme', 'ada'), await organization('globex', 'gus'), await organization('initech', 'gus')]
     // Max builds in Acme and only pays in Globex, and is no member of Initech
@@ -88,21 +104,27 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     await addMember(served.auth, { organization: 'acme', email: 'sue@example.com', appRoles: ['staff'] })
     await setUserRole(served.auth, { email: 'sue@example.com', role: 'staff' })
     await setUserRole(served.auth, { email: 'aud@example.com', role: 'auditor' })
+    await setUserRole(served.auth, { email: 'cleo@example.com', role: 'clerk' })
     await database.exec(`
       create extension if not exists pg_trgm;
       create table apps (id integer primary key, organization_id text, name text not null);
       create index on apps (organization_id); create index on apps (name); create index on apps using gin (name gin_trgm_ops);
-      create table copies (id integer primary key generated by default as identity (start with 100), organization_id text not null, title text not null, app_id integer);
+      create table copies (id integer primary key generated by default as identity (start with 100), organization_id text not null, title text not null, app_id integer, tool_id uuid, mark text);
       create index on copies (organization_id); create index on copies (app_id);
+      create table tools (id uuid primary key, organization_id text not null); create index on tools (organization_id);
+      create table marks (id text primary key, organization_id text not null); create index on marks (organization_id);
       create table cases (id integer primary key, organization_id text, kind text not null);
       create index on cases (organization_id); create index on cases (kind);
       insert into apps values (${ofAcme}, '${acme}', 'acme shop'), (${betaOfAcme}, '${acme}', 'acme beta'), (${ofGlobex}, '${globex}', 'globex shop'), (${ofInitech}, '${initech}', 'initech shop'), (${ofNone}, null, 'stray shop');
       insert into copies values (1, '${acme}', 'of globex', ${ofGlobex}), (2, '${acme}', 'of acme', ${ofAcme});
+      insert into copies values (3, '${acme}', 'of a tool of globex', null, '${toolOfGlobex}');
+      insert into tools values ('${toolOfAcme}', '${acme}'), ('${toolOfGlobex}', '${globex}');
+      insert into marks values ('plain', '${acme}'), ('null', '${globex}');
       insert into cases values (1, '${acme}', 'request'), (2, '${globex}', 'request'), (3, null, 'notice'), (4, null, 'request');`)
     tokens.max = await signIn('max', acme)
     tokens['max in globex'] = await signIn('max', globex)
     tokens.tess = await signIn('tess', acme)
-    for (const name of ['sam', 'aud']) tokens[name] = await signIn(name)
+    for (const name of ['sam', 'aud', 'cleo']) tokens[name] = await signIn(name)
     tokens.sue = await signIn('sue', acme)
   })
 
@@ -160,6 +182,15 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     }
     expect(await listed('max in globex')).toEqual([2, 3])
     expect(await listed('max in globex', '&can=assign')).toEqual([])
+    // With none open, a role that may do it on its organization's records still offers none of these
+    expect(await listed('cleo')).toEqual([3])
+    expect(await listed('cleo', '&can=assign')).toEqual([])
+  })
+
+  it('offers none where the rule needs the record', async () => {
+    const tool = async (can: string) => (await send('max', `/v1/tools?can=${can}`)).body.items.map((row) => row.id)
+    expect(await tool('use')).toEqual([toolOfAcme])
+    expect(await tool('update')).toEqual([])
   })
 
   it('refuses a can that names nothing a role is allowed on a record', async () => {
@@ -183,6 +214,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     expect((await update('max', 1, { app_id: null })).status).toBe(200)
   })
 
+  it('takes a uuid in any case, for a picked record and a stored one', async () => {
+    expect(await send('max', '/v1/copies', { body: { title: 'made', tool_id: toolOfAcme.toUpperCase() } })).toMatchObject({ status: 201, body: { tool_id: toolOfAcme } })
+    expect((await send('max', '/v1/copies', { body: { title: 'made', tool_id: toolOfGlobex.toUpperCase() } })).status).toBe(400)
+    expect((await update('max', 3, { tool_id: toolOfGlobex.toUpperCase() })).status).toBe(200)
+  })
+
+  it('tells a record with the key "null" from no record', async () => {
+    expect(await update('max', 2, { mark: 'null' })).toMatchObject({ status: 400, body: { type: invalidRecord, errors: [{ field: 'mark' }] } })
+    expect((await update('max', 2, { mark: 'plain' })).status).toBe(200)
+  })
+
   it('refuses a batch that picks one, whole, and takes a record the batch itself made', async () => {
     const batch = (ops: object[]) => send('max', '/v1:batchWrite', { body: { ops } })
     const count = async () => (await pool.query('select count(*)::int as n from copies')).rows[0].n
@@ -201,7 +243,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     expect(made).toEqual([{ template: ofAcme, others: [ofAcme, betaOfAcme] }, { template: null }])
     for (const app of [ofGlobex, ofInitech, ofNone, unknown]) expect(await call('max', { template: app })).toMatchObject({ status: 400, body: { type: 'urn:protobase:problem:invalid-body', errors: [refusal(app, 'template')] } })
     expect(await call('max', { others: [ofAcme, ofGlobex] })).toMatchObject({ status: 400, body: { errors: [refusal(ofGlobex, 'others')] } })
-    expect((await call('max', { others: [{ id: ofAcme }] })).status).toBe(400)
+    // What is no key is refused, also beside the key it would read the same as
+    for (const other of [{ id: ofAcme }, [ofAcme]]) expect((await call('max', { others: [ofAcme, other] })).status, JSON.stringify(other)).toBe(400)
     expect(made).toHaveLength(2)
   })
 })
