@@ -28,6 +28,15 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('whoever made a change t
     expect(await app.notifications()).toEqual([refused, { ...refused, user_id: 'user-ben' }])
   })
 
+  it('is told of refusals too long for a notification, which are whole on the record', async () => {
+    const reason = (letter: string) => letter.repeat(900)
+    const { app, id } = await openWithContact({ refuses: () => ({ why: 'No' }) }, { ...told, refusal: () => ({ reason: 'No', fields: { score: reason('a'), phone: reason('b'), email: reason('c') } }) })
+    await app.save(id, { score: 500, phone: '2', email: 'two@crm.test' })
+    await app.settled()
+    expect((await app.recordSync(id)).items.map((one: { reason: string }) => one.reason)).toEqual([reason('c'), reason('b'), reason('a')])
+    expect(await app.notifications()).toEqual([{ user_id: 'user-ada', title: 'CRM rejected your change of Email, Phone, and Score', body: `${reason('a')}. ${reason('b')}. ${reason('c')}`.slice(0, 2048) }])
+  })
+
   it('is told of each person\'s own changes only', async () => {
     const { app, crm, theirs, id } = await openWithContact({}, told)
     await app.save(id, { score: 2 }, 'user-ada')

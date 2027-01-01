@@ -5,7 +5,9 @@ import { appPath, type ViewModel } from '@protobase/schema'
 import { asSentence, humanize, type Locale, type SyncRefused } from '@protobase/schema/internal'
 import { anonymousUserId } from '../anonymous'
 import { messages } from '../locale/messages'
+import { historyLimits } from '../notifications/history-limits'
 import type { SendNotification } from '../notifications/send-input'
+import { plainWords } from './plain-words'
 import type { Synced } from './synced'
 
 const text = messages('sync')
@@ -46,8 +48,9 @@ export const tellAuthors = ({ send, views, origin, locale = 'en' }: Telling): Te
       reasons: (reasons ?? []).map(asSentence).join(' '),
     }
     await send(trx, { userIds: [actor], inbox: true }, {
-      title: text(locale)('unsent', words),
-      body: text(locale)('unsentBody', words).trim(),
+      // One that is too long would undo what it tells of. All of it is on the record.
+      title: plainWords(text(locale)('unsent', words), historyLimits.title),
+      body: plainWords(text(locale)('unsentBody', words), historyLimits.body),
       // One per record, so a later one replaces it on a phone.
       tag: createHash('sha256').update(JSON.stringify(['sync', name, key])).digest('hex').slice(0, 32),
       ...(origin !== undefined && { url: `${origin}${appPath({ kind: 'record', resource: name, key })}` }),
