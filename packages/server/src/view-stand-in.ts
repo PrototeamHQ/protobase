@@ -17,9 +17,11 @@ const openedResource = (view: ViewModel) => {
 // its page, such as a message in its channel or a run on its workflow.
 const standInReason = (view: ViewModel, model: ResourceModel, keyFields: ReadonlySet<string>) => {
   if (keyFields.size === model.primaryKey.length && model.primaryKey.every((name) => keyFields.has(name))) return 'they have the same key'
-  const lookup = view.title === undefined ? undefined : model.lookups?.[view.title]?.lookup ?? model.fields[view.title]?.lookup
-  const namedBy = lookup && lookup.from === undefined ? lookup.via : view.title
-  if (namedBy !== undefined && keyFields.has(namedBy)) return `their title "${view.title}" is that record's`
+  // `titleFrom` draws a title of its own in place of the stored one, never that one
+  const title = view.titleFrom ? undefined : view.title
+  const lookup = title === undefined ? undefined : model.lookups?.[title]?.lookup ?? model.fields[title]?.lookup
+  const namedBy = lookup && lookup.from === undefined ? lookup.via : title
+  if (namedBy !== undefined && keyFields.has(namedBy)) return `their title "${title}" is that record's`
   if (navEntries(view).some(({ entry: { nav } }) => nav?.recent && !nav.hidden)) return 'the sidebar lists them under nav.recent'
   return
 }

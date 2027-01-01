@@ -44,6 +44,12 @@ describe('standInErrors', () => {
     expect(titled('queue_name')).toEqual([])
   })
 
+  it('judges no stored title that titleFrom replaces, but still the key and the sidebar', () => {
+    const derived = own.title((r) => r.call_id).titleFrom((r) => r.note).recordOpens(openCall)
+    expect(standInErrors(derived.toModel(), model)).toEqual([])
+    expect(standInErrors(derived.nav({ recent: { limit: 5 } }).toModel(), model)).toEqual([expect.stringContaining('as the sidebar lists them under nav.recent')])
+  })
+
   it('refuses records with the key of the record they open, also when the sidebar hides them', () => {
     const myCalls = resource('my_calls').table('calls').fields({ id: f.integer(), caller: f.text() }).primaryKey((r) => r.id)
     const opens = view<typeof myCalls>('my_calls').title((r) => r.caller).nav({ hidden: true }).recordOpens({ kind: 'record', resource: 'calls', key: '{{id}}' })
