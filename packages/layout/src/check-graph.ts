@@ -4,7 +4,7 @@ import { isLayoutNode, type LayoutNode } from './node'
 import { readsOf } from './plan-block'
 import { choiceFilterProblems } from './check-param-filters'
 import type { SelectInputProps } from './page-params'
-import { sampledFilterErrors } from './sampled-filter'
+import { sampledReadFilterErrors } from './sampled-read-filter'
 import { label, walkTree } from './walk'
 
 // A graph draws the records of `nodes` as boxes, each by its key, and the records of `edges` as lines between them,
@@ -27,11 +27,11 @@ const fieldProblems = (model: ResourceModel, prop: string, name: string): string
 const named = (node: LayoutNode, model: ResourceModel, props: readonly string[]) => props.flatMap((prop) => (text(node.props[prop]) === undefined ? [] : fieldProblems(model, prop, String(node.props[prop]))))
 
 // A filter fed by page parameters is checked with each of their values, which a stand-in may not fit, as a block's is
-const filterProblems = (model: ResourceModel, prop: string, filter: unknown, inputs: ReadonlyMap<string, SelectInputProps>) => {
+const filterProblems = (models: Record<string, ResourceModel>, model: ResourceModel, prop: string, filter: unknown, inputs: ReadonlyMap<string, SelectInputProps>) => {
   if (typeof filter !== 'string') return []
-  const choices = choiceFilterProblems(model, filter, inputs)
+  const choices = choiceFilterProblems(models, model, filter, inputs)
   if (choices) return choices.map((problem) => `${prop}: ${problem}`)
-  const errors = sampledFilterErrors(model, filter)
+  const errors = sampledReadFilterErrors(models, model, filter)
   return errors.length === 0 ? [] : [`${prop}: ${errors.join('; ')}`]
 }
 
@@ -60,11 +60,11 @@ export const graphProblems = (node: LayoutNode, models: Record<string, ResourceM
   if (nodeModel) {
     // An edge's `source` and `target` each hold one value, so a node is found by a key of one field
     if (nodeModel.primaryKey.length !== 1) problems.push(`nodes: ${nodeModel.name} has a key of ${nodeModel.primaryKey.length} fields, and an edge's source and target hold one value each; give the graph a resource with a key of one field`)
-    problems.push(...named(node, nodeModel, ['label', 'group', 'status', 'x', 'y']), ...filterProblems(nodeModel, 'filter', node.props.filter, inputs))
+    problems.push(...named(node, nodeModel, ['label', 'group', 'status', 'x', 'y']), ...filterProblems(models, nodeModel, 'filter', node.props.filter, inputs))
     if ((node.props.x === undefined) !== (node.props.y === undefined)) problems.push('"x" and "y" place a node together; give both, or neither')
   }
   if (edgeModel) {
-    problems.push(...named(node, edgeModel, ['source', 'target', 'edgeLabel', 'edgeStatus']), ...filterProblems(edgeModel, 'edgeFilter', node.props.edgeFilter, inputs))
+    problems.push(...named(node, edgeModel, ['source', 'target', 'edgeLabel', 'edgeStatus']), ...filterProblems(models, edgeModel, 'edgeFilter', node.props.edgeFilter, inputs))
     for (const name of edgeConditions) {
       const when = text(node.props[name])
       if (when === undefined) continue

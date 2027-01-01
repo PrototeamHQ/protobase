@@ -16,7 +16,7 @@ import { chosenParams } from './page-params'
 import { resolveFieldPath } from './field-path'
 import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { cardBlockFields, namesManyFields } from './card-blocks'
-import { sampledFilterErrors } from './sampled-filter'
+import { sampledReadFilterErrors } from './sampled-read-filter'
 import { resolveScopePath } from './scope-lookup'
 import { dataProps, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import type { PageModel } from './page'
@@ -53,8 +53,9 @@ export type CallerAccess = {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
-// A filter's `{{path}}` slots stand in for values, which the page fills in, so its names are what the caller must read.
-const filterFits = (model: ResourceModel, source: string | undefined) => source === undefined || sampledFilterErrors(model, source).length === 0
+// A filter's `{{path}}` slots stand in for values, which the page fills in, so its names are what the caller must read, the
+// resource and fields of a `related()` term too.
+const filterFits = (models: Record<string, ResourceModel>, model: ResourceModel, source: string | undefined) => source === undefined || sampledReadFilterErrors(models, model, source).length === 0
 
 const sortFits = (model: ResourceModel, source: string | undefined) => {
   if (source === undefined) return true
@@ -83,7 +84,7 @@ const pruneGraph = (node: LayoutNode, { models }: CallerAccess): LayoutNode | nu
     return name === undefined || Object.hasOwn(model.fields, name)
   }
   if (!has(nodes, 'label') || !has(edges, 'source') || !has(edges, 'target')) return null
-  if (!filterFits(nodes, text(node.props.filter)) || !filterFits(edges, text(node.props.edgeFilter))) return null
+  if (!filterFits(models, nodes, text(node.props.filter)) || !filterFits(models, edges, text(node.props.edgeFilter))) return null
   const dropped = new Set([
     ...['group', 'status'].filter((prop) => !has(nodes, prop)),
     ...(has(nodes, 'x') && has(nodes, 'y') ? [] : ['x', 'y']),
@@ -114,7 +115,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   if (own !== undefined && !models[own]) return null
   const resource = elementResource(node, scope)
   const model = resource === undefined ? undefined : models[resource]
-  if (own !== undefined && model && (!filterFits(model, text(node.props.filter)) || !sortFits(model, text(node.props.sort)))) return null
+  if (own !== undefined && model && (!filterFits(models, model, text(node.props.filter)) || !sortFits(model, text(node.props.sort)))) return null
   // A `{{path}}` the caller cannot read leaves the element out, as a field they cannot read does, in its props, its
   // text and its fallback's text alike
   if (pathFindings(node, scope, { models, params, chosen }).problems.length > 0) return null
