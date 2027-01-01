@@ -52,7 +52,7 @@ export const organizationChannels = (resources: ReadonlyArray<[string, ListedMod
     sql` union all `,
   )}`
 
-/** All tenant channels, even one whose list still names a person who has left the organization. */
+/** Every channel of these resources in the organizations people left, as each may have reached the whole organization. */
 export const departedChannels = (resources: ReadonlyArray<[string, ResourceModel]>, pairs: ReadonlyArray<{ organization: string; user: string }>) => {
   const organizations = pairs.map((pair) => pair.organization)
   const users = pairs.map((pair) => pair.user)

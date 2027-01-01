@@ -153,6 +153,28 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await sql`update channels set member_ids = '["ann"]' where id = 2`.execute(pg.db)
   })
 
+  it('take someone who left out of the private channels that list them alone, however many others the organization has', async () => {
+    const directs = resource('directs').table('directs').fields({ id: f.integer(), organization_id: f.text(), member_ids: f.json() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).live().toModel()
+    const squads = resource('squads').table('squads').fields({ id: f.integer(), organization_id: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).live().toModel()
+    const places = resource('places').table('places').fields({ id: f.integer(), squad_id: f.relation('squads'), user_id: f.text() }).primaryKey((r) => r.id).live().toModel()
+    const all = relayModels({ channels: { channels: { members: { field: 'member_ids', organization: 'when-null' } }, directs: { members: { field: 'member_ids' } }, squads: { members: { resource: 'places', channel: 'squad_id', user: 'user_id' } } } }, [workspaceChannelsModel(), directs, squads, places])
+    await pg.exec(`create table directs (id integer primary key, organization_id text not null, member_ids jsonb not null);
+      create table squads (id integer primary key, organization_id text not null);
+      create table places (id integer primary key, squad_id integer not null, user_id text not null);`)
+    await pg.exec(statements(listedTableSql(listedTable(all.channels.get('directs')!.listed!))))
+    // Direct message 3 and squad 3 are in an organization ivy stays in.
+    await pg.exec(`insert into directs select i, 'a', '["ann", "bob"]' from generate_series(10, 500) i;
+      insert into directs values (1, 'a', '["ann", "ivy"]'), (3, 'b', '["carl", "ivy"]');
+      insert into squads select i, 'a' from generate_series(10, 500) i;
+      insert into squads values (1, 'a'), (3, 'b'); insert into places values (1, 1, 'ivy'), (2, 1, 'ann'), (3, 3, 'ivy');
+      insert into auth.member values ('m7', 'b', 'ivy', 'member');`)
+    await queued()
+    const left = [{ organization: 'a', user: 'ivy' }]
+    expect(sortedMoves(await organizationMoves(pg.db, all, store, left, 'job-7'))).toEqual(['channels/1', 'channels/2', 'channels/3', 'channels/5', 'directs/1', 'people/a', 'squads/1'].map((channel) => ({ kind: 'remove', channel, users: ['ivy'] })))
+    await sql`delete from auth.member where id = 'm7'`.execute(pg.db)
+    await queued()
+  })
+
   it('take someone who left out of a public channel moved to another organization while their removal was refused, and forget them once no dispatch needs them', async () => {
     // The earlier moves above never settled theirs.
     await sql`delete from relay.departures`.execute(pg.db)
