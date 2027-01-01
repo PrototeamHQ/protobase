@@ -100,17 +100,32 @@ const recordChartShapes = (item: RecordChartModel | RecordTrendModel, owner: str
   return [{ resource: target.name, request: `GET /${target.name}:aggregate?group_by=${item.at}&filter=${field.name} = …`, from: `${item.kind} "${item.title}" on the ${owner} record page`, query: { filter: compare(field), groupBy: item.at } }]
 }
 
-// A record's conversation reads the latest messages of the one record on the page, newest first, and as many of its tool calls.
+// The latest records of the one record on the page, newest first, such as a conversation's messages or tool calls.
+const latestShapes = (source: { resource: string; field: string; time: string }, from: string, models: Models): ReadShape[] => {
+  const target = models[source.resource]
+  const field = target?.fields[source.field]
+  if (!target || !field || !target.fields[source.time]) return []
+  const sort = configSort(target, threadSort(source.time))
+  return [{ resource: target.name, request: request(target.name, `${field.name} = …`, sort), from, query: { filter: compare(field), ...(sort && { sort }) } }]
+}
+
+// A record's conversation reads its latest messages and as many of its tool calls.
 const threadShapes = (item: ThreadSectionModel, owner: string, models: Models): ReadShape[] => {
   const from = `thread "${item.title}" on the ${owner} record page`
-  const latest = (source: { resource: string; field: string; time: string }): ReadShape[] => {
-    const target = models[source.resource]
-    const field = target?.fields[source.field]
-    if (!target || !field || !target.fields[source.time]) return []
-    const sort = configSort(target, threadSort(source.time))
-    return [{ resource: target.name, request: request(target.name, `${field.name} = …`, sort), from, query: { filter: compare(field), ...(sort && { sort }) } }]
-  }
-  return [...latest(item), ...(item.calls ? latest(item.calls) : [])]
+  return [...latestShapes(item, from, models), ...(item.calls ? latestShapes(item.calls, from, models) : [])]
+}
+
+// A conversation page reads its tool calls as a thread does, and the cards of a page of messages at once.
+const conversationShapes = (view: ViewModel, models: Models): ReadShape[] => {
+  if (!view.record || !('conversation' in view.record)) return []
+  const { calls, cards } = view.record.conversation
+  const from = `the ${view.resource} conversation page`
+  const holder = cards && models[cards.resource]
+  const field = holder?.fields[cards!.field]
+  return [
+    ...(calls ? latestShapes(calls, from, models) : []),
+    ...(holder && field ? [{ resource: holder.name, request: request(holder.name, `${field.name} in (…)`, undefined), from, query: { filter: anyOf(field) } }] : []),
+  ]
 }
 
 const displayShapes = (model: ResourceModel, view: ViewModel, models: Models): ReadShape[] =>
@@ -198,7 +213,7 @@ const listShapes = (model: ResourceModel, view: ViewModel, list: string, models:
 
 /**
  * The reads a view's pages make: its list in its order, the filter widgets and their counts, its chart per value, its displays' maps,
- * board columns and photos, the records of its related sections, charts and conversations and the photos of its galleries, the recent records in the sidebar, a saved search's new records and the records sorted by hand.
+ * board columns and photos, the records of its related sections, charts and conversations, the tool calls and cards of its conversation page and the photos of its galleries, the recent records in the sidebar, a saved search's new records and the records sorted by hand.
  */
 export const viewShapes = (view: ViewModel, models: Models): ReadShape[] => {
   const model = models[view.resource]
@@ -208,6 +223,7 @@ export const viewShapes = (view: ViewModel, models: Models): ReadShape[] => {
     ...listShapes(model, view, list, models),
     ...(view.lists ?? []).flatMap((named) => listShapes(model, viewOfList(view, named.name)!, `${list} "${named.name}"`, models)),
     ...layoutItems(view.layout).flatMap((item) => (item.kind === 'related' ? relatedShapes(item, model.name, models) : item.kind === 'gallery' ? galleryShapes(item, model.name, models) : item.kind === 'chart' || item.kind === 'trend' ? recordChartShapes(item, model.name, models) : item.kind === 'thread' ? threadShapes(item, model.name, models) : [])),
+    ...conversationShapes(view, models),
     ...recentShapes(model, view),
     ...searchesShapes(view, models),
     ...handOrderShapes(model, view, list, models),

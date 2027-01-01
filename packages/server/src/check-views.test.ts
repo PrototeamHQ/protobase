@@ -500,6 +500,8 @@ describe('checkViews', () => {
       'composer of task_notes: field: "payment_id" on task_notes is not a relation to tasks',
     )
     expect(() => checkViews(conversation, [tasksView(l.composer({ resource: 'task_notes', field: 'task_id', text: 'done' }))])).toThrow('composer of task_notes: text: "done" is boolean; a message is written into a text field')
+    const carded = (actions: string[]) => view<typeof tasks>('tasks').record({ conversation: { ...thread, field: 'task_id', cards: { resource: 'task_notes', field: 'payment_id', actions } } }).toModel()
+    expect(() => checkViews(conversation, [carded(['confirm'])])).toThrow('View "tasks": record conversation of task_notes: cards: actions: "confirm" is no named action of the task_notes view')
     const page = (field: string) => view<typeof tasks>('tasks').record({ conversation: { ...thread, field } }).toModel()
     expect(() => checkViews(conversation, [page('task_id')])).not.toThrow()
     expect(() => checkViews(conversation, [page('payment_id')])).toThrow('View "tasks": record conversation of task_notes: field: "payment_id" on task_notes is not a relation to tasks')

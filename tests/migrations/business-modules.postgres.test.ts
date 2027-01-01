@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { issueToken, startJobs } from '@protobase/server'
+import { sql } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { buildProject } from '../../packages/cli/src/config/build-project'
 import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
@@ -25,6 +26,7 @@ const roles = {
     'invoice_lines.read',
     'currencies.read',
   ],
+  clerk: ['tags.read'],
 }
 
 const configText = (modules: string) => `
@@ -32,34 +34,36 @@ const configText = (modules: string) => `
   import { contacts, currencies, financials, products } from '@protobase/modules'
   export default defineConfig({
     url: ${JSON.stringify(origin)}, secret: ${JSON.stringify(secret)}, statementTimeoutMs: ${statementTimeoutMs},
-    auth: { mailer: false, roles: { bookkeeper: 'Bookkeeper', customer: 'Customer' } },
+    auth: { mailer: false, roles: { bookkeeper: 'Bookkeeper', customer: 'Customer', clerk: 'Clerk' } },
     authenticate: { tenant: 'main' },
     documents: { renderers: ['@protobase/documents/server'] },
     modules: [${modules}],
   })
 `
 
-const projectWith = async (modules: string) => {
+const projectWith = async (modules: string, appRoles: object = roles) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-business-modules-'))
   const scope = path.join(dir, 'node_modules/@protobase')
   await mkdir(scope, { recursive: true })
   await mkdir(path.join(dir, 'config'))
   for (const name of ['config', 'documents', 'layout', 'modules', 'schema']) await symlink(path.join(root, 'packages', name), path.join(scope, name), 'dir')
   await writeFile(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/modules': '0.1.0' } }))
-  await writeFile(path.join(dir, 'config/roles.ts'), `import { defineRoles } from '@protobase/schema'\nexport const roles = defineRoles(${JSON.stringify(roles)})\n`)
+  await writeFile(path.join(dir, 'config/roles.ts'), `import { defineRoles } from '@protobase/schema'\nexport const roles = defineRoles(${JSON.stringify(appRoles)})\n`)
   await writeFile(path.join(dir, 'config/index.ts'), 'export {}\n')
   await writeFile(path.join(dir, 'protobase.config.ts'), configText(modules))
   return { dir, remove: () => rm(dir, { recursive: true, force: true }) }
 }
 
+const tables = { people: 'crm.people', company_tags: 'crm.company_tags', categories: 'catalog.categories', products: 'catalog.products', invoices: 'sales.invoices', invoice_lines: 'sales.invoice_lines' }
+
 // An app's config loads from its sources, and its migrations are recorded and applied in two runs of the CLI.
 const setupTimeoutMs = 60_000
 
-const people = { books: 'bookkeeper', ann: 'customer', bob: 'customer' }
+const people = { root: 'admin', books: 'bookkeeper', ann: 'customer', bob: 'customer', kim: 'clerk' }
 
-const serve = async (modules: string) => {
+const serve = async (modules: string, appRoles?: object) => {
   const database = await openPostgresDatabase('empty')
-  const { dir, remove } = await projectWith(modules)
+  const { dir, remove } = await projectWith(modules, appRoles)
   const run = (...args: string[]) => promisify(execFile)(process.execPath, [cli, ...args], { cwd: dir, env: { ...process.env, DATABASE_URL: '' }, timeout: 30_000 })
   await run('migration')
   await run('migrate', database.url)
@@ -69,7 +73,8 @@ const serve = async (modules: string) => {
   const project = await buildProject(await loadSourceConfig(dir, { command: 'serve', readOnly: true, fresh: true }), database)
   const { admin } = await servedAdmin(project, database.db)
   // Sending an invoice enqueues its overdue check. No worker runs it, so a sent invoice stays sent.
-  const jobs = await startJobs({ db: database.db, jobs: [...project.jobs, ...admin.jobs], work: false, onError: (error) => { throw error } })
+  const declared = [...project.jobs, ...admin.jobs]
+  const jobs = declared.length > 0 ? await startJobs({ db: database.db, jobs: declared, work: false, onError: (error) => { throw error } }) : undefined
   const as = async (id: keyof typeof people) => {
     const { token } = await issueToken(project.auth!, { email: `${id}@example.com`, role: people[id] })
     return async (route: string, body?: object, method = body ? 'POST' : 'GET') => {
@@ -81,7 +86,7 @@ const serve = async (modules: string) => {
       return { status: response.status, body: response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text }
     }
   }
-  return { as, stop: async () => { await jobs.stop(); admin.stopHolding(); await remove() } }
+  return { as, database, stop: async () => { await jobs?.stop(); admin.stopHolding(); await remove() } }
 }
 
 describe('a selection of business modules', () => {
@@ -195,6 +200,70 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('contacts, products and
     expect((await ann(`invoices/${draft.id}/pdf`)).status).toBe(404)
     expect((await (await app.as('bob'))('invoices')).body.items.map((item: { id: string }) => item.id)).toEqual([other.id])
   })
+
+  it('leaves the shared lists of countries and currencies to an admin', async () => {
+    const root = await app.as('root')
+    for (const [list, code] of [['countries', 'NL'], ['currencies', 'EUR']] as const) {
+      const before = (await books(`${list}/${code}`)).body
+      expect((await books(list, { ...before, code: 'ZZZ' })).status).toBe(403)
+      expect((await books(`${list}/${code}`, { name: 'Renamed' }, 'PATCH')).status).toBe(403)
+      expect((await books(`${list}/${code}`, undefined, 'DELETE')).status).toBe(403)
+      expect((await books(`${list}/${code}`)).body).toEqual(before)
+      expect((await root(`${list}/${code}`, { name: before.name }, 'PATCH')).status).toBe(200)
+    }
+  })
+
+  it('opens nothing to a role that does not name it', async () => {
+    const kim = await app.as('kim')
+    expect((await kim('tags')).status).toBe(200)
+    for (const resource of ['companies', 'people', 'company_tags', 'countries', 'currencies', 'products', 'categories', 'tax_rates', 'number_series', 'invoices', 'invoice_lines']) expect((await kim(resource)).status, resource).toBe(404)
+    expect((await kim('tags', { name: 'Mine', color: '#000000' })).status).toBe(403)
+  })
+
+  it("refuses a reference to another organization's record, in the API and in the database", async () => {
+    const { rows: [theirs] } = await sql<{ company: string; tag: number; category: number; tax_rate: number }>`
+      with company as (insert into crm.companies (organization_id, name, country_code, city) values ('other', 'Theirs', 'NL', 'Utrecht') returning id),
+        tag as (insert into crm.tags (organization_id, name, color) values ('other', 'Theirs', '#000000') returning id),
+        category as (insert into catalog.categories (organization_id, name, slug) values ('other', 'Theirs', 'theirs') returning id),
+        tax_rate as (insert into core.tax_rates (organization_id, name, rate) values ('other', 'Theirs', 5) returning id)
+      select company.id as company, tag.id as tag, category.id as category, tax_rate.id as tax_rate from company, tag, category, tax_rate`.execute(app.database.db)
+    const { rows: [sold] } = await sql<{ product: string; invoice: string }>`
+      with product as (insert into catalog.products (organization_id, category_id, sku, name, price, currency_code) values ('other', ${theirs!.category}, 'T', 'Theirs', 5, 'EUR') returning id),
+        invoice as (insert into sales.invoices (organization_id, company_id, issued_at, due_at, currency_code) values ('other', ${theirs!.company}, '2026-10-01', '2026-10-31', 'EUR') returning id)
+      select product.id as product, invoice.id as invoice from product, invoice`.execute(app.database.db)
+    const mine = await create('companies', { name: 'Mine', country_code: 'NL', city: 'Utrecht' })
+    const bill = { issued_at: '2026-10-01', due_at: '2026-10-31', currency_code: 'EUR' }
+    const line = { position: 1, description: 'Work', quantity: 1, unit_price: '10' }
+    const myInvoice = await invoice(mine.id)
+    const product = { sku: 'X', name: 'X', price: '5', currency_code: 'EUR' }
+    for (const [resource, body, status = 409] of [
+      ['people', { company_id: theirs!.company, first_name: 'Eve', last_name: 'Other' }],
+      ['company_tags', { company_id: mine.id, tag_id: theirs!.tag }],
+      ['categories', { name: 'Under', slug: 'under', parent_id: theirs!.category }],
+      ['products', { ...product, category_id: theirs!.category }],
+      ['invoices', { ...bill, company_id: theirs!.company }],
+      ['invoices', { ...bill, company_id: mine.id, tax_rate_id: theirs!.tax_rate }],
+      ['invoice_lines', { ...line, invoice_id: myInvoice.id, product_id: sold!.product }],
+      ['invoice_lines', { ...line, invoice_id: sold!.invoice }, 403],
+    ] as [keyof typeof tables, object, number?][]) {
+      expect((await books(resource, body)).status, resource).toBe(status)
+      const row = { organization_id: 'main', ...body }
+      await expect(sql`insert into ${sql.table(tables[resource])} (${sql.join(Object.keys(row).map((name) => sql.ref(name)))}) values (${sql.join(Object.values(row))})`.execute(app.database.db), resource).rejects.toMatchObject({ code: '23503' })
+    }
+  })
+})
+
+describe.skipIf(!(await postgresTemplateReady('empty')))('contacts alone', () => {
+  it('needs no other module', async () => {
+    const app = await serve('contacts()', { admin: roles.admin, bookkeeper: roles.bookkeeper })
+    try {
+      const books = await app.as('books')
+      expect((await books('companies', { name: 'Acme', country_code: 'NL', city: 'Utrecht' })).status).toBe(201)
+      expect((await books('products')).status).toBe(404)
+    } finally {
+      await app.stop()
+    }
+  }, setupTimeoutMs)
 })
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('invoices without products, in one currency', () => {

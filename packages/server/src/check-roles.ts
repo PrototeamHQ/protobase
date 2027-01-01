@@ -1,5 +1,5 @@
 import { anonymousRole, checkFilter, type FilterExpr, type RoleLimit } from '@protobase/schema'
-import { mapRelated } from '@protobase/schema/internal'
+import { mapRelated, relatedTerms } from '@protobase/schema/internal'
 import type { Entry, Registry } from './registry'
 import { relatedFields } from './role-related'
 import { trusted } from './trusted-model'
@@ -21,8 +21,8 @@ const filterProblem = (registry: Registry, entry: Entry, filter: FilterExpr): st
 
 /**
  * Stops startup on a role's limit that does not fit its resource: fields or a filter for a name that is not a resource,
- * a field it does not have, a filter it cannot check, or an anonymous capability on a tenant-scoped resource, since an
- * anonymous caller works in no organization.
+ * a field it does not have, a filter it cannot check, or an anonymous capability that reads a tenant-scoped resource,
+ * itself or through `related()`, since an anonymous caller works in no organization.
  */
 export const checkRoleLimits = (registry: Registry, limits: readonly RoleLimit[]) => {
   for (const { role, capability, fields, filter } of limits) {
@@ -36,5 +36,7 @@ export const checkRoleLimits = (registry: Registry, limits: readonly RoleLimit[]
     if (!filter) continue
     const problem = filterProblem(registry, entry, filter)
     if (problem) throw new Error(`Role "${role}" limits "${capability}" to a filter that does not fit ${name}: ${problem}`)
+    const tenantTerm = role === anonymousRole && relatedTerms(filter).find(({ resource }) => registry.find(resource)?.model.tenant)
+    if (tenantTerm) throw new Error(`The anonymous role limits "${capability}" with related() on ${tenantTerm.resource}, which is tenant-scoped, but an anonymous caller works in no organization`)
   }
 }

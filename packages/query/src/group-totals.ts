@@ -1,10 +1,10 @@
 import { sql } from 'kysely'
 import type { CheckedFilter, ResourceModel } from '@protobase/schema'
-import { baseQuery } from './base-query'
-import { columnRef, requireField } from './columns'
+import { requireField } from './columns'
 import type { Db } from './db'
 import { QueryError } from './errors'
 import { assertFilterRequirements } from './filter-requirements'
+import { groupedSource } from './grouped-source'
 import { measureSql, measureValue, type Measure } from './measure'
 import { countSql } from './rollup-measure'
 import { toNumber } from './numbers'
@@ -44,24 +44,28 @@ export const groupTotals = async (db: Db, model: ResourceModel, field: string, o
   }
   const { measure } = options
   const amount = measure ? measureSql(model, measure) : undefined
-  const column = columnRef(target)
   await assertFilterRequirements(db, options.filter, options.scope)
-  const order = amount ? sql`${amount} desc nulls last, ${column} asc` : sql`${countSql(model)} desc, ${column} asc`
-  const groups = (trx: Db) => baseQuery(trx, model, options.filter, options.scope)
-    .select([sql`${column}`.as('value'), sql`${countSql(model)}::text`.as('n'), ...(amount ? [sql`${amount}::text`.as('m')] : [])])
-    .groupBy(column)
-    .orderBy(order)
+  const grouped = (trx: Db) => {
+    const { rows, column } = groupedSource(trx, model, target, options.filter, options.scope)
+    const order = amount ? sql`${amount} desc nulls last, ${column} asc` : sql`${countSql(model)} desc, ${column} asc`
+    const groups = rows
+      .select([sql`${column}`.as('value'), sql`${countSql(model)}::text`.as('n'), ...(amount ? [sql`${amount}::text`.as('m')] : [])])
+      .groupBy(column)
+      .orderBy(order)
+    return { groups, order }
+  }
   const { per } = options
   if (per) checkPerLimit(per.limit)
   return withStatementTimeout(db, options.statementTimeoutMs, async trx => {
+    const { groups, order } = grouped(trx)
     const rows = per
       ? await firstPerValue(trx, model, { field: per.field, ...(options.filter && { filter: options.filter }) }, options.scope, sameValue =>
-          groups(trx).select(sql`row_number() over (order by ${order})`.as(rankAlias)).where(sameValue).limit(per.limit))
+          groups.select(sql`row_number() over (order by ${order})`.as(rankAlias)).where(sameValue).limit(per.limit))
           .select(sql.ref(`k.${ownerAlias}`).as('per'))
           .selectAll('r')
           .limit(limit)
           .execute()
-      : await groups(trx).limit(limit).execute()
+      : await groups.limit(limit).execute()
     return (rows as Array<Record<string, unknown>>).map(row => {
       const total = { ...(per && { per: row.per }), value: row.value, count: toNumber(row.n) }
       return measure ? { ...total, [measure.kind]: measureValue(row.m) } : total
