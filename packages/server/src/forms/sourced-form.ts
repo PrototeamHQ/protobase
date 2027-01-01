@@ -16,10 +16,22 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
   tree: defaultFormPage(questions),
 })
 
-/** The form of the app's source at the address `asked` for. */
-export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
-  const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked))
-  return form && served(asked.name, form)
+/**
+ * The form at the address `asked` for, of the one source that has it. A name means one form, so an address two sources
+ * have a form at opens and sends neither: answers could else end up in the other, as soon as the first has it no more.
+ */
+export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, sources: readonly FormSource[], asked: FormAsked) => {
+  if (sources.length === 0) return
+  const found = await snapshotReadTransaction(db, statementTimeoutMs, async (trx) => {
+    const forms: SourcedForm[] = []
+    for (const source of sources) {
+      const form = await source.find(trx, asked)
+      if (form) forms.push(form)
+    }
+    return forms
+  })
+  if (found.length > 1) throw new HttpProblem(409, 'form-name-taken', 'Conflict', `Two form sources of this app have a form "${asked.name}"; give one of them another name`)
+  return found[0] && served(asked.name, found[0])
 }
 
 /** The create a filled-in form is: of the record its answers go into, or of a template's target, whose fields they are. */
