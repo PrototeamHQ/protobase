@@ -15,7 +15,12 @@ export type FormAddress = {
 }
 
 /** A record by its resource and its key, in the record API's text form. */
-export type RecordAddress = { resource: string; key: string }
+export type RecordAddress = {
+  /** The resource it is a record of. */
+  resource: string
+  /** Its key. */
+  key: string
+}
 
 /** The query parameter that holds a form's step. */
 const stepParam = 'step'

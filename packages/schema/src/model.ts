@@ -439,7 +439,12 @@ export type AppAddress =
       /** The form's name; the page that lists the forms the reader may fill in when omitted. */
       form?: string
       /** The record it is filled in about, such as `{ resource: 'jobs', key: '{{id}}' }`. */
-      about?: { resource: string; key: string }
+      about?: {
+        /** The resource it is a record of. */
+        resource: string
+        /** Its key, often a placeholder. */
+        key: string
+      }
     }
   | {
       /**

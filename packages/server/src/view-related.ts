@@ -32,8 +32,10 @@ export const matchErrors = (model: ResourceModel, name: string, to?: string) => 
 const keyText = (via: ResourceModel, name: string) => Object.hasOwn(via.fields, name) && via.fields[name]!.type === 'text'
 
 // A join whose records point at any resource holds the key as text, which two resources may share
-const textErrors = (via: ResourceModel, { field, filter }: NonNullable<RelatedModel['through']>) =>
-  filter ? matchErrors(via, field) : [`"${field}" on ${via.name} holds the key of any resource as text, so it needs a filter that names this one`]
+const textErrors = (via: ResourceModel, { field, filter }: NonNullable<RelatedModel['through']>) => {
+  const errors = matchErrors(via, field)
+  return errors.length > 0 || filter ? errors : [`"${field}" on ${via.name} holds the key of any resource as text, so it needs a filter that names this one`]
+}
 
 /** The field whose values the `through` records hand on: `key`, else their single-column primary key. */
 export const throughKey = (via: ResourceModel, key: string | undefined) => key ?? (via.primaryKey.length === 1 ? via.primaryKey[0] : undefined)

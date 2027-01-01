@@ -105,7 +105,36 @@
       "options": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {},
+        "properties": {
+          "about": {
+            "default": [],
+            "description": "The resources whose records forms can be filled in about. Each record page then lists its forms and has a button to fill one in.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "resource": {
+                  "type": "string",
+                  "description": "The resource, by its name, such as jobs."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What people call one of its records, such as Job."
+                },
+                "key": {
+                  "default": "id",
+                  "description": "Its primary key field.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "resource",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
         "additionalProperties": false
       }
     },
