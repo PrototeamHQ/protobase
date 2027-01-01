@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { readRecordText, type FormAsked } from '@protobase/schema'
 import { anonymousSession } from '../anonymous'
 import type { Deps } from '../deps'
-import { badRequest, HttpProblem, notFound } from '../problem'
+import { badRequest, HttpProblem, notFound, unauthorized } from '../problem'
 import { readableRecord } from '../readable-record'
 import { requestAccess, requireOperation } from '../request-access'
 import type { AdminEnv, Authenticator, Session } from '../types'
@@ -51,11 +51,13 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return entry
   }
 
-  // Who sends the form: a visitor, in the organization the form is of, or the person signed in, whose own it must be
+  // Who sends the form: a visitor, in the organization the form is of, or the person signed in, whose own it must be. To a
+  // visitor with a key of their own, who is nobody signed in, a form for people who sign in is not there.
   const senderOf = async ({ template, sourced }: ServedForm, request: Request): Promise<Session> => {
     const tenant = sourced?.tenant
     if (template.access === 'public') return { ...anonymousSession(), ...(tenant !== undefined && { tenant }) }
     const session = await authenticate(request)
+    if (session.anonymous) throw notServed(template.name)
     if (tenant !== undefined && (session.tenant === undefined || String(session.tenant) !== String(tenant))) throw notServed(template.name)
     return session
   }
@@ -76,7 +78,11 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
   }
 
-  app.get('/', async (c) => c.json(await listForms(deps, runtime, await authenticate(c.req.raw), c.req.query('about')), 200, { 'Cache-Control': 'private, no-store' }))
+  app.get('/', async (c) => {
+    const session = await authenticate(c.req.raw)
+    if (session.anonymous) throw unauthorized('Sign in to see the forms you may fill in')
+    return c.json(await listForms(deps, runtime, session, c.req.query('about')), 200, { 'Cache-Control': 'private, no-store' })
+  })
 
   app.get('/:target', async (c) => {
     const about = c.req.query('about')
@@ -120,7 +126,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     // than a public form, which is itself the rule of who may send it where a source made it.
     const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined }
     try {
-      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, isPublic || !session.anonymous ? filled : undefined)
+      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, filled)
     } catch (error) {
       if (form.sourced && error instanceof HttpProblem) throw atQuestion(form.sourced, error)
       throw error
