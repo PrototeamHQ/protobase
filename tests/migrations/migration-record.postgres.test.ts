@@ -19,6 +19,7 @@ import { mailFeedbackResource } from '../../packages/server/src/internal'
 import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, realtimeBroadcastsSchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql } from '../../packages/server/src/internal/migrations'
 import { createAuth, modelHash, noInput, plainStoreDb, recordTable, runtimeModel, schemaModules, storeNames, storeNamesList, type ModuleTargets, type RecordModel } from '../../packages/server/src/internal'
 import { moduleDifference } from '../../packages/server/src/schema-modules/module-difference'
+import { webhooksVersion } from '../../packages/server/src/webhooks/table/schema-sql'
 import { functionsVersion } from '../../packages/server/src/jobs/functions-sql'
 import { rollupFunctionSql } from '../../packages/server/src/computed/rollup-sql'
 import { rollupTargets } from '../../packages/server/src/computed/rollup-targets'
@@ -250,7 +251,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const file = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules, url: database.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(file, 'utf8')
     expect(text).toContain(`-- The jobs schema this version of Protobase needs: at step 1 (pg_boss_45), its functions at version ${functionsVersion}.`)
-    expect(text).toContain('-- The webhook subscriptions of webhooks: at step 1 (subscriptions), its functions at version 2.')
+    expect(text).toContain(`-- The webhook subscriptions of webhooks: at step 1 (subscriptions), its functions at version ${webhooksVersion}.`)
     expect(text).toContain("-- The log of every try of the webhook subscriptions' deliveries: at step 2 (tenant_index).")
     expect(text).toContain('-- The workflows, their versions, runs and steps: at step 1 (workflows), its functions at version 28.')
     expect(text).toContain('-- The devices table of notifications: at step 1 (devices).')

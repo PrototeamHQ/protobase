@@ -11,8 +11,6 @@ import { syncLogSql } from './sync-log-sql'
 import { syncTablesSql } from './sync-sql'
 import { dropTrackTriggersSql, trackFunctionSql, trackTriggers, trackTriggersSql, trackVersion, type TrackTriggers } from './track-sql'
 
-export const hasSync = (model: ResourceModel) => model.sync !== undefined
-
 /** Whether changes of a resource made here are sent to its source. */
 export const sendsBack = (model: ResourceModel) => (model.sync?.pushed.length ?? 0) > 0
 

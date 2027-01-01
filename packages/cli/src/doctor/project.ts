@@ -1,3 +1,4 @@
+import { senderVerificationOn } from '../config/project-verifiers'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
@@ -27,7 +28,7 @@ export const loadDoctorProject = async (configDir: string, projectDir: string) =
   const config = dataModels(await projectResources(source, { builtIn: false }))
   checkResourceCount(config.models.length, source.resources, `${configDir}/index.ts`)
   const startupSource = () => conventional ? Promise.resolve(source) : loadSourceConfig(projectDir, options)
-  return { config, source, builtIn: builtInModels(source, config.models), startupSource }
+  return { config, source, builtIn: builtInModels(source, config.models, await senderVerificationOn(source)), startupSource }
 }
 
 /** Problems in a view's queries, included with doctor's other findings. */
