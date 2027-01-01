@@ -203,6 +203,16 @@ const cornered = formOf(
   ]),
 )
 
+// A press in the middle of each of `elements` reaches it, and nothing that covers it
+const expectReachable = (elements: readonly Element[]) => {
+  for (const element of elements) {
+    element.scrollIntoView({ block: 'center' })
+    const box = element.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    expect(element.contains(hit), element.getAttribute('aria-label') ?? element.outerHTML.slice(0, 120)).toBe(true)
+  }
+}
+
 // Whatever `elements` draw stays on the picture
 const expectOnPicture = (canvasElement: HTMLElement, elements: readonly Element[]) => {
   const picture = canvasElement.querySelector(`img[alt="${alt}"]`)!.getBoundingClientRect()
@@ -227,6 +237,7 @@ export const CornerNumbersChecks: StoryObj = {
     await canvas.findByRole('button', { name: '4: Lock' })
     // As they are written, though the second and the last share a spot
     expect(buttons().map((button) => button.getAttribute('aria-label'))).toEqual(['1: Top', '2: Plate', '3: Counter', '4: Lock'])
+    await waitFor(() => expectReachable(buttons()))
     expectOnPicture(canvasElement, buttons())
 
     // Sent with one to put right behind the first field of its pin, that one takes the focus
@@ -241,6 +252,7 @@ export const CornerNumbersChecks: StoryObj = {
     await userEvent.keyboard('{Escape}')
     await canvas.findByRole('button', { name: '3: Counter, filled in' })
     // A long answer takes more room than a number
+    await waitFor(() => expectReachable(buttons()))
     expectOnPicture(canvasElement, buttons())
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
   },
@@ -254,7 +266,14 @@ export const CornerFieldsChecks: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.selectOptions(await canvas.findByLabelText('Gas tap'), 'Open')
-    const fields = [canvas.getByText('Photograph the seal'), await canvas.findByLabelText('Notes'), canvas.getByLabelText(/Serial number/), canvas.getByLabelText(/Reading/)]
-    await waitFor(() => expectOnPicture(canvasElement, fields))
+    const fields = [canvas.getByText('Photograph the seal'), await canvas.findByLabelText('Notes'), canvas.getByLabelText(/Serial number/), canvas.getByLabelText(/Reading/), canvas.getByLabelText('Lock code')]
+    await waitFor(() => expectReachable(fields))
+    expectOnPicture(canvasElement, fields)
+    await userEvent.type(fields[2]!, 'KX-8842')
+    await userEvent.type(fields[3]!, '12345')
+    await userEvent.type(canvas.getByLabelText('Lock code'), '9911')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+    expect(saved).toEqual([expect.objectContaining({ serial: 'KX-8842', reading: 12345, code: '9911' })])
   },
 }

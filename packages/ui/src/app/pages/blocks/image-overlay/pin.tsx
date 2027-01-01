@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { useEffect, useId, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { PinProps } from '@protobase/layout'
 import { cn } from '../../../../lib/cn'
 import { useAdminMeta } from '../../../meta-gate'
@@ -9,7 +9,7 @@ import { propsOf, type BlockProps } from '../block-props'
 import { useOverlay } from './overlay-context'
 import { usePinAnswer } from './pin-answer'
 import { PinPanel } from './pin-panel'
-import { fieldsPlace, numberPlace } from './pin-place'
+import { fieldsPlace, numberPlace, shareBefore } from './pin-place'
 import { text } from './messages'
 
 // Types whose value reads as it was typed
@@ -26,38 +26,48 @@ export const PinBlock = ({ node, children }: BlockProps) => {
   if (overlay.place === 'stacked') return <>{children}</>
   if (overlay.place === 'picture') {
     return (
-      <div style={fieldsPlace({ x, y, width })} className="absolute rounded-md border bg-background p-2 shadow-sm">
+      <Seat pin={pin} className="absolute rounded-md border bg-background p-2 shadow-sm" data-before-y={shareBefore(y)} style={fieldsPlace({ x, y, width }, overlay.moves.get(pin))}>
         {children}
-      </div>
+      </Seat>
     )
   }
   const index = overlay.pins.indexOf(pin)
   return (
     <>
-      <PinButton node={node} pin={pin} at={numberPlace({ x, y })} name={name} number={index + 1} onOpen={() => overlay.setOpen(pin)} recount={overlay.recount} />
+      <PinButton node={node} pin={pin} spot={{ x, y }} name={name} number={index + 1} />
       {/* Drawn while it is closed too, so what it asks holds as the form is sent */}
       {overlay.open === pin ? <PinPanel spot={{ x, y, width }} name={name} index={index}>{children}</PinPanel> : <div hidden data-pin={pin}>{children as ReactNode}</div>}
     </>
   )
 }
 
-const PinButton = ({ node, pin, at, name, number, onOpen, recount }: { node: BlockProps['node']; pin: string; at: CSSProperties; name: string; number: number; onOpen: () => void; recount: () => void }) => {
-  useEffect(() => {
-    recount()
-    return recount
-  }, [recount])
+// Tells the picture what a pin draws on it, while it is there
+const useSeat = (pin: string) => {
+  const { seat } = useOverlay()!
+  const drawn = useRef<HTMLElement>(null)
+  useEffect(() => seat(pin, drawn.current!), [seat, pin])
+  return drawn
+}
+
+const Seat = ({ pin, ...props }: ComponentProps<'div'> & { pin: string; 'data-before-y': number }) => <div ref={useSeat(pin) as RefObject<HTMLDivElement>} {...props} />
+
+const PinButton = ({ node, pin, spot: { x, y }, name, number }: { node: BlockProps['node']; pin: string; spot: Pick<PinProps, 'x' | 'y'>; name: string; number: number }) => {
+  const { moves, setOpen } = useOverlay()!
+  const drawn = useSeat(pin) as RefObject<HTMLButtonElement>
   const { resources } = useAdminMeta()
   const session = useCreateSession()
   const fields = session && resources[session.resource]?.fields
   const { given, refused, value } = usePinAnswer(node, (field) => plainTypes.has(fields?.[field]?.type ?? '') && !fields?.[field]?.sensitive)
   return (
     <button
+      ref={drawn}
       type="button"
-      data-pin-number={pin}
-      onClick={onOpen}
+      data-before-x={shareBefore(x)}
+      data-before-y={shareBefore(y)}
+      onClick={() => setOpen(pin)}
       aria-haspopup="dialog"
       aria-label={text(refused ? 'pinRefused' : given ? 'pinGiven' : 'pin', { number, name })}
-      style={at}
+      style={numberPlace({ x, y }, moves.get(pin))}
       className="absolute flex min-h-11 min-w-11 items-center justify-center"
     >
       <span className={cn('inline-flex h-7 min-w-7 max-w-32 items-center justify-center rounded-full border-2 border-background px-1.5 text-sm font-semibold shadow-sm', refused ? 'bg-danger text-primary-foreground' : given ? 'bg-success-soft text-success-text' : 'bg-primary text-primary-foreground')}>

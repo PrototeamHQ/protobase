@@ -26,7 +26,7 @@ export const PinPanel = ({ spot, name, index, children }: { spot: Spot; name: st
   const close = () => setOpen(undefined)
   // After the dialog took focus for its first button: who opens a pin is there to answer it, or to put an answer right
   useEffect(() => {
-    const inputs = [...(fields.current?.querySelectorAll<HTMLElement>('input, textarea, select, button') ?? [])]
+    const inputs = [...(fields.current?.querySelectorAll<HTMLElement>(':is(input, textarea, select, button):enabled') ?? [])].filter((input) => input.getClientRects().length > 0)
     const first = inputs.find((input) => input.getAttribute('aria-invalid') === 'true') ?? inputs[0]
     first?.focus()
   }, [])

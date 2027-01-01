@@ -356,12 +356,14 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'Tab':
     case 'Tabs':
       return node.children.length > 0 ? node : null
-    // A form's section or step left with no element would be a lone heading, and a pin a spot with nothing behind it; steps without one are left out too
+    // A form's section or step left with no element would be a lone heading; steps without one are left out too
     case 'Section':
     case 'Step':
     case 'Steps':
-    case 'Pin':
       return node.children.some((child) => typeof child !== 'string') ? node : null
+    // A pin with nothing left behind it is an empty spot; words alone, such as what to photograph there, are something
+    case 'Pin':
+      return node.children.some((child) => typeof child !== 'string' || child.trim() !== '') ? node : null
     default:
       return node
   }
