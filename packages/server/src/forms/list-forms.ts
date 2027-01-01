@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely'
-import { readRecordText, type FormAsked } from '@protobase/schema'
+import { readRecordText, type FormAsked, type FormSource } from '@protobase/schema'
 import { recordLabel } from '../comments/record-label'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
@@ -21,12 +21,23 @@ export const findAbout = async (deps: Deps, session: Session, text: string) => {
   return found && { ...address, label: recordLabel(found.access, deps.views, decodeKeyText(found.access.entry, address.key), found.record) }
 }
 
-// Whether another form opens at the name one of source `index` is listed under: a template of the config, or a form of an
+// The names among `asked` that open a form of `source`, in one query where it has one for them
+const opensIn = async (trx: Kysely<any>, source: FormSource, asked: readonly FormAsked[]) => {
+  if (source.opens) return source.opens(trx, asked)
+  const names: string[] = []
+  for (const each of asked) if (await source.find(trx, each)) names.push(each.name)
+  return names
+}
+
+// The names forms of source `index` are listed under that open another form: a template of the config, or a form of an
 // earlier source, which `findSourcedForm` asks first
-const isTaken = async (trx: Kysely<any>, { forms, sources }: FormPlaces, index: number, asked: FormAsked) => {
-  if (forms.has(asked.name)) return true
-  for (const earlier of sources.slice(0, index)) if (await earlier.find(trx, asked)) return true
-  return false
+export const takenNames = async (trx: Kysely<any>, { forms, sources }: FormPlaces, index: number, asked: readonly FormAsked[]) => {
+  const taken = new Set(asked.flatMap(({ name }) => (forms.has(name) ? [name] : [])))
+  for (const earlier of sources.slice(0, index)) {
+    const open = asked.filter(({ name }) => !taken.has(name))
+    if (open.length > 0) for (const name of await opensIn(trx, earlier, open)) taken.add(name)
+  }
+  return taken
 }
 
 /**
@@ -38,9 +49,9 @@ export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, sess
   const listed = await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
     const found = []
     for (const [index, source] of sources.entries()) {
-      for (const form of (await source.list?.(trx, asked)) ?? []) {
-        if (!(await isTaken(trx, { forms, sources }, index, { name: form.name, ...(record && { about: record.resource }) }))) found.push(form)
-      }
+      const listed = (await source.list?.(trx, asked)) ?? []
+      const taken = await takenNames(trx, { forms, sources }, index, listed.map(({ name }) => ({ name, ...(record && { about: record.resource }) })))
+      found.push(...listed.filter(({ name }) => !taken.has(name)))
     }
     return found
   })

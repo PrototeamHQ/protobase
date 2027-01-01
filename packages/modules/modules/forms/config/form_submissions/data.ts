@@ -12,7 +12,8 @@ export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('
     version_id: f.relation('form_versions').filterable(),
     title: f.text().readOnly(),
     answers: f.json(),
-    about: f.json().default([]),
+    // Never read back, as it names records its reader may not read: `form_links` holds them for who reads each
+    about: f.json().default([]).access({ read: () => false, create: () => true }),
     has_about: f.boolean().readOnly().dbDefault(),
     has_files: f.boolean().readOnly().dbDefault(),
     search_text: f.text().readOnly().dbDefault(),

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
+import { storedFormsIn } from '../../packages/modules/modules/forms/config/stored-forms'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
@@ -15,7 +16,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
   beforeAll(async () => {
     const uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-about-'))
     vi.stubEnv('PROTOBASE_FILES_PRIVATE', `file://${uploads}`)
-    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, customer: ['form_submissions.read', 'form_submissions.create', 'form_versions.read', inDelft], clerk: ['form_submissions.create'], technician: ['form_submissions.create', inDelft] })
+    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, customer: ['form_submissions.read', 'form_submissions.create', 'form_versions.read', 'form_links.read', inDelft], clerk: ['form_submissions.create'], technician: ['form_submissions.create', inDelft] })
     books = await app.as('books')
     return async () => {
       await app.stop()
@@ -32,6 +33,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
   const ask = async (address: string, as: 'books' | 'kim' | 'tim', body?: object) => {
     const response = await app.request(`/api/forms${address}`, { as, ...(body && { body }) })
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
+  }
+  const linked = async (as: typeof books, submission: string) => {
+    const { status, body } = await as(`form_links?filter=${encodeURIComponent(`submission_id = ${submission}`)}`)
+    expect(status, JSON.stringify(body)).toBe(200)
+    return body.items.map(({ record_key: key }: { record_key: string }) => key)
   }
   const published = async (name: string, about?: string, more: object[] = []) => {
     const template = await made('form_templates', { name, ...(about && { about }) })
@@ -56,7 +62,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
 
     expect((await ask('/inspection', 'books', { values: { notes: 'Fine' }, about })).status).toBe(204)
     const links = await books(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${company.id}" AND resource = "companies"))`)}`)
-    expect(links.body.items).toEqual([expect.objectContaining({ title: 'Inspection', about: [{ resource: 'companies', key: String(company.id) }], has_about: true })])
+    expect(links.body.items).toEqual([expect.objectContaining({ title: 'Inspection', has_about: true })])
 
     // The clerk fills in forms but reads no companies, so they learn nothing of one, whichever way they ask
     for (const address of [`?about=${about}`, `/inspection?about=${about}`, '?about=companies/999999']) expect((await ask(address, 'kim')).status, address).toBe(404)
@@ -100,6 +106,36 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect([await upload(near.id), await upload(far.id), await upload('999999'), await upload('abc')]).toEqual([201, 404, 404, 404])
   })
 
+  it('tells who reads what was sent of no record they may not read', async () => {
+    const { id: template } = await published('Secret visit', 'companies')
+    const [near, far] = [await made('companies', { name: 'Near', country_code: 'NL', city: 'Delft' }), await made('companies', { name: 'Far', country_code: 'NL', city: 'Breda' })]
+    const { body: { version } } = await ask('/secret-visit', 'books')
+    const { id } = await made('form_submissions', { version_id: version, answers: {}, about: [near, far].map((company) => ({ resource: 'companies', key: String(company.id) })) })
+    const ann = await app.as('ann')
+    for (const as of [ann, books]) {
+      const one = await as(`form_submissions/${id}`)
+      expect(one.body).toMatchObject({ id, has_about: true })
+      for (const { body } of [one, await as(`form_submissions?filter=${encodeURIComponent(`template_id = ${template}`)}`)]) expect(JSON.stringify(body)).not.toContain('"about"')
+    }
+    expect([await linked(books, id), await linked(ann, id)]).toEqual([[String(near.id), String(far.id)], [String(near.id)]])
+    const about = async (key: string) => (await ann(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${key}" AND resource = "companies"))`)}`)).body.items.length
+    expect([await about(near.id), await about(far.id)]).toEqual([1, 0])
+    // Nor by its key or by counting
+    const { body: { items } } = await books(`form_links?filter=${encodeURIComponent(`submission_id = ${id}`)}`)
+    const statusOf = async (key: string) => (await ann(`form_links/${items.find((link: { record_key: string }) => link.record_key === key).id}`)).status
+    expect([await statusOf(String(near.id)), await statusOf(String(far.id))]).toEqual([200, 404])
+    expect((await ann(`form_links?filter=${encodeURIComponent(`submission_id = ${id}`)}&count=exact`)).body.total_size).toBe(1)
+  })
+
+  it('knows which of several names open a form, in one query', async () => {
+    await published('Opened', 'companies')
+    await made('form_templates', { name: 'Unpublished' })
+    const source = storedFormsIn([{ resource: 'companies', label: 'Company', key: 'id' }])
+    const asked = [{ name: 'opened' }, { name: 'opened', about: 'tags' }, { name: 'unpublished' }, { name: 'van-check' }, { name: 'nope' }]
+    expect(await source.opens!(app.database.db, asked)).toEqual(['opened', 'van-check'])
+    expect(await storedFormsIn([]).opens!(app.database.db, [{ name: 'opened' }])).toEqual([])
+  })
+
   it('is checked the same when it is made through the API', async () => {
     await published('Audit trail', 'companies')
     const { body: { version } } = await ask('/audit-trail', 'books')
@@ -132,7 +168,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     const direct = await books('form_submissions', { version_id: version, answers: {} })
     expect([direct.status, direct.body.errors]).toEqual([422, [expect.objectContaining({ field: 'version_id', message: 'This form is no longer filled in' })]])
     const { body: { items } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
-    expect(items).toEqual([expect.objectContaining({ title: 'Tag check', about: [{ resource: 'companies', key: String(company.id) }] })])
+    expect(items).toEqual([expect.objectContaining({ title: 'Tag check', has_about: true })])
+    expect(await linked(books, items[0].id)).toEqual([String(company.id)])
   })
 
   it('opens each form it lists', async () => {

@@ -38,4 +38,11 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       order by t.name`.execute(db)
     return rows.map((row) => ({ ...row, creates: 'form_submissions' }))
   },
+  opens: async (db, asked) => {
+    const { rows } = await sql<{ name: string; about: string | null }>`
+      select t.slug as name, t.about from forms.templates t
+      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))}) and exists (select from forms.versions where template_id = t.id)`.execute(db)
+    const open = new Map(rows.filter((row) => isAboutNow(about, row.about)).map((row) => [row.name, row.about]))
+    return asked.filter(({ name, about: resource }) => open.has(name) && (resource === undefined || open.get(name) === resource)).map(({ name }) => name)
+  },
 })

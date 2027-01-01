@@ -1,7 +1,7 @@
 import { view } from '@protobase/schema'
-import type { formLinks } from './data'
+import type { formLinksIn } from './data'
 
-export const formLinksView = view<typeof formLinks>('form_links')
+export const formLinksView = view<ReturnType<typeof formLinksIn>>('form_links')
   .nav({ hidden: true })
   .title((r) => r.record_key)
   .names({ singular: 'Record a form is about', plural: 'Records forms are about' })

@@ -15,6 +15,7 @@ export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row
     where v.id = ${values.version_id} and v.organization_id = ${tenant}`.execute(trx)
   if (!version) throw new FieldIssue('version_id', 'There is no such form')
   if (version.archived || !isAboutNow(about, version.about)) throw new FieldIssue('version_id', 'This form is no longer filled in')
+  const records = await checkAbout(values.about, version.about, canRead)
   const answers = await takeFiles(version.slug, version.questions, checkAnswers(version.questions, values.answers), takeFile)
-  return { ...values, template_id: version.template_id, title: version.name, answers, about: await checkAbout(values.about, version.about, canRead) }
+  return { ...values, template_id: version.template_id, title: version.name, answers, about: records }
 }
