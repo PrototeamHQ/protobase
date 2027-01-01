@@ -12,7 +12,7 @@ import readerFields from '../../../../../../docs-examples/reference/reader-field
 import timeRollups from '../../../../../../docs-examples/reference/time-rollups.ts?raw'
 import timeRollupsPage from '../../../../../../docs-examples/reference/time-rollups-page.tsx?raw'
 import access from '../../../../../../docs-examples/reference/access.ts?raw'
-import products from '../../../../../../tests/apps/erp/config/products/data.ts?raw'
+import products from '../../../../../../packages/modules/modules/products/config/products/data.ts?raw'
 import orders from '../../../../../../tests/apps/erp/config/orders/data.ts?raw'
 
 A **resource** describes one table of a database you already have: its columns as fields, its key, and the rules around it. It is plain TypeScript in `config/<resource>/data.ts`, exported from `config/index.ts`; [`protobase scaffold`](/reference/cli/#scaffold) writes a first version from the database. Every example on this page is a file in the repository that CI typechecks and tests.
@@ -94,7 +94,7 @@ Every option returns a new [field](/api/schema/interfaces/field/), so they chain
 
 The ERP's products show most of them, together with soft delete and a tenant:
 
-<Code code={products} lang="ts" title="tests/apps/erp/config/products/data.ts" />
+<Code code={products} lang="ts" title="packages/modules/modules/products/config/products/data.ts" />
 
 ## Rollups and formulas
 

@@ -16,6 +16,7 @@ import {
   UpdateSubscription,
   UpdateTrackSettings,
   VideoLayer,
+  type ICEServer,
   type ParticipantInfo,
 } from '@livekit/protocol'
 import type { CallClientMessage, CallLeftReason, CallResume, CallServerMessage, CallTrackRequest } from '@protobase/schema/internal'
@@ -40,6 +41,8 @@ const leftReason = (leave: LeaveRequest): CallLeftReason => {
   if (leave.reason === DisconnectReason.PARTICIPANT_REMOVED || leave.reason === DisconnectReason.DUPLICATE_IDENTITY) return 'removed'
   return 'ended'
 }
+
+const iceServersOf = (servers: ICEServer[]) => servers.map((server) => ({ urls: server.urls, ...(server.username && { username: server.username, credential: server.credential }) }))
 
 const syncState = (resume: CallResume & { offer: string; answer: string }) =>
   new SyncState({
@@ -122,14 +125,14 @@ const liveKitSession = (backend: LiveKitBackend, member: SessionMember, link: Me
           member: member.member,
           publish: publishSources(member),
           participant: join.participant!.sid,
-          iceServers: join.iceServers.map((server) => ({ urls: server.urls, ...(server.username && { username: server.username, credential: server.credential }) })),
+          iceServers: iceServersOf(join.iceServers),
         })
         updateParticipants(join.otherParticipants, member.member)
         return
       }
       case 'reconnect':
         signal!.keepAlive(resumePing.interval, resumePing.timeout)
-        toBrowser({ type: 'resumed', publish: publishSources(member) })
+        toBrowser({ type: 'resumed', publish: publishSources(member), iceServers: iceServersOf(message.value.iceServers) })
         return
       case 'answer':
         toBrowser({ type: 'answer', sdp: message.value.sdp, id: message.value.id, mids: message.value.midToTrackId })

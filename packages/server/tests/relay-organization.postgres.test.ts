@@ -7,7 +7,9 @@ import { departuresAt, departuresOf, pruneDepartures, settleDepartures } from '.
 import { memberships } from '../src/relay/members-sql'
 import { organizationAudience, organizationMemberships, presenceOrganizations } from '../src/relay/organization-audience'
 import { membersPerSend, memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
+import { organizationTransfers } from '../src/relay/organization-transfers'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
+import { organizationCommands } from '../src/relay/organization-grants'
 import { departedChannels } from '../src/relay/organization-channels-sql'
 import type { OrganizationMembers } from '../src/relay/organization-members'
 import { listedTable, listedTableSql, membersFunctionsSql, membersTableSql } from '../src/relay/realtime-members-sql'
@@ -72,7 +74,7 @@ const queued = async (): Promise<MemberPair[]> => {
 
 describe.skipIf(!ready)('channels that reach their whole organization', () => {
   it('list a public channel in the tickets of its organization alone, beside the private ones a person is listed in', async () => {
-    const ticket = async (user: string) => [...(await memberships(pg.db, models, user)), ...(await organizationMemberships(pg.db, models, store, user))].sort()
+    const ticket = async (user: string) => [...(await memberships(pg.db, models, user, store)), ...(await organizationMemberships(pg.db, models, store, user))].sort()
     expect(await ticket('ann')).toEqual(['channels/1', 'channels/2', 'people/a'])
     expect(await ticket('bob')).toEqual(['channels/1', 'people/a'])
     expect(await ticket('carl')).toEqual(['channels/4', 'people/b'])
@@ -106,11 +108,13 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await sql`delete from auth.member where id = 'm2'`.execute(pg.db)
     const left = await queued()
     expect(left).toEqual([{ organization: 'a', user: 'bob' }])
-    // Out of its people channel and every channel of the organization's records that does not list him, the
-    // soft-deleted one too.
+    // Out of its people channel and every channel of the organization's records, the soft-deleted one too.
     expect(sortedMoves(await organizationMoves(pg.db, models, store, left, 'job-2'))).toEqual(['channels/1', 'channels/2', 'channels/3', 'channels/5', 'people/a'].map((channel) => ({ kind: 'remove', channel, users: ['bob'] })))
     const touched = { resource: 'channels', key: '1', operation: 'update', before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'a', member_ids: null } } as never
-    expect((await organizationAudience(pg.db, models, store, [touched])).get('a')?.sort()).toEqual(['ann', 'dora'])
+    // An unchanged audience takes no lookup. A membership change still reads the current organization.
+    expect(await organizationAudience(pg.db, models, store, [touched])).toEqual(new Map())
+    const closed = change('channels', 'update', { before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'a', member_ids: [] } })
+    expect((await organizationAudience(pg.db, models, store, [closed])).get('a')?.sort()).toEqual(['ann', 'dora'])
   })
 
   it("move someone a statement moves to another organization out of the old one's public channels and into the new one's", async () => {
@@ -129,20 +133,46 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     ])
   })
 
-  it('move someone who left out of a channel that stopped reaching the organization before their move ran, and keep one that lists them', async () => {
+  it('move someone who left out of both a formerly public channel and a private one still listing them', async () => {
     await sql`insert into auth.member values ('m5', 'a', 'eve', 'member')`.execute(pg.db)
     await queued()
     await sql`delete from auth.member where id = 'm5'`.execute(pg.db)
     const left = await queued()
     // Before the move runs, the public channel turns private with nobody listed: its own change read the members
-    // without eve, so only her move takes her out of it. A channel that lists her keeps her.
+    // without eve, so only her move takes her out of it. The explicit list cannot override her departure.
     await sql`update channels set member_ids = '[]' where id = 1`.execute(pg.db)
     await sql`update channels set member_ids = '["ann", "eve"]' where id = 2`.execute(pg.db)
     const commands = sortedMoves(await organizationMoves(pg.db, models, store, left, 'job-4'))
     expect(commands).toContainEqual({ kind: 'remove', channel: 'channels/1', users: ['eve'] })
-    expect(commands.map((command) => command.channel)).not.toContain('channels/2')
+    expect.soft(commands).toContainEqual({ kind: 'remove', channel: 'channels/2', users: ['eve'] })
+    const named = change('channels', 'update', { before: { id: 2, organization_id: 'a', member_ids: ['ann'] }, after: { id: 2, organization_id: 'a', member_ids: ['ann', 'eve'] } })
+    const reached = await organizationAudience(pg.db, models, store, [named])
+    expect.soft((await organizationCommands(pg.db, models, store, changeCommands(models, [named], new Set(), reached))).filter((command) => command.kind === 'add')).toEqual([])
+    expect.soft(await memberships(pg.db, models, 'eve', store)).toEqual([])
     await sql`update channels set member_ids = null where id = 1`.execute(pg.db)
     await sql`update channels set member_ids = '["ann"]' where id = 2`.execute(pg.db)
+  })
+
+  it('take someone who left out of the private channels that list them alone, however many others the organization has', async () => {
+    const directs = resource('directs').table('directs').fields({ id: f.integer(), organization_id: f.text(), member_ids: f.json() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).live().toModel()
+    const squads = resource('squads').table('squads').fields({ id: f.integer(), organization_id: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).live().toModel()
+    const places = resource('places').table('places').fields({ id: f.integer(), squad_id: f.relation('squads'), user_id: f.text() }).primaryKey((r) => r.id).live().toModel()
+    const all = relayModels({ channels: { channels: { members: { field: 'member_ids', organization: 'when-null' } }, directs: { members: { field: 'member_ids' } }, squads: { members: { resource: 'places', channel: 'squad_id', user: 'user_id' } } } }, [workspaceChannelsModel(), directs, squads, places])
+    await pg.exec(`create table directs (id integer primary key, organization_id text not null, member_ids jsonb not null);
+      create table squads (id integer primary key, organization_id text not null);
+      create table places (id integer primary key, squad_id integer not null, user_id text not null);`)
+    await pg.exec(statements(listedTableSql(listedTable(all.channels.get('directs')!.listed!))))
+    // Direct message 3 and squad 3 are in an organization ivy stays in.
+    await pg.exec(`insert into directs select i, 'a', '["ann", "bob"]' from generate_series(10, 500) i;
+      insert into directs values (1, 'a', '["ann", "ivy"]'), (3, 'b', '["carl", "ivy"]');
+      insert into squads select i, 'a' from generate_series(10, 500) i;
+      insert into squads values (1, 'a'), (3, 'b'); insert into places values (1, 1, 'ivy'), (2, 1, 'ann'), (3, 3, 'ivy');
+      insert into auth.member values ('m7', 'b', 'ivy', 'member');`)
+    await queued()
+    const left = [{ organization: 'a', user: 'ivy' }]
+    expect(sortedMoves(await organizationMoves(pg.db, all, store, left, 'job-7'))).toEqual(['channels/1', 'channels/2', 'channels/3', 'channels/5', 'directs/1', 'people/a', 'squads/1'].map((channel) => ({ kind: 'remove', channel, users: ['ivy'] })))
+    await sql`delete from auth.member where id = 'm7'`.execute(pg.db)
+    await queued()
   })
 
   it('take someone who left out of a public channel moved to another organization while their removal was refused, and forget them once no dispatch needs them', async () => {
@@ -206,12 +236,33 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(await settled(await departuresAt(pg.db, left))).toEqual(new Map())
   })
 
+  it('read who a channel that moved to another organization names, from its list or its members table, and who of them is in that one', async () => {
+    await pg.exec(`create table teams (id integer primary key, organization_id text not null);
+      create table seats (id integer primary key, team_id integer not null, user_id text not null, left_at timestamptz);
+      insert into teams values (1, 'b'); insert into seats values (1, 1, 'ann', null), (2, 1, 'carl', null), (3, 1, 'gone', now()), (4, 2, 'other', null)`)
+    const teams = resource('teams').table('teams').fields({ id: f.integer(), organization_id: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).live().toModel()
+    const seats = resource('seats').table('seats').fields({ id: f.integer(), team_id: f.relation('teams'), user_id: f.text(), left_at: f.timestamp().optional() }).primaryKey((r) => r.id).softDelete((r) => r.left_at).live().toModel()
+    const moving = relayModels({ channels: { channels: { members: { field: 'member_ids' } }, teams: { members: { resource: 'seats', channel: 'team_id', user: 'user_id' } } } }, [workspaceChannelsModel(), teams, seats])
+    const batch = [
+      change('channels', 'update', { before: { id: 2, organization_id: 'a', member_ids: ['ann', 'carl'] }, after: { id: 2, organization_id: 'b', member_ids: ['ann', 'carl'] } }),
+      change('teams', 'update', { before: { id: 1, organization_id: 'a' }, after: { id: 1, organization_id: 'b' } }),
+    ]
+    const transfers = await organizationTransfers(pg.db, moving, store, batch)
+    const commands = changeCommands(moving, batch, new Set(), undefined, undefined, false, transfers)
+    expect(commands.map((command) => `${command.kind === 'publish' ? command.event : command.kind} ${command.channel} ${command.users?.join(',') ?? ''}`.trim())).toEqual([
+      'add channels/2 carl', 'joined people carl', 'remove channels/2 ann', 'change channels/2',
+      'add teams/1 carl', 'joined people carl', 'remove teams/1 ann', 'change teams/1',
+    ])
+    const edited = change('teams', 'update', { before: { id: 1, organization_id: 'b' }, after: { id: 1, organization_id: 'b' } })
+    expect(await organizationTransfers(pg.db, moving, store, [edited])).toEqual({ joined: new Map(), members: new Map() })
+  })
+
   it("find the channels someone left on a table whose columns share the names of the people the query reads", async () => {
     const rooms = resource('rooms').table('rooms').fields({ user: f.text(), organization: f.text(), member_ids: f.json().optional() }).primaryKey((r) => r.user).tenant((r) => r.organization).live().toModel()
     const listed = relayModels({ channels: { rooms: { members: { field: 'member_ids', organization: 'when-null' } } } }, [rooms]).channels.get('rooms')!.listed!
     await pg.exec(`create table rooms ("user" text primary key, organization text not null, member_ids jsonb); insert into rooms values ('r1', 'a', null), ('r2', 'a', '["fay"]'), ('r3', 'b', null)`)
-    const { rows } = await departedChannels([['rooms', listed]], [{ organization: 'a', user: 'fay' }]).execute(pg.db)
-    expect(rows).toEqual([{ resource: 'rooms', channel: 'r1', user: 'fay' }])
+    const { rows } = await departedChannels([['rooms', listed.model]], [{ organization: 'a', user: 'fay' }]).execute(pg.db)
+    expect(rows.sort((a, b) => a.channel.localeCompare(b.channel))).toEqual([{ resource: 'rooms', channel: 'r1', user: 'fay' }, { resource: 'rooms', channel: 'r2', user: 'fay' }])
   })
 
   it('keep a presence change small in an organization of 10,000 members, and moving them all at once in small jobs and commands the relay takes', async () => {

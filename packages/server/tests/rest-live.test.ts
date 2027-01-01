@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { f, resource, type ResourceModel } from '@protobase/schema'
 import type { Caller } from '../src/api-keys/resolve-caller'
-import type { LiveTokens } from '../src/live/token/live-tokens'
+import type { SealRows } from '../src/live/token/live-tokens'
 import type { Db } from '@protobase/query'
 import type { Entry } from '../src/registry'
 import { callerSettings } from '../src/rest/caller-settings'
@@ -19,11 +19,10 @@ const entryOf = (table: string): Entry => ({ model: resource(table).table(table)
 
 const alice: Caller = { role: 'authenticated', claims: { sub: restUsers.alice, session_id: 's1', role: 'authenticated' } }
 const visitor: Caller = { role: 'anon', claims: { role: 'anon' } }
-const expiresAt = new Date('2026-08-01T01:00:00Z')
 
 // A sealer that keeps the subscription it would seal, so the test reads the condition.
 const sealed: unknown[] = []
-const tokens = { sealRows: async (_trx: Db, _subject: unknown, read: unknown) => (sealed.push(read), 'token') } as unknown as LiveTokens
+const seal: SealRows = async (read) => (sealed.push(read), 'token')
 
 let db: Db
 
@@ -34,11 +33,10 @@ beforeAll(async () => {
 // The token's subscription, or why there is none, as the read with `filters` would mint it.
 const mint = async (caller: Caller, table: string, filters: [string, string][] = []) => {
   sealed.length = 0
-  const subject = caller.role === 'anon' ? { anonymous: true as const, expiresAt } : { user: restUsers.alice, session: 's1', expiresAt }
   const live = await snapshotReadTransaction(db, 5000, async (trx) => {
-    const plan = await planLive(trx, entryOf(table), subject, caller.role)
+    const plan = await planLive(trx, entryOf(table), caller.role)
     await applySettings(trx, callerSettings(caller))
-    return 'unavailable' in plan ? plan : mintLive(trx, plan, filters.map(([key, value]) => parseFilter(key, value)), tokens)
+    return 'unavailable' in plan ? plan : mintLive(trx, plan, filters.map(([key, value]) => parseFilter(key, value)), seal)
   })
   return 'token' in live ? sealed[0] : live
 }
@@ -50,7 +48,7 @@ describe('live tokens of supabase-js reads', () => {
   })
 
   it("says the table's key and the types of the columns the caller may select, for a client to read the changes with", async () => {
-    const plan = await snapshotReadTransaction(db, 5000, (trx) => planLive(trx, entryOf('messages'), { user: restUsers.alice, session: 's1', expiresAt }, 'authenticated'))
+    const plan = await snapshotReadTransaction(db, 5000, (trx) => planLive(trx, entryOf('messages'), 'authenticated'))
     expect(plan.shape).toEqual({ key: ['id'], columns: { id: 'int8', sender_id: 'uuid', receiver_id: 'uuid', body: 'text' } })
   })
 

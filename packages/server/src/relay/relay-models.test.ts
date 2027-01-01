@@ -35,6 +35,14 @@ describe('relayModels', () => {
     expect(() => relayModels({ ...chatRelay, channels }, chatModels())).toThrow('"user_id" of "conversation_members" is no relation to "conversations"')
   })
 
+  it('refuses a tenant channel with a members resource whose own changes are not captured', () => {
+    const teams = resource('teams').table('teams').fields({ id: f.integer(), organization_id: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id)
+    const seats = resource('seats').table('seats').fields({ id: f.integer(), team_id: f.relation('teams'), user_id: f.text() }).primaryKey((r) => r.id).live().toModel()
+    const channels = { teams: { members: { resource: 'seats', channel: 'team_id', user: 'user_id' } } }
+    expect(() => relayModels({ channels }, [teams.toModel(), seats])).toThrow('realtime.relay.channels.teams.members: the channel\'s tenant changes are not captured: declare .live() on it')
+    expect(relayModels({ channels }, [teams.live().toModel(), seats]).channels.get('teams')?.members).toMatchObject({ field: 'team_id' })
+  })
+
   it('refuses a members resource whose changes are not captured', () => {
     const members = resource('conversation_members').table('conversation_members').fields({ id: f.integer(), conversation_id: f.relation('conversations').filterable(), user_id: f.text() }).primaryKey((r) => r.id).toModel()
     const models = chatModels().map((model) => (model.name === 'conversation_members' ? members : model))

@@ -328,6 +328,20 @@
         "name": "ERP",
         "slug": "erp"
       }
+    },
+    "appModules": {
+      "@protobase/modules/contacts": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/currencies": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/products": {
+        "version": "0.14.2",
+        "settings": {}
+      }
     }
   },
   "physical": {

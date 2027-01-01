@@ -127,3 +127,12 @@ describe('a section through a join resource', () => {
     expect(relatedSectionErrors(tasksOf('hidden_id'), 'objectives', all)).toEqual(['through: "hidden_id" on objective_tasks is not filterable'])
   })
 })
+
+describe('relatedActionErrors', () => {
+  it("takes an action that only one role's own view declares, after the view everyone else gets, and refuses one no view has", () => {
+    const everyone = view('notes').toModel()
+    const admins = view('notes').forRoles(['admin']).actions((a) => [a.link('discard', { label: 'Discard', href: 'https://example.com' })]).toModel()
+    expect(relatedActionErrors({ resource: 'notes', actions: ['discard'] }, [everyone, admins])).toEqual([])
+    expect(relatedActionErrors({ resource: 'notes', actions: ['confirm'] }, [everyone, admins])).toEqual(['actions: "confirm" is no named action of the notes view'])
+  })
+})

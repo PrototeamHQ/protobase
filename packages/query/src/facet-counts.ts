@@ -1,10 +1,10 @@
 import { sql } from 'kysely'
 import type { CheckedFilter, ResourceModel } from '@protobase/schema'
-import { baseQuery } from './base-query'
-import { columnRef, requireField } from './columns'
+import { requireField } from './columns'
 import type { Db } from './db'
 import { QueryError } from './errors'
 import { assertFilterRequirements } from './filter-requirements'
+import { groupedSource } from './grouped-source'
 import { toNumber } from './numbers'
 import { withoutField } from './prune-filter'
 import type { Scope } from './scope'
@@ -27,12 +27,13 @@ export const facetLimit = (limit = defaultLimit) => {
 
 /** Counts per value of `field`, with every filter applied except the ones on `field` itself. */
 export const facetCounts = async (db: Db, model: ResourceModel, field: string, filter: CheckedFilter | undefined, options: FacetOptions): Promise<FacetCount[]> => {
-  const column = columnRef(requireField(model, field, 'filterable'))
+  const target = requireField(model, field, 'filterable')
   const limit = facetLimit(options.limit)
   const others = withoutField(filter, field)
   await assertFilterRequirements(db, others, options.scope)
   return withStatementTimeout(db, options.statementTimeoutMs, async trx => {
-    const rows = await baseQuery(trx, model, others, options.scope)
+    const { rows: source, column } = groupedSource(trx, model, target, others, options.scope)
+    const rows = await source
       .select([sql`${column}`.as('value'), sql`count(*)::text`.as('n')])
       .groupBy(column)
       .orderBy(sql`count(*)`, 'desc')

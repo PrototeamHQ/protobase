@@ -7,6 +7,7 @@ import { EmbeddedDisplaySwitch, EmbeddedList } from './embedded-list/embedded-li
 import { useEmbeddedDisplay } from './embedded-list/use-embedded-display'
 import { relatedAdd } from './related-cards/related-add'
 import { RelatedCards } from './related-cards/related-cards'
+import { tonedFields } from './related-cards/toned-fields'
 import { RelatedRecord } from './related-cards/related-record'
 import { relatedOpens } from './related-opens'
 import { relatedMatch } from './related-match'
@@ -47,10 +48,9 @@ export const RelatedSection = ({ item, value, owner }: { item: RelatedModel; val
   const listed = (list: (filter: string) => ReactNode) => (match === null ? <Empty empty={item.empty} /> : list(match))
   if (item.presentation === 'cards' || item.presentation === 'compact') {
     const compact = item.presentation === 'compact' ? { time: item.time } : undefined
-    // The time beside a compact card's title is not shown again among its values; the tone's value shows first, so its
-    // colour is never all that says it
+    // The time beside a compact card's title is not shown again among its values
     const shown = compact ? columns.filter((name) => name !== item.time) : columns
-    const values = item.tone === undefined || shown.includes(item.tone) ? shown : [item.tone, ...shown]
+    const values = tonedFields(shown, item.tone)
     return (
       <Section {...heading}>
         {listed((filter) => <RelatedCards model={model} view={view} filter={filter} sort={item.sort ?? ''} fields={values} actions={item.actions ?? []} button={item.button} limit={item.limit ?? 10} display={item.display} empty={item.empty} compact={compact} tone={item.tone} />)}

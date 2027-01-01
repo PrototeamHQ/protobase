@@ -22,7 +22,7 @@ export type RosterListener = (members: RosterMember[]) => void
 export type MemberLink = {
   send: (message: CallServerMessage) => void
   /** Ends the member's socket: `1000` once they left, `resumeCloseCode` to have the browser resume on a new socket. */
-  close: (code: number, reason: string) => void
+  close: (code: number, reason: string, replaced?: boolean) => void
 }
 
 /** How a member's socket ended: they left or Protobase refused them (`left`), or it was lost and may be resumed. */

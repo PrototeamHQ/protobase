@@ -10,4 +10,4 @@ description: Audio and video calls between an app's users, through LiveKit or pe
 - [Peer to peer](/reference/calls/#peer-to-peer): With no media server, the members' browsers send their media straight to each other, for small calls.
 - [Admitting members](/reference/calls/#admitting-members): A function of your own admits the caller to a call with what they may send and whose tracks they hear.
 - [Joining from the browser](/reference/calls/#joining-from-the-browser): `joinCall` from `@protobase/client/calls` sends the camera, microphone and screen in plain WebRTC, with no media library in the app.
-- [Reconnecting](/reference/calls/#reconnecting): A call keeps its media through a deploy or a dropped connection, and resumes on any process serving the app.
+- [Reconnecting](/reference/calls/#reconnecting): A call keeps its media through a deploy and resumes on any process serving the app. When a phone changes networks, the call finds a new media path automatically.

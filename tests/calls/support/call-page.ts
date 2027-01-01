@@ -4,6 +4,7 @@ import { guestLobby, joinCall, type Call, type CallLobbyGuest, type CallRosterMe
 
 let call: Call | undefined
 let pc: RTCPeerConnection | undefined
+const credentials = new Set<string>()
 const connections: RTCPeerConnection[] = []
 let members: CallRosterMember[] = []
 let left: string | undefined
@@ -46,6 +47,12 @@ const joinAt = async (url: string, guest?: string) => {
     createPeerConnection: (configuration) => {
       pc = new RTCPeerConnection(configuration)
       connections.push(pc)
+      const connection = pc
+      connection.addEventListener('signalingstatechange', () => {
+        if (connection.signalingState !== 'stable') return
+        const credential = /^a=ice-ufrag:(.+)/m.exec(connection.currentLocalDescription?.sdp ?? '')?.[1]
+        if (credential) credentials.add(credential)
+      })
       return pc
     },
   })
@@ -88,6 +95,7 @@ const member = {
   unpublish: (source: CallTrackSource) => call!.unpublish(source),
   mute: (source: CallTrackSource, muted: boolean) => call!.mute(source, muted),
   view: (sids: string[], width: number, height: number) => call!.view(sids, { width, height }),
+  iceGeneration: () => credentials.size,
   restartIce: () => call!.restartIce(),
   leave: () => call!.leave(),
   tracks: () => tracks.map(({ track, ...rest }) => ({ ...rest, receiving: track?.readyState === 'live' })),

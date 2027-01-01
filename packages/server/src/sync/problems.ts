@@ -19,3 +19,11 @@ export const keepProblems = async (trx: Db, { name, sync }: Synced, keys: readon
     returning "remote_key", "problem"`.execute(trx)
   await logEvents(trx, sync.source.name, 'not_taken', news.map(({ remote_key, problem }) => ({ resource: name, remote_key, reason: problem })))
 }
+
+/**
+ * Drops the problems of rows the source does not list any more, which no read brings again, once everything was read
+ * again. `deleted` are the records that read deleted, whose problems say why they could not be.
+ */
+export const dropUnlisted = (trx: Db, { name }: Synced, deleted: readonly string[]) =>
+  sql`delete from "sync"."problems" p where p."resource" = ${name} and not p."remote_key" = any(${deleted})
+    and not exists (select 1 from "sync"."seen" s where s."resource" = p."resource" and s."remote_key" = p."remote_key")`.execute(trx)

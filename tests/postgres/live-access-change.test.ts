@@ -14,11 +14,19 @@ import { withAnonymous } from '../../packages/server/src/anonymous'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { createAuth } from '../../packages/server/src/better-auth/create-auth'
 import { createOrganization } from '../../packages/server/src/better-auth/organizations/host'
+import { storeNames } from '../../packages/server/src/better-auth/store/store-names'
+import { relayInput } from '../../packages/server/src/relay/relay-targets'
+import { relayModule } from '../../packages/server/src/relay/relay-module'
+import { latestModel, moduleDifference } from '../../packages/server/src/schema-modules/module-difference'
 import { createUser } from '../../packages/server/src/better-auth/users'
 import { captureSchemaSql } from '../../packages/server/src/changes/capture-schema-sql'
 import { createAdmin } from '../../packages/server/src/create-admin'
+import { startJobs, type JobsRuntime } from '../../packages/server/src/jobs/runtime'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { readLiveAccess } from '../../packages/server/src/live/access/read-live-access'
+import { liveTokens } from '../../packages/server/src/live/token/live-tokens'
+import { buildRegistry } from '../../packages/server/src/registry'
+import { readLive } from '../../packages/server/src/rest/live/live-read'
 import { liveTokenKey } from '../../packages/server/src/live/token/live-key'
 import { liveAccessSchemaSql, relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { npmWs } from '../../packages/server/tests/support/npm-ws'
@@ -36,10 +44,11 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 })
 const origin = 'http://localhost:5173'
 const password = 'correct horse battery'
 const keys = { apiKey: 'access-test-api-key-0123456789abcdef0', ticketKey: 'access-test-ticket-key-0123456789abcd' }
-const resources = [resource('posts').table('posts').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id).live()]
-const tables = 'create table posts (id integer generated always as identity primary key, title text not null);'
+const resources = [resource('posts').table('posts').fields({ id: f.integer().readOnly(), title: f.text(), readers: f.json().optional() }).primaryKey((r) => r.id).live()]
+const tables = 'create table posts (id integer generated always as identity primary key, title text not null, readers jsonb);'
+const named = { posts: { members: { field: 'readers' } } }
 // The rules before: everyone reads each post's title. After: only its id.
-const before = defineRoles<'posts'>({ anonymous: [{ 'posts.read': ['id', 'title'] }], admin: ['posts.read'] })
+const before = defineRoles<'posts'>({ anonymous: [{ 'posts.read': ['id', 'title'] }], admin: [{ 'posts.read': ['id', 'title'] }] })
 const after = defineRoles<'posts'>({ anonymous: [{ 'posts.read': ['id'] }], admin: [{ 'posts.read': ['id'] }] })
 // The SHA-256 of each one's config module, as a bundle's manifest names it.
 const configBefore = 'a'.repeat(64)
@@ -73,6 +82,7 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
   let changes: ChildProcess
   let relay: ChildProcess
   let relayUrl: string
+  let runtime: JobsRuntime
   let auth: ReturnType<typeof createAuth>
   const slot = `access_${randomBytes(4).toString('hex')}`
   const sockets: InstanceType<typeof npmWs.WebSocket>[] = []
@@ -80,14 +90,14 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
 
   // The app's server as it starts with `roles` from a bundle whose config module has the SHA-256 `config`, reading the
   // access id `migrate` recorded for it.
-  const startApp = async (roles: typeof before, config: string) => {
+  const startApp = async (roles: typeof before, config: string, channels: typeof named | Record<string, never> = {}) => {
     const liveAccess = await readLiveAccess(pg.db, config)
     return createAdmin({
       resources,
       db: pg.db,
       authenticate: withAnonymous(betterAuthAuthenticator({ auth }), roles),
       auth,
-      realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'blog', ...keys, channels: {} } },
+      realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'blog', ...keys, channels } },
       options: { roles, onUnhandledError: (error) => errors.push(error) },
       ...(liveAccess !== undefined && { liveAccess }),
     })
@@ -122,9 +132,24 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
     return { join, rows, closed }
   }
 
-  // The app's answers for a visitor, or for the signed-in person with `cookie`.
-  const caller = (cookie?: string) => {
-    const headers = { origin, ...(cookie && { cookie }) }
+  const signIn = async (app: App, email: string) => {
+    const signedIn = await app.request(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ email, password }) })
+    expect(signedIn.status).toBe(200)
+    return signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
+  }
+
+  const signedInCaller = async (app: App) => {
+    // A session ticket queues a close at session expiry.
+    runtime ??= await startJobs({ db: pg.db, jobs: app.jobs, work: false, onError: (error) => errors.push(error) })
+    const cookie = await signIn(app, 'ana@example.com')
+    const response = await app.request(`${origin}/api/auth/token`, { headers: { origin, cookie } })
+    expect(response.status).toBe(200)
+    return caller((await response.json() as { token: string }).token)
+  }
+
+  // The API authenticates a bearer token. A sign-in cookie alone would exercise the visitor path.
+  const caller = (token?: string) => {
+    const headers = { origin, ...(token && { authorization: `Bearer ${token}` }) }
     return {
       ticket: async (app: App) => {
         const answer = await app.request(`${origin}/api/relay/ticket`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' })
@@ -142,7 +167,7 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
-    auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret: 'access-test-secret-0123456789abcdefghij', mailer: false, organizations: { default: { id: 'default', name: 'Default', slug: 'default' } } })
+    auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret: 'access-test-secret-0123456789abcdefghij', mailer: false, personalAccessTokens: { prefix: 'blog_' }, organizations: { default: { id: 'default', name: 'Default', slug: 'default' } } })
     await auth.$context
     await createUser(auth, { email: 'ana@example.com', name: 'ana', password })
     await createOrganization(auth, { name: 'Blog', slug: 'blog', owner: 'ana@example.com' })
@@ -176,6 +201,7 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
   })
 
   afterAll(async () => {
+    await runtime?.stop()
     for (const socket of sockets) socket.close()
     relay?.kill()
     if (changes && changes.exitCode === null && changes.signalCode === null) {
@@ -204,10 +230,8 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
     expect(await readLiveAccess(pg.db)).toBe(first)
 
     const old = await startApp(before, configBefore)
-    const signedIn = await old.request(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ email: 'ana@example.com', password }) })
-    expect(signedIn.status).toBe(200)
     const visitor = caller()
-    const person = caller(signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; '))
+    const person = await signedInCaller(old)
     const visitorSocket = await connect(await visitor.ticket(old))
     const personSocket = await connect(await person.ticket(old))
     const visitorToken = (await visitor.read(old))!
@@ -240,5 +264,81 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
     expect(await personSocket.join('live:new', (await person.read(current))!)).toBe('ok')
     await sql`insert into posts (title) values ('World')`.execute(pg.db)
     await vi.waitFor(() => expect([visitorSocket.rows('live:new'), personSocket.rows('live:new')]).toEqual([[{ id: '2' }], [{ id: '2' }]]), { timeout: 20_000, interval: 100 })
+  })
+
+  it('ends a session and a nonexpiring personal access token’s live reads when the last members declaration goes', async () => {
+    const input = (channels: typeof named | Record<string, never>) => relayInput(channels, resources.map((entry) => entry.toModel()), storeNames(auth))
+    const change = (from: typeof named | Record<string, never>, to: typeof named | Record<string, never>) =>
+      moduleDifference(relayModule, input(to), latestModel(relayModule, input(from))).sql!
+    await pg.exec(change({}, named))
+    await migrate(configBefore)
+    const old = await startApp(before, configBefore, named)
+    const session = await signedInCaller(old)
+    const api = await createUser(auth, { email: 'sync@example.com', name: 'Sync', password, role: 'admin' })
+    await createOrganization(auth, { name: 'Sync', slug: 'sync', owner: 'sync@example.com' })
+    const cookie = await signIn(old, 'sync@example.com')
+    const created = await old.request(`${origin}/api/auth/account/personal-access-tokens/create`, {
+      method: 'POST', headers: { 'content-type': 'application/json', origin, cookie }, body: JSON.stringify({ name: 'Reader' }),
+    })
+    expect(created.status).toBe(200)
+    const { token, personalAccessToken } = await created.json() as { token: string; personalAccessToken: { expiresAt?: string } }
+    expect(personalAccessToken.expiresAt).toBeUndefined()
+    // Only the personal access token can identify this holder at rotation, at a nonzero live revision.
+    await sql`delete from session where user_id = ${api.id}`.execute(pg.db)
+    await sql`insert into posts (title, readers) values ('Private', jsonb_build_array(${api.id}::text))`.execute(pg.db)
+    await sql`update posts set readers = '[]' where readers is not null`.execute(pg.db)
+    // Only the app can read the live grant. The caller still reads the resource under its own row policy.
+    await pg.exec(`
+      do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+      grant select (id, title) on posts to authenticated;
+      alter table posts enable row level security;
+      create policy private_post on posts for select to authenticated using (title = 'Private');
+    `)
+    const access = await readLiveAccess(pg.db, configBefore)
+    const { rows: [signedIn] } = await sql<{ id: string; user_id: string; expires_at: Date }>`select id, user_id, expires_at from session order by expires_at desc limit 1`.execute(pg.db)
+    const tokens = liveTokens({ app: 'blog', ticketKey: keys.ticketKey, access, members: auth.names,
+      sessionEnd: async (id) => id === signedIn!.id ? signedIn!.expires_at : undefined, keyTypesOf: () => ['integer'] })
+    const rest = await readLive({ db: pg.db, statementTimeoutMs: 5000, liveTokens: tokens },
+      { role: 'authenticated', claims: { sub: signedIn!.user_id, session_id: signedIn!.id } }, buildRegistry(resources).find('posts')!, [],
+      async (trx) => (await sql`select current_user as reader, title from posts`.execute(trx)).rows)
+    expect(rest.headers).toHaveProperty('Protobase-Live', expect.any(String))
+    expect(rest.rows).toEqual([{ reader: 'authenticated', title: 'Private' }])
+
+    const readers = await Promise.all([session, caller(token)].map(async (who) => {
+      const socket = await connect(await who.ticket(old))
+      const live = (await who.read(old))!
+      expect(await socket.join('live:posts', live)).toBe('ok')
+      return { who, socket, live }
+    }))
+    await sql`insert into posts (title) values ('Before')`.execute(pg.db)
+    const until = (check: () => void) => vi.waitFor(check, { timeout: 20_000, interval: 100 })
+    for (const { socket } of readers) await until(() => expect(socket.rows('live:posts')).toEqual([{ id: expect.any(String), title: 'Before' }]))
+
+    await migrations.begin(async (tx) => {
+      await tx.unsafe(change(named, {}))
+      await rotateLiveAccess(tx, configAfter, () => {})
+    })
+    const current = await startApp(after, configAfter)
+    for (const { socket, who, live } of readers) {
+      await until(() => expect(socket.closed('live:posts')).toEqual(['revoked']))
+      expect(await who.read(old)).toBeNull()
+      expect(await socket.join('live:again', live)).toBe('ok')
+      await until(() => expect(socket.closed('live:again')).toEqual(['revoked']))
+      expect(await socket.join('live:new', (await who.read(current))!)).toBe('ok')
+    }
+    const { rows } = await sql<{ id: string }>`insert into posts (title) values ('After') returning id::text`.execute(pg.db)
+    for (const { socket } of readers) {
+      await until(() => expect(socket.rows('live:new')).toEqual(rows))
+      expect(socket.rows('live:posts')).toHaveLength(1)
+      expect(socket.rows('live:again')).toEqual([])
+    }
+
+    // That was the last rotation to need the members' holders. A later release can rename their table.
+    await migrations.begin(async (tx) => {
+      await tx.unsafe('alter table personal_access_token rename to access_token')
+      await rotateLiveAccess(tx, 'c'.repeat(64), () => {})
+      await tx.unsafe('alter table access_token rename to personal_access_token')
+    })
+    for (const { socket } of readers) await until(() => expect(socket.closed('live:new')).toEqual(['revoked']))
   })
 })

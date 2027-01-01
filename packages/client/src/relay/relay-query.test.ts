@@ -77,6 +77,14 @@ describe('relayQuery', () => {
     expect(onStale).toHaveBeenCalledTimes(1)
   })
 
+  it('reads again when joining a channel can expand the parent keys', () => {
+    const { relay, hear } = fakeRelay('open')
+    const onStale = vi.fn()
+    relayQuery({ relay, topic: 'q1', token: 't', onRows: vi.fn(), onStale })
+    hear().onJoined!('rooms/2')
+    expect(onStale).toHaveBeenCalledTimes(1)
+  })
+
   it('says the read is stale when the relay refuses the join', async () => {
     const { relay } = fakeRelay('open')
     relay.joinLive.mockRejectedValueOnce(new RelayRefusal('rate_limited'))

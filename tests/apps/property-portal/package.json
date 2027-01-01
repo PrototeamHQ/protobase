@@ -21,6 +21,7 @@
     "@protobase/documents": "workspace:*",
     "@protobase/frame": "workspace:*",
     "@protobase/layout": "workspace:*",
+    "@protobase/modules": "workspace:*",
     "@protobase/schema": "workspace:*",
     "@protobase/server": "workspace:*",
     "@protobase/ui": "workspace:*",

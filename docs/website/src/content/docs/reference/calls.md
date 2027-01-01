@@ -227,6 +227,8 @@ With `calls`, [`protobase migration`](/reference/cli/#migration) adds the guests
 
 ## Reconnecting
 
+When the browser comes back online or reports a disconnected media path, the call opens a new socket and looks for a working path. LiveKit can supply fresh relay credentials on resume. This works even when the old socket still appears open.
+
 When the socket to Protobase closes, such as during a deploy, media keeps flowing and the browser opens a new socket that resumes the member from its own state, through the function again, so a member who can no longer read the record, or was removed, is refused. Any process serving the app can take it; when LiveKit no longer knows the member, the browser joins again and sends the same tracks. After `maxRetries` tries in a row, 8 by default, the call is left.
 
 ## LiveKit

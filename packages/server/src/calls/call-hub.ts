@@ -44,10 +44,11 @@ export const callHub = ({ store, manyProcesses, report, lobbies }: CallHubOption
   const ofCall = (call: string) => [...locals.values()].filter((local) => local.call === call)
 
   // Closes a member's socket here with why they are out; the relay then ends their media session.
-  const drop = (local: Local, reason: 'removed' | 'ended') => {
+  const drop = (local: Local, reason: 'removed' | 'ended', replaced = false) => {
     locals.delete(local.row)
     local.link.send({ type: 'left', reason })
-    local.link.close(reason === 'ended' ? 1000 : 1008, reason)
+    // A new socket owns the media session. Closing the old one must not send a leave on its behalf.
+    local.link.close(reason === 'ended' ? 1000 : 1008, reason, replaced)
   }
 
   const apply = (call: string, found: { ended: boolean; members: RosterMember[] } | undefined) => {
@@ -55,9 +56,9 @@ export const callHub = ({ store, manyProcesses, report, lobbies }: CallHubOption
     if (members.length === 0) known.delete(call)
     else known.set(call, members)
     for (const local of ofCall(call)) {
-      const mine = members.some((member) => member.row === local.row && member.process === process)
-      if (!mine) {
-        drop(local, !found || found.ended ? 'ended' : 'removed')
+      const owner = members.find((member) => member.row === local.row)
+      if (owner?.process !== process) {
+        drop(local, !found || found.ended ? 'ended' : 'removed', !!owner)
         continue
       }
       // Not before the member's session told their browser it joined.
@@ -156,7 +157,7 @@ export const callHub = ({ store, manyProcesses, report, lobbies }: CallHubOption
       if ('refused' in admitted) return admitted
       const local: Local = { call: admitted.call, member: input.member, row: admitted.row, link, signals: fixedWindow(signalsPerSecond, 1000), invites: invites && lobbies !== undefined }
       // The member's socket before, here: their new one takes its place.
-      for (const before of ofCall(admitted.call)) if (before.member === input.member && before.row === admitted.row) drop(before, 'removed')
+      for (const before of ofCall(admitted.call)) if (before.member === input.member && before.row === admitted.row) drop(before, 'removed', !!input.resume)
       locals.set(local.row, local)
       followSignals()
       const room: CallRoom = {

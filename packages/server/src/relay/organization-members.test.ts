@@ -12,6 +12,11 @@ describe('organizationMembersOf', () => {
     expect(organizationMembersOf(wide, names)).toEqual({ table: 'auth.memberships', organization: 'organization_id', user: 'person_id' })
   })
 
+  it('checks the organization even if a tenant channel only has private lists', () => {
+    const privateLists = relayModels({ channels: { channels: { members: { field: 'member_ids' } } } }, [workspaceChannelsModel()])
+    expect(organizationMembersOf(privateLists, resolveNames({ schema: 'auth' }))).toEqual({ table: 'auth.member', organization: 'organization_id', user: 'user_id' })
+  })
+
   it('refuses an organization-wide channel while organizations are off', () => {
     expect(() => organizationMembersOf(wide, resolveNames({ schema: 'auth', modules: ['auth'] }))).toThrow('realtime.relay.channels.channels.members.organization needs organizations (auth.organizations)')
   })
