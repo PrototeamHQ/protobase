@@ -110,6 +110,20 @@ describe('the local file store', () => {
     expect(listed.map((object) => object.path)).toEqual(['acme/a.txt'])
   })
 
+  it('lists the whole store for an empty prefix alone', async () => {
+    const store = localFileStore(folder.dir)
+    await store.put('acme/a.txt', streamOf('a'))
+    expect(await store.list('')).toHaveLength(1)
+    await expect(store.list('/')).rejects.toThrow('outside the file store')
+  })
+
+  it('leaves out symlinks that lead nowhere', async () => {
+    const store = localFileStore(folder.dir)
+    await store.put('a.txt', streamOf('a'))
+    for (const [name, target] of [['self', 'self'], ['gone', 'missing.txt'], ['through', 'a.txt/b']] as const) await symlink(path.join(folder.dir, target), path.join(folder.dir, name))
+    expect((await store.list('')).map((object) => object.path)).toEqual(['a.txt'])
+  })
+
   it('may itself be a symlink to the folder', async () => {
     await mkdir(path.join(folder.dir, 'disk'))
     await symlink(path.join(folder.dir, 'disk'), path.join(folder.dir, 'store'))

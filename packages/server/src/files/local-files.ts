@@ -105,7 +105,7 @@ export const localFileStore = (dir: string): FileStore => {
   const list = async (prefix: string) => {
     const { fs, path } = await node()
     const folder = prefix.replace(/\/$/, '')
-    const real = folder === '' ? await realPath(path.resolve(dir)) : (await resolve(folder)).real
+    const real = prefix === '' ? await realPath(path.resolve(dir)) : (await resolve(folder)).real
     // The names under a folder; a symlink is one name, never walked into, as it may lead to a folder of any size.
     const namesIn = async (under: string): Promise<string[]> => {
       const entries = await fs.readdir(path.join(real, under), { withFileTypes: true }).catch((error: unknown) => {
@@ -123,8 +123,12 @@ export const localFileStore = (dir: string): FileStore => {
     const found: StoredObject[] = []
     for (const name of await namesIn('')) {
       const relative = path.join(folder, name).split(path.sep).join('/')
-      // A symlink out of the folder is no file of the store.
-      const place = await inside(relative)
+      // A symlink out of the folder is no file of the store, nor is one that leads nowhere: in a circle, through a file or
+      // through a folder the server may not open.
+      const place = await inside(relative).catch((error: unknown) => {
+        if (['ELOOP', 'ENOTDIR', 'EACCES'].includes(codeOf(error) as string)) return
+        throw error
+      })
       const file = place && (await find(relative, async () => place))
       if (file) found.push(file.object)
     }
