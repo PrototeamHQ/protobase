@@ -216,12 +216,12 @@ services:
 
   changes-migrate:
     <<: &changes
-      image: protobase-changes:0.1.1
+      image: protobase-changes:0.1.15
       build:
         dockerfile_inline: |
           FROM debian:trixie-slim
           ARG TARGETARCH
-          ADD --chmod=0755 https://github.com/PrototeamHQ/protobase-changes/releases/download/v0.1.1/protobase-changes-linux-$${TARGETARCH} /usr/local/bin/protobase-changes
+          ADD --chmod=0755 https://github.com/PrototeamHQ/protobase-changes/releases/download/v0.1.15/protobase-changes-linux-$${TARGETARCH} /usr/local/bin/protobase-changes
           ENTRYPOINT ["/usr/local/bin/protobase-changes", "--config", "/etc/protobase-changes/changes.json"]
       configs:
         - source: changes
