@@ -73,11 +73,13 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
     app.crm.create('contacts', {})
     await app.poll()
     Object.assign(app.crm.behaviour, { failures: [500], failsAt: (request: string) => request.includes('/contacts?'), limitAfter: 1, limitedFor: 1000 })
+    const events = async () => (await app.log()).map((one) => one.event)
     await app.startPoll()
-    await expect.poll(() => app.stopped(), { timeout: 10_000 }).toHaveLength(1)
+    // Logged once the poll is done with both lists, so it was asked to wait by then.
+    await expect.poll(events, { timeout: 10_000 }).toContain('stopped')
     app.crm.behaviour.limitAfter = undefined
     // No other poll comes today but the one the first left to go on with.
-    await expect.poll(async () => (await app.log()).map((one) => one.event), { timeout: 15_000 }).toEqual(['stopped', 'recovered'])
+    await expect.poll(events, { timeout: 15_000 }).toEqual(['stopped', 'recovered'])
     await app.settled()
     expect(await failures()).toEqual(['the team cannot be found'])
   })
