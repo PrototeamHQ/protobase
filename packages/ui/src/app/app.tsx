@@ -27,7 +27,7 @@ import { AssistantButton } from './assistant-button'
 import { bottomBarFromMeta, bottomBarSearch } from './bottom-bar-from-meta'
 import { breadcrumbFor } from './breadcrumb-for'
 import { originReader, trailTo } from './page-origin'
-import { useOpenedFrom, useTrailFromHere } from './use-page-origin'
+import { SignedOutOrigins, useOpenedFrom, useTrailFromHere } from './use-page-origin'
 import { documentTitle, titleParts, useDocumentTitle } from './document-title'
 import { startErrorReporting } from './error-reporting'
 import { useSessionRecording } from './session-recording/use-session-recording'
@@ -146,7 +146,6 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const confirmSignOut = async () => {
     setSigningOut(false)
     await signOut()
-    forgetOrigin()
     tellSignedOut()
   }
   const signIn = useSignInAddress()
@@ -154,7 +153,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // A visitor browses what the anonymous role reads: no account, roles or organizations, and a "Sign in" link.
   const user = state.kind === 'signed-in' ? state.user : undefined
   const staff = state.kind === 'signed-in' ? state.staff : undefined
-  const { path, params, basePath, navigate, forgetOrigin } = useRouter()
+  const { path, params, basePath, navigate } = useRouter()
   const { address, go, open, back, backIsHistory } = useAppAddress()
   const place = placeOf(address)
   const shown = recordOf(address)
@@ -293,7 +292,8 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const resourceLabel = view?.names?.plural ?? (resource && humanize(resource))
   // A full-area record page draws no heading, so the breadcrumb names its record
   const headingless = address?.kind === 'record' && !address.standard && Boolean(meta.views[address.resource]?.record)
-  const reader = originReader(cacheOwner(state), !organizationSettings || !user ? 'none' : current ? { id: current.organization?.id } : 'unknown')
+  // The start cache may still hold the organization from before a switch, whose trails would show or be stored here
+  const reader = originReader(cacheOwner(state), !organizationSettings || !user ? 'none' : current && organizations.fresh ? { id: current.organization?.id } : 'unknown')
   const origin = useOpenedFrom(reader)
   const crumbs = { basePath, address, group: group?.label, page, resourceLabel, recordTitle: title, recordLoading: titleLoading, origin }
   const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ ...crumbs, headingless })
@@ -535,6 +535,7 @@ export const App = ({ auth, workspace, basePath, initialUrl, locale, nativeBridg
               <Router basePath={basePath} initialUrl={initialUrl}>
                 <ConnectPopupReturn>
                 <LiveUpdateResume />
+                <SignedOutOrigins />
                 {nativeBridge && apiOrigin && <NativePushTap nativeBridge={nativeBridge} apiOrigin={apiOrigin} />}
                 <AuthLocale>
                   <PublicFormGate baseUrl={rest.baseUrl} client={rest.client}>

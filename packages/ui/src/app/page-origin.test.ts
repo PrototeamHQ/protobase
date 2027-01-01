@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { breadcrumbFor } from './breadcrumb-for'
 import { originFor, originOf, originReader, trailTo, type PageOrigin } from './page-origin'
 
 const reader = 'user:sam'
@@ -35,9 +36,13 @@ describe('originOf', () => {
     expect(originOf('/jobs/7', false, { url: '/clients/1', here: here(trailTo({ ...client, origin: second?.trail })), origin: second })).toEqual(fromList)
   })
 
-  it('keeps the nearest five crumbs', () => {
+  it('shows at most five crumbs, the nearest ones, with the record itself on a page without a heading', () => {
     const crumbs = Array.from({ length: 7 }, (_, index) => ({ label: `${index}`, href: `/jobs/${index}` }))
-    expect(originOf('/jobs/9', false, { url: '/jobs/6', here: here(crumbs), origin: undefined })).toEqual(of(crumbs.slice(2)))
+    expect(originOf('/jobs/9', false, { url: '/jobs/6', here: here(crumbs), origin: undefined })).toEqual(of(crumbs.slice(3)))
+    const origin = originOf('/jobs/9', false, { url: '/jobs/6', here: here(crumbs), origin: undefined })!.trail
+    const shown = breadcrumbFor({ basePath: '', address: { kind: 'record', resource: 'jobs', key: '9' }, resourceLabel: 'Jobs', recordTitle: 'Nine', headingless: true, origin })
+    expect(shown).toHaveLength(5)
+    expect(shown.at(-1)).toEqual({ label: 'Nine', href: '/jobs/9' })
   })
 
   it('never makes a page its own origin', () => {

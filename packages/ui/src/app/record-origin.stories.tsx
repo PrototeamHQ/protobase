@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession } from '@protobase/client'
+import { createStaticSession, type AuthSession } from '@protobase/client'
 import { f, l, resource, view } from '@protobase/schema'
 import { App } from './app'
 import { fakeApi } from './testing/fake-api'
@@ -45,7 +45,7 @@ const rows = {
 
 const filtered = '/jobs?filter=status%20%3D%20%27open%27'
 
-const Jobs = ({ auth = session }: { auth?: typeof session }) => {
+const Jobs = ({ auth = session }: { auth?: AuthSession }) => {
   const [api] = useState(() => {
     return fakeApi({ resources: [clients.toModel(), jobs.toModel()], views: [clientsView.toModel(), jobsView.toModel()], rows: structuredClone(rows) })
   })
@@ -144,45 +144,100 @@ export const CreateChecks: StoryObj = {
 
 const other = createStaticSession('other-token', { id: 'other', email: 'other@example.test', name: 'Other User', role: 'admin' })
 
-// The next person at the same browser: the app starts again in the same tab, with the history the first one left
-const SharedBrowser = () => {
-  const [second, setSecond] = useState(false)
+/** The same person, working in the organization `id`. */
+const inOrganization = (id: string): AuthSession => {
+  const organization = { id, name: id, slug: id, logo: null }
+  return {
+    ...session,
+    status: async () => ({ ...(await session.status()), organizations: { create: 'everyone', roles: [] } }),
+    organizations: { ...session.organizations, current: async () => ({ organization, role: 'owner', appRoles: [], memberId: `m-${id}`, globalRoles: [] }), list: async () => [organization], myInvitations: async () => [] },
+  }
+}
+
+// The app starts again in the same tab as someone else, or in another organization, with the history left so far
+const SharedTab = ({ first, second }: { first: AuthSession; second: AuthSession }) => {
+  const [switched, setSwitched] = useState(false)
   return (
     <>
-      <button type="button" onClick={() => setSecond(true)}>Switch account</button>
-      <Jobs key={second ? 'second' : 'first'} {...(second && { auth: other })} />
+      <button type="button" onClick={() => setSwitched(true)}>Switch</button>
+      <Jobs key={switched ? 'second' : 'first'} auth={switched ? second : first} />
     </>
   )
 }
 
+const trailLinks = (canvasElement: HTMLElement) => within(within(canvasElement).getByRole('navigation', { name: 'Breadcrumb' })).getAllByRole('link').map((link) => link.getAttribute('href'))
+
+/** Everything the tab keeps that outlives the page: this history entry's state and the storages. */
+const keptInTab = () => decodeURIComponent(JSON.stringify([window.history.state, { ...window.sessionStorage }]))
+const expectNothingKept = () => {
+  for (const secret of ['Fix the leak', 'Ada de Vries', "status = 'open'"]) expect(keptInTab()).not.toContain(secret)
+}
+
+/** From the filtered list to a job and on to its client, whose trail then names both. */
+const openClient = async (canvasElement: HTMLElement) => {
+  await openList(canvasElement)
+  await openJob(canvasElement)
+  await userEvent.click(await main(canvasElement).findByRole('tab', { name: 'Who' }))
+  await follow(canvasElement, 'Ada de Vries')
+  await heading(canvasElement, 'Ada de Vries')
+  await waitFor(() => expect(trailLinks(canvasElement)).toHaveLength(2))
+  expect(keptInTab()).toContain('Fix the leak')
+}
+
+const switchPlay: StoryObj['play'] = async ({ canvasElement }) => {
+  await openClient(canvasElement)
+  // The history itself never holds a title or a filter
+  expect(decodeURIComponent(JSON.stringify(window.history.state))).not.toMatch(/Fix the leak|status/)
+
+  await userEvent.click(within(canvasElement).getByRole('button', { name: 'Switch' }))
+  await heading(canvasElement, 'Ada de Vries')
+  await waitFor(() => expect(trailLinks(canvasElement)).toEqual(['/clients']))
+  await waitFor(expectNothingKept)
+
+  window.history.back()
+  await shownAt('/jobs/1')
+  await heading(canvasElement, 'Fix the leak')
+  expect(trailLinks(canvasElement)).toEqual(['/jobs'])
+  expectNothingKept()
+}
+
+const renderShared = (first: AuthSession, second: AuthSession) => () => {
+  window.sessionStorage.clear()
+  window.history.replaceState({ protobaseIndex: 0 }, '', filtered)
+  return <SharedTab first={first} second={second} />
+}
+
 export const AccountSwitchChecks: StoryObj = {
-  name: "Another account never sees the trail the one before left in the tab's history (checks)",
+  name: 'Another account never gets the trail the one before left (checks)',
   tags: ['play', '!dev'],
-  render: () => {
-    window.history.replaceState({ protobaseIndex: 0 }, '', filtered)
-    return <SharedBrowser />
-  },
+  render: renderShared(session, other),
+  play: switchPlay,
+}
+
+export const OrganizationSwitchChecks: StoryObj = {
+  name: 'Another organization of the same account never gets the trail of the one before (checks)',
+  tags: ['play', '!dev'],
+  render: renderShared(inOrganization('acme'), inOrganization('beta')),
+  play: switchPlay,
+}
+
+export const SignOutChecks: StoryObj = {
+  name: 'Signing out leaves no title or filter in the tab (checks)',
+  tags: ['play', '!dev'],
+  render: renderShared(session, other),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const trail = () => within(canvas.getByRole('navigation', { name: 'Breadcrumb' })).getAllByRole('link').map((link) => link.getAttribute('href'))
-    const stored = () => (window.history.state as { protobaseOrigin?: unknown }).protobaseOrigin
-    await openList(canvasElement)
-    await openJob(canvasElement)
-    await userEvent.click(await main(canvasElement).findByRole('tab', { name: 'Who' }))
-    await follow(canvasElement, 'Ada de Vries')
-    await heading(canvasElement, 'Ada de Vries')
-    expect(trail()).toHaveLength(2)
-    expect(stored()).toBeDefined()
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Switch account' }))
-    await heading(canvasElement, 'Ada de Vries')
-    await waitFor(() => expect(trail()).toEqual(['/clients']))
-    await waitFor(() => expect(stored()).toBeUndefined())
-
+    await openClient(canvasElement)
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Profile menu' }))
+    await userEvent.click(await within(document.body).findByRole('menuitem', { name: 'Sign out' }))
+    await userEvent.click(within(await within(document.body).findByRole('dialog', { name: 'Sign out?' })).getByRole('button', { name: 'Sign out' }))
+    expect(await within(canvasElement).findByLabelText('Email')).toBeVisible()
+    await waitFor(expectNothingKept)
+    // Nor in the entry before this one, which asks to sign in too
+    const index = () => (window.history.state as { protobaseIndex: number }).protobaseIndex
+    const left = index()
     window.history.back()
-    await shownAt('/jobs/1')
-    await heading(canvasElement, 'Fix the leak')
-    expect(trail()).toEqual(['/jobs'])
-    await waitFor(() => expect(stored()).toBeUndefined())
+    await waitFor(() => expect(index()).toBe(left - 1))
+    expect(await within(canvasElement).findByLabelText('Email')).toBeVisible()
+    expectNothingKept()
   },
 }

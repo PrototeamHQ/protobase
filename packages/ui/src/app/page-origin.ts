@@ -3,7 +3,7 @@ import { breadcrumbFor, type BreadcrumbInput } from './breadcrumb-for'
 
 /**
  * The trail to the page a history entry was opened from, which its last crumb names and links to as it was left, and who
- * it was made for: the tab's history outlasts a sign-out, and the trail holds record titles and filters.
+ * it was made for, as it holds record titles and filters.
  */
 export type PageOrigin = { reader: string; trail: Crumb[] }
 
@@ -22,8 +22,11 @@ export const originReader = (owner: string, organization: { id: string | undefin
 /** The stored trail, for the reader it was made for only. */
 export const originFor = (origin: PageOrigin | undefined, reader: string | undefined) => (origin && origin.reader === reader ? origin.trail : undefined)
 
-/** The most crumbs a trail keeps, the nearest ones, so records opened one from another do not fill the top bar. */
-const kept = 5
+/**
+ * The most crumbs an origin keeps, the nearest ones, so records opened one from another do not fill the top bar: five
+ * with the crumb of the record itself, which a page without a heading adds.
+ */
+const kept = 4
 
 const pathOf = (url: string) => new URL(url, 'http://local').pathname
 
