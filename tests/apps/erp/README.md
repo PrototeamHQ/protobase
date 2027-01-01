@@ -1,6 +1,8 @@
 # ERP example database
 
-A real Postgres 18 database for the sample ERP: five module schemas plus one legacy schema, seeded deterministically with Dutch, German and English companies, EUR prices and three years of history (up to 2026-10-06).
+Contacts and products come from the official [modules](https://docs.protobase.net/modules/), listed in `protobase.config.ts`. `config/` and `db/migrations/` hold what this app adds: orders, invoices, stock, and its organizations and users.
+
+A real Postgres 18 database for the sample ERP: five schemas plus one legacy schema, seeded deterministically with Dutch, German and English companies, EUR prices and three years of history (up to 2026-10-06).
 
 ## Start
 
@@ -11,7 +13,7 @@ bun run --cwd tests/apps/erp db:seed --scale small       # small | medium | larg
 bun run --cwd tests/apps/erp test                        # the unit tests next to the config and the seed
 ```
 
-Other scripts: `db:seed:base` (the countries, the currencies and organization 1, named with `--name`: what an app made from the ERP preset starts with), `db:reset` (drop, migrate, seed small), `typecheck`. `bun run db:down` in the repository root stops the container; the `pgdata` volume stays, remove it with `docker compose down -v`. The database tests are the repository's `bun run test:integration`.
+Other scripts: `db:seed:base` (organization 1, named with `--name`: what an app made from the ERP preset starts with), `db:reset` (drop, migrate, seed small), `typecheck`. `bun run db:down` in the repository root stops the container; the `pgdata` volume stays, remove it with `docker compose down -v`. The database tests are the repository's `bun run test:integration`.
 
 Connection string (port 55432 avoids a local Postgres on 5432):
 
@@ -25,14 +27,14 @@ Scripts read `DATABASE_URL` from the environment or from the git-ignored `.env` 
 
 | Schema | Tables |
 | --- | --- |
-| `core` | `organizations`, `users`, `countries` (key: ISO code), `currencies` |
+| `core` | `organizations`, `users`, and from the modules `countries` (key: ISO code), `currencies` |
 | `crm` | `companies` (trigram index on `name`), `people`, `tags`, `company_tags` (join table with `added_by`, `added_at`) |
 | `catalog` | `categories` (`parent_id` tree with `position`), `products` (bigint identity, `jsonb attributes`, soft delete via `deleted_at`) |
 | `sales` | `orders` (uuid v7 key), `order_lines` (key `(order_id, line_no)`), `invoices` (enum `invoice_status`), `invoice_lines` (`position`, generated `line_total`) |
 | `inventory` | `warehouses`, `locations` (`ltree path`), `stock_moves` (append-only, no `updated_at`), `stock_levels` (derived from the moves) |
 | `hr` | `"EMP_MASTER"` (legacy, uppercase columns) |
 
-Every table has `organization_id` except `countries`, `currencies` and `organizations` itself. The seed creates two organizations (70/30 split of the volumes) so tenant isolation can be tested.
+Every table has `organization_id` except `countries`, `currencies` and `organizations` itself: text in the modules' tables, an integer reference to `core.organizations` in the ERP's own. The seed creates two organizations (70/30 split of the volumes) so tenant isolation can be tested.
 
 Seed consistency: an invoice's subtotal equals the sum of its lines and an order's total equals the sum of its lines; `stock_levels` equals the sum of `stock_moves` per product and location and never goes negative. Invoices exist for shipped and delivered orders.
 

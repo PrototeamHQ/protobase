@@ -2,13 +2,11 @@ import { decodeJwt } from 'jose'
 import { everyOrganization } from '@protobase/query'
 import { afterAll, describe, expect, it } from 'vitest'
 import { addMember, createAdmin, createOrganization, createUser, listOrganizations } from '@protobase/server'
-import { configExports } from '@protobase/server/config-exports'
 import documentRenderer from '@protobase/documents/server'
-import * as config from '../../apps/erp/config'
-import { roles } from '../../apps/erp/config/roles'
 import { databaseUrl } from '../../apps/erp/db/connection'
 import { createDb } from '../../apps/erp/db/kysely'
 import { exampleAuth } from '../example-app'
+import { erp } from './composed'
 import { databaseReachable } from './reachable'
 
 const reachable = await databaseReachable()
@@ -22,7 +20,7 @@ afterAll(async () => {
 
 const origin = 'http://localhost:5173'
 const password = 'correct horse battery'
-const { resources, views, documents } = configExports(config)
+const { resources, views, documents, roles } = erp
 const app = await createAdmin({ resources, views, documents, documentRenderers: [documentRenderer], db, authenticate, auth, options: { roles } })
 
 // Better Auth limits sign-ins per client address; the test is one client.
@@ -40,7 +38,7 @@ const signIn = async (email: string) => {
 }
 const tokenOf = async (cookie: string) => ((await (await request('/api/auth/token', { cookie })).json()) as { token: string }).token
 const organizationsOf = async (token: string, resource: string) => {
-  const list = (await (await request(`/api/v1/${resource}?page_size=200`, { token })).json()) as { items: { organization_id: number }[] }
+  const list = (await (await request(`/api/v1/${resource}?page_size=200`, { token })).json()) as { items: { organization_id: number | string }[] }
   expect(list.items.length).toBeGreaterThan(0)
   return new Set(list.items.map((item) => item.organization_id))
 }
@@ -61,17 +59,17 @@ describe.skipIf(!reachable)('the ERP with two organizations', () => {
 
     const sanne = await tokenOf(await signIn('sanne@rijnland.example'))
     const katrin = await tokenOf(await signIn('katrin@nordlicht.example'))
-    expect(await organizationsOf(sanne, 'products')).toEqual(new Set([1]))
-    expect(await organizationsOf(katrin, 'products')).toEqual(new Set([2]))
+    expect(await organizationsOf(sanne, 'products')).toEqual(new Set(['1']))
+    expect(await organizationsOf(katrin, 'products')).toEqual(new Set(['2']))
     expect(await organizationsOf(sanne, 'invoices')).toEqual(new Set([1]))
     expect(await organizationsOf(katrin, 'invoices')).toEqual(new Set([2]))
 
     // Eva starts in her oldest membership, then works in the other one
     const eva = await signIn('eva@both.example')
     expect(decodeJwt(await tokenOf(eva))).toMatchObject({ org: '1', org_role: 'member', app_roles: ['sales'] })
-    expect(await organizationsOf(await tokenOf(eva), 'companies')).toEqual(new Set([1]))
+    expect(await organizationsOf(await tokenOf(eva), 'companies')).toEqual(new Set(['1']))
     expect((await request('/api/auth/organization/switch', { cookie: eva, body: { organizationId: '2' } })).status).toBe(200)
-    expect(await organizationsOf(await tokenOf(eva), 'companies')).toEqual(new Set([2]))
+    expect(await organizationsOf(await tokenOf(eva), 'companies')).toEqual(new Set(['2']))
     // A record of the other organization is not there for her
     const rijnlandCompany = (await (await request('/api/v1/companies?page_size=1', { token: sanne })).json()).items[0].id
     expect((await request(`/api/v1/companies/${rijnlandCompany}`, { token: await tokenOf(eva) })).status).toBe(404)
@@ -85,7 +83,7 @@ describe.skipIf(!reachable)('the ERP with two organizations', () => {
     const listed = await request('/api/v1/orders?page_size=200', { token: eva })
     expect(listed.status, await listed.clone().text()).toBe(200)
     expect((await listed.json()).items).toEqual([])
-    const company = (await db.selectFrom('crm.companies').select('id').where('organization_id', '=', 2).limit(1).executeTakeFirstOrThrow()).id
+    const company = (await db.selectFrom('crm.companies').select('id').where('organization_id', '=', '2').limit(1).executeTakeFirstOrThrow()).id
     const created = await request('/api/v1/orders', { token: eva, body: { number: 'SO-OWN-1', company_id: company, owner_id: id, status: 'draft', currency_code: 'EUR' } })
     expect(created.status, await created.clone().text()).toBe(201)
     const order = (await created.json()) as { id: string }
