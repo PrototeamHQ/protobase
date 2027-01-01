@@ -132,13 +132,16 @@ describe('reading a config', () => {
     Object.assign(process.env, env)
     try {
       await write({ 'protobase.config.json': await readFile(path.join(root, 'packages/cli/tests/fixtures/erp-json/protobase.config.json'), 'utf8') })
-      // What the config says, apart from the folders its code is found in and the modules, which are code JSON cannot hold.
+      // What the config says, apart from the folders its code is found in.
       const described = async (folder: string) => {
-        const { sources: _, authFiles: __, modules: ___, appModules: ____, moduleSelections: _____, jobs, writeHooks, ...data } = await loadSourceConfig(folder, { command: 'serve' })
+        const { sources: _, authFiles: __, jobs, writeHooks, ...data } = await loadSourceConfig(folder, { command: 'serve' })
         return { ...data, jobs: Object.fromEntries(Object.entries(jobs).map(([name, { declaration }]) => [name, declaration])), writeHooks: writeHooks.map(({ name }) => name) }
       }
       const json = await described(dir)
-      expect(json).toEqual(await described(path.join(root, 'tests/apps/erp')))
+      // JSON cannot hold the ERP's modules, which are code.
+      const erpConfig = path.join(root, 'tests/apps/erp/protobase.config.ts')
+      await write({ 'typescript/protobase.config.ts': `import erp from ${JSON.stringify(erpConfig)}\nconst { modules, ...config } = erp\nexport default config\n` })
+      expect(json).toEqual(await described(path.join(dir, 'typescript')))
       expect(json).toMatchObject({ url: 'https://erp.example.com', secret: 'secret', auth: { trustedOrigins: ['https://a.example', 'https://b.example'] } })
     } finally {
       for (const key of Object.keys(env)) if (!(key in before)) delete process.env[key]
