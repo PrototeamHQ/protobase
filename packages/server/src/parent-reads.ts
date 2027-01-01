@@ -15,7 +15,7 @@ type AccessOf = (entry: Entry, chain: readonly string[]) => Promise<{ resolved: 
  * the resources whose parents led here: one already on it is not followed further, so a resource that is its own parent,
  * such as a tree, is checked one level up. Reached as its own parent, the last on `chain`, it still follows its other
  * parents, so a reply read through its thread keeps to the thread's channel too. A parent its fields name
- * (`.parentNamedBy()`) is read in each resource it may be of.
+ * (`.parentNamedBy()`) is read in each resource it may be of, its own one level up too.
  */
 export const parentReads = async (entry: Entry, session: ReadSession, chain: readonly string[], accessOf: AccessOf, find: (name: string) => Entry | undefined): Promise<ParentRead[]> => {
   const ownParent = chain.at(-1) === entry.name
@@ -29,7 +29,7 @@ export const parentReads = async (entry: Entry, session: ReadSession, chain: rea
     return { model: access.full, key: access.full.fields[access.full.primaryKey[0]!]!, scope: access.scope }
   }
   const named = entry.model.parentNamedBy
-  const among = named && (await Promise.all(Object.keys(named.among).map(async (resource) => {
+  const among = named && (await Promise.all(Object.keys(named.among).filter((resource) => !(ownParent && resource === entry.name)).map(async (resource) => {
     const parentEntry = find(resource)
     const type = keyItemType(parentEntry)
     const parent = parentEntry && type && (await readIn(parentEntry))
