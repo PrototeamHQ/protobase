@@ -78,4 +78,9 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the change stream messa
     })
     expect(transactionOf(records, byWriter).kinds.at(-1)).toBe('Transaction COMMIT')
   })
+
+  it('fails with the error of the read itself, on which Postgres drops the slot', async () => {
+    await expect(walDuring(db, () => pg.exec('drop extension pg_walinspect'))).rejects.toThrow('function pg_get_wal_records_info(pg_lsn, pg_lsn) does not exist')
+    await pg.exec('create extension pg_walinspect')
+  })
 })

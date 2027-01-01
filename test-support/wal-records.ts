@@ -18,20 +18,20 @@ export const messageOf = (record: WalRecord): WalMessage | undefined => {
 /**
  * The WAL written while `act` runs, in a database with the extension pg_walinspect. A replication slot holds it from
  * the start: a checkpoint removes the WAL nothing holds, and each database another test creates or drops makes one.
- * The slot is temporary, so one a crashed run leaves ends with its connection.
+ * The slot is temporary, so a failure needs no cleanup that could hide it: Postgres drops the slot on an error of its
+ * connection, or when that closes. The connection stays in use while `act` runs, so a `db` that `act` uses too needs a
+ * pool of more than one.
  */
 export const walDuring = (db: Kysely<any>, act: () => Promise<unknown>) =>
   db.connection().execute(async (held) => {
     const slot = `test_wal_${randomBytes(4).toString('hex')}`
     await sql`select pg_create_physical_replication_slot(${slot}, immediately_reserve => true, temporary => true)`.execute(held)
-    try {
-      const start = (await sql<{ lsn: string }>`select pg_current_wal_insert_lsn()::text as lsn`.execute(held)).rows[0]!.lsn
-      await act()
-      // Only what is flushed can be read, and with synchronous_commit off, as in CI, a commit returns before its
-      // records are: a message flushed after them (the flush argument) flushes them first.
-      await sql`select pg_logical_emit_message(false, 'test_flush', '', true)`.execute(held)
-      return (await sql<WalRecord>`select xid::text as xid, resource_manager, record_type, description from pg_get_wal_records_info(${start}::pg_lsn, 'FFFFFFFF/FFFFFFFF'::pg_lsn) order by start_lsn`.execute(held)).rows
-    } finally {
-      await sql`select pg_drop_replication_slot(${slot})`.execute(held)
-    }
+    const start = (await sql<{ lsn: string }>`select pg_current_wal_insert_lsn()::text as lsn`.execute(held)).rows[0]!.lsn
+    await act()
+    // Only what is flushed can be read, and with synchronous_commit off, as in CI, a commit returns before its records
+    // are: a message flushed after them (the flush argument) flushes them first.
+    await sql`select pg_logical_emit_message(false, 'test_flush', '', true)`.execute(held)
+    const { rows } = await sql<WalRecord>`select xid::text as xid, resource_manager, record_type, description from pg_get_wal_records_info(${start}::pg_lsn, 'FFFFFFFF/FFFFFFFF'::pg_lsn) order by start_lsn`.execute(held)
+    await sql`select pg_drop_replication_slot(${slot})`.execute(held)
+    return rows
   })
