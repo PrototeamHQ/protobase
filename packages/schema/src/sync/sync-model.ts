@@ -1,5 +1,5 @@
 import { canConvert } from '../convert/convert-cell'
-import type { FieldModel, ResourceModel } from '../model'
+import type { ResourceModel } from '../model'
 import type { SyncDefinition, SyncModel, SyncRule } from './sync-types'
 
 // A path is written where it is read; what a function made or a relation holds goes back only as the rule says.
