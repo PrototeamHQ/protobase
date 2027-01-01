@@ -17,6 +17,7 @@ export type CallStageProps = {
   /** Plain messages for the member, such as a blocked camera. */
   notices?: string[]
   speaker?: string
+  onSpeakerError?: () => void
   controls: CallControlsProps
   /** Above the people, such as who waits in the lobby. */
   aside?: ReactNode
@@ -68,7 +69,7 @@ const Tiles = ({ layout, people, narrow }: { layout: CallLayout; people: CallPer
  * share large with the people beside it, or under it on a phone; the member alone; then the controls. The others'
  * sound plays unseen.
  */
-export const CallStage = ({ people, state, notices = [], controls, speaker, aside, children, className }: CallStageProps) => {
+export const CallStage = ({ people, state, notices = [], controls, speaker, onSpeakerError, aside, children, className }: CallStageProps) => {
   const { ref, width } = useWidth<HTMLDivElement>()
   const narrow = width > 0 && width < 640
   const layout = callLayout({ people: people.length, sharers: people.filter((person) => person.screen).map((person) => person.member), width })
@@ -102,7 +103,7 @@ export const CallStage = ({ people, state, notices = [], controls, speaker, asid
         .flatMap((person) => [['microphone', person.microphone] as const, ['screen-audio', person.screenAudio] as const].map(([source, track]) => track && { key: `${person.member} ${source}`, track }))
         .filter((audio) => audio !== undefined)
         .map(({ key, track }) => (
-          <TrackAudio key={key} track={track} speaker={speaker} />
+          <TrackAudio key={key} track={track} speaker={speaker} onSpeakerError={onSpeakerError} />
         ))}
       {children}
     </section>

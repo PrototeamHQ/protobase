@@ -96,6 +96,7 @@ export const CallView = ({ url, leave, nameOf = (member) => member, admission, n
     <VideoElements.Provider value={elements}>
       <CallStage
         speaker={choices.speaker}
+        onSpeakerError={choices.speakerFailed}
         {...(className && { className })}
         people={people}
         state={phase.kind === 'joining' ? 'joining' : phase.resuming ? 'resuming' : 'joined'}

@@ -1,3 +1,4 @@
+import { muteInput, replaceInput, type InputTrack } from './replace-input'
 import { preferRed } from './prefer-red'
 import { sendHeight } from './fit-video'
 import { withKeptRole } from './keep-role'
@@ -11,7 +12,7 @@ import { midsByStreamId } from './msid-tracks'
 // `makingOffer` is the local offer being set, while it is.
 type Peer = { pc: RTCPeerConnection; line: ReturnType<typeof monitorLine>; polite: boolean; needsFreshReceiver?: boolean; makingOffer?: Promise<void>; ignoreOffer: boolean; senders: Map<CallTrackSource, RTCRtpSender> }
 // Each sent track on a stream of its own, whose id names it: the receiving browser reads it in the description's msid.
-type LocalTrack = { track: MediaStreamTrack; sid: string; stream: MediaStream }
+type LocalTrack = InputTrack & { sid: string; stream: MediaStream }
 
 // Whether a description was made by Firefox, whose session lines name it, and whether this browser is Firefox.
 const firefoxMade = (sdp: string) => /^o=mozilla/m.test(sdp)
@@ -80,7 +81,11 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
       if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') onPathLost?.()
     }
     pc.ontrack = () => emitTracks()
-    for (const [source, sending] of local) peer.senders.set(source, sendOn(pc, sending))
+    for (const [source, sending] of local) {
+      const sender = sendOn(pc, sending)
+      peer.senders.set(source, sender)
+      sending.switching?.senders.add(sender)
+    }
   }
   const connect = (member: string) => {
     const peer = { polite: self < member, ignoreOffer: false } as Peer
@@ -212,24 +217,7 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
       publishes = next.catch(() => {})
       return next
     },
-    replace: async (source, track) => {
-      const current = local.get(source)
-      if (!current || track.kind !== current.track.kind) throw new Error('No matching published track')
-      track.enabled = current.track.enabled
-      const changed: RTCRtpSender[] = []
-      try {
-        for (const peer of peers.values()) {
-          const sender = peer.senders.get(source)
-          if (!sender) continue
-          await sender.replaceTrack(track)
-          changed.push(sender)
-        }
-      } catch (error) {
-        await Promise.allSettled(changed.map((sender) => sender.replaceTrack(current.track)))
-        throw error
-      }
-      current.track = track
-    },
+    replace: (source, track) => replaceInput(local.get(source), track, [...peers.values()].flatMap((peer) => peer.senders.get(source) ?? [])),
     unpublish: async (source) => {
       const sending = local.get(source)
       if (!sending) return
@@ -244,7 +232,7 @@ export const peerLink = (self: string, { iceServers, sound = () => 'balanced', s
     mute: (source, muted) => {
       const sending = local.get(source)
       if (!sending) return
-      sending.track.enabled = !muted
+      muteInput(sending, muted)
       send({ type: 'mute', sid: sending.sid, muted })
     },
     restartIce: () => restartPaths(true, false),

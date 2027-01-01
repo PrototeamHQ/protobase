@@ -12,11 +12,16 @@ type Stat = { type: string; id: string; [field: string]: unknown }
 /** What `connectionOf` reads of a connection's stats: the selected candidate pair's round trip, and the received media's losses. */
 type Counts = { lost: number; received: number }
 
-export const statsOf = (report: Iterable<Stat>, before = new Map<string, Counts>(), audio?: (loss: number) => void): Pick<CallConnection, 'roundTripMs' | 'lostRatio'> => {
+export const statsOf = (report: Iterable<Stat>, before = new Map<string, Counts>(), audio?: (loss: number) => void, accepted?: Set<string>): Pick<CallConnection, 'roundTripMs' | 'lostRatio'> => {
   const stats = [...report]
   const transport = stats.find((stat) => stat.type === 'transport' && typeof stat.selectedCandidatePairId === 'string')
-  // Firefox names no selected pair on its transport: it marks the pair itself.
-  const pair = stats.find((stat) => stat.type === 'candidate-pair' && (stat.id === transport?.selectedCandidatePairId || (!transport && stat.selected === true) || (!transport && stat.nominated === true && stat.state === 'succeeded')))
+  // During a restart an old path can still be nominated. Prefer the selected pair,
+  // and only infer it from nomination when there is just one possible path.
+  const pairs = stats.filter((stat) => stat.type === 'candidate-pair')
+  const nominated = pairs.filter((pair) => pair.nominated && pair.state === 'succeeded')
+  const pair = transport
+    ? pairs.find((pair) => pair.id === transport.selectedCandidatePairId)
+    : pairs.find((pair) => pair.selected) ?? (nominated.length === 1 ? nominated[0] : undefined)
   let lost = 0
   let received = 0
   let plainLoss = 0
@@ -31,7 +36,7 @@ export const statsOf = (report: Iterable<Stat>, before = new Map<string, Counts>
     const got = Math.max(0, now.received - (last?.received ?? 0))
     lost += missing
     received += got
-    if (stat.kind !== 'audio' || !missing) continue
+    if (stat.kind !== 'audio' || !missing || (accepted && !accepted.has(String(stat.mid)))) continue
     const codec = stats.find((entry) => entry.id === stat.codecId)
     if (String(codec?.mimeType).toLowerCase() !== 'audio/red') plainLoss = Math.max(plainLoss, missing / (missing + got))
   }
@@ -42,7 +47,7 @@ export const statsOf = (report: Iterable<Stat>, before = new Map<string, Counts>
 
 // The call view and the sound controller share one sample per interval, so reading quality
 // more often cannot shorten the loss window to just a handful of packets.
-export const monitorLine = (pc: RTCPeerConnection, sound: () => CallSound, offer: () => Promise<void>, member?: string) => {
+export const monitorLine = (pc: RTCPeerConnection, sound: () => CallSound, offer: () => Promise<void>, member?: string, accepted?: Set<string>) => {
   const counts = new Map<string, Counts>()
   let last = -Infinity
   let asking = false
@@ -54,16 +59,22 @@ export const monitorLine = (pc: RTCPeerConnection, sound: () => CallSound, offer
       if (state === 'connected' && performance.now() - last >= 2000) {
         last = performance.now()
         let loss = 0
-        report = statsOf((await pc.getStats()).values(), counts, (value) => { loss = value })
+        report = statsOf((await pc.getStats()).values(), counts, (value) => { loss = value }, accepted)
         if (pc.signalingState === 'stable') {
           // Some browsers report the inner Opus codec even when the peer sends RED.
           const peer = member !== undefined
           const red = peer && /^m=audio \S+ \S+ (\d+)\b[^]*?^a=rtpmap:\1 red\//im.test(pc.remoteDescription?.sdp ?? '') && / red\//i.test(pc.localDescription?.sdp ?? '')
           const next = !red && resendsNow(sound(), peer, loss, report.roundTripMs, asking)
-          bufferSound(pc, next ? Math.ceil(report.roundTripMs!) : 0)
+          bufferSound(pc, next ? Math.ceil(report.roundTripMs!) : 0, accepted)
           if (asking !== next) {
             asking = next
-            await offer()
+            try {
+              await offer()
+            } catch (error) {
+              // The old feedback agreement still applies if we could not make the offer.
+              asking = !next
+              throw error
+            }
           }
         }
       }

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { audioResends } from './audio-resends'
 import { monitorLine, statsOf } from './connection-stats'
 import { preferRed } from './prefer-red'
-import { resendsNow } from './protect-sound'
+import { bufferSound, resendsNow } from './protect-sound'
 
 it('offers feedback once per Opus section and preserves video and other codecs', () => {
   const section = 'm=audio 9 UDP/TLS/RTP/SAVPF 109\r\na=rtpmap:109 opus/48000/2\r\n'
@@ -60,7 +60,7 @@ it('changes buffering and renegotiates only at transitions, even with repeated q
   let rtt = 0.04
   const offer = vi.fn(async () => {})
   const pc = {
-    connectionState: 'connected', signalingState: 'stable', getReceivers: () => [receiver],
+    connectionState: 'connected', signalingState: 'stable', getTransceivers: () => [{ receiver }],
     getStats: async () => [
       { type: 'candidate-pair', id: 'p', selected: true, currentRoundTripTime: rtt },
       { type: 'inbound-rtp', kind: 'audio', id: 'a', packetsLost: 10, packetsReceived: 90 },
@@ -83,4 +83,51 @@ it('changes buffering and renegotiates only at transitions, even with repeated q
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('does not leave feedback on after a failed attempt to disable it on a slow path', async () => {
+  let roundTrip = 0.04
+  let packets = 0
+  const pc = {
+    connectionState: 'connected', signalingState: 'stable', getTransceivers: () => [],
+    getStats: async () => [
+      { type: 'candidate-pair', id: 'p', selected: true, currentRoundTripTime: roundTrip },
+      { type: 'inbound-rtp', kind: 'audio', id: 'a', packetsLost: ++packets, packetsReceived: packets * 9 },
+    ],
+  } as unknown as RTCPeerConnection
+  const offer = vi.fn(async () => {})
+  const line = monitorLine(pc, () => 'balanced', offer, 'peer')
+  vi.useFakeTimers()
+  try {
+    await line.read()
+    expect(line.asking).toBe(true)
+    roundTrip = 0.15
+    vi.advanceTimersByTime(3000)
+    offer.mockRejectedValueOnce(new Error('Offer interrupted'))
+    await expect(line.read()).rejects.toThrow('Offer interrupted')
+    expect(line.asking).toBe(true)
+    vi.advanceTimersByTime(3000)
+    await line.read()
+    expect(line.asking).toBe(false)
+    expect(offer).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('only counts loss and adds buffering where the relay accepted Opus feedback', () => {
+  const section = (mid: string) => `m=audio 9 UDP/TLS/RTP/SAVPF 111 63\r\na=mid:${mid}\r\na=rtpmap:111 opus/48000/2\r\n`
+  const answer = section('0') + section('1') + 'a=rtcp-fb:111 nack\r\n'
+  const accepted = new Set<string>()
+  expect(audioResends(answer, false, false, accepted)).toBe(section('0') + section('1'))
+  expect(audioResends(answer, true, false, accepted)).toBe(answer)
+  expect([...accepted]).toEqual(['1'])
+  const audio = vi.fn()
+  statsOf(['0', '1'].map((mid) => ({
+    type: 'inbound-rtp', id: mid, kind: 'audio', mid, packetsReceived: 90, packetsLost: mid === '0' ? 90 : 10,
+  })), new Map(), audio, accepted)
+  expect(audio).toHaveBeenCalledWith(0.1)
+  const tracks = ['0', '1'].map((mid) => ({ mid, receiver: { track: { kind: 'audio' }, jitterBufferTarget: 50 } }))
+  bufferSound({ getTransceivers: () => tracks } as unknown as RTCPeerConnection, 40, accepted)
+  expect(tracks.map(({ receiver }) => receiver.jitterBufferTarget)).toEqual([0, 40])
 })

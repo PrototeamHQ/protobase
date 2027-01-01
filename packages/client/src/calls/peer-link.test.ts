@@ -90,6 +90,24 @@ const oneWay = async () => {
 }
 
 describe('the peer link', () => {
+  it('mutes both inputs and switches a new peer while a sender is still changing devices', async () => {
+    const { link, connections } = await oneWay()
+    const old = link.sending().get('microphone')!.track
+    const next = { kind: 'audio', enabled: true } as MediaStreamTrack
+    link.mute('microphone', false)
+    let finish!: () => void
+    connections[0]!.replaceTrack.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+    const switching = link.replace('microphone', next)
+    await link.receive({ type: 'peers', members: ['bob', 'cy'] })
+    link.mute('microphone', true)
+    expect(old.enabled).toBe(false)
+    expect(next.enabled).toBe(false)
+    finish()
+    await switching
+    expect(connections[1]!.replaceTrack).toHaveBeenCalledWith(next)
+    expect(link.sending().get('microphone')!.track).toBe(next)
+  })
+
   it('keeps mute and publication identity on a device switch and rolls back a partial switch', async () => {
     const { link, connections, sent } = await oneWay()
     await link.receive({ type: 'peers', members: ['bob', 'cy'] })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { deviceKinds, followDevices, type CallDevice } from '@protobase/client/calls'
 import { deviceSources, type Devices, type DeviceSource } from './devices'
 
@@ -40,5 +40,9 @@ export const useCallDevices = (devices: Devices | undefined, active: boolean, sw
       }
     })
   }, [active, devices])
-  return { list, speaker, select, failed }
+  const speakerFailed = useCallback(() => {
+    setSpeaker('')
+    setFailed(true)
+  }, [])
+  return { list, speaker, select, failed, speakerFailed }
 }

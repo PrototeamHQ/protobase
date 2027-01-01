@@ -33,12 +33,24 @@ export const TrackVideo = ({ track, ...rest }: { track: MediaStreamTrack } & Vid
 }
 
 /** Plays the track's sound, unseen, for as long as the track is live. */
-export const TrackAudio = ({ track, speaker = '' }: { track: MediaStreamTrack; speaker?: string }) => {
+export const TrackAudio = ({ track, speaker = '', onSpeakerError }: { track: MediaStreamTrack; speaker?: string; onSpeakerError?: () => void }) => {
   const ref = useRef<HTMLAudioElement>(null)
+  const switching = useRef(Promise.resolve())
   useEffect(() => keepPlaying(ref.current!, track), [track])
   useEffect(() => {
     const element = ref.current!
-    if (element.setSinkId && element.sinkId !== speaker) void element.setSinkId(speaker).catch(() => element.setSinkId('').catch(() => {}))
-  }, [speaker])
+    if (!element.setSinkId) return
+    // A previous switch can still finish after the member has chosen another output.
+    let current = true
+    switching.current = switching.current.then(async () => {
+      if (!current || element.sinkId === speaker) return
+      try {
+        await element.setSinkId(speaker)
+      } catch {
+        if (current) onSpeakerError?.()
+      }
+    })
+    return () => { current = false }
+  }, [speaker, onSpeakerError])
   return <audio ref={ref} autoPlay />
 }

@@ -93,6 +93,22 @@ describe('what a call session sends', () => {
     expect(running()).toEqual([])
   })
 
+  it('keeps both new inputs when the microphone and camera change together', async () => {
+    rights = ['microphone', 'camera']
+    const { now, run, unmount } = await session()
+    await run(() => now().join())
+    const before = now().devices!
+    await act(async () => {
+      await Promise.all([now().switchInput('microphone', 'mic'), now().switchInput('camera', 'cam')])
+    })
+    expect(now().devices!.microphone).not.toBe(before.microphone)
+    expect(now().devices!.camera).not.toBe(before.camera)
+    expect(replace.mock.calls).toEqual([['microphone', now().devices!.microphone], ['camera', now().devices!.camera]])
+    expect(running()).toEqual(['audio', 'video'])
+    await unmount()
+    expect(running()).toEqual([])
+  })
+
   it('is what the call allows, and stops the camera it does not', async () => {
     rights = ['microphone']
     const { now, run, unmount } = await session()

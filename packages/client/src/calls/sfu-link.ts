@@ -1,3 +1,4 @@
+import { muteInput, replaceInput, type InputTrack } from './replace-input'
 import { PublishRefused } from './publish-refused'
 import type { CallCandidate, CallRemoteTrack, CallResume, CallServerMessage, CallTrackRequest, CallTrackSource, CallVideoLayer } from '@protobase/schema/internal'
 import { audioResends } from './audio-resends'
@@ -6,7 +7,7 @@ import { createPeerConnection as newPeerConnection, type MediaLink, type MediaLi
 import { sendLayers } from './fit-video'
 import { negotiation } from './negotiation'
 
-type LocalTrack = { cid: string; source: CallTrackSource; track: MediaStreamTrack; transceiver: RTCRtpTransceiver; sid?: string; simulcast: boolean }
+type LocalTrack = InputTrack & { cid: string; source: CallTrackSource; transceiver: RTCRtpTransceiver; sid?: string; simulcast: boolean }
 
 // Simulcast in a quarter, half and full size: what the media server forwards to each member depends on how they show it.
 const simulcastLayers = [
@@ -64,7 +65,8 @@ export const sfuLink = ({ iceServers, sound = () => 'balanced', send, onTracks, 
   const offer = async () => {
     if (pc.getTransceivers().length > 0) await offers.request()
   }
-  const line = monitorLine(pc, sound, offer)
+  const accepted = new Set<string>()
+  const line = monitorLine(pc, sound, offer, undefined, accepted)
   const negotiate = async () => {
     await offer()
     await offers.settled()
@@ -103,7 +105,8 @@ export const sfuLink = ({ iceServers, sound = () => 'balanced', send, onTracks, 
       case 'answer': {
         if (message.id !== offerId) return
         mids = { ...mids, ...message.mids }
-        await pc.setRemoteDescription({ type: 'answer', sdp: line.asking ? message.sdp : audioResends(message.sdp, false) })
+        accepted.clear()
+        await pc.setRemoteDescription({ type: 'answer', sdp: audioResends(message.sdp, line.asking, false, accepted) })
         for (const candidate of early.splice(0)) await pc.addIceCandidate(candidate)
         emitTracks()
         await offers.answered()
@@ -175,12 +178,9 @@ export const sfuLink = ({ iceServers, sound = () => 'balanced', send, onTracks, 
       publishes = next.catch(() => {})
       return next
     },
-    replace: async (source, track) => {
-      const current = local.get(source)
-      if (!current || track.kind !== current.track.kind) throw new Error('No matching published track')
-      track.enabled = current.track.enabled
-      await current.transceiver.sender.replaceTrack(track)
-      current.track = track
+    replace: (source, track) => {
+      const input = local.get(source)
+      return replaceInput(input, track, input ? [input.transceiver.sender] : [])
     },
     /** Stops sending the source's track; the track itself goes on until the app stops it. */
     unpublish: async (source: CallTrackSource) => {
@@ -189,7 +189,7 @@ export const sfuLink = ({ iceServers, sound = () => 'balanced', send, onTracks, 
     mute: (source: CallTrackSource, muted: boolean) => {
       const sending = local.get(source)
       if (!sending?.sid) return
-      sending.track.enabled = !muted
+      muteInput(sending, muted)
       send({ type: 'mute', sid: sending.sid, muted })
     },
     restartIce,
