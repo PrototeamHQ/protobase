@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SyncPush, SyncRule } from '@protobase/schema'
+import { OwnCodeError } from './own-code'
 import { refusalOf, refusedFields } from './refusal'
 import { sourceBody } from './source-body'
 import { SourceError } from './source-error'
@@ -17,6 +18,10 @@ describe('sourceBody', () => {
   it('puts each field where the source has it, those with one parent together', () => {
     expect(sourceBody(synced(), { first_name: 'Ada', last_name: 'L', phones: '1,2', score: null })).toEqual({ name: { first: 'Ada', last: 'L' }, phones: ['1', '2'], score: null })
   })
+
+  it('tells the field whose own code fails on its value', () => {
+    expect(() => sourceBody(synced(), { first_name: 'Ada', phones: null })).toThrow(expect.objectContaining({ name: 'OwnCodeError', field: 'phones', cause: expect.any(TypeError) }))
+  })
 })
 
 describe('refusedFields', () => {
@@ -27,6 +32,10 @@ describe('refusedFields', () => {
 
   it('is about every field when the answer names none that was sent', () => {
     expect(refusedFields(synced(({ body }) => ({ reason: 'No', fields: body })), { score: 5 }, refused({ stage: 'Unknown' }))).toEqual({ score: 'No' })
+  })
+
+  it('tells that the app could not read the answer', () => {
+    expect(() => refusedFields(synced(({ body }) => ({ reason: body.errors[0] })), { score: 5 }, refused({ error: 'No' }))).toThrow(OwnCodeError)
   })
 
   it('has the words of the answer, or of the error without one, when the app reads no reason', () => {

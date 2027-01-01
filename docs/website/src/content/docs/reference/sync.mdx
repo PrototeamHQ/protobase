@@ -98,8 +98,9 @@ With `push`, a field people may change here goes back to the source. It does not
 
 - **A save never waits for the source.** The value is stored here, and a job sends it right after, with one request per record.
 - **A change that comes back in a poll is no news.** It is recognised by its value, so it is not written or sent again.
-- **A relation is sent as the value of its `matchBy` field.** It waits while the source does not have that record yet.
+- **A relation is sent as the value of its `matchBy` field.** While the source does not have that record yet, it is tried five times in about half a minute, and then waits for a person.
 - **While the source does not answer, changes wait** until a poll works again. A change the source keeps failing on, though its polls work, is tried five times and then waits for a person.
+- **When your own code fails on a change**, such as a `to` that gets the `null` of an emptied field, that change waits for a person and the others go through. The error is in [Failed jobs](/reference/jobs/#failed-jobs-page).
 
 <gap>A delete made here does not reach the source because sending deletes is not implemented.</gap> The record comes back here once it changes there.
 

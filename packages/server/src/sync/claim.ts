@@ -12,9 +12,9 @@ export type Due = { key: string; remote_key: string | null; actor: string | null
 
 /**
  * What is sent of a record: its `changes`, by field, whose they are, the transaction that made the last of them, and, for
- * one to make there, its `id` and what `else` it holds.
+ * one to make there, the id it is sent with (`createAs`).
  */
-export type Claimed = { changes: Record<string, unknown>; actor: string | null; transaction: string; create?: { id: string; else: Record<string, unknown> } }
+export type Claimed = { changes: Record<string, unknown>; actor: string | null; transaction: string; createAs?: string }
 
 type Value = { field: string; value: string }
 const byField = (rows: readonly Value[]) => Object.fromEntries(rows.map((row) => [row.field, parseExactJson(row.value)]))
@@ -27,13 +27,16 @@ export const dueRecords = async (db: Db, synced: Synced) =>
     where p."resource" = ${synced.name} and ${waiting(synced)} and not exists (select 1 from "sync"."pending" s where s."resource" = p."resource" and s."key" = p."key" and s."state" = 'sending')
     group by 1, 2 order by min(p."attempts"), min(p."changed_at") limit ${batch}`.execute(db)).rows
 
-// The rest of a record to make, so one from before its resource sent anything is made whole. A field that waits for a person is left out.
-const elseOf = async (trx: Db, synced: Synced, key: string) => {
+// Has the rest of a record to make go with its oldest change, as more of that, so one from before its resource sent anything
+// is made whole, and what cannot go yet or is refused waits like any change.
+const addRest = (trx: Db, synced: Synced, key: string) => {
   const columns = synced.pushed.map((name) => field(synced.entry, name).column)
-  const { rows } = await sql<Value>`select f."name" as field, (r."row" -> f."col")::text as value
-    from (select to_jsonb(t) as "row" from ${synced.table} t where t.${sql.id(synced.key)} = ${keyValue(synced, sql`${key}::text`)}) r cross join unnest(${synced.pushed}::text[], ${columns}::text[]) as f("name", "col")
-    where r."row" -> f."col" <> 'null' and not exists (select 1 from "sync"."pending" p where p."resource" = ${synced.name} and p."key" = ${key} and p."field" = f."name")`.execute(trx)
-  return byField(rows)
+  return sql`insert into "sync"."pending" ("resource", "key", "field", "old_value", "new_value", "actor", "transaction", "changed_at")
+    select ${synced.name}, ${key}, f."name", 'null', r."row" -> f."col", o."actor", o."transaction", o."changed_at"
+    from (select p."actor", p."transaction", p."changed_at" from "sync"."pending" p where p."resource" = ${synced.name} and p."key" = ${key} and ${waiting(synced)} order by p."changed_at", p."id" limit 1) o
+      cross join (select to_jsonb(t) as "row" from ${synced.table} t where t.${sql.id(synced.key)} = ${keyValue(synced, sql`${key}::text`)}) r
+      cross join unnest(${synced.pushed}::text[], ${columns}::text[]) as f("name", "col")
+    where r."row" -> f."col" <> 'null' on conflict do nothing`.execute(trx)
 }
 
 /**
@@ -43,6 +46,7 @@ const elseOf = async (trx: Db, synced: Synced, key: string) => {
 export const claim = (db: Db, synced: Synced, { key, remote_key, actor }: Due) =>
   db.transaction().execute(async (trx): Promise<Claimed | undefined> => {
     await lockSynced(trx, synced)
+    if (remote_key === null) await addRest(trx, synced, key)
     const one = synced.sync.source.users !== undefined && remote_key !== null
     const { rows } = await sql<Value & { transaction: string }>`with p as (update "sync"."pending" p set "state" = 'sending', "sent_value" = "new_value", "claimed_at" = now(), "attempts" = "attempts" + 1
         where p."resource" = ${synced.name} and p."key" = ${key} and ${waiting(synced)} ${one ? sql`and p."actor" is not distinct from ${actor}` : sql``}
@@ -52,5 +56,5 @@ export const claim = (db: Db, synced: Synced, { key, remote_key, actor }: Due) =
     const claimed = { changes: byField(rows), actor, transaction: rows.at(-1)!.transaction }
     if (remote_key !== null) return claimed
     const { rows: [creation] } = await sql<{ id: string }>`insert into "sync"."creations" as c ("resource", "key") values (${synced.name}, ${key}) on conflict ("resource", "key") do update set "key" = excluded."key" returning "id"`.execute(trx)
-    return { ...claimed, create: { id: creation!.id, else: await elseOf(trx, synced, key) } }
+    return { ...claimed, createAs: creation!.id }
   })

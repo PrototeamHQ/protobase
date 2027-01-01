@@ -5,9 +5,10 @@ import { claim, dueRecords, type Claimed, type Due } from './claim'
 import { confirm } from './confirm'
 import { isHeld, logHeld } from './holding'
 import { idText, valueAt } from './map-row'
+import { OwnCodeError, runOwn } from './own-code'
 import { nextDue, takeBackStuck } from './pending'
 import { peopleOf, type People } from './people'
-import { onTheWay, putBack, tryAgain } from './put-back'
+import { onTheWay, putBack, setAside, tryAgain } from './put-back'
 import { rowsIn, takingOf, type Reading } from './reads'
 import { sourceValues } from './relations'
 import { merged, sourceBody } from './source-body'
@@ -63,30 +64,34 @@ const sendOne = async (reading: Reading, synced: Synced, { key, remote_key }: Du
   const { db, registry, changes, client, signal, origin } = reading
   const { update, create } = synced.sync.push!
   const { known: sent, unknown } = await sourceValues(db, synced, registry, claimed.changes)
-  if (unknown.length > 0) await settling(reading, synced, (trx) => tryAgain(trx, synced, onTheWay(key, unknown), 'The record it points to is not there yet', { apart: true }))
+  if (unknown.length > 0) await settling(reading, synced, (trx) => tryAgain(trx, synced, onTheWay(key, unknown), 'The record it points to is not there yet', { apart: true, spentAs: 'invalid' }))
   if (Object.keys(sent).length === 0) return
   const user = claimed.actor === null ? undefined : personOf.get(claimed.actor)
   const by = user && { user }
   const send = async () => {
     const body = merged(sourceBody(synced, sent), stampOf(synced, origin, key, claimed.transaction))
-    if (!claimed.create) return void (await client.send(update({ key: remote_key!, body, ...by }), signal, user))
-    const { known: rest } = await sourceValues(db, synced, registry, claimed.create.else)
-    const record = { id: claimed.create.id, body: merged(sourceBody(synced, rest), body), ...by }
-    return createdId(synced, (await client.send(create!.request(record), signal, user)).body)
+    const id = claimed.createAs
+    if (id === undefined) return void (await client.send(runOwn(() => update({ key: remote_key!, body, ...by })), signal, user))
+    return createdId(synced, (await client.send(runOwn(() => create!.request({ id, body, ...by })), signal, user)).body)
   }
-  try {
+  const settle = async () => {
     const created = await send()
     const kept = await db.transaction().execute(async (trx) => {
       await lockSynced(trx, synced)
       return confirm(trx, synced, changes, { key, fields: Object.keys(sent), ...(created !== undefined && { created }) })
     })
     if (!kept) throw new SourceError('refused', 'It has this record already, and that one is here too')
-  } catch (error) {
+  }
+  const notTaken = async (error: unknown) => {
     if (!(error instanceof SourceError)) throw error
     await settling(reading, synced, (trx) => putBack(trx, synced, key, sent, error))
     // Not about this change, so nothing else is sent now either.
     if (error.kind !== 'refused') throw error
   }
+  await settle().catch(notTaken).catch(async (error: unknown) => {
+    if (error instanceof OwnCodeError) await settling(reading, synced, (trx) => setAside(trx, synced, key, sent, error))
+    throw error
+  })
 }
 
 /**

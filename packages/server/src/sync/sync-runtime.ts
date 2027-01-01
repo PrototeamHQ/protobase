@@ -6,6 +6,7 @@ import { asking } from './asking'
 import { holdSource } from './holding'
 import { pollSchedule } from './poll-schedule'
 import { pollSource } from './poll-source'
+import { OwnCodeError } from './own-code'
 import type { MatchUsers } from './people'
 import { pushWaiting } from './push'
 import { matchLate, readPage, type PageTaken, type Reading } from './reads'
@@ -85,6 +86,11 @@ export const createSync = ({ deps, changes, views, origin, admins, match }: { de
       if (!of || !synced || synced.pushed.length === 0) return
       const reading = readingOf(context, of.client)
       const goOnAt = (await blockedUntil(reading.db, of.source.name)) ?? (await pushWaiting(reading, synced).catch(async (error: unknown) => {
+        // What the app's own code failed on is set aside, so the next job sends the others, and this one fails with why.
+        if (error instanceof OwnCodeError) {
+          await push.enqueue(reading.db, { resource }, { key: resource })
+          throw error.cause
+        }
         if (!(error instanceof SourceError)) throw error
         if (error.kind === 'wait') return block(reading.db, of.source.name, error)
         return void (await holdSource(reading.db, of.source))

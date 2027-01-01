@@ -1,4 +1,5 @@
 import type { SyncRow } from '@protobase/schema'
+import { runOwn } from './own-code'
 import type { Synced } from './synced'
 
 const isObject = (value: unknown): value is SyncRow => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -16,7 +17,8 @@ const atPath = (path: string, value: unknown) => path.split('.').reduceRight<unk
 export const sourceBody = ({ sync }: Synced, changes: Readonly<Record<string, unknown>>): SyncRow =>
   Object.entries(changes).reduce<SyncRow>((body, [name, value]) => {
     const rule = sync.map[name]!
-    if (typeof rule === 'object' && rule.to) return merged(body, rule.to(value))
+    const to = typeof rule === 'object' ? rule.to : undefined
+    if (to) return runOwn(() => merged(body, to(value)), name)
     // What has neither a path nor a `to` is not sent back, which the model sees to (`pushed`).
     return merged(body, atPath((typeof rule === 'object' ? rule.from : rule) as string, value))
   }, {})

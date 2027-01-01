@@ -1,4 +1,5 @@
 import { appPath, type SyncRow } from '@protobase/schema'
+import { runOwn } from './own-code'
 import type { Synced } from './synced'
 
 const leaves = (value: unknown, at: readonly string[] = []): string[] =>
@@ -17,4 +18,4 @@ export const checkStamp = ({ name, sync: { source, map } }: Synced, origin: stri
 
 /** What a change sent adds to the source's record: a link to the change here, by the transaction that made it. */
 export const stampOf = ({ name, sync: { source } }: Synced, origin: string | undefined, key: string, transaction: string): SyncRow =>
-  source.stamp?.({ url: `${origin}${appPath({ kind: 'record', resource: name, key, change: transaction })}` }) ?? {}
+  runOwn(() => source.stamp?.({ url: `${origin}${appPath({ kind: 'record', resource: name, key, change: transaction })}` })) ?? {}
