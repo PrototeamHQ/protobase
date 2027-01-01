@@ -5213,6 +5213,16 @@
                     }
                   ]
                 },
+                "shared_organization_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
                 "signature": {
                   "anyOf": [
                     {

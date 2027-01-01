@@ -19,7 +19,7 @@ import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } fr
 
 // A host moves a bundle built on release N to the runtime of release N+1 and brings its database to N+1's own steps with
 // `protobase-serve migrate-release`, writing nothing into the project; the project's own `protobase migration` and
-// `migrate` later go on without applying a step twice. Release N is this release with the last three steps of the
+// `migrate` later go on without applying a step twice. Release N is this release with the last four steps of the
 // mail_senders module and the reserved auth step unshipped, its database still holding
 // that record as Protobase 0.130 left it, and a trigger of the workflows schema gone; release N wrote the framework's
 // schema as a migration of the project. CLI processes take seconds each.
@@ -32,10 +32,10 @@ const configFile = `export default {
   auth: { personalMail: ['gmail'], encryptOAuthTokens: true, socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } } },
 }
 `
-const newSteps = ['reserved', 'sender_address_evidence', 'sender_verifications', 'sender_sharing']
+const newSteps = ['reserved', 'sender_address_evidence', 'sender_verifications', 'sender_sharing', 'sender_sharing_organization']
 
 // The steps release N did not ship, each a part of the file from its comment to the end of its block.
-const withoutNewSteps = (text: string) => text.replace(new RegExp(`-- (auth 6|mail_senders [345]) (${newSteps.join('|')}):[\\s\\S]*?end \\$step\\$;\\n\\n`, 'g'), '')
+const withoutNewSteps = (text: string) => text.replace(new RegExp(`-- (auth 6|mail_senders [3456]) (${newSteps.join('|')}):[\\s\\S]*?end \\$step\\$;\\n\\n`, 'g'), '')
 
 // The project's first migration and snapshot as release N, a Protobase before it applied its own steps, would have
 // written them: the framework's schema as a numbered file, without the steps N did not ship.
@@ -127,7 +127,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
 
   it('applies them in one transaction, recorded so a second run applies nothing', async () => {
     expect(await migrateRelease(database.url)).toMatchObject({ status: 0, stdout: 'applying auth\napplying workflows\napplying record\napplied 3 steps\n' })
-    expect(await versions(database.url)).toEqual([1, 2, 3, 4, 5])
+    expect(await versions(database.url)).toEqual([1, 2, 3, 4, 5, 6])
     expect(await versionRecord(database.url)).toBe(true)
     expect(await rows(database.url, "select step from auth.auth_steps where module = 'auth' and step = 6")).toEqual([{ step: 6 }])
     // Additive: the workflows functions are written again from no version, which takes nothing from older code.
@@ -150,16 +150,16 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
 
   it("lets the project's own migration catch its snapshot up, which its migrate finds applied, doing no step twice", async () => {
     await cli(['migration'], database.url)
-    expect((await readSnapshot(projectDir))!.model.auth!.modules.mail_senders!.lastStep).toBe(5)
+    expect((await readSnapshot(projectDir))!.model.auth!.modules.mail_senders!.lastStep).toBe(6)
     expect((await readSnapshot(projectDir))!.model.auth!.modules.auth!.lastStep).toBe(10)
     expect((await cli(['migrate'], database.url)).stdout).toBe('the database is up to date\n')
-    expect(await rows(database.url, "select count(*)::int as rows from auth.auth_steps where module = 'mail_senders' and step = 5")).toEqual([{ rows: 1 }])
+    expect(await rows(database.url, "select count(*)::int as rows from auth.auth_steps where module = 'mail_senders' and step = 6")).toEqual([{ rows: 1 }])
   })
 
   it("applies the same file and the framework's steps after it in full to a new database", async () => {
     const fresh = await openPostgresDatabase('empty')
     await cli(['migrate'], fresh.url)
-    expect(await versions(fresh.url)).toEqual([1, 2, 3, 4, 5])
+    expect(await versions(fresh.url)).toEqual([1, 2, 3, 4, 5, 6])
     expect(await sharedAt(fresh.url)).toBe(1)
     expect(await versionRecord(fresh.url)).toBe(false)
     await fresh.close()

@@ -62,7 +62,7 @@ const label = ({ module, step, target }: { module: string; step: number; target:
 const steps = async (databaseUrl: string) => (await query<{ module: string; step: number; target: string }>(databaseUrl, 'select module, step, target from auth.auth_steps')).map(label).sort()
 const everyStep = parts.map(label).sort()
 // The last step of each module an earlier release shipped, a module it leaves out being at its latest.
-const earlierRelease: Record<string, number> = { auth: 5, organizations: 2, mcp: 1 }
+const earlierRelease: Record<string, number> = { auth: 5, organizations: 2, mcp: 1, mail_senders: 5 }
 const atEarlierRelease = ({ module, step }: { module: string; step: number }) => step <= (earlierRelease[module] ?? Infinity)
 
 // `protobase migrate` on a database the project's files were applied to by hand: the framework's steps its snapshot
@@ -122,7 +122,7 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     })
 
     const next = stepsText(await migrate(projectDir, dir))!
-    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 reserved', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences'])
+    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 reserved', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences', '-- mail_senders 6 sender_sharing_organization'])
     await applyFramework(databaseUrl, projectDir, dir)
     expect(await steps(databaseUrl)).toEqual(everyStep)
     expect(await query(databaseUrl, "select to_regclass('auth.auth_migrations') is not null as present")).toEqual([{ present: true }])

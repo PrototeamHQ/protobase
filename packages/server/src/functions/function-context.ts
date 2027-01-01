@@ -23,7 +23,7 @@ export type FunctionContextInput = {
   channels: ChannelSender
   live: LiveRefresh
   decryptField: FieldDecrypter
-  personalMailer: (userId: string) => PersonalMail
+  personalMailer: (userId: string, organizationId?: string | null) => PersonalMail
   provider?: DeviceProvider
   calls?: CallsService
   people?: AppPeople

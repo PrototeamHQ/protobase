@@ -34,6 +34,6 @@ jobs:
   merge:
     # Adding another label runs nothing.
     if: github.event.action != 'labeled' || github.event.label.name == 'auto-merge-approvals'
-    uses: protobase-community/.github/.github/workflows/auto-merge-approvals.yml@main
+    uses: protobase-community/.github/.github/workflows/auto-merge-approvals.yml@084e6318dc7d2948e1595b2db169e1e9f6e7967e # main
     with:
       dispatch-after-merge: release.yml docs.yml
