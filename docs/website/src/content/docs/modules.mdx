@@ -134,6 +134,7 @@ modules: [forms({ about: [{ resource: 'jobs', label: 'Job' }] })]
 - A filled-in form stays when its record is deleted.
 - Only someone who may read the record can fill in a form about it, or add a file to one. To see a record's forms, a role also needs `form_links.read`. It tells which records every form they may read is about, by resource and key, also records the person may not read. Without it, a filled-in form says only that it is about some. <gap>A role cannot see only the links to records it may read because a rule that follows a record of any resource is not implemented.</gap>
 - `key` names the resource's primary key field when it is not `id`. The app does not start with another field, nor for a resource whose key is several fields.
+- Updating an app that already has forms adds a column to `forms.submissions`, which writes every form filled in so far again with the table locked: seconds for a hundred thousand, longer for more. Plan `protobase migrate` for a quiet moment then.
 - Take a resource out of the options, and the forms about it are no longer listed or filled in. What was sent stays.
 
 Who may create `form_submissions` fills in the forms for people who sign in, and with `form_submissions.read` and `form_answers.read` too, can finish one later. Grant `form_submissions.update` only to who corrects forms after they were sent. Grant `form_submissions.read` and `form_answers.read` to read what was sent, and read, create and update of `form_templates`, every right on `form_questions`, and read and create of `form_versions` to make forms.

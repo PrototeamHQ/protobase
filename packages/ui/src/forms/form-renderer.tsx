@@ -70,7 +70,8 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
     framed: false,
     resource: template.resource.name,
     ...(step !== undefined && { step }),
-    stepPath: (name) => formPath({ name: template.name, ...(template.about && { about: template.about }), ...(template.submission && { submission: template.submission.key }), ...(name !== undefined && { step: name }) }),
+    // A filled-in form is opened by its key alone, which another step keeps, so its answers stay
+    stepPath: (name) => formPath({ name: template.name, ...(template.submission ? { submission: template.submission.key } : template.about && { about: template.about }), ...(name !== undefined && { step: name }) }),
     noun: '',
     collection: '',
     saving: form.saving,

@@ -156,6 +156,38 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect(await sent(key)).toMatchObject({ answers: { notes: 'Second' } })
   })
 
+  it('is saved only over the version it was opened as', async () => {
+    const { body: { submission: key } } = await ask('/sign-off', 'tim', { body: { values: { notes: 'Mine' }, draft: true } })
+    const save = (etag?: string) => ask(`/sign-off?submission=${key}`, 'tim', { ...(etag && { etag }), body: { values: {}, draft: true } })
+    for (const etag of [undefined, '*', '"old", *']) expect((await save(etag)).status, etag).toBe(428)
+    expect((await opened('sign-off', key, 'tim')).submission.answers).toEqual({ notes: 'Mine' })
+  })
+
+  it('opens with the answers and the files of one version, whatever is saved meanwhile', async () => {
+    const { body: { submission: key } } = await ask('/co-reading', 'tim', { body: { values: { meter: await upload('co-reading', 'meter', 'tim') }, draft: true } })
+    const { submission: { answers: { meter: { uri } } } } = await opened('co-reading', key, 'tim')
+    // Saved over and over, which writes each answer as a new row, while the form is opened
+    const saving = (async () => {
+      for (let turn = 1; turn <= 60; turn++) await app.database.exec(`update forms.submissions set answers = answers || '{"co_ppm":"${turn}"}', updated_at = clock_timestamp() where id = ${key}`)
+    })()
+    const all = await Promise.all(Array.from({ length: 10 }, () => opened('co-reading', key, 'tim')))
+    await saving
+    for (const { submission } of all) expect(submission.answers.meter).toMatchObject({ uri, url: expect.any(String) })
+  })
+
+  it('keeps the answers and the photos of a draft from everybody else', async () => {
+    const { body: { submission: key } } = await ask('/co-reading', 'tim', { body: { values: { co_ppm: '9', meter: await upload('co-reading', 'meter', 'tim') }, draft: true } })
+    const { submission: { answers: { meter } } } = await opened('co-reading', key, 'tim')
+    const rows = async (as: typeof books) => (await as(`form_answers?filter=${encodeURIComponent(`submission_id = ${key}`)}`)).body.items
+    const mine = await rows(tim)
+    expect(mine).toHaveLength(2)
+    expect(await rows(books)).toEqual([])
+    for (const { id } of mine) expect((await books(`form_answers/${id}`)).status).toBe(404)
+    // The photo opens by its link, which only who reads the answer is given
+    expect((await app.request(meter.url, { as: 'tim' })).status).toBe(200)
+    expect((await app.request(meter.url.split('?')[0], { as: 'books' })).status).not.toBe(200)
+  })
+
   it('tells who reads it once it is sent nothing of what was thrown away before', async () => {
     const { body: { submission: key } } = await ask('/sign-off', 'tim', { body: { values: { notes: 'Customer was rude' }, draft: true } })
     const { submission: { etag } } = await opened('sign-off', key, 'tim')

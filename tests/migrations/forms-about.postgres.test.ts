@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
-import { storedFormsIn } from '../../packages/modules/modules/forms/config/stored-forms'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
@@ -113,13 +112,20 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     const begun = await ask('/boiler-visit', 'tim', { values: {}, about: `companies/${company.id}`, draft: true })
     const at = `/boiler-visit?submission=${begun.body.submission}`
     const upload = (question: string) => app.request(`/api/forms/boiler-visit:upload?field=${question}&name=a.png&submission=${begun.body.submission}`, { as: 'tim', raw: png, type: 'image/png' })
-    const save = (values: object, draft: boolean) => app.request(`/api/forms${at}`, { as: 'tim', headers: { 'if-match': '*' }, body: { values, draft } })
+    let etag = '"none"'
+    const save = (values: object, draft: boolean) => app.request(`/api/forms${at}`, { as: 'tim', headers: { 'if-match': etag }, body: { values, draft } })
     const customer = ((await (await upload('customer')).json()) as { value: string }).value
+    const reopen = async () => {
+      const { status, body } = await ask(at, 'tim')
+      etag = body.submission?.etag ?? etag
+      return status
+    }
     // Each way to go on with it, signing it last, as it is locked then
     const ways: Array<[string, number, () => Promise<number>]> = [
-      ['opened', 200, async () => (await ask(at, 'tim')).status],
+      ['opened', 200, reopen],
       ['given a photo', 201, async () => (await upload('boiler')).status],
       ['saved', 200, async () => (await save({ notes: 'Busy' }, true)).status],
+      ['opened again', 200, reopen],
       ['signed', 204, async () => (await save({ customer }, false)).status],
     ]
     const drafts = async () => (await ask('', 'tim')).body.forms.filter(({ name }: { name: string }) => name === 'boiler-visit').length
@@ -155,20 +161,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect((await ann(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${far.id}" AND resource = "companies"))`)}`)).status).toBe(400)
   })
 
-  it('knows which of several names open a form, in one query', async () => {
-    await published('Opened', 'companies')
-    await made('form_templates', { name: 'Unpublished' })
-    const source = storedFormsIn([{ resource: 'companies', label: 'Company', key: 'id' }])
-    const { body: { version } } = await ask('/opened', 'books')
-    const versions = [{ name: 'opened', version }, { name: 'opened', version: '999999' }]
-    expect(await source.opens!(app.database.db, versions)).toEqual([versions[0]])
-    const asked = [{ name: 'opened' }, { name: 'opened', about: 'tags' }, { name: 'unpublished' }, { name: 'van-check' }, { name: 'nope' }]
-    expect(await source.opens!(app.database.db, asked)).toEqual([{ name: 'opened' }, { name: 'van-check' }])
-    expect(await storedFormsIn([]).opens!(app.database.db, [{ name: 'opened' }])).toEqual([])
-    // One begun opens under its own form alone
-    const { submission } = (await ask('/opened', 'books', { values: {}, draft: true })).body
-    const begun = [{ name: 'opened', submission }, { name: 'van-check', submission }, { name: 'opened', submission: '999999' }, { name: 'opened', submission: 'x' }]
-    expect(await source.opens!(app.database.db, begun)).toEqual([begun[0]])
+  it('is sent to the form it was opened as, or to none', async () => {
+    const template = await published('Changed', 'companies')
+    const company = await made('companies', { name: 'Changed', country_code: 'NL', city: 'Delft' })
+    const { body: { version } } = await ask('/changed', 'books')
+    await app.database.exec(`update forms.templates set about = null where id = ${template.id}`)
+    expect((await ask('/changed', 'books', { version, values: { notes: 'Fine' }, about: `companies/${company.id}` })).status).toBe(404)
+    expect((await ask('/changed', 'books', { version: '999999', values: { notes: 'Fine' } })).status).toBe(404)
   })
 
   it('is checked the same when it is made through the API', async () => {

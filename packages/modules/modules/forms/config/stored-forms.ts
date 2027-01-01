@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import { formSource, type FormAsked, type RecordAddress } from '@protobase/schema'
+import { formSource, type RecordAddress } from '@protobase/schema'
 import { formLayout } from '../form/form-layout'
 import { askedOf, isFileType, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
@@ -47,14 +47,14 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
   },
   list: async (db, { tenant, about: resource, key, user }) => {
     if (!isAboutNow(about, resource ?? null)) return []
-    const { rows } = await sql<{ name: string; title: string }>`
-      select slug as name, name as title from forms.templates t
+    const { rows } = await sql<{ name: string; title: string; access: 'signed_in' | 'public' }>`
+      select slug as name, name as title, access from forms.templates t
       where organization_id = ${tenant} and not archived and ${resource === undefined ? sql`about is null` : sql`about = ${resource}`}
         and exists (select from forms.versions where template_id = t.id)
       order by t.name`.execute(db)
     // Those begun about any record when asked about none, so nobody has to remember what one was about
-    const { rows: drafts } = await sql<{ name: string; title: string; key: string; saved_at: Date; about: RecordAddress[]; of: string | null }>`
-      select t.slug as name, t.about as of, s.title, s.id::text as key, s.updated_at as saved_at, s.about
+    const { rows: drafts } = await sql<{ name: string; title: string; access: 'signed_in' | 'public'; key: string; saved_at: Date; about: RecordAddress[]; of: string | null }>`
+      select t.slug as name, t.access, t.about as of, s.title, s.id::text as key, s.updated_at as saved_at, s.about
       from forms.submissions s join forms.templates t on t.id = s.template_id
       where s.organization_id = ${tenant} and s.submitted_by = ${user} and s.status = 'draft'
         ${resource === undefined ? sql`` : sql`and exists (select from forms.links where submission_id = s.id and resource = ${resource} and record_key = ${key})`}
@@ -63,18 +63,5 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       ...drafts.filter(({ of }) => isAboutNow(about, of)).map(({ key, saved_at, about: records, of: _, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString(), about: records } })),
       ...rows.map((row) => ({ ...row, creates: 'form_submissions' })),
     ]
-  },
-  opens: async (db, asked) => {
-    const keys = asked.flatMap(({ submission }) => (submission !== undefined && isKey(submission) ? [submission] : []))
-    const { rows } = await sql<{ name: string; about: string | null; submission: string | null; versions: string[] }>`
-      select t.slug as name, t.about, null as submission, array(select id::text from forms.versions where template_id = t.id) as versions from forms.templates t
-      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))})
-      union all select t.slug, t.about, s.id::text, array[s.version_id::text] from forms.submissions s join forms.templates t on t.id = s.template_id
-      where s.id in (${keys.length > 0 ? sql.join(keys.map((key) => sql`${key}::bigint`)) : sql`null`})`.execute(db)
-    const open = rows.filter((row) => row.versions.length > 0 && isAboutNow(about, row.about))
-    // One already begun opens in its own version, whatever else is asked
-    const fits = ({ version, about: resource, submission }: FormAsked, row: (typeof open)[number]) =>
-      submission !== undefined || ((version === undefined || row.versions.includes(version)) && (resource === undefined || row.about === resource))
-    return asked.filter((each) => open.some((row) => row.name === each.name && row.submission === (each.submission ?? null) && fits(each, row)))
   },
 })
