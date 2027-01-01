@@ -46,6 +46,8 @@ export const streamedColumns = (model: ResourceModel, fields: readonly string[])
  */
 export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[]; stored?: string[]; every?: number }
 
+export type SealRows = (read: LiveRead['subs'][number] & { fields: string[] }) => Promise<string | undefined>
+
 export type LiveTokens = {
   /** Whom a token would be for, before the read's transaction opens; undefined when the caller gets none. */
   subject: (session: Session) => Promise<LiveSubject | undefined>
@@ -55,12 +57,8 @@ export type LiveTokens = {
    * this server read as it started, whose revocation would end it.
    */
   seal: (trx: Db, subject: LiveSubject, read: LiveTokenRead) => Promise<string | undefined>
-  /**
-   * A token of rows already written as one change stream subscription, `resource` with `where`, and `every` with its key
-   * columns `key` as `seal` gives them, and the `fields` the subscriber may get, in the read's REPEATABLE READ
-   * transaction; undefined as for `seal`.
-   */
-  sealRows: (trx: Db, subject: LiveSubject, read: LiveRead['subs'][number] & { fields: string[] }) => Promise<string | undefined>
+  /** Read the snapshot and grant as the app, before a REST read switches to the caller's role. */
+  prepareRows: (trx: Db, subject: LiveSubject) => Promise<SealRows | undefined>
   /** Whom a token would be for, of a person's sign-in session `session`; undefined once it has ended. */
   sessionSubject: (user: string, session: string) => Promise<LiveSubject | undefined>
 }
@@ -73,7 +71,7 @@ export type LiveTokens = {
  */
 export const liveTokens = (options: { app: string; ticketKey: string; access: string | undefined; members?: ResolvedNames; sessionEnd: (id: string) => Promise<Date | undefined>; keyTypesOf: KeyTypesOf }): LiveTokens => {
   const key = liveTokenKey(options.ticketKey)
-  const sealRows: LiveTokens['sealRows'] = async (trx, subject, { fields, ...sub }) => {
+  const prepareRows: LiveTokens['prepareRows'] = async (trx, subject) => {
     if (options.access === undefined) return
     // Match the revision to the snapshot that resolved parent keys. A process still serving an old config
     // must never mint an access id for a revision raised after the config was revoked.
@@ -84,8 +82,8 @@ export const liveTokens = (options: { app: string; ticketKey: string; access: st
     if (!rows[0]!.revocable) return
     if (rows[0]!.joined === false) throw revoked()
     if (!access) return
-    const claims = { subs: [sub], fields, snapshot: rows[0]!.snapshot, access }
-    return sealLiveToken(await key, options.app, claims, subject)
+    const snapshot = rows[0]!.snapshot
+    return async ({ fields, ...sub }) => sealLiveToken(await key, options.app, { subs: [sub], fields, snapshot, access }, subject)
   }
   return {
     subject: async (session) => {
@@ -103,8 +101,9 @@ export const liveTokens = (options: { app: string; ticketKey: string; access: st
       const where = filter && changeCondition(filter, options.keyTypesOf)
       if (filter && !where) return
       const bundle = read.every && { every: read.every, key: read.model.primaryKey.map((name) => read.model.fields[name]!.column) }
-      return sealRows(trx, subject, { resource, ...(where && { where }), ...bundle, fields: streamedColumns(read.model, read.fields) })
+      const seal = await prepareRows(trx, subject)
+      return seal?.({ resource, ...(where && { where }), ...bundle, fields: streamedColumns(read.model, read.fields) })
     },
-    sealRows,
+    prepareRows,
   }
 }

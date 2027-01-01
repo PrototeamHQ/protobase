@@ -120,7 +120,7 @@ const read = async (deps: RestDeps, foreignKeys: ForeignKeys, c: Context<RestEnv
   const source = { from: sql`${tableId(entry.model)} as ${sql.id(alias)}`, alias }
   const rows = (trx: Db) => readRows(trx, source, shape, query, prefer.count)
   if (prefer.live) {
-    const live = await readLive(deps, c, entry, query.filters, rows)
+    const live = await readLive(deps, c.get('caller'), entry, query.filters, rows)
     return pageResponse(live.rows, query.range.offset, wantsObject(c.req.raw), { ...warning, ...live.headers })
   }
   return pageResponse(await asCaller(deps, c, true, rows), query.range.offset, wantsObject(c.req.raw), warning)

@@ -24,6 +24,9 @@ import { createAdmin } from '../../packages/server/src/create-admin'
 import { startJobs, type JobsRuntime } from '../../packages/server/src/jobs/runtime'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { readLiveAccess } from '../../packages/server/src/live/access/read-live-access'
+import { liveTokens } from '../../packages/server/src/live/token/live-tokens'
+import { buildRegistry } from '../../packages/server/src/registry'
+import { readLive } from '../../packages/server/src/rest/live/live-read'
 import { liveTokenKey } from '../../packages/server/src/live/token/live-key'
 import { liveAccessSchemaSql, relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { npmWs } from '../../packages/server/tests/support/npm-ws'
@@ -284,6 +287,23 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
     await sql`delete from session where user_id = ${api.id}`.execute(pg.db)
     await sql`insert into posts (title, readers) values ('Private', jsonb_build_array(${api.id}::text))`.execute(pg.db)
     await sql`update posts set readers = '[]' where readers is not null`.execute(pg.db)
+    // Only the app can read the live grant. The caller still reads the resource under its own row policy.
+    await pg.exec(`
+      do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+      grant select (id, title) on posts to authenticated;
+      alter table posts enable row level security;
+      create policy private_post on posts for select to authenticated using (title = 'Private');
+    `)
+    const access = await readLiveAccess(pg.db, configBefore)
+    const { rows: [signedIn] } = await sql<{ id: string; user_id: string; expires_at: Date }>`select id, user_id, expires_at from session order by expires_at desc limit 1`.execute(pg.db)
+    const tokens = liveTokens({ app: 'blog', ticketKey: keys.ticketKey, access, members: auth.names,
+      sessionEnd: async (id) => id === signedIn!.id ? signedIn!.expires_at : undefined, keyTypesOf: () => ['integer'] })
+    const rest = await readLive({ db: pg.db, statementTimeoutMs: 5000, liveTokens: tokens },
+      { role: 'authenticated', claims: { sub: signedIn!.user_id, session_id: signedIn!.id } }, buildRegistry(resources).find('posts')!, [],
+      async (trx) => (await sql`select current_user as reader, title from posts`.execute(trx)).rows)
+    expect(rest.headers).toHaveProperty('Protobase-Live', expect.any(String))
+    expect(rest.rows).toEqual([{ reader: 'authenticated', title: 'Private' }])
+
     const readers = await Promise.all([session, caller(token)].map(async (who) => {
       const socket = await connect(await who.ticket(old))
       const live = (await who.read(old))!
