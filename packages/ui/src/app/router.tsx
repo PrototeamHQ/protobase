@@ -182,12 +182,10 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
     window.addEventListener('popstate', onPop)
     const onShow = (event: PageTransitionEvent) => {
       if (!event.persisted) return
-      // Built for someone who has since signed out or switched: start afresh, without what this page holds of theirs
-      if (!origins.resume()) {
-        reloading.current = true
-        return window.location.reload()
-      }
-      setPage((shown) => ({ ...shown, origin: origins.originOf(shown.entry) }))
+      // Brought back as it was left, by the back-forward cache: the person may have signed out or switched since, in
+      // another tab too, so it starts afresh, without what it holds of theirs
+      reloading.current = true
+      window.location.reload()
     }
     window.addEventListener('pageshow', onShow)
     return () => {

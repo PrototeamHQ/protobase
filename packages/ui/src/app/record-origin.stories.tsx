@@ -142,6 +142,13 @@ export const CreateChecks: StoryObj = {
   },
 }
 
+/** Who is signed in to the app in a frame, as a session cookie says for every tab. */
+const signedInKey = 'story:signed-in'
+
+const forgetStories = () => {
+  for (const key of ['protobase:page-origins', signedInKey]) window.sessionStorage.removeItem(key)
+}
+
 const other = createStaticSession('other-token', { id: 'other', email: 'other@example.test', name: 'Other User', role: 'admin' })
 
 /** The same person, working in the organization `id`. */
@@ -208,7 +215,7 @@ const switchPlay: StoryObj['play'] = async ({ canvasElement }) => {
 }
 
 const renderShared = (first: AuthSession, second: AuthSession) => () => {
-  window.sessionStorage.clear()
+  forgetStories()
   window.history.replaceState({ protobaseIndex: 0 }, '', filtered)
   return <SharedTab first={first} second={second} />
 }
@@ -248,9 +255,7 @@ export const SignOutChecks: StoryObj = {
   },
 }
 
-// The app in a frame of its own, which a story can reload; the tab's session storage says who is signed in
-const signedInKey = 'story:signed-in'
-
+// The app in a frame of its own, which a story can reload
 export const InAFrame: StoryObj = {
   name: 'The app in a frame, for the checks below',
   tags: ['!dev'],
@@ -267,7 +272,7 @@ export const BroughtBackChecks: StoryObj = {
   name: 'A page the browser brings back to another account loads again, without a trace of the first (checks)',
   tags: ['play', '!dev'],
   render: () => {
-    window.sessionStorage.clear()
+    forgetStories()
     return <iframe title="The app" src={frameAddress} className="h-screen w-full" />
   },
   play: async ({ canvasElement }) => {
@@ -277,19 +282,14 @@ export const BroughtBackChecks: StoryObj = {
     await waitFor(() => expect(root().querySelector('main')).not.toBeNull(), { timeout: 10_000 })
     await openClient(root())
 
-    // The same person comes back: the page stays as it is
     const first = page().document
-    const bringBack = () => page().dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
-    bringBack()
-    expect(trailLinks(root())).toHaveLength(2)
-    expect(page().document).toBe(first)
 
-    // Another page of this tab signed in someone else meanwhile; the frame loads this story where a server has the app
-    window.sessionStorage.clear()
+    // Another tab signed in someone else meanwhile, which leaves this tab's storage as it was; the frame loads this story
+    // where a server has the app
     window.sessionStorage.setItem(signedInKey, 'other')
     page().history.replaceState(page().history.state, '', frameAddress)
     const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }))
-    bringBack()
+    page().dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await loaded
     expect(page().document).not.toBe(first)
     await waitFor(() => expect(root().querySelector('main')).not.toBeNull(), { timeout: 10_000 })

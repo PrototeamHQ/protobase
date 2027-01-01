@@ -8,7 +8,9 @@ const kept = 50
 
 type Stored = { reader: string; trails: [string, Crumb[]][] }
 
-const isPath = (value: unknown) => typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+// A link a browser keeps on the app's own origin: it reads `//host` and `/\host` as another one
+const appOrigin = 'http://app.invalid'
+const isPath = (value: unknown) => typeof value === 'string' && value.startsWith('/') && !value.includes('\\') && URL.canParse(value, appOrigin) && new URL(value, appOrigin).origin === appOrigin
 
 const isCrumb = (value: unknown): value is Crumb => {
   if (typeof value === 'string') return true
@@ -40,19 +42,13 @@ const read = (storage: Pick<Storage, 'getItem'>): Stored | undefined => {
 /**
  * The origin of each history entry of a tab, by the entry's id, for one reader at a time, kept in `storage` (the tab's
  * session storage) so they outlast a reload. They hold record titles and filters, so they are never in the browser
- * history itself, which nothing can clear: signing out clears them here, and an old entry's id then finds nothing. The
- * storage names the tab's reader even without a trail, so a page the browser brings back can tell whether they left.
+ * history itself, which nothing can clear: signing out clears them here, and an old entry's id then finds nothing.
  */
 export const createPageOrigins = (storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) => {
-  let reader: string | undefined
+  const stored = read(storage)
+  let reader = stored?.reader
   // The most recent last
-  let trails = new Map<string, Crumb[]>()
-
-  const take = (stored: Stored | undefined) => {
-    reader = stored?.reader
-    trails = new Map(stored?.trails)
-  }
-  take(read(storage))
+  const trails = new Map(stored?.trails)
 
   const write = () => guarded(() => storage.setItem(storageKey, JSON.stringify({ reader, trails: [...trails] })), undefined)
 
@@ -62,7 +58,8 @@ export const createPageOrigins = (storage: Pick<Storage, 'getItem' | 'setItem' |
   }
 
   const clear = () => {
-    take(undefined)
+    reader = undefined
+    trails.clear()
     guarded(() => storage.removeItem(storageKey), undefined)
   }
 
@@ -71,7 +68,6 @@ export const createPageOrigins = (storage: Pick<Storage, 'getItem' | 'setItem' |
     if (next === reader) return false
     clear()
     reader = next
-    write()
     return true
   }
 
@@ -84,13 +80,5 @@ export const createPageOrigins = (storage: Pick<Storage, 'getItem' | 'setItem' |
     write()
   }
 
-  /** Takes over what the tab stored since this page was last shown; false when its reader has signed out or changed. */
-  const resume = () => {
-    const stored = read(storage)
-    if (stored?.reader !== reader) return false
-    take(stored)
-    return true
-  }
-
-  return { originOf, save, keepOnly, clear, resume }
+  return { originOf, save, keepOnly, clear }
 }

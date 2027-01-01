@@ -61,40 +61,19 @@ describe('createPageOrigins', () => {
     origins.save('a', sams)
     expect(createPageOrigins(storage).originOf('a')).toEqual(sams)
   })
-})
 
-describe('a page the browser brings back', () => {
-  // Two documents of one tab: the one brought back, and the one the tab showed meanwhile
-  const documents = () => {
+  it.each(['//other.example/jobs', '/\\other.example/jobs', '/jobs\\7', 'https://other.example/', 'jobs/7'])('takes no stored link to %s, which is no path of the app', (href) => {
     const storage = memoryStorage()
-    const old = createPageOrigins(storage)
-    old.keepOnly('user:sam')
-    return { old, meanwhile: createPageOrigins(storage) }
-  }
-
-  it('cannot resume once its reader signed out or changed, however often it is tried', () => {
-    const { old, meanwhile } = documents()
-    meanwhile.clear()
-    expect(old.resume()).toBe(false)
-    meanwhile.keepOnly('user:kim')
-    expect(old.resume()).toBe(false)
-    expect(old.resume()).toBe(false)
+    storage.setItem('protobase:page-origins', JSON.stringify({ reader: 'user:sam', trails: [['a', [{ label: 'Leak', href }]]] }))
+    expect(createPageOrigins(storage).originOf('a')).toBeUndefined()
   })
 
-  it('works from memory without a session storage, and cannot resume, as nothing says who used the tab meanwhile', () => {
+  it('works from memory without a session storage', () => {
     const blocked = () => {
       throw new DOMException('blocked', 'SecurityError')
     }
     const origins = createPageOrigins({ getItem: blocked, setItem: blocked, removeItem: blocked })
     origins.save('a', sams)
     expect(origins.originOf('a')).toEqual(sams)
-    expect(origins.resume()).toBe(false)
-  })
-
-  it('takes over what the same reader did meanwhile', () => {
-    const { old, meanwhile } = documents()
-    meanwhile.save('a', sams)
-    expect(old.resume()).toBe(true)
-    expect(old.originOf('a')).toEqual(sams)
   })
 })
