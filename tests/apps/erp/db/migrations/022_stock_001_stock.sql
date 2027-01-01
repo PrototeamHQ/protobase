@@ -3,7 +3,7 @@
 -- protobase:steps
 -- protobase:model 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
 -- protobase:breaks-older-code
--- protobase:module {"module":"@protobase/modules/stock","version":"0.14.2","step":"001_stock.sql","hash":"854f745ac840fe85e4556e3cc927759ecf8db8d199d70e4045cda2ff9e0b5811"}
+-- protobase:module {"module":"@protobase/modules/stock","version":"0.14.2","step":"001_stock.sql","hash":"015ddc70c321dcc73f98fe5bd6b50298b2267db3e6709c76739f911ebd081426"}
 -- protobase:additive
 create schema if not exists inventory;
 
@@ -91,31 +91,49 @@ create trigger stock_move_warehouse before insert or update of location_id, ware
   for each row execute function inventory.stock_move_warehouse();
 
 -- Levels change by what the moves of a statement add up to, so a move costs the same however many came before it. They
--- are written in key order, so two statements that move the same products wait for each other rather than deadlock.
-create function inventory.stock_moves_counted() returns trigger language plpgsql as $$
+-- are written in key order, so two statements that move the same products wait for each other rather than deadlock. What
+-- changes is a bigint, as it can be wider than the level before and after it.
+create function inventory.stock_level_changed(product bigint, location integer, warehouse integer, organization text, change bigint) returns void language plpgsql as $$
 begin
-  insert into inventory.stock_levels as l (product_id, location_id, warehouse_id, organization_id, quantity)
-  select product_id, location_id, warehouse_id, organization_id, sum(quantity) * case tg_op when 'DELETE' then -1 else 1 end
-  from moved
-  group by product_id, location_id, warehouse_id, organization_id
-  order by product_id, location_id
-  on conflict (product_id, location_id) do update set quantity = l.quantity + excluded.quantity, updated_at = now();
+  insert into inventory.stock_levels (product_id, location_id, warehouse_id, organization_id, quantity)
+  values (product, location, warehouse, organization, 0)
+  on conflict (product_id, location_id) do nothing;
+  update inventory.stock_levels set quantity = quantity + change, updated_at = now()
+  where product_id = product and location_id = location;
+end $$;
+
+create function inventory.stock_moves_counted() returns trigger language plpgsql as $$
+declare
+  level record;
+begin
+  for level in
+    select product_id, location_id, warehouse_id, organization_id, sum(quantity) * case tg_op when 'DELETE' then -1 else 1 end as change
+    from moved
+    group by product_id, location_id, warehouse_id, organization_id
+    order by product_id, location_id
+  loop
+    perform inventory.stock_level_changed(level.product_id, level.location_id, level.warehouse_id, level.organization_id, level.change);
+  end loop;
   return null;
 end $$;
 
 create function inventory.stock_moves_corrected() returns trigger language plpgsql as $$
+declare
+  level record;
 begin
-  insert into inventory.stock_levels as l (product_id, location_id, warehouse_id, organization_id, quantity)
-  select product_id, location_id, warehouse_id, organization_id, sum(quantity)
-  from (
-    select product_id, location_id, warehouse_id, organization_id, quantity from after_rows
-    union all
-    select product_id, location_id, warehouse_id, organization_id, -quantity from before_rows
-  ) as changed
-  group by product_id, location_id, warehouse_id, organization_id
-  having sum(quantity) <> 0
-  order by product_id, location_id
-  on conflict (product_id, location_id) do update set quantity = l.quantity + excluded.quantity, updated_at = now();
+  for level in
+    select product_id, location_id, warehouse_id, organization_id, sum(quantity)::bigint as change
+    from (
+      select product_id, location_id, warehouse_id, organization_id, quantity::bigint from after_rows
+      union all
+      select product_id, location_id, warehouse_id, organization_id, -(quantity::bigint) from before_rows
+    ) as changed
+    group by product_id, location_id, warehouse_id, organization_id
+    having sum(quantity) <> 0
+    order by product_id, location_id
+  loop
+    perform inventory.stock_level_changed(level.product_id, level.location_id, level.warehouse_id, level.organization_id, level.change);
+  end loop;
   return null;
 end $$;
 
@@ -145,4 +163,4 @@ create table if not exists migrations.history (
 );
 create index if not exists history_applied_at on migrations.history (applied_at);
 alter table migrations.history add column if not exists decisions jsonb, add column if not exists after_sql text;
-insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fstock/001_stock.sql', 22, '022_stock_001_stock', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), false, '110eaeaa2305de2c84d8682b637b02683b584d30cd7cb5f37971c3a32308567e', clock_timestamp(), null;
+insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fstock/001_stock.sql', 22, '022_stock_001_stock', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), false, '13c6892a0aea54e4afa895512dce9fe9a71c9eb1902e518c43cba0ada204dce1', clock_timestamp(), null;

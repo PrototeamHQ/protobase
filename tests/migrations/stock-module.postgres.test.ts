@@ -83,6 +83,19 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('stock on Postgres', ()
     expect(await levels(warehouse)).toEqual([[product.id, a.id, 6], [product.id, b.id, 4]])
   })
 
+  it('corrects and takes back the largest quantities, whose change is wider than a level', async () => {
+    const { warehouse, a } = await bins()
+    const lowest = await create('stock_moves', { product_id: product.id, location_id: a.id, kind: 'issue', quantity: -2147483648 })
+    expect((await books(`stock_moves/${lowest.id}`, { reference: 'LOST' }, 'PATCH')).status).toBe(200)
+    expect(await levels(warehouse)).toEqual([[product.id, a.id, -2147483648]])
+    expect((await books(`stock_moves/${lowest.id}`, undefined, 'DELETE')).status).toBe(204)
+    expect(await levels(warehouse)).toEqual([[product.id, a.id, 0]])
+
+    const count = await create('stock_moves', { product_id: product.id, location_id: a.id, kind: 'adjustment', quantity: -2000000000 })
+    expect((await books(`stock_moves/${count.id}`, { quantity: 2000000000 }, 'PATCH')).status).toBe(200)
+    expect(await levels(warehouse)).toEqual([[product.id, a.id, 2000000000]])
+  })
+
   it('explains a quantity that goes the wrong way', async () => {
     const { a } = await bins()
     for (const [kind, quantity] of [['receipt', -1], ['issue', 1], ['adjustment', 0]] as const) {
