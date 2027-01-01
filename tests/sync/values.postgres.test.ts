@@ -60,7 +60,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
   })
 
   it('looks up what waited for a related record as a changed map says, not as the old one did', async () => {
-    const app = await open({ hiddenDeletes: true }, { overlap: '1 second' })
+    const app = await open({ hiddenDeletes: true }, { push: false, overlap: '1 second' })
     const gone = app.crm.create('contacts', { company: { id: 'not a uuid', name: '' } })
     await app.poll()
     const waiting = () => app.all(sqlOf('select remote_key, value from sync.unmatched'))
