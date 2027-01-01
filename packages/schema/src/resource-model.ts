@@ -104,6 +104,7 @@ export const fieldModel = (name: string, field: AnyField): FieldModel => {
         ...(meta.file.original && { original: { ...meta.file.original } }),
         ...(meta.file.external && { external: true as const }),
         ...(meta.file.capture && { capture: meta.file.capture }),
+        ...(meta.file.signature && { signature: true as const }),
       },
     }),
     ...(meta.ai && { ai: { prompt: meta.ai.prompt } }),

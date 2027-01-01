@@ -24,6 +24,7 @@ A file field is a `text` column that holds the file's URI. The bytes live with a
 | `.placeholder('photo_placeholder')` | Each image's ThumbHash in that text field, drawn while the image loads, see [Image variants and placeholders](#image-variants-and-placeholders). |
 | `.variants({ card: { … } }, { original? })` | Resized copies of each image stored beside it, see [Image variants and placeholders](#image-variants-and-placeholders). |
 | `.externalUrls()` | Also takes an https URL of a file elsewhere instead of an upload, see [External URLs](#external-urls). |
+| `.signature()` | Asks for a signature drawn on the screen and stores it as a PNG, see [Signing on the screen](#signing-on-the-screen). |
 | `.capture()`, `.capture('user')` | Opens the rear camera, or the front one with `'user'`, on phones and tablets, and takes only images, see [Camera capture](#camera-capture). |
 
 A file field cannot be filterable, sortable, aliased, searched, sensitive, or the key, tenant, owner or soft delete field. [`protobase doctor`](/reference/cli/#doctor) checks that its column is a text type.
@@ -130,6 +131,14 @@ selfie: f.file().capture('user').optional(),
 ```
 
 The field takes only images: the image types of its `.accept()`, or any image when it names none, and an `.accept()` after it that names another type, or none, is an error. On a phone or tablet the form offers Take a photo, which opens the camera, and Choose a photo, which opens the phone's own chooser for a photo taken before; a stored photo offers Retake beside Replace. A desktop browser has no camera to open, so the field picks or takes a dropped image file.
+
+### Signing on the screen
+
+A field with `.signature()` is signed by hand instead of chosen: **Sign here** opens a white sheet over the page to draw on with a finger, a pen or the mouse, **Clear** empties it and **Done** uploads the drawing as a PNG, the only type the field takes, so it has no `.accept()` or `.capture()`. The form then shows the signature, with **Sign again**, and **Remove** on an optional field.
+
+```ts
+signature: f.file().signature(),
+```
 
 ### How the type is decided
 
@@ -310,6 +319,7 @@ A trusted host is matched exactly: `images.example.com` does not trust `cdn.imag
 Files are deleted by schedule, never in the write itself, so a restore of the database to an earlier moment still finds its files:
 
 - A write that **replaces or clears** a file, or **deletes a row** (not a soft delete), schedules the delete of each file it took out of its row, with its variants, once it commits, so its transaction never waits on the storage. It is due after the provider's retention: `files.retention`, 1 day by default, or 0 for a public provider. When the storage refuses the entry, the write still stands, the file stays in storage, and the error goes to the default export of `hooks/error.ts`.
+- A deleted row's files include those of the records that [belong to it](/reference/access/#records-that-belong-to-another) and go with it, such as the attachments of a message (`on delete cascade`).
 - Every **upload** schedules one too, due an hour after its ticket expires, so a file nobody saved, or whose write rolled back, goes as well.
 - Each scheduled delete is a small JSON object in the provider's own storage, in a `.cleanup/` folder, named after its due time and saying what to delete: `.cleanup/2026-10-12T03-00-00Z-<uuid>.json` holding `{ "provider": "private", "path": "1/2992db9c-….jpg", "due": "…" }`.
 - A **cleanup run** handles the entries that are due. Right before deleting, it checks every file column of every resource for the file: one that a row holds again (a rolled-back write, a restore, a copied value) is kept, and its entry dropped. Two runs at once do no harm. It looks the files up by `split_part(column, '?', 1)`, the file without its query part, which an index on that expression serves; [`protobase doctor`](/reference/cli/#doctor) warns of each file column without one and writes it.
