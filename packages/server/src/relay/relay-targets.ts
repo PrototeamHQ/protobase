@@ -6,6 +6,7 @@ import type { ModuleInput } from '../schema-modules/schema-module'
 import { keptNamesOf } from '../better-auth/organizations/kept-organizations'
 import { needsPeople, peopleFeature } from '../better-auth/organizations/people-options'
 import type { AppPeopleTables } from './app-people-sql'
+import { memberRevocationsInput } from './member-revocations-sql'
 import { hasMembers } from './relay-models'
 import { organizationMembersOf } from './organization-members'
 import type { MemberTable } from './organization-members-sql'
@@ -85,5 +86,7 @@ export const relayInput = (channels: RealtimeRelaySettings['channels'], models: 
   const session = store.names.table('session')
   const people = appAudience && (presence || [...relay.channels.values()].some(hasMembers)) && { app_people: { users: appPeopleInput(store) } }
   const accessTokens = store.names.modules.includes('personal_access_tokens') && { access_tokens: { token: accessTokenInput(store) } }
-  return { names: { sessions: String(session), session_expires_at: String(session.columns.expires_at) }, resources: { members, ...organization, ...accessTokens, ...people } }
+  const revisions = store.names.table('token_revision')
+  const names = { sessions: String(session), session_expires_at: String(session.columns.expires_at), revisions: String(revisions), revision: String(revisions.columns.rev) }
+  return { names, resources: { members, ...organization, ...accessTokens, ...people, ...memberRevocationsInput(relay, models, store) } }
 }

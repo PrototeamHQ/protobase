@@ -12,9 +12,11 @@ import { channelAccess } from '../realtime/channel-access'
 import { callsCommands } from './calls-commands'
 import { changeCommands, changeEvent, joinedEvent, openChannels, organizationsNoticed } from './change-commands'
 import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
-import { coMembers } from './members-sql'
+import { coMembers, currentChannelGrants } from './members-sql'
 import { organizationAudience, presenceOrganizations } from './organization-audience'
+import { organizationCommands } from './organization-grants'
 import { organizationMembersOf } from './organization-members'
+import { organizationTransfers } from './organization-transfers'
 import { organizationMoves, type MemberPair } from './organization-moves'
 import { peopleCommands } from './people-commands'
 import type { PresenceModel } from './presence-model'
@@ -52,9 +54,10 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
   const jobs = relayJobs({
     client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle,
+    currentGrants: audience?.currentGrants ?? ((db, commands) => currentChannelGrants(db, models, organizations, commands)),
+    ...(organizations && { grants: (db, commands) => organizationCommands(db, models, organizations, commands) }),
     ...(audience && { people: {
       eligible: audience.eligible,
-      currentGrants: audience.currentGrants,
       moves: async (db, ids, id) => {
         if (!(await audience.available(db))) return
         const observed = models.presence ? await observePeoplePresence(db, models.presence, ids) : []
@@ -106,7 +109,8 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     }
     const people = presencePeople(models, batch)
     const present = { coMembers: await coMembers(trx, models, people), organizations: await presenceOrganizations(trx, models, organizations, people) }
-    await jobs.queue(trx, [...changeCommands(models, batch, open, reached, left), ...presenceCommands(models, batch, present)])
+    const transfers = organizations && await organizationTransfers(trx, models, organizations, batch)
+    await jobs.queue(trx, [...changeCommands(models, batch, open, reached, left, false, transfers), ...presenceCommands(models, batch, present)])
     if (organizations) await pruneDepartures(trx, changes)
   }
 
