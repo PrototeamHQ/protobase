@@ -24,8 +24,12 @@ export const PinPanel = ({ spot, name, index, children }: { spot: Spot; name: st
   const next = pins[index + 1]
   const back = pins[index - 1]
   const close = () => setOpen(undefined)
-  // After the dialog took focus for its first button: who opens a pin is there to answer it
-  useEffect(() => fields.current?.querySelector<HTMLElement>('input, textarea, select, button')?.focus(), [])
+  // After the dialog took focus for its first button: who opens a pin is there to answer it, or to put an answer right
+  useEffect(() => {
+    const inputs = [...(fields.current?.querySelectorAll<HTMLElement>('input, textarea, select, button') ?? [])]
+    const first = inputs.find((input) => input.getAttribute('aria-invalid') === 'true') ?? inputs[0]
+    first?.focus()
+  }, [])
   return (
     <ResponsiveDialog
       title={text('pinTitle', { number: index + 1, name })}

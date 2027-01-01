@@ -16,7 +16,7 @@ export type ImageOverlayProps = Styled & { src: string; alt: string; narrow?: 'p
 
 /**
  * A spot on the picture of the `ImageOverlay` around it: `x` and `y` are its middle, from 0 at the left or the top to 1
- * at the right or the bottom, and `width` the share of the picture's width its children take. `label` names it where it
+ * at the right or the bottom, where it moves inward to stay on the picture, and `width` the share of the picture's width its children take. `label` names it where it
  * is a number, and over what it opens.
  */
 export type PinProps = { x: number; y: number; width: number; label: string | LayoutNode; children?: LayoutChildren }

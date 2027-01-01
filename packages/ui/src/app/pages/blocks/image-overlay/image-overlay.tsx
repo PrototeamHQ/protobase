@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { pinsOf, type ImageOverlayProps, type PinProps } from '@protobase/layout'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ImageOverlayProps } from '@protobase/layout'
 import { useElementWidth } from '../../../../focus-page/use-element-width'
 import { cn } from '../../../../lib/cn'
 import { useRecordForm } from '../../../create/record-form'
 import { propsOf, type BlockProps } from '../block-props'
 import { OverlayContext, type Overlay } from './overlay-context'
 
-type Spot = Pick<PinProps, 'x' | 'y'>
-
 // The narrowest picture, in CSS pixels, whose fields sit on it with room to type
 const inlineFrom = 520
-
-const without = <V,>(known: ReadonlyMap<string, V>, pin: string) => new Map([...known].filter(([other]) => other !== pin))
 
 /**
  * A picture with what its `Pin`s hold on it, where it is drawn wide enough, or else numbers to press. A form sent with
@@ -24,22 +20,16 @@ export const ImageOverlayBlock = ({ node, children, className }: BlockProps) => 
   const frame = useRef<HTMLDivElement>(null)
   const [measure, width] = useElementWidth()
   const [failed, setFailed] = useState<string>()
-  const [showing, setShowing] = useState<ReadonlyMap<string, Spot>>(new Map())
+  const [pins, setPins] = useState<readonly string[]>([])
   const [open, setOpen] = useState<string>()
-  const show = useCallback((pin: string, spot: Spot) => {
-    setShowing((known) => new Map(known).set(pin, spot))
-    return () => {
-      setShowing((known) => without(known, pin))
-      setOpen((current) => (current === pin ? undefined : current))
-    }
+  // The page holds the numbers in the order the layout writes their pins, also two at one spot
+  const recount = useCallback(() => {
+    const shown = [...(frame.current?.querySelectorAll<HTMLElement>('[data-pin-number]') ?? [])].map((button) => button.dataset.pinNumber!)
+    setPins(shown)
+    setOpen((current) => (current !== undefined && shown.includes(current) ? current : undefined))
   }, [])
-  const pins = useMemo(() => {
-    const written = pinsOf(node).map((pin) => propsOf<PinProps>(pin))
-    const order = ({ x, y }: Spot) => written.findIndex((pin) => pin.x === x && pin.y === y)
-    return [...showing].sort(([, one], [, other]) => order(one) - order(other)).map(([pin]) => pin)
-  }, [node, showing])
   const place = failed === src ? 'stacked' : narrow === 'inline' || width >= inlineFrom ? 'picture' : 'numbers'
-  const overlay: Overlay = { src, place, pins, ...(open !== undefined && { open }), setOpen, show }
+  const overlay: Overlay = { src, place, pins, ...(open !== undefined && { open }), setOpen, recount }
   useEffect(() => {
     const first = form?.refusals ? frame.current?.closest('form')?.querySelector('[aria-invalid="true"]') : undefined
     if (place !== 'numbers' || !first || !frame.current!.contains(first)) return

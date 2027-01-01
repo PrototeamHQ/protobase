@@ -169,7 +169,9 @@ export const ChangingPinsChecks: StoryObj = {
     await userEvent.click(canvas.getByRole('button', { name: '2: Lock' }))
     await userEvent.type(within(await page.findByRole('dialog', { name: '2. Lock' })).getByLabelText('Lock code'), '9911')
     await userEvent.click(page.getByRole('button', { name: 'Done' }))
-    expect(canvas.getByRole('button', { name: '2: Lock, filled in' })).toHaveTextContent('')
+    const lock = canvas.getByRole('button', { name: '2: Lock, filled in' })
+    expect(lock).not.toHaveTextContent('9911')
+    expect(lock.querySelector('svg')).toBeVisible()
 
     await userEvent.selectOptions(tap, 'Open')
     await waitFor(() => expect(pins()).toEqual(['1: Teller', '2: Serieplaat', '3: Lock']))
@@ -181,5 +183,78 @@ export const ChangingPinsChecks: StoryObj = {
 
     await userEvent.selectOptions(tap, 'Closed')
     await waitFor(() => expect(pins()).toEqual(['1: Serieplaat', '2: Lock, filled in']))
+  },
+}
+
+// Spots in the corners, one of them twice with another between, as a layout may write them
+const cornered = formOf(
+  formPage([
+    FieldInput({ source: 'tap' }),
+    ImageOverlay({
+      src: meter,
+      alt,
+      children: [
+        Pin({ x: 0, y: 0, width: 0.4, label: 'Top', children: 'Photograph the seal' }),
+        Show({ when: isOpen, children: Pin({ x: 1, y: 1, width: 0.4, label: 'Plate', children: [FieldInput({ source: 'notes' }), FieldInput({ source: 'serial', required: true })] }) }),
+        Pin({ x: 0, y: 1, width: 0.4, label: 'Counter', children: FieldInput({ source: 'reading' }) }),
+        Show({ when: isOpen, children: Pin({ x: 1, y: 1, width: 0.4, label: 'Lock', children: FieldInput({ source: 'code' }) }) }),
+      ],
+    }),
+  ]),
+)
+
+// Whatever `elements` draw stays on the picture
+const expectOnPicture = (canvasElement: HTMLElement, elements: readonly Element[]) => {
+  const picture = canvasElement.querySelector(`img[alt="${alt}"]`)!.getBoundingClientRect()
+  for (const box of elements.map((element) => element.getBoundingClientRect())) {
+    expect(box.left).toBeGreaterThanOrEqual(picture.left - 1)
+    expect(box.top).toBeGreaterThanOrEqual(picture.top - 1)
+    expect(box.right).toBeLessThanOrEqual(picture.right + 1)
+    expect(box.bottom).toBeLessThanOrEqual(picture.bottom + 1)
+  }
+}
+
+export const CornerNumbersChecks: StoryObj = {
+  name: 'Numbers in the corners of a picture, two at one spot (checks)',
+  globals: { viewport: { value: 'mobile360' } },
+  tags: ['play', 'phone', '!dev'],
+  render: () => <MeterForm form={cornered} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(document.body)
+    const buttons = () => canvas.getAllByRole('button', { name: /^\d: / })
+    await userEvent.selectOptions(await canvas.findByLabelText('Gas tap'), 'Open')
+    await canvas.findByRole('button', { name: '4: Lock' })
+    // As they are written, though the second and the last share a spot
+    expect(buttons().map((button) => button.getAttribute('aria-label'))).toEqual(['1: Top', '2: Plate', '3: Counter', '4: Lock'])
+    expectOnPicture(canvasElement, buttons())
+
+    // Sent with one to put right behind the first field of its pin, that one takes the focus
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    const plate = within(await page.findByRole('dialog', { name: '2. Plate' }))
+    await waitFor(() => expect(plate.getByLabelText(/Serial number/)).toHaveFocus())
+    await userEvent.click(plate.getByRole('button', { name: 'Next' }))
+    const counter = within(await page.findByRole('dialog', { name: '3. Counter' }))
+    await userEvent.click(counter.getByRole('button', { name: 'Next' }))
+    await userEvent.click(within(await page.findByRole('dialog', { name: '4. Lock' })).getByRole('button', { name: 'Back' }))
+    await userEvent.type(within(await page.findByRole('dialog', { name: '3. Counter' })).getByLabelText(/Reading/), '123456789012')
+    await userEvent.keyboard('{Escape}')
+    await canvas.findByRole('button', { name: '3: Counter, filled in' })
+    // A long answer takes more room than a number
+    expectOnPicture(canvasElement, buttons())
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+  },
+}
+
+export const CornerFieldsChecks: StoryObj = {
+  name: 'Fields in the corners of a picture (checks)',
+  globals: { viewport: { value: 'desktop' } },
+  tags: ['play', '!dev'],
+  render: () => <MeterForm form={cornered} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.selectOptions(await canvas.findByLabelText('Gas tap'), 'Open')
+    const fields = [canvas.getByText('Photograph the seal'), await canvas.findByLabelText('Notes'), canvas.getByLabelText(/Serial number/), canvas.getByLabelText(/Reading/)]
+    await waitFor(() => expectOnPicture(canvasElement, fields))
   },
 }
