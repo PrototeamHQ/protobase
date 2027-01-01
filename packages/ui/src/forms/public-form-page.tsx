@@ -47,7 +47,8 @@ const OpenForm = ({ name, step, about, submission, unauthenticated }: FormPagePr
  * to sign in. Once sent, its thanks show in its place. One saved to finish later leads to the list, where it waits, and
  * with `submission` a filled-in form opens again with its answers. Without a name, `/-/forms`, it lists the forms to fill in.
  */
-export const PublicFormPage = ({ api, name, about, ...page }: Partial<FormPageProps> & { api: Api }) => {
+export const PublicFormPage = ({ api, name, about, brokenAbout, ...page }: Partial<FormPageProps> & { api: Api; brokenAbout?: true }) => {
+  if (brokenAbout) return <Notice title={text('brokenAddress')}>{text('brokenAbout')}</Notice>
   const record = about && { about }
   if (name === undefined) return <AsSignedIn api={api} signIn={text('signInToList')}><FormListPage {...record} /></AsSignedIn>
   const form = { name, ...page, ...record }

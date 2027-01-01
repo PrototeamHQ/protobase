@@ -4,6 +4,7 @@ import { encodeKey } from '@protobase/schema/internal'
 import { anonymousSession } from '../anonymous'
 import type { Deps } from '../deps'
 import { badRequest, HttpProblem, notFound, unauthorized } from '../problem'
+import { readableRecord } from '../readable-record'
 import { requestAccess, requireOperation } from '../request-access'
 import type { AdminEnv, Authenticator, Session } from '../types'
 import { runWrite } from '../write-pipeline'
@@ -22,6 +23,9 @@ const refusedProof = {
   expired: 'The check that you are not a bot expired; send the form again',
   replayed: 'This check was already used; send the form again',
 }
+
+// As a `.prepare()` refuses a record of the form's `about` field
+const noSuchRecord = () => new HttpProblem(422, 'invalid-record', 'Unprocessable Content', 'There is no such record', { errors: [{ field: 'about', code: 'invalid-value', message: 'There is no such record' }] })
 
 const notServed = (name: string) => notFound(`There is no form "${name}"`)
 
@@ -99,7 +103,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
   }
 
-  app.get('/', async (c) => c.json(await listForms(deps, runtime.sources, await authenticate(c.req.raw), c.req.query('about')), 200, { 'Cache-Control': 'private, no-store' }))
+  app.get('/', async (c) => c.json(await listForms(deps, runtime, await authenticate(c.req.raw), c.req.query('about')), 200, { 'Cache-Control': 'private, no-store' }))
 
   app.get('/:target', async (c) => {
     // Its texts are in the visitor's language, which a cache between must keep apart
@@ -152,6 +156,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
     if (record && (isPublic || form.sourced?.creates.about === undefined)) throw badRequest('invalid-submission', 'This form is about no record')
+    if (record && !(await readableRecord(deps.db, deps, session, record))) throw noSuchRecord()
     const write = formWrite(form, values, { draft, ...(record && { about: [record] }) })
     const entry = entryOf(form, write.resource)
     // Whoever saves it unfinished goes on with it, so they must read it back

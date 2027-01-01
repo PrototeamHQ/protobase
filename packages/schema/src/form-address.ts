@@ -46,8 +46,14 @@ export const formPath = ({ name, step, about, submission }: FormAddress) => {
   return `${formRoute}${name === undefined ? '' : `/${name}`}${query.size > 0 ? `?${query}` : ''}`
 }
 
+/** A form's address as it was read. */
+export type ReadFormAddress = FormAddress & {
+  /** It names a record the form is about in a way no record is named, as a broken link does, so the form is not to be filled in from it. */
+  brokenAbout?: true
+}
+
 /** The form the path below the base path shows, with its query; `undefined` for any other path. */
-export const readFormAddress = (path: string): FormAddress | undefined => {
+export const readFormAddress = (path: string): ReadFormAddress | undefined => {
   const mark = path.indexOf('?')
   const route = mark < 0 ? path : path.slice(0, mark)
   if (route !== formRoute && !route.startsWith(`${formRoute}/`)) return undefined
@@ -55,7 +61,8 @@ export const readFormAddress = (path: string): FormAddress | undefined => {
   if (name !== undefined && !formNamePattern.test(name)) return undefined
   const query = new URLSearchParams(mark < 0 ? '' : path.slice(mark + 1))
   const step = query.get(stepParam)
-  const about = readRecordText(query.get(aboutParam) ?? '')
+  const named = query.get(aboutParam)
+  const about = readRecordText(named ?? '')
   const submission = query.get(submissionParam)
-  return { ...(name !== undefined && { name }), ...(step && { step }), ...(about && { about }), ...(submission && { submission }) }
+  return { ...(name !== undefined && { name }), ...(step && { step }), ...(about && { about }), ...(named !== null && !about && { brokenAbout: true }), ...(submission && { submission }) }
 }

@@ -471,8 +471,8 @@ const PublicFormGate = ({ baseUrl, client, children }: Pick<AppProps, 'baseUrl' 
   const address = useFormAddress()
   if (!address) return children
   // Another form, or the same one about another record, starts empty; a step of it goes on
-  const { step: _, ...form } = address
-  return <PublicFormPage key={formPath(form)} api={{ ...(baseUrl !== undefined && { baseUrl }), ...(client && { client }) }} {...address} />
+  const { step: _, brokenAbout, ...form } = address
+  return <PublicFormPage key={`${formPath(form)}${brokenAbout ? ' broken' : ''}`} api={{ ...(baseUrl !== undefined && { baseUrl }), ...(client && { client }) }} {...address} />
 }
 
 // A guest link opens the guest's page, for someone with no account, and nothing else of the app.
