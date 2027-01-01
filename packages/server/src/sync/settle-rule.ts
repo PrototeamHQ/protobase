@@ -39,8 +39,10 @@ export const settle = ({ state, isOurs, isOld, isKept, hasKept, stale, late }: M
     return { over: false, ...(hasKept && { becomes: { state } }) }
   }
   if (conflict === 'theirs') return { over: true, event: 'kept_theirs' }
-  if (conflict === 'ours' && state !== 'failed') return { over: false, becomes: { state: 'waiting', takes: 'old_value' }, event: 'kept_ours' }
-  if (isKept) return { over: false }
+  // Sent once its author corrects it, over what the source has by then.
+  if (conflict === 'ours' && state === 'failed') return { over: false, becomes: { state, takes: 'old_value' } }
+  if (conflict === 'ours') return { over: false, becomes: { state: 'waiting', takes: 'old_value' }, event: 'kept_ours' }
+  if (isKept && state !== 'waiting') return { over: false }
   return { over: false, becomes: { state: state === 'failed' ? 'failed' : 'conflict', takes: 'source_value' }, event: 'conflict' }
 }
 
