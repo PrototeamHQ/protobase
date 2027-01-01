@@ -45,6 +45,7 @@ const taken = { code: 'MAIL_SENDER_EXISTS', message: 'You entered this address a
 const notFound = { code: 'MAIL_SENDER_NOT_FOUND', message: 'This address is not one of yours.' }
 const noMailbox = { code: 'MAILBOX_NOT_FOUND', message: 'Connect a mailbox first.' }
 const notVerified = { code: 'MAIL_SENDER_NOT_VERIFIED', message: 'Only a verified address can be shared: prove it is yours first.' }
+const noOrganization = { code: 'NO_ACTIVE_ORGANIZATION', message: 'Choose an organization before sharing a From address.' }
 
 // Better Auth's own path that disconnects one of the person's accounts, their mailbox's included.
 const unlinkPath = '/unlink-account'
@@ -61,7 +62,9 @@ const nameField = z
 
 const idField = z.string().min(1).max(200)
 
-type Ctx = { context: AuthContext & { session: { user: { id: string } } } }
+type Ctx = { context: AuthContext & { session: { user: { id: string }; session?: { activeOrganizationId?: string | null } } } }
+
+const activeOrganizationOf = (ctx: Ctx) => ctx.context.session.session?.activeOrganizationId ?? null
 
 // The session's own rows, accounts and proofs, read together: every endpoint below acts on these alone.
 const bookOf = async (ctx: Ctx, providers: PersonalMailProvider[], verifications?: SenderVerifications) => {
@@ -101,7 +104,7 @@ const ownRow = <Row extends { id: string; typedAt: Date | null; removedAt: Date 
  * theirs alone again. The list answers, as `shared`, the verified addresses others shared with the person that are in
  * reach (`sharedWith`), each by id, address and display name alone.
  */
-export const mailSendersPlugin = (providers: PersonalMailProvider[], names: BetterAuthNames, mailOf: (userId: string) => PersonalMail, inUse?: MailSenderUseCheck, verifications?: SenderVerifications, sharedWith?: SharedSenderReader) =>
+export const mailSendersPlugin = (providers: PersonalMailProvider[], names: BetterAuthNames, mailOf: (userId: string, organizationId?: string | null) => PersonalMail, inUse?: MailSenderUseCheck, verifications?: SenderVerifications, sharedWith?: SharedSenderReader, organizations = false) =>
   ({
     id: 'protobase-mail-senders',
     schema: names.tables(mailSenderModel),
@@ -122,8 +125,9 @@ export const mailSendersPlugin = (providers: PersonalMailProvider[], names: Bett
     endpoints: {
       listMailSenders: createAuthEndpoint(mailSenderPaths.list, { method: 'GET', use: [sessionMiddleware] }, async (ctx) => {
         const { userId, book } = await bookOf(ctx, providers, verifications)
-        const [latest, shared] = await Promise.all([verifications ? verifications.latestOf(userId) : undefined, sharedWith ? sharedWith(userId) : []])
-        return ctx.json({ ...listedMailSenders(book, latest), shared: usableShared(shared, providers).map(listedShared), verifiers: Boolean(verifications) })
+        const organizationId = organizations ? activeOrganizationOf(ctx) : undefined
+        const [latest, shared] = await Promise.all([verifications ? verifications.latestOf(userId) : undefined, sharedWith ? sharedWith(userId, undefined, organizationId) : []])
+        return ctx.json({ ...listedMailSenders(book, latest, organizationId), shared: usableShared(shared, providers).map(listedShared), verifiers: Boolean(verifications) })
       }),
 
       addMailSender: createAuthEndpoint(
@@ -177,17 +181,19 @@ export const mailSendersPlugin = (providers: PersonalMailProvider[], names: Bett
         const row = ownRow(book.rows, ctx.body.id)
         // The same state the list shows, read now: a share records no proof of its own.
         if (stateIn(book, row) !== 'verified') throw new APIError('CONFLICT', notVerified)
-        const shared = await store.share(userId, row.id, new Date())
+        const organizationId = organizations ? activeOrganizationOf(ctx) : null
+        if (organizations && !organizationId) throw new APIError('BAD_REQUEST', noOrganization)
+        const shared = await store.share(userId, row.id, new Date(), organizationId)
         if (!shared) throw new APIError('NOT_FOUND', notFound)
-        return ctx.json({ sender: listedSender(book, shared)! })
+        return ctx.json({ sender: listedSender(book, shared, undefined, organizations ? organizationId : undefined)! })
       }),
 
       unshareMailSender: createAuthEndpoint(mailSenderPaths.unshare, { method: 'POST', use: [sessionMiddleware], body: z.object({ id: idField }) }, async (ctx) => {
         const { userId, store, book } = await bookOf(ctx, providers, verifications)
         ownRow(book.rows, ctx.body.id)
-        const row = await store.share(userId, ctx.body.id, null)
+        const row = await store.share(userId, ctx.body.id, null, null)
         if (!row) throw new APIError('NOT_FOUND', notFound)
-        return ctx.json({ sender: listedSender(book, row)! })
+        return ctx.json({ sender: listedSender(book, row, undefined, organizations ? activeOrganizationOf(ctx) : undefined)! })
       }),
 
       ...(verifications && {

@@ -56,7 +56,7 @@ describe('protobase migration', () => {
     const text = stepsText(await migrate(dir, authOf(), counterIds(), '1.1.0'))
     expect(text).toContain('-- auth 4 verification_pattern_index:')
     expect(text).toContain('-- auth 5 user_name_search:')
-    expect(text).toContain('-- auth 6 drop_version_record:')
+    expect(text).toContain('-- auth 6 reserved:')
     expect(text).toContain('-- auth 7 token_revocations:')
     expect(text).not.toContain('-- auth 3 ')
     expect(text).not.toMatch(/create table[^(]*auth_migrations/)

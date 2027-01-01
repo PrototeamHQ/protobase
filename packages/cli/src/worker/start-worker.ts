@@ -64,5 +64,5 @@ export const loadWorkerBundle = async (bundle: string) => {
   const file = await bundleConfigFile(bundle)
   checkBundleManifest(file)
   const { builtAt } = await readManifest(path.dirname(file))
-  return { config: await loadBundle(file), ...(builtAt !== undefined && { builtAt }) }
+  return { config: await loadBundle(file), builtAt }
 }

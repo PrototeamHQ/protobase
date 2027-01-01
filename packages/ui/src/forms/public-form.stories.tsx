@@ -272,6 +272,47 @@ export const OldStepLinkChecks: StoryObj = {
   },
 }
 
+export const EarlierStepRefusalChecks: StoryObj = {
+  name: 'A form refused over a question on an earlier step (checks)',
+  tags: ['play', '!dev'],
+  render: () => <ContactForm form={laidOut} submitForm={() => Promise.reject(refusal(400, 'invalid-record', 'email', [{ field: 'email', code: 'invalid-record', message: 'Enter an email address' }]))} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'ada at example')
+    await userEvent.click(canvas.getByRole('link', { name: 'Next' }))
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Topic' }), 'An order')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    // Back on the step that asks it, with its problem under it and what was typed kept
+    const problem = await canvas.findByText('Enter an email address')
+    await waitFor(() => expect(problem).toBeVisible())
+    const email = canvas.getByRole('textbox', { name: 'Email' })
+    expect(email).toHaveAttribute('aria-invalid', 'true')
+    expect(email).toHaveValue('ada at example')
+    expect(canvas.queryByRole('alert')).toBeNull()
+  },
+}
+
+export const RequiredWhileShownChecks: StoryObj = {
+  ...LaidOut,
+  name: 'A question required only while it shows, left empty (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'ada@example.com')
+    await userEvent.click(canvas.getByRole('link', { name: 'Next' }))
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Topic' }), 'A repair')
+    const message = await canvas.findByRole('textbox', { name: 'What is broken?' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(message).toHaveAttribute('aria-invalid', 'true'))
+    expect(saved).toEqual([])
+    await userEvent.type(message, 'My brakes squeak.')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toBeVisible()
+  },
+}
+
 export const HiddenRefusalChecks: StoryObj = {
   name: 'A form refused over a question it hides (checks)',
   tags: ['play', '!dev'],

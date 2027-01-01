@@ -21,21 +21,24 @@ const invoiceLines = {
     description: field('description', 'text'),
     quantity: field('quantity', 'integer'),
     unit_price: field('unit_price', 'decimal'),
+    note: field('note', 'text', { nullable: true }),
+    cost_centre: field('cost_centre', 'text', { nullable: true }),
   },
   position: { field: 'position', within: 'invoice_id' },
 } as unknown as ResourceModel
 
 const view = (resource: string, extra: object) => ({ resource, fields: {}, filters: [], layout: [], actions: [], ...extra }) as unknown as ViewModel
 
-const lines = ['Line A', 'Line B', 'Line C'].map((description, index) => ({ id: `l${index + 1}`, invoice_id: 'i1', position: index + 1, description, quantity: index + 1, unit_price: '10.00', etag: `"l${index + 1}-v1"` }))
+const lines = ['Line A', 'Line B', 'Line C'].map((description, index) => ({ id: `l${index + 1}`, invoice_id: 'i1', position: index + 1, description, quantity: index + 1, unit_price: '10.00', note: index === 0 ? 'Measured on site' : null, cost_centre: null, etag: `"l${index + 1}-v1"` }))
 
 export type FakeInvoiceClient = { client: Client; batches: BatchOp[][] }
 
 /**
  * A server with one invoice and three lines; `batchWrite` records what Save sends, or fails the way you say. With
- * `locked` the invoice cannot be changed, as an issued one.
+ * `locked` the invoice cannot be changed, as an issued one, and with `details` a line's note and cost centre are behind
+ * its Details, the note though the list has a column for it.
  */
-export const fakeInvoiceClient = ({ failBatch, locked = false }: { failBatch?: () => Error; locked?: boolean } = {}): FakeInvoiceClient => {
+export const fakeInvoiceClient = ({ failBatch, locked = false, details = false }: { failBatch?: () => Error; locked?: boolean; details?: boolean } = {}): FakeInvoiceClient => {
   const batches: BatchOp[][] = []
   const client = {
     meta: async () => ({
@@ -52,10 +55,10 @@ export const fakeInvoiceClient = ({ failBatch, locked = false }: { failBatch?: (
             list: { columns: ['number'] },
             layout: [
               { kind: 'section', title: 'Details', fields: ['number', 'status'] },
-              { kind: 'related', title: 'Lines', help: 'What the document bills for. Edit a line in place, add one, or drag the handle to change the order; Save applies it all.', resource: 'invoice_lines', field: 'invoice_id', lines: true },
+              { kind: 'related', title: 'Lines', help: 'What the document bills for. Edit a line in place, add one, or drag the handle to change the order; Save applies it all.', resource: 'invoice_lines', field: 'invoice_id', lines: details ? { details: ['note', 'cost_centre'] } : true },
             ],
           }),
-          view('invoice_lines', { names: { singular: 'Invoice line', plural: 'Invoice lines' }, nav: { hidden: true }, fields: { quantity: { format: 'signed' } } }),
+          view('invoice_lines', { names: { singular: 'Invoice line', plural: 'Invoice lines' }, nav: { hidden: true }, list: { columns: ['description', 'quantity', 'unit_price', ...(details ? ['note'] : [])] }, fields: { quantity: { format: 'signed' }, note: { label: 'Note', help: 'Printed under the line.' } } }),
         ],
         permissions: {},
       },

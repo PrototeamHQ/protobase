@@ -5,14 +5,12 @@ import type { MigrationNames, OrganizationsInput, Step, StepInput } from './step
 
 /**
  * A step to apply: its own statements, its check first; or, with `on`, the statements it adds to that module's tables.
- * `version` is the version of the former single chain whose tables and columns they make (`legacy-versions.ts`);
  * `check`, the check `statements` start with; `after`, what runs once the migration's transaction commits (`Step`).
  */
 export type RenderedStep = {
   module: ModuleId
   step: Step
   on?: ModuleId
-  version: number
   check?: RawBuilder<unknown>
   statements: RawBuilder<unknown>[]
   after: (concurrent: boolean) => RawBuilder<unknown>[]
@@ -21,13 +19,6 @@ export type RenderedStep = {
 /** Whether the store applied the part of `step` of `module` that changes the tables of `target`. */
 export type Had = (module: ModuleId, step: number, target: ModuleId) => boolean
 
-/**
- * The version of the former single chain that made the part of `step` changing the tables of `target`: the step's
- * own, or for the statements it adds to another module's tables, the later of its and that of the step that made
- * them, as the former chain, with every module on, made them.
- */
-export const partVersion = (module: ModuleId, step: Step, target: ModuleId) => (target === module ? step.version : Math.max(step.version, moduleSteps[target][0]!.version))
-
 const addsOn = (names: MigrationNames, input: StepInput, module: ModuleId, step: Step, on: ModuleId): RenderedStep => {
   const check = step.addsChecks?.[on]?.(names, input)
   const after = step.addsAfter?.[on]
@@ -35,7 +26,6 @@ const addsOn = (names: MigrationNames, input: StepInput, module: ModuleId, step:
     module,
     step,
     on,
-    version: partVersion(module, step, on),
     ...(check && { check }),
     statements: [...(check ? [check] : []), ...step.adds![on]!(names, input)],
     after: (concurrent) => after?.(names, input, concurrent) ?? [],
@@ -44,7 +34,7 @@ const addsOn = (names: MigrationNames, input: StepInput, module: ModuleId, step:
 
 const ownPart = (names: MigrationNames, input: StepInput, module: ModuleId, step: Step): RenderedStep => {
   const check = step.check?.(names, input)
-  return { module, step, version: step.version, ...(check && { check }), statements: [...(check ? [check] : []), ...step.statements(names, input)], after: () => [] }
+  return { module, step, ...(check && { check }), statements: [...(check ? [check] : []), ...step.statements(names, input)], after: () => [] }
 }
 
 /**

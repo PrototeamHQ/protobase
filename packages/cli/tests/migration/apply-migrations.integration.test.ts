@@ -107,17 +107,14 @@ describe.skipIf(!reachable)('applyMigrations', () => {
     expect((await sql`select name from migrations.applied`).map((row) => row.name)).toEqual(['001_one.sql'])
   })
 
-  it('takes over the record an earlier Protobase kept in public.schema_migrations, applying nothing twice', async () => {
+  it('does not read or adopt public.schema_migrations, even with name and applied_at columns', async () => {
     const sql = connect(await createDatabase())
     await sql`create table public.schema_migrations (name text primary key, applied_at timestamptz not null default now())`
-    await sql`create table one ()`
     await sql`insert into public.schema_migrations (name, applied_at) values ('001_one.sql', '2026-01-01T00:00:00Z')`
     const dir = await migrationsDir({ '001_one.sql': 'create table one ();\n', '002_two.sql': 'create table two ();\n' })
 
-    expect(await applyMigrations(sql, dir, quiet)).toEqual(['002_two.sql'])
-    const record = await sql`select name, applied_at from migrations.applied order by name`
-    expect(record.map((row) => row.name)).toEqual(['001_one.sql', '002_two.sql'])
-    expect(record[0]!.applied_at).toEqual(new Date('2026-01-01T00:00:00Z'))
+    expect(await applyMigrations(sql, dir, quiet)).toEqual(['001_one.sql', '002_two.sql'])
+    expect((await sql`select name from migrations.applied order by name`).map((row) => row.name)).toEqual(['001_one.sql', '002_two.sql'])
     expect((await sql`select name from public.schema_migrations`).map((row) => row.name)).toEqual(['001_one.sql'])
   })
 

@@ -1228,7 +1228,16 @@ export type RelatedModel = {
    * shown whole and edited in place on the record's form, saved with it; see
    * [Record lines](docs/website/src/content/docs/reference/ui-config.mdx#record-lines).
    */
-  lines?: true
+  lines?: true | RecordLinesModel
+}
+
+/** How a record's lines show. */
+export type RecordLinesModel = {
+  /**
+   * The fields of a line that are no columns: a **Details** button on the line opens them in a dialog, so a line may have
+   * more fields than fit beside each other.
+   */
+  details: string[]
 }
 
 /**

@@ -127,7 +127,7 @@ describe('serveStaticSite', () => {
 
   it("answers the release its own shell carries, and every file it names, byte for byte", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'protobase-released-shell-'))
-    const files = { 'index.html': '<!doctype html><html><head></head></html>', 'assets/app-1.js': 'app', 'protobase.shell.json': JSON.stringify({ protobase: '0.13.0', paths: ['/index.html', '/assets'] }) }
+    const files = { 'index.html': '<!doctype html><html><head></head></html>', 'assets/app-1.js': 'app', 'protobase.shell.json': JSON.stringify({ protobase: '0.13.0', paths: ['/index.html', '/assets'], builtAt: 1_700_000_000_000, native: {} }) }
     await mkdir(path.join(dir, 'assets'))
     for (const [href, text] of Object.entries(files)) await writeFile(path.join(dir, href), text)
     const statement = JSON.stringify({ manifest: Object.keys(files).map((href) => ({ href, checksum: '', sizeInBytes: 0 })) }, null, 2) + '\n'

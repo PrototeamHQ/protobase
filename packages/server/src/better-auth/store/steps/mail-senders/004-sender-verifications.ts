@@ -7,7 +7,6 @@ import type { Step } from '../step'
  */
 export const senderVerifications: Step = {
   step: 4,
-  version: 16,
   name: 'sender_verifications',
   title: "The verifications the app's verifiers run on From addresses",
   tables: ['mail_sender_verification'],

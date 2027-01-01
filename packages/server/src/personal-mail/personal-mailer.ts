@@ -67,7 +67,7 @@ const refuseOwnFrom = (message: MailMessage) => {
  * shared with them. Rejects with a `PersonalMailError` and sends
  * nothing when the mailbox it goes through is not linked (`not_linked`) or the provider no longer honours the link (`link_expired`).
  */
-export const personalMailer = (accounts: LinkedAccounts, providers: PersonalMailProvider[], senders: MailSenderStore, userId: string, now = () => new Date()): PersonalMail => {
+export const personalMailer = (accounts: LinkedAccounts, providers: PersonalMailProvider[], senders: MailSenderStore, userId: string, now = () => new Date(), organizationId?: string | null): PersonalMail => {
   const lister = { accounts, senders, userId, now }
   const bookOf = async (): Promise<SenderBook> => {
     const [rows, linked, proofs] = await Promise.all([senders.ofUser(userId), accounts.accounts(userId), senders.proofsOf ? senders.proofsOf(userId) : []])
@@ -97,7 +97,7 @@ export const personalMailer = (accounts: LinkedAccounts, providers: PersonalMail
 
   // An address someone else shared, read with its owner's evidence: anything but verified is not the person's to send from.
   const sendShared = async (id: string, message: MailMessage) => {
-    const [row] = senders.sharedWith ? await senders.sharedWith(userId, id) : []
+    const [row] = senders.sharedWith ? await senders.sharedWith(userId, id, organizationId) : []
     if (!row) throw new SenderAddressNotFoundError()
     const state = sharedState(row, providers)
     const connection = sharedConnection(row, providers)
@@ -112,7 +112,7 @@ export const personalMailer = (accounts: LinkedAccounts, providers: PersonalMail
     }
   }
 
-  const withShared = async (book: SenderBook): Promise<SenderBook> => (senders.sharedWith ? { ...book, shared: usableShared(await senders.sharedWith(userId), providers) } : book)
+  const withShared = async (book: SenderBook): Promise<SenderBook> => (senders.sharedWith ? { ...book, shared: usableShared(await senders.sharedWith(userId, undefined, organizationId), providers) } : book)
 
   return {
     send: async ({ sender_address_id, ...message }) => {

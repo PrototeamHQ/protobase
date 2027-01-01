@@ -27,7 +27,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a retired column, on r
     const sql = postgres(database.url, { max: 1, onnotice: () => {} })
     // The config the last `protobase migration` ran with, which `migrate` reads its names from.
     let auth: AuthTarget = organizationsOn
-    const contractions = (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(database.url, sections, dropped)
+    const contractions = (sections: Parameters<typeof trialContractions>[1]) => trialContractions(database.url, sections)
     const migrate = async (force = false) => applyMigrations(sql, dir, () => {}, { force, framework: { target: { snapshot: await readSnapshot(projectDir), auth, modules: {}, contractions }, protobaseVersion: '1.0.0' } })
     // Whether the row that records a change says older code still runs on the database once it is applied.
     const additive = async ({ change }: Awaited<ReturnType<typeof migration>>) => (await sql`select additive from migrations.history where id = ${change!.next.endsAt.id}`)[0]!.additive

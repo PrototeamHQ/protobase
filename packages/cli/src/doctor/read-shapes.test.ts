@@ -267,4 +267,11 @@ describe('readShapes', () => {
     const found = readShapes({ models: [places.toModel()], views: [opening.toModel()], pages: [] })
     expect(found.find((shape) => shape.from === 'the places list as it opens')).toMatchObject({ request: 'GET /places?filter=country = "NL"&order_by=id asc', query: { filter: { kind: 'compare' } } })
   })
+
+  it('checks the tenant of a .tenant() resource even with no filterable fields or views', () => {
+    const notes = resource('notes').table('notes').fields({ id: f.integer(), organization_id: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id)
+    expect(readShapes({ models: [notes.toModel()], views: [], pages: [] })).toEqual([
+      { resource: 'notes', request: 'GET /notes', from: '"organization_id" is the tenant', query: {} },
+    ])
+  })
 })

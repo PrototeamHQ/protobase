@@ -7,7 +7,6 @@ import type { Step } from '../step'
  */
 export const userNameSearch: Step = {
   step: 5,
-  version: 14,
   name: 'user_name_search',
   title: 'The indexes that find the users by a part of their name and list them by name',
   tables: [],

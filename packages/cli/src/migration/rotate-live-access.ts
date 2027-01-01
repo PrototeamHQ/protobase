@@ -4,8 +4,8 @@ import { accessRevocation, liveAccessTable, liveTokenSeconds, revocationsTableEx
 
 /**
  * Gives the live tokens a new access id when the config code changed, in the caller's transaction under the lock of
- * `migrate`: while `relay.live_access` holds an id for another config (`config`, the SHA-256 of the config module; a
- * bundle built without one counts as changed), the id is revoked in `changes.revocations`, so the changes service ends
+ * `migrate`: while `relay.live_access` holds an id for another config (`config`, the SHA-256 of the config module;
+ * an unknown one counts as changed), the id is revoked in `changes.revocations`, so the changes service ends
  * every token given under the rules before, and a new one recorded, which the server reads as it starts and seals into
  * each token. The revocation lasts twice as long as such a token can (`liveTokenSeconds`): a server still on the old
  * config while the new one starts keeps sealing the old id, and its tokens end too as long as it stops within that

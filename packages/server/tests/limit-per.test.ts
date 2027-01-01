@@ -48,6 +48,7 @@ describe('limit_per', () => {
     await database.exec(`
       create table organizations (id integer primary key);
       create table tasks (id integer primary key, org integer not null references organizations, state text not null);
+      create index on tasks (org);
       create index on tasks (state);
       create table comments (id integer primary key, org integer not null references organizations, task_id integer references tasks,
         author_id integer not null, kind text not null, hidden boolean not null, created_at timestamptz not null, position integer not null);

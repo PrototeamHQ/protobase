@@ -314,7 +314,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('id * 3'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'tripled' })
     await writeFile(path.join(dir, 'db/migrations/002_notes.sql'), text)
     const client = postgres(url, { max: 1, onnotice: () => {} })
-    const target = { snapshot: await readSnapshot(dir), auth, modules: modulesOf('id * 3'), contractions: (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(url, sections, dropped) }
+    const target = { snapshot: await readSnapshot(dir), auth, modules: modulesOf('id * 3'), contractions: (sections: Parameters<typeof trialContractions>[1]) => trialContractions(url, sections) }
     await applyMigrations(client, path.join(dir, 'db/migrations'), () => {}, { framework: { target, protobaseVersion: '1.0.0' } }).finally(() => client.end())
 
     expect(await query(url, "select id, additive from migrations.history where id like 'tripled%' order by applied_at")).toEqual([{ id: 'tripled', additive }])

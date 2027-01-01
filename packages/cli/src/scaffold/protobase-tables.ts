@@ -7,10 +7,6 @@ import type { Target } from './targets'
 // Protobase's own tables, which hold password hashes, OAuth tokens and signing keys, and are no admin pages.
 export type ProtobaseSchema = { schema: string; what: 'auth store' | 'job queue' | 'record of migrations' | 'table definitions' | 'user tables'; tables: DbTable[] }
 
-// Better Auth's core tables, which a store an earlier Protobase made without a record of migrations has too, with its
-// sessions pointing at its user table.
-const storeCore = ['session', 'account', 'verification']
-
 const bySchema = (tables: DbTable[]) => {
   const groups = new Map<string, DbTable[]>()
   for (const table of tables) groups.set(table.schema, [...(groups.get(table.schema) ?? []), table])
@@ -21,15 +17,14 @@ const bySchema = (tables: DbTable[]) => {
 const userTableOf = (schema: string, tables: DbTable[]) =>
   tables.find((table) => table.name === 'session')?.foreignKeys.find((key) => key.columns.length === 1 && key.columns[0] === 'user_id' && key.refSchema === schema)?.refTable
 
-// The admin store lives in `auth` in the presets and docs, otherwise in a schema with a record of its steps or
-// Better Auth's core tables. In `public`, which the app's own tables can share, its tables are those its migrations
-// make (`storeTableNames`) and its user table.
+// The admin store lives in `auth` in the presets and docs, otherwise in a schema with its `auth_steps` record.
+// In `public`, which the app's own tables can share, its tables are those its migrations make (`storeTableNames`) and
+// its user table.
 const authStore = (schema: string, tables: DbTable[]) => {
   if (schema === 'auth') return tables
-  const has = (name: string) => tables.some((table) => table.name === name)
-  const user = userTableOf(schema, tables)
-  if (!has(storeRecordName) && !(storeCore.every(has) && user !== undefined)) return []
+  if (!tables.some((table) => table.name === storeRecordName)) return []
   if (schema !== 'public') return tables
+  const user = userTableOf(schema, tables)
   return tables.filter((table) => storeTableNames.includes(table.name) || table.name === user)
 }
 
