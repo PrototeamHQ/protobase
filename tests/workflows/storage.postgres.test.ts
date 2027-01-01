@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type AuditEvent, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type AuditEvent, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, workflowsModule } from '@protobase/server/internal'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -27,7 +29,7 @@ const definition = (states: Record<string, unknown>) => ({ trigger: { manual: {}
 describe.skipIf(!(await postgresTemplateReady('jobs')))('storage configurations and the storage steps on the app\'s database and jobs', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime | undefined
   let receiver: Server
   let folder: Awaited<ReturnType<typeof tempDir>>
@@ -53,7 +55,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('storage configurations 
     const { resources, views } = configExports(workflowsModule(workflows))
     const files = { providers: { private: localFiles({ dir: join(folder.dir, 'private') }) }, secret: 'files-secret-for-the-storage-tests' }
     vi.stubEnv('PROTOBASE_ENCRYPTION_KEY', Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64'))
-    admin = createAdmin({
+    admin = await createAdmin({
       resources, views, db, files, workflows,
       authenticate: (request) => {
         const person = people[request.headers.get('x-user')!]!

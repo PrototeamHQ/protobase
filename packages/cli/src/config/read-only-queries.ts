@@ -1,4 +1,5 @@
-import { assistantSettings, type AdminOptions } from '@protobase/server'
+import type { AdminOptions } from '@protobase/server'
+import { assistantSettings } from '@protobase/server/internal/project'
 
 /**
  * Whether read-only queries run: those of the built-in assistant, with its key set in `env` or the options, or of the

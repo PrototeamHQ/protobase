@@ -65,7 +65,7 @@ const planRows = resource('plan_rows')
   .primaryKey((r) => [r.v, r.step_id])
 
 let database: PostgresDatabase
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 const ready = await postgresTemplateReady('empty')
 beforeAll(async () => {
   if (!ready) return
@@ -87,7 +87,7 @@ beforeAll(async () => {
       (17, 4, 6, 'relates', '2026-01-01'),
       (21, 5, 6, 'blocks', null), (20, 5, 8, 'blocks', null);
   `)
-  app = createAdmin({ resources: [steps, stepLinks, planSteps, planRows], db: database.db, authenticate: testAuthenticator })
+  app = await createAdmin({ resources: [steps, stepLinks, planSteps, planRows], db: database.db, authenticate: testAuthenticator })
 })
 afterAll(async () => { await database?.close() })
 

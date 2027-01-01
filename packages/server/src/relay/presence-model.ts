@@ -1,6 +1,9 @@
 import type { ResourceModel } from '@protobase/schema'
 import type { RelayPresence } from './relay-options'
 
+/** Where the relay posts its presence reports, under the system path. */
+export const relayPresencePath = (systemPath: string) => `${systemPath}/relay/presence`
+
 /** The statuses a presence report names. */
 export const presenceStatuses = ['online', 'away', 'offline'] as const
 

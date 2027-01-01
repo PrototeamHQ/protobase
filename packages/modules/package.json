@@ -1,0 +1,49 @@
+{
+  "name": "@protobase/modules",
+  "version": "0.14.2",
+  "description": "Official app modules for Protobase",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PrototeamHQ/protobase.git",
+    "directory": "packages/modules"
+  },
+  "homepage": "https://docs.protobase.net",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./index.ts"
+  },
+  "types": "./index.ts",
+  "files": [
+    "index.ts",
+    "modules"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "protobaseModule": [
+    {
+      "package": "@protobase/modules",
+      "id": "chat",
+      "description": "Public and private channels for the app's signed-in users, with live messages, thread replies, mentions and search. Fits when people should talk to each other inside the app, rather than comment on a single record, which needs no module.",
+      "export": "chat",
+      "version": "0.14.2",
+      "protobase": "*",
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ],
+  "peerDependencies": {
+    "@protobase/config": "workspace:*",
+    "@protobase/schema": "workspace:*",
+    "@protobase/server": "workspace:*"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  }
+}

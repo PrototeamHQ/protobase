@@ -5,11 +5,7 @@ import type { Extension } from '../project/extensions'
 import { typesFile, writeProjectTypes } from '../project/project-types'
 import { importProjectFiles } from '../project/import-project-file'
 import { withDefaults } from './config-defaults'
-import { composeModules } from '../modules/compose'
-import { selectModules } from '../modules/selection'
-import { readModuleSettings } from '../modules/settings'
-import { installedModule, moduleFolder } from '../modules/source'
-import { bundleProtobaseVersion } from '../version/project-version'
+import { mergeConfig } from './merge-config'
 import { checkUserTables } from './user-tables-config'
 import { sourceFiles } from './project-files'
 import { configFileOf, readConfigFile, type ImportModules } from './read-config'
@@ -37,6 +33,10 @@ export type SourceConfigOptions = {
   configDir?: string
 }
 
+// Only a project with app modules reads installation settings, checks SQL and composes resources and roles.
+const loadSourceModules: typeof import('../modules/source-modules').loadSourceModules = async (...args) =>
+  (await import('../modules/source-modules')).loadSourceModules(...args)
+
 /**
  * The config of the project in `dir`: protobase.config.ts or protobase.config.json (or none), merged after the
  * extensions' configs, with the code each folder's conventions find. With modules, the resources and roles also load so their names and module requirements can be checked before work starts.
@@ -58,15 +58,9 @@ export const loadSourceConfig = async (dir: string, { command, env = process.env
     files: sourceFiles(folder, load, configDir),
     label,
   }))
-  const hasModules = sources.some(({ config }) => config.modules?.length)
-  const version = hasModules ? bundleProtobaseVersion(dir) : ''
-  const installed = hasModules ? await readModuleSettings(dir) : {}
-  const selections = selectModules(sources, { installed, checkOptions: !adding })
-  const merged = await composeModules(sources, (module) => sourceFiles(moduleFolder(module), load), version, (module) => installedModule(dir, module), { command, env, allowUnmetDependencies, selections })
-  if (merged.appModules?.length) {
-    const { checkModuleSqlTables } = await import('../modules/migrations')
-    await checkModuleSqlTables(merged.appModules)
-  }
+  const merged = sources.some(({ config }) => config.modules?.length)
+    ? await loadSourceModules(dir, sources, load, { command, env, adding, allowUnmetDependencies })
+    : mergeConfig(...sources)
   const config = checkUserTables(withDefaults(merged, command, env))
   if (!readOnly && !importModules && file?.endsWith('.ts') && !existsSync(path.join(dir, typesFile))) {
     await writeProjectTypes(dir, config.appModules)

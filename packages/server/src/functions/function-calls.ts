@@ -1,6 +1,7 @@
 import { HttpProblem, notFound } from '../problem'
 import type { Session } from '../types'
-import { invokeFunction, type ApiFunction } from './define-function'
+import type { ApiFunction } from './define-function'
+import { invokeFunction } from './invoke-function'
 import { protectedContext, publicContext, runCall, type FunctionContextInput } from './function-context'
 import { functionGate, requireCaller, type FunctionAccess } from './function-gate'
 import type { FunctionRecords } from './records'

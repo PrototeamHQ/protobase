@@ -37,7 +37,7 @@ run_script() {
   fi
 }
 
-# Every platform's packages, so the build finds the linux x64 and arm64 binaries of native add-ons such as sharp's.
+# Every platform's packages, so the build finds the linux x64 and arm64 binaries of native add-ons.
 begin 'Install'
 bun install --frozen-lockfile --os='*' --cpu='*'
 if [ ! -e node_modules/.bin/protobase ]; then

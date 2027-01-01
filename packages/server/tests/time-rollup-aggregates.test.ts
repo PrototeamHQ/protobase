@@ -1,7 +1,8 @@
 import { Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { computedSchemaSql, createAdmin } from '../src/index'
+import { createAdmin } from '../src/index'
+import { computedSchemaSql } from '../src/internal/migrations'
 import { as, testAuthenticator } from '../../../test-support/server'
 import { openSnapshotDb, type SnapshotDb } from '../../../test-support/sql-snapshot'
 
@@ -29,7 +30,7 @@ const daily = resource('readings_daily')
 
 let pg: SnapshotDb
 let db: Kysely<any>
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
@@ -45,7 +46,7 @@ beforeAll(async () => {
   `)
   db = new Kysely({ dialect: pg.dialect })
   await pg.exec(computedSchemaSql([readings.toModel(), hourly.toModel(), daily.toModel()]))
-  app = createAdmin({ resources: [readings, hourly, daily], db, authenticate: testAuthenticator })
+  app = await createAdmin({ resources: [readings, hourly, daily], db, authenticate: testAuthenticator })
 })
 afterAll(async () => { await db.destroy() })
 

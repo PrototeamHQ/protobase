@@ -1,6 +1,6 @@
 ---
 title: Record pages
-description: The page of one record, with its sections, related records, galleries, charts and editing.
+description: The page of one record, with its sections, lines such as an invoice's, related records, tabs, photo galleries, maps, charts, conversations, and create and edit forms.
 ---
 
 - [Record page tree](/reference/ui-config/#the-record-page-as-a-tree): The record page is a tree of record blocks, such as the title, the main column and the sidebar, served with the app's config so every client draws it the same way.

@@ -2,7 +2,8 @@ import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import type { ResourceModel } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, derivedSchemaSql, neededModules, startJobs, type DerivedCompute, type JobsRuntime } from '@protobase/server'
+import { createAdmin, startJobs, type DerivedCompute, type JobsRuntime } from '@protobase/server'
+import { captureSchemaSql, derivedSchemaSql, neededModules } from '@protobase/server/internal/migrations'
 import { moduleDifference, retiredDifference, schemaModules, type ModuleModel } from '@protobase/server/internal'
 import { fieldTypes } from '../../packages/server/src/derived/affected'
 import { claim, keep, markStale } from '../../packages/server/src/derived/derived-state'
@@ -50,7 +51,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('derived values on Postg
   let pg: PostgresDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let applied: ModuleModel | undefined
   const errors: unknown[] = []
 
@@ -66,7 +67,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('derived values on Postg
     await pg.exec(first.sql!)
     applied = first.model
     expect(written(models, applied).sql).toBeUndefined()
-    admin = createAdmin({ resources: [objectives, tasks], db, authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }), derived: { 'objectives.verdict': verdict }, options: { statementTimeoutMs } })
+    admin = await createAdmin({ resources: [objectives, tasks], db, authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }), derived: { 'objectives.verdict': verdict }, options: { statementTimeoutMs } })
     runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
 
@@ -254,7 +255,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('filling a newly declare
         return null;
       end $$;
       create trigger delete_once after insert on derived.values for each statement execute function delete_once()`)
-    const admin = createAdmin({ resources: [objectives, tasks], db, authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }), derived: { 'objectives.verdict': verdict }, options: { statementTimeoutMs } })
+    const admin = await createAdmin({ resources: [objectives, tasks], db, authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }), derived: { 'objectives.verdict': verdict }, options: { statementTimeoutMs } })
     const runtime = await startJobs({ db, jobs: admin.jobs, work: false, onError: (error) => { throw error } })
     try {
       const fill = admin.jobs.find((job) => job.name === 'derived.fill')!

@@ -289,7 +289,7 @@ A function of several routes can be a [Hono](https://hono.dev) app. The context 
 
 <Code code={workshop} lang="ts" title="functions/workshop/index.ts" />
 
-`functionApp()` is `new Hono()` with one difference: errors and unknown paths reach the app's own error handling, so problems are rendered as problem+json and anything else is reported. Your own Hono instance works too, typed with `FunctionEnv` (or `PublicFunctionEnv`):
+`functionApp()` from `@protobase/server/function-app` is `new Hono()` with one difference: errors and unknown paths reach the app's own error handling, so problems are rendered as problem+json and anything else is reported. Your own Hono instance works too, typed with `FunctionEnv` (or `PublicFunctionEnv`):
 
 ```ts
 import { Hono } from 'hono'

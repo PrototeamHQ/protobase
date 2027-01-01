@@ -1,5 +1,5 @@
 import type { ISql } from 'postgres'
-import { droppedTableIds, recordTable, type ModuleTargets } from '@protobase/server/internal'
+import { droppedTableIds, recordTable, type ModuleTargets } from '@protobase/server/internal/migrations'
 import type { RecordRow } from '../record/record-block'
 import type { AuthTarget } from '../snapshot/auth-target'
 import type { SectionContractions } from '../older-code/trial'

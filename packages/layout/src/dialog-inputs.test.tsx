@@ -44,6 +44,17 @@ describe('the confirm, checklist and function choice inputs', () => {
     expect(dialogProblems(<Dialog title="x">{TypedConfirm({ name: 'c', label: 'C' } as never)}</Dialog>)[0]).toContain('"value" is required')
   })
 
+  it('accepts one choice covering the others only in a checklist', () => {
+    const both = { id: 'both', name: 'Both', coversAll: true }
+    const choices = [{ id: 1, name: 'First' }, both]
+    const boxes = <Checklist name="c" label="Choose" choices={choices} defaultValue={['both']} />
+    expect(dialogProblems(<Dialog title="x">{boxes}</Dialog>)).toEqual([])
+    expect(formChoices(choices)).toEqual(choices)
+    expect(renderText(boxes)).toBe('Choose\n\n- [x] Both\n- [x] First')
+    expect(dialogProblems(<Dialog title="x"><Checklist name="c" label="Choose" choices={[both, { ...both, id: 'other' }]} /></Dialog>)[0]).toContain('"choices" must be')
+    expect(dialogProblems(<Dialog title="x"><Select name="c" label="Choose" choices={choices} /></Dialog>)[0]).toContain('"choices" must be')
+  })
+
   it('leave the dialog out for a caller who may not call the function its choices come from', () => {
     expect(pruneDialog(remove, 'invoices', access(() => true))).toBeDefined()
     const pruned = pruneDialog(remove, 'invoices', access(() => false))

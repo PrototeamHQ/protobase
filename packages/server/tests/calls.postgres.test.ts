@@ -174,9 +174,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('calls on records, on P
   })
 
   describe('a record\'s calls, as its readers get them', () => {
-    let app: ReturnType<typeof createAdmin>
-    beforeAll(() => {
-      app = createAdmin({ resources: [meetings], db: database.db, authenticate: testAuthenticator, options: { roles }, calls: { backend: { kind: 'peer' } } })
+    let app: Awaited<ReturnType<typeof createAdmin>>
+    beforeAll(async () => {
+      app = await createAdmin({ resources: [meetings], db: database.db, authenticate: testAuthenticator, options: { roles }, calls: { backend: { kind: 'peer' } } })
     })
     const read = (path: string, user?: string) =>
       app.request(`/api/v1${path}`, { headers: user ? { authorization: `Bearer ${signTestToken({ sub: user, roles: ['member'] })}` } : {} })

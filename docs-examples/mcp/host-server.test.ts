@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mcpApprovals, type Session, type SingleUse } from '@protobase/server'
+import type { Session, SingleUse } from '@protobase/server'
+import { mcpApprovals } from '@protobase/server/internal/mcp'
 import { projectsEndpoint } from './host-server'
 
 // The documentation shows this host's endpoint; this keeps what it says about it true.

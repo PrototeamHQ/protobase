@@ -1,4 +1,4 @@
-import { authSchemaMigration } from '@protobase/server'
+import { authSchemaMigration } from '@protobase/server/internal/migrations'
 import { moduleDifference, retiredJobs, schemaModules, targetIds } from '@protobase/server/internal'
 import { authMigrationTitle } from '../../auth/migration-file'
 import type { MigrationProject } from '../migration-project'

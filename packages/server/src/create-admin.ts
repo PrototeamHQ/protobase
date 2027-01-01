@@ -40,14 +40,13 @@ import { authBasePath, type AdminAuth } from './better-auth/create-auth'
 import { answerInOrganization, sessionActiveOrganization } from './organization-scope/auth-request-organization'
 import { deviceProvider } from './better-auth/openid-provider/device-access'
 import { mcpDiscovery } from './better-auth/mcp/discovery-routes'
-import { mcpApprovals } from './mcp/mcp-approval-store'
 import { mcpAuthenticator } from './mcp/mcp-authenticator'
 import { mcpToolContext } from './mcp/mcp-context'
-import { mcpHandler } from './mcp/mcp-handler'
 import { checkAdditionalPath, reservedMcpPaths } from './better-auth/mcp/reserved-paths'
+import type { mcpEndpoint } from './mcp/mcp-endpoint'
+import type { mcpHandler } from './mcp/mcp-handler'
 import { configuredMcpRoutes, matchMcpRoute } from './mcp/mcp-routes'
-import { mcpToolProviders, requestToolServer } from './mcp/mcp-request-tools'
-import { mcpServer } from './mcp/mcp-server'
+import { mcpToolProviders } from './mcp/tool-providers'
 import { mcpTools } from './mcp/mcp-tools'
 import { mcpServerInstructions } from './mcp/mcp-server-instructions'
 import { customStepInstructions, workflowInstructions } from './workflows/mcp/workflow-instructions'
@@ -133,7 +132,7 @@ import { appSessionEnd } from './relay/session-end'
 import { liveTokens } from './live/token/live-tokens'
 import { liveRefresh } from './live/refresh/live-refresh'
 import { pageNotices } from './live/page-notices'
-import { relayPresencePath } from './relay/presence-route'
+import { relayPresencePath } from './relay/presence-model'
 import { relayTicketPath } from './relay/ticket-route'
 import { typingViewErrors } from './relay/typing-views'
 import { liveSessions } from './better-auth/live-sessions'
@@ -175,6 +174,7 @@ import { currentSecret } from './better-auth/current-secret'
 import { withoutAppPlugins } from './better-auth/store/store-db'
 import { mayBeId } from './better-auth/store/store-reads'
 import { createFormsRuntime } from './forms/runtime'
+import { loadSharp, sharpLookup } from './files/load-sharp'
 import { createFilesRuntime } from './files/runtime'
 import { fieldDecrypter } from './encryption/decrypt-field'
 import { createEncryptionRuntime } from './encryption/runtime'
@@ -273,6 +273,8 @@ export type CreateAdminInput = {
   secret?: string
   /** Where file fields keep their bytes (see `FilesOptions`). */
   files?: FilesOptions
+  /** The app's folder, where sharp is looked up before the working directory, such as its bundle's. */
+  root?: string
   /** Where the changes that resources' events are raised from are captured (see `EventsOptions`). */
   events?: EventsOptions
   /** How long the history of resources with `.history()` is kept (see `HistoryOptions`). */
@@ -367,7 +369,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, root, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? defaultApiPath
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -516,7 +518,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const supabaseApi = supabaseApiSettings(options.supabaseApi)
   const servesKeys = Boolean(supabaseApi && (apiKeys.publishable || apiKeys.secret))
   const encryption = createEncryptionRuntime({ models: registry.entries.map((entry) => entry.model), env: globalThis.process?.env ?? {} })
-  const files = createFilesRuntime({ ...(filesOptions && { options: filesOptions }), ...(secret && { secret }), env: globalThis.process?.env ?? {}, models: registry.entries.map((entry) => entry.model), systemPath, storage: servesKeys })
+  const fileModels = registry.entries.map((entry) => entry.model)
+  const sharp = loadSharp(fileModels, sharpLookup(root))
+  const files = createFilesRuntime({ ...(filesOptions && { options: filesOptions }), ...(secret && { secret }), env: globalThis.process?.env ?? {}, models: fileModels, systemPath, storage: servesKeys, ...(sharp && { sharp }) })
   const table = webhooksOptions && webhookTable(webhooksOptions, auth)
   const engine = workflowsOptions && workflowEngine(workflowsOptions, () => deps, auth, locale, templates)
   // AI fields and actions call the assistant's model; without a key they fail when used, and dev and serve stop at startup (see `checkAi`)
@@ -671,7 +675,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     if (!supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
   }
   if (auth) {
-    app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote, ...(signInStatus && { signIn: signInStatus }) }))
+    app.route(authBasePath, statusRoute(auth, { recordGrants: grants.some(({ model }) => model.recordGrants!.actions.length > 0), anonymous: visitorsBrowse(options.roles), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote, ...(signInStatus && { signIn: signInStatus }) }))
     if (auth.organizations) app.route(authBasePath, organizationRoutes({ auth, audit: deps.audit, registry, db, mobile: Boolean(mobile) }))
     if (auth.mcp || auth.openIdProvider) mcpDiscovery(app, auth)
     // With organizations, each request's sign-in queries keep to the organization it works in.
@@ -699,21 +703,27 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const ownOnly = Boolean(section)
     const tools = mcpTools({ db, ownOnly, sessionFacts: plugged.sessionFacts, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
     const providers = options.mcp && options.mcp[mcpToolProviders]
-    const serveTools = providers ? requestToolServer(providers, db, ownOnly) : mcpServer
     const needsScope = providers || (options.mcp && options.mcp.tools?.length)
     const instructions = mcpServerInstructions(options.mcp ? options.mcp.instructions : undefined, engine ? [workflowInstructions, ...(engine.customSteps ? [customStepInstructions] : [])].join('\n') : undefined, ownOnly)
-    const approvals = mcpApprovals({ secret: async () => currentSecret(await auth.secretKey()), used: createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table')) })
+    const approvals = { secret: async () => currentSecret(await auth.secretKey()), used: createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table')) }
     const { resource } = auth.mcp
     const info = { name: appName, version: '1.0.0', icons: mcpIcons(resource, icons) }
     // Built per request, once the functions' routes below made what they call with
-    const server = async (session: Session, request: Request | undefined) => {
+    const serverInput = async (session: Session, request: Request | undefined) => {
       const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls, provider, scope: needsScope ? await scope() : undefined })
-      return serveTools({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
+      return { info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes) }
     }
+    // The endpoint brings the MCP SDK, so it loads with the first request to it.
+    let endpoint: Promise<ReturnType<typeof mcpEndpoint>> | undefined
+    const loadEndpoint = () => endpoint ??= import('./mcp/mcp-endpoint').then((module) => module.mcpEndpoint({ db, ...(providers && { providers }), ownOnly, approvals, serverInput }))
     const mcp = auth.mcp
     configuredMcpRoutes(app, mcp, (address) => {
       const verify = address === resource ? mcpAuthenticate : mcpAuthenticator(authenticate, { resource: address }, options.mcp)!
-      return mcpHandler({ authenticate: verify, resource: address, scope: mcp.scope, server })
+      let handler: ReturnType<typeof mcpHandler> | undefined
+      return async (request) => {
+        handler ??= (await loadEndpoint())({ authenticate: verify, resource: address, scope: mcp.scope })
+        return handler(request)
+      }
     })
   }
   const upgradeAuthenticate = upgradeAuthenticator({ authenticate, ...(auth && { origins: auth.origins, sessionToken: betterAuthSessionToken(auth) }) })

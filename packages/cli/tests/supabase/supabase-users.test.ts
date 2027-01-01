@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { authSchemaMigration, createUser, limitsSchemaSql } from '@protobase/server'
+import { createUser } from '@protobase/server'
+import { authSchemaMigration, limitsSchemaSql } from '@protobase/server/internal/migrations'
 import { createAuth } from '@protobase/server/internal'
 import { openSnapshotDb, settled, type SnapshotDb } from '../../../../test-support/sql-snapshot'
 import { supabaseUsers } from '../../src/supabase/auth-config'

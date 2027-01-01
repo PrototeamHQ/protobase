@@ -326,16 +326,16 @@ const isTableColumn = (value: LayoutValue) =>
   (isObject(value) && !isLayoutNode(value) && typeof value.name === 'string' && typeof value.priority === 'number' && Number.isInteger(value.priority) && value.priority > 0 && Object.keys(value).every((name) => name === 'name' || name === 'priority'))
 
 // react-admin's choice, `{ id, name }`
-// With `pictured`, a choice may hold the links of its pictures too, which only a `Select`'s cards draw
-const isChoice = (value: LayoutValue, pictured = false) =>
+// Only Select cards take pictures and only a Checklist can have a choice covering the others.
+const isChoice = (value: LayoutValue, input?: 'Select' | 'Checklist') =>
   isObject(value) &&
   !isLayoutNode(value) &&
   (typeof value.id === 'string' || typeof value.id === 'number') &&
   typeof value.name === 'string' &&
   (value.description === undefined || typeof value.description === 'string') &&
-  (value.images === undefined || (pictured && Array.isArray(value.images) && value.images.every((image) => typeof image === 'string'))) &&
+  (value.images === undefined || (input === 'Select' && Array.isArray(value.images) && value.images.every((image) => typeof image === 'string'))) &&
   (value.details === undefined || (Array.isArray(value.details) && value.details.every((line) => typeof line === 'string'))) &&
-  Object.keys(value).every((key) => ['id', 'name', 'description', 'images', 'details'].includes(key))
+  Object.keys(value).every((key) => ['id', 'name', 'description', 'images', 'details'].includes(key) || (input === 'Checklist' && key === 'coversAll' && typeof value.coversAll === 'boolean'))
 
 // react-admin's `{ field, order }`, or AIP-132 text
 const isSort = (value: LayoutValue) =>
@@ -437,8 +437,10 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   requiredWhen: [(value) => typeof value === 'boolean' || typeof value === 'string', 'true, or a condition over the form, such as "@form.os_type = \'desktop\'"'],
   formChoices: [(value) => (Array.isArray(value) && value.every((item) => isChoice(item) || typeof item === 'string')) || (typeof value === 'string' && wholePlaceholder(value) !== undefined), "a list of choices, such as [{ id: 'sender', name: 'Own' }] or ['a@example.com'], or one slot holding them, such as '{{from_choices}}'"],
   functionChoices: [
-    (value) => checks.formChoices[0](value) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.search === undefined || typeof value.search === 'string') && (value.searchFrom === undefined || (value.search !== undefined && Number.isInteger(value.searchFrom) && Number(value.searchFrom) >= 1)) && (value.searchLabel === undefined || (value.search !== undefined && typeof value.searchLabel === 'string')) && (value.searchPlaceholder === undefined || (value.search !== undefined && typeof value.searchPlaceholder === 'string')) && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((name) => ['function', 'query', 'search', 'searchFrom', 'searchLabel', 'searchPlaceholder'].includes(name))),
-    "a list of choices, such as [{ id: 'sender', name: 'Own' }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",
+    (value) => Array.isArray(value)
+      ? value.every((item) => typeof item === 'string' || isChoice(item, 'Checklist')) && value.filter((item) => isObject(item) && !isLayoutNode(item) && item.coversAll === true).length <= 1
+      : checks.formChoices[0](value) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.search === undefined || typeof value.search === 'string') && (value.searchFrom === undefined || (value.search !== undefined && Number.isInteger(value.searchFrom) && Number(value.searchFrom) >= 1)) && (value.searchLabel === undefined || (value.search !== undefined && typeof value.searchLabel === 'string')) && (value.searchPlaceholder === undefined || (value.search !== undefined && typeof value.searchPlaceholder === 'string')) && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((name) => ['function', 'query', 'search', 'searchFrom', 'searchLabel', 'searchPlaceholder'].includes(name))),
+    "a list of choices, such as [{ id: 'sender', name: 'Own' }], with at most one coversAll choice, one slot holding them, or a function that answers them",
   ],
   fileSend: [
     (value) =>
@@ -466,7 +468,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   pageFormFailure: oneOf(['line', 'group']),
   actionAsk: oneOf(['popover']),
   selectChoices: [
-    (value) => checks.functionChoices[0](value) || (Array.isArray(value) && value.every((item) => isChoice(item, true) || typeof item === 'string')),
+    (value) => Array.isArray(value) ? value.every((item) => isChoice(item, 'Select') || typeof item === 'string') : checks.functionChoices[0](value),
     "a list of choices, such as [{ id: 'sender', name: 'Own' }] or with pictures, such as [{ id: 'shop', name: 'Shop', images: ['/shots/shop.png'] }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",
   ],
   idList: [(value) => (Array.isArray(value) && value.every((item) => typeof item === 'string' || typeof item === 'number')) || (typeof value === 'string' && wholePlaceholder(value) !== undefined), "a list of ids, such as ['signed'], or one slot holding one, such as '{{checked}}'"],

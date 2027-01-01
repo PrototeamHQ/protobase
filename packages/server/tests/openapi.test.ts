@@ -8,7 +8,7 @@ let fixture: Awaited<ReturnType<typeof createFixtureDb>>
 let app: TestApp
 beforeAll(async () => {
   fixture = await createFixtureDb()
-  app = createTestApp(fixture)
+  app = await createTestApp(fixture)
 })
 afterAll(async () => { await fixture.db.destroy() })
 
@@ -55,7 +55,7 @@ describe('GET /openapi.json', () => {
 
   it('lists the functions the caller may call, with their input', async () => {
     const answer = () => new Response('done')
-    const withFunctions = createAdmin({
+    const withFunctions = await createAdmin({
       resources: allResources,
       db: fixture.db,
       authenticate: testAuthenticator,
@@ -87,7 +87,7 @@ describe('GET /openapi.json', () => {
   })
 
   it('needs no database access', async () => {
-    const quiet = createTestApp({ ...fixture, db: undefined as never })
+    const quiet = await createTestApp({ ...fixture, db: undefined as never })
     expect((await quiet.request('/api/openapi.json', { headers: as(1) })).status).toBe(200)
   })
 })

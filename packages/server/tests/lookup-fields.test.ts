@@ -69,7 +69,7 @@ const teamLeads = resource('team_leads')
 
 let pg: SnapshotDb
 let db: Kysely<any>
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
@@ -91,7 +91,7 @@ beforeAll(async () => {
     create table team_leads (id integer primary key, team_id integer not null references teams, name text not null);
   `)
   db = new Kysely({ dialect: pg.dialect })
-  app = createAdmin({ resources: [customers, orders, apps, appRuntimes, teams, teamLeads], db, authenticate: testAuthenticator })
+  app = await createAdmin({ resources: [customers, orders, apps, appRuntimes, teams, teamLeads], db, authenticate: testAuthenticator })
 })
 afterAll(async () => { await db.destroy() })
 

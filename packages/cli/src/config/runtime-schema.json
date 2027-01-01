@@ -3212,9 +3212,6 @@
               }
             ]
           }
-        },
-        "images": {
-          "const": "sharp"
         }
       },
       "additionalProperties": false

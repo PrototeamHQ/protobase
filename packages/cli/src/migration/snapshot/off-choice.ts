@@ -1,4 +1,4 @@
-import { offChoices, type OffChoice } from '@protobase/server/internal'
+import { offChoices, type OffChoice } from '@protobase/server/internal/migrations'
 
 /** The `--off` choice, checked: one of `offChoices`, or `undefined` when not given. */
 export const offChoice = (value: string | undefined): OffChoice | undefined => {

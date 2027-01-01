@@ -1,7 +1,7 @@
 import { flowStepProblems } from '@protobase/layout'
 import type { ResourceExtension, ResourceModel, ViewModel } from '@protobase/schema'
 import { FieldView, layoutItems, ref, viewActions, ViewBuilder, withLookups } from '@protobase/schema/internal'
-import { builtInReaders, goErrors, viewProblems } from '@protobase/server/internal'
+import { builtInReaders, goErrors, viewProblems } from '@protobase/server/internal/project'
 
 type Parts = Pick<ViewModel, 'fields' | 'actions' | 'layout'>
 export type DeclaredView = { source: { toModel(): ViewModel }; model: ViewModel; label: string }

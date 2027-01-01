@@ -4,8 +4,9 @@ import { PersonalMailError } from './personal-mail-error'
 import { SenderListingError } from './personal-mail-provider'
 import { senderAddressOf } from './sender-address-input'
 
-/** The narrowest scope that reads the send-as addresses, which an app adds to the Gmail link to list them. */
-export const gmailSettingsScope = 'https://www.googleapis.com/auth/gmail.settings.basic'
+export { gmailSettingsScope } from './gmail-settings-scope'
+
+import { gmailSettingsScope } from './gmail-settings-scope'
 
 // Every scope Gmail's reference names for `users.settings.sendAs.list`: a link may hold a broader one for another reason.
 const listingScopes = [gmailSettingsScope, 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.modify', 'https://mail.google.com/']

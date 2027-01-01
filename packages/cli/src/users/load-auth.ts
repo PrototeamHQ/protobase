@@ -1,5 +1,6 @@
 import pg from 'pg'
-import { releaseConnectionsWithUsers, removeDevicesWithUsers, removeHistoryWithUsers, type AdminAuth } from '@protobase/server'
+import type { AdminAuth } from '@protobase/server'
+import { releaseConnectionsWithUsers, removeDevicesWithUsers, removeHistoryWithUsers } from '@protobase/server/internal'
 import { projectAuth } from '../config/build-project'
 import { configModules } from '../config/project-modules'
 import { projectNotifications, projectWorkflows } from '../config/project-parts'

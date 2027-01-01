@@ -31,7 +31,7 @@ describe('createServeApp with a site', () => {
     await mkdir(path.join(publicDir, 'assets'))
     await writeFile(path.join(publicDir, 'index.html'), '<title>admin</title>')
     await writeFile(path.join(publicDir, 'assets/app-1a2b.js'), 'export {}')
-    app = createServeApp({ admin: projectAdmin(project, db).admin, requestLog: false, site: { publicDir, spa: 'index.html', api: ['/api'] } })
+    app = createServeApp({ admin: (await projectAdmin(project, db)).admin, requestLog: false, site: { publicDir, spa: 'index.html', api: ['/api'] } })
   })
   afterAll(async () => {
     await rm(publicDir, { recursive: true, force: true })
@@ -70,7 +70,7 @@ describe('createServeApp with a mobile release among its files', () => {
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
   it('serves release.json, never kept by a cache, and every file as built, at their own paths', async () => {
-    const app = createServeApp({ admin: projectAdmin(project, db).admin, requestLog: false, site: { publicDir, spa: 'index.html', api: ['/api'] } })
+    const app = createServeApp({ admin: (await projectAdmin(project, db)).admin, requestLog: false, site: { publicDir, spa: 'index.html', api: ['/api'] } })
     const statement = await app.request('/release.json')
     expect(await statement.text()).toBe('{ "manifest": [], "order": 1, "appId": "com.example.app", "fingerprint": "0123456789abcdef" }')
     expect(statement.headers.get('Protobase-Release-Signature')).toBe('00')

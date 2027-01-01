@@ -1,4 +1,4 @@
-import { bucketsCommentPrefix, retiredSchema } from '@protobase/server/internal'
+import { bucketsCommentPrefix, retiredSchema } from '@protobase/server/internal/migrations'
 import type { Catalog, CatalogColumn, CatalogLimit, CatalogRelation, CatalogTrigger } from './catalog'
 
 // What a migration takes from the code still running while it deploys, and from the version before once rolled back:

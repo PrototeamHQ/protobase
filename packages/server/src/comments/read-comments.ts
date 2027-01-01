@@ -32,10 +32,10 @@ export const readComments = async (deps: Deps, entry: Entry, session: Session, k
   const rows = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     if (!(await readableRecord(trx, access, key, entry.model.softDelete ? 'show' : 'hide'))) return undefined
     const { rows } = await sql<CommentRow>`select ${sql.raw(commentColumns)}
-      from ${sql.raw(commentsTable)} where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}
+      from ${sql.raw(commentsTable)} as c where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}
         ${tenant === undefined ? sql`` : sql`and "tenant_id" = ${String(tenant)}`}
         ${page_token === undefined ? sql`` : sql`and "id" < ${page_token}::bigint`}
-      order by "id" desc limit ${size + 1}`.execute(trx)
+      order by c."id" desc limit ${size + 1}`.execute(trx)
     return rows
   })
   if (!rows) throw notFound(`No ${entry.name} with this key`)

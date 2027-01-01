@@ -1,6 +1,6 @@
 ---
 title: Layouts
-description: Composed pages from JSX layouts, the element tree they compile to, what they may hold, and how data, conditions, actions and access work in them.
+description: Pages of your own, such as a dashboard, and parts of record pages from JSX layouts, with the element tree they compile to and how data, conditions, actions and access work in them.
 ---
 
 A composed page is a layout file in the config, written in JSX and compiled to plain data. The server checks it against the resources, serves it to each user in `/api/meta` without what they may not see, and the admin renders it from blocks that read the regular API. [Your first composed page](/guides/first-composed-page/) builds one step by step; this page is the reference.

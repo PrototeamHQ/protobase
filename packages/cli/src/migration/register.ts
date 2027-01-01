@@ -81,10 +81,11 @@ export const registerMigration = (program: Command) => {
         out(`wrote ${path.relative(process.cwd(), file)}${opts.after ? ', its .after.sql' : ''}${opts.recordConfig ? ' and protobase.snapshot.json' : ''}: write its statements\n`)
         return
       }
-      const [{ migrationProject }, { configModules }, { schemaModules }, { migrationParts }, { recordMigration }, { migrationSummary }, { offChoice }, { trialContractions }, prompts] = await Promise.all([
-        import('./migration-project'),
+      const url = process.env.DATABASE_URL
+      const [databaseProject, { configModules }, { schemaModules }, { migrationParts }, { recordMigration }, { migrationSummary }, { offChoice }, { trialContractions }, prompts] = await Promise.all([
+        url ? import('./migration-project') : undefined,
         import('../config/project-modules'),
-        import('@protobase/server/internal'),
+        import('@protobase/server/internal/migrations'),
         import('./parts'),
         import('./snapshot/run-migration'),
         import('./summary'),
@@ -96,8 +97,7 @@ export const registerMigration = (program: Command) => {
       await requireFinishedModuleForgets(process.cwd(), dir)
       const moduleSteps = await pendingModuleSteps(dir, config.appModules)
       const off = offChoice(opts.off)
-      const url = process.env.DATABASE_URL
-      const project = url ? await migrationProject(config, url) : undefined
+      const project = databaseProject && await databaseProject.migrationProject(config, url)
       try {
         const asks = process.stdin.isTTY ? prompts.terminalPrompts() : undefined
         const database = project && url ? { url, parts: migrationParts(project), contractions: (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(url, sections, dropped), readModule: (id: keyof typeof schemaModules, input: Parameters<(typeof schemaModules)[typeof id]['read']>[1]) => schemaModules[id].read(project.db, input) } : undefined

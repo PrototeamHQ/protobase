@@ -206,7 +206,7 @@ div | block
                   div | block
                     div role=row .grid h-8 shrink-0 items-center border-b bg-surface text-body font-medium text-muted-foreground | grid row nowrap center normal
                       div .sticky left-0 z-10 flex h-full items-center gap-2 bg-inherit pl-3 | flex row nowrap center normal sticky
-                        button role=checkbox .relative inline-flex size-4 shrink-0 items-center justify-center rounded border transition-colors after:absolute after:-inset-1 after:content-[""] pointer-coarse:after:-inset-3.5 border-border-strong bg-background hover:border-faint-foreground opacity-60 | flex row nowrap center center relative
+                        button role=checkbox .relative inline-flex size-4 shrink-0 items-center justify-center rounded border transition-colors after:absolute after:-inset-1 after:content-[""] pointer-coarse:after:-inset-3.5 border-border-strong bg-background cursor-default opacity-60 | flex row nowrap center center relative
                       div .group/cell flex h-full min-w-0 items-center sticky z-10 bg-inherit | flex row nowrap center normal sticky
                         button .group/head flex h-full min-w-0 flex-1 items-center gap-1 pl-3 pr-1 text-left hover:text-foreground | flex row nowrap center normal
                           span .truncate | block

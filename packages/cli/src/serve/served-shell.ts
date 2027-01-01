@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { readShell } from '../build/shell'
+import { readShell } from '../build/installed-shell'
 import { shellReleasePaths } from './shell-release'
 import type { StaticSite } from './static-site'
 

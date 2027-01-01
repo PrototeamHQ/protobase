@@ -5,8 +5,8 @@ import { authSchemaMigration } from '../src/better-auth/auth-schema'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth } from '../src/better-auth/create-auth'
 import { issueToken } from '../src/better-auth/tokens'
-import { normalizeRoles } from '../src/better-auth/create-auth'
-import { createUser, deleteUser, parseRoles, roleChoices, hasUsers, listUsers, setUserBanned, setUserRole } from '../src/better-auth/users'
+import { normalizeRoles, roleChoices } from '@protobase/server'
+import { createUser, deleteUser, parseRoles, hasUsers, listUsers, setUserBanned, setUserRole } from '../src/better-auth/users'
 import { createAdmin } from '../src/create-admin'
 import { defineFunction } from '../src/functions/define-function'
 import { allResources, createFixtureDb, signTestToken } from '../../../test-support/server'
@@ -373,11 +373,17 @@ describe('configurable roles', () => {
     expect(roleChoices(roled)).toEqual(['admin', 'accountant', 'warehouse'])
 
     await createUser(roled, { email: 'boss@example.com', password })
-    await expect(createUser(roled, { email: 'clerk@example.com', password })).rejects.toThrow('A role is required: choose one of admin, accountant, warehouse')
-    await expect(createUser(roled, { email: 'Boss@example.com', password })).rejects.toThrow('A user with email Boss@example.com exists already; use another email')
+    const missingRole = createUser(roled, { email: 'clerk@example.com', password })
+    await expect(missingRole).rejects.toThrow('A role is required: choose one of admin, accountant, warehouse')
+    await expect(missingRole).rejects.toMatchObject({ code: 'role_required', roles: ['admin', 'accountant', 'warehouse'] })
+    const existing = createUser(roled, { email: 'Boss@example.com', password })
+    await expect(existing).rejects.toThrow('A user with email Boss@example.com exists already; use another email')
+    await expect(existing).rejects.toMatchObject({ body: { code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL' } })
     const clerk = await createUser(roled, { email: 'clerk@example.com', password, role: 'accountant' })
     expect(clerk.role).toBe('accountant')
-    await expect(createUser(roled, { email: 'x@example.com', password, role: 'user' })).rejects.toThrow('Unknown role "user"; use admin, accountant, warehouse')
+    const unknownRole = createUser(roled, { email: 'x@example.com', password, role: 'user' })
+    await expect(unknownRole).rejects.toThrow('Unknown role "user"; use admin, accountant, warehouse')
+    await expect(unknownRole).rejects.toMatchObject({ code: 'unknown_role', roles: ['admin', 'accountant', 'warehouse'] })
     expect(await setUserRole(roled, { email: 'clerk@example.com', role: 'accountant,warehouse' })).toEqual({ email: 'clerk@example.com', role: 'accountant,warehouse' })
     await expect(setUserRole(roled, { email: 'clerk@example.com', role: 'manager' })).rejects.toThrow('Unknown role "manager"')
 

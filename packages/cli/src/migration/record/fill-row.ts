@@ -1,5 +1,5 @@
 import type { ISql } from 'postgres'
-import { recordTable } from '@protobase/server/internal'
+import { recordTable } from '@protobase/server/internal/migrations'
 import { parseHeader } from '../snapshot/header'
 import { builtIndex, afterStatements } from './after-file'
 import type { DirMigration } from './migration-dir'

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { projectResources } from '../config/project-parts'
 import type { MergedConfig } from '../config/merge-config'
-import { checkViewQueries } from '@protobase/server'
+import { checkViewQueries } from '@protobase/server/internal/project'
 import { dataModels, loadDataConfig } from '../project/load-data-config'
 
 /**

@@ -1,18 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import {
-  captureSchemaSql,
-  createAdmin,
-  defineFunction,
-  jobsSchemaSql,
-  newWebhookSecret,
-  startJobs,
-  subscription,
-  verifyStandardWebhook,
-  type JobsRuntime,
-  type SubscriptionEvent,
-} from '@protobase/server'
+import { createAdmin, defineFunction, newWebhookSecret, startJobs, subscription, verifyStandardWebhook, type JobsRuntime, type SubscriptionEvent } from '@protobase/server'
+import { captureSchemaSql, jobsSchemaSql } from '@protobase/server/internal/migrations'
 import type { TestDatabase } from './capture-scenarios'
 import { reportingDelivery } from './delivery-report'
 import { startReceiver } from './receiver'
@@ -49,7 +39,7 @@ export const deliveryScenarios = (connect: () => Promise<TestDatabase>) => {
   let db: Kysely<any>
   let runtime: JobsRuntime
   let receiver: Awaited<ReturnType<typeof startReceiver>>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   const logged: string[] = []
   const errors: unknown[] = []
   const ordered: SubscriptionEvent[] = []
@@ -63,7 +53,7 @@ export const deliveryScenarios = (connect: () => Promise<TestDatabase>) => {
     await database.exec(captureSchemaSql([orders.toModel()]))
     receiver = await startReceiver()
     const log = vi.spyOn(console, 'log').mockImplementation((line: string) => void logged.push(line))
-    admin = createAdmin({
+    admin = await createAdmin({
       resources: [orders],
       db,
       authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'u1', roles: ['admin'] } }),

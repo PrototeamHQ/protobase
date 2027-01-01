@@ -24,7 +24,11 @@ const asked: TextForm = ({ node }) => {
 const Checklist: TextForm = ({ node }) => {
   const { label, name, choices, defaultValue } = node.props as unknown as ChecklistProps
   const ticked = new Set(Array.isArray(defaultValue) ? defaultValue.map(String) : [])
-  const boxes = formChoices(choices).map((choice) => `[${ticked.has(String(choice.id)) ? 'x' : ' '}] ${escapeMarkdown(choice.name)}`)
+  const options = formChoices(choices)
+  const covering = options.find((choice) => choice.coversAll)
+  const ordered = covering ? [covering, ...options.filter((choice) => choice !== covering)] : options
+  const covered = covering && ticked.has(String(covering.id))
+  const boxes = ordered.map((choice) => `[${covered || ticked.has(String(choice.id)) ? 'x' : ' '}] ${escapeMarkdown(choice.name)}`)
   return blocks([escapeMarkdown(typeof label === 'string' ? label : name), list(boxes)])
 }
 

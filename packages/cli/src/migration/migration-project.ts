@@ -1,6 +1,6 @@
 import pg from 'pg'
-import { configExports, consentRecordsSettings, neededModules } from '@protobase/server'
-import { checkStatusOptions, storeNames } from '@protobase/server/internal'
+import { configExports, consentRecordsSettings } from '@protobase/server/internal/project'
+import { checkStatusOptions, neededModules, storeNames } from '@protobase/server/internal/migrations'
 import { projectAuth } from '../config/build-project'
 import type { MergedConfig } from '../config/merge-config'
 import { hasFunctions, projectJobs, projectNotifications, projectResources, projectWebhooks } from '../config/project-parts'

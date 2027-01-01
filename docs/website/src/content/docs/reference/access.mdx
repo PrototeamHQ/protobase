@@ -1,6 +1,6 @@
 ---
 title: Access
-description: Roles, capabilities with field lists and row filters, field rules, anonymous access, and what they default to.
+description: Who may read and change which records and fields, by roles, capabilities with field lists and row filters, field rules and anonymous access, and what they default to.
 ---
 
 import { Code } from '@astrojs/starlight/components'
@@ -119,8 +119,18 @@ An owner or administrator who manages members can see all record grants in the o
 
 - Send the same selector to `POST /api/record-grants/revoke` to remove it. Both calls return `{ changed: true }` for a change and `{ changed: false }` for a repeated request. To change delegation, revoke the grant and give it again.
 - `POST /api/record-grants/list` accepts `{ memberId: "m1" }`, `{ path: ["apps", 123] }` or both. A path includes grants on that record and below it, including matching wildcards. The result holds `grants` with `memberId`, `right` and `delegable`. Pass `next` back as `after` for another page. The default `limit` is 50, up to 100.
+- For a summary, send `{ summary: true }` to the same list endpoint. It returns the grantable `resources` with their parents and actions, plus `members` with counts of named records and wildcard selections. A member has `full: true` when their roles cover every declared action without limits.
+- For one tree level, send `{ memberId: "m1", branch: ["apps", 123, "branches"], fields: ["name"] }`. Each of the up to 20 `nodes` gives the key, direct actions, rights from broader selectors (`fromAll`), actions the caller can change (`allowed`), counts and wildcard resources below it, and the requested record fields when readable. Pass `nextKey` as `afterKey`. Add `pick: {}` for the readable choices instead, with an optional list `filter` inside `pick`. The first page also offers the wildcard. Pass `nextPageToken` as `pick.pageToken`.
 
 Changes and their audit entries commit together. Removing a membership or person removes their grants. The migration that removes a resource’s `recordGrants` declaration revokes its grants, even when the grant tables stay in place. Renaming a table keeps its grants. Switching to another table, or changing the primary key’s type or columns, revokes grants that name a key of that resource and preserves wildcards at that position. Renaming a key column counts as such a change. So does renaming a column that holds the tenant or soft deletion when the same migration then updates rows. Deleting a record removes grants naming its key. Soft deletion removes the record's own grants and blocks access through it while deleted. Changes through the API [refresh open pages](/reference/live/#refreshing-access) and their live queries through the relay. Reads that depend on a grant on the record or any of its parents use polling. <gap>These reads cannot use live tokens because rechecking grants after a token is issued is not implemented.</gap>
+
+#### Change record access on the Members page
+
+In an app with `recordGrants`, owners and admins can open **Members** and expand a person’s record access. Open a parent to see the records below it. Only records you can read show their names. A person whose roles cover every declared action shows **All records and actions**. An organization role alone does not give that access.
+
+For example, to let someone deploy one branch, choose the app, then choose branches. Search for the branch under **Selected branches** and tick **Deploy**. The person gets no extra rights on the app itself. To cover future branches too, choose **All branches, including new ones** and tick **Deploy** there. **All actions, including new ones** also covers actions declared later.
+
+Each tick saves immediately. You can only change rights you hold and can pass on. A single record’s ticks show the choices made specifically for it. Rights from a wider selection appear separately, so removing that selection leaves the individual choices in place. App roles still apply.
 
 ### Wildcards in has, can and holds
 

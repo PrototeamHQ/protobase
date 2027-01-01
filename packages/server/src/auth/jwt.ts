@@ -1,5 +1,5 @@
-import { enforceDpopBinding, getDpopJktFromPayload, isDpopBindingError, parseAccessTokenAuthorization, type DpopReplayStore } from 'better-auth/oauth2'
-import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose'
+import type { DpopReplayStore } from 'better-auth/oauth2'
+import type { JWTPayload, JWTVerifyGetKey } from 'jose'
 import { MissingCredentials, unauthorized } from '../problem'
 import type { Authenticator, Session, TenantValue } from '../types'
 
@@ -42,9 +42,9 @@ const rolesOf = (claim: unknown) => {
 }
 
 // The token of `Authorization: Bearer <token>`, or with `dpop` also `DPoP <token>`, with the scheme it came with.
-const authorizationOf = (header: string, dpop: boolean) => {
+const authorizationOf = (header: string, dpop: typeof import('better-auth/oauth2') | undefined) => {
   if (dpop) {
-    const authorization = parseAccessTokenAuthorization(header)
+    const authorization = dpop.parseAccessTokenAuthorization(header)
     if (!authorization || authorization.scheme === 'Unknown' || !authorization.token) throw unauthorized('Send an access token in the Authorization header')
     return authorization
   }
@@ -59,9 +59,12 @@ export type JwtVerifyOptions = Pick<JwtOptions, 'jwksUrl' | 'keys' | 'issuer' | 
 
 /** Verifies a JWT against a JWKS and returns its claims; a token that does not verify is a 401 problem. */
 const verifyJwt = (options: JwtVerifyOptions & { clockTolerance?: number }) => {
-  const keys = options.keys ?? (options.jwksUrl ? createRemoteJWKSet(new URL(options.jwksUrl)) : undefined)
-  if (!keys) throw new Error('jwtAuthenticator needs jwksUrl or keys')
+  let keys = options.keys
+  const url = !keys && options.jwksUrl ? new URL(options.jwksUrl) : undefined
+  if (!keys && !url) throw new Error('jwtAuthenticator needs jwksUrl or keys')
   return async (token: string) => {
+    const { createRemoteJWKSet, errors, jwtVerify } = await import('jose')
+    keys ??= createRemoteJWKSet(url!)
     return jwtVerify(token, keys, {
       algorithms: options.algorithms ?? asymmetric,
       clockTolerance: options.clockTolerance,
@@ -87,16 +90,17 @@ export const jwtSessions = (options: Omit<JwtOptions, 'dpop'> & { clockTolerance
   return async (request: Request) => {
     const header = request.headers.get('authorization')
     if (header === null) throw new MissingCredentials('Send a bearer token in the Authorization header')
-    const authorization = authorizationOf(header, Boolean(options.dpop))
+    const dpop = options.dpop ? await import('better-auth/oauth2') : undefined
+    const authorization = authorizationOf(header, dpop)
     const { payload, protectedHeader } = await verify(authorization.token)
     if (!options.dpop && payload.cnf !== undefined) throw unauthorized('The token is bound to a key, and this endpoint takes bearer tokens only')
-    if (options.dpop && (authorization.scheme === 'DPoP' || payload.cnf !== undefined)) {
-      if (payload.cnf !== undefined && !getDpopJktFromPayload(payload)) throw unauthorized('The token requires an unsupported proof')
+    if (options.dpop && dpop && (authorization.scheme === 'DPoP' || payload.cnf !== undefined)) {
+      if (payload.cnf !== undefined && !dpop.getDpopJktFromPayload(payload)) throw unauthorized('The token requires an unsupported proof')
       const { url: target, replayStore } = options.dpop
       const url = typeof target === 'string' ? target : target(request)
       const proofJwt = request.headers.get('dpop') ?? undefined
-      await enforceDpopBinding({ payload, authorization, proofJwt, method: request.method, url, replayStore: { reserve: async (proof) => (await replayStore()).reserve(proof) } }).catch((error: unknown) => {
-        if (isDpopBindingError(error)) throw unauthorized(error.message)
+      await dpop.enforceDpopBinding({ payload, authorization, proofJwt, method: request.method, url, replayStore: { reserve: async (proof) => (await replayStore()).reserve(proof) } }).catch((error: unknown) => {
+        if (dpop.isDpopBindingError(error)) throw unauthorized(error.message)
         throw error
       })
     }

@@ -37,8 +37,11 @@ export type ResourceName = ResourceNameIn<App>
 /** A record of resource `R` as its fields type it, or any record without the generated types. */
 export type RecordOf<R extends string> = RecordIn<App, R>
 
-/** The field names of resource `R`. */
-export type FieldName<R extends string> = keyof RecordOf<R> & string
+/** The field names of resource `R` of a config module; of several resources, every field any of them has. */
+export type FieldNameIn<A, R extends string> = R extends string ? keyof RecordIn<A, R> & string : never
+
+/** The field names of resource `R`. A block that names no resource, such as a form on the record around it, takes any resource's. */
+export type FieldName<R extends string> = FieldNameIn<App, R>
 
 /** A sort entry: a field, ascending, or a field and `asc` or `desc`. */
 export type Sort<R extends string> = FieldName<R> | `${FieldName<R>} asc` | `${FieldName<R>} desc`
@@ -77,7 +80,7 @@ export type Recorded<T> = string extends keyof NonNullable<T>
 /** The fields of resource `R` as a filter's arrow is given them: `(f) => f.enabled.eq(true)`. */
 export type Fields<R extends string> = string extends FieldName<R>
   ? any
-  : { readonly [K in FieldName<R>]-?: Operand<NonNullable<RecordOf<R>[K]>> & (NonNullable<RecordOf<R>[K]> extends object ? Fields<string> : {}) }
+  : { readonly [K in keyof RecordOf<R> & string]-?: Operand<NonNullable<RecordOf<R>[K]>> & (NonNullable<RecordOf<R>[K]> extends object ? Fields<string> : {}) }
 
 /** A filter of resource `R`'s records: the builder's arrow, or AIP-160 text for what it does not write, such as `regex(...)`. */
 export type Filter<R extends string> = string | ((fields: Fields<R>) => Condition)

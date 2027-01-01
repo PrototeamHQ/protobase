@@ -1,4 +1,4 @@
-import { modelHash } from '@protobase/server/internal'
+import { modelHash } from '@protobase/server/internal/migrations'
 import type { RecordRow } from '../record/record-block'
 import { sameJson } from '../snapshot/same-json'
 import type { Snapshot } from '../snapshot/snapshot-file'

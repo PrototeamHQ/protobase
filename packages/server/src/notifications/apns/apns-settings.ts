@@ -55,3 +55,10 @@ export const readApnsSettings = (env: Record<string, string | undefined>): ApnsS
   if (!appleId.test(teamId!)) throw new Error(`${apnsTeamIdVariable} is not a team id: ten uppercase letters and digits, as the developer account shows it`)
   return { key, keyId: keyId!, teamId: teamId! }
 }
+
+// An iOS bundle id, as devices are registered with.
+const bundleId = /^[A-Za-z0-9._-]{1,155}$/
+
+export const checkAppId = (appId: string) => {
+  if (typeof appId !== 'string' || !bundleId.test(appId)) throw new Error('The APNs sender needs the mobile app id, mobile.appId, as its topic')
+}

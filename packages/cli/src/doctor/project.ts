@@ -2,27 +2,32 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { withLookups } from '@protobase/schema/internal'
-import { checkViewQueries } from '@protobase/server'
+import { checkViewQueries } from '@protobase/server/internal/project'
 import { projectResources } from '../config/project-parts'
 import { loadSourceConfig } from '../config/source-config'
 import { requireRecordedSettings } from '../modules/settings'
+import { importWithCliPackages } from '../project/import-with-cli-packages'
 import { dataModels } from '../project/load-data-config'
 import { builtInModels } from './built-in-models'
 import type { Issue } from './check'
 import { unplannedBlocks } from './page-shapes'
 import { checkResourceCount } from './resource-count'
 
-/** The config doctor checks, from `configDir`, the project's protobase.config.ts, and the resources Protobase adds by them. */
+/**
+ * The config doctor checks, from `configDir`, the project's protobase.config.ts, and the resources Protobase adds by
+ * them, loaded with the packages the served app gets.
+ */
 export const loadDoctorProject = async (configDir: string, projectDir: string) => {
   const conventional = configDir === path.join(projectDir, 'config')
-  const source = await loadSourceConfig(projectDir, { command: 'tool', readOnly: true, configDir })
+  const options = { command: 'tool', readOnly: true, importModules: importWithCliPackages(projectDir) } as const
+  const source = await loadSourceConfig(projectDir, { ...options, configDir })
   requireRecordedSettings(source.moduleSelections)
   if (!(conventional && source.appModules?.length) && !existsSync(path.join(configDir, 'index.ts'))) {
     throw new Error(`No config in ${configDir}: write it with \`protobase scaffold\`, or pass --config <dir>`)
   }
   const config = dataModels(await projectResources(source, { builtIn: false }))
   checkResourceCount(config.models.length, source.resources, `${configDir}/index.ts`)
-  const startupSource = () => conventional ? Promise.resolve(source) : loadSourceConfig(projectDir, { command: 'tool', readOnly: true })
+  const startupSource = () => conventional ? Promise.resolve(source) : loadSourceConfig(projectDir, options)
   return { config, source, builtIn: builtInModels(source, config.models), startupSource }
 }
 

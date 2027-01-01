@@ -2,7 +2,8 @@ import { sql } from 'kysely'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
-import { computedSchemaSql, createAdmin } from '../src/index'
+import { createAdmin } from '../src/index'
+import { computedSchemaSql } from '../src/internal/migrations'
 import { signTestToken, testAuthenticator } from '../../../test-support/server'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
@@ -37,7 +38,7 @@ const operations = resource('operations')
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('parent checks on Postgres', () => {
   let database: PostgresDatabase
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   let blocker: pg.Client
 
   beforeAll(async () => {
@@ -48,7 +49,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('parent checks on Postg
     await database.exec(computedSchemaSql([vms.toModel(), operations.toModel()]))
     // The writes here wait on locks for as long as the test takes to see them waiting, which a busy machine stretches
     // past the API's default second.
-    app = createAdmin({ resources: [vms, operations], db: database.db, authenticate: testAuthenticator, options: { roles, statementTimeoutMs: 30_000 } })
+    app = await createAdmin({ resources: [vms, operations], db: database.db, authenticate: testAuthenticator, options: { roles, statementTimeoutMs: 30_000 } })
   })
   afterAll(async () => { await database?.close() })
 

@@ -6,6 +6,7 @@ import pg from 'pg'
 import { buildProject } from '../config/build-project'
 import { loadSourceConfig } from '../config/source-config'
 import { projectAdmin } from './project-admin'
+import '../../../../test-support/load-server'
 
 // Each example's auth gets a pg pool, which connects nothing until a query.
 vi.unmock('pg')
@@ -31,7 +32,7 @@ describe.each(examples)('the %s example', (name) => {
     expect(config.auth, 'every example signs in with Better Auth').toBeDefined()
     const pool = new pg.Pool({ connectionString: 'postgres://nobody@127.0.0.1:1/none' })
     const project = await buildProject(config, { db: new Kysely<any>({ dialect: new PostgresDialect({ pool }) }) })
-    expect(() => projectAdmin(project, {} as never)).not.toThrow()
+    await expect(projectAdmin(project, {} as never)).resolves.toHaveProperty('admin.fetch', expect.any(Function))
     await pool.end()
   }, 60_000)
 })

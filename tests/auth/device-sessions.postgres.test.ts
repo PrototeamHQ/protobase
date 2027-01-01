@@ -5,6 +5,7 @@ import { betterAuthAuthenticator, createAuth } from '@protobase/server/internal'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 import { expectNoneOf, expectNoSessionToken } from '../../packages/server/tests/support/session-token'
 import { email, origin, secret } from './host-token-support'
+import '../../test-support/load-server'
 
 // The client requests the current session and the device list concurrently.
 describe.skipIf(!(await postgresTemplateReady('auth')))('the signed-in accountâ€™s devices', () => {
@@ -15,7 +16,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the signed-in accountâ€
     const other = 'other@example.com'
     await createUser(auth, { email, password })
     await createUser(auth, { email: other, password })
-    const app = createAdmin({ auth, authenticate: betterAuthAuthenticator({ auth }), db: database.db, resources: [] })
+    const app = await createAdmin({ auth, authenticate: betterAuthAuthenticator({ auth }), db: database.db, resources: [] })
     const tokens: string[] = []
     const browser = async (email: string) => {
       const signedIn = await app.request(`${origin}/api/auth/sign-in/email`, {

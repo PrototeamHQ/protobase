@@ -42,6 +42,7 @@ export const edges = [
   // The config bundle's test loads the host modules under Bun and @protobase/documents from disk.
   { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts', 'packages/cli/src/serve/host-modules.ts'] },
   // The test of when React PDF's renderer loads imports the package's entries in a Bun process of its own.
+  { from: ['packages/cli/src/modules/preflight.test.ts'], starts: ['packages/cli/src/modules/preflight.ts'] },
   { from: ['packages/documents/src/pdf/pdf-loading.test.ts'], starts: ['packages/documents/src/index.ts', 'packages/documents/src/server.ts', 'packages/documents/src/pdf.ts'] },
   // The CLI's tests start the CLI from source in the ERP, or in a project beside it.
   { from: ['packages/cli/tests/support/auth-project.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
@@ -64,6 +65,8 @@ export const edges = [
   { from: ['tests/auth/bundle-token.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
+  { from: ['tests/migrations/chat-module.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
+  { from: ['tests/migrations/chat-module-integrity.postgres.test.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
   // The test that each command exits once done starts the CLI's sources through its own runner, in the ERP.
   { from: ['packages/cli/tests/project/command-exit.integration.test.ts'], starts: ['packages/cli/tests/support/exit-check.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
@@ -89,7 +92,8 @@ export const edges = [
   { from: ['packages/cli/src/project/examples-admin.test.ts'], loads: ['tests/apps/*/protobase.config.ts'] },
   // Every example served on its own migrations, with the resources its config/ holds.
   { from: ['packages/cli/tests/project/examples-schema.integration.test.ts'], loads: ['tests/apps/*/protobase.config.ts'], reads: ['tests/apps/*/config/**', 'tests/apps/*/db/migrations/**'] },
-  // The admin app, found by @protobase/ui's path, which a build bundles and checks a theme against.
+  // The admin app, found by @protobase/ui's path, which a build bundles and checks a theme against, and whose texts the
+  // dev server's test (packages/cli/src/dev/app-server.test.ts) asks for.
   { from: ['packages/cli/src/project/admin-app.ts'], loads: ['packages/ui/src/app/main.tsx'], reads: ['packages/ui/**'] },
   // Modules the CLI loads by path (module-file.ts).
   { from: ['packages/cli/src/build/entry-code.ts'], loads: ['packages/cli/src/project/convention.ts'] },
@@ -137,11 +141,15 @@ export const edges = [
   // The release scripts the release tests run, and the serve runtime's Dockerfile whose labels one reads.
   { from: ['tests/release/release.test.ts'], starts: ['scripts/release.mjs'] },
   { from: ['tests/release/publish-pack.test.ts'], starts: ['scripts/publish.mjs'] },
+  { from: ['tests/release/sheets-entry.test.ts'], reads: ['packages/{schema,ui}/tsdown.config.ts', 'packages/{schema,ui}/src/**', 'scripts/library-build.ts'] },
   { from: ['scripts/publish.mjs'], starts: ['packages/create-protobase/build-lock.mjs', 'tests/create-app/packed.mjs'] },
-  { from: ['tests/create-app/packed.mjs'], starts: ['packages/create-protobase/bin/create-protobase.mjs'], loads: cliModuleFiles, reads: ['tests/create-app/fixture/**'] },
+  { from: ['tests/create-app/packed.mjs'], starts: ['packages/create-protobase/bin/create-protobase.mjs', 'tests/create-app/loaded-files.mjs'], loads: cliModuleFiles, reads: ['tests/create-app/fixture/**'] },
+  { from: ['tests/create-app/check-libraries.mjs'], starts: ['tests/create-app/library-imports.mjs', 'packages/cli/bin/protobase.mjs'], reads: ['packages/*/tsdown.config.ts', 'scripts/library-build.ts', 'scripts/bundled-licenses.ts'] },
   { from: ['tests/release/image-labels.test.ts'], reads: ['docker/protobase/Dockerfile'] },
   // The deploy guide's template and every docs page's published ports, which the self-hosted template test reads.
   { from: ['tests/docs/self-hosted-template.test.ts'], reads: ['docs/website/src/content/docs/**'] },
+  // The modules page lists every module the packages publish.
+  { from: ['scripts/docs-agent-files/modules.test.ts'], reads: ['packages/*/package.json'] },
   // The API reference check, TypeDoc on the schema's entry point with the website's options and link plugin.
   { from: ['tests/docs/api-check.test.ts'], loads: ['packages/schema/src/index.ts', 'docs/website/typedoc-doc-pages.mjs'], reads: ['docs/website/typedoc*.json'] },
 ]
@@ -152,7 +160,7 @@ export const edges = [
 export const site = {
   // The stories CI plays that the published Storybook leaves out, in a folder of their own
   loads: ['packages/*/src/**/*.stories.tsx', 'packages/ui/internal-stories/*.stories.tsx', '.storybook/*', 'packages/schema/src/index.ts'],
-  reads: ['packages/**/*.css', 'docs/website/**', 'docs-examples/**', 'tests/apps/erp/config/**', 'scripts/dom-snapshots/**', 'scripts/a11y-tree/**', 'scripts/lib/**', 'scripts/{play-tests,dom-snapshots,a11y-tree,check-docs,static-server}.mjs', 'scripts/docs-agent-files.ts', 'scripts/docs-agent-files/**', 'scripts/{protobase-skill,skill-links}.ts', 'packages/cli/skills/protobase/**'],
+  reads: ['packages/**/*.css', 'docs/website/**', 'docs-examples/**', 'packages/modules/package.json', 'tests/apps/erp/config/**', 'scripts/dom-snapshots/**', 'scripts/a11y-tree/**', 'scripts/lib/**', 'scripts/{play-tests,dom-snapshots,a11y-tree,check-docs,static-server}.mjs', 'scripts/docs-agent-files.ts', 'scripts/docs-agent-files/**', 'scripts/{protobase-skill,skill-links}.ts', 'packages/cli/skills/protobase/**'],
 }
 
 // The upgrade check (tests/upgrade/upgrade.sh, scripts/affected-upgrade.mjs): the CLI it runs from source, through what

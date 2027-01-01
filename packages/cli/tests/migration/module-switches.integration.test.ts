@@ -2,11 +2,13 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { PostgresDialect } from 'kysely'
 import pg from 'pg'
 import postgres from 'postgres'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { checkMigrationRecord, createUser, limitsSchemaSql, setUserBanned, setUserRole, type AdminAuth } from '@protobase/server'
-import { betterAuthAuthenticator, createAuth, organizationsInput, plainStoreDb, runtimeModel, storeNames } from '@protobase/server/internal'
+import { createUser, setUserBanned, setUserRole, type AdminAuth } from '@protobase/server'
+import { checkMigrationRecord, limitsSchemaSql } from '@protobase/server/internal/migrations'
+import { betterAuthAuthenticator, buildAuth, createAuth, organizationsInput, plainStoreDb, runtimeModel, settingsStoreNames, storeNames } from '@protobase/server/internal'
 import { applyMigrations } from '../../src/migration/apply-migrations'
 import { trialContractions } from '../../src/migration/older-code/trial'
 import type { AuthTarget } from '../../src/migration/snapshot/auth-target'
@@ -207,6 +209,47 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     expect(confirmRevival).not.toHaveBeenCalled()
     expect(await migrate(databaseUrl, where)).toEqual([])
     await expect(checkMigrationRecord(plainStoreDb(again), runtimeModel(again, {}), '1.0.0')).resolves.toBeUndefined()
+  })
+
+  it('turns MCP on again without --force when only the server registered its resource', async () => {
+    const databaseUrl = await createDatabase()
+    const where = await project()
+    const target = (mcp?: true) => ({ names: settingsStoreNames({ mcp }), organizationsOn: false, organizations: undefined })
+    await migrationFor(where, target(true))
+    await migrate(databaseUrl, where)
+
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
+    pools.push(pool)
+    await pool.query(limitsSchemaSql())
+    const database = { dialect: new PostgresDialect({ pool }), type: 'postgres' as const, schemaName: 'auth' }
+    const serve = async (baseURL: string, path: string) => {
+      const auth = await buildAuth({ database, baseURL, secret, mailer: false, operator: false, signInProviders: [], mcp: { path } })
+      const response = await auth.handler(new Request(`${baseURL}/.well-known/oauth-protected-resource`))
+      expect(await response.json()).toMatchObject({ resource: baseURL + path })
+      return auth
+    }
+    await serve(origin, '/api/mcp')
+    expect(await count(databaseUrl, 'auth.oauth_resource')).toBe(1)
+    await migrationFor(where, target(), { off: 'keep' })
+    await migrate(databaseUrl, where)
+
+    const confirmRevival = vi.fn(async () => false)
+    const live: MigrationRun['database'] = { url: databaseUrl, parts: [], contractions: (sections) => trialContractions(databaseUrl, sections), readModule: async () => undefined }
+    await migrationFor(where, target(true), { database: live, confirmRevival })
+    expect(confirmRevival).not.toHaveBeenCalled()
+
+    // A client registered after recording still stops the migration.
+    await pool.query(`insert into auth.oauth_client (id, client_id, redirect_uris) values ('one', 'one', '[]')`)
+    await expect(migrate(databaseUrl, where)).rejects.toThrow('its tables still hold rows: oauth_client 1.')
+    await pool.query(`delete from auth.oauth_client where id = 'one'`)
+    expect(await migrate(databaseUrl, where)).toEqual([])
+    await serve(origin, '/api/mcp')
+    expect(await count(databaseUrl, 'auth.oauth_resource')).toBe(1)
+    const again = await serve('https://app.example.org', '/tools')
+    const stale = await again.handler(new Request(`https://app.example.org/api/auth/oauth2/authorize?resource=${origin}/api/mcp`))
+    expect(stale.headers.get('location')).toContain('error=invalid_target')
+    await expect(checkMigrationRecord(plainStoreDb(again), runtimeModel(again, {}), '1.0.0')).resolves.toBeUndefined()
+    expect((await pool.query('select identifier from auth.oauth_resource order by identifier')).rows).toEqual([{ identifier: `${origin}/api/mcp` }, { identifier: 'https://app.example.org/tools' }])
   })
 
   it('records nothing more for organizations kept off, from the default organization the config keeps', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { appReadMaxBytes, appReadUrl } from '@protobase/schema/internal'
-import { limitedFileStore, s3FileStore, type FileProvider } from '@protobase/server'
+import type { FileProvider } from '@protobase/server'
+import { limitedFileStore, s3FileStore } from '@protobase/server/internal'
 import { as, json } from '../../../test-support/server'
 import { fakeBucket } from '../src/files/testing/fake-bucket'
 import { jpeg, png } from '../src/files/testing/samples'

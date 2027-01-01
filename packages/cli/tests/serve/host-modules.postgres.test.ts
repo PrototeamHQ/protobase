@@ -11,18 +11,20 @@ import { openPostgresDatabase, postgresTemplateReady } from '../../../../test-su
 
 const timeout = 60_000
 
-// A config module as `protobase build` writes it, importing three host modules, one of them lazy, with three public
+// A config module as `protobase build` writes it, importing three host modules, one of them lazy, with four public
 // functions: `teapot` throws hono's HTTPException(418), `missing` throws notFound() and `email` names the type of the
-// email layout.
-const configModule = `import { HTTPException } from 'hono/http-exception'
+// email layout. `required` requires three libraries that load on first use, as a CommonJS package in a bundle does.
+const configModule = `import { createRequire } from 'node:module'
+import { HTTPException } from 'hono/http-exception'
 import { notFound } from '@protobase/server'
 import { EmailLayout } from '@protobase/server/email'
+const require = createRequire(import.meta.url)
 const fn = (handler) => async () => ({ default: { kind: 'function', options: { public: true }, handler } })
 export const own = {
   config: { auth: false },
   label: 'protobase.config.ts',
   files: {
-    functions: { teapot: fn(() => { throw new HTTPException(418) }), missing: fn(() => { throw notFound('no such thing') }), email: fn(() => Response.json({ layout: typeof EmailLayout })) },
+    functions: { teapot: fn(() => { throw new HTTPException(418) }), missing: fn(() => { throw notFound('no such thing') }), email: fn(() => Response.json({ layout: typeof EmailLayout })), required: fn(() => Response.json([typeof require('@modelcontextprotocol/server').McpServer, typeof require('@react-email/render').render, typeof require('react-email').Tailwind])) },
     modules: { 'auth/authenticate.ts': async () => ({ default: async () => null }) },
   },
 }
@@ -88,14 +90,15 @@ const statuses = async (base: string) => ({
   teapot: (await fetch(`${base}/api/functions/teapot`)).status,
   missing: (await fetch(`${base}/api/functions/missing`)).status,
   email: await (await fetch(`${base}/api/functions/email`)).json(),
+  required: await (await fetch(`${base}/api/functions/required`)).json(),
 })
 
 describe.skipIf(!(await postgresTemplateReady('empty')))("protobase serve under Bun gives a bundle the CLI's own host modules", () => {
   it('serves a bundle whose project installed none of them', async () => {
-    expect(await statuses(await serve(await createProject(false)))).toEqual({ teapot: 418, missing: 404, email: { layout: 'function' } })
+    expect(await statuses(await serve(await createProject(false)))).toEqual({ teapot: 418, missing: 404, email: { layout: 'function' }, required: ['function', 'function', 'function'] })
   }, timeout)
 
   it("serves a bundle with the CLI's copies when the project holds other ones", async () => {
-    expect(await statuses(await serve(await createProject(true)))).toEqual({ teapot: 418, missing: 404, email: { layout: 'function' } })
+    expect(await statuses(await serve(await createProject(true)))).toEqual({ teapot: 418, missing: 404, email: { layout: 'function' }, required: ['function', 'function', 'function'] })
   }, timeout)
 })

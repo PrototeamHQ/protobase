@@ -1,5 +1,4 @@
 import { createRemoteJWKSet, decodeJwt, errors, type JWTVerifyGetKey } from 'jose'
-import { checkedUrl } from '../checked-url'
 import { jwtSessions } from '../auth/jwt'
 import { requireScope, signedStanding } from './access-tokens'
 import { forbidden, unauthorized } from '../problem'
@@ -31,7 +30,7 @@ export const claimedIssuer = (request: Request) => {
   }
 }
 
-const trustedAuthenticator = (app: TrustedApp, issuer: string): Authenticator => {
+export const trustedAuthenticator = (app: TrustedApp, issuer: string): Authenticator => {
   // Its `baseURL` is in its tokens as it was written, with or without a trailing slash. `org` is read only to know
   // whether the token comes from an app with organizations, where the global role `user` stands for none.
   const forms = [issuer, `${issuer}/`]
@@ -46,24 +45,5 @@ const trustedAuthenticator = (app: TrustedApp, issuer: string): Authenticator =>
     if (roles.length === 0) throw forbidden('no-role', `Your role in ${host} gives you no role here`)
     const session: Session = { user: { id: `${user.id}@${host}`, roles }, ...(client && { client }), ...(app.tenant !== undefined && { tenant: app.tenant }) }
     return session
-  }
-}
-
-/**
- * Admits the users of the `apps` this API trusts beside its own: a token whose issuer is one of theirs is verified
- * against that app's keys, its roles given theirs here and its user id made `<sub>@<that app's host>`, unique beside this
- * app's own users; every other token goes to `own`. A trusted app cannot have `ownIssuer`.
- */
-export const withTrustedApps = (own: Authenticator, ownIssuer: string, apps: readonly TrustedApp[]): Authenticator => {
-  if (apps.length === 0) return own
-  const byIssuer = new Map(apps.map((app) => {
-    const issuer = checkedUrl(app.issuer.trim(), `The trusted app's issuer "${app.issuer}"`)
-    if (issuer === checkedUrl(ownIssuer, 'issuer')) throw new Error(`The trusted app ${issuer} is this app itself; its own tokens are admitted already`)
-    return [issuer, trustedAuthenticator(app, issuer)] as const
-  }))
-  return (request) => {
-    const issuer = claimedIssuer(request)
-    const trusted = issuer === undefined ? undefined : byIssuer.get(issuer.replace(/\/+$/, ''))
-    return trusted ? trusted(request) : own(request)
   }
 }

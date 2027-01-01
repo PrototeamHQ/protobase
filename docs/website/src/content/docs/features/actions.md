@@ -1,6 +1,6 @@
 ---
 title: Actions
-description: Buttons that change records, ask for input or run your own code, per role.
+description: Buttons that change or create records, ask for input in a dialog or run your own code, on one record or several, per role.
 ---
 
 - [Record actions](/reference/ui-config/#actions-and-views-per-role): Buttons that update fields, delete, open a link, run an AI action or call your own code.
@@ -16,6 +16,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Going where a call says](/reference/dialogs/#going-where-a-call-says): A flow ends by sending the person where an API function's answer says, such as a sign-in link in a new tab or the record it made, only ever to an https: or mailto: address or a page of the app.
 - [Input errors from a function](/reference/dialogs/#errors): A function a flow calls refuses an input by answering 422 with a message per input, which shows under that input while the dialog stays open.
 - [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
+- [A choice that covers the rest](/reference/dialogs/#inputs): On the connect page or in a checklist, one choice can keep every other box checked. Clearing it restores the previous selection.
 - [Actions in a list, as a step](/reference/layouts/#actions-in-a-list): A list's action can read as its label alone, title its dialog from the record the list sits on, and stay disabled with its reason when no record of the list can take it.
 - [Disabled on the block](/reference/layouts/#disabled-on-the-block): One `<Action>` button can show its action disabled with reasons of its own, still opening a dialog that says why and offers another action, such as asking again; in a list it can wait until every record is ready, and it words its dialog's intro and inputs itself.
 - [Secrets in dialogs](/reference/dialogs/#secrets): A flow's dialog asks for a secret, such as an API key, masked and never saved, which only the function its button calls gets.

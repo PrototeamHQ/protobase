@@ -4,7 +4,9 @@ const trace = await traceFiles()
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { workflowsModule } from '@protobase/server/internal'
 import { ConnectionError, definePlugin } from '@protobase/workflows/plugin'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -71,7 +73,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('polling triggers, turne
   let db: Kysely<any>
   let runtime: JobsRuntime
   // Two instances of the app on one database: the test writes through the first, the jobs run on the second's worker.
-  let api: ReturnType<typeof createAdmin>
+  let api: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('jobs')
@@ -82,8 +84,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('polling triggers, turne
       const { resources, views } = configExports({ ...workflowsModule(workflows) })
       return createAdmin({ resources, views, db, files: trace.files, authenticate: () => ({ user: { id: 'ada', roles: ['builder'] }, tenant: 1, organization: { id: 1 } }), workflows, options: { statementTimeoutMs, roles } })
     }
-    api = instance()
-    const worker = instance()
+    api = await instance()
+    const worker = await instance()
     runtime = await startJobs({ db, jobs: worker.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => { throw error } })
   })
 

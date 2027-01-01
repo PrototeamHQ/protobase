@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { ProtobaseConfig } from '@protobase/config'
-import { appRelayChannels, checkRelayOptions, defaultRelaySocketUrl, type RelayApp } from '@protobase/server'
+import { checkRelayOptions, defaultRelaySocketUrl, type RelayApp } from '@protobase/server'
+import { appRelayChannels } from '@protobase/server/internal/project'
 import { relayAppEntry } from '../relay/app-entry'
 import { changesBinary } from './changes-binary'
 import { prepareChangesDatabase, startDevChanges, type DevChanges } from './dev-changes'

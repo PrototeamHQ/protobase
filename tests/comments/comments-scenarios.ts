@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, l, resource, view, type AccessContext } from '@protobase/schema'
-import { commentsSchemaSql, createAdmin, startJobs, type CommentUsers, type JobsRuntime } from '@protobase/server'
+import { createAdmin, startJobs, type CommentUsers, type JobsRuntime } from '@protobase/server'
+import { commentsSchemaSql } from '@protobase/server/internal/migrations'
 import { noInput, schemaModules } from '@protobase/server/internal'
 import type { TestDatabase } from '../changes/capture-scenarios'
 
@@ -59,7 +60,7 @@ export const commentsScenarios = (connect: () => Promise<TestDatabase>) => {
   let database: TestDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   const errors: unknown[] = []
   const sent: { to: string; subject: string; text?: string; html?: string }[] = []
 
@@ -74,7 +75,7 @@ export const commentsScenarios = (connect: () => Promise<TestDatabase>) => {
     await database.exec('drop index comments.comments_record_key')
     await expect(schemaModules.comments.read(db, noInput)).rejects.toThrow('lacks indexes no step of this version of Protobase records')
     await database.exec(commentsSchemaSql())
-    admin = createAdmin({
+    admin = await createAdmin({
       resources: [tickets, notes],
       views: [ticketsView],
       db,
@@ -216,5 +217,13 @@ export const commentsScenarios = (connect: () => Promise<TestDatabase>) => {
       expect((await call(`/record_comments/${items[0]!.id}`, { role: 'admin', method: 'DELETE' })).status).toBe(204)
       expect(await stored()).toBe(count - 1)
     })
+  })
+
+  it('reads back and pages by number once the ids get a digit more', async () => {
+    await sql`alter table comments.comments alter column "id" restart with 98`.execute(db)
+    for (const body of ['one', 'two', 'three']) expect((await post('2', { body })).status).toBe(201)
+    const first = await read('2', '?page_size=2')
+    const rest = await read('2', `?page_size=2&page_token=${first.body.next_page_token}`)
+    expect([first, rest].map(({ body }) => body.items.map((item) => item.body))).toEqual([['three', 'two'], ['one']])
   })
 }

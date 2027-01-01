@@ -1,11 +1,12 @@
 // Writes the build context of the protobase and protobase-dev images (docker/<image>/Dockerfile) to
 // dist/images/<image>, at the version in package.json, from the @protobase packages npm serves at that version, so
 // they must be published: protobase-serve.js from `protobase build-serve --bun` and the shell (the admin app every
-// bundle shares) of @protobase/ui's dist/shell, both of @protobase/cli installed from npm into a scratch folder, and
-// presets/<name> from `bun run presets:write`, whose bun.lock files bun resolves from npm. The release workflow runs it
-// at the release tag, once npm serves the packages, for one image at a time: the images named as arguments, or both.
+// bundle shares) of @protobase/ui's dist/shell, both of @protobase/cli installed from npm into a scratch folder;
+// presets/<name> from `bun run presets:write`, whose bun.lock files bun resolves from npm; and for each image
+// sharp/package.json, which asks for the sharp @protobase/server takes. The release workflow runs it at the release tag,
+// once npm serves the packages, for one image at a time: the images named as arguments, or both.
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -33,6 +34,14 @@ const writeProtobase = (out) => {
   }
 }
 
+// The Dockerfile installs it, for the platform it builds.
+const writeSharp = (image) => {
+  const { peerDependencies } = JSON.parse(readFileSync('packages/server/package.json', 'utf8'))
+  const dir = `dist/images/${image}/sharp`
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify({ private: true, dependencies: { sharp: peerDependencies.sharp } }, null, 2)}\n`)
+}
+
 const writers = {
   protobase: () => writeProtobase(path.resolve('dist/images/protobase')),
   'protobase-dev': () => run('bun', ['run', 'presets:write', version, 'dist/images/protobase-dev/presets']),
@@ -44,5 +53,6 @@ if (unknown.length > 0) throw new Error(`unknown images ${unknown.join(', ')}, e
 for (const image of images) {
   rmSync(`dist/images/${image}`, { recursive: true, force: true })
   writers[image]()
+  writeSharp(image)
 }
 console.log(`wrote the image contexts of ${images.join(', ')} for ${version} to dist/images`)

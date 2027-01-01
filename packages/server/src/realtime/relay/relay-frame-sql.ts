@@ -66,8 +66,8 @@ const frameOf = (row: FrameRow): RelayedFrame => {
 export const readFrames = async (db: Db, self: string, after: bigint, gaps: readonly bigint[]) => {
   const { rows } = await sql<FrameRow>`select id::text as id, process = ${self}::uuid as own, kind, space, topic, private, event,
       case when process <> ${self}::uuid then payload end as payload, case when process <> ${self}::uuid then bytes end as bytes, meta
-    from realtime_relay.frames where id > ${String(after)}::bigint or id = any(${gaps.map(String)}::bigint[])
-    order by id limit ${frameBatch}`.execute(db)
+    from realtime_relay.frames as f where id > ${String(after)}::bigint or id = any(${gaps.map(String)}::bigint[])
+    order by f.id limit ${frameBatch}`.execute(db)
   return { ids: rows.map((row) => BigInt(row.id)), frames: rows.filter((row) => !row.own).map(frameOf), full: rows.length === frameBatch }
 }
 

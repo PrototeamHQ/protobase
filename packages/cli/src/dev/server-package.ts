@@ -1,13 +1,15 @@
 import { fileURLToPath } from 'node:url'
 import { packageName } from '../build/packages/package-dir'
-import { hostModuleIds } from '../serve/host-module-ids'
+import { hostModuleIds, installedHostModuleIds } from '../serve/host-module-ids'
 import { projectPackages } from '../version/project-packages'
 
 const server = '@protobase/server'
 
 // The packages the serve runtime supplies to a bundle, which a bundled project gets from the CLI in dev, as it does
-// from the runtime once deployed: the @protobase packages and the main dependencies they run on.
-const supplied = [...new Set(hostModuleIds.map((id) => packageName(id)!))]
+// from the runtime once deployed: the @protobase packages and the main dependencies they run on. An installed one, such
+// as sharp, is no dependency of the CLI, so the project's lookup finds it.
+const installed: ReadonlySet<string> = new Set(installedHostModuleIds)
+const supplied = [...new Set(hostModuleIds.map((id) => packageName(id)!))].filter((name) => !installed.has(name))
 
 // The CLI's own package folder, from src/dev in this repository and from dist/dev when installed.
 const cliDir = fileURLToPath(new URL('../..', import.meta.url))

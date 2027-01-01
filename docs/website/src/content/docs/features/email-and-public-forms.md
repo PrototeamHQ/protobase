@@ -1,6 +1,6 @@
 ---
 title: Email and public forms
-description: Mail the app sends, the PDF documents it makes, and forms for people without an account.
+description: Mail the app sends, from templates and with attachments, PDF documents such as invoices, and forms for people without an account.
 ---
 
 - [Email](/reference/email/#configuration): The app sends mail through one SMTP server or a mailer you supply. [Sending returns the message id](/reference/email/#message-id), so you can match a later reply, bounce or complaint to the mail it answers.

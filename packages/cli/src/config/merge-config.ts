@@ -1,6 +1,7 @@
 import type { Selection } from '../modules/selection'
 import type { AppModule, FilesConfig, ProtobaseConfig } from '@protobase/config'
-import { AppError, type JobDeclaration } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
+import type { JobDeclaration } from '@protobase/server'
 import type { ProjectFiles } from './project-files'
 
 /** A config, with the folder whose code its conventions find and the name errors give it. */
@@ -18,6 +19,8 @@ export type MergedConfig = Omit<ProtobaseConfig, 'jobs' | 'writeHooks'> & {
   sources: Found[]
   appModules?: AppModule[]
   moduleSelections?: Selection[]
+  /** The folder of the bundle the config is from; none for a project, which runs in its own. */
+  root?: string
   /** The folder of the last config that sets `auth`, else the app's own, for auth/hooks.ts and auth/mailer.ts. */
   authFiles?: ProjectFiles
   jobs: Record<string, Found & { declaration: JobDeclaration }>

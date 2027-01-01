@@ -1,0 +1,54 @@
+{
+  "name": "@protobase/types",
+  "version": "0.14.2",
+  "description": "The types of a Protobase app's imports and the tsconfig.json the app's own extends, with no code that runs.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PrototeamHQ/protobase.git",
+    "directory": "packages/types"
+  },
+  "homepage": "https://docs.protobase.net",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "tsconfig.json"
+  ],
+  "scripts": {
+    "build": "tsdown --config-loader tsx",
+    "prepack": "bun run build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@protobase/cli": "workspace:*",
+    "@protobase/client": "workspace:*",
+    "@protobase/config": "workspace:*",
+    "@protobase/documents": "workspace:*",
+    "@protobase/frame": "workspace:*",
+    "@protobase/layout": "workspace:*",
+    "@protobase/modules": "workspace:*",
+    "@protobase/query": "workspace:*",
+    "@protobase/schema": "workspace:*",
+    "@protobase/server": "workspace:*",
+    "@protobase/workflows": "workspace:*",
+    "@types/css-tree": "^3.2.0",
+    "@types/html-to-text": "^9.0.4",
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "@types/prismjs": "^1.26.6",
+    "@types/react": "^19.3.0",
+    "hono": "^4.13.13",
+    "jose": "^6.2.12",
+    "kysely": "^0.29.6",
+    "postgres": "^3.4.9",
+    "react-email": "^6.11.1",
+    "sharp": "^0.35.5",
+    "tsdown": "^0.23.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.5"
+  }
+}

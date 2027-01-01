@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { readManifest } from '../bundle/manifest'
-import { installedShellDir } from '../build/shell'
+import { installedShellDir } from '../build/installed-shell'
 import { bundleSite } from './bundle-site'
 import { ownShellDir, servedShell } from './served-shell'
 import { serveBundle } from './serve-bundle'

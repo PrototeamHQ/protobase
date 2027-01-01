@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { f, resource, type AccessContext } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, jobsSchemaSql, startJobs, type JobsRuntime } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime } from '@protobase/server'
+import { captureSchemaSql, jobsSchemaSql } from '@protobase/server/internal/migrations'
 import type { TestDatabase } from './capture-scenarios'
 
 const ddl = `
@@ -36,7 +37,7 @@ export const historyScenarios = (connect: () => Promise<TestDatabase>, { roles =
   let database: TestDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   const errors: unknown[] = []
 
   beforeAll(async () => {
@@ -45,7 +46,7 @@ export const historyScenarios = (connect: () => Promise<TestDatabase>, { roles =
     await database.exec(jobsSchemaSql())
     await database.exec(ddl)
     await database.exec(captureSchemaSql([orders.toModel()]))
-    admin = createAdmin({
+    admin = await createAdmin({
       resources: [orders],
       db,
       authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'u1', roles: [request.headers.get('x-role') ?? 'admin'] } }),
@@ -143,5 +144,17 @@ export const historyScenarios = (connect: () => Promise<TestDatabase>, { roles =
     const prune = admin.jobs.find((job) => job.name === 'history.prune')!
     await prune.options.run(undefined as never, { db, signal: new AbortController().signal } as never)
     expect(await kept()).toBe(5)
+  })
+
+  it('reads back and pages by number once the ids get a digit more', async () => {
+    await sql`alter table changes.history alter column "id" restart with 98`.execute(db)
+    await sql`insert into orders (total) values (1)`.execute(db)
+    const { rows } = await sql<{ id: number }>`select max(id) as id from orders`.execute(db)
+    const { id } = rows[0]!
+    for (const total of [2, 3, 4]) await sql`update orders set total = ${total} where id = ${id}`.execute(db)
+    await until(async () => expect(await kept()).toBe(9))
+    const first = await history(String(id), '?page_size=2')
+    const rest = await history(String(id), `?page_size=2&page_token=${first.body.next_page_token}`)
+    expect([first, rest].map(({ body }) => body.items.map((item) => (item.after as { total: string }).total))).toEqual([['4.00', '3.00'], ['2.00', '1.00']])
   })
 }

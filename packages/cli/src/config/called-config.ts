@@ -1,5 +1,5 @@
 import type { AppModule, ConfigEnv, ProtobaseConfig } from '@protobase/config'
-import { AppError } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
 import { moduleLabel } from '../modules/manifest'
 import { runtimeOptions, type ConfigIssue } from './runtime-options'
 
@@ -18,7 +18,7 @@ const checkedContribution = (module: AppModule, env: ConfigEnv['env'], file: str
 }
 
 /** Validate contributions created after the loader resolves each installation's settings. */
-export const moduleConfigs = (modules: readonly AppModule[], env: ConfigEnv['env']) => {
+export const moduleConfigs = (modules: readonly AppModule[], env: ConfigEnv['env']): ProtobaseConfig[] => {
   const problems: FileIssue[] = []
   const configs = modules.map((module) => Object.keys(module.manifest.keptOptions ?? {}).length > 0 && module.config !== undefined
     ? checkedContribution(module, env, moduleLabel(module), problems)

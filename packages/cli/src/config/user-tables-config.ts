@@ -1,4 +1,4 @@
-import { AppError } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
 import type { MergedConfig } from './merge-config'
 
 /** Whether the app keeps tables its users add: the one reading of `userTables`, after `checkUserTables`. */

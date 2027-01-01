@@ -3,6 +3,9 @@ const testCode = ['\\.test\\.tsx?$', '\\.stories\\.tsx$', '^packages/[^/]+/tests
 // The CLI refuses mobile.plugins that @protobase/mobile pins, read from its package.json at build time: a manifest, not
 // source, and inlined, so installing the CLI never installs Capacitor (packages/cli/src/mobile/pinned-packages.ts).
 const mobilePins = '^packages/mobile/package\\.json$'
+// `protobase types --setup` reads what @protobase/types types from its tsconfig.json, inlined the same way
+// (packages/cli/src/types-setup/types-package.ts).
+const typesPreset = '^packages/types/tsconfig\\.json$'
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -89,10 +92,10 @@ module.exports = {
     },
     {
       name: 'cli-imports',
-      comment: '@protobase/cli imports only config, schema, layout, query, server and ui, the workflow plugin interface it hands config bundles as a host module, and the pins in @protobase/mobile\'s package.json, which its build inlines.',
+      comment: '@protobase/cli imports only config, schema, layout, query, server and ui, the workflow plugin interface it hands config bundles as a host module, and the pins in @protobase/mobile\'s package.json and the tsconfig.json of @protobase/types, which its build inlines.',
       severity: 'error',
       from: { path: '^packages/cli/' },
-      to: { path: '^packages/', pathNot: ['^packages/(cli|config|schema|layout|query|server|ui)/', '^packages/workflows/src/plugin/index\\.ts$', mobilePins] },
+      to: { path: '^packages/', pathNot: ['^packages/(cli|config|schema|layout|query|server|ui)/', '^packages/workflows/src/plugin/index\\.ts$', mobilePins, typesPreset] },
     },
     {
       name: 'packages-through-entry-points',
@@ -101,15 +104,18 @@ module.exports = {
       from: { path: '^packages/([^/]+)/' },
       // A subpath import (`#name` in a package.json's `imports`) can only name a package or a file of its own package, so
       // one that reaches another package goes through its entry points.
-      to: { path: '^packages/', pathNot: ['^packages/$1/', mobilePins], dependencyTypes: ['local'], dependencyTypesNot: ['aliased-subpath-import'] },
+      to: { path: '^packages/', pathNot: ['^packages/$1/', mobilePins, typesPreset], dependencyTypes: ['local'], dependencyTypesNot: ['aliased-subpath-import'] },
     },
     {
       name: 'declared-dependencies',
       comment: 'A package imports only what its package.json lists in dependencies, so it installs and works on its own. The rules above keep its @protobase imports to the ones it lists.',
       severity: 'error',
-      // The source bin runs only in this repository, which installs its devDependencies.
-      from: { path: '^packages/', pathNot: [...testCode, '^packages/cli/bin/protobase-source\\.mjs$'] },
-      to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown', 'npm-dev'] },
+      // An import through an alias of the package's own `imports` is checked in scripts/boundaries/undeclared-aliases.ts:
+      // dependency-cruiser looks the alias itself up among the dependencies.
+      // The source bin runs only in this repository, which installs its devDependencies. @protobase/types publishes only
+      // declarations, with those of its devDependencies bundled in.
+      from: { path: '^packages/', pathNot: [...testCode, '^packages/cli/bin/protobase-source\\.mjs$', '^packages/types/'] },
+      to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown', 'npm-dev'], dependencyTypesNot: ['aliased-subpath-import'] },
     },
     {
       name: 'examples-use-entry-points',

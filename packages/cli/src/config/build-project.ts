@@ -1,5 +1,5 @@
 import type { Db } from '@protobase/query'
-import { AppError } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
 import type { AdminAuth, AdminOptions, AuthHooks, AppIdentity, Authenticator, CallsOptions, DerivedCompute, EnabledServerPlugin, Mailer, EventsOptions, FilesOptions, FunctionSource, HistoryOptions, JobDefinition, MobileConfig, NotificationsOptions, RealtimeOptions, StatusOptions, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { buildAppAuth, buildAuthenticator, checkCallsOptions, checkStatusOptions, isOverSignIn, workflowPlugins } from '@protobase/server/internal'
 import type { MergedConfig } from './merge-config'
@@ -63,6 +63,8 @@ export type BuiltProject = {
   secret?: string
   functions?: Record<string, FunctionSource>
   files?: FilesOptions
+  /** The bundle's folder (`MergedConfig.root`). */
+  root?: string
   events?: EventsOptions
   history?: HistoryOptions
   webhooks?: WebhooksOptions
@@ -121,6 +123,7 @@ export const buildProject = async (config: MergedConfig, database: AppDatabase):
     ...(auth && { auth }),
     ...(functions && { functions }),
     ...(files && { files }),
+    ...(config.root !== undefined && { root: config.root }),
     ...(config.events && { events: config.events }),
     ...(config.history && { history: config.history }),
     ...(webhooks && { webhooks }),

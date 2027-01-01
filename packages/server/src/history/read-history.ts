@@ -82,10 +82,10 @@ export const readHistory = async (deps: Deps, entry: Entry, session: Session, ke
   const rows = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     if (!(await fetchReadable(trx, access, key, entry.model.softDelete ? 'show' : 'hide', { fields: keyFields }))) return undefined
     const { rows } = await sql<HistoryRow>`select "id"::text as id, to_char("at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, "operation", "changed", "before", "after", "actor_id", "database_role"
-      from ${table} where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}
+      from ${table} as h where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}
         ${tenant === undefined ? sql`` : sql`and "tenant_id" = ${String(tenant)}`}
         ${page_token === undefined ? sql`` : sql`and "id" < ${page_token}::bigint`}
-      order by "id" desc limit ${size + 1}`.execute(trx)
+      order by h."id" desc limit ${size + 1}`.execute(trx)
     return rows
   })
   if (!rows) throw notFound(`No ${entry.name} with this key`)

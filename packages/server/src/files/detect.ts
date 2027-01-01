@@ -1,4 +1,3 @@
-import { fileTypeFromBuffer } from 'file-type'
 import { octetStream, textTypes, type MediaTypes } from './media-types'
 
 /** How many first bytes the type is detected from. */
@@ -57,6 +56,8 @@ export const decideType = async ({ head, complete, name, declared, accept, types
   const header = declaredType(declared)
   const hints = [fromName, header]
 
+  // Loaded with the first upload, as an app may never get one.
+  const { fileTypeFromBuffer } = await import('file-type')
   const detected = await fileTypeFromBuffer(head)
   if (detected) return decided(types, types.isKnownType(detected.mime) ? detected.mime : octetStream, hints)
   if (fromName && types.isCustom(fromName)) return decided(types, fromName, hints)

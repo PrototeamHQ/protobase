@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getActionTool, runActionTool } from './index'
+import { getActionTool, runActionTool } from './tools'
 
 it('exposes action tool definitions without a database', () => {
   const get = getActionTool()

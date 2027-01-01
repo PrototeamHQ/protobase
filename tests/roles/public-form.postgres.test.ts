@@ -3,7 +3,8 @@ import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, startJobs, type JobsRuntime } from '@protobase/server'
+import { createAdmin, startJobs, type JobsRuntime } from '@protobase/server'
+import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 import { as, testAuthenticator } from '../../test-support/server'
 
@@ -38,7 +39,7 @@ const requestsView = view<typeof requests>('contact_requests')
 describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through the API', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime
   const errors: unknown[] = []
 
@@ -51,7 +52,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    app = createAdmin({ resources: [requests, products], views: [requestsView], db, authenticate: testAuthenticator, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    app = await createAdmin({ resources: [requests, products], views: [requestsView], db, authenticate: testAuthenticator, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
   afterAll(async () => {

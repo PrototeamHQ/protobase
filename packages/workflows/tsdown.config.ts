@@ -1,8 +1,4 @@
 import { defineConfig } from 'tsdown'
+import { libraryBuild } from '../../scripts/library-build'
 
-export default defineConfig({
-  entry: ['src/index.ts', 'src/plugin/index.ts'],
-  unbundle: true,
-  fixedExtension: false,
-  dts: true,
-})
+export default defineConfig(libraryBuild(['src/index.ts', 'src/plugin/index.ts']))

@@ -18,7 +18,9 @@ Any package manager installs it, and the command runs on Node or on Bun: `npm in
 
 ## How it runs
 
-The published `@protobase` packages are JavaScript: each is built with [tsdown](https://tsdown.dev) to ES modules and type declarations in `dist`, one file per source module, and packing them points their `exports`, `types` and `bin` at it (`publishConfig`). The installed `protobase` command (`bin/protobase.mjs`) runs `dist` on Node 22.12 or later, or on Bun. The commands that read the project's own TypeScript, such as `users` and `doctor`, import it directly on Bun and through Vite's module runner on Node, which cannot resolve its extensionless imports; `dev` serves it with Vite and `build` bundles it.
+The published `@protobase` packages are built with [tsdown](https://tsdown.dev) to ES modules and type declarations in `dist`. The server, schema, query, layout, workflows and workflow plugins load shared bundles by default. A loader that needs one file per source module can enable the `protobase-unbundled` export condition for the whole process, for example with `node --conditions=protobase-unbundled`. Use the same conditions for the app and its dependencies so they share classes and registries.
+
+The installed `protobase` command (`bin/protobase.mjs`) runs `dist` on Node 22.12 or later, or on Bun. The commands that read the project's own TypeScript, such as `users` and `doctor`, import it directly on Bun and through Vite's module runner on Node, which cannot resolve its extensionless imports; `dev` serves it with Vite and `build` bundles it.
 
 In this repository nothing needs a build: the packages' `exports` point at `src`, and the workspace's `protobase` is `bin/protobase-source.mjs`, which imports `src/index.ts`: Bun loads it itself, Node through [tsx](https://tsx.is). `bun run build` builds every package to `dist`.
 
@@ -108,7 +110,7 @@ The URL comes as for [`scaffold`](#scaffold): the connection string, the variabl
 
 A config that exports no resource fails, as one that lost its resources by mistake, unless `protobase.config.ts` says the app has none with [`resources: 'none'`](/reference/config/app/#resources); one that says so and exports a resource fails too.
 
-Imports `config/index.ts` and the views of `config/*/ui.ts`, as the config module has them by convention, and checks every exported resource against the database, with the resources Protobase adds by what `protobase.config.ts` (read with `command: 'tool'`) and the resources enable: the [webhook](/reference/webhooks/#subscriptions-in-the-admin-app) ones of `webhooks`, Failed jobs, [Activity](/reference/history/) and [Comments](/reference/comments/). The tables [`migration`](#migration) writes for those have every index their reads need, so after the project's migrations they pass; a read of theirs that lacks an index, as on a table an earlier version wrote, is an error and doctor exits 1 until you run `migration` and apply what it writes:
+Imports `config/index.ts` and the views of `config/*/ui.ts`, as the config module has them by convention, with the CLI's own `@protobase` packages, as `serve` gives the bundle, and checks every exported resource against the database, with the resources Protobase adds by what `protobase.config.ts` (read with `command: 'tool'`) and the resources enable: the [webhook](/reference/webhooks/#subscriptions-in-the-admin-app) ones of `webhooks`, Failed jobs, [Activity](/reference/history/) and [Comments](/reference/comments/). The tables [`migration`](#migration) writes for those have every index their reads need, so after the project's migrations they pass; a read of theirs that lacks an index, as on a table an earlier version wrote, is an error and doctor exits 1 until you run `migration` and apply what it writes:
 
 - error: missing table or column, field type that does not fit the column (a file field needs a text column), table without a usable key, configured key not backed by a unique index, `.openExisting()` fields that are not the columns of a unique index, relation to a resource the config does not declare, a [lookup field](/reference/data-config/#lookups) of the one record of another resource without a unique index on the relation it reads that record by
 - error: a read the [scan guard](/reference/api/#safety) refuses, because no index serves a column it filters, sorts, searches or counts by. Doctor reads each table's indexes from the catalog, as the server does, and judges with the scan guard's own rule every read the API takes and the app makes: a filter on each `.filterable()` field, a sort by each `.sortable()` one, `search()` over the search fields, a role's own records (`.owner()`), the names a relation shows and the linked records a lookup field reads, judged against the linked table; each view's list in its order and with the filter it opens with, its filter widgets and their counts, its chart, its map, board, calendar and timeline, its card photos, its order by hand, its related sections, galleries and charts, its named lists, its recent records and a saved search's new records; and each read of a [composed page's read plan](/reference/layouts/#how-a-page-reads-its-data): its blocks' lists, counts and aggregates, a `Chart`'s grouped and split fields, a nested list's `limit_per`, and the outer read each `related()` term carries with its own filter and order. Each error is an index to add, with every request that needs it and where it comes from:
@@ -359,7 +361,7 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
 
 ### The config module
 
-`protobase.config.js` is one ES module: the project's config as written, `protobase.config.ts` or `protobase.config.json`, the extensions' configs, and the code their paths find (`config/`, `functions/`, `jobs/`, `hooks/`, `auth/` and the other files of [Where the code is](/reference/config/#where-the-code-is)), each imported only when the app first needs it. A package the config names, such as `files.images: 'sharp'`, is imported the same way.
+`protobase.config.js` is one ES module: the project's config as written, `protobase.config.ts` or `protobase.config.json`, the extensions' configs, and the code their paths find (`config/`, `functions/`, `jobs/`, `hooks/`, `auth/` and the other files of [Where the code is](/reference/config/#where-the-code-is)), each imported only when the app first needs it. A package the config names, such as a workflow plugin's, is imported the same way.
 
 - Vite bundles the config into plain ES modules in UTF-8, which Node and Bun both load as they are.
 - With `--bun`, Vite writes to a scratch folder and `bun build --target bun` writes the final module. Bun's output starts with `// @bun`, which tells Bun the file is already plain JavaScript: Bun neither transpiles it nor writes its transpiler cache. Bun reads such a file as Latin-1, so only Bun's own output can carry that line: its bundler writes non-ASCII text as escapes (`€` as `\u20AC`). Raw UTF-8 with that line would load as `â¬`.
@@ -373,12 +375,17 @@ The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the ad
   | `better-auth`, `hono`, `jose`, `zod`, `aip-parsers`, `@hono/node-server`, `@scalar/hono-api-reference` | the main entry of each other dependency the `@protobase` packages run on the server |
   | `hono/cors`, `hono/http-exception`, `hono/validator` | Hono middleware for [API functions](/guides/api-functions/) |
   | `@modelcontextprotocol/server` | the MCP server SDK shared with [the app's own tools](/reference/mcp/#the-apps-own-tools) |
-  | `react`, `react/jsx-runtime`, `@react-email/render` | what [email templates](/reference/email/#in-a-bundle) render with, so a template's component and the renderer share one React |
+  | `react`, `react/jsx-runtime`, `react-email`, `@react-email/render` | what [email templates](/reference/email/#in-a-bundle) are built from and render with, so a template, its components and the renderer share one React; `react-email` loads when the bundle first imports it |
+  | `sharp` | image processing, [installed where the bundle is served](#sharp) rather than part of the runtime's file |
+  | `@protobase/server/function-app` | `functionApp` |
+  | `@protobase/server/tcp-bridge` | `tcpBridge` |
+  | `@protobase/server/template` | `defineTemplate` |
+  | `@protobase/server/notifications` | `pushMessage` |
+  | `@protobase/server/tools` | the built-in assistant tools |
+  | `@protobase/server/storage` | `storageProvider` |
   | `@protobase/server/email` | the [look of Protobase's own mail](/reference/email/#the-look-of-protobases-own-mail), loaded when the bundle first imports it rather than when the runtime starts |
 
-  `react-email` is a dependency of `@protobase/server` that the runtime does not supply: the server loads it only to send its own mail, or for `@protobase/server/email`, so a config that imports it inlines its own copy, like any other package.
-
-  Importing any other `@protobase` package the runtime is built from or dependency of one (`@protobase/ui`, `react-dom`, `better-auth/plugins`, `zod/v4`, ...) fails the build with this list, also from inside an inlined package, when the finished bundle still imports it: an inlined package may re-export a module that imports one, as `react-email` does with `tailwindcss`, as long as the project leaves that export unused. The runtime supplies them at its own versions, whichever the project installed. The list is `packages/cli/src/serve/host-module-ids.ts`, and each release of `@protobase/cli` publishes it as `@protobase/cli/host-modules.json`, a JSON array of the module names, so a host reads the list of the version that serves a bundle without running it; the set of packages comes from the `package.json` of `@protobase/cli` and of every `@protobase` package it depends on.
+  Importing any other `@protobase` package the runtime is built from or dependency of one (`@protobase/ui`, `react-dom`, `better-auth/plugins`, `zod/v4`, ...) fails the build with this list, also from inside an inlined package, when the finished bundle still imports it: an inlined package may re-export a module that imports one, as long as the project leaves that export unused. The runtime supplies them at its own versions, whichever the project installed. The list is `packages/cli/src/serve/host-module-ids.ts`, and each release of `@protobase/cli` publishes it as `@protobase/cli/host-modules.json`, a JSON array of the module names, so a host reads the list of the version that serves a bundle without running it; the set of packages comes from the `package.json` of `@protobase/cli` and of every `@protobase` package it depends on.
 - Packages with a native add-on stay imports too, and the bundle carries them in `node_modules/` (see [Native packages](#native-packages)), as it carries a package that asks to be loaded from disk (see [Packages loaded from disk](#packages-loaded-from-disk)). Node's built-in modules stay imports.
 - Everything else (the project's files and its other packages) is inlined. Nothing is minified.
 - Layout files (`@jsxImportSource @protobase/layout`) compile to calls of `@protobase/layout/jsx-runtime`, for production whatever `NODE_ENV` says. The build refuses one with a function, class, `new` value or hook in its JSX, naming the file, line and column ([what a layout may hold](/reference/layouts/#what-a-layout-may-hold)).
@@ -388,18 +395,18 @@ The serve runtime reads the environment when it imports the module, on the host.
 
 ### Native packages
 
-A package with a native add-on cannot be inlined: it loads a compiled `.node` file from its own folder at runtime. The build recognises one by a `.node` file or a `binding.gyp` in it, or by optional dependencies that carry the add-on per platform and name a linux one (`@node-rs/argon2-linux-x64-gnu`, sharp's `@img/sharp-linux-x64`). For each such package the config module imports, directly or through an inlined package:
+A package with a native add-on cannot be inlined: it loads a compiled `.node` file from its own folder at runtime. The build recognises one by a `.node` file or a `binding.gyp` in it, or by optional dependencies that carry the add-on per platform and name a linux one (`@node-rs/argon2-linux-x64-gnu`). For each such package the config module imports, directly or through an inlined package:
 
 - The import stays an import, which resolves at runtime to `node_modules/<package>` beside the config module.
 - The package and everything it needs at runtime (its dependencies and the optional ones that are installed, recursively) are copied to `node_modules/` as one tree: each package at the top, a second version of one under the package that needs it. Files of a package are copied as they are, except native binaries.
 - Every native binary in them (ELF, Mach-O or PE, told by its headers, not its name) is copied only when it is for linux x64 or linux arm64 with glibc: the run image is Bun's distroless image (Debian) for amd64 and arm64, and a bundle may run on either. Binaries for macOS, Windows, musl or other architectures stay behind, as do platform packages for them (by their `os`, `cpu` and `libc` fields).
 - Every add-on needs a `.node` binary for both, in its package or in its platform packages. Otherwise the build fails and names each package, the platforms it misses and the ones it has. It never ships a binary built for the wrong platform.
-- Every binary it copies may link only glibc's libraries, the C++ runtime (`libstdc++.so.6`, `libgcc_s.so.1`) and libraries the bundle carries itself (sharp's libvips); otherwise the build fails and names the binary and the library. Every add-on in common use links `libgcc_s` and, when written in C++, `libstdc++`. Bun's distroless image has glibc only, so the run image adds those two (Debian's `libgcc-s1` and `libstdc++6`); without them an add-on fails to load (`libstdc++.so.6: cannot open shared object file`).
+- Every binary it copies may link only glibc's libraries, the C++ runtime (`libstdc++.so.6`, `libgcc_s.so.1`) and libraries the bundle carries itself; otherwise the build fails and names the binary and the library. Every add-on in common use links `libgcc_s` and, when written in C++, `libstdc++`. Bun's distroless image has glibc only, so the run image adds those two (Debian's `libgcc-s1` and `libstdc++6`); without them an add-on fails to load (`libstdc++.so.6: cannot open shared object file`).
 
 What that means for a package:
 
 - **Prebuilt binaries for every platform inside the npm package** (prebuildify and node-gyp-build: `argon2`, `bcrypt` 6, `bufferutil`): builds anywhere, macOS included.
-- **Per-platform optional packages** (napi-rs, such as `@node-rs/argon2`, and sharp): a package manager installs only the build machine's, so the build fails until the linux ones are installed as well. With Bun, `bun install --os='*' --cpu='*'` installs every platform's. With pnpm, in `pnpm-workspace.yaml`:
+- **Per-platform optional packages** (napi-rs, such as `@node-rs/argon2`): a package manager installs only the build machine's, so the build fails until the linux ones are installed as well. With Bun, `bun install --os='*' --cpu='*'` installs every platform's. With pnpm, in `pnpm-workspace.yaml`:
 
   ```yaml
   supportedArchitectures:
@@ -415,8 +422,13 @@ The bundle then runs on linux only: `protobase serve` of it on macOS cannot load
 ```dockerfile
 FROM debian:trixie-slim AS libs
 RUN d=/usr/lib/$(uname -m)-linux-gnu && mkdir -p /out$d && cp -a $d/libstdc++.so.6* $d/libgcc_s.so.1 /out$d/
+# Only for an app with image variants or placeholders, or that imports sharp
+FROM oven/bun:1.4.4 AS sharp
+WORKDIR /sharp
+RUN bun add sharp
 FROM oven/bun:1.4.4-distroless
 COPY --from=libs /out/ /
+COPY --from=sharp /sharp/node_modules /node_modules
 ```
 
 ```sh
@@ -424,6 +436,10 @@ docker run --rm -p 127.0.0.1:8787:8787 -e DATABASE_URL -e PROTOBASE_URL -e PROTO
   -v "$PWD/dist:/app:ro" -v "$PWD/protobase-serve.js:/opt/protobase/protobase-serve.js:ro" \
   protobase-run --no-install /opt/protobase/protobase-serve.js /app/protobase.config.js
 ```
+
+### sharp
+
+[sharp](https://sharp.pixelplumbing.com) is the one native package a bundle does not carry: its import stays, and it loads from where the bundle is served. Both [Protobase images](/guides/deploy/#images) have it in `/node_modules`, where the lookup from every folder ends, so an app that imports it gets the image's copy and lists no sharp of its own. On any other host, install it beside the bundle or in a folder above it (`bun add sharp`).
 
 ### Packages loaded from disk
 
@@ -442,6 +458,34 @@ With a `config/index.ts` or a `locales/` folder, it also writes `.protobase/regi
 `.protobase/` ignores itself in git: the paths are this machine's. Write the file again after installing another CLI; `dev` and `build` do it on every run.
 
 A new app type-checks with TypeScript 7, whose `tsc` its `typecheck` script runs; the generated file works with TypeScript 6 too, so an app made earlier can keep it. TypeScript 7 ships no `tsserver.js`, so an editor told to use the workspace's TypeScript version needs its TypeScript 7 language support.
+
+### Types from one package
+
+An app built by a CLI installed elsewhere, such as globally or in an image, needs no `@protobase` package but `@protobase/types`, and its `tsconfig.json` extends that package's in place of `.protobase/tsconfig.json`:
+
+```json
+{ "extends": "@protobase/types/tsconfig.json" }
+```
+
+One command moves an app onto it, whichever Protobase version the app lists:
+
+```sh
+bunx @protobase/cli@latest types --setup
+```
+
+- **`package.json`:** it removes the `@protobase` packages other than `@protobase/types`, the packages the serve runtime supplies (`react`, `react-email`, `sharp`, `better-auth`, `jose`, `kysely`, `pg`, `postgres`, `zod`, `hono`, ...) and their `@types`, with `@types/node`, and adds `@protobase/types` to `devDependencies` at the caret range of the CLI that runs. It removes `sharp` too, which only the [Protobase images](/guides/deploy/#images) install, and says so: to run an app that uses it elsewhere, install sharp in a folder above it or put it back with `bun add sharp`. A supplied package stays when the app's code imports a part of it `@protobase/types` has no types for, such as `better-auth/crypto`.
+- **`tsconfig.json`:** it becomes the line above. One that sets anything the package's does not keeps all of its options, and only its `extends` changes.
+- **`bun.lock`:** it runs `bun install`. Without a `bun.lock`, install with the app's own package manager.
+
+It prints each change and what it kept, and does not read the config. Run again, it changes nothing. The app's scripts that call `protobase` then need the CLI installed elsewhere, such as with `bun add --global @protobase/cli`, and a script that imports a removed package runs through [`protobase run`](#run). The CLI carries neither `@protobase/modules` nor `@protobase/documents`, so an app that uses one builds where it is installed in a folder above the app, as the [`protobase-dev` image](/guides/deploy/#images) has them in `/workspace`.
+
+It holds the declarations of what a config imports from the `@protobase` packages, the official modules included, with Better Auth's for the sign-in `loadProjectAuth` answers, such as its `auth.api`, and of `hono`, `jose`, `kysely`, `pg`, `postgres`, `react`, `react-email`, `sharp`, `zod` and Node, in under 10 MB and with no code that runs. TypeScript is not in it. The editor has types in a fresh clone, before any command ran, and `protobase types` adds the app's own resource names and text keys. An app keeps working with a newer CLI than its `@protobase/types`; updating the package adds the newer types. An app still installs any other package it imports, such as `vitest`, or `better-auth` for `better-auth/crypto`.
+
+The compiler options can be overridden, but `paths` of the project's own replace the package's, and its types with them, so name the project's folders in the [`imports`](https://nodejs.org/api/packages.html#subpath-imports) of `package.json` instead. An `include` or `exclude` of the project's own replaces the package's, so an `include` lists `.protobase/register.d.ts` too.
+
+<gap>An app cannot import `@protobase/client`, `@protobase/ui` or `@protobase/ui/frame` with this package alone because their types in it are not implemented.</gap>
+
+<gap>Tests that load the config cannot run with this package alone because a test command that uses the CLI's packages is not implemented.</gap>
 
 ## `run`
 
@@ -463,6 +507,7 @@ Bundles the serve runtime (`@protobase/cli`'s `src/serve/main.ts`) and all its d
 bun --no-install protobase-serve.js [serve] <bundle>                 # the folder: the app and the API; the config module: the API
 bun --no-install protobase-serve.js migrate <bundle>                 # apply the bundle's migrations and the framework's steps its snapshot records to DATABASE_URL
 bun --no-install protobase-serve.js migrate-release <bundle>         # [--plan] apply this release's own schema steps to DATABASE_URL
+bun --no-install protobase-serve.js call <bundle> users.create       # JSON on stdin and stdout
 bun --no-install protobase-serve.js create-admin <bundle> <email>    # [--name <name>] [--generate-password | --password-stdin]
 bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15m] [--organization <slug|id>] [--verified-only]
 ```
@@ -470,6 +515,29 @@ bun --no-install protobase-serve.js token <bundle> <email>           # [--ttl 15
 `migrate` loads the bundle's config for the names of the framework's steps, which imports the resources' modules and `auth/hooks.ts`, and needs `DATABASE_URL`, whatever those modules need as they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant; `create-admin` loads the app with its settings and refuses an auth schema that is behind; without `--generate-password` or `--password-stdin` it asks for the password at a hidden prompt. Given the folder, the runtime serves the bundle's own copy of the app. See [`token`](#token) for issuing a bearer token from the bundle and [Deploy](/guides/deploy/#a-self-hosted-image) for running these commands in a self-hosted image.
 
 `migrate` validates the config before applying SQL or rotating live access, even when the bundle has no SQL migrations. A config error aborts the deploy, so the running app continues under its existing rules and its tokens stay valid until they expire or a successful migration rotates access.
+
+### Call a bundle operation
+
+A program can run `protobase-serve call <bundle> <operation>` [inside the running container](/guides/deploy/#add-a-user). Send one JSON object on stdin and close the stream. Read one line of JSON on stdout, including on failure. App logs and diagnostics for `operation_failed` go to stderr. Only registered operations run. The runtime starts no listener or jobs and writes no files.
+
+`users.create` loads the bundle's sign-in settings and hooks, checks the auth migration record and creates an account as [`users create`](#users) does. It takes no organization argument. The first user becomes an administrator even if you supply another role. Later users take the app's default role unless you supply `role`.
+
+```sh
+printf '%s\n' '{"email":"reader@example.com","name":"Reader","role":"reader"}' |
+  bun --no-install protobase-serve.js call dist users.create
+```
+
+Only `email` is required. Omit `password` and `generatePassword` for a passwordless account. To set a password, send `password` (12 to 128 characters) through stdin from your program, or set `generatePassword` to `true` to receive one in the answer. Keep that answer out of logs.
+
+- A new account returns `{"created":true,"id":"42","role":"reader"}` with its stored key and role, plus `password` only when generated.
+- An existing address returns `{"created":false}` and leaves the account unchanged. Both outcomes exit with status 0.
+- Errors exit with status 1 and return `error` and `code`. Branch on `code`. Both `role_required` and `unknown_role` include a `roles` array of choices. The other codes are `unknown_operation`, `invalid_input` and `operation_failed`.
+
+TypeScript callers can import the types without loading the server.
+
+```ts
+import type { UsersCreateInput, UsersCreateAnswer } from '@protobase/cli/operations'
+```
 
 ### Release steps
 

@@ -95,7 +95,7 @@ const replies = resource('replies')
 
 let pg: SnapshotDb
 let db: Kysely<any>
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
@@ -140,7 +140,7 @@ beforeAll(async () => {
     insert into replies values (1, 1, 2, null, 'private thread'), (2, 1, null, 1, 'private reply');
   `)
   db = new Kysely({ dialect: pg.dialect })
-  app = createAdmin({ resources: [channels, directMessages, messages, reactions, pins, rooms, posts, folders, replies], db, authenticate: testAuthenticator })
+  app = await createAdmin({ resources: [channels, directMessages, messages, reactions, pins, rooms, posts, folders, replies], db, authenticate: testAuthenticator })
 })
 afterAll(async () => { await db.destroy() })
 

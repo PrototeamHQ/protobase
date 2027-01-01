@@ -100,14 +100,14 @@ Every release pushes two public images to GitHub's registry, for `linux/amd64` a
 
 | Image | What it holds |
 | --- | --- |
-| `ghcr.io/prototeamhq/protobase:<version>` | the serve runtime, compiled with Bun into `/opt/protobase/protobase-serve`, which serves the API of the bundle mounted at `/app` (and, given the folder, its app too, see [a self-hosted image](#a-self-hosted-image)); the release's prebuilt admin app at `/opt/protobase/shell`, which a host may serve instead of [the bundle's copy](/reference/cli/#the-manifest), for the paths its own `protobase.shell.json` names; Bun for its healthcheck on `/health`, and the C++ runtime native add-ons link. It runs as `nonroot` (65532) and writes nothing, so it runs with a read-only root filesystem |
-| `ghcr.io/prototeamhq/protobase-dev:<version>` | Bun, the `protobase` command of that version installed globally (in `/opt/protobase/cli`, on `PATH`), and the presets at `/opt/protobase/presets/<name>` (`erp`, `property-portal`, `real-estate`, `scratch`), with the dependencies they share installed in `/workspace` and Bun's cache in `/opt/bun-cache`. The global `protobase` builds a bundled project with nothing installed and hands a locked one over to the CLI it installed (see [Bundled and locked projects](/reference/versioning/#bundled-and-locked-projects)). It has no Node: the presets' scripts and the `protobase` command run on Bun. It runs as `bun` (1000) |
+| `ghcr.io/prototeamhq/protobase:<version>` | the serve runtime, compiled with Bun into `/opt/protobase/protobase-serve`, which serves the API of the bundle mounted at `/app` (and, given the folder, its app too, see [a self-hosted image](#a-self-hosted-image)); the release's prebuilt admin app at `/opt/protobase/shell`, which a host may serve instead of [the bundle's copy](/reference/cli/#the-manifest), for the paths its own `protobase.shell.json` names; [sharp](/reference/cli/#sharp) in `/node_modules`; Bun for its healthcheck on `/health`, and the C++ runtime native add-ons link. It runs as `nonroot` (65532) and writes nothing, so it runs with a read-only root filesystem |
+| `ghcr.io/prototeamhq/protobase-dev:<version>` | Bun, the `protobase` command of that version installed globally (in `/opt/protobase/cli`, on `PATH`), and the presets at `/opt/protobase/presets/<name>` (`erp`, `property-portal`, `real-estate`, `scratch`), with the dependencies they share, `@protobase/modules` and `@protobase/types` installed in `/workspace`, Bun's cache in `/opt/bun-cache`, and sharp in `/node_modules` for an app in any folder. An app in or below `/workspace` that uses the official modules without listing `@protobase/modules` gets those of the image's version. The global `protobase` builds a bundled project with nothing installed and hands a locked one over to the CLI it installed (see [Bundled and locked projects](/reference/versioning/#bundled-and-locked-projects)). It has no Node: the presets' scripts and the `protobase` command run on Bun. It runs as `bun` (1000) |
 
 ```sh
 docker run -v "$PWD/dist:/app:ro" -p 127.0.0.1:8787:8787 -e DATABASE_URL -e PROTOBASE_URL -e PROTOBASE_SECRET ghcr.io/prototeamhq/protobase:"$VERSION"   # the version of the @protobase/cli that built dist/
 ```
 
-In `protobase-dev`, copy a preset into `/workspace` and `bun install --frozen-lockfile` has nothing to do; installed anywhere else, it comes from the cache, without the network.
+In `protobase-dev`, copy a preset into `/workspace` and `bun install --frozen-lockfile` has nothing to do; installed anywhere else, it comes from the cache, without the network. So does an app that lists only `@protobase/types` at the image's version. The image sets `BUN_OPTIONS=--backend=copyfile`, as Bun's default of hardlinking the cache's files is slow in a container; keep that flag if you set `BUN_OPTIONS` yourself.
 
 The Dockerfiles are `docker/protobase/Dockerfile` and `docker/protobase-dev/Dockerfile`. To build them from a clone, at the version in `package.json` (whose `@protobase` packages must be on npm: the serve runtime and the shell come from `@protobase/cli` and `@protobase/ui` installed from npm, and the presets' `bun.lock` files resolve the packages there):
 
@@ -133,6 +133,7 @@ The image includes these commands:
 
 - `/app` serves the admin app and its API.
 - `migrate /app` applies the bundle's pending migrations and the framework's steps its snapshot records. It loads the bundle's config for their names, which imports the resources' modules and `auth/hooks.ts`, so it needs `DATABASE_URL` and whatever those modules need when they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant.
+- `call /app users.create` [adds a user](#add-a-user) from JSON on stdin.
 - `create-admin /app <email>` creates an admin, with `--generate-password` (printed once) or `--password-stdin`. It refuses a schema that is behind.
 - `token /app <email>` prints a bearer token for an existing user with the same options as [`protobase token`](/reference/cli/#token).
 
@@ -304,6 +305,17 @@ docker compose run --rm --no-deps app create-admin /app you@example.com --genera
 ```
 
 Then open the address in `PROTOBASE_URL` and sign in with that email and the printed password: `https://app.example.com` once the proxy is in front, `http://localhost:8787` (or the SSH tunnel) only while `PROTOBASE_URL` is still `http://localhost:8787`, since sign-in from any other address is refused as another origin. `--no-deps` keeps compose from running `migrate` first, which during an upgrade would migrate under the old version while it serves; use it with every `docker compose run … app`. Where container logs leave the host, pass the password on stdin instead: `docker compose run --rm --no-deps -T app create-admin /app you@example.com --password-stdin < password.txt`.
+
+### Add a user
+
+Run the image's executable in the running app container. For example, to add a user who signs in by emailed code in an app with a default role, run this from the host.
+
+```sh
+printf '%s\n' '{"email":"reader@example.com"}' |
+  docker compose exec -T app /opt/protobase/protobase-serve call /app users.create
+```
+
+The command uses the app's environment and database. It exits after writing one JSON answer and leaves the server running. If the answer has `"code":"role_required"`, send the request again with `role` set to one of the returned `roles`. See [Call a bundle operation](/reference/cli/#call-a-bundle-operation) for password options and the answer types.
 
 ### Issue a bearer token
 

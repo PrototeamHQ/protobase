@@ -3,9 +3,11 @@ import { Kysely, PostgresDialect } from 'kysely'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { createAdmin, defineFunction, defineJob, jobsSchemaSql, startJobs, type AuditEvent, type AuditQueue, type JobsRuntime } from '@protobase/server'
+import { createAdmin, defineFunction, defineJob, startJobs, type AuditEvent, type AuditQueue, type JobsRuntime } from '@protobase/server'
+import { jobsSchemaSql } from '@protobase/server/internal/migrations'
 import { connectServer, databaseUrl, serverReachable } from '../../scripts/test-db/templates'
 import { statementTimeoutMs } from '../../test-support/postgres-database'
+import '../../test-support/load-server'
 
 // Workers poll on real timers, which a busy machine stretches.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -48,13 +50,13 @@ describe.skipIf(!reachable)('decryptField in jobs and API functions', () => {
     return Response.json(await outcome(() => context.decryptField('targets', Number(query.get('key')), query.get('field')!)))
   })
   const authenticate = () => ({ user: { id: 'u1', roles: ['admin'] }, tenant: 1 })
-  const adminWith = (encryptionKey: string, queue: AuditQueue) => {
+  const adminWith = async (encryptionKey: string, queue: AuditQueue) => {
     vi.stubEnv('PROTOBASE_ENCRYPTION_KEY', encryptionKey)
-    const admin = createAdmin({ resources: [targets], db, authenticate, functions: { dispatch }, jobs: [readJob], options: { statementTimeoutMs, audit: queue } })
+    const admin = await createAdmin({ resources: [targets], db, authenticate, functions: { dispatch }, jobs: [readJob], options: { statementTimeoutMs, audit: queue } })
     vi.unstubAllEnvs()
     return admin
   }
-  let admin: ReturnType<typeof adminWith>
+  let admin: Awaited<ReturnType<typeof adminWith>>
   const call = (path: string, init: RequestInit = {}) =>
     admin.request(path, { ...init, headers: { 'content-type': 'application/json', 'user-agent': 'probe/1', ...init.headers } })
   const runJob = async (read: Read) => {
@@ -73,7 +75,7 @@ describe.skipIf(!reachable)('decryptField in jobs and API functions', () => {
     db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) })
     await pool.query(jobsSchemaSql())
     await pool.query(`create table targets (id integer generated always as identity primary key, org_id integer not null default 1, host text not null, password text not null, note text)`)
-    admin = adminWith(key, audit)
+    admin = await adminWith(key, audit)
     expect((await call('/api/v1/targets', { method: 'POST', body: JSON.stringify({ host: 'nas.local', password: canary }) })).status).toBe(201)
     runtime = await startJobs({ db, jobs: [readJob], decryptField: admin.decryptField, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => { throw error } })
   })
@@ -129,14 +131,14 @@ describe.skipIf(!reachable)('decryptField in jobs and API functions', () => {
   })
 
   it('returns no value when its audit event is not accepted', async () => {
-    const refusing = adminWith(key, { publish: () => Promise.reject(new Error('audit store down')) })
+    const refusing = await adminWith(key, { publish: () => Promise.reject(new Error('audit store down')) })
     const read = await outcome(() => refusing.decryptField({ job: 'read-target' })('targets', 1, 'password'))
     expect(read).toEqual({ error: 'audit store down' })
   })
 
   it('opens nothing under a key that did not seal it, and its error holds neither the value nor a key', async () => {
     events.length = 0
-    const foreign = adminWith(otherKey, audit)
+    const foreign = await adminWith(otherKey, audit)
     const failure = await foreign.decryptField({ job: 'read-target' })('targets', 1, 'password').then(() => undefined, (error: Error) => error)
     expect(failure).toMatchObject({ name: 'UnreadableValue', kind: 'unknown-key' })
     for (const text of [failure!.message, failure!.stack ?? '']) {

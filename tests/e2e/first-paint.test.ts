@@ -47,7 +47,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('from the first paint to
     await store.exec(`create table notes (id integer generated always as identity primary key, title text not null); insert into notes (title) values ('Groceries')`)
     const auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret: 'paint-secret-paint-secret-paint-secret-1', mailer: false })
     await createUser(auth, { email, password })
-    const app = createAdmin({ resources: [notes], views: [notesView], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
+    const app = await createAdmin({ resources: [notes], views: [notesView], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
     server.use(async (request) => {
       const { pathname } = new URL(request.url)
       if (pathname.startsWith('/api/')) return app.fetch(request)

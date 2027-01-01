@@ -6,7 +6,9 @@ const trace = await traceFiles()
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, unauthorized, workflowsSchemaSql, type JobsRuntime, type MailMessage, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, unauthorized, type JobsRuntime, type MailMessage, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { workflowsModule } from '@protobase/server/internal'
 import type { Plugin } from '@protobase/workflows/plugin'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -69,7 +71,7 @@ const workflows: WorkflowsOptions = {
 describe.skipIf(!(await postgresTemplateReady('jobs')))('replaying a run on the app\'s database and jobs', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime | undefined
   let receiver: Server
   let base: string
@@ -88,7 +90,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('replaying a run on the 
       if (!person) throw unauthorized('Sign in first')
       return { user: { id: request.headers.get('x-user')!, roles: person.roles }, tenant: person.tenant }
     }
-    admin = createAdmin({ resources, views, db, files: trace.files, authenticate, workflows, options: { statementTimeoutMs, roles } })
+    admin = await createAdmin({ resources, views, db, files: trace.files, authenticate, workflows, options: { statementTimeoutMs, roles } })
     receiver = createServer((request, response) => {
       received.push(`${request.method} ${request.url}`)
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ stock: 3 }))

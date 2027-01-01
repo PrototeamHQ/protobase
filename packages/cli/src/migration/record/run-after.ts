@@ -1,5 +1,5 @@
 import type { ReservedSql } from 'postgres'
-import { recordTable } from '@protobase/server/internal'
+import { recordTable } from '@protobase/server/internal/migrations'
 import { afterStatements, builtIndex, indexedTable } from './after-file'
 
 /**

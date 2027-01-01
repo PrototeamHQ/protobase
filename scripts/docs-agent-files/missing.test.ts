@@ -44,6 +44,14 @@ describe('missing', () => {
     expect(missing(await build(without('reference/cli.md')))).toEqual(['/reference/cli.md'])
   })
 
+  it('finds a heading that llms.txt links and its page lacks', async () => {
+    const linked = { ...site, 'llms.txt': `${llms}- [doctor](https://docs.protobase.net/reference/cli.md#doctor)\n` }
+    const page = (id: string) => ({ ...linked, 'reference/cli/index.html': `<h2 id="${id}">` })
+    expect(missing(await build(page('doctor')))).toEqual([])
+    await rm(dist, { recursive: true, force: true })
+    expect(missing(await build(page('build')))).toEqual(['/reference/cli.md#doctor'])
+  })
+
   it('finds a missing reference that SKILL.md links', async () => {
     expect(missing(await build(without('skills/protobase/references/reference/cli.md')))).toEqual(['/skills/protobase/references/reference/cli.md'])
   })

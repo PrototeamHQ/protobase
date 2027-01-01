@@ -1,6 +1,7 @@
 import { decodeJwt } from 'jose'
 import { afterAll, describe, expect, it } from 'vitest'
-import { configExports, createAdmin, createUser } from '@protobase/server'
+import { createAdmin, createUser } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import * as config from '../../apps/real-estate/config'
 import { roles } from '../../apps/real-estate/config/roles'
 import { databaseUrl } from '../../apps/real-estate/db/connection'
@@ -20,7 +21,7 @@ afterAll(async () => {
 const origin = 'http://localhost:5173'
 const password = 'correct horse battery'
 const { resources, views } = configExports(config)
-const app = createAdmin({ resources, views, db, authenticate, auth, options: { roles } })
+const app = await createAdmin({ resources, views, db, authenticate, auth, options: { roles } })
 
 // Better Auth limits sign-ins per client address; the test is one client.
 const address = '192.0.2.20'

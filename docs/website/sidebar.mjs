@@ -2,6 +2,9 @@
 // Getting started is the sidebar's first entry, outside any group.
 export const gettingStarted = 'getting-started'
 
+// Every ready-made module an app can add, generated from the modules' own descriptions (src/markdown/modules.ts).
+export const modulesPage = 'modules'
+
 // The features page, which opens the Features group and links every area page below.
 export const featuresPage = 'features'
 

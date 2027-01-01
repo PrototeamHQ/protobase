@@ -24,8 +24,10 @@ const contains = (actual: unknown, expected: unknown): boolean => isRecord(expec
   ? isRecord(actual) && Object.entries(expected).every(([key, value]) => Object.hasOwn(actual, key) && contains(actual[key], value))
   : isDeepStrictEqual(actual, expected)
 
+const enabled = (value: unknown) => Boolean(typeof value === 'string' ? value.trim() : value)
+
 const matchesSetting = (actual: unknown, value: ModuleSettingValue | undefined) =>
-  value === undefined ? Boolean(actual) : contains(actual, value)
+  value === undefined ? enabled(actual) : contains(actual, value)
 
 const applies = (config: object, { when, unless }: AppSettingRequirement) =>
   (!when || matchesSetting(atPath(config, when.path.split('.')), when.value))
@@ -36,8 +38,8 @@ const nestedSetting = (keys: string[], value: unknown): unknown =>
 
 // Each constraint is a partial object rooted at the config. Undefined marks a setting that must be enabled.
 const compatible = (left: unknown, right: unknown): boolean => {
-  if (left === undefined) return right === undefined || Boolean(right)
-  if (right === undefined) return Boolean(left)
+  if (left === undefined) return right === undefined || enabled(right)
+  if (right === undefined) return enabled(left)
   if (isRecord(left) && isRecord(right)) {
     return Object.entries(left).every(([key, value]) => !Object.hasOwn(right, key) || compatible(value, right[key]))
   }
@@ -62,7 +64,7 @@ export const appSettingIssues = (
       .map(({ requirement }) => requirement)
     if (matches && !conflicts.length) return []
 
-    const found = matches ? 'matches' : actual === undefined ? 'missing' : !actual ? 'off' : 'different'
+    const found = matches ? 'matches' : actual === undefined ? 'missing' : enabled(actual) ? 'different' : 'off'
     const patch = value === undefined ? example : value
     return [{
       ...requirement,

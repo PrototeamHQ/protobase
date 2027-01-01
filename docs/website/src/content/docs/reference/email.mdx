@@ -56,7 +56,7 @@ An email of the app's own is a template: `defineTemplate`, with its data typed, 
 ```tsx title="config/emails/contact-reply.tsx"
 /** @jsxImportSource @protobase/layout */
 import { Button, Show, Text, Trans, translations } from '@protobase/layout'
-import { defineTemplate } from '@protobase/server'
+import { defineTemplate } from '@protobase/server/template'
 import { z } from 'zod'
 import en from './contact-reply.en.json'
 import nl from './contact-reply.nl.json'
@@ -110,7 +110,7 @@ A send is in the language of its texts closest to `locale`, by its tag (`nl-BE`)
 
 ### Emails in React
 
-An email can also be `defineEmail`: a name, a subject, and a React component whose props are the email's data, for a layout the mail blocks cannot draw. The components of [React Email](https://react.email) render the tables and inline styles email clients need. `@protobase/server` brings React's renderer; the project adds the components, and React for its JSX, which a project with a UI has already:
+An email can also be `defineEmail`: a name, a subject, and a React component whose props are the email's data, for a layout the mail blocks cannot draw. The components of [React Email](https://react.email) render the tables and inline styles email clients need. `@protobase/server` brings them with React and the renderer, so an app [built by a CLI installed elsewhere](/reference/cli/#types-from-one-package) installs nothing. An app that installs the framework itself adds the components, and React for its JSX, which a project with a UI has already:
 
 ```sh
 bun add react-email react
@@ -470,4 +470,4 @@ send_from: f.mailSender().optional(),
 
 ## In a bundle
 
-A [bundle](/reference/cli/#the-config-module) gets React and React Email's renderer from the serve runtime, as it gets `@protobase/server` and `@protobase/server/email`, so an email's component and the renderer share one React and hooks such as `useContext` work. React Email's other components are inlined, though `@protobase/server` uses them too: it loads them only to send its own mail, so the runtime does not supply them. Its `<Tailwind>` component needs `tailwindcss`, which the runtime does not supply, so a served config cannot use it: style with `style` props instead.
+A [bundle](/reference/cli/#the-config-module) gets React, React Email's components, its `<Tailwind>` included, and its renderer from the serve runtime, as it gets `@protobase/server` and `@protobase/server/email`, so an email's component and the renderer share one React and hooks such as `useContext` work.

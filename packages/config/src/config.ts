@@ -26,14 +26,12 @@ import type {
 export type AuthConfig = Omit<AuthSettings, 'baseURL' | 'secret' | 'appName' | 'previousSecrets' | 'signingKeyDays' | 'signingKeyGraceDays'>
 
 /** `files`: where file fields keep their bytes (see `FilesOptions`), with the providers as data. */
-export type FilesConfig = Omit<FilesOptions, 'providers' | 'sharp'> & {
+export type FilesConfig = Omit<FilesOptions, 'providers'> & {
   /**
    * Providers by name: `{ kind: 'local', dir }`, `{ kind: 's3', bucket }`, or `{ kind: 'custom' }`, the default export
    * of `files/<name>.ts`. Name the role (`archive`), not the vendor.
    */
   providers?: Record<string, FileProviderSettings | { kind: 'custom' }>
-  /** The image library of image fields' variants and placeholders, by its package name, loaded when the app serves. */
-  images?: 'sharp'
 }
 
 /** The app itself: its name, address, secret, language, time zone and colours. */

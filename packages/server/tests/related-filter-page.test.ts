@@ -45,7 +45,7 @@ const member = as(1, 'member')
 
 describe("related() on a page of its resource's records", () => {
   let database: SnapshotDb
-  let app: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     database = await openSnapshotDb('empty')
@@ -73,7 +73,7 @@ describe("related() on a page of its resource's records", () => {
         (1, 1, 1, '2026-01-10'), (2, 1, 2, '2026-01-11'), (3, 1, 3, '2026-01-12'), (4, 1, 4, '2026-01-13'),
         (5, 1, 5, '2026-01-14'), (6, 2, 6, '2026-01-14'), (7, 1, 7, '2026-01-15'), (8, 1, 5, '2026-01-16');
       insert into steps values (1, 1, 1), (2, 1, 5), (3, 1, 8), (4, 1, 7), (5, 1, 4);`)
-    app = createAdmin({ resources: [organizations, tasks, claims, steps], db: database.db, authenticate: testAuthenticator, options: { roles } })
+    app = await createAdmin({ resources: [organizations, tasks, claims, steps], db: database.db, authenticate: testAuthenticator, options: { roles } })
   })
   afterAll(async () => { await database?.close() })
 

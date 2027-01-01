@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
-import { configExports } from '@protobase/server'
+import { configExports } from '@protobase/server/internal/project'
 import { readManifest } from '../bundle/manifest'
 import type { MergedConfig } from '../config/merge-config'
 import { projectFiles, projectResources } from '../config/project-parts'

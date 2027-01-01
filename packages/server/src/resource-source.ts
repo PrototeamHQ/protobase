@@ -1,4 +1,4 @@
-import { isMailTemplate } from './mail/template/define-template'
+import { isMailTemplate } from './mail/template/is-mail-template'
 import type { z } from 'zod'
 import { isDialogDefinition, isDocumentDefinition, isLocaleFiles, isPageDefinition, isShellSource, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type DocumentDefinition, type PageDefinition } from '@protobase/layout'
 import type { AccessSource, BottomBarSource, ComputedReveal, Effect, ReaderDefinition, EventMatch, FileProcessor, Preparer, UserMenuSource, ViewModel } from '@protobase/schema'

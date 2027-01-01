@@ -1,4 +1,4 @@
-import { storeModel } from '@protobase/server/internal'
+import { storeModel } from '@protobase/server/internal/migrations'
 import { forgetMarker } from '../../modules/migration-history'
 import { lastStepsOf } from './auth-difference'
 import { organizationsNow, type AuthTarget } from './auth-target'

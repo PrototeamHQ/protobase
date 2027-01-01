@@ -2,6 +2,7 @@ import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQue
 import { describe, expect, it } from 'vitest'
 import { createAdmin, defineFunction, newWebhookSecret } from '@protobase/server'
 import { orders } from './orders'
+import '../../test-support/load-server'
 
 // The documentation shows these files; this keeps what it says about them true.
 
@@ -18,7 +19,7 @@ describe('the subscriptions of orders', () => {
   it('name declared events, a function the app has, and need no Slack URL to start', async () => {
     const { newOrdersToSlack, ordersToAccounting, rushOrders } = await load()
     expect(newOrdersToSlack.options.enabled).toBe(false)
-    const admin = createAdmin({
+    const admin = await createAdmin({
       resources: [orders],
       db,
       authenticate: () => ({ user: { id: 1, roles: ['admin'] } }),
@@ -30,7 +31,7 @@ describe('the subscriptions of orders', () => {
 
   it('refuse to start without the function they call', async () => {
     const { ordersToAccounting } = await load()
-    expect(() => createAdmin({ resources: [orders], db, authenticate: () => ({ user: { id: 1, roles: [] } }), subscriptions: [ordersToAccounting] })).toThrow(
+    await expect(createAdmin({ resources: [orders], db, authenticate: () => ({ user: { id: 1, roles: [] } }), subscriptions: [ordersToAccounting] })).rejects.toThrow(
       'Subscription "ordersToAccounting" calls the function "sync-order", which the app does not have',
     )
   })

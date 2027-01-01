@@ -1,5 +1,7 @@
 import type { ResourceModel, ViewModel } from '@protobase/schema'
-import { appRelayChannels, readRelaySwitch, type AdminAuth, type RealtimeOptions } from '@protobase/server'
+import type { AdminAuth, RealtimeOptions } from '@protobase/server'
+import { readRelaySwitch } from '@protobase/server/internal'
+import { appRelayChannels } from '@protobase/server/internal/project'
 
 type RelayProject = { realtime?: RealtimeOptions; auth?: AdminAuth; models: readonly ResourceModel[]; views: readonly ViewModel[] }
 

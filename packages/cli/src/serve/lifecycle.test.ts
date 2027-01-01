@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { watchReplica } from '@protobase/server'
+import { watchReplica } from '@protobase/server/internal/migrations'
 import type { Db } from '@protobase/query'
 import { servedConfig } from '../../tests/support/served-config'
 import { servedAdmin } from '../project/served-admin'
 import { startServe } from './lifecycle'
 
-vi.mock('@protobase/server', async (real) => ({ ...(await real<typeof import('@protobase/server')>()), watchReplica: vi.fn() }))
+vi.mock('@protobase/server/internal/migrations', async (real) => ({ ...(await real<typeof import('@protobase/server/internal/migrations')>()), watchReplica: vi.fn() }))
 vi.mock('../project/served-admin', () => ({ servedAdmin: vi.fn() }))
 
 const env = { port: 0, databaseUrl: 'postgres://unused/app', requestLog: false, filesCleanupMinutes: 0, runJobs: true, startupChecks: false, trustedProxies: [] }

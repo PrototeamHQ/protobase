@@ -1,8 +1,8 @@
-import sharp from 'sharp'
 import { decodeJwt } from 'jose'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { configExports, createAdmin, type MailMessage } from '@protobase/server'
+import { createAdmin, type MailMessage } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
 import * as config from '../../apps/property-portal/config'
 import { roles } from '../../apps/property-portal/config/roles'
 import { databaseUrl } from '../../apps/property-portal/db/connection'
@@ -26,7 +26,7 @@ const origin = 'http://localhost:5173'
 const password = 'correct horse battery'
 const sent: MailMessage[] = []
 const { resources, views, pages } = configExports(config)
-let app: ReturnType<typeof createAdmin>
+let app: Awaited<ReturnType<typeof createAdmin>>
 let closeAuth = async () => {}
 
 // The portal's own auth as its config builds it, with a mailer that keeps what it sends.
@@ -34,7 +34,7 @@ beforeAll(async () => {
   const mailer = { send: async (message: MailMessage) => { sent.push(message); return {} } }
   const { auth, authenticate, close } = await exampleAuth('property-portal', databaseUrl, { url: origin, secret: 'property-portal-sign-up-test-secret-1234', mailer })
   closeAuth = close
-  app = createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate, auth, options: { roles } })
+  app = await createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test' }, authenticate, auth, options: { roles } })
 })
 
 let client = 0

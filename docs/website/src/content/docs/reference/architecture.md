@@ -14,9 +14,11 @@ A Bun workspace of npm packages under the `@protobase` scope, in `packages/<name
 | `@protobase/query` | `packages/query` | `@protobase/query` | server | `schema` |
 | `@protobase/client` | `packages/client` | `@protobase/client` | anywhere with `fetch` | `schema`, `layout` |
 | `@protobase/ui` | `packages/ui` | `@protobase/ui`, `@protobase/ui/theme.css`, `@protobase/ui/styles.css`; the admin app in `src/app` | browser | `schema`, `layout`, `client` |
-| `@protobase/server` | `packages/server` | `@protobase/server`, `@protobase/server/auth-store`, `@protobase/server/config-exports`, `@protobase/server/email`, `@protobase/server/mobile-release`, `@protobase/server/vapid`; `@protobase/server/internal` for the other packages only | server | `schema`, `layout`, `query` |
+| `@protobase/server` | `packages/server` | `@protobase/server`, `@protobase/server/auth-store`, `@protobase/server/config-exports`, `@protobase/server/email`, `@protobase/server/function-app`, `@protobase/server/tcp-bridge`, `@protobase/server/template`, `@protobase/server/notifications`, `@protobase/server/tools`, `@protobase/server/storage`, `@protobase/server/mobile-release`, `@protobase/server/vapid`; `@protobase/server/internal` and `@protobase/server/internal/*` for the other packages only | server | `schema`, `layout`, `query` |
 | `@protobase/config` | `packages/config` | `@protobase/config`, `@protobase/config/schema.json` | anywhere | types of `server` only: it runs nothing besides `defineConfig` |
 | `@protobase/cli` | `packages/cli` | the `protobase` command (`bin/protobase.mjs`), `@protobase/cli/auth`, `@protobase/cli/create`, `@protobase/cli/runner`, `@protobase/cli/scaffold` | Node and Bun | `config`, `schema`, `layout`, `query`, `server`, `ui` |
+| `@protobase/modules` | `packages/modules` | `@protobase/modules`, the official [app modules](/reference/app-modules/) | wherever the config is read | `config`, `schema` |
+| `@protobase/types` | `packages/types` | `@protobase/types/tsconfig.json`, whose `paths` are the modules it types | nowhere: declarations only | none; its build bundles the declarations of the others |
 | `@protobase/mobile` | `packages/mobile` | none: the Capacitor packages and native plugins `protobase ios` and `protobase android` install on first use | the app's iOS and Android projects | none |
 | `create-protobase` | `packages/create-protobase` | the `create-protobase` command and `generateApp` | Node and Bun | `cli` for the config and migrations. An existing database uses `@protobase/cli/scaffold` from the installed project |
 | `@protobase/presets` | `packages/presets` | none: private, `bun run presets:write` writes a project per preset | Bun | none; each preset depends on the `@protobase` packages of the major it is written at, locked at that version |
@@ -31,12 +33,12 @@ Every package lists the packages it imports in its `package.json` (`workspace:*`
 - A package imports only the `@protobase` packages in the table above, so `@protobase/ui` never reaches `query`, `server` or `cli`, and `@protobase/layout` only `schema`: layouts are built in the config, checked on the server and rendered in the browser.
 - `@protobase/config` imports types only, so reading a config loads nothing but it and the config.
 - A package imports another by its name and entry point, never by a path into its source.
-- A package's code (not its tests and stories) imports only what its `package.json` lists in `dependencies`.
+- A package's code (not its tests and stories) imports only what its `package.json` lists in `dependencies`; `@protobase/types`, which publishes no code, bundles its `devDependencies`.
 - Examples, their tests and `test-support/` import the packages by name, never by path.
 - Only an encrypted field's reveal and the `encryption` commands decrypt its values.
 - No circular dependencies.
 
-In this repository, entry points export TypeScript source directly and the CLI runs its source on Bun, or on Node through [tsx](https://tsx.is), so nothing needs a build. The published packages are built to JavaScript in `dist` by `bun run build` and `bun pm pack` (`scripts/publish.mjs`) (see [CLI](/reference/cli/#how-it-runs)). The other builds are for deployment: the serve runtime, `packages/cli/src/serve/main.ts` bundled with its dependencies into `dist/protobase-serve.js` by `protobase build-serve`, the shell, a production build of the admin app (`packages/ui/src/app`) shipped in `@protobase/ui`'s `dist/shell` and the protobase image, and a project's bundle, its config module plus a copy of the shell and the project's theme and icons, by `protobase build` (see [CLI](/reference/cli/#build)).
+In this repository, entry points export TypeScript source directly and the CLI runs its source on Bun, or on Node through [tsx](https://tsx.is), so nothing needs a build. The published packages, except `@protobase/modules`, whose source an app can copy, are built to JavaScript in `dist` by `bun run build` and `bun pm pack` (`scripts/publish.mjs`) (see [CLI](/reference/cli/#how-it-runs)). The other builds are for deployment: the serve runtime, `packages/cli/src/serve/main.ts` bundled with its dependencies into `dist/protobase-serve.js` by `protobase build-serve`, the shell, a production build of the admin app (`packages/ui/src/app`) shipped in `@protobase/ui`'s `dist/shell` and the protobase image, and a project's bundle, its config module plus a copy of the shell and the project's theme and icons, by `protobase build` (see [CLI](/reference/cli/#build)).
 
 ## Tests and stories
 

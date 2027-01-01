@@ -31,8 +31,8 @@ const orders = resource('orders').table('orders').fields({ id: f.integer().readO
 // A storefront: anonymous visitors read published products' names and prices, an integration reads and restocks.
 describe('the anonymous role and field lists through the API', () => {
   let db: Kysely<any>
-  let app: ReturnType<typeof createAdmin>
-  let closed: ReturnType<typeof createAdmin>
+  let app: Awaited<ReturnType<typeof createAdmin>>
+  let closed: Awaited<ReturnType<typeof createAdmin>>
 
   beforeAll(async () => {
     const pg = await openSnapshotDb('trigram')
@@ -48,8 +48,8 @@ describe('the anonymous role and field lists through the API', () => {
       insert into orders (total) values (10);
     `)
     db = new Kysely({ dialect: pg.dialect })
-    app = createAdmin({ resources: [products, orders], db, authenticate: testAuthenticator, options: { roles } })
-    closed = createAdmin({ resources: [products, orders], db, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'] }) } })
+    app = await createAdmin({ resources: [products, orders], db, authenticate: testAuthenticator, options: { roles } })
+    closed = await createAdmin({ resources: [products, orders], db, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'] }) } })
   })
   afterAll(async () => { await db.destroy() })
 

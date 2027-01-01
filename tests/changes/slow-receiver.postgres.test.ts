@@ -3,7 +3,8 @@ import type { AddressInfo } from 'node:net'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, startJobs, subscription, type JobsRuntime } from '@protobase/server'
+import { createAdmin, startJobs, subscription, type JobsRuntime } from '@protobase/server'
+import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // Workers poll on real timers, which a busy machine stretches.
@@ -38,7 +39,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a slow webhook receiver
   let pg: PostgresDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let receiver: Awaited<ReturnType<typeof startHangingReceiver>>
   const logged: string[] = []
   const errors: unknown[] = []
@@ -50,7 +51,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a slow webhook receiver
     await pg.exec(captureSchemaSql([orders.toModel()]))
     receiver = await startHangingReceiver()
     vi.spyOn(console, 'log').mockImplementation((line: string) => void logged.push(line))
-    admin = createAdmin({
+    admin = await createAdmin({
       resources: [orders],
       db,
       authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }),

@@ -1,4 +1,5 @@
-import { checkMigrationRecord, type AdminAuth } from '@protobase/server'
+import type { AdminAuth } from '@protobase/server'
+import { checkMigrationRecord } from '@protobase/server/internal/migrations'
 import { plainStoreDb, runtimeModel, type ModuleTargets } from '@protobase/server/internal'
 import type { PinOptions } from '../organizations/pin'
 import { setDisabledCommand } from './manage'

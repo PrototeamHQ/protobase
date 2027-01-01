@@ -21,13 +21,23 @@
   },
   "exports": {
     "./auth": "./src/project-auth.ts",
+    "./operations": "./src/operations.ts",
     "./create": "./src/create.ts",
     "./postgres": "./src/postgres/index.ts",
     "./runner": "./src/runner.ts",
     "./scaffold": "./src/scaffold-api.ts"
   },
   "imports": {
-    "#server-email": "@protobase/server/email"
+    "#server-function-app": "@protobase/server/function-app",
+    "#server-tcp-bridge": "@protobase/server/tcp-bridge",
+    "#server-template": "@protobase/server/template",
+    "#server-notifications": "@protobase/server/notifications",
+    "#server-tools": "@protobase/server/tools",
+    "#server-storage": "@protobase/server/storage",
+    "#server-email": "@protobase/server/email",
+    "#react-email": "react-email",
+    "#mcp-sdk": "@modelcontextprotocol/server",
+    "#react-email-render": "@react-email/render"
   },
   "bin": {
     "protobase": "./bin/protobase-source.mjs"
@@ -48,6 +58,7 @@
     },
     "exports": {
       "./auth": "./dist/project-auth.js",
+      "./operations": "./dist/operations.js",
       "./create": "./dist/create.js",
       "./postgres": "./dist/postgres/index.js",
       "./runner": "./dist/runner.js",
@@ -85,6 +96,7 @@
     "postcss": "^8.5.29",
     "postgres": "^3.4.9",
     "react": "^19.3.0",
+    "react-email": "^6.11.1",
     "rolldown": "~1.2.11",
     "semver": "^7.8.5",
     "squawk-cli": "^2.73.0",

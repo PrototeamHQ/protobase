@@ -117,6 +117,10 @@ describe('bundledConfig', () => {
     }
   })
 
+  it("keeps the bundle's folder, where the server looks for sharp", async () => {
+    expect((await bundledConfig(bundleModule(module({}), 'bundle.js'), 'serve', '/srv/app')).root).toBe('/srv/app')
+  })
+
   it('merges the extensions first, each named by its file', async () => {
     const extension = { config: {}, label: 'ext/protobase.config.ts', files: files({ theirs: { name: 'other' } }) }
     expect(Object.keys(await projectResources(await bundledConfig(bundleModule(module({}, [extension]), 'bundle.js'), 'serve', '/srv/app')))).toEqual(['ext/protobase.config.ts:theirs', 'things'])

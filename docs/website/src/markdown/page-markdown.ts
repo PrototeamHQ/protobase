@@ -1,6 +1,7 @@
 // A docs page as Markdown, the way a reader of the page sees it: raw imports inlined into code blocks, live demos left out.
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { modulesMarkdown } from './modules'
 
 interface Page {
   title: string
@@ -40,6 +41,10 @@ export function pageMarkdown({ title, description, body, filePath }: Page) {
     }
     if (trimmed.startsWith('import ') || trimmed === '<CardGrid>' || trimmed === '</CardGrid>' || STORY_FRAME.test(trimmed)) continue
 
+    if (trimmed === '<ModuleList />') {
+      lines.push(modulesMarkdown())
+      continue
+    }
     const code = trimmed.match(CODE)
     if (code) {
       const source = raws.get(code[1])

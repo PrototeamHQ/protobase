@@ -75,7 +75,7 @@ export type SetupStatus = {
    * when it sets them; the app roles an invitation starts with, and whether the sidebar has "Invite people", when it
    * sets them.
    */
-  organizations?: { create: 'admins' | 'everyone'; roles: RoleLabel[]; names?: { singular: string; plural: string }; createDescription?: string; invitationAppRoles?: string[]; sidebarInvite?: true }
+  organizations?: { create: 'admins' | 'everyone'; roles: RoleLabel[]; names?: { singular: string; plural: string }; createDescription?: string; invitationAppRoles?: string[]; sidebarInvite?: true; recordGrants?: true }
   /** The app offers a role-based or pinned people directory while organizations are off. */
   peopleDirectory?: true
   anonymous?: boolean

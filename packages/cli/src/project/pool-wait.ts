@@ -1,5 +1,5 @@
 import type { PostgresPoolClient } from 'kysely'
-import { ConnectionsBusy, poolWaitMs } from '@protobase/server'
+import { ConnectionsBusy, poolWaitMs } from '@protobase/server/internal'
 
 type CountedPool = {
   connect(): Promise<PostgresPoolClient>

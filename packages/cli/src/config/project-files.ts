@@ -25,7 +25,7 @@ export type ProjectFiles = {
   folder: (folder: ConventionFolder) => ConventionFile[]
   /** Convention files present in this source, including app-only paths a module must refuse. */
   conventions?: () => string[]
-  /** A package the config names, such as `sharp` for `files.images`, from the project's dependencies. */
+  /** A package the config names, such as a server plugin, from the project's dependencies. */
   package: (name: string) => Promise<Module>
 }
 

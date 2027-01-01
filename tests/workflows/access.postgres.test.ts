@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net'
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
-import { configExports, createAdmin, startJobs, unauthorized, workflowsSchemaSql, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { createAdmin, startJobs, unauthorized, type JobsRuntime, type WorkflowsOptions } from '@protobase/server'
+import { configExports } from '@protobase/server/config-exports'
+import { workflowsSchemaSql } from '@protobase/server/internal/migrations'
 import { localFiles, workflowsModule } from '@protobase/server/internal'
 import { tempDir } from '../../packages/server/src/files/testing/temp-dir'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -42,7 +44,7 @@ const definition = (states: Record<string, unknown>) => ({ trigger: { manual: {}
 describe.skipIf(!(await postgresTemplateReady('jobs')))('who may run workflows and read their runs, and what runs keep of secrets', () => {
   let pg: PostgresDatabase
   let db: Kysely<any>
-  let admin: ReturnType<typeof createAdmin>
+  let admin: Awaited<ReturnType<typeof createAdmin>>
   let runtime: JobsRuntime
   let receiver: Server
   let folder: Awaited<ReturnType<typeof tempDir>>
@@ -62,7 +64,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('who may run workflows a
     }
     folder = await tempDir()
     const files = { providers: { private: localFiles({ dir: folder.dir }) }, secret: 'files-secret-for-the-access-tests' }
-    admin = createAdmin({ resources, views, db, files, authenticate, workflows, options: { statementTimeoutMs, roles } })
+    admin = await createAdmin({ resources, views, db, files, authenticate, workflows, options: { statementTimeoutMs, roles } })
     receiver = createServer((request, response) => {
       authorizations.push(request.headers.authorization ?? '')
       response.writeHead(500, { 'content-type': 'text/plain' }).end(`denied for ${request.headers.authorization}`)

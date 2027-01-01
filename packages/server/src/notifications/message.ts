@@ -1,6 +1,9 @@
+import { PushMessageError } from './errors'
 import { z } from 'zod'
 import { jsonProblem, type JsonObject } from './json-value'
 import { tapUrl } from '@protobase/schema/internal'
+
+export { PushMessageError } from './errors'
 
 /** How soon a push service delivers a message, as Web Push names it (RFC 8030); the other senders map it to theirs. */
 export const urgencies = ['very-low', 'low', 'normal', 'high'] as const
@@ -32,13 +35,6 @@ export type PushMessage = {
   ttl?: number
   urgency?: Urgency
   platform?: { web?: WebPushFields; apns?: JsonObject; fcm?: JsonObject }
-}
-
-/** A message that is not one `pushMessage` accepts: `field` names the part at fault, never its value. */
-export class PushMessageError extends Error {
-  constructor(readonly field: string) {
-    super(`The notification is invalid: ${field}`)
-  }
 }
 
 const noControls = /^[^\u0000-\u001f\u007f]*$/

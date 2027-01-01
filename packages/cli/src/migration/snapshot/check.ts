@@ -1,4 +1,4 @@
-import { schemaModules, type ModuleTargets } from '@protobase/server/internal'
+import { schemaModules, type ModuleTargets } from '@protobase/server/internal/migrations'
 import { authCheck } from './auth-check'
 import type { AuthTarget } from './auth-target'
 import { inconsistencies } from './consistency'

@@ -1,6 +1,6 @@
 ---
 title: Files and images
-description: Uploaded files and images, where they are kept and how they are served.
+description: Uploaded files and images, with allowed types and sizes, storage on disk or in a bucket, resized copies, viewers and signed downloads.
 ---
 
 - [File fields](/reference/files/#what-the-column-holds): A text column holds an uploaded file, with limits on type and size.
@@ -22,7 +22,7 @@ description: Uploaded files and images, where they are kept and how they are ser
 - [Signed downloads](/reference/files/#downloads): Private files open through short-lived links that stop working once the record no longer holds the file.
 - [Type and size fields](/reference/files/#type-and-size-fields): Each file's media type and size are kept in columns of their own, for lists and aggregate queries, and serving reads the type from there.
 - [Derived fields](/reference/files/#derived-fields): Width, height, size and type of each upload are written to other fields.
-- [Image variants and placeholders](/reference/files/#image-variants-and-placeholders): Resized copies of uploaded images, and a blurred placeholder while they load.
+- [Image variants and placeholders](/reference/files/#image-variants-and-placeholders): Resized copies of each JPEG, PNG, WebP, AVIF, GIF or TIFF image uploaded once a field declares them, and a blurred placeholder while it loads.
 - [External URLs](/reference/files/#external-urls): A file field can hold a link to a file on another site.
 - [Image referrers](/reference/files/#image-referrers): Images from other sites load without telling them which page showed them.
 - [File cleanup](/reference/files/#deleting-files): Replaced and cleared files are deleted later on a schedule, so a database restore still finds its files.

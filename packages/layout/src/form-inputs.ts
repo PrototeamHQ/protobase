@@ -18,7 +18,7 @@ type Shown = string | LayoutNode | TextLine[]
  * A choice, `{ id, name }`, as react-admin's and `SelectInput`'s are, with a `description` that says what it means and,
  * in a `Select`, the links of `images` that show it, such as screenshots of what a start choice makes.
  */
-export type FormChoice = { id: string | number; name: string; description?: string; images?: string[]; /** Lines a card shows under its description, each of its own, such as the hosts a choice gives. */ details?: string[] }
+export type FormChoice = { id: string | number; name: string; description?: string; /** In a Checklist, ticking this choice ticks and locks the others. */ coversAll?: boolean; images?: string[]; /** Lines a card shows under its description, each of its own, such as the hosts a choice gives. */ details?: string[] }
 
 /**
  * What every input takes: `name`, which `@form.<name>` reads and a problem's `field` names; its `label` and `help`;
@@ -290,7 +290,7 @@ export const formChoices = (value: unknown): FormChoice[] =>
         if (!choice || (typeof choice.id !== 'string' && typeof choice.id !== 'number')) return []
         const images = Array.isArray(choice.images) ? choice.images.filter((image): image is string => typeof image === 'string') : []
         const details = Array.isArray(choice.details) ? choice.details.filter((line): line is string => typeof line === 'string') : []
-        return [{ id: choice.id, name: typeof choice.name === 'string' ? choice.name : String(choice.id), ...(typeof choice.description === 'string' && { description: choice.description }), ...(images.length > 0 && { images }), ...(details.length > 0 && { details }) }]
+        return [{ id: choice.id, name: typeof choice.name === 'string' ? choice.name : String(choice.id), ...(choice.coversAll === true && { coversAll: true }), ...(typeof choice.description === 'string' && { description: choice.description }), ...(images.length > 0 && { images }), ...(details.length > 0 && { details }) }]
       })
     : []
 

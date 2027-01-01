@@ -32,7 +32,7 @@ export type SignInStatus = { prefill?: SignInPrefill; redeem?: Array<{ param: st
  * `runsOnNote` when the host has the sign-in page end on the "Runs on Protobase" note (see `readRunsOnNote`); and
  * `signIn`, the sign-in page's options the app's shell declares, the same for everyone (see `shell()`).
  */
-export const statusRoute = (auth: AdminAuth, { anonymous = false, locale, firstAdminUrl, appName, appIcon, runsOnNote = false, signIn }: { anonymous?: boolean; locale?: Locale; firstAdminUrl?: string; appName?: string; appIcon?: string; runsOnNote?: boolean; signIn?: SignInStatus } = {}) => {
+export const statusRoute = (auth: AdminAuth, { recordGrants, anonymous = false, locale, firstAdminUrl, appName, appIcon, runsOnNote = false, signIn }: { recordGrants?: boolean; anonymous?: boolean; locale?: Locale; firstAdminUrl?: string; appName?: string; appIcon?: string; runsOnNote?: boolean; signIn?: SignInStatus } = {}) => {
   const app = new Hono()
   app.get('/status', async (c) => {
     const context = await auth.$context
@@ -76,6 +76,7 @@ export const statusRoute = (auth: AdminAuth, { anonymous = false, locale, firstA
       ...(auth.organizations && {
         organizations: {
           create: auth.organizations.create,
+          ...(recordGrants && { recordGrants }),
           roles: roleLabels(auth.roleDefinitions),
           ...(auth.organizations.options.names && { names: auth.organizations.options.names }),
           ...(auth.organizations.options.createDescription && { createDescription: auth.organizations.options.createDescription }),

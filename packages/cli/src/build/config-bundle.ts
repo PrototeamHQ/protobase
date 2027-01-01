@@ -5,10 +5,8 @@ import { moduleStepSources } from '../modules/migrations'
 import { moduleFolder } from '../modules/source'
 import { loadSourceConfig } from '../config/source-config'
 import { requireRecordedSettings } from '../modules/settings'
-import { cliPackages } from '../dev/server-package'
-import { cliProtobaseIds, provideCliModules } from '../project/cli-modules'
 import { writeProjectTypes } from '../project/project-types'
-import { importProjectFiles } from '../project/import-project-file'
+import { importWithCliPackages } from '../project/import-with-cli-packages'
 import { hostModuleIds } from '../serve/host-module-ids'
 import { extensionImports, type Extension } from '../project/extensions'
 import { bundleRealtime, type ConfigFolder } from './bundle-relay'
@@ -51,15 +49,12 @@ const servedImports = (native: Map<string, NativeImport>): Plugin => {
     async resolveId(id, importer) {
       const name = packageName(id)
       if (name === undefined || importer === undefined) return undefined
-      const from = importerDir(importer)
+      if (isHostModule(id)) return { id, external: true }
       if (hostPackages.has(name)) {
-        if (!isHostModule(id)) {
-          unavailable.add(id)
-          return { id, external: true }
-        }
+        unavailable.add(id)
         return { id, external: true }
       }
-      const dir = await findPackageDir(name, from)
+      const dir = await findPackageDir(name, importerDir(importer))
       if (dir === undefined || !(await isNative(dir))) return undefined
       const other = native.get(name)
       if (other && other.dir !== dir) this.error(`The config imports two installs of ${name}, a native package: ${other.dir} and ${dir}`)
@@ -85,16 +80,12 @@ export type ConfigBundleInput = {
 
 // The project's config and the extensions' configs, with the code their conventions find, as one module (see
 // `bundleEntryCode`). Each config is read first, so one that breaks the rules stops the build, with the CLI's own
-// @protobase packages, as the serve runtime supplies them to the bundle, so a project locked to another version loads no
-// second copy: under Bun as Bun's virtual modules, under Node through Vite's module runner, which resolves them from the
-// CLI with the other packages the runtime supplies. Returns the packages with native add-ons it imports, which the bundle has to carry (see
-// copyPackages), the merged config's mobile section, unchecked, whether it has `notifications()`, and with `realtime.relay`
-// the app's part of its Realtime entry from the config folder the view check loads (see `bundleRealtime`).
+// @protobase packages (see `importWithCliPackages`). Returns the packages with native add-ons it imports, which the bundle
+// has to carry (see copyPackages), the merged config's mobile section, unchecked, whether it has `notifications()`, and
+// with `realtime.relay` the app's part of its Realtime entry from the config folder the view check loads (see
+// `bundleRealtime`).
 export const buildSourceConfig = async (projectDir: string, extensions: Extension[] = []) => {
-  if (process.versions.bun !== undefined) provideCliModules()
-  const cli = cliPackages()
-  const packages = { ...cli, dedupe: [...new Set([...cli.dedupe, ...cliProtobaseIds().map((id) => packageName(id)!)])] }
-  const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: (files) => importProjectFiles(files, projectDir, packages, { readOnly: true }) })
+  const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: importWithCliPackages(projectDir) })
   requireRecordedSettings(config.moduleSelections)
   return config
 }
@@ -110,7 +101,7 @@ export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions =
   const native = new Map<string, NativeImport>()
   // The packages the config names, which the serve runtime loads by name: a server plugin given by its path is loaded from there
   const serverPluginPackages = (config.serverPlugins ?? []).map((entry) => entry.package.trim()).filter((name) => !name.startsWith('/'))
-  const named = [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? []), ...serverPluginPackages]
+  const named = [...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? []), ...serverPluginPackages]
   const settings = new Map(config.moduleSelections?.map(({ module, settings }) => [moduleKey(module.manifest), settings]))
   const plugins = [layoutCheck(), extensionImports(projectDir, [...extensions, ...(config.appModules ?? []).map((module) => ({ dir: moduleFolder(module) }))]), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, named, config.appModules, sql, settings))]
   await viteBundle({ root: projectDir, entry: file, outFile, bun, plugins })

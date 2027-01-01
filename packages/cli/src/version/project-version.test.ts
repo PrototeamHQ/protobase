@@ -52,7 +52,7 @@ describe('project versions', () => {
     }
   })
 
-  it('lets an app pin the separately released modules package alongside framework ranges', async () => {
+  it('lets an app pin the modules package alongside framework ranges', async () => {
     const dependencies = { '@protobase/modules': '1.2.3' }
     const devDependencies = { '@protobase/cli': '^0.14.0', '@protobase/config': '^0.14.0' }
     await manifest({ dependencies, devDependencies })
@@ -62,6 +62,12 @@ describe('project versions', () => {
     await manifest({ dependencies, devDependencies: { ...devDependencies, '@protobase/config': '^0.14.1' } })
     expect(() => checkProjectVersion(dir, '0.14.2'))
       .toThrow('lists @protobase/cli at ^0.14.0 and @protobase/config at ^0.14.1')
+  })
+
+  it('runs a project typed by @protobase/types alone, at any version of it', async () => {
+    await manifest({ devDependencies: { '@protobase/types': '^0.13.0' } })
+    expect(projectPackages(dir)).toEqual({ mode: 'bundled' })
+    expect(() => checkProjectVersion(dir, '0.14.2')).not.toThrow()
   })
 
   it('runs a prerelease CLI, such as a build from main, as just before its own release', async () => {

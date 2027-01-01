@@ -419,9 +419,6 @@ export { authBasePath }
  * created on the host with `createUser`, or by an admin through the admin plugin), roles from the admin plugin's `role`
  * column, 15 minute JWTs at `/api/auth/token` with the keys at `/api/auth/jwks`.
  */
-/** The configured roles with `admin` first; `admin` is added when missing. */
-export const normalizeRoles = (roles?: RolesInput) => roleDefinitions(roles).names
-
 // Admins of the app do not sign in as its people; the operator's staff do, through the staff sign-in, with its guardrails.
 const adminImpersonationPaths = ['/admin/impersonate-user', '/admin/stop-impersonating']
 

@@ -1,5 +1,5 @@
 import { storeRecordName, storeTableNames } from '@protobase/server/auth-store'
-import { definitionsSchema, userTablesSchema } from '@protobase/server/config-exports'
+import { definitionsSchema, userTablesSchema } from '@protobase/server/internal/table-names'
 import { tableKey } from '../db/model'
 import type { DbTable } from '../db/model'
 import type { Target } from './targets'

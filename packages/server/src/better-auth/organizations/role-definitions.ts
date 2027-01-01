@@ -60,3 +60,6 @@ export const roleDefinitions = (input: RolesInput = ['admin', 'user'], { organiz
 
 /** The roles a member of an organization can hold there: every role but the superuser's and the placeholder. */
 export const membershipRoles = ({ names }: RoleDefinitions) => names.filter((name) => name !== superuserRole && name !== noGlobalRole)
+
+/** The configured roles with `admin` first; `admin` is added when missing. */
+export const normalizeRoles = (roles?: RolesInput) => roleDefinitions(roles).names

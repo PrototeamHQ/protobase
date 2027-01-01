@@ -1,5 +1,5 @@
 import pg from 'pg'
-import { checkMigrationRecord } from '@protobase/server'
+import { checkMigrationRecord } from '@protobase/server/internal/migrations'
 import { buildProject } from '../config/build-project'
 import { builtRuntimeModel } from '../config/project-modules'
 import { openAppDatabase } from '../project/pg-db'

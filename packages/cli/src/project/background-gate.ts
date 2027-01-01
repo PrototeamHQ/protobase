@@ -1,5 +1,5 @@
 import type { PostgresPool } from 'kysely'
-import { isBackgroundWork } from '@protobase/server'
+import { isBackgroundWork } from '@protobase/server/internal'
 
 /**
  * The pool as Kysely uses it, where background work (function calls and jobs) holds at most `slots` connections at

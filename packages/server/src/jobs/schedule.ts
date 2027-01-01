@@ -1,5 +1,5 @@
+import { parseSchedule } from '#schedule-parser'
 import { createHash } from 'node:crypto'
-import { CronExpressionParser } from 'cron-parser'
 
 /**
  * The key every run of a recurring job waits under. Each run is a job of its own, enqueued for its time: it is what
@@ -9,7 +9,7 @@ export const scheduleKey = 'protobase.schedule'
 
 /** The first run of `schedule` strictly after `after`, in `timezone`; throws on an expression cron-parser refuses. */
 export const nextRun = (schedule: string, timezone: string, after: Date) =>
-  CronExpressionParser.parse(schedule, { currentDate: after, tz: timezone }).next().toDate()
+  parseSchedule(schedule, { currentDate: after, tz: timezone }).next().toDate()
 
 /** Whether a recurring job may take `schedule` in `timezone`: whether cron-parser reads it there. */
 export const isSchedule = (schedule: string, timezone: string) => {
