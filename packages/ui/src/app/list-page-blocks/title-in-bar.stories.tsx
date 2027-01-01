@@ -175,5 +175,11 @@ export const OnADesktopChecks: StoryObj = {
     }
     expect(canvas.getByRole('link', { name: 'New ticket' })).toHaveTextContent('New ticket')
     expect(canvas.queryByRole('button', { name: 'Actions' })).toBeNull()
+
+    // Reorder turns into Done and back in place, so the keyboard stays on it
+    await userEvent.click(canvas.getByRole('button', { name: 'Reorder' }))
+    expect(canvas.getByRole('button', { name: 'Done' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(canvas.getByRole('button', { name: 'Reorder' })).toHaveFocus()
   },
 }

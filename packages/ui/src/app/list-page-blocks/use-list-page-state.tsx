@@ -136,14 +136,14 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   )
   const create: ListAction | undefined =
     !scope && createOffered(view, meta.pages, permissions)
-      ? { name: text('newRecord', { singular }), icon: Plus, primary: true, render: (item) => <AppLink to={{ kind: 'create', resource }} {...item} /> }
+      ? { id: 'create', name: text('newRecord', { singular }), icon: Plus, primary: true, render: (item) => <AppLink to={{ kind: 'create', resource }} {...item} /> }
       : undefined
   // A filtered list can be saved as a search, which shows what it filters on as the chips read
   const savable = view?.saveSearch && !scope && parsed.ok && filterText ? view.saveSearch : undefined
   const saveSearch = useSaveSearchActions({ model, view, search: savable, filter: filterText, chips: savable ? filterChips(model, view, filterText, facetNames(config)) : [] })
   const exportFlow = useExportFlow({ model, view, resources: meta.resources, views: meta.views, plural, filter: loadFilter, orderBy })
   // On a phone the button is its icon alone, so that the title's buttons keep to one row
-  const exportAction: ListAction = { name: text('export'), icon: Download, iconOnPhone: true, onRun: () => exportFlow.open() }
+  const exportAction: ListAction = { id: 'export', name: text('export'), icon: Download, iconOnPhone: true, onRun: () => exportFlow.open() }
   const importing = useImportAction(model)
   const actions = [
     ...(handOrder && !dragging ? [reorderAction(handSorting, setSorting)] : []),
