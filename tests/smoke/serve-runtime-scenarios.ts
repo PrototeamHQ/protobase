@@ -152,7 +152,7 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     expect(response.headers.get('content-type')).toBe('application/pdf')
     const pdf = new Uint8Array(await response.arrayBuffer())
     expect(Buffer.from(pdf.subarray(0, 5)).toString('latin1')).toBe('%PDF-')
-    expect(pdfText(pdf)).toBe('Invoice INV-PDF-1Paper MillIssued2026-10-01Due2026-10-31Total121.00')
+    expect(pdfText(pdf)).toBe('Invoice INV-PDF-1Paper MillIssued2026-10-01Due2026-10-31TotalEUR 121.00')
   })
 
   it('drains due jobs for the operator, and tells when the next one is due', async () => {
