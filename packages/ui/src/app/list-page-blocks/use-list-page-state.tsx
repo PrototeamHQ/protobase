@@ -2,7 +2,7 @@ import { Download, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { createWhere, type FilterExpr, type ResourceModel } from '@protobase/schema'
 import { isGroupChart, tableDisplay, viewOfList } from '@protobase/schema/internal'
-import { usePageScroll } from '../../app-shell'
+import { usePageScroll, useTitleInBar } from '../../app-shell'
 import { ActiveFilterChips, FilterSection, activeChips, emptyFilterState, removeChip, type FilterState } from '../../filter-panel'
 import { useIsDesktop, useIsXs } from '../../lib/use-media-query'
 import { columnsFromModel } from '../../live/columns-from-model'
@@ -11,11 +11,11 @@ import { humanize } from '../../live/naming'
 import { useFilterConfig } from '../../live/use-filter-config'
 import { useLiveRows } from '../../live/use-live-rows'
 import { widgetFields } from '../../live/view-fields'
-import { Button, buttonClass } from '../../primitives/button'
+import { ListActionButton, type ListAction } from '../list-action-button'
 import { useDeleteFlow } from '../delete/use-delete-flow'
 import { useRestore } from '../delete/use-restore'
 import { createOffered } from '../create/create-offered'
-import { ImportButton } from '../import/import-button'
+import { useImportAction } from '../import/use-import-action'
 import { exportOffered } from '../export/export-options'
 import { useExportFlow } from '../export/use-export-flow'
 import { boardRank } from '../displays/board-columns'
@@ -36,10 +36,10 @@ import { relatedColumnLoads } from '../related-dots/dot-card'
 import { withRelatedDotsColumns } from '../related-dots/related-dots-columns'
 import { builtInFields } from '../field-types/built-in-fields'
 import { facetNames, filterChips } from '../searches/saved-search'
-import { SaveSearchButton } from '../searches/save-search-button'
+import { useSaveSearchActions } from '../searches/use-save-search-actions'
 import { useListActions } from '../list-actions/use-list-actions'
 import { dragsRank, listHandOrder } from '../hand-order/hand-order'
-import { ReorderButton } from '../hand-order/reorder-button'
+import { reorderAction } from '../hand-order/reorder-button'
 import { text } from '../list-messages'
 import { useListDisplays } from './use-list-displays'
 import type { ListPageValue } from './list-page-context'
@@ -134,26 +134,26 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
       <SortMenu model={model} view={view} display={sorted} orderBy={orderBy} onChange={(next) => set({ orderBy: next })} className="min-h-11 w-full" />
     </FilterSection>
   )
-  const createButton = !scope && createOffered(view, meta.pages, permissions) && (
-    <AppLink to={{ kind: 'create', resource }} className={buttonClass({ variant: 'primary' })}>
-      <Plus className="size-3.5" />
-      {text('newRecord', { singular })}
-    </AppLink>
-  )
+  const create: ListAction | undefined =
+    !scope && createOffered(view, meta.pages, permissions)
+      ? { name: text('newRecord', { singular }), icon: Plus, primary: true, render: (item) => <AppLink to={{ kind: 'create', resource }} {...item} /> }
+      : undefined
   // A filtered list can be saved as a search, which shows what it filters on as the chips read
-  const saveSearch = view?.saveSearch && !scope && parsed.ok && filterText && (
-    <SaveSearchButton model={model} view={view} search={view.saveSearch} filter={filterText} chips={filterChips(model, view, filterText, facetNames(config))} />
-  )
+  const savable = view?.saveSearch && !scope && parsed.ok && filterText ? view.saveSearch : undefined
+  const saveSearch = useSaveSearchActions({ model, view, search: savable, filter: filterText, chips: savable ? filterChips(model, view, filterText, facetNames(config)) : [] })
   const exportFlow = useExportFlow({ model, view, resources: meta.resources, views: meta.views, plural, filter: loadFilter, orderBy })
-  // On mobile the button is its icon alone, so that the title's buttons keep to one row
-  const exportButton = exportOffered(view) && (
-    <Button onClick={() => exportFlow.open()} {...(!desktop && { 'aria-label': text('export'), title: text('export') })}>
-      <Download className="size-3.5" />
-      {desktop && text('export')}
-    </Button>
-  )
-  const reorder = handOrder && !dragging && <ReorderButton sorting={handSorting} onChange={setSorting} iconOnly={!desktop} />
-  const displaySwitch = (menu: boolean) => !handSorting && <DisplaySwitch view={view} choices={listDisplayChoices(model, view, xs)} value={display?.name ?? tableDisplay} onChange={(name) => set({ display: name })} menu={menu} />
+  // On a phone the button is its icon alone, so that the title's buttons keep to one row
+  const exportAction: ListAction = { name: text('export'), icon: Download, iconOnPhone: true, onRun: () => exportFlow.open() }
+  const importing = useImportAction(model)
+  const actions = [
+    ...(handOrder && !dragging ? [reorderAction(handSorting, setSorting)] : []),
+    ...saveSearch.actions,
+    ...(importing && !scope ? [importing.action] : []),
+    ...(exportOffered(view) ? [exportAction] : []),
+  ]
+  const shownHeading = heading ?? { title: plural, ...(view?.help !== undefined && { subtitle: view.help }) }
+  const titleInBar = useTitleInBar(shownHeading.title)
+  const displaySwitch: ListPageValue['displaySwitch'] = ({ menu, touch }) => !handSorting && <DisplaySwitch view={view} choices={listDisplayChoices(model, view, xs)} value={display?.name ?? tableDisplay} onChange={(name) => set({ display: name })} menu={menu} {...(touch && { menuClassName: 'min-h-11' })} />
   const chart =
     view?.chart &&
     !handSorting &&
@@ -182,7 +182,7 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
     exportFlow,
     named,
     permissions,
-    empty: { plural, search: search?.kind === 'search' ? search.text : '', filtered: chips.length > 0, scoped: Boolean(scope) || extras.some((clause) => clause.kind !== 'search'), create: createButton, clearSearch: () => commitSearch(''), clearFilters: () => setFilter(emptyFilterState) },
+    empty: { plural, search: search?.kind === 'search' ? search.text : '', filtered: chips.length > 0, scoped: Boolean(scope) || extras.some((clause) => clause.kind !== 'search'), create: create && <ListActionButton action={create} />, clearSearch: () => commitSearch(''), clearFilters: () => setFilter(emptyFilterState) },
   })
 
   return {
@@ -196,10 +196,15 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
         {remove.dialogs}
         {exportFlow.dialogs}
         {named.prompt}
+        {saveSearch.dialogs}
+        {importing?.dialog}
       </>
     ),
-    heading: heading ?? { title: plural, ...(view?.help !== undefined && { subtitle: view.help }) },
-    actions: { displaySwitch, reorder, saveSearch, import: !scope && <ImportButton model={model} />, export: exportButton, create: createButton },
+    heading: shownHeading,
+    displaySwitch,
+    actions,
+    ...(create && { create }),
+    filtersInHeader: titleInBar && !handSorting && placed.has('ListHeader') && placed.has('ListFilters'),
     ...(!parsed.ok && { filterProblem: new Error(parsed.errors.map((error) => error.message).join('; ')) }),
     ...(rows.error && { rowsProblem: rows.error }),
     tableShown: !display,

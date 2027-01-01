@@ -22,14 +22,15 @@ const message = (error: unknown) => (error instanceof Error ? error.message : te
  * user gave (`naming` says how to ask for it) or none. While the list was opened from a saved search (`opened`) whose
  * filter differs, `update` gives that search the list's filter.
  */
-export const useSaveSearch = (search: SaveSearchModel, filter: string) => {
+export const useSaveSearch = (search: SaveSearchModel | undefined, filter: string) => {
   const meta = useAdminMeta()
   const client = useClient()
   const toast = useToast()
   const refresh = useRefreshResource()
   const { href, open } = useAppAddress()
   const opened = useOpenedSearch()
-  const { resource } = search
+  // No resource is named '', so without `search` nothing is loaded or offered
+  const resource = search?.resource ?? ''
   const model = meta.resources[resource]
   const of = meta.views[resource]?.searchesOf
   const permissions = meta.permissions[resource]

@@ -1,14 +1,14 @@
 import { ArrowUpDown, Check } from 'lucide-react'
-import { Button } from '../../primitives/button'
+import { ListActionButton, type ListAction } from '../list-action-button'
 import { text } from './messages'
 
-/** The button that turns reordering by hand on, as **Reorder**, and off again, as **Done**; with `iconOnly` its icon alone. */
-export const ReorderButton = ({ sorting, onChange, size, iconOnly = false }: { sorting: boolean; onChange: (sorting: boolean) => void; size?: 'sm' | 'md'; iconOnly?: boolean }) => {
-  const label = sorting ? text('done') : text('reorder')
-  return (
-    <Button size={size} variant={sorting ? 'primary' : 'secondary'} onClick={() => onChange(!sorting)} {...(iconOnly && { 'aria-label': label, title: label })}>
-      {sorting ? <Check className="size-3.5" /> : <ArrowUpDown className="size-3.5" />}
-      {!iconOnly && label}
-    </Button>
-  )
-}
+/** Turns reordering by hand on, as **Reorder**, and off again, as **Done**. */
+export const reorderAction = (sorting: boolean, onChange: (sorting: boolean) => void): ListAction => ({
+  name: sorting ? text('done') : text('reorder'),
+  icon: sorting ? Check : ArrowUpDown,
+  primary: sorting,
+  iconOnPhone: true,
+  onRun: () => onChange(!sorting),
+})
+
+export const ReorderButton = ({ sorting, onChange, size }: { sorting: boolean; onChange: (sorting: boolean) => void; size?: 'sm' | 'md' }) => <ListActionButton size={size} action={reorderAction(sorting, onChange)} />

@@ -12,13 +12,13 @@ import { text } from './messages'
 const icons: Record<string, LucideIcon> = { table: Table2, cards: LayoutGrid, kanban: SquareKanban, board: Columns3, list: List, calendar: Calendar, timeline: ChartGantt, map: MapIcon }
 
 /**
- * The list page's switch between the table and the view's displays, or `choices`, as buttons or, on a phone, as a menu;
- * nothing for a list with only its table.
+ * The list page's switch between the table and the view's displays, or `choices`, as buttons or, on a phone, as a menu,
+ * whose button `menuClassName` goes on; nothing for a list with only its table.
  */
-export const DisplaySwitch = ({ view, value, onChange, menu = false, choices = displayChoices(view) }: { view: ViewModel | undefined; value: string; onChange: (display: string) => void; menu?: boolean; choices?: DisplayChoice[] }) => {
+export const DisplaySwitch = ({ view, value, onChange, menu = false, menuClassName, choices = displayChoices(view) }: { view: ViewModel | undefined; value: string; onChange: (display: string) => void; menu?: boolean; menuClassName?: string; choices?: DisplayChoice[] }) => {
   if (choices.length < 2) return null
   const options = choices.map((choice) => ({ value: choice.name, label: choice.label, icon: choice.icon === undefined ? undefined : icons[choice.icon] }))
-  if (menu) return <MenuSelect label={text('display')} value={value} onChange={onChange} options={options} />
+  if (menu) return <MenuSelect label={text('display')} value={value} onChange={onChange} options={options} className={menuClassName} />
   return <Segmented label={text('display')} size="md" value={value} onChange={onChange} options={options} />
 }
 
