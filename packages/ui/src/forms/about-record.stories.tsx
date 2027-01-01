@@ -27,7 +27,7 @@ const signedIn = createStaticSession('story-token', { id: 'story', email: 'story
 // What was sent, and about which record, for the story's checks
 const sent: unknown[] = []
 
-const FormsOfJob = ({ job = '7' }: { job?: string }) => {
+const FormsOfJob = ({ job = '7', address = formPath({ about: { resource: 'jobs', key: job } }) }: { job?: string; address?: string }) => {
   const [client] = useState(() => {
     sent.length = 0
     const { client } = fakeApi({ resources: [jobs.toModel(), readings.toModel()], views: [jobsView.toModel(), readingsView.toModel()], rows: { jobs: [{ id: 7, title: 'Boiler service' }], readings: [] }, forms })
@@ -36,7 +36,7 @@ const FormsOfJob = ({ job = '7' }: { job?: string }) => {
   })
   return (
     <div className="h-screen">
-      <App client={client} auth={signedIn} initialUrl={formPath({ about: { resource: 'jobs', key: job } })} />
+      <App client={client} auth={signedIn} initialUrl={address} />
     </div>
   )
 }
@@ -60,6 +60,17 @@ export const FormsToFillInChecks: StoryObj = {
     expect(await canvas.findByRole('status')).toHaveTextContent('Thank you. It is filed.')
     expect(canvas.getByRole('link', { name: 'Back to Job: Boiler service' })).toHaveAttribute('href', '/jobs/7')
     await waitFor(() => expect(sent).toEqual([['co-reading', expect.objectContaining({ co: '3' }), expect.objectContaining({ resource: 'jobs', key: '7' })]]))
+  },
+}
+
+export const BrokenLinkChecks: StoryObj = {
+  name: 'A form opened by a link that names no record (checks)',
+  tags: ['play', '!dev'],
+  render: () => <FormsOfJob address="/-/forms/co-reading?about=jobs" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('This link is broken')).toBeVisible()
+    expect(canvas.queryByRole('button', { name: 'Send' })).toBeNull()
   },
 }
 
