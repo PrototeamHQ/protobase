@@ -48,7 +48,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const tenant = sourced?.tenant
     if (template.access === 'public') return { ...anonymousSession(), ...(tenant !== undefined && { tenant }) }
     const session = await authenticate(request)
-    if (tenant !== undefined && String(session.tenant) !== String(tenant)) throw notServed(template.name)
+    if (tenant !== undefined && (session.tenant === undefined || String(session.tenant) !== String(tenant))) throw notServed(template.name)
     return session
   }
 
@@ -70,6 +70,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
     await checkSender(form, await senderOf(form, c.req.raw))
+    if (form.template.access !== 'public') c.header('Cache-Control', 'private, no-store')
     // Its texts are in the visitor's language, which a cache between must keep apart
     c.header('Vary', 'Accept-Language', { append: true })
     return c.json(formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')))
@@ -82,11 +83,14 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const { values, proof, version } = body as { values?: unknown; proof?: unknown; version?: unknown }
     const { form } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
     const session = await senderOf(form, c.req.raw)
-    if (form.template.access === 'public') await checkVisitor(form, c.req.raw, proof)
+    const isPublic = form.template.access === 'public'
+    if (isPublic) await checkVisitor(form, c.req.raw, proof)
     const write = formWrite(form, values)
-    const filled = form.sourced ? { fields: Object.keys(write.body as object), granted: true } : form
+    // Sent without reading the record back, so whoever may only create it can fill in the form. A visitor sends no other
+    // than a public form, which is itself the rule of who may send it where a source made it.
+    const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined }
     try {
-      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, form.template.access === 'public' ? filled : undefined)
+      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, isPublic || !session.anonymous ? filled : undefined)
     } catch (error) {
       if (form.sourced && error instanceof HttpProblem) throw atQuestion(form.sourced, error)
       throw error

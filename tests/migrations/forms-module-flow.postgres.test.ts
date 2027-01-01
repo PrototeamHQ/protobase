@@ -5,6 +5,7 @@ import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
+type Person = 'books' | 'kim' | 'tim'
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business defines', () => {
   let app: Served
@@ -21,11 +22,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     return answer.body
   }
   const publish = (template: { id: string }) => books(`form_templates/${template.id}:create`, { action: 'publish' })
-  const form = async (name: string, as?: 'books' | 'kim') => {
+  const form = async (name: string, as?: Person) => {
     const response = await app.request(`/api/forms/${name}`, { ...(as && { as }) })
-    return { status: response.status, body: await response.json() }
+    return { status: response.status, cached: response.headers.get('cache-control'), body: await response.json() }
   }
-  const send = async (name: string, body: object, as?: 'books' | 'kim') => {
+  const send = async (name: string, body: object, as?: Person) => {
     const response = await app.request(`/api/forms/${name}`, { ...(as && { as }), body })
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
   }
@@ -46,6 +47,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await form('co-reading', 'kim')).status).toBe(404)
     const opened = await form('co-reading', 'books')
     expect(opened.body).toMatchObject({ title: 'CO reading', access: 'signed_in', fields: ['co_ppm', 'result', 'left_safe'], view: { fields: { co_ppm: { label: 'CO (ppm)' } } } })
+
+    // What a signed-in person reads is theirs alone, also for a cache between
+    expect(opened.cached).toBe('private, no-store')
 
     const { version } = opened.body
     const refused = await send('co-reading', { version, values: { co_ppm: 'high', result: 'Pass' } }, 'books')
@@ -77,13 +81,29 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')).status).toBe(403)
   })
 
+  it('is filled in by who may only send it, who is told what is wrong and reads nothing back', async () => {
+    const template = await made('form_templates', { name: 'Ladder check' })
+    await made('form_questions', { template_id: template.id, position: 1, label: 'Steps', type: 'number', required: true })
+    await publish(template)
+    const { status, body: { fields, version } } = await form('ladder-check', 'tim')
+    expect([status, fields]).toEqual([200, ['steps']])
+    const refused = await send('ladder-check', { version, values: { steps: 'many' } }, 'tim')
+    expect([refused.status, refused.body.errors]).toEqual([422, [expect.objectContaining({ field: 'steps', code: 'invalid-value' })]])
+    expect((await send('ladder-check', { version, values: { steps: '9' } }, 'tim')).status).toBe(204)
+    expect((await (await app.as('tim'))('form_submissions')).status).toBe(403)
+    const { body: { items } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
+    expect(items).toEqual([expect.objectContaining({ answers: { steps: '9' }, submitted_by: 'tim' })])
+  })
+
   it('keeps its address and its questions in order while the form is edited', async () => {
     const template = await made('form_templates', { name: 'Van check' })
     const asked = await made('form_questions', { template_id: template.id, position: 1, label: 'Tyres', type: 'text', choices: ' ' })
     expect(asked.choices).toBeNull()
     await publish(template)
     const edit = (body: object) => books(`form_questions/${asked.id}`, body, 'PATCH')
+    expect((await edit({ label: 'Tyres and rims' })).body.key).toBe('tyres')
     expect((await edit({ type: 'long_text' })).body.key).toBe('tyres')
+    expect((await edit({ label: 'Tyres' })).body.key).toBe('tyres')
     expect((await edit({ type: 'choice', choices: 'Good\nWorn' })).body).toMatchObject({ key: 'tyres_2', choices: 'Good\nWorn' })
     expect((await edit({ type: 'number', choices: '' })).body).toMatchObject({ key: 'tyres_2', choices: null })
     expect((await books(`form_templates/${template.id}`, { slug: '' }, 'PATCH')).body).toMatchObject({ status: 400, errors: [{ field: 'slug' }] })
@@ -94,6 +114,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     await app.database.exec(`insert into forms.templates (id, organization_id, slug, name, thanks) values (900, 'other', 'theirs', 'Theirs', 'Thanks')`)
     await app.database.exec(`insert into forms.questions (organization_id, template_id, position, key, label, type) values ('other', 900, 1, 'name', 'Name', 'text')`)
     for (const id of [900, 901]) expect((await books('form_versions', { template_id: id })).body.detail).toContain('There is no such form')
+    await app.database.exec(`insert into forms.versions (organization_id, template_id, number, questions) values ('other', 900, 1, '[{"key":"name","label":"Name","type":"text","required":false}]')`)
+    expect((await form('theirs', 'books')).status).toBe(404)
+    expect((await send('theirs', { values: {} }, 'books')).status).toBe(404)
     expect((await app.request('/api/forms/van-check:challenge')).status).toBe(404)
   })
 

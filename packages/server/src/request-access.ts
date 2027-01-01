@@ -67,8 +67,8 @@ const withoutSensitive = (model: ResourceModel): ResourceModel => ({
 })
 
 /**
- * The public form a write comes through, which may set the fields it asks for, as far as the anonymous role may; `granted`
- * lets it set them all, for a form that is itself the rule of who may send it.
+ * The form a write comes through, which may set the fields it asks for, as far as the sender's roles may; `granted` lets
+ * it set them all, for a public form that is itself the rule of who may send it.
  */
 export type FilledForm = { fields: readonly string[]; granted?: boolean }
 
@@ -77,8 +77,8 @@ export type FilledForm = { fields: readonly string[]; granted?: boolean }
 const withoutAnonymousCreate = (resolved: ResolvedAccess, session: Session): ResolvedAccess =>
   session.anonymous ? { ...resolved, operations: { ...resolved.operations, create: false }, writableFields: { ...resolved.writableFields, create: [] } } : resolved
 
-// Through a public form a visitor creates the form's fields, which they need not read: the one write made blind, since
-// the visitor never sees the record it makes. They count as readable so the write can name them; nothing is read back.
+// Through a form its sender creates the form's fields, which they need not read: the one write made blind, since they
+// never see the record it makes. They count as readable so the write can name them; nothing is read back.
 const throughForm = (resolved: ResolvedAccess, form: FilledForm): ResolvedAccess => {
   const create = form.granted ? [...form.fields] : resolved.writableFields.create.filter((name) => form.fields.includes(name))
   return { ...resolved, operations: { ...resolved.operations, create: form.granted || resolved.operations.create }, readableFields: [...new Set([...resolved.readableFields, ...create])], writableFields: { create, update: [] } }

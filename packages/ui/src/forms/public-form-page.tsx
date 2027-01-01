@@ -30,7 +30,8 @@ const Opening = () => (
 // Opens the form with the client around it; `unauthenticated` shows in its place when that client may not
 const OpenForm = ({ name, step, unauthenticated }: FormPageProps & { unauthenticated: ReactNode }) => {
   const client = useClient()
-  const form = useQuery({ queryKey: keys.publicForm(name), queryFn: () => client.form(name) })
+  // Read once: a form read again under what is filled in, back from the camera or online, could ask other questions
+  const form = useQuery({ queryKey: keys.publicForm(name), queryFn: () => client.form(name), staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false })
   if (form.isPending) return <Opening />
   if (form.error) {
     if (isApiError(form.error) && form.error.status === 404) return <Notice title={text('notFound')}>{text('noForm')}</Notice>

@@ -103,6 +103,40 @@ export const SignedInChecks: StoryObj = {
   },
 }
 
+// An API behind a token, as the app serves a form for people who sign in, in place of the browser's own fetch
+const tokensSeen: string[] = []
+const behindToken = () => {
+  const real = window.fetch
+  tokensSeen.length = 0
+  window.fetch = async (input, init) => {
+    const request = new Request(input, init)
+    if (!new URL(request.url).pathname.startsWith('/api/forms/')) return real(input, init)
+    const token = request.headers.get('authorization') ?? 'none'
+    tokensSeen.push(`${request.method} ${token}`)
+    if (token !== 'Bearer story-token') return Response.json({ type: 'urn:protobase:problem:unauthorized', title: 'Unauthorized', status: 401, detail: 'Sign in' }, { status: 401, headers: { 'content-type': 'application/problem+json' } })
+    return request.method === 'GET' ? Response.json({ ...contact, access: 'signed_in' }) : new Response(null, { status: 204 })
+  }
+  return () => { window.fetch = real }
+}
+
+export const SentWithTokenChecks: StoryObj = {
+  name: 'A form read and sent with the token of who is signed in (checks)',
+  tags: ['play', '!dev'],
+  beforeEach: behindToken,
+  render: () => <div className="h-screen"><App baseUrl="/api/v1" auth={signedIn} initialUrl={formPath({ name: 'contact' })} /></div>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
+    // The first try, without a token, is not made again under what is filled in
+    for (const event of ['visibilitychange', 'focus', 'offline', 'online']) window.dispatchEvent(new Event(event))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(canvas.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
+    await fill(canvasElement)
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
+    expect(tokensSeen).toEqual(['GET none', 'GET Bearer story-token', 'POST Bearer story-token'])
+  },
+}
+
 export const Refused: StoryObj = {
   name: 'A contact form the server refuses',
   render: () => <ContactForm submitForm={() => Promise.reject(refusal(400, 'invalid-record', 'email', [{ field: 'email', code: 'invalid-record', message: 'Enter an email address' }]))} />,
