@@ -4,7 +4,8 @@ import type { Deps } from './deps'
 import { blockedDelete } from './blocked-delete'
 import { insertOrOpen } from './open-existing'
 import { isDatabaseError } from './error-handler'
-import { scheduleRemovedFiles } from './files/attach'
+import { deletesOf, scheduleRemovedFiles } from './files/attach'
+import { childFiles } from './files/child-files'
 import type { ScheduledDelete } from './files/cleanup-schedule'
 import { badRequest, HttpProblem } from './problem'
 import { bindingOf, pendingBinding } from './encryption/binding'
@@ -109,12 +110,14 @@ const removeOrRestore = async (trx: Db, deps: Deps, access: RequestAccess, reque
     await notify(trx, 'undelete', current.record, restored.record)
     return present(trx, access, restored)
   }
+  const children = await childFiles(trx, deps.registry, full, current.record)
   const gone = await deleteRecord(trx, entry, request.key, scope?.tenantValue, shape).catch(async (error: unknown) => {
     // Other records still point at it: say which, as far as the caller may know
     if (isDatabaseError(error) && error.code === '23503') throw await blockedDelete(deps, access, error)
     throw error
   })
   await notify(trx, 'delete', current.record, undefined)
+  removed.push(...deletesOf(deps, children))
   return present(trx, access, gone)
 }
 
