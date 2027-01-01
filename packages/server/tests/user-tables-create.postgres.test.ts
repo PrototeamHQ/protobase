@@ -268,8 +268,8 @@ describe.skipIf(!ready)('the definitions in the database', () => {
     for (const statement of refusals) await expect(database.exec(statement)).rejects.toMatchObject({ code: '23514' })
   })
 
-  it('are read as their first step, and a definitions table without the default of a new version is refused, as no step records it', async () => {
-    await expect(userTablesModule.read(database.db, noInput)).resolves.toEqual({ lastStep: 1, replaceables: {} })
+  it('include the tenant indexes in their second step, and a definitions table without the default of a new version is refused, as no step records it', async () => {
+    await expect(userTablesModule.read(database.db, noInput)).resolves.toEqual({ lastStep: 2, replaceables: {} })
     await database.exec('alter table table_definitions.tables alter column version drop default')
     await expect(userTablesModule.read(database.db, noInput)).rejects.toThrow("lacks the default of a definition's version")
     await database.exec('alter table table_definitions.tables alter column version set default 1')

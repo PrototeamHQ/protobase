@@ -4,7 +4,6 @@ import type { Step } from '../step'
 /** The log of the operator's staff signing in as the app's people. */
 export const staffSignIn: Step = {
   step: 1,
-  version: 5,
   name: 'staff_sign_in',
   title: "The log of staff sign-ins as the app's people",
   tables: ['staff_sign_in'],

@@ -48,9 +48,9 @@ const createBundle = async (
 ) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-bundle-'))
   folders.push(dir)
-  const shell = { protobase: versions.shell, paths: ['/index.html'] }
-  const manifest = { version: 3, protobase: versions.protobase, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell }
-  await writeFile(path.join(dir, manifestFile), JSON.stringify({ ...manifest, ...(migrations && { migrations: 'migrations' }), ...(access && { access }) }))
+  const shell = { protobase: versions.shell, paths: ['/index.html'], builtAt: 1_700_000_000_000 }
+  const manifest = { version: 3, protobase: versions.protobase, builtAt: 1_800_000_000_000, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell, icons: { favicon: false, png: [] }, native: {}, changes: { resources: {} }, access: access ?? '00'.repeat(32) }
+  await writeFile(path.join(dir, manifestFile), JSON.stringify({ ...manifest, ...(migrations && { migrations: 'migrations' }) }))
   await writeFile(path.join(dir, 'protobase.config.js'), `export const own = { config: ${JSON.stringify(config)}, label: 'protobase.config.ts', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n`)
   if (!migrations) return dir
   await mkdir(path.join(dir, 'migrations'))

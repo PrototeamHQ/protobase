@@ -24,11 +24,11 @@ describe('nameChanges', () => {
     expect(nameChanges(earlier, now)).toEqual([])
   })
 
-  it('takes a table a step drops, gone now, as no change', () => {
+  it('reports a missing table even when the step number advanced', () => {
     const now = model({}, { auth: 6 })
     const versions = { name: 'auth_migrations', scope: 'global' as const, columns: { version: 'version' }, indexes: {} }
     const earlier = { ...now, modules: { auth: { lastStep: 5, tables: { ...now.modules.auth!.tables, auth_migrations: versions } } } }
-    expect(nameChanges(earlier, now)).toEqual([])
+    expect(nameChanges(earlier, now)).toEqual(['modules.auth.auth_migrations is gone'])
   })
 
   it('takes a module the snapshot lacks as new', () => {

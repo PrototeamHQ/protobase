@@ -5,7 +5,6 @@ import type { Step } from '../step'
 export const rpIdIndex: Step = {
   step: 2,
   name: 'rp_id_index',
-  version: 13,
   title: 'The index that finds passkeys by RP ID',
   tables: [],
   statements: ({ table }) => {

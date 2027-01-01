@@ -9,7 +9,6 @@ import type { Step } from '../step'
 export const accountKeys: Step = {
   step: 2,
   name: 'account_keys',
-  version: 11,
   title: 'One account per provider and account id, and per person where a provider links one',
   tables: [],
   check: ({ table }) => {

@@ -561,7 +561,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
     if (deviceIds.length > 0) await endLostGrants(await context(), deviceApp, left, deviceIds)
   }
   const hosts = passkeyHosts([options.baseURL, ...origins])
-  const passkeys = { domain: passkeyDomain ?? hosts[0]!, hosts, formerDomain: hosts[0]!, origins: appOrigins(options.baseURL, origins) }
+  const passkeys = { domain: passkeyDomain ?? hosts[0]!, hosts, origins: appOrigins(options.baseURL, origins) }
   const mail = mailer && { mailer, appName, baseURL: options.baseURL }
   // The role of accounts the emailed sign-in code makes on the spot, when open sign-up asks for the address only.
   const codeSignUp = signUpFields.includes('name') ? undefined : signUpRole

@@ -175,3 +175,9 @@ const deliveryLogIndexList = [
 export const deliveryLogIndexes = deliveryLogIndexList.map(([name]) => name)
 
 export const deliveryLogIndexesSql = (schema: string) => deliveryLogIndexList.map(([name, columns]) => `create index if not exists "${name}" on ${quoteIdent(schema)}."delivery_log" (${columns})`).join(';\n')
+
+/** Step 2 of `webhookDeliveryLogModule`: serves reads of one tenant's delivery log, newest first. */
+export const deliveryLogTenantIndex = 'delivery_log_tenant'
+
+export const deliveryLogTenantIndexSql = (schema: string) =>
+  `create index if not exists "${deliveryLogTenantIndex}" on ${quoteIdent(schema)}."delivery_log" ("tenant_id", "at")`

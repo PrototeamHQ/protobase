@@ -1,4 +1,4 @@
-import { createPageFindings, createPageProblems, walkTree, type LayoutNode, type PageCheckInput } from '@protobase/layout'
+import { createPageFindings, createPageProblems, isReaderPath, parseCondition, walkTree, type LayoutNode, type PageCheckInput } from '@protobase/layout'
 import type { ViewModel } from '@protobase/schema'
 
 /** What a form's layout is checked against: the app's models and functions, and the functions anyone may call. */
@@ -19,12 +19,25 @@ const blockProblem = (node: LayoutNode, publicFunctions: ReadonlySet<string>) =>
   return undefined
 }
 
+// The props that hold a condition. The page opens without a session, so one over who reads it never holds
+const conditionProps = ['when', 'required', 'disabled']
+
+const readerProblems = (node: LayoutNode) => {
+  if (node.custom) return []
+  return conditionProps.flatMap((prop) => {
+    const condition = node.props[prop]
+    const parsed = typeof condition === 'string' ? parseCondition(condition) : undefined
+    return parsed?.ok ? parsed.paths.filter(isReaderPath).map((path) => `<${node.type}>: ${prop} reads ${path}, and a public form does not know who fills it in`) : []
+  })
+}
+
 /** What stops a form's tree: what any create form's tree is checked for, and what a visitor may not see or do. */
 export const visitorTreeProblems = (tree: LayoutNode, view: ViewModel, check: FormTreeCheck): string[] => {
   const problems = new Set<string>()
   walkTree(tree, (node) => {
     const problem = blockProblem(node, check.publicFunctions)
     if (problem) problems.add(problem)
+    for (const read of readerProblems(node)) problems.add(read)
   })
   if (problems.size > 0) return [...problems]
   const structure = createPageProblems(tree)

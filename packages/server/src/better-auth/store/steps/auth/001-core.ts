@@ -4,7 +4,6 @@ import type { Step } from '../step'
 /** Sign-in itself: users, with their roles and bans, sessions, accounts, codes and the token signing keys. */
 export const core: Step = {
   step: 1,
-  version: 1,
   name: 'core',
   title: "Better Auth's users, sessions, accounts, verifications and signing keys",
   tables: ['session', 'account', 'verification', 'jwks'],
