@@ -103,7 +103,7 @@ export type Deps = {
   webPushKey?: string
   /** The language the admin app's screens are in for everyone, which `/meta` names to everyone. */
   locale?: Locale
-  /** The app's own texts in each of its languages (`translations(...)` exported from the config), which `<Trans>` elements and labels read. */
+  /** The app's own texts in each of its languages (from `locales/`), which `<Trans>` elements and labels read. */
   translations?: Translations
   /** The app's email templates, which the workflow step `Send email` lists and sends. */
   templates: MailTemplate<object>[]

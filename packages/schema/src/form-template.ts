@@ -69,7 +69,7 @@ const repeatedIn = (names: readonly string[]) => names.find((name, index) => nam
  * A form people fill in at `/-/forms/<name>`, exported from the config like a resource: its answers create a record of
  * the `target` resource. The fields are drawn one under another, or as `layout` lays them out. Name the resource's type
  * to have its field names checked: `formTemplate<typeof contactRequests>('contact', {...})`. Throws on a name that does
- * not fit an address, no or repeated fields, a `layout` beside `fields` or `omit`, and an empty `title` or `thanks`.
+ * not fit an address, an `access` other than `public`, no or repeated fields, a `layout` beside `fields` or `omit`, and an empty `title` or `thanks`.
  * See [Forms](docs/website/src/content/docs/reference/forms.mdx).
  */
 export const formTemplate = <R extends {
@@ -82,6 +82,7 @@ export const formTemplate = <R extends {
   const { target, access, title, layout, thanks, perMinute = defaultPerMinute } = input
   const { resource, fields, omit } = target
   const fail = (problem: string) => new Error(`Form template "${name}" ${problem}`)
+  if (access !== 'public') throw fail(`has access "${access}"; a form of the config is "public", and one for people who sign in comes from a formSource`)
   if (!formNamePattern.test(name)) throw new Error(`A form template's name goes in its address, so it takes lowercase letters, digits, - and _, not "${name}"`)
   if (fields && omit) throw fail('names both the fields it asks for and those it omits; keep one')
   if (layout && (fields || omit)) throw fail('has a layout, which asks for the fields it places; leave out fields and omit')

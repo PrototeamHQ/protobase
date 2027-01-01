@@ -57,6 +57,18 @@ describe('protobase migration with a schema module', () => {
     expect((await readSnapshot(dir))!.model.modules).toEqual({ jobs })
   })
 
+  it('keeps a module only an earlier version had, and writes nothing for it', async () => {
+    const dir = await newProject()
+    await withJobs(dir)
+    const snapshot = (await readSnapshot(dir))!
+    const removed = { lastStep: 1, replaceables: { runner: 1 }, resources: { grants: { notes: { version: 1, digest: '0123456789abcdef', table: { name: 'notes' } } } } }
+    const model = { ...snapshot.model, modules: { jobs, query: removed } }
+    await writeSnapshot(dir, { ...snapshot, model, modelHash: modelHash(model) })
+    expect((await withJobs(dir, () => 'second')).change).toBeUndefined()
+    expect(await checkMigrations(dir, migrationsOf(dir), authOf(), { jobs: noInput })).toEqual([])
+    expect((await readSnapshot(dir))!.model.modules).toEqual({ jobs, query: removed })
+  })
+
   it('reports in check a module the snapshot does not record, naming baseline', async () => {
     const dir = await newProject()
     await recordMigration({ projectDir: dir, dir: migrationsOf(dir), auth: authOf(), modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: () => 'first' })

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
 import pg from 'pg'
 import { backgroundSettled, checkAi, startJobs, writeWhenAllowed, type ErrorReporter, type ReplicaWatch } from '@protobase/server'
+import { AppError } from '@protobase/server/internal/config'
 import { createFileCleanup } from '@protobase/server/internal'
 import { retireSchedules, watchReplica } from '@protobase/server/internal/migrations'
 import { configExports } from '@protobase/server/internal/project'
@@ -11,6 +12,7 @@ import { openAppDatabase } from '../project/pg-db'
 import { buildProject, type AppDatabase } from '../config/build-project'
 import type { MergedConfig } from '../config/merge-config'
 import { apiWebSocketServer } from '../project/api-websocket-server'
+import { weakSecretReason } from '../project/placeholder-secret'
 import { createServeApp, type ServedSite } from './app'
 import { startCleanupTimer } from './cleanup-timer'
 import { withClientAddress } from './client-address'
@@ -57,12 +59,16 @@ export const closeGraceMs = 30_000
 // such as runners' claims, closes open WebSockets with 1001 (dropping them after 5 seconds), lets open requests finish
 // on connections it closes after them (dropping them after `closeGraceMs`), then the work their functions left to
 // `waitUntil` and running jobs, and then drains the pool it created. It does not
-// start while the record of migrations lacks the auth schema or the jobs schema this version reads, or the change capture of resources with events, the rollup and formula columns or the built-in assistant's query role is behind, which it only
+// start while the record of migrations lacks the auth schema or the jobs schema this version reads, or the change capture of resources with events, or the rollup and formula columns are behind, which it only
 // reads: the project's migrations change them, before the new version serves. `startupChecks` false skips those reads,
 // for a restart of a bundle that already started on this database. With jobs it runs them too, unless
 // `runJobs` is off; with file fields it runs their scheduled deletes every `filesCleanupMinutes`, and it prunes the realtime tables (startRealtimePrune). On a read replica,
 // `/meta` names how its replication stands (watchReplica).
 export const startServe = async ({ config, env, openDb = (url) => openAppDatabase(pg, url, env.dbConnections), site, ui, builtAt, reporter, closeGraceMs: graceMs = closeGraceMs }: ServeOptions): Promise<RunningServer> => {
+  if (config.secret !== undefined) {
+    const problem = weakSecretReason(config.secret)
+    if (problem) throw new AppError(problem)
+  }
   if (!env.databaseUrl) throw new Error('No database: set DATABASE_URL')
   const database = openDb(env.databaseUrl)
   const { db } = database

@@ -1,21 +1,19 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import type { ModuleModel, SchemaModule } from '../../schema-modules/schema-module'
-import { relaySchema, relaySchemaSql, relayTables, spacedTables } from './relay-schema-sql'
+import { relaySchema, relaySchemaSql, relayTables } from './relay-schema-sql'
 
 /**
- * The `realtime_relay` schema as the database has it: step 1 once every table is there with its `space` column.
- * Refuses one written before the record channels, which no step records.
+ * The `realtime_relay` schema as the database has it: step 1 once every table is there.
+ * Refuses an incomplete schema, which no step records.
  */
 const readRealtimeRelay = async (db: Db): Promise<ModuleModel | undefined> => {
   const names = relayTables.map((table) => `${relaySchema}.${table}`)
-  const { rows } = await sql<{ found: number; spaced: number }>`select
-      (select count(*)::int from unnest(${names}::text[]) as name where to_regclass(name) is not null) as found,
-      (select count(*)::int from information_schema.columns where table_schema = ${relaySchema} and table_name = any(${[...spacedTables]}::text[]) and column_name = 'space') as spaced`.execute(db)
-  const { found, spaced } = rows[0]!
+  const { rows } = await sql<{ found: number }>`select count(*)::int as found from unnest(${names}::text[]) as name where to_regclass(name) is not null`.execute(db)
+  const { found } = rows[0]!
   if (found === 0) return
-  if (found < relayTables.length || spaced < spacedTables.length) {
-    throw new Error(`The ${relaySchema} schema lacks tables or columns no step of this version of Protobase records`)
+  if (found < relayTables.length) {
+    throw new Error(`The ${relaySchema} schema lacks tables no step of this version of Protobase records`)
   }
   return { lastStep: 1, replaceables: {} }
 }

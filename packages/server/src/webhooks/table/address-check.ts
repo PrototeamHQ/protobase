@@ -52,13 +52,12 @@ export const isPrivateAddress = (address: string) => {
  * What is wrong with a URL whose host is, or resolves to, a private, loopback or link-local address, so a subscription someone
  * makes in the admin app cannot reach the server's own network. It gives the early error when a subscription is saved;
  * each delivery checks again in `pinnedRequest` and connects to the very address it checked, so a host that answers
- * differently later cannot steer it elsewhere.
+ * differently later cannot steer it elsewhere. It never names the address a host resolves to, which tells of that network.
  */
 export const checkWebhookUrl = async (url: string) => {
   const target = new URL(url)
   if (target.protocol !== 'http:' && target.protocol !== 'https:') return `${target.protocol} URLs are not sent to; webhooks use http or https`
   const host = target.hostname.replace(/^\[|\]$/g, '')
   const addresses = isIP(host) ? [host] : (await lookup(host, { all: true })).map((entry) => entry.address)
-  const blocked = addresses.find(isPrivateAddress)
-  return blocked ? `${host} is a private address (${blocked}); webhooks reach public addresses only` : undefined
+  return addresses.some(isPrivateAddress) ? `${host} is a private address; webhooks reach public addresses only` : undefined
 }

@@ -4,12 +4,6 @@ import { quoteIdent } from '../changes/capture-sql'
 import { jobsSchema } from '../jobs/schema'
 import { relaySchema } from './sessions-sql'
 
-/**
- * The job an earlier version's trigger queued for a change of who is in an organization, which moves them in or out of
- * its organization-wide channels; the trigger now queues `relay.send` itself.
- */
-export const organizationMembersJob = 'relay.organization-members'
-
 /** The relay's ordered commands, and their one group: what the trigger queues, so a move goes before later notices. */
 export const relaySendJob = 'relay.send'
 export const relaySendGroup = 'relay'

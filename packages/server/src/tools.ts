@@ -1,4 +1,3 @@
-export { readOnlyQueryTool, readWriteQueryTool } from './assistant/query-tools'
 export { listResourcesTool, describeResourceTool, listRecordsTool, getRecordTool, readRecordTools } from './assistant/record-tools'
 export { countRecordsTool } from './assistant/count-records-tool'
 export { createRecordTool, updateRecordTool, writeRecordTools } from './assistant/write-record-tools'

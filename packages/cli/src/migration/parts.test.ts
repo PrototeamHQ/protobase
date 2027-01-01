@@ -8,7 +8,7 @@ const project = (models: MigrationProject['models']) => ({ models, views: [], db
 const names = (parts: MigrationPart[]) => parts.map((part) => part.name)
 
 describe('the migration parts', () => {
-  it("leave comments, webhooks, workflows, notifications, the relay's sessions and members, several processes, SQL's sends and the query role to the schema modules", () => {
+  it("leave comments, webhooks, workflows, notifications, the relay's sessions and members, several processes and SQL's sends to the schema modules", () => {
     const realtime = { relay: { channels: {} }, processes: 'many', sqlSends: true } as MigrationProject['realtime']
     expect(names(migrationParts({ ...project([tickets.comments().toModel()]), webhooks: {}, workflows: {}, notifications: {}, auth: {} as NonNullable<MigrationProject['auth']>, realtime }))).toEqual([])
   })

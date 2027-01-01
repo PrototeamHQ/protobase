@@ -24,10 +24,10 @@ describe('isPrivateAddress', () => {
 
 describe('checkWebhookUrl', () => {
   it('refuses a URL whose host is a private address, without asking DNS', async () => {
-    expect(await checkWebhookUrl('http://127.0.0.1:8080/hook')).toBe('127.0.0.1 is a private address (127.0.0.1); webhooks reach public addresses only')
-    expect(await checkWebhookUrl('http://[::1]/hook')).toContain('::1 is a private address')
+    expect(await checkWebhookUrl('http://127.0.0.1:8080/hook')).toBe('127.0.0.1 is a private address; webhooks reach public addresses only')
+    expect(await checkWebhookUrl('http://[::1]/hook')).toBe('::1 is a private address; webhooks reach public addresses only')
     expect(await checkWebhookUrl('https://93.184.216.34/hook')).toBeUndefined()
-    expect(await checkWebhookUrl('http://[::ffff:10.0.0.1]/hook')).toContain('::ffff:a00:1 is a private address')
+    expect(await checkWebhookUrl('http://[::ffff:10.0.0.1]/hook')).toBe('::ffff:a00:1 is a private address; webhooks reach public addresses only')
     expect(await checkWebhookUrl('ftp://93.184.216.34/hook')).toBe('ftp: URLs are not sent to; webhooks use http or https')
   })
 })

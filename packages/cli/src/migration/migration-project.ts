@@ -6,7 +6,6 @@ import type { MergedConfig } from '../config/merge-config'
 import { hasFunctions, projectJobs, projectNotifications, projectResources, projectWebhooks } from '../config/project-parts'
 import { mailFeedbackOn } from '../config/mail-feedback-config'
 import { builtInAssistantOn } from '../config/built-in-assistant'
-import { readOnlyQueriesOn } from '../config/read-only-queries'
 import { unsubscribeOn } from '../config/unsubscribe-config'
 import { userTablesOn } from '../config/user-tables-config'
 import { openAppDatabase } from '../project/pg-db'
@@ -22,7 +21,7 @@ export const migrationProject = async (config: MergedConfig, url: string | undef
   const exported = configExports(resources)
   const models = exported.resources.map((source) => source.toModel())
   const views = exported.views.map((source) => source.toModel())
-  const app = { models, views, jobs, signIn: Boolean(auth), openIdProvider: auth?.openIdProvider, ...(auth && { authStore: storeNames(auth) }), mailFeedback: mailFeedbackOn(config), unsubscribe: unsubscribeOn(config), webhooks, workflows: config.workflows, notifications, ...(config.status && { status: checkStatusOptions(config.status) }), calls: config.calls, realtime: config.realtime, events: config.events, userTables: userTablesOn(config), readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, process.env), assistant: builtInAssistantOn(config.assistant, process.env), functions: hasFunctions(config), forms: exported.formTemplates.length + exported.formSources.length > 0, consentRecords: Boolean(config.auth && consentRecordsSettings(config.auth, process.env)) }
+  const app = { models, views, jobs, signIn: Boolean(auth), openIdProvider: auth?.openIdProvider, ...(auth && { authStore: storeNames(auth) }), mailFeedback: mailFeedbackOn(config), unsubscribe: unsubscribeOn(config), webhooks, workflows: config.workflows, notifications, ...(config.status && { status: checkStatusOptions(config.status) }), calls: config.calls, realtime: config.realtime, events: config.events, userTables: userTablesOn(config), assistant: builtInAssistantOn(config.assistant, process.env), functions: hasFunctions(config), forms: exported.formTemplates.length + exported.formSources.length > 0, consentRecords: Boolean(config.auth && consentRecordsSettings(config.auth, process.env)) }
   return {
     models,
     views,
