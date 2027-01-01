@@ -209,6 +209,14 @@ describe('readShapes', () => {
     }
   })
 
+  it("reads a conversation page's tool calls newest first, and the cards of its messages by their keys", () => {
+    // The agencies stand in for messages, tool calls and cards: the shape reads only the relations and the time
+    const fields = { resource: 'agencies', field: 'place_id', time: 'opened_at' }
+    const chatView = view<typeof places>('places').record({ conversation: { ...fields, sender: 'owner_id', text: 'name', calls: { ...fields, name: 'name', status: 'name' }, cards: { resource: 'agencies', field: 'place_id' } } })
+    const read = readShapes({ models: [places.toModel(), agencies.toModel()], views: [chatView.toModel()], pages: [] }).filter((shape) => shape.from === 'the places conversation page')
+    expect(read.map((shape) => shape.request)).toEqual(['GET /agencies?filter=place_id = …&order_by=opened_at desc', 'GET /agencies?filter=place_id in (…)'])
+  })
+
   it("reads a related section's records by this record's key, with its filter and sort", () => {
     const related = shapes.find((shape) => shape.from === 'related "Agencies" on the places record page')
     expect(related).toMatchObject({ resource: 'agencies', request: 'GET /agencies?filter=place_id = … AND (opened_at > now() - 30d)&order_by=opened_at desc', query: { sort: [['opened_at', 'desc']] } })
