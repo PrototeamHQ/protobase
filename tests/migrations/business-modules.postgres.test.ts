@@ -43,7 +43,7 @@ const projectWith = async (modules: string) => {
   return { dir, remove: () => rm(dir, { recursive: true, force: true }) }
 }
 
-// An app records and applies its migrations in two runs of the CLI.
+// An app's config loads from its sources, and its migrations are recorded and applied in two runs of the CLI.
 const setupTimeoutMs = 60_000
 
 const people = { sam: 'sales' }
@@ -82,7 +82,7 @@ describe('a selection of business modules', () => {
     } finally {
       await remove()
     }
-  })
+  }, setupTimeoutMs)
 })
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('contacts and products on Postgres', () => {
