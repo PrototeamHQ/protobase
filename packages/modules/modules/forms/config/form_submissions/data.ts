@@ -1,26 +1,44 @@
-import { f, resource } from '@protobase/schema'
+import { byRole, f, resource, where } from '@protobase/schema'
 import { checkSubmission } from './check-submission'
 
-/** forms.submissions: a form somebody filled in. Every form of one kind is this resource filtered by its template. It stays as it was sent. */
+type Written = { status: string; locked: boolean; submitted_by: string | null }
+
+const isOwnDraft = (me: unknown, row: Written) => row.status === 'draft' && row.submitted_by === String(me)
+
+/**
+ * forms.submissions: a form somebody filled in. Every form of one kind is this resource filtered by its template. A draft
+ * is only its maker's. Once sent, it is changed by the roles that update it, and by nobody when it was signed.
+ */
 export const formSubmissions = resource('form_submissions')
   .table('forms.submissions')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
     organization_id: f.text().readOnly(),
     template_id: f.relation('form_templates').readOnly().filterable(),
-    version_id: f.relation('form_versions').filterable(),
+    version_id: f.relation('form_versions').filterable().access({ update: () => false }),
+    form: f.text().lookup({ via: 'template_id', field: 'slug' }),
     title: f.text().readOnly(),
     answers: f.json(),
-    about: f.json().default([]),
+    about: f.json().default([]).access({ update: () => false }),
     has_about: f.boolean().readOnly().dbDefault(),
     has_files: f.boolean().readOnly().dbDefault(),
+    status: f.enum(['draft', 'submitted']).default('submitted').filterable(),
+    locked: f.boolean().readOnly().dbDefault(),
     search_text: f.text().readOnly().dbDefault(),
     submitted_by: f.text().readOnly().optional().filterable(),
-    submitted_at: f.timestamp().readOnly().filterable().sortable().dbDefault(),
+    submitted_at: f.timestamp().readOnly().optional().filterable().sortable(),
+    updated_at: f.timestamp().readOnly().dbDefault(),
   })
   .primaryKey((r) => r.id)
   .search((r) => [r.search_text])
   .tenant((r) => r.organization_id)
   .author((r) => r.submitted_by)
-  .access({ update: () => false })
+  .history()
+  .access({
+    read: byRole().and((ctx) => where.or(where.eq('status', 'submitted'), where.eq('submitted_by', String(ctx.user!.id)))),
+    update: byRole('create').and((ctx, row: Written) => isOwnDraft(ctx.user!.id, row))
+      .or(byRole('update').and((_, row: Written) => row.status === 'submitted' && !row.locked)),
+    delete: byRole('create').and((ctx, row: Written) => isOwnDraft(ctx.user!.id, row))
+      .or(byRole('delete').and((_, row: Written) => row.status === 'submitted')),
+  })
   .prepare(checkSubmission)

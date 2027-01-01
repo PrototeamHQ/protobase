@@ -72,6 +72,13 @@ describe('the answers of a form', () => {
   })
 })
 
+describe('the answers of a form saved unfinished', () => {
+  it('may miss a required one, but hold none that does not fit', () => {
+    expect(checkAnswers(questions, { result: 'Pass' }, { draft: true })).toEqual({ result: 'Pass' })
+    expect(() => checkAnswers(questions, { co_ppm: 'high' }, { draft: true })).toThrow()
+  })
+})
+
 describe('the files of a form', () => {
   const meter: Question = { key: 'meter', label: 'Old meter', type: 'photo', required: true }
   const signed: Question = { key: 'signed', label: 'Signed by', type: 'signature', required: false }
@@ -79,13 +86,21 @@ describe('the files of a form', () => {
 
   it('are taken from what was uploaded for their question, with their names', async () => {
     const takeFile = vi.fn(async (value: unknown) => `private:main/${value}.jpg?name=My+meter.jpg&size=12`)
-    expect(await takeFiles('swap', [reading, meter, signed, report], { co_ppm: '9', meter: 'a', report: 'b' }, takeFile)).toEqual({
+    expect(await takeFiles('swap', [reading, meter, signed, report], { co_ppm: '9', meter: 'a', report: 'b' }, { takeFile })).toEqual({
       co_ppm: '9',
       meter: { file: 'private:main/a.jpg?name=My+meter.jpg&size=12', name: 'My meter.jpg' },
       report: { file: 'private:main/b.jpg?name=My+meter.jpg&size=12', name: 'My meter.jpg' },
     })
     expect(takeFile.mock.calls).toEqual([['a', { form: 'swap', field: 'answers', path: ['meter'], accept: ['image/*'] }], ['b', { form: 'swap', field: 'answers', path: ['report'] }]])
-    await expect(takeFiles('swap', [meter], { meter: 'x' }, async () => { throw new FieldIssue('answers', 'Not uploaded', ['meter']) })).rejects.toThrow('Not uploaded')
+    await expect(takeFiles('swap', [meter], { meter: 'x' }, { takeFile: async () => { throw new FieldIssue('answers', 'Not uploaded', ['meter']) } })).rejects.toThrow('Not uploaded')
+  })
+
+  it('stay as they are when they are given again', async () => {
+    const stored = { meter: { file: 'private:main/a.png?name=a.png', name: 'a.png' } }
+    const takeFile = vi.fn(async () => 'private:main/b.png?name=b.png')
+    expect(await takeFiles('swap', [meter], { meter: stored.meter.file }, { stored, takeFile })).toEqual(stored)
+    expect(takeFile).not.toHaveBeenCalled()
+    expect(await takeFiles('swap', [meter], { meter: 'ticket' }, { stored, takeFile })).toEqual({ meter: { file: 'private:main/b.png?name=b.png', name: 'b.png' } })
   })
 
   it('are drawn by the camera, the picker and the signature pad, and belong to no public form', () => {

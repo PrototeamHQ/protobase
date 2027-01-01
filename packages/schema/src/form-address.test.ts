@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { readAppPath } from './app-address'
+import { appPath, readAppPath } from './app-address'
+import { fillAddress } from './address-template'
 import { formPath, formRoute, readFormAddress } from './form-address'
 
 describe('form addresses', () => {
@@ -21,6 +22,12 @@ describe('form addresses', () => {
     expect(readFormAddress(formPath(address))).toEqual(address)
     expect(readFormAddress('/-/forms/contact?about=jobs')).toEqual({ name: 'contact' })
     expect(readFormAddress('/-/forms/contact?ref=https://x.test?a=1&step=request')).toEqual({ name: 'contact', step: 'request' })
+  })
+
+  it('keeps the filled-in form it opens again', () => {
+    const address = { name: 'co-reading', step: 'photos', submission: '12' }
+    expect(readFormAddress(formPath(address))).toEqual(address)
+    expect(appPath(fillAddress({ kind: 'form', form: '{{form}}', submission: '{{id}}' }, { form: 'co-reading', id: 12 }))).toBe('/-/forms/co-reading?submission=12')
   })
 
   it('reads nothing else as a form', () => {

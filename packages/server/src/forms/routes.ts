@@ -1,8 +1,9 @@
 import { Hono } from 'hono'
-import { readRecordText } from '@protobase/schema'
+import { readRecordText, type FormAsked } from '@protobase/schema'
+import { encodeKey } from '@protobase/schema/internal'
 import { anonymousSession } from '../anonymous'
 import type { Deps } from '../deps'
-import { badRequest, HttpProblem, notFound } from '../problem'
+import { badRequest, HttpProblem, notFound, unauthorized } from '../problem'
 import { requestAccess, requireOperation } from '../request-access'
 import type { AdminEnv, Authenticator, Session } from '../types'
 import { runWrite } from '../write-pipeline'
@@ -13,6 +14,7 @@ import { listForms, recordAbout } from './list-forms'
 import { clientAddress } from './rate-limit'
 import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
+import { openSubmission, saveSubmission, type SavedForm } from './submission'
 import { uploadAnswer } from './upload-answer'
 
 const refusedProof = {
@@ -29,14 +31,15 @@ const notServed = (name: string) => notFound(`There is no form "${name}"`)
  * sign-in: it is sent as the anonymous role, limited to the form's fields, after the rate limit and the check. A form for
  * people who sign in is sent as the person, who must be allowed to create its record. It answers `204`: whoever fills in
  * the form does not read the record back. `POST .../<name>:upload?field=<question>` takes a file for a question of a form
- * for people who sign in, and `GET <systemPath>/forms?about=<resource>/<key>` lists the forms they may fill in.
+ * for people who sign in, and `GET <systemPath>/forms?about=<resource>/<key>` lists the forms they may fill in. With
+ * `draft: true` a form is saved unfinished, and `?submission=<key>` opens and sends one that was saved, as its person.
  */
 export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Authenticator) => {
   const app = new Hono<AdminEnv>()
-  const find = async (target: string, version?: string) => {
+  const find = async (target: string, asked: Omit<FormAsked, 'name'> = {}) => {
     const colon = target.indexOf(':')
     const name = colon < 0 ? target : target.slice(0, colon)
-    const form = runtime.forms.get(name) ?? (await findSourcedForm(deps, runtime.sources, name, version))
+    const form = runtime.forms.get(name) ?? (await findSourcedForm(deps, runtime.sources, { name, ...asked }))
     if (!form) throw notServed(name)
     return { form, action: colon < 0 ? '' : target.slice(colon + 1) }
   }
@@ -47,21 +50,46 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return entry
   }
 
-  // Who sends the form: a visitor, in the organization the form is of, or the person signed in, whose own it must be
-  const senderOf = async ({ template, sourced }: ServedForm, request: Request): Promise<Session> => {
+  // The person signed in, whose organization's form it must be
+  const personOf = async ({ template, sourced }: ServedForm, request: Request, signedIn?: Session): Promise<Session> => {
     const tenant = sourced?.tenant
-    if (template.access === 'public') return { ...anonymousSession(), ...(tenant !== undefined && { tenant }) }
-    const session = await authenticate(request)
+    const session = signedIn ?? (await authenticate(request))
     if (tenant !== undefined && (session.tenant === undefined || String(session.tenant) !== String(tenant))) throw notServed(template.name)
     return session
   }
 
-  // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
-  const senderAccess = async (form: ServedForm, request: Request) => {
+  // Who sends the form: a visitor, in the organization the form is of, or the person signed in
+  const senderOf = async (form: ServedForm, request: Request): Promise<Session> => {
+    const tenant = form.sourced?.tenant
+    return form.template.access === 'public' ? { ...anonymousSession(), ...(tenant !== undefined && { tenant }) } : personOf(form, request)
+  }
+
+  // Runs `use` on a filled-in form for the person signed in, also one of a public form. Who they are comes first, and one
+  // they may not read answers as one that is not there, so nobody learns which there are.
+  const withSaved = async <T>(target: string, submission: string, request: Request, use: (saved: SavedForm) => Promise<T>) => {
+    const signedIn = await authenticate(request)
+    if (signedIn.anonymous) throw unauthorized('Sign in to open a filled-in form')
+    const { form, action } = await find(target, { submission })
+    const { name } = form.template
+    if (!form.sourced || action !== '') throw notServed(name)
+    const session = await personOf(form, request, signedIn)
+    const entry = entryOf(form, form.sourced.creates.resource)
+    if (!(await requestAccess(deps, entry, session)).resolved.operations.read) throw notServed(name)
+    try {
+      return await use({ form, sourced: form.sourced, entry, session, key: submission })
+    } catch (error) {
+      if (!(error instanceof HttpProblem)) throw error
+      throw error.status === 404 ? notServed(name) : atQuestion(form.sourced, error)
+    }
+  }
+
+  // What the person signed in may do with the record the form makes, which they must be allowed to create, or with
+  // `changes` to change; nothing for a visitor
+  const senderAccess = async (form: ServedForm, request: Request, { changes = false } = {}) => {
     const session = await senderOf(form, request)
     if (form.template.access === 'public') return
     const access = await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session)
-    requireOperation(access, 'create')
+    requireOperation(access, changes && access.resolved.operations.update ? 'update' : 'create')
     return access
   }
 
@@ -75,6 +103,14 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   app.get('/', async (c) => c.json(await listForms(deps, runtime.sources, await authenticate(c.req.raw), c.req.query('about')), 200, { 'Cache-Control': 'private, no-store' }))
 
   app.get('/:target', async (c) => {
+    // Its texts are in the visitor's language, which a cache between must keep apart
+    c.header('Vary', 'Accept-Language', { append: true })
+    const languages = acceptedTags(c.req.header('accept-language') ?? '')
+    const submission = c.req.query('submission')
+    if (submission !== undefined) {
+      const opened = await withSaved(c.req.param('target'), submission, c.req.raw, async (saved) => ({ ...formResponse(deps, saved.form, languages), ...(await openSubmission(deps, saved)) }))
+      return c.json(opened, 200, { 'Cache-Control': 'private, no-store' })
+    }
     const { form, action } = await find(c.req.param('target'))
     if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
@@ -83,35 +119,45 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (access) c.header('Cache-Control', 'private, no-store')
     const about = c.req.query('about')
     if (about !== undefined && (!access || form.sourced?.creates.about === undefined)) throw notFound('This form is about no record')
-    // Its texts are in the visitor's language, which a cache between must keep apart
-    c.header('Vary', 'Accept-Language', { append: true })
-    return c.json({ ...formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')), ...(access && about !== undefined && { about: await recordAbout(deps, access.session, about) }) })
+    return c.json({ ...formResponse(deps, form, languages), ...(form.sourced?.creates.status && access?.resolved.operations.read && { drafts: true }), ...(access && about !== undefined && { about: await recordAbout(deps, access.session, about) }) })
   })
 
   // The raw file is the body, so the version comes in the address
   app.post('/:target{[^/:]+:upload}', async (c) => {
-    const { form } = await find(c.req.param('target'), c.req.query('version'))
-    return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw), c.req.raw), 201)
+    const version = c.req.query('version')
+    const { form } = await find(c.req.param('target'), { ...(version !== undefined && { version }) })
+    return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw, { changes: true }), c.req.raw), 201)
   })
 
   app.post('/:target', async (c) => {
     if (c.req.param('target').includes(':')) throw notFound('A form is sent to its own address, without a method')
     const body: unknown = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')
-    const { values, proof, version, about } = body as { values?: unknown; proof?: unknown; version?: unknown; about?: unknown }
+    const { values, proof, version, about, ...options } = body as { values?: unknown; proof?: unknown; version?: unknown; about?: unknown; draft?: unknown }
+    const draft = options.draft === true
     const record = typeof about === 'string' ? readRecordText(about) : undefined
     if (about !== undefined && !record) throw badRequest('invalid-submission', 'Give the record the form is about as <resource>/<key>')
-    const { form } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
+    const submission = c.req.query('submission')
+    if (submission !== undefined) {
+      if (typeof values !== 'object' || values === null) throw badRequest('invalid-submission', 'Give the answers by question')
+      await withSaved(c.req.param('target'), submission, c.req.raw, (saved) => saveSubmission(deps, saved, { ifMatch: c.req.header('if-match') ?? null, values, draft }))
+      return draft ? c.json({ submission }) : c.body(null, 204)
+    }
+    const { form } = await find(c.req.param('target'), { ...(typeof version === 'string' && { version }) })
     const session = await senderOf(form, c.req.raw)
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
     if (record && form.sourced?.creates.about === undefined) throw badRequest('invalid-submission', 'This form is about no record')
-    const write = formWrite(form, values, record && [record])
+    const write = formWrite(form, values, { draft, ...(record && { about: [record] }) })
+    const entry = entryOf(form, write.resource)
+    // Whoever saves it unfinished goes on with it, so they must read it back
+    if (draft) requireOperation(await requestAccess(deps, entry, session), 'read')
     // Sent without reading the record back, so whoever may only create it can fill in the form. A visitor sends no other
     // than a public form, which is itself the rule of who may send it where a source made it.
     const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined }
     try {
-      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, isPublic || !session.anonymous ? filled : undefined)
+      const made = await runWrite(deps, entry, session, { operation: 'create', body: write.body }, isPublic || !session.anonymous ? filled : undefined)
+      if (draft) return c.json({ submission: encodeKey(entry.model.primaryKey.map((name) => made.record[name] as string | number)) })
     } catch (error) {
       if (form.sourced && error instanceof HttpProblem) throw atQuestion(form.sourced, error)
       throw error

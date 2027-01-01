@@ -1169,6 +1169,8 @@ The form that **Edit** opens has its own address, the record's with `?edit=true`
 view<typeof listings>('listings').recordMode('read')
 ```
 
+A record that is changed where it was made, such as a filled-in form, opens there: `.editOpens(to)` makes **Edit** a link to another address, its `{{field}}`s filled from the record. The record page is then its read view. Edit is left out when the record lacks one of those fields.
+
 <StoryFrame id="record-page-read-view-and-edit--read-view" title="A home's read view, with Edit" height={760} />
 
 ### Groups

@@ -1,8 +1,8 @@
 import { defaultFormPage } from '@protobase/layout'
-import type { FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
+import type { FormAsked, FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
 import { defaultPerMinute } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
-import { HttpProblem } from '../problem'
+import { badRequest, HttpProblem } from '../problem'
 import { snapshotReadTransaction } from '../transactions'
 import type { FieldError } from '../validate-body'
 import type { ServedForm } from './check-forms'
@@ -17,19 +17,29 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
 })
 
 /** The form at `name` of the first source that has it. */
-export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, sources: readonly FormSource[], name: string, version?: string) => {
+export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, sources: readonly FormSource[], asked: FormAsked) => {
   for (const source of sources) {
-    const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, { name, ...(version !== undefined && { version }) }))
-    if (form) return served(name, form)
+    const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked))
+    if (form) return served(asked.name, form)
   }
   return undefined
 }
 
+const notSavable = () => badRequest('invalid-submission', 'This form cannot be saved unfinished')
+
+/** The field of a form's record that says whether it was sent, where it has one, with its value for `draft`. */
+export const statusValue = ({ creates: { status } }: Pick<SourcedForm, 'creates'>, draft: boolean) => {
+  if (!status && draft) throw notSavable()
+  return status ? { [status.field]: draft ? status.draft : status.sent } : {}
+}
+
 /** The create a filled-in form is: of the record its answers go into, or of a template's target, whose fields they are. */
-export const formWrite = ({ sourced, model }: ServedForm, answers: unknown, about?: readonly RecordAddress[]) =>
-  sourced
-    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers, ...(sourced.creates.about !== undefined && about && { [sourced.creates.about]: about }) } }
+export const formWrite = ({ sourced, model }: ServedForm, answers: unknown, { draft = false, about }: { draft?: boolean; about?: readonly RecordAddress[] } = {}) => {
+  if (!sourced && draft) throw notSavable()
+  return sourced
+    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers, ...statusValue(sourced, draft), ...(sourced.creates.about !== undefined && about && { [sourced.creates.about]: about }) } }
     : { resource: model.name, body: answers }
+}
 
 /** `problem` as the form shows it: what is wrong with an answer named by its question, in place of the field that takes them all. */
 export const atQuestion = ({ creates }: Pick<SourcedForm, 'creates'>, problem: HttpProblem) => {

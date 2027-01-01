@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { FieldModel, ResourceModel, ViewModel } from '@protobase/schema'
-import { createBody, emptiedBody, hasDatabaseDefault, initialDraft, isRequired, numberDefault } from './create-values'
+import { f, resource, type FieldModel, type ResourceModel, type ViewModel } from '@protobase/schema'
+import { createBody, emptiedBody, hasDatabaseDefault, initialDraft, isRequired, numberDefault, openedDraft, untouchedAnswers } from './create-values'
 
 const field = (name: string, type: FieldModel['type'], extra: Partial<FieldModel> = {}) =>
   ({ name, column: name, type, nullable: false, readOnly: false, filterable: false, sortable: false, aliases: [], ...extra }) as FieldModel
@@ -88,5 +88,22 @@ describe('emptiedBody', () => {
 describe('a relation left empty by choice', () => {
   it('is sent as null, where a default would fill it otherwise', () => {
     expect(createBody(orders, { users }, { ownerId: { key: '', label: 'Nobody' } })).toEqual({ ownerId: null })
+  })
+})
+
+describe('a form filled in before', () => {
+  const model = resource('readings').table('readings').fields({ id: f.integer().readOnly(), co: f.decimal({ precision: 8, scale: 3 }), safe: f.boolean(), photo: f.file().optional(), notes: f.text().optional() }).primaryKey((r) => r.id).toModel()
+  const photo = { uri: 'private:main/a.png?name=a.png', name: 'a.png', type: 'image/png' }
+  const answers = { co: '1.234', safe: true, photo, notes: null }
+  const opened = openedDraft(model, answers)
+
+  it('opens with its answers, as the editors hold them', () => {
+    expect(opened).toEqual({ co: '1.234', safe: true, photo })
+  })
+
+  it('sends an answer nobody touched as it was given, which a Dutch reader would else read as another number', () => {
+    const body = { co: '1234', safe: true, photo: photo.uri }
+    expect(untouchedAnswers(model, body, opened, opened, answers)).toEqual({ co: '1.234', safe: true, photo: photo.uri })
+    expect(untouchedAnswers(model, { co: '1234' }, { ...opened, co: '1.234,0' }, opened, answers)).toEqual({ co: '1234' })
   })
 })

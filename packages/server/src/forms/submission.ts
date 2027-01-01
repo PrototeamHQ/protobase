@@ -1,0 +1,58 @@
+import { recordText, type RecordAddress } from '@protobase/schema'
+import type { Deps } from '../deps'
+import { deletesOf, scheduleRemovedFiles } from '../files/attach'
+import { decodeKeyText } from '../key'
+import { listRecords } from '../list-service'
+import { forbidden } from '../problem'
+import { readRecord } from '../read-service'
+import type { Entry } from '../registry'
+import type { Row, Session } from '../types'
+import { runWrite } from '../write-pipeline'
+import type { ServedForm } from './check-forms'
+import { findAbout } from './list-forms'
+import { statusValue } from './sourced-form'
+
+type Sourced = NonNullable<ServedForm['sourced']>
+
+/** A filled-in form, by the key of its record, and the person who opens it. */
+export type SavedForm = { form: ServedForm; sourced: Sourced; entry: Entry; session: Session; key: string }
+
+// The files of its answers as its reader gets them, each with its link, by question
+const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) => {
+  const questions = Object.entries(files?.keys ?? {})
+  const entry = files && deps.registry.find(files.resource)
+  if (!entry || questions.length === 0) return {}
+  const key = entry.model.primaryKey[0]!
+  const { body } = await listRecords(deps, entry, session, { filter: questions.map(([, of]) => `${key} = ${JSON.stringify(of)}`).join(' OR '), fields: `${key},${files.field}`, page_size: String(questions.length) })
+  const found = new Map((body.items as Row[]).map((record) => [String(record[key]), record[files.field]]))
+  return Object.fromEntries(questions.flatMap(([question, of]) => (found.has(of) ? [[question, found.get(of)]] : [])))
+}
+
+/** A filled-in form as the page opens it again, for someone who may change it, with the record it is about. */
+export const openSubmission = async (deps: Deps, { sourced, entry, session, key }: SavedForm) => {
+  const { record, etag, permissions } = await readRecord(deps, entry, session, decodeKeyText(entry, key))
+  if (!permissions.update) throw forbidden('access-denied', 'You may not change this form')
+  const { answers, about, status } = sourced.creates
+  const [subject] = about === undefined ? [] : (record[about] as RecordAddress[] | undefined) ?? []
+  // Someone who may not read the record it is about still opens the form, without it
+  const shownAbout = subject && (await findAbout(deps, session, recordText(subject)))
+  const draft = status !== undefined && record[status.field] === status.draft
+  return {
+    ...(shownAbout && { about: shownAbout }),
+    ...(draft && { drafts: true }),
+    submission: { key, etag, draft, answers: { ...(record[answers] as Record<string, unknown>), ...(await answeredFiles(deps, sourced, session)) } },
+  }
+}
+
+/** Saves a filled-in form again, with all its answers, as an update of its record, and sends it unless it stays a draft. */
+export const saveSubmission = async (deps: Deps, { sourced, entry, session, key }: SavedForm, { ifMatch, values, draft }: { ifMatch: string | null; values: object; draft: boolean }) => {
+  const before = await answeredFiles(deps, sourced, session)
+  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body: { [sourced.creates.answers]: values, ...statusValue(sourced, draft) } })
+  // The files an answer no longer names; the cleanup deletes none a record still holds
+  const kept = new Set<unknown>(Object.values(values))
+  const gone = Object.values(before).flatMap((file) => {
+    const uri = (file as { uri?: string } | null)?.uri
+    return uri === undefined || kept.has(uri) ? [] : [uri]
+  })
+  await scheduleRemovedFiles(deps, deletesOf(deps, gone))
+}

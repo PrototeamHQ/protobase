@@ -3,15 +3,23 @@ import { formSource } from '@protobase/schema'
 import type { Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
 
-type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null }
+type StoredFiles = Record<string, string>
+type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null; files: StoredFiles | null }
 
 /** The published forms of `forms.templates`, each at its address: filling one in makes a submission of its version. */
 export const storedForms = formSource({
-  find: async (db, { name, version }) => {
+  find: async (db, { name, version, submission }) => {
+    // A key no submission has, which Postgres would refuse as a number
+    if (submission !== undefined && !/^\d{1,18}$/.test(submission)) return
+    // One already begun opens in its own version, also once its form is archived
+    const asked = submission === undefined
+      ? sql`not t.archived ${version === undefined ? sql`` : sql`and v.id::text = ${version}`}`
+      : sql`v.id = (select version_id from forms.submissions where id = ${submission}::bigint)`
     const { rows: [form] } = await sql<StoredForm>`
-      select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions
+      select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions,
+        ${submission === undefined ? sql`null` : sql`(select jsonb_object_agg(question, id::text) from forms.answers where organization_id = t.organization_id and submission_id = ${submission}::bigint and file is not null)`} as files
       from forms.templates t join forms.versions v on v.template_id = t.id
-      where t.slug = ${name} and not t.archived ${version === undefined ? sql`` : sql`and v.id::text = ${version}`}
+      where t.slug = ${name} and ${asked}
       order by v.number desc limit 1`.execute(db)
     if (!form) return
     return {
@@ -22,15 +30,26 @@ export const storedForms = formSource({
       version: String(form.version_id),
       questions: form.questions.map(({ key }) => key),
       ...questionModels(name, form.questions),
-      creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', ...(form.about !== null && { about: 'about' }) },
+      creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', status: { field: 'status', draft: 'draft', sent: 'submitted' }, ...(form.about !== null && { about: 'about' }) },
+      ...(form.files && { files: { resource: 'form_answers', field: 'file', keys: form.files } }),
     }
   },
-  list: async (db, { tenant, about }) => {
+  list: async (db, { tenant, about, key, user }) => {
     const { rows } = await sql<{ name: string; title: string }>`
       select slug as name, name as title from forms.templates t
       where organization_id = ${tenant} and not archived and ${about === undefined ? sql`about is null` : sql`about = ${about}`}
         and exists (select from forms.versions where template_id = t.id)
       order by name`.execute(db)
-    return rows.map((row) => ({ ...row, creates: 'form_submissions' }))
+    // Those begun about any record when asked about none, so nobody has to remember what one was about
+    const { rows: drafts } = await sql<{ name: string; title: string; key: string; saved_at: Date }>`
+      select t.slug as name, s.title, s.id::text as key, s.updated_at as saved_at
+      from forms.submissions s join forms.templates t on t.id = s.template_id
+      where s.organization_id = ${tenant} and s.submitted_by = ${user} and s.status = 'draft'
+        ${about === undefined ? sql`` : sql`and exists (select from forms.links where submission_id = s.id and resource = ${about} and record_key = ${key})`}
+      order by s.updated_at desc`.execute(db)
+    return [
+      ...drafts.map(({ key, saved_at, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString() } })),
+      ...rows.map((row) => ({ ...row, creates: 'form_submissions' })),
+    ]
   },
 })

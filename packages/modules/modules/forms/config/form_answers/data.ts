@@ -18,7 +18,7 @@ export const formAnswers = resource('form_answers')
     boolean_value: f.boolean().readOnly().optional().filterable(),
     date_value: f.date().readOnly().optional().filterable(),
     file: f.file().readOnly().optional(),
-    submitted_at: f.timestamp().readOnly(),
+    submitted_at: f.timestamp().readOnly().optional(),
   })
   .primaryKey((r) => r.id)
   .tenant((r) => r.organization_id)

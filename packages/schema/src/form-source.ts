@@ -37,6 +37,24 @@ export type SourcedForm = {
     answers: string
     /** The JSON field that takes the records it is filled in about, a list of `{ resource, key }`. Without it the form is about none. */
     about?: string
+    /** The field that says whether it was sent, which lets people save the form unfinished and go on with it later. Without it they cannot. */
+    status?: {
+      /** The field's name. */
+      field: string
+      /** Its value on a form saved unfinished. */
+      draft: string
+      /** Its value on a form that was sent. */
+      sent: string
+    }
+  }
+  /** Of the filled-in form asked for, where its file answers are, whose JSON field holds no link to them. */
+  files?: {
+    /** The resource whose records hold them. */
+    resource: string
+    /** Its file field. */
+    field: string
+    /** The key of each file's record, by question. */
+    keys: Record<string, string>
   }
 }
 
@@ -46,6 +64,8 @@ export type FormAsked = {
   name: string
   /** The version the answers were given to; the one to fill in now when omitted. */
   version?: string
+  /** The key of a filled-in form to go on with, in the version it was begun in; none when it is no such form. */
+  submission?: string
 }
 
 /** Which forms the page that lists them asks for. */
@@ -54,6 +74,10 @@ export type FormsAsked = {
   tenant?: string | number
   /** The resource of the record they are filled in about. */
   about?: string
+  /** That record's key. */
+  key?: string
+  /** The id of whoever asks, whose unfinished forms are listed too. */
+  user?: string
 }
 
 /** A form on the page that lists them. */
@@ -64,13 +88,20 @@ export type ListedForm = {
   title: string
   /** The resource it makes a record of, which whoever sees it here may create. */
   creates: string
+  /** One the person saved unfinished, to go on with. */
+  draft?: {
+    /** The key of the record it was saved as. */
+    key: string
+    /** When it was last saved, in ISO 8601. */
+    savedAt: string
+  }
 }
 
 /** What `formSource(...)` takes. */
 export type FormSourceInput = {
   /** The form at a name, read from the app's database; `undefined` when there is none. */
   find: (db: Kysely<any>, asked: FormAsked) => Promise<SourcedForm | undefined>
-  /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none. */
+  /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none, and the unfinished ones of `user`. */
   list?: (db: Kysely<any>, asked: FormsAsked) => Promise<ListedForm[]>
 }
 

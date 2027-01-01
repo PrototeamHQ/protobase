@@ -8,7 +8,7 @@ import { visitorTreeProblems, type FormTreeCheck } from './visitor-tree'
 export type ServedForm = {
   template: Pick<FormTemplateModel, 'name' | 'title' | 'thanks' | 'perMinute'> & { access: FormAccess }
   /** Which version of it this is, of a form from a source, where the record it makes, and the organization it is of. */
-  sourced?: Pick<SourcedForm, 'version' | 'creates' | 'tenant'>
+  sourced?: Pick<SourcedForm, 'version' | 'creates' | 'tenant' | 'files'>
   fields: string[]
   /** The target resource, restricted to those fields, or the questions of a form from a source. */
   model: ResourceModel

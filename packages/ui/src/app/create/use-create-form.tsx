@@ -21,7 +21,7 @@ import { useFocusFirstInvalid } from '../use-focus-first-invalid'
 import { useDebounced } from '../../lib/use-debounced'
 import { checkProblems, isCountInRange } from './form-checks'
 import { nothingSaved, useLiveSave, type SaveMode } from '../use-live-save'
-import { createBody, emptiedBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, type Draft } from './create-values'
+import { createBody, emptiedBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, openedDraft, untouchedAnswers, type Draft } from './create-values'
 import type { CreateFormField } from './create-record-form'
 import type { FieldShown, RecordForm } from './record-form'
 import { text } from './messages'
@@ -82,7 +82,9 @@ export type CreateFormOptions = {
    */
   call?: { function: string; onAnswered: (answer: unknown, sent: Record<string, unknown>) => void }
   /** Sends the fields elsewhere than a create or a function, as a form template's page does; a refusal shows under the fields it names. */
-  send?: (body: Record<string, unknown>) => Promise<void>
+  send?: (body: Record<string, unknown>, options: { unfinished: boolean }) => Promise<void>
+  /** The answers it opens with, by field, as a record's fields give them, for a form that was filled in before. */
+  answers?: Readonly<Record<string, unknown>>
   /** The fields each field empties when the person changes it, as a create page's `FieldInput`s' `clears` say. */
   clears?: Readonly<Record<string, readonly string[]>>
   /** The fields no condition lets show, which a create page that clears what it hides sends empty. */
@@ -121,9 +123,9 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * The state of a form that creates a record: for the create page, from its tree's `FieldInput`s, and for a form in place,
  * such as in a focus page's panel, from the view's sections. `sections` draw its fields, `input` draws one, `set` gives
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
- * top, resolving to whether it did; while one is under way another sends nothing.
+ * top and `unfinished` without its required fields, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, send: sendTo, clears = {}, hidden = noFields, validate, failureTitle }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, send: sendTo, clears = {}, hidden = noFields, validate, failureTitle, answers }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -135,7 +137,8 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const feedback = useLiveSave(mode ?? view?.saveFeedback ?? 'toast', text('subject', { noun }), failureTitle)
   const shape = createSections(model, view, { details: text('details'), otherFields: text('otherFields') })
   const names = asked ?? shape.flatMap((section) => section.fields)
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(model, names, values))
+  const [opened] = useState<Draft>(() => openedDraft(model, answers ?? {}))
+  const [draft, setDraft] = useState<Draft>(() => ({ ...initialDraft(model, names, values), ...opened }))
   // The fields the person, the address, a file or a site gave: a default the function answers never stands in for them
   const [given, setGiven] = useState<ReadonlySet<string>>(() => new Set(Object.keys(values ?? {})))
   const [errors, setErrors] = useState<Record<string, ProblemError>>({})
@@ -252,22 +255,22 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     setDraft((known) => ({ ...known, ...Object.fromEntries(taken) }))
   }
 
-  const submit = async (extra: Record<string, unknown> = {}) => {
+  const submit = async (extra: Record<string, unknown> = {}, { unfinished = false } = {}) => {
     if (sending.current) return false
     sending.current = true
     setBusy(true)
     try {
-      return await send(extra)
+      return await send(extra, unfinished)
     } finally {
       sending.current = false
       setBusy(false)
     }
   }
 
-  const send = async (extra: Record<string, unknown>) => {
-    setSubmitted(true)
+  const send = async (extra: Record<string, unknown>, unfinished: boolean) => {
+    setSubmitted(!unfinished)
     // A required field left empty is refused before anything is sent, under the field, as the server would refuse it
-    const missing = [...required].flatMap(([name, count]) => (count > 0 && !emptied.has(name) && isEmptyValue(current[name]) ? [name] : []))
+    const missing = unfinished ? [] : [...required].flatMap(([name, count]) => (count > 0 && !emptied.has(name) && isEmptyValue(current[name]) ? [name] : []))
     if (missing.length > 0) {
       setErrors((known) => ({ ...known, ...Object.fromEntries(missing.map((name) => [name, { code: 'required', field: name, message: text('requiredField') }])) }))
       setRejections((count) => count + 1)
@@ -292,7 +295,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
       }
     }
     return feedback.run(async () => {
-      const bodies = numberedBodies({ ...emptiedBody(model, createBody(model, meta.resources, current), emptied), ...sent, ...extra }, counted ? count : 1, counted?.numbered ?? [])
+      const bodies = numberedBodies({ ...emptiedBody(model, untouchedAnswers(model, createBody(model, meta.resources, current), current, opened, answers ?? {}), emptied), ...sent, ...extra }, counted ? count : 1, counted?.numbered ?? [])
       let made: MadeRecord[] = []
       try {
         if (call) {
@@ -301,7 +304,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
           return nothingSaved
         }
         if (sendTo) {
-          await sendTo(bodies[0]!)
+          await sendTo(bodies[0]!, { unfinished })
           return nothingSaved
         }
         // Several are made in one transaction: all of them, or none

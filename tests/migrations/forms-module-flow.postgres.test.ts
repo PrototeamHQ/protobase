@@ -95,7 +95,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await send('co-reading', { version, values: { co_ppm: '4', result: 'Pass' } }, 'books')).status).toBe(204)
     const { body: { items: labels } } = await books(`form_answers?filter=${encodeURIComponent(`submission_id = ${before.id}`)}&order_by=position`)
     expect(labels.map(({ label }: { label: string }) => label)).toEqual(['CO (ppm)', 'Result', 'Left safe'])
-    expect((await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')).status).toBe(403)
+    // Whoever may change what was sent keeps to what was asked
+    const emptied = await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')
+    expect([emptied.status, emptied.body.errors]).toEqual([422, [expect.objectContaining({ field: 'answers', path: ['co_ppm'] })]])
   })
 
   it('keeps the photos and the signature given for a question, and takes no other file', async () => {
