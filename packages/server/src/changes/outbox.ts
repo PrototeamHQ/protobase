@@ -54,7 +54,7 @@ const outboxColumns = sql`"id"::text as id, "transaction"::text as transaction, 
 /** The oldest `limit` rows of the outbox that committed, in id order. */
 export const readOutbox = async (db: Db, schema: string, models: readonly ResourceModel[], limit: number): Promise<CapturedRow[]> => {
   const { rows } = await sql<OutboxRow>`select ${outboxColumns}
-    from ${sql.raw(`${quoteIdent(schema)}."outbox"`)} where "dispatch_after" <= now() order by "id" limit ${limit}`.execute(db)
+    from ${sql.raw(`${quoteIdent(schema)}."outbox"`)} as o where "dispatch_after" <= now() order by o."id" limit ${limit}`.execute(db)
   return capturedRows(models, rows)
 }
 
@@ -68,10 +68,10 @@ export const readOutboxBatch = async (db: Db, schema: string, models: readonly R
   // The sizes come from the stored values, so rows past the bound are never read whole.
   const { rows: sizes } = await sql<OutboxSize>`select "id"::text as id, "transaction"::text as transaction,
       coalesce(pg_column_size("old"), 0) + coalesce(pg_column_size("new"), 0) as size
-    from ${outbox} where "dispatch_after" <= now() order by "id" limit ${limit}`.execute(db)
+    from ${outbox} as o where "dispatch_after" <= now() order by o."id" limit ${limit}`.execute(db)
   const ids = batchIds(sizes, bytes)
   if (ids.length === 0) return { rows: [], more: false }
-  const { rows } = await sql<OutboxRow>`select ${outboxColumns} from ${outbox} where "id" = any(${ids}::bigint[]) order by "id"`.execute(db)
+  const { rows } = await sql<OutboxRow>`select ${outboxColumns} from ${outbox} as o where "id" = any(${ids}::bigint[]) order by o."id"`.execute(db)
   return { rows: capturedRows(models, rows), more: sizes.length === limit || ids.length < sizes.length }
 }
 

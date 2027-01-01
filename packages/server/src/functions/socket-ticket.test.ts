@@ -46,7 +46,8 @@ describe('a socket ticket', () => {
     const ticket = await sealSocketTicket(secret, 'console', page, { now: at })
     await expect(ticketedRequest(secret, upgrade, 'logs', ticket, at)).rejects.toThrow('opens the socket of console, not logs')
     await expect(ticketedRequest('another-secret-another-secret-1234567', upgrade, 'console', ticket, at)).rejects.toThrow('not one the app made')
-    const changed = `${ticket.slice(0, -2)}${ticket.endsWith('A') ? 'B' : 'A'}A`
+    // In the middle, where every character counts: a ticket's end can already be what it would be changed to
+    const changed = `${ticket.slice(0, 30)}${ticket[30] === 'A' ? 'B' : 'A'}${ticket.slice(31)}`
     await expect(ticketedRequest(secret, upgrade, 'console', changed, at)).rejects.toThrow('not one the app made')
     expect(isSocketTicket('my-own-ticket')).toBe(false)
   })

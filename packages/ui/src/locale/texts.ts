@@ -13,14 +13,14 @@ export type Namespace = keyof Catalogue
 type PartsCatalogue = typeof parts
 
 const partLoaders: Record<Locale, () => Promise<PartsCatalogue>> = {
-  en: () => import('./parts.en.json', { with: { type: 'json' } }).then((module) => module.default),
-  nl: () => import('./parts.nl.json', { with: { type: 'json' } }).then((module) => module.default),
+  en: () => import('./parts.en.json').then((module) => module.default),
+  nl: () => import('./parts.nl.json').then((module) => module.default),
 }
 
 // Each language's catalogue is a chunk of its own, so the app loads only those of the languages it shows.
 const loaders: Record<Locale, () => Promise<Catalogue>> = {
-  en: () => Promise.all([import('./en.json', { with: { type: 'json' } }), partLoaders.en()]).then(([module, partTexts]) => ({ ...module.default, ...partTexts })),
-  nl: () => Promise.all([import('./nl.json', { with: { type: 'json' } }), partLoaders.nl()]).then(([module, partTexts]) => ({ ...module.default, ...partTexts })),
+  en: () => Promise.all([import('./en.json'), partLoaders.en()]).then(([module, partTexts]) => ({ ...module.default, ...partTexts })),
+  nl: () => Promise.all([import('./nl.json'), partLoaders.nl()]).then(([module, partTexts]) => ({ ...module.default, ...partTexts })),
 }
 
 // Each language's texts by area: every area once its whole catalogue is in, else only those of what has been added.
