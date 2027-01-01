@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HttpProblem } from '../problem'
@@ -94,6 +94,20 @@ describe('the local file store', () => {
     expect((await store.list('')).map((object) => object.path)).toEqual(['a.txt', 'two.txt'])
     expect(await textOf(await store.read('a.txt'))).toBe('kept')
     expect(await textOf(await store.read('two.txt'))).toBe('new')
+  })
+
+  it('lists without reading the folders its symlinks lead to', async () => {
+    const outside = path.join(folder.dir, 'outside')
+    const inside = path.join(folder.dir, 'store')
+    await mkdir(outside)
+    await symlink(outside, path.join(outside, 'loop'))
+    const store = localFileStore(inside)
+    await store.put('acme/a.txt', streamOf('a'))
+    await symlink(outside, path.join(inside, 'acme', 'linked'))
+    await symlink(path.join(inside, 'acme'), path.join(inside, 'again'))
+    await chmod(outside, 0o000)
+    const listed = await store.list('').finally(() => chmod(outside, 0o755))
+    expect(listed.map((object) => object.path)).toEqual(['acme/a.txt'])
   })
 
   it('may itself be a symlink to the folder', async () => {
