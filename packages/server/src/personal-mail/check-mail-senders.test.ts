@@ -6,7 +6,7 @@ import type { MailSender } from './mail-sender'
 
 const anaSenders: MailSender[] = [{ id: null, address: 'Ana@Gmail.example', ownerId: 'ana', state: 'verified' }, { id: 's1', address: 'billing@acme.example', name: 'Acme billing', ownerId: 'ana', state: 'unverified' }]
 
-const accessFor = (session: Partial<Session>, mailSenders?: (userId: string) => Promise<MailSender[]>) =>
+const accessFor = (session: Partial<Session>, mailSenders?: (userId: string, organizationId?: string | null) => Promise<MailSender[]>) =>
   ({
     full: { fields: { send_from: { type: 'mail_sender' }, name: { type: 'text' } } },
     session: { user: { id: 'ana', roles: [] }, ...session },
@@ -45,5 +45,14 @@ describe('checkMailSenders', () => {
     await expect(checkMailSenders(visitor, { send_from: 'billing@acme.example' })).rejects.toMatchObject({ status: 400 })
     expect(visitor.deps.mailSenders).not.toHaveBeenCalled()
     await expect(checkMailSenders(accessFor({}), { send_from: 'billing@acme.example' })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it("passes the caller's active organization so a sender shared in another organization is refused", async () => {
+    const sharedOrgA: MailSender = { id: 's2', address: 'sales@orga.example', shared: true, state: 'verified' }
+    const mailSenders = vi.fn(async (_userId: string, org?: string | null) => (org === 'org-a' ? [sharedOrgA] : []))
+    await expect(checkMailSenders(accessFor({ organization: { id: 'org-a' } }, mailSenders), { send_from: 'sales@orga.example' })).resolves.toEqual({ send_from: 'sales@orga.example' })
+    await expect(checkMailSenders(accessFor({ organization: { id: 'org-b' } }, mailSenders), { send_from: 'sales@orga.example' })).rejects.toMatchObject({ status: 400 })
+    expect(mailSenders).toHaveBeenNthCalledWith(1, 'ana', 'org-a')
+    expect(mailSenders).toHaveBeenNthCalledWith(2, 'ana', 'org-b')
   })
 })

@@ -482,7 +482,7 @@ type Resolved = {
   /** The app's verifiers of From addresses at work, when it has any (see `senderVerifications`). */
   senderVerifications?: SenderVerifications
   /** Mail from a person's own mailbox, which the account page's refresh of their send-as addresses goes through (see `personalMailer`). */
-  personalMailer?: (userId: string) => PersonalMail
+  personalMailer?: (userId: string, organizationId?: string | null) => PersonalMail
   /** The From addresses others shared with a person, which the account page lists (see `sharedSenderReader`). */
   sharedSenders?: SharedSenderReader
   /** The addresses of the accounts no one changes or deletes, from `PROTOBASE_LOCKED_ACCOUNTS` (see `lockAccounts`). */
@@ -711,7 +711,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       ...(off ? [pinnedMembershipPlugin(off.kept, off.pin, pinnedGuards)] : []),
       ...(personalAccessTokens ? [personalAccessTokensPlugin({ options: personalAccessTokens, definitions, names: named, organizations: Boolean(organizations), ...(off && { pinned: off }) })] : []),
       // On whenever personal mail is, as the `mail_senders` module is, even with no provider to link.
-      ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
+      ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders, Boolean(organizations))] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
       ...(mcp || openId ? loaded(plugins.providerPlugins, 'OAuth')({ mcp, api, openId, organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       // The store's names, on the context, where the store's own SQL reads them.
@@ -882,7 +882,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const deletion = userDeletion()
   const senderUse = mailSenderUseCheck()
   // Read once a request needs them: the instance and the sender store are made below.
-  const mailboxOf = (userId: string) => (personalMail.length === 0 ? unconfiguredMailer() : personalMailer(betterAuthLinkedAccounts(auth as unknown as TokenAuth), personalMail, senderStore, userId))
+  const mailboxOf = (userId: string, organizationId?: string | null) => (personalMail.length === 0 ? unconfiguredMailer() : personalMailer(betterAuthLinkedAccounts(auth as unknown as TokenAuth), personalMail, senderStore, userId, undefined, organizationId))
   const verifiers = options.senderVerifiers ?? []
   if (verifiers.length > 0 && !personalMailOn(options)) throw new Error('auth.senderVerifiers: verifiers prove From addresses of linked mailboxes; turn on auth.personalMail')
   const verifications = verifiers.length > 0 ? senderVerifications(verifiers, verificationStore(async () => storeSqlOf(await context())), mailboxOf) : undefined
