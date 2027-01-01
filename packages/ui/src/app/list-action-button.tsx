@@ -4,6 +4,8 @@ import type { RailAction } from '../record-view'
 
 /** One of a list page's actions, which its header draws as a button, or in a menu where there is no room for it. */
 export type ListAction = RailAction & {
+  /** Stays the same while its name changes, as Reorder's does to Done, so its button stays too and keeps the focus. */
+  id: string
   primary?: boolean
   /** Running it opens a dialog. */
   opensDialog?: boolean

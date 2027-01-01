@@ -19,7 +19,7 @@ export const ListHeaderBlock = (_: BlockProps) => {
       actions={
         <>
           {ownSwitch && displaySwitch({ menu: !desktop })}
-          {[...actions, ...(create ? [create] : [])].map((action) => <ListActionButton key={action.name} action={action} iconOnly={!desktop && action.iconOnPhone} />)}
+          {[...actions, ...(create ? [create] : [])].map((action) => <ListActionButton key={action.id} action={action} iconOnly={!desktop && action.iconOnPhone} />)}
         </>
       }
       barActions={

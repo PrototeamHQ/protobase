@@ -1,20 +1,13 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { jsonBody, jsonOnly } from '../notifications/history-request'
 import { HttpProblem, unauthorized } from '../problem'
+import { bearerToken } from '../secrets/bearer-token'
+import { sameSecret } from '../secrets/same-secret'
 import { presenceReport, type PresenceReport } from './presence-report'
 
 // 500 changes of user ids up to a few hundred bytes each.
 const maxBodyBytes = 256 * 1024
-
-const digest = (text: string) => createHash('sha256').update(text).digest()
-
-// Compared as digests, so neither the time taken nor a length difference tells anything about the key.
-const sameKey = (given: string | undefined, key: string) => given !== undefined && timingSafeEqual(digest(given), digest(key))
-
-// The token of an `Authorization: Bearer <token>` header; any other header carries none.
-const bearerToken = (header: string | undefined) => header?.match(/^Bearer (.+)$/i)?.[1]
 
 /**
  * `POST /` with a presence report of the relay, `{ started, changes: [{ user, status, at }] }`, carrying the presence
@@ -24,7 +17,7 @@ export const presenceRoutes = ({ key, record }: { key: string; record: (report: 
   new Hono().post(
     '/',
     async (c, next) => {
-      if (!sameKey(bearerToken(c.req.header('authorization')), key)) throw unauthorized('Send the presence key as a bearer token')
+      if (!(await sameSecret(bearerToken(c.req.header('authorization')), key))) throw unauthorized('Send the presence key as a bearer token')
       await next()
     },
     jsonOnly,

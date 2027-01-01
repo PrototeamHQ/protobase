@@ -1733,6 +1733,7 @@
     "notImportedFile": "{name} - not imported.csv",
     "line": "Line",
     "problems": "Problems",
+    "problemsGuarded": "Problems (apostrophes added)",
     "notNumber": "{cell} is not a number",
     "notWholeNumber": "{cell} is not a whole number",
     "tooLarge": "{cell} is too large",

@@ -120,7 +120,7 @@ export const ticketRoutes = ({ deps, options, models, organizations, audience, j
     if (channels.length > maxTicketChannels) throw new HttpProblem(422, 'too-many-channels', 'Unprocessable Content', `The ticket would list ${channels.length} channels, over the ${maxTicketChannels} the relay takes`)
     const { ticket, expiresAt } = await signTicket(options, subject, channels, readingAt)
     // A visitor's ticket names an anonymous session of its own, which its join key proves to the join of a supabase-js topic.
-    const visitor = 'anonymous' in subject && { joinKey: joinKey(options.ticketKey, subject.session) }
+    const visitor = 'anonymous' in subject && { joinKey: await joinKey(options.ticketKey, subject.session) }
     return c.json({ ticket, url: options.socketUrl, channels, expiresAt: expiresAt.toISOString(), ...visitor }, 200, noStore)
   })
 

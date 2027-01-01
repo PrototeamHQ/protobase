@@ -27,7 +27,7 @@ export const useImportAction = (model: ResourceModel) => {
   if (mode === false || !can(permissions, 'create')) return
   if (mode === 'table' && !can(fieldPermissions, 'create')) return
   const close = () => setOpen(false)
-  const action: ListAction = { name: mode === 'table' ? text('fromFile') : text('import'), icon: Upload, opensDialog: true, onRun: () => setOpen(true) }
+  const action: ListAction = { id: 'import', name: mode === 'table' ? text('fromFile') : text('import'), icon: Upload, opensDialog: true, onRun: () => setOpen(true) }
   const dialog = mode === 'table' ? <ImportTableDialog tables={model} resources={resources} views={views} onClose={close} /> : <ImportDialog model={model} resources={resources} views={views} canUpdate={can(permissions, 'update')} onClose={close} />
   return { action, dialog: open && dialog }
 }

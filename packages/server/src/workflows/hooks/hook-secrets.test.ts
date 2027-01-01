@@ -20,6 +20,9 @@ describe('webhook secrets', () => {
     expect(() => hookSecret('standard_webhooks', `whsec_${'A'.repeat(34)}`)).toThrow(HttpProblem)
     expect(usableSecret('standard_webhooks', `whsec_${'A'.repeat(34)}`)).toBe(false)
     expect(() => hookSecret('bearer', 'short')).toThrow(HttpProblem)
+    const spaced = 'a secret of more than thirty-two characters'
+    expect(() => hookSecret('bearer', spaced)).toThrow(HttpProblem)
+    expect(hookSecret('hmac', spaced)).toBe(spaced)
     expect(usableSecret('standard_webhooks', 'not whsec')).toBe(false)
     expect(usableSecret('hmac', null)).toBe(false)
   })
@@ -29,11 +32,11 @@ describe('webhook secrets', () => {
     expect(hookKey()).not.toBe(hookKey())
   })
 
-  it('matches a bearer token by its SHA-256, refusing any other length without throwing', () => {
+  it('matches a bearer token by its SHA-256, refusing any other length without throwing', async () => {
     const hash = sha256('the right token of thirty-two characters')
-    expect(bearerMatches('the right token of thirty-two characters', hash)).toBe(true)
-    expect(bearerMatches('x', hash)).toBe(false)
-    expect(bearerMatches('x'.repeat(10_000), hash)).toBe(false)
-    expect(bearerMatches('x', 'abc')).toBe(false)
+    expect(await bearerMatches('the right token of thirty-two characters', hash)).toBe(true)
+    expect(await bearerMatches('x', hash)).toBe(false)
+    expect(await bearerMatches('x'.repeat(10_000), hash)).toBe(false)
+    expect(await bearerMatches('x', 'abc')).toBe(false)
   })
 })

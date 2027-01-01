@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Connect, Created, CreateCount, FieldInput, formPage, Image, Link, Show, Table, type LayoutNode } from '@protobase/layout'
 import { defineRoles, f, formTemplate, resource, view, type FormTemplateInput } from '@protobase/schema'
+import { memorySingleUse } from '../limits/testing/memory-single-use'
 import { buildRegistry } from '../registry'
 import { createFormsRuntime } from './runtime'
 
@@ -35,7 +36,7 @@ const views = [view<typeof requests>('contact_requests').forRoles(['admin']).toM
 const check = { models: Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), actions: () => new Set<string>(), functions: new Set<string>(), publicFunctions: new Set<string>() }
 
 const runtime = (templates: Parameters<typeof createFormsRuntime>[0]['templates'], options: { views?: typeof views; limits?: typeof roles.limits; env?: Record<string, string>; secret?: string } = {}) => () =>
-  createFormsRuntime({ registry, templates, views: options.views ?? views, check, limits: options.limits ?? roles.limits, env: options.env ?? env, ...(options.secret && { secret: options.secret }) })
+  createFormsRuntime({ registry, templates, views: options.views ?? views, check, limits: options.limits ?? roles.limits, env: options.env ?? env, used: memorySingleUse, ...(options.secret && { secret: options.secret }) })
 
 describe('createFormsRuntime', () => {
   it('serves nothing and needs no secret without templates', () => {

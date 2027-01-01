@@ -14,7 +14,7 @@ const failure = (promise: Promise<unknown>) => promise.then(() => undefined, (er
 const seriesMail = (optedOut: string[] = []) => {
   const sent: MailMessage[] = []
   const transport = { send: async (message: MailMessage) => { sent.push(message); return { messageId: message.headers?.['Message-ID'] } } }
-  const links = { url: ({ recipient, topic }: { recipient: string; topic: string }) => `https://shop.example.com/api/unsubscribe/${topic}/${recipient}`, read: () => undefined }
+  const links = { url: async ({ recipient, topic }: { recipient: string; topic: string }) => `https://shop.example.com/api/unsubscribe/${topic}/${recipient}`, read: async () => undefined }
   const unsubscribed = async (topic: string, recipients: readonly string[]) => recipients.filter((recipient) => optedOut.includes(`${topic} ${recipient}`))
   return { sent, mail: bulkMailer(transport, { links, unsubscribed }) }
 }
