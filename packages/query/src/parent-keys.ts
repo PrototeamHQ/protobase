@@ -21,11 +21,11 @@ const pageOf = (page: RelatedPage | undefined, conditions: Expression<SqlBool>[]
  * The keys of the parent records the conditions keep, on the page the term reads: the parent's `key`, or, when it is a
  * JSON list of keys, each item of each record's list that is a valid value of the item type. A record whose list is
  * null, empty or no list at all adds none, and neither does an item such as `"x"` among integer keys. A key the caller
- * reads on some records only is read from those.
+ * reads on some records only is read from those; on a page it is null on the rest, which count in it as in the list's.
  */
 export const parentKeys = (parent: Parent, page: RelatedPage | undefined, conditions: Expression<SqlBool>[]) => {
-  const key = columnRef(asStored(parent.key))
-  const shown = shownWhereOf(parent.key)
+  const shown = page ? undefined : shownWhereOf(parent.key)
+  const key = columnRef(shown ? asStored(parent.key) : parent.key)
   const rows = sql`from ${tableSource(parent.model)}${pageOf(page, shown ? [...conditions, shown] : conditions)}`
   if (!parent.items) return sql`select ${key} ${rows}`
   const type = sql.raw(parent.items)

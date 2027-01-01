@@ -5,6 +5,7 @@ import { compiled } from '../../../test-support/compile-sql'
 import { encodeCursor } from './cursor'
 import { parentCondition } from './read-conditions'
 import { relatedPage } from './related-page'
+import { withShownWhere } from './shown-where'
 
 const tasks = resource('tasks').table('tasks')
   .fields({ id: f.integer().sortable(), created_at: f.timestamp().sortable(), waits: f.json().optional().filterable() })
@@ -45,6 +46,15 @@ describe("a related() term's page", () => {
     const cursor = encodeCursor(relatedPage(tasks, {}).keys, ['7'])
     expect(() => relatedPage(tasks, { sort: [['created_at', 'desc']], limit: 2, cursor })).toThrow(/Cursor/)
     expect(() => relatedPage(tasks, { cursor })).toThrow(/page size/)
+  })
+
+  it('counts a parent whose key is hidden in its page, and leaves it out without one', () => {
+    const hidden = (page?: ReturnType<typeof relatedPage>) => {
+      const read = term(page)
+      return text({ ...read, parent: { ...read.parent, key: withShownWhere(read.parent.key, sql<boolean>`shown` as never) } }).sql
+    }
+    expect(hidden(relatedPage(tasks, { limit: 2 }))).toBe('"t"."task_id" in (select case when shown then "t"."id" end from "tasks" as "t" order by "t"."id" asc limit $1)')
+    expect(hidden()).toBe('"t"."task_id" in (select "t"."id" from "tasks" as "t" where shown)')
   })
 
   it('reads the items of a JSON list of keys, of the parents its page keeps', () => {
