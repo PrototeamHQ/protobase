@@ -721,7 +721,7 @@ PROTOBASE_SIGN_IN_PHONE_ISSUER=https://id.example.com         # the provider pho
 PROTOBASE_SIGN_IN_PHONE_TOKENS=true
 ```
 
-- **Ids:** each provider has an id of its own; two with one id stop the app at start, such as `PROTOBASE_SIGN_IN_PROVIDER=phone` next to `PROTOBASE_SIGN_IN_PHONE_ISSUER`. So does a named set without its `_ISSUER`, a name that is no provider id, such as the numbered `PROTOBASE_SIGN_IN_2_ISSUER` of earlier versions, or a named `_PROVIDER`.
+- **Ids:** each provider has an id of its own; two with one id stop the app at start, such as `PROTOBASE_SIGN_IN_PROVIDER=phone` next to `PROTOBASE_SIGN_IN_PHONE_ISSUER`. So does a named set without its `_ISSUER`, a name that is no provider id, or a named `_PROVIDER`.
 - **Order:** the unnamed provider comes first, then the named ones in order of their id.
 - **Names:** `name` (`PROTOBASE_SIGN_IN_NAME`, `PROTOBASE_SIGN_IN_PHONE_NAME`) is what people see, apart from the id, so two providers may show the same name.
 - **Fixed authorization parameters:** `PROTOBASE_SIGN_IN_AUTHORIZATION_PARAMS` (`authorizationParams` in the config), written as `name=value&other=value`, goes on every authorization request to that provider as given, such as a parameter naming which of its own sign-in methods it must use. A client cannot change or add to them: a sign-in or link with a platform provider that brings `additionalParams` of its own answers `400 AUTHORIZATION_PARAMS_FIXED`. The parameters the sign-in sets itself (`state`, `client_id`, `redirect_uri`, `response_type`, `scope`, `nonce`, `code_challenge`, `code_challenge_method`) cannot be fixed; naming one stops the app at start.
@@ -1150,8 +1150,6 @@ Choosing **Allow** gives the client its own session under **Account → Devices*
 Sign out that device to end one connection, or disconnect the client under **Connected apps** to end its sessions at every address. The app stops accepting its tokens immediately. A host that checks tokens with `jwksUrl` alone cannot see the revocation and keeps accepting an issued access token until it expires, up to 15 minutes.
 
 The session expires with the authorization code unless the client redeems it. After redemption the session lasts seven days. Using the connection or refreshing its tokens renews the session for another seven days at most once a day. Expired sessions cannot be renewed. Without `offline_access` the client can use only its 15-minute access token.
-
-**Breaking change for apps already serving both.** Existing connections tied to a browser stop working. Restart pending authorizations and reconnect each MCP client once by choosing **Allow** again. End all MCP connections before running any older version against the same auth store. When upgrading the provider, apply the [back-channel logout migration](#back-channel-logout-to-the-origins) before startup.
 
 **When enabling both.** Turn off `auth.oauth.api`, use the same connect page for both options and reconnect existing MCP clients. MCP tokens omit email and profile details. Before switching back to MCP alone, disconnect clients registered dynamically or through a metadata document. Otherwise permissions granted under MCP alone can take effect again. Returning to MCP alone requires fresh permission for grants made while both options were on. Restart pending sign-ins in either direction.
 
