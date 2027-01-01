@@ -9,7 +9,7 @@ export type FormsRuntimeInput = {
   registry: Registry
   /** The app's form templates, each layout already the tree of its page (`formPage`). */
   templates: readonly FormTemplateModel[]
-  /** Where forms that live in the database are found. */
+  /** Where forms that live in the database are found: one at most. */
   sources?: readonly FormSource[]
   /** The views, whose names and field hints the forms show. */
   views: readonly ViewModel[]
@@ -37,7 +37,7 @@ const viewFor = (views: readonly ViewModel[]) => (resource: string): ViewModel =
   pickView(views, [anonymousRole], resource) ?? { resource, fields: {}, filters: [], layout: [], actions: [] }
 
 /**
- * The app's form templates, checked, with the sources of its other forms and the challenges that guard them; `undefined` without any. Fails at startup on
+ * The app's form templates, checked, with the source of its other forms and the challenges that guard them; `undefined` without any. Fails at startup on
  * a template that cannot be served and when nothing signs the challenges.
  */
 export const createFormsRuntime = ({ registry, templates, sources = [], views, limits, check, env, secret: appSecret, used, difficulty }: FormsRuntimeInput) => {
@@ -46,7 +46,8 @@ export const createFormsRuntime = ({ registry, templates, sources = [], views, l
   const forms = checkForms({ registry, templates, viewOf: viewFor(views), anonymousCreates: anonymousCreates(limits), check })
   const secret = env.PROTOBASE_FORMS_SECRET ?? appSecret ?? env.PROTOBASE_SECRET
   if (!secret) throw new Error('Public forms need a secret to sign their bot checks: set secret in protobase.config.ts, or PROTOBASE_FORMS_SECRET')
-  return { forms, sources, challenges: createFormChallenges(secret, used(), { ...(difficulty && { difficulty }) }) }
+  const [source] = sources
+  return { forms, ...(source && { source }), challenges: createFormChallenges(secret, used(), { ...(difficulty && { difficulty }) }) }
 }
 
 export type FormsRuntime = NonNullable<ReturnType<typeof createFormsRuntime>>
