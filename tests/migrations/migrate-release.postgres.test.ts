@@ -20,7 +20,7 @@ import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } fr
 // A host moves a bundle built on release N to the runtime of release N+1 and brings its database to N+1's own steps with
 // `protobase-serve migrate-release`, writing nothing into the project; the project's own `protobase migration` and
 // `migrate` later go on without applying a step twice. Release N is this release with the last three steps of the
-// mail_senders module and the auth step that drops the former record of versions unshipped, its database still holding
+// mail_senders module and the reserved auth step unshipped, its database still holding
 // that record as Protobase 0.130 left it, and a trigger of the workflows schema gone; release N wrote the framework's
 // schema as a migration of the project. CLI processes take seconds each.
 
@@ -32,7 +32,7 @@ const configFile = `export default {
   auth: { personalMail: ['gmail'], encryptOAuthTokens: true, socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } } },
 }
 `
-const newSteps = ['drop_version_record', 'sender_address_evidence', 'sender_verifications', 'sender_sharing']
+const newSteps = ['reserved', 'sender_address_evidence', 'sender_verifications', 'sender_sharing']
 
 // The steps release N did not ship, each a part of the file from its comment to the end of its block.
 const withoutNewSteps = (text: string) => text.replace(new RegExp(`-- (auth 6|mail_senders [345]) (${newSteps.join('|')}):[\\s\\S]*?end \\$step\\$;\\n\\n`, 'g'), '')
@@ -128,7 +128,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
   it('applies them in one transaction, recorded so a second run applies nothing', async () => {
     expect(await migrateRelease(database.url)).toMatchObject({ status: 0, stdout: 'applying auth\napplying workflows\napplying record\napplied 3 steps\n' })
     expect(await versions(database.url)).toEqual([1, 2, 3, 4, 5])
-    expect(await versionRecord(database.url)).toBe(false)
+    expect(await versionRecord(database.url)).toBe(true)
     expect(await rows(database.url, "select step from auth.auth_steps where module = 'auth' and step = 6")).toEqual([{ step: 6 }])
     // Additive: the workflows functions are written again from no version, which takes nothing from older code.
     expect(await rows(database.url, "select number, additive, completed_at is not null as completed from migrations.history where name like 'release %'")).toEqual([{ number: null, additive: true, completed: true }])

@@ -4,7 +4,6 @@ import type { Step } from '../step'
 /** The personal access tokens people make for their scripts: each one's hash, never the token. */
 export const personalAccessTokens: Step = {
   step: 1,
-  version: 8,
   name: 'personal_access_tokens',
   title: "The personal access tokens people make for their scripts, by their tokens' hashes",
   tables: ['personal_access_token'],

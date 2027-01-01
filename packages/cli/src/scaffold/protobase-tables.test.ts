@@ -14,7 +14,7 @@ const table = (schema: string, name: string, columns = ['id']) =>
 const store = (schema: string, user = 'user', more: string[] = []) => [
   table(schema, user),
   { ...table(schema, 'session'), foreignKeys: [{ columns: ['user_id'], refSchema: schema, refTable: user, refColumns: ['id'] }] },
-  ...['account', 'verification', 'jwks', ...more].map((name) => table(schema, name)),
+  ...['account', 'verification', 'jwks', 'auth_steps', ...more].map((name) => table(schema, name)),
 ]
 const queue = ['job', 'version', 'queue'].map((name) => table('jobs', name))
 const record = table('migrations', 'applied', ['id', 'applied_at'])
@@ -26,7 +26,7 @@ const scaffolded = async (tables: DbTable[], target = {}) =>
   (await plan(tables, target)).changes.map((change) => change.path).filter((file) => file.endsWith('data.ts'))
 
 describe('protobaseSchemas', () => {
-  it("finds the auth store in auth, Better Auth's core tables in another schema, and pg-boss in jobs", () => {
+  it("finds the auth store in auth, in another schema by its record of steps, and pg-boss in jobs", () => {
     const found = protobaseSchemas([...store('auth'), ...store('identity'), ...queue, table('public', 'orders')], {})
     expect(found.map(({ schema, what }) => [schema, what])).toEqual([['auth', 'auth store'], ['identity', 'auth store'], ['jobs', 'job queue']])
   })
@@ -36,13 +36,13 @@ describe('protobaseSchemas', () => {
   })
 
   it('takes only the store tables out of public: those its migrations make, its record and its user table, however named', () => {
-    const [found] = protobaseSchemas([...store('public', 'people', ['organization', 'member', 'oauth_client', 'auth_steps']), table('public', 'orders'), table('public', 'user')], {})
-    expect(found!.tables.map((each) => each.name)).toEqual(['people', 'session', 'account', 'verification', 'jwks', 'organization', 'member', 'oauth_client', 'auth_steps'])
+    const [found] = protobaseSchemas([...store('public', 'people', ['organization', 'member', 'oauth_client']), table('public', 'orders'), table('public', 'user')], {})
+    expect(found!.tables.map((each) => each.name)).toEqual(['people', 'session', 'account', 'verification', 'jwks', 'auth_steps', 'organization', 'member', 'oauth_client'])
   })
 
-  it('finds a store by its record of migrations, and no store in tables merely named like its own', () => {
+  it('finds a store by its record of steps, and no store in tables merely named like its own', () => {
     expect(protobaseSchemas([table('identity', 'auth_steps'), table('identity', 'member')], {}).map(({ schema }) => schema)).toEqual(['identity'])
-    expect(protobaseSchemas(['session', 'account', 'verification'].map((name) => table('public', name)), {})).toEqual([])
+    expect(protobaseSchemas(store('public').filter(({ name }) => name !== 'auth_steps'), {})).toEqual([])
   })
 })
 

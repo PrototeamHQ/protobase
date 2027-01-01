@@ -5,7 +5,6 @@ import type { Step } from '../step'
 export const platformDevices: Step = {
   step: 1,
   name: 'platform_devices',
-  version: 11,
   title: 'The device accounts people signed out of, and the sessions of each device',
   tables: ['refused_account', 'device_session'],
   statements: ({ table, user, id, idRef }) => {

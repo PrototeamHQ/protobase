@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import postgres from 'postgres'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { legacyVersions, offlineStepsMigration, recordTable, settingsStoreNames, stepsOfVersions } from '@protobase/server/internal'
+import { offlineStepsMigration, recordTable, settingsStoreNames } from '@protobase/server/internal'
 import { stepsText, testOrganizations } from '../../src/migration/snapshot/project-fixture'
 import { authMigrationTitle } from '../../src/auth/migration-file'
 import { writeBaseline } from '../../src/migration/baseline/write-baseline'
@@ -25,9 +25,9 @@ const reachable = await databaseReachable(url)
 const maintenance = () => postgres(withDatabase(url, 'postgres'), { max: 1, onnotice: () => {} })
 // Every feature with tables of its own on, so every module is.
 const auth = { names: settingsStoreNames({ organizations: { enabled: true }, mcp: true, personalAccessTokens: { prefix: 'app_' }, personalMail: ['gmail'], signInDevices: true }), organizationsOn: true, organizations: testOrganizations }
-// The versions of the former chain, and every version this Protobase ships, which goes on past them.
-const former = Array.from({ length: 17 }, (_, at) => at + 1)
-const shipped = legacyVersions.map(({ version }) => version)
+const everyStepSql = offlineStepsMigration(auth.names, undefined, auth.organizations)!.sql
+// Every part of a step this Protobase ships, by the heading its statements are written under.
+const parts = [...everyStepSql.matchAll(/^-- (\w+) (\d+) \w+(?:, on the tables of (\w+))?:/gm)].map(([, module, step, target]) => ({ module: module!, step: Number(step), target: target ?? module! }))
 
 const databases: string[] = []
 const dirs: string[] = []
@@ -60,8 +60,10 @@ const query = async <Row extends object>(databaseUrl: string, text: string) => {
 const label = ({ module, step, target }: { module: string; step: number; target: string }) => `${module} ${step}${target === module ? '' : ` on ${target}`}`
 // Each part of a step the store recorded in auth_steps, sorted.
 const steps = async (databaseUrl: string) => (await query<{ module: string; step: number; target: string }>(databaseUrl, 'select module, step, target from auth.auth_steps')).map(label).sort()
-const formerSteps = stepsOfVersions(former).map(label).sort()
-const everyStep = stepsOfVersions(shipped).map(label).sort()
+const everyStep = parts.map(label).sort()
+// The last step of each module an earlier release shipped, a module it leaves out being at its latest.
+const earlierRelease: Record<string, number> = { auth: 5, organizations: 2, mcp: 1 }
+const atEarlierRelease = ({ module, step }: { module: string; step: number }) => step <= (earlierRelease[module] ?? Infinity)
 
 // `protobase migrate` on a database the project's files were applied to by hand: the framework's steps its snapshot
 // records, with what they leave for once their transaction commits.
@@ -71,33 +73,31 @@ const applyFramework = async (databaseUrl: string, projectDir: string, dir: stri
     await sql`create schema if not exists migrations`
     await sql`create table if not exists migrations.applied (name text primary key, applied_at timestamptz not null default now())`
     for (const file of await readdir(dir)) await sql`insert into migrations.applied (name) values (${file}) on conflict do nothing`
-    const contractions = (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(databaseUrl, sections, dropped)
+    const contractions = (sections: Parameters<typeof trialContractions>[1]) => trialContractions(databaseUrl, sections)
     await applyMigrations(sql, dir, () => {}, { framework: { target: { snapshot: await readSnapshot(projectDir), auth, modules: {}, contractions }, protobaseVersion: '1.0.0' } })
   } finally {
     await sql.end()
   }
 }
 
-// A project whose one auth migration came before the snapshot, applied to a database at the former chain's version
-// `last`, as Protobase 0.130 left it: the later parts are recorded while the file runs, so it skips them, and their
-// rows go again, so the store records the steps up to `last`, and still has the former record of versions.
-const olderStore = async (last: number) => {
+// A project whose one auth migration came before the snapshot, applied to a database that has the parts
+// `had` takes: the others are recorded while the file runs, so it skips them, and their rows go again.
+const olderStore = async (had: (part: { module: string; step: number }) => boolean = atEarlierRelease) => {
   const databaseUrl = await createDatabase()
   const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-baseline-'))
   dirs.push(projectDir)
   const dir = path.join(projectDir, 'db/migrations')
   await mkdir(dir, { recursive: true })
-  const file = `-- ${authMigrationTitle}, as Protobase 0.130 wrote it.\n\n${offlineStepsMigration(auth.names, undefined, auth.organizations)!.sql}\n`
+  const file = `-- ${authMigrationTitle}, as an earlier release wrote it.\n\n${everyStepSql}\n`
   await writeFile(path.join(dir, '001_auth.sql'), file)
-  const later = stepsOfVersions(shipped.filter((version) => version > last))
+  const later = parts.filter((part) => !had(part))
   const skip = later.length === 0 ? '' : `insert into auth.auth_steps (module, step, target) values ${later.map(({ module, step, target }) => `('${module}', ${step}, '${target}')`).join(', ')};`
   await query(databaseUrl, `create schema auth; create table auth.auth_steps (module text, step integer, target text, applied_at timestamptz, primary key (module, step, target)); ${skip}`)
   await query(databaseUrl, file)
   await query(
     databaseUrl,
     `${later.map(({ module, step, target }) => `delete from auth.auth_steps where (module, step, target) = ('${module}', ${step}, '${target}');`).join('\n')}
-    create table auth.auth_migrations (version integer primary key, name text not null, applied_at timestamptz default current_timestamp not null);
-    insert into auth.auth_migrations (version, name) select version, 'earlier' from unnest(array[${former.filter((version) => version <= last).join(', ')}]) as version`,
+    create table auth.auth_migrations (version integer primary key)`,
   )
   return { databaseUrl, projectDir, dir }
 }
@@ -105,8 +105,8 @@ const olderStore = async (last: number) => {
 const migrate = (projectDir: string, dir: string) => recordMigration({ projectDir, dir, auth, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: randomUUID })
 
 describe.skipIf(!reachable)('protobase migration baseline', () => {
-  it('describes a store at the former chain’s last version in a file that changes nothing, after which the next migration writes only the later steps', async () => {
-    const { databaseUrl, projectDir, dir } = await olderStore(17)
+  it('describes the store of an earlier release in a file that changes nothing, after which the next migration writes only the later steps', async () => {
+    const { databaseUrl, projectDir, dir } = await olderStore()
     await expect(migrate(projectDir, dir)).rejects.toThrow('start it with `protobase migration baseline`')
 
     const file = await writeBaseline({ projectDir, dir, auth, modules: {}, url: databaseUrl, protobaseVersion: '1.0.0', newId: randomUUID })
@@ -115,23 +115,23 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     expect(textBeforeRecord(text)).not.toMatch(/^(create|insert|drop|alter|do) /m)
     await query(databaseUrl, text)
     expect(await query(databaseUrl, `select name from ${recordTable}`)).toEqual([{ name: '002_baseline' }])
-    expect(await steps(databaseUrl)).toEqual(formerSteps)
+    expect(await steps(databaseUrl)).toEqual(parts.filter(atEarlierRelease).map(label).sort())
     expect(await readSnapshot(projectDir)).toMatchObject({
       endsAt: { file: '002_baseline.sql' },
       decisions: { modules: { kept: [], archived: [] }, organizations: { everOn: true, defaultOrganization: testOrganizations.default } },
     })
 
     const next = stepsText(await migrate(projectDir, dir))!
-    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences'])
+    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 reserved', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences'])
     await applyFramework(databaseUrl, projectDir, dir)
     expect(await steps(databaseUrl)).toEqual(everyStep)
-    expect(await query(databaseUrl, "select to_regclass('auth.auth_migrations') is null as gone")).toEqual([{ gone: true }])
+    expect(await query(databaseUrl, "select to_regclass('auth.auth_migrations') is not null as present")).toEqual([{ present: true }])
     expect((await migrate(projectDir, dir)).snapshot).toBeUndefined()
     expect(await checkMigrations(projectDir, dir, auth, {})).toEqual([])
   })
 
   it('keeps the organization of each token of a store whose organizations were on, and refuses one without, naming it', async () => {
-    const { databaseUrl, projectDir, dir } = await olderStore(17)
+    const { databaseUrl, projectDir, dir } = await olderStore()
     await query(databaseUrl, await readFile(await writeBaseline({ projectDir, dir, auth, modules: {}, url: databaseUrl, protobaseVersion: '1.0.0', newId: randomUUID }), 'utf8'))
     await query(
       databaseUrl,
@@ -159,8 +159,8 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     expect(await query(databaseUrl, 'select count(*)::int as count from auth.member')).toEqual([{ count: 0 }])
   })
 
-  it("puts each module of a store at version 8 at its step, so the next migration writes only the later ones", async () => {
-    const { databaseUrl, projectDir, dir } = await olderStore(8)
+  it('puts each module of a store at its first step there, so the next migration writes only the later ones', async () => {
+    const { databaseUrl, projectDir, dir } = await olderStore(({ step }) => step === 1)
     await query(databaseUrl, await readFile(await writeBaseline({ projectDir, dir, auth, modules: {}, url: databaseUrl, protobaseVersion: '1.0.0', newId: randomUUID }), 'utf8'))
     expect((await readSnapshot(projectDir))!.model.auth!.modules.auth!.lastStep).toBe(1)
 
@@ -172,16 +172,16 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     expect((await migrate(projectDir, dir)).snapshot).toBeUndefined()
   })
 
-  it('refuses a store that records versions alone, as a Protobase before 0.130 left it', async () => {
-    const { databaseUrl, projectDir, dir } = await olderStore(17)
+  it('refuses a store without auth_steps', async () => {
+    const { databaseUrl, projectDir, dir } = await olderStore()
     await query(databaseUrl, 'drop table auth.auth_steps')
     await expect(writeBaseline({ projectDir, dir, auth, modules: {}, url: databaseUrl, protobaseVersion: '1.0.0', newId: randomUUID })).rejects.toThrow(
-      /^The auth store records its migrations by version in auth_migrations, without auth_steps, as a Protobase before 0\.130 left it, which no step of this version of Protobase reads$/,
+      'The auth store has no auth_steps table; apply the auth store migrations first',
     )
   })
 
   it('refuses a second baseline once the project has the snapshot', async () => {
-    const { databaseUrl, projectDir, dir } = await olderStore(17)
+    const { databaseUrl, projectDir, dir } = await olderStore()
     await writeBaseline({ projectDir, dir, auth, modules: {}, url: databaseUrl, protobaseVersion: '1.0.0', newId: randomUUID })
     await expect(writeBaseline({ projectDir, dir, auth, modules: {}, url: databaseUrl, protobaseVersion: '1.0.0', newId: randomUUID })).rejects.toThrow('The project has protobase.snapshot.json already')
   })

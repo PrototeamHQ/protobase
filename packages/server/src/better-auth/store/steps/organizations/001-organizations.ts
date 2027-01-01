@@ -4,7 +4,6 @@ import type { Step } from '../step'
 /** Organizations, their members and invitations, and the organization each user, session and personal access token works in. */
 export const organizations: Step = {
   step: 1,
-  version: 6,
   name: 'organizations',
   title: 'Organizations, their members and their invitations',
   tables: ['organization', 'member', 'invitation'],

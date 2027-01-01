@@ -1,5 +1,4 @@
 import type { ModuleId } from '../../names/modules'
-import { versionRecordRefusal, versionRecordTable } from '../legacy-record'
 import { afterStepsSql, guardedStepsSql, stepRecordSql, statementsSql } from '../migration-sql'
 import { moduleSteps } from '../steps'
 import { renderSteps, type Had, type RenderedStep } from '../steps/render'
@@ -11,10 +10,10 @@ import type { LastSteps } from './store-model'
 // the project's migrations end at, and every step after it is written.
 
 /**
- * The store as a project's snapshot has it: each module's last step, those kept while off included; the modules that
- * are on; and whether it has `auth_steps`, which a store a Protobase before 0.130 made lacks.
+ * The store as a project's snapshot has it: each module's last step, those kept while off included, and the modules
+ * that are on.
  */
-export type SnapshotStore = { lastSteps: LastSteps; on: readonly ModuleId[]; stepRecord: boolean }
+export type SnapshotStore = { lastSteps: LastSteps; on: readonly ModuleId[] }
 
 const refuseNewer = (lastSteps: LastSteps) => {
   for (const [module, last] of Object.entries(lastSteps) as [ModuleId, number][]) {
@@ -45,7 +44,6 @@ const snapshotHad =
  */
 export const offlineStepsMigration = (names: StoreNames, store: SnapshotStore | undefined, organizations: OrganizationsInput | undefined, externalUser = false) => {
   if (store) refuseNewer(store.lastSteps)
-  if (store && !store.stepRecord) throw new Error(versionRecordRefusal(versionRecordTable(names).name))
   const had = store ? snapshotHad(store) : () => false
   const migration = migrationNames(names, externalUser || names.users.keyTable !== undefined)
   const rendered = renderSteps(migration, names.names.modules, had, organizations)

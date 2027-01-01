@@ -23,12 +23,11 @@ export const signingKeyRotation = ({ signingKeyDays = defaultSigningKeyDays, sig
   return { rotationInterval: Math.round(signingKeyDays * daySeconds), gracePeriod: Math.round(signingKeyGraceDays * daySeconds) }
 }
 
-type StoredKey = { id: string; alg?: string | null; createdAt: Date; expiresAt?: Date | null }
+type StoredKey = { id: string; alg: string; createdAt: Date; expiresAt: Date }
 
 type RotatingJwtOptions = JwtOptions & { jwks: { rotationInterval: number; gracePeriod: number } }
 
-// Protobase's tokens are EdDSA; a key stored before keys had an algorithm is one too.
-const isPrimary = (key: StoredKey) => key.alg === null || key.alg === undefined || key.alg === 'EdDSA'
+const isPrimary = (key: StoredKey) => key.alg === 'EdDSA'
 
 // A key that stops signing within a minute is replaced now, so a token signed meanwhile never falls to an ES256 key.
 const marginMs = 60_000
@@ -40,13 +39,11 @@ const signingPaths = new Set(['/token', '/oauth2/token'])
  * Keeps a live EdDSA key for the app's tokens. The JWT plugin signs with the newest live key of the primary algorithm,
  * else with the newest live key of any: once the EdDSA key expired while the ES256 one of the GoTrue-compatible
  * tokens still lived, it would sign the app's tokens ES256 until that one expired too. So before every signing, a new
- * EdDSA key is made when none lives; a key made before rotation was on (without an expiry) gets the one it would have
- * had, its creation plus the rotation interval, so it rotates too. A key past its grace period, which no longer
- * verifies, is deleted, so the store keeps a few keys (Better Auth reads at most 100). The key set is read once per
- * key's lifetime: until the newest EdDSA key expires, signing reads nothing more.
+ * EdDSA key is made when none lives. A key past its grace period, which no longer verifies, is deleted, so the store
+ * keeps a few keys (Better Auth reads at most 100). The key set is read once per key's lifetime: until the newest EdDSA
+ * key expires, signing reads nothing more.
  */
 export const signingKeys = (jwt: RotatingJwtOptions) => {
-  const intervalMs = jwt.jwks.rotationInterval * 1000
   const graceMs = jwt.jwks.gracePeriod * 1000
   let liveUntil = 0
   let pending: Promise<void> | undefined
@@ -55,11 +52,9 @@ export const signingKeys = (jwt: RotatingJwtOptions) => {
     const now = Date.now()
     const { adapter } = ctx.context
     const stored = await adapter.findMany<StoredKey>({ model: 'jwks' })
-    const dated = stored.map((key) => ({ ...key, undated: !key.expiresAt, expiresAt: key.expiresAt ?? new Date(key.createdAt.getTime() + intervalMs) }))
-    const retired = dated.filter((key) => key.expiresAt.getTime() + graceMs <= now)
+    const retired = stored.filter((key) => key.expiresAt.getTime() + graceMs <= now)
     if (retired.length > 0) await adapter.deleteMany({ model: 'jwks', where: [{ field: 'id', operator: 'in', value: retired.map((key) => key.id) }] })
-    const keys = dated.filter((key) => !retired.includes(key))
-    await Promise.all(keys.filter((key) => key.undated).map((key) => adapter.update({ model: 'jwks', where: [{ field: 'id', value: key.id }], update: { expiresAt: key.expiresAt } })))
+    const keys = stored.filter((key) => !retired.includes(key))
     const live = keys.filter((key) => isPrimary(key) && key.expiresAt.getTime() - marginMs > now).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
     const primary = live ?? (await createJwk(ctx, jwt))
     liveUntil = primary.expiresAt!.getTime() - marginMs
